@@ -16,8 +16,14 @@ run = [
 ]
 
 [tasks.test]
-description = "Run the tests"
-run = "go test ./..."
+description = "Run the tests and write the coverage profile that Sonar reads"
+# The profile is written on every run so that `mise run sonar` repeats this exact command and Go's
+# test cache answers it. With `-coverpkg=./...` a line counts as covered when any test of the
+# module runs it; otherwise a helper used only by other packages' tests counts as 0%.
+run = [
+  "mkdir -p coverage",
+  "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
+]
 
 [tasks.build]
 description = "Build ./cmd/xp into bin/xp"

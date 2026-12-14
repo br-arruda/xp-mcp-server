@@ -48,8 +48,7 @@ else
   exit 1
 fi
 
-mkdir -p coverage
-go test -coverprofile=coverage/go.out ./...
+mise run test
 
 if [ -n "$pull_request" ]; then
   sonar-scanner \
