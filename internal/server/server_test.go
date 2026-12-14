@@ -66,6 +66,7 @@ type story struct {
 	CreatedAt string         `json:"created_at"`
 	UpdatedAt string         `json:"updated_at"`
 	StartedAt string         `json:"started_at"`
+	StartedBy string         `json:"started_by"`
 	ClosedAt  string         `json:"closed_at"`
 	Document  map[string]any `json:"document"`
 }

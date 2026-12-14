@@ -83,3 +83,30 @@ func TestAChangeToTheStatusTheStoryHasOrOfAClosedStoryIsRefusedSayingSinceWhen(t
 		t.Errorf("change_story_status of a done story error = %q, want one containing %q", reopened, want)
 	}
 }
+
+func TestWhoStartsAStoryIsShownByReadStoryReadBacklogAndTheRefusalToStartItAgain(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	startIterationWithAStory(t, session)
+
+	var started, read story
+	var backlog map[string]any
+	callTool(t, session, "change_story_status",
+		map[string]any{"iteration": "1", "label": "1", "status": "in_progress", "by": "agent 7"}, &started)
+	callTool(t, session, "read_story", map[string]any{"iteration": "1", "label": "1"}, &read)
+	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
+	again := callToolError(t, session, "change_story_status",
+		map[string]any{"iteration": "1", "label": "1", "status": "in_progress", "by": "agent 8"})
+
+	if started.StartedBy != "agent 7" || !reflect.DeepEqual(read, started) {
+		t.Errorf("change_story_status returned %+v and read_story %+v, want both started by \"agent 7\"", started, read)
+	}
+	stories := backlog["iterations"].([]any)[0].(map[string]any)["stories"].([]any)
+	if stories[0].(map[string]any)["started_by"] != "agent 7" {
+		t.Errorf("read_backlog returned %v, want the story started by \"agent 7\"", backlog)
+	}
+	if want := `story "1" is already in_progress since ` + started.StartedAt + ` by "agent 7"`; !strings.Contains(again, want) {
+		t.Errorf("change_story_status to in_progress again error = %q, want one containing %q", again, want)
+	}
+}

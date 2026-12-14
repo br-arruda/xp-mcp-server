@@ -30,7 +30,7 @@ func New(workingDir string) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_backlog",
 		Description: "Read the open iterations of a project of this repository, in the order they were created, " +
-			"each with its pending and in-progress stories in order (label, title, status and points) " +
+			"each with its pending and in-progress stories in order (label, title, status, points and who started it) " +
 			"and the number of its done and discarded stories. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
@@ -43,7 +43,8 @@ func New(workingDir string) *mcp.Server {
 		Description: "Change the status of one story of a project of this repository, named by the label of its " +
 			"iteration and its own label, and return it as it is after the change. A pending story may start or " +
 			"close, a story in progress may go back to pending or close, and a done or discarded story never " +
-			"changes again. Asking for the status the story already has is refused, saying since when it has it.",
+			"changes again. Asking for the status the story already has is refused, saying since when it has it " +
+			"and, for a story in progress, who started it when known.",
 	}, withWorkspace(opened, changeStoryStatus))
 	return server
 }
@@ -151,10 +152,11 @@ type changeStoryStatusArguments struct {
 	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
 	Status    string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
 	Reason    string `json:"reason,omitempty" jsonschema:"why the story is discarded; required to discard it and refused with any other status"`
+	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the story starts, and only informative"`
 }
 
 func changeStoryStatus(workspace core.Workspace, in changeStoryStatusArguments) (core.Story, error) {
 	return workspace.ChangeStoryStatus(core.StatusChange{
-		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Status: in.Status, Reason: in.Reason,
+		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Status: in.Status, Reason: in.Reason, By: in.By,
 	})
 }
