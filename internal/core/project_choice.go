@@ -44,7 +44,11 @@ func findProject(projects []projectEntry, label string, identity repositoryIdent
 func onlyOpenProject(projects []projectEntry, identity repositoryIdentity) (projectEntry, error) {
 	var open []projectEntry
 	for _, project := range projects {
-		if project.problem == nil && project.status == statusOpen && project.repository == identity {
+		if project.problem != nil {
+			return projectEntry{}, fmt.Errorf("cannot tell whether the folder %q is an open project, so none is chosen without a label: %w",
+				project.label, project.problem)
+		}
+		if project.status == statusOpen && project.repository == identity {
 			open = append(open, project)
 		}
 	}

@@ -148,19 +148,13 @@ func TestAFolderWhoseDatabaseCannotBeReadAffectsOnlyItsOwnProject(t *testing.T) 
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
-	notADatabase := databaseOf(home, "not-a-database")
-	if err := os.MkdirAll(filepath.Dir(notADatabase), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(notADatabase, []byte("This text is not a database, but it is long enough to look like one.\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	leaveNotADatabase(t, databaseOf(home, "not-a-database"))
 	if err := os.MkdirAll(databaseOf(home, "a-directory"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"}); err != nil {
-		t.Errorf("CreateIteration() without a label error = %v, want the only readable project to be used", err)
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "1", Title: "First"}); err != nil {
+		t.Errorf("CreateIteration() in feature-a error = %v, want it created", err)
 	}
 	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "2", Title: "Second"}); err != nil {
 		t.Errorf("CreateIteration() in feature-a error = %v, want it created", err)
@@ -177,6 +171,41 @@ func TestAFolderWhoseDatabaseCannotBeReadAffectsOnlyItsOwnProject(t *testing.T) 
 	}
 }
 
+func TestWithoutALabelAFolderThatCannotBeToldApartRefusesTheChoiceNamingTheFolder(t *testing.T) {
+	for _, folder := range []struct {
+		name, why string
+		leave     func(t *testing.T, home string)
+	}{
+		{"not-a-database", `project "not-a-database" cannot be read: `, func(t *testing.T, home string) {
+			leaveNotADatabase(t, databaseOf(home, "not-a-database"))
+		}},
+		{"feature-a-backup", `the folder "feature-a-backup" holds the record of project "feature-a"`, func(t *testing.T, home string) {
+			copyFile(t, databaseOf(home, "feature-a"), databaseOf(home, "feature-a-backup"))
+		}},
+	} {
+		t.Run(folder.name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+			createProject(t, workspace, "feature-a")
+			folder.leave(t, home)
+			want := `cannot tell whether the folder "` + folder.name + `" is an open project`
+
+			_, withoutLabel := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
+			_, withLabel := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "2", Title: "Second"})
+
+			if withoutLabel == nil || !strings.Contains(withoutLabel.Error(), want) || !strings.Contains(withoutLabel.Error(), folder.why) {
+				t.Errorf("CreateIteration() without a label error = %v, want one containing %q and %q", withoutLabel, want, folder.why)
+			}
+			if withLabel != nil {
+				t.Errorf("CreateIteration() in feature-a error = %v, want it created", withLabel)
+			}
+			if stored := storedRecords(t, databaseOf(home, "feature-a"), "iteration"); len(stored) != 1 || stored[0].Label != "2" {
+				t.Errorf("iterations of feature-a = %+v, want only 2", stored)
+			}
+		})
+	}
+}
+
 func TestACopyOfAProjectFolderUnderAnotherNameIsNotAProject(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
@@ -185,13 +214,12 @@ func TestACopyOfAProjectFolderUnderAnotherNameIsNotAProject(t *testing.T) {
 	before := projectRecords(t, databaseOf(home, "feature-a-backup"))
 	want := `the folder "feature-a-backup" holds the record of project "feature-a"`
 
-	_, withoutLabel := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
 	_, backupLabel := workspace.CreateIteration(core.NewIteration{Project: "feature-a-backup", Label: "2", Title: "Second"})
 	_, originalLabel := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "3", Title: "Third"})
 	_, created := workspace.CreateProject("feature-a-backup")
 
-	if withoutLabel != nil || originalLabel != nil {
-		t.Errorf("CreateIteration() without a label error = %v, and with feature-a %v; want both in feature-a", withoutLabel, originalLabel)
+	if originalLabel != nil {
+		t.Errorf("CreateIteration() in feature-a error = %v, want it created", originalLabel)
 	}
 	if backupLabel == nil || !strings.Contains(backupLabel.Error(), want) {
 		t.Errorf("CreateIteration() in feature-a-backup error = %v, want one containing %q", backupLabel, want)
@@ -199,8 +227,8 @@ func TestACopyOfAProjectFolderUnderAnotherNameIsNotAProject(t *testing.T) {
 	if created == nil || !strings.Contains(created.Error(), want) {
 		t.Errorf("CreateProject(feature-a-backup) error = %v, want one containing %q", created, want)
 	}
-	if stored := storedRecords(t, databaseOf(home, "feature-a"), "iteration"); len(stored) != 2 {
-		t.Errorf("iterations of feature-a = %+v, want 1 and 3", stored)
+	if stored := storedRecords(t, databaseOf(home, "feature-a"), "iteration"); len(stored) != 1 {
+		t.Errorf("iterations of feature-a = %+v, want 3 only", stored)
 	}
 	if stored := storedRecords(t, databaseOf(home, "feature-a-backup"), "iteration"); len(stored) != 0 {
 		t.Errorf("iterations of the copy = %+v, want none", stored)
@@ -216,6 +244,16 @@ func copyFile(t *testing.T, from, to string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	copyBytes(t, content, to)
+}
+
+func leaveNotADatabase(t *testing.T, path string) {
+	t.Helper()
+	copyBytes(t, []byte("This text is not a database, but it is long enough to look like one.\n"), path)
+}
+
+func copyBytes(t *testing.T, content []byte, to string) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		t.Fatal(err)
 	}
