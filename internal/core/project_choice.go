@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -96,7 +95,7 @@ func readProject(database string) (project projectEntry, found bool, err error) 
 	if _, err := os.Stat(database); errors.Is(err, os.ErrNotExist) {
 		return projectEntry{}, false, nil
 	}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database, RawQuery: "mode=ro"}).String())
+	db, err := openForReading(database)
 	if err != nil {
 		return projectEntry{}, false, err
 	}

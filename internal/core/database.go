@@ -41,6 +41,10 @@ func openForWriting(path string, busy time.Duration) (*sql.DB, error) {
 	}).String())
 }
 
+func openForReading(path string) (*sql.DB, error) {
+	return sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: "mode=ro"}).String())
+}
+
 // Two connections switching a brand-new file to WAL at the same time deadlock on its lock, and
 // SQLite answers SQLITE_BUSY at once instead of waiting for the busy timeout. Only this switch is
 // tried again; once the file is in WAL, the busy timeout alone makes writers wait their turn.

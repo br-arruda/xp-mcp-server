@@ -98,3 +98,25 @@ func closeOrFail(t *testing.T, closer io.Closer) {
 		t.Error(err)
 	}
 }
+
+func TestAReadingConnectionRefusesToWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xp.db")
+	if err := writeInTransaction(path, func(tx *sql.Tx) error {
+		_, err := tx.Exec(schema)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openForReading(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, db)
+
+	_, err = db.Exec(`INSERT INTO records (type, label, status, created_at, updated_at, document)
+		VALUES ('project', 'feature-a', 'open', '', '', '{}')`)
+
+	if err == nil || !strings.Contains(err.Error(), "readonly") {
+		t.Errorf("a write through the reading connection error = %v, want a read-only refusal", err)
+	}
+}
