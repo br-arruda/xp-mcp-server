@@ -8,8 +8,11 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 - **Repository:** the git repository, identified by its `origin`.
 - **Project:** an initiative with a life cycle, recorded inside a repository. A repository may
   have several, at the same time or in sequence.
-- **Iteration:** the set of deliverable stories that comes out of a planning game.
+- **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes
+  out of a planning game.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
+- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with a discovery.
+  It is an item of an iteration, next to the stories, and not a kind of story.
 
 # Vision
 
@@ -29,8 +32,9 @@ Measurements from projects that use the methodology:
 
 ## Solution
 
-An MCP server with one local database per project keeps the structure of the work in progress (iterations,
-stories, reviews and technical debts, with status, dates, order and links), read and updated one
+An MCP server with one local database per project keeps the structure of the work in progress
+(iterations, stories, spikes, reviews and technical debts, with status, dates, order and links),
+read and updated one
 item at a time. The long text of each item lives in an ordinary file outside the repository, which
 the database points to. What governs the code (decisions, contracts and the project document)
 stays in files inside the repository. Spike code lives in the repository when it accepts it, and
@@ -98,7 +102,7 @@ and output, started by the assistant, and a command line.
 - **Runs on:** `~/.local/share/xp/<organization>/<repository>/<project>/xp.db`, written with WAL, a
   busy timeout and immediate transactions.
 - **Responsibility:** keep the structure of the work in progress (project, iterations, stories,
-  reviews, technical debts and links) in fixed columns plus one JSON document per record.
+  spikes, reviews, technical debts and links) in fixed columns plus one JSON document per record.
 - **Talks to:** the core.
 
 ### Files

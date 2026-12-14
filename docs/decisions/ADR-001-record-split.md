@@ -1,7 +1,7 @@
 # ADR-001 — Split of the records between repository, database and local files
 
 **Date:** 2026-12-13
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-14: the database also keeps the record of a spike
 
 ## Context
 The XP methodology keeps every record in markdown files inside the repository today. The backlog
@@ -19,13 +19,14 @@ order to change the code without breaking a decision; the progress of the work s
   vision and the architecture. The server keeps no copy of them, only the link by label
   (`ADR-020`, `UX-004.1`).
 - **In the database:** the structure of the work in progress, that is, iterations, stories,
-  reviews and technical debts, with status, dates, order, links and short fields.
+  spikes, reviews and technical debts, with status, dates, order, links and short fields.
 - **In ordinary files outside the repository:** the long text. Each story and each iteration has
   at most one markdown file, at a path derived from its identifier, holding context, refinement,
   breakdown, results, lessons learned and review defects. The server creates and reads the whole
   file and never interprets its content.
 - **Spikes:** a directory with code and a `README`, in the repository when it accepts it and in
-  the local path when it does not.
+  the local path when it does not. The record of the spike (uncertainties, time box, discovery
+  and status) lives in the database, like the other items of an iteration.
 
 The evolution table of the vision stops existing as hand-maintained text: the evolution is the
 list of iterations in the database, with date, motivation and status.
