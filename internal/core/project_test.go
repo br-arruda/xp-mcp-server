@@ -3,6 +3,7 @@ package core_test
 import (
 	"database/sql"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,22 @@ func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
 	}
 }
 
+func TestALabelWithAccentsSpacesOrURLCharactersNamesItsOwnFolder(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+
+	for _, label := range []string{"migração", "two words", "what?#100%"} {
+		if err := workspace.CreateProject(label); err != nil {
+			t.Errorf("CreateProject(%q) error = %v", label, err)
+			continue
+		}
+		database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", label, "xp.db")
+		if projects := projectRecords(t, database); len(projects) != 1 || projects[0].Label != label {
+			t.Errorf("project records of %q = %+v, want one with its label", label, projects)
+		}
+	}
+}
+
 func TestALabelThatCannotBeAFolderNameCreatesNothing(t *testing.T) {
 	home := isolateFromTheUser(t)
 	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
@@ -133,7 +150,7 @@ func projectRecords(t *testing.T, database string) []projectRecord {
 	if _, err := os.Stat(database); err != nil {
 		t.Fatalf("database file: %v", err)
 	}
-	db, err := sql.Open("sqlite", "file:"+database+"?mode=ro")
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database, RawQuery: "mode=ro"}).String())
 	if err != nil {
 		t.Fatal(err)
 	}
