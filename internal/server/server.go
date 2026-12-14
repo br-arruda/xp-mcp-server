@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -23,6 +25,7 @@ func New(workingDir string) *mcp.Server {
 		Name: "create_story",
 		Description: "Create a story, pending, at the end of an iteration of a project of this repository, " +
 			"and return it.",
+		InputSchema: createStorySchema(),
 	}, withWorkspace(opened, createStory))
 	return server
 }
@@ -62,11 +65,40 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 }
 
 type createStoryArguments struct {
-	Project   string         `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
-	Iteration string         `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
-	Label     string         `json:"label" jsonschema:"label of the story, unique in its iteration"`
-	Title     string         `json:"title" jsonschema:"title of the story"`
-	Document  map[string]any `json:"document" jsonschema:"content of the story; fields beyond the known ones are kept as given"`
+	Project   string        `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Iteration string        `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
+	Label     string        `json:"label" jsonschema:"label of the story, unique in its iteration"`
+	Title     string        `json:"title" jsonschema:"title of the story"`
+	Document  storyDocument `json:"document"`
+}
+
+type storyDocument map[string]any
+
+// The acceptance criteria are left out of "required" so that a story without them is refused by
+// the core, whose message names the field, rather than by the schema validation of the SDK.
+func createStorySchema() *jsonschema.Schema {
+	text := &jsonschema.Schema{Type: "string"}
+	schema, err := jsonschema.For[createStoryArguments](&jsonschema.ForOptions{
+		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
+			reflect.TypeFor[storyDocument](): {
+				Type:        "object",
+				Description: "content of the story; fields beyond the known ones are kept as given",
+				Properties: map[string]*jsonschema.Schema{
+					"acceptance_criteria": {
+						Type: "array", Items: text,
+						Description: "required: the acceptance criteria, one text each",
+					},
+					"points": {Types: []string{"string", "number"}, Description: `estimate, as a number or free text such as "Spike 2h"`},
+					"theme":  {Type: "string", Description: "theme the story belongs to"},
+					"origin": {Type: "string", Description: "where the story came from"},
+				},
+			},
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return schema
 }
 
 func createStory(workspace core.Workspace, in createStoryArguments) (core.Story, error) {

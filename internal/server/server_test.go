@@ -98,6 +98,41 @@ func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *test
 	}
 }
 
+func TestCreateStoryDescribesTheKnownFieldsOfTheDocument(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var schema struct {
+		Properties struct {
+			Document struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"document"`
+		} `json:"properties"`
+	}
+	for _, tool := range listed.Tools {
+		if tool.Name != "create_story" {
+			continue
+		}
+		raw, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, field := range []string{"acceptance_criteria", "points", "theme", "origin"} {
+		if _, described := schema.Properties.Document.Properties[field]; !described {
+			t.Errorf("the document of create_story does not describe %q: %+v", field, schema.Properties.Document)
+		}
+	}
+}
+
 func TestWhenTheRepositoryCannotBeFoundTheToolsSayWhatIsMissing(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, ""))
