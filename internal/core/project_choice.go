@@ -97,10 +97,24 @@ func readProject(database string) (project projectEntry, found bool, err error) 
 		return projectEntry{}, false, err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
-	project.database = database
-	err = db.QueryRow(`SELECT label, status FROM records WHERE type = 'project'`).Scan(&project.label, &project.status)
+	project, found, err = queryProject(db)
 	if err != nil {
 		return projectEntry{}, false, fmt.Errorf("reading the project in %s: %w", database, err)
 	}
-	return project, true, nil
+	project.database = database
+	return project, found, nil
+}
+
+func queryProject(db *sql.DB) (project projectEntry, found bool, err error) {
+	var hasRecords bool
+	err = db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'records')`).
+		Scan(&hasRecords)
+	if err != nil || !hasRecords {
+		return projectEntry{}, false, err
+	}
+	err = db.QueryRow(`SELECT label, status FROM records WHERE type = 'project'`).Scan(&project.label, &project.status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return projectEntry{}, false, nil
+	}
+	return project, err == nil, err
 }

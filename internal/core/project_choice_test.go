@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -70,5 +71,30 @@ func TestAProjectNameThatDoesNotExistIsRefused(t *testing.T) {
 	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
 	if stored := storedRecords(t, database, "iteration"); len(stored) != 0 {
 		t.Errorf("iterations of feature-a = %+v, want none", stored)
+	}
+}
+
+func TestAFolderWithoutADatabaseOrADatabaseWithoutAProjectRecordIsNotAProject(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	repository := filepath.Join(home, ".local", "share", "xp", "acme", "sample")
+	if err := os.MkdirAll(filepath.Join(repository, "no-database"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	leaveDatabase(t, filepath.Join(repository, "empty", "xp.db"), nil)
+	leaveDatabase(t, filepath.Join(repository, "unrelated", "xp.db"), []string{`CREATE TABLE unrelated (id INTEGER)`})
+	leaveDatabase(t, filepath.Join(repository, "no-record", "xp.db"), []string{
+		`CREATE TABLE records (id INTEGER PRIMARY KEY, type TEXT NOT NULL, label TEXT NOT NULL,
+			title TEXT, status TEXT NOT NULL, parent INTEGER, position INTEGER, created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL, closed_at TEXT, document TEXT NOT NULL)`,
+	})
+	createProject(t, workspace, "feature-a")
+
+	if _, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"}); err != nil {
+		t.Fatalf("CreateIteration() error = %v, want the only real project to be used", err)
+	}
+	_, err := workspace.CreateIteration(core.NewIteration{Project: "no-record", Label: "1", Title: "First"})
+	if err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("CreateIteration() in a folder without a project record error = %v, want it not to exist", err)
 	}
 }
