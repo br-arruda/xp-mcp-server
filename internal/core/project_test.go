@@ -26,7 +26,7 @@ func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
 		t.Fatalf("CreateProject() error = %v", err)
 	}
 
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	projects := projectRecords(t, database)
 	want := projectRecord{Label: "feature-a", Status: "open", Host: "example.com", Path: "acme/sample"}
 	if len(projects) != 1 || projects[0].withoutTimes() != want {
@@ -40,7 +40,7 @@ func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
 func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	if _, err := workspace.CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestCreatingAProjectReturnsItsRecordAndCreatingItAgainReturnsTheSameOne(t *
 		t.Fatal(err)
 	}
 
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	stored := projectRecords(t, database)[0]
 	want := core.Project{ID: stored.ID, Label: "feature-a", Status: "open", CreatedAt: stored.CreatedAt}
 	if created != want || again != want {
@@ -79,7 +79,7 @@ func TestCreatingAProjectReturnsItsRecordAndCreatingItAgainReturnsTheSameOne(t *
 func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	if _, err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestALabelWithAccentsSpacesOrURLCharactersNamesItsOwnFolder(t *testing.T) {
 			t.Errorf("CreateProject(%q) error = %v", label, err)
 			continue
 		}
-		database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", label, "xp.db")
+		database := databaseOf(home, label)
 		if projects := projectRecords(t, database); len(projects) != 1 || projects[0].Label != label {
 			t.Errorf("project records of %q = %+v, want one with its label", label, projects)
 		}
@@ -126,7 +126,7 @@ func TestADatabaseLeftWithoutItsProjectRecordIsCompleted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			home := gittest.IsolateFromTheUser(t)
 			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-			database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+			database := databaseOf(home, "feature-a")
 			leaveDatabase(t, database, statements)
 
 			if _, err := workspace.CreateProject("feature-a"); err != nil {
@@ -263,4 +263,8 @@ func TestWithoutHomeTheErrorSaysSo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "HOME is not set") {
 		t.Errorf("OpenWorkspace() error = %v, want one saying HOME is not set", err)
 	}
+}
+
+func databaseOf(home, project string) string {
+	return core.DatabasePath(home, "acme", "sample", project)
 }

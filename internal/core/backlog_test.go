@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -16,7 +15,7 @@ func TestTheBacklogHoldsTheOpenIterationsInTheOrderTheyWereCreated(t *testing.T)
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Created first"})
 	closed := createIteration(t, workspace, core.NewIteration{Label: "1", Title: "Closed"})
 	createIteration(t, workspace, core.NewIteration{Label: "0", Title: "Created last"})
-	setStatus(t, filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db"), closed.ID, "closed")
+	setStatus(t, databaseOf(home, "feature-a"), closed.ID, "closed")
 
 	backlog := readBacklog(t, workspace, "")
 
@@ -54,7 +53,7 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *
 	done := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
 	discarded := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	setStatus(t, database, started.ID, "in_progress")
 	setStatus(t, database, done.ID, "done")
 	setStatus(t, database, discarded.ID, "discarded")
@@ -77,7 +76,7 @@ func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStories(t *testing.T)
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	for label, status := range map[string]string{"1": "done", "2": "done", "3": "discarded", "4": "pending"} {
 		story := createStory(t, workspace, core.NewStory{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
 		setStatus(t, database, story.ID, status)

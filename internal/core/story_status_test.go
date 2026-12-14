@@ -2,7 +2,6 @@ package core_test
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -34,7 +33,7 @@ func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
 	if read := readStory(t, workspace, "1", "3"); !reflect.DeepEqual(read, story) {
 		t.Errorf("ReadStory() = %+v, want %+v", read, story)
 	}
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	var stored map[string]any
 	if err := json.Unmarshal([]byte(storedRecords(t, database, "story")[0].Document), &stored); err != nil || stored["started_at"] != story.StartedAt {
 		t.Errorf("stored document = %v (%v), want the start date in it", stored, err)
@@ -63,7 +62,7 @@ func TestReturningAStartedStoryToPendingRemovesItsStartDate(t *testing.T) {
 	if story.Status != "pending" || story.StartedAt != "" || story.ClosedAt != "" || story.UpdatedAt < started.UpdatedAt {
 		t.Errorf("ChangeStoryStatus() = %+v, want it pending, without a start date, updated after %s", story, started.UpdatedAt)
 	}
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	var stored map[string]any
 	if err := json.Unmarshal([]byte(storedRecords(t, database, "story")[0].Document), &stored); err != nil || !reflect.DeepEqual(stored, criteria()) {
 		t.Errorf("stored document = %v (%v), want %v", stored, err, criteria())

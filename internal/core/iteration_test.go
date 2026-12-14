@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +19,7 @@ func TestAnIterationIsCreatedOpenInTheOnlyOpenProject(t *testing.T) {
 		t.Fatalf("CreateIteration() error = %v", err)
 	}
 
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	stored := storedRecords(t, database, "iteration")
 	want := core.Iteration{ID: stored[0].ID, Label: "1", Title: "Walking skeleton", Status: "open", CreatedAt: stored[0].CreatedAt}
 	if len(stored) != 1 || iteration != want || stored[0].Title != want.Title || stored[0].Status != want.Status {
@@ -42,7 +41,7 @@ func TestAnIterationLabelRepeatedInTheSameProjectIsRefused(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `iteration "1" already exists`) {
 		t.Errorf("CreateIteration() error = %v, want one saying iteration \"1\" already exists", err)
 	}
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	if stored := storedRecords(t, database, "iteration"); len(stored) != 1 || stored[0].Title != "First" {
 		t.Errorf("stored iterations = %+v, want only the first", stored)
 	}

@@ -74,7 +74,7 @@ func runTwoProcessesAtOnce(t *testing.T, body, checkout string, env ...string) [
 
 func assertOneProjectRecord(t *testing.T, home string) {
 	t.Helper()
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	if projects := projectRecords(t, database); len(projects) != 1 {
 		t.Errorf("project records = %+v, want exactly one", projects)
 	}
@@ -83,7 +83,7 @@ func assertOneProjectRecord(t *testing.T, home string) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if !strings.HasPrefix(entry.Name(), "xp.db") {
+		if !strings.HasPrefix(entry.Name(), filepath.Base(database)) {
 			t.Errorf("unexpected file left in the project folder: %s", entry.Name())
 		}
 	}

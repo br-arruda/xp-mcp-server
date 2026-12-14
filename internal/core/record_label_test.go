@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -47,7 +46,7 @@ func TestAnEmptyLabelOrTitleIsRefusedNamingTheField(t *testing.T) {
 		}
 	}
 
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	if stored := storedRecords(t, database, "iteration"); len(stored) != 1 {
 		t.Errorf("stored iterations = %+v, want only the first", stored)
 	}

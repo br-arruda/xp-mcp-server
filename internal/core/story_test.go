@@ -2,7 +2,6 @@ package core_test
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -28,7 +27,7 @@ func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T
 		t.Fatalf("CreateStory() error = %v", err)
 	}
 
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	stored := storedRecords(t, database, "story")
 	if len(stored) != 2 {
 		t.Fatalf("stored stories = %+v, want two", stored)
@@ -61,7 +60,7 @@ func TestAStoryForAnIterationThatDoesNotExistIsRefusedNamingTheIteration(t *test
 	if err == nil || !strings.Contains(err.Error(), `iteration "7" does not exist`) {
 		t.Errorf("CreateStory() error = %v, want one saying iteration \"7\" does not exist", err)
 	}
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	if stored := storedRecords(t, database, "story"); len(stored) != 0 {
 		t.Errorf("stored stories = %+v, want none", stored)
 	}
@@ -84,7 +83,7 @@ func TestAStoryLabelIsRefusedTwiceInAnIterationButAcceptedInAnother(t *testing.T
 	if elsewhere != nil {
 		t.Errorf("CreateStory() in another iteration error = %v, want nil", elsewhere)
 	}
-	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	database := databaseOf(home, "feature-a")
 	if stored := storedRecords(t, database, "story"); len(stored) != 2 || stored[0].Title != "Original" || stored[1].Title != "Other" {
 		t.Errorf("stored stories = %+v, want the original and the one in the other iteration", stored)
 	}
@@ -113,7 +112,7 @@ func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t 
 	created := createStory(t, workspace, core.NewStory{Iteration: "2", Label: "3", Title: "Wanted", Document: map[string]any{
 		"acceptance_criteria": []any{"It is read."}, "points": "Spike 2h", "risk": map[string]any{"level": "high"},
 	}})
-	setStatus(t, filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db"), created.ID, "discarded")
+	setStatus(t, databaseOf(home, "feature-a"), created.ID, "discarded")
 
 	story, err := workspace.ReadStory(core.StoryName{Iteration: "2", Label: "3"})
 	if err != nil {
