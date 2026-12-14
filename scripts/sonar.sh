@@ -28,6 +28,13 @@ if [ ${#missing[@]} -gt 0 ]; then
   exit 1
 fi
 
+for command in sonar-scanner gh; do
+  if ! command -v "$command" >/dev/null; then
+    echo "$command is not on the PATH: install it, or, at a push, skip this hook with SKIP=sonar." >&2
+    exit 1
+  fi
+done
+
 branch=$(git symbolic-ref --short -q HEAD) || {
   echo "HEAD is detached: check out the branch to analyse." >&2
   exit 1
