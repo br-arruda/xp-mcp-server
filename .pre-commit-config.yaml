@@ -1,0 +1,13 @@
+# A single `pre-commit install` in a fresh clone must install every stage this file checks.
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+# A hook that names no stage would otherwise run again at the message and at the push.
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+        # Listing types replaces the hook's defaults, which lack `spike`, so the contract's list
+        # is repeated whole.
+        args: [build, chore, ci, docs, feat, fix, perf, refactor, revert, spike, style, test]
