@@ -52,6 +52,13 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 		if err != nil {
 			return err
 		}
+		taken, err := labelTaken(tx, "story", iteration, story.Label)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return fmt.Errorf("story %q already exists in iteration %q", story.Label, story.Iteration)
+		}
 		return tx.QueryRow(`INSERT INTO records (type, label, title, status, parent, position, created_at, updated_at, document)
 			VALUES ('story', ?, ?, ?, ?,
 				(SELECT COALESCE(MAX(position), 0) + 1 FROM records WHERE type = 'story' AND parent = ?),

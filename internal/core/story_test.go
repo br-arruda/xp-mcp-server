@@ -66,6 +66,29 @@ func TestAStoryForAnIterationThatDoesNotExistIsRefusedNamingTheIteration(t *test
 	}
 }
 
+func TestAStoryLabelIsRefusedTwiceInAnIterationButAcceptedInAnother(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Original", Document: criteria()})
+
+	_, repeated := workspace.CreateStory(core.NewStory{Iteration: "1", Label: "3", Title: "Copy", Document: criteria()})
+	_, elsewhere := workspace.CreateStory(core.NewStory{Iteration: "2", Label: "3", Title: "Other", Document: criteria()})
+
+	if repeated == nil || !strings.Contains(repeated.Error(), `story "3" already exists in iteration "1"`) {
+		t.Errorf("CreateStory() in the same iteration error = %v, want one saying story \"3\" already exists", repeated)
+	}
+	if elsewhere != nil {
+		t.Errorf("CreateStory() in another iteration error = %v, want nil", elsewhere)
+	}
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	if stored := storedRecords(t, database, "story"); len(stored) != 2 || stored[0].Title != "Original" || stored[1].Title != "Other" {
+		t.Errorf("stored stories = %+v, want the original and the one in the other iteration", stored)
+	}
+}
+
 func criteria() map[string]any {
 	return map[string]any{"acceptance_criteria": []any{"It works."}}
 }
