@@ -1,4 +1,4 @@
-package core_test
+package gittest
 
 import (
 	"os"
@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// The tests must not read the user's git configuration nor write to the user's local folder.
-func isolateFromTheUser(t *testing.T) (home string) {
+// IsolateFromTheUser keeps a test from reading the user's git configuration and from writing to
+// the user's local folder.
+func IsolateFromTheUser(t *testing.T) (home string) {
 	t.Helper()
 	home = t.TempDir()
 	t.Setenv("HOME", home)
@@ -19,19 +20,19 @@ func isolateFromTheUser(t *testing.T) (home string) {
 	return home
 }
 
-func newCheckout(t *testing.T, origin string) string {
+func NewCheckout(t *testing.T, origin string) string {
 	t.Helper()
 	checkout := filepath.Join(t.TempDir(), "checkout")
-	git(t, "", "init", "--quiet", checkout)
-	git(t, checkout, "-c", "user.name=test", "-c", "user.email=test@example.com",
+	Git(t, "", "init", "--quiet", checkout)
+	Git(t, checkout, "-c", "user.name=test", "-c", "user.email=test@example.com",
 		"commit", "--quiet", "--allow-empty", "--message", "start")
 	if origin != "" {
-		git(t, checkout, "remote", "add", "origin", origin)
+		Git(t, checkout, "remote", "add", "origin", origin)
 	}
 	return checkout
 }
 
-func git(t *testing.T, dir string, args ...string) {
+func Git(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir

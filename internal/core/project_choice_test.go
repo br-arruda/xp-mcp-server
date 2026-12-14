@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 func TestWithNoProjectTheErrorSaysToCreateOne(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 
 	_, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
 
@@ -22,8 +23,8 @@ func TestWithNoProjectTheErrorSaysToCreateOne(t *testing.T) {
 }
 
 func TestWithMoreThanOneOpenProjectAndNoNameTheOpenOnesAreListed(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-b")
 	createProject(t, workspace, "feature-a")
 
@@ -41,8 +42,8 @@ func TestWithMoreThanOneOpenProjectAndNoNameTheOpenOnesAreListed(t *testing.T) {
 }
 
 func TestANamedProjectIsUsedEvenWithOthersOpen(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createProject(t, workspace, "feature-b")
 
@@ -59,8 +60,8 @@ func TestANamedProjectIsUsedEvenWithOthersOpen(t *testing.T) {
 }
 
 func TestAProjectNameThatDoesNotExistIsRefused(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 
 	_, err := workspace.CreateIteration(core.NewIteration{Project: "feature-z", Label: "1", Title: "First"})
@@ -75,8 +76,8 @@ func TestAProjectNameThatDoesNotExistIsRefused(t *testing.T) {
 }
 
 func TestAFolderWithoutADatabaseOrADatabaseWithoutAProjectRecordIsNotAProject(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	repository := filepath.Join(home, ".local", "share", "xp", "acme", "sample")
 	if err := os.MkdirAll(filepath.Join(repository, "no-database"), 0o700); err != nil {
 		t.Fatal(err)

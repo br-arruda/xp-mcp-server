@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	iteration := createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "14a", Title: "Earlier", Document: criteria()})
@@ -50,8 +51,8 @@ func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T
 }
 
 func TestAStoryForAnIterationThatDoesNotExistIsRefusedNamingTheIteration(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 
@@ -67,8 +68,8 @@ func TestAStoryForAnIterationThatDoesNotExistIsRefusedNamingTheIteration(t *test
 }
 
 func TestAStoryLabelIsRefusedTwiceInAnIterationButAcceptedInAnother(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})

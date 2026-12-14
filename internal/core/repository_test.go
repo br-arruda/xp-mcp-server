@@ -7,17 +7,18 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 func TestTheRepositoryIsTheSameFromTheCheckoutASubdirectoryOrALinkedWorktree(t *testing.T) {
-	isolateFromTheUser(t)
-	checkout := newCheckout(t, "git@example.com:acme/sample.git")
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "git@example.com:acme/sample.git")
 	subdirectory := filepath.Join(checkout, "sub", "deeper")
 	if err := os.MkdirAll(subdirectory, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	worktree := filepath.Join(t.TempDir(), "worktree")
-	git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
 
 	want := core.Repository{Host: "example.com", Organization: "acme", Name: "sample"}
 	for _, dir := range []string{checkout, subdirectory, worktree} {
@@ -33,7 +34,7 @@ func TestTheRepositoryIsTheSameFromTheCheckoutASubdirectoryOrALinkedWorktree(t *
 }
 
 func TestOutsideAGitRepositoryTheErrorSaysSo(t *testing.T) {
-	isolateFromTheUser(t)
+	gittest.IsolateFromTheUser(t)
 
 	_, err := core.FindRepository(t.TempDir())
 
@@ -43,8 +44,8 @@ func TestOutsideAGitRepositoryTheErrorSaysSo(t *testing.T) {
 }
 
 func TestWithoutAnOriginTheErrorSaysSo(t *testing.T) {
-	isolateFromTheUser(t)
-	checkout := newCheckout(t, "")
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "")
 
 	_, err := core.FindRepository(checkout)
 

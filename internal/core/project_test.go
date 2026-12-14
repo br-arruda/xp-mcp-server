@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	_ "modernc.org/sqlite"
 )
 
 func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
-	home := isolateFromTheUser(t)
-	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	workspace, err := core.OpenWorkspace(checkout)
 	if err != nil {
 		t.Fatal(err)
@@ -37,8 +38,8 @@ func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
 }
 
 func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
 	if _, err := workspace.CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
@@ -55,8 +56,8 @@ func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
 }
 
 func TestCreatingAProjectReturnsItsRecordAndCreatingItAgainReturnsTheSameOne(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 
 	created, err := workspace.CreateProject("feature-a")
 	if err != nil {
@@ -76,14 +77,14 @@ func TestCreatingAProjectReturnsItsRecordAndCreatingItAgainReturnsTheSameOne(t *
 }
 
 func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
-	home := isolateFromTheUser(t)
-	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
 	if _, err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
 	before := projectRecords(t, database)
-	git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/sample.git")
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/sample.git")
 
 	_, err := openWorkspace(t, checkout).CreateProject("feature-a")
 
@@ -96,8 +97,8 @@ func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
 }
 
 func TestALabelWithAccentsSpacesOrURLCharactersNamesItsOwnFolder(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 
 	for _, label := range []string{"migração", "two words", "what?#100%"} {
 		if _, err := workspace.CreateProject(label); err != nil {
@@ -123,8 +124,8 @@ func TestADatabaseLeftWithoutItsProjectRecordIsCompleted(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			home := isolateFromTheUser(t)
-			workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+			home := gittest.IsolateFromTheUser(t)
+			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 			database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
 			leaveDatabase(t, database, statements)
 
@@ -161,8 +162,8 @@ func leaveDatabase(t *testing.T, database string, statements []string) {
 }
 
 func TestALabelThatCannotBeAFolderNameCreatesNothing(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 
 	for _, label := range []string{"", "../escape", ".hidden"} {
 		if _, err := workspace.CreateProject(label); err == nil {
@@ -174,9 +175,9 @@ func TestALabelThatCannotBeAFolderNameCreatesNothing(t *testing.T) {
 }
 
 func TestWithoutARepositoryNothingIsCreated(t *testing.T) {
-	home := isolateFromTheUser(t)
+	home := gittest.IsolateFromTheUser(t)
 
-	for _, dir := range []string{t.TempDir(), newCheckout(t, "")} {
+	for _, dir := range []string{t.TempDir(), gittest.NewCheckout(t, "")} {
 		if _, err := core.OpenWorkspace(dir); err == nil {
 			t.Errorf("OpenWorkspace(%q) error = nil, want a refusal", dir)
 		}
@@ -253,8 +254,8 @@ func closeOrFail(t *testing.T, closer io.Closer) {
 }
 
 func TestWithoutHomeTheErrorSaysSo(t *testing.T) {
-	isolateFromTheUser(t)
-	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	t.Setenv("HOME", "")
 
 	_, err := core.OpenWorkspace(checkout)

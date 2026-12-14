@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 func TestAnIterationIsCreatedOpenInTheOnlyOpenProject(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 
 	iteration, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "Walking skeleton"})
@@ -31,8 +32,8 @@ func TestAnIterationIsCreatedOpenInTheOnlyOpenProject(t *testing.T) {
 }
 
 func TestAnIterationLabelRepeatedInTheSameProjectIsRefused(t *testing.T) {
-	home := isolateFromTheUser(t)
-	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 

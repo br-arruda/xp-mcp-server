@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 const (
@@ -18,8 +20,8 @@ const (
 )
 
 func TestTwoProcessesCreatingTheSameProjectAtOnceBothSucceed(t *testing.T) {
-	home := isolateFromTheUser(t)
-	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 
 	runTwoWritersAtOnce(t, checkout, 1)
 
@@ -27,8 +29,8 @@ func TestTwoProcessesCreatingTheSameProjectAtOnceBothSucceed(t *testing.T) {
 }
 
 func TestTwoProcessesWritingToAnExistingProjectAtOnceBothSucceed(t *testing.T) {
-	home := isolateFromTheUser(t)
-	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	if _, err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
