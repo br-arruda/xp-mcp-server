@@ -40,7 +40,7 @@ func TestTheBacklogOfAProjectWithoutIterationsIsAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrderWithWhoStartedThem(t *testing.T) {
+func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesAndSpikesInOneOrderEachWithItsType(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -50,10 +50,17 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrderWith
 	}
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Pending", Document: withPoints(float64(3))})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Started", Document: withPoints(0.5)})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike pending", Document: timeBoxed()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S2", Title: "Spike done", Document: timeBoxed()})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "5", Title: "Taken", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S3", Title: "Spike taken", Document: map[string]any{
+		"uncertainties": []any{"Does it scale?"}, "time_box": "30min",
+	}})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S3", Status: "in_progress", By: "agent 9"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S2", Status: "done", Discovery: "It works."})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "5", Status: "in_progress", By: "agent 7"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "done", By: "agent 8"})
@@ -61,18 +68,20 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrderWith
 
 	backlog := readBacklog(t, workspace, "")
 
-	want := []core.BacklogStory{
-		{Label: "1", Title: "Pending", Status: "pending", Points: float64(3)},
-		{Label: "2", Title: "Started", Status: "in_progress", Points: 0.5},
-		{Label: "14a", Title: "Unestimated", Status: "pending"},
-		{Label: "5", Title: "Taken", Status: "in_progress", StartedBy: "agent 7"},
+	want := []core.BacklogItem{
+		{Type: "story", Label: "1", Title: "Pending", Status: "pending", Points: float64(3)},
+		{Type: "story", Label: "2", Title: "Started", Status: "in_progress", Points: 0.5},
+		{Type: "spike", Label: "S1", Title: "Spike pending", Status: "pending", TimeBox: "2h"},
+		{Type: "story", Label: "14a", Title: "Unestimated", Status: "pending"},
+		{Type: "story", Label: "5", Title: "Taken", Status: "in_progress", StartedBy: "agent 7"},
+		{Type: "spike", Label: "S3", Title: "Spike taken", Status: "in_progress", TimeBox: "30min", StartedBy: "agent 9"},
 	}
-	if len(backlog.Iterations) != 1 || !reflect.DeepEqual(backlog.Iterations[0].Stories, want) {
-		t.Errorf("backlog = %+v, want one iteration with the stories %+v", backlog, want)
+	if len(backlog.Iterations) != 1 || !reflect.DeepEqual(backlog.Iterations[0].Items, want) {
+		t.Errorf("backlog = %+v, want one iteration with the items %+v", backlog, want)
 	}
 }
 
-func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStories(t *testing.T) {
+func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStoriesAndSpikesTogether(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -84,15 +93,20 @@ func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStories(t *testing.T)
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "done"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "discarded", Reason: "Obsolete"})
+	for _, label := range []string{"S1", "S2", "S3"} {
+		createSpike(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Spike " + label, Document: timeBoxed()})
+	}
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "done", Discovery: "It works."})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S2", Status: "discarded", Reason: "Obsolete"})
 
 	backlog := readBacklog(t, workspace, "")
 
 	counts := map[string][2]int{}
 	for _, iteration := range backlog.Iterations {
-		counts[iteration.Label] = [2]int{iteration.DoneStories, iteration.DiscardedStories}
+		counts[iteration.Label] = [2]int{iteration.DoneItems, iteration.DiscardedItems}
 	}
-	if want := map[string][2]int{"1": {2, 1}, "2": {0, 0}}; !reflect.DeepEqual(counts, want) {
-		t.Errorf("done and discarded stories per iteration = %v, want %v", counts, want)
+	if want := map[string][2]int{"1": {3, 2}, "2": {0, 0}}; !reflect.DeepEqual(counts, want) {
+		t.Errorf("done and discarded items per iteration = %v, want %v", counts, want)
 	}
 }
 

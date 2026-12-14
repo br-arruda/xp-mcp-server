@@ -56,8 +56,8 @@ func TestAStoryDoneOrDiscardedLeavesTheBacklogAndEntersTheCountOfItsIteration(t 
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 
 	want := map[string]any{"iterations": []any{map[string]any{
-		"label": "1", "title": "First", "done_stories": float64(1), "discarded_stories": float64(1),
-		"stories": []any{map[string]any{"label": "3", "title": "Story 3", "status": "in_progress"}},
+		"label": "1", "title": "First", "done_items": float64(1), "discarded_items": float64(1),
+		"items": []any{map[string]any{"type": "story", "label": "3", "title": "Story 3", "status": "in_progress"}},
 	}}}
 	if !reflect.DeepEqual(backlog, want) {
 		t.Errorf("read_backlog returned %v, want %v", backlog, want)
@@ -102,7 +102,7 @@ func TestWhoStartsAStoryIsShownByReadStoryReadBacklogAndTheRefusalToStartItAgain
 	if started.StartedBy != "agent 7" || !reflect.DeepEqual(read, started) {
 		t.Errorf("change_item_status returned %+v and read_item %+v, want both started by \"agent 7\"", started, read)
 	}
-	stories := backlog["iterations"].([]any)[0].(map[string]any)["stories"].([]any)
+	stories := backlog["iterations"].([]any)[0].(map[string]any)["items"].([]any)
 	if stories[0].(map[string]any)["started_by"] != "agent 7" {
 		t.Errorf("read_backlog returned %v, want the story started by \"agent 7\"", backlog)
 	}

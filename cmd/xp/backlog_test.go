@@ -9,13 +9,13 @@ import (
 
 func TestTheBacklogPrintsEachOpenIterationWithItsOpenStoriesAsAnAlignedTableAndTheCountOfTheClosedOnes(t *testing.T) {
 	backlog := core.Backlog{Iterations: []core.BacklogIteration{
-		{Label: "1", Title: "Walking skeleton", DoneStories: 2, DiscardedStories: 1, Stories: []core.BacklogStory{
+		{Label: "1", Title: "Walking skeleton", DoneItems: 2, DiscardedItems: 1, Items: []core.BacklogItem{
 			{Label: "7", Title: "Command line", Status: "in_progress", Points: float64(2)},
 			{Label: "14a", Title: "Spike on worktrees", Status: "pending", Points: "Spike 2h"},
 			{Label: "8", Title: "Unestimated", Status: "pending"},
 			{Label: "9", Title: "Half a point", Status: "pending", Points: 0.5},
 		}},
-		{Label: "2", Title: "Nothing open", Stories: []core.BacklogStory{}},
+		{Label: "2", Title: "Nothing open", Items: []core.BacklogItem{}},
 	}}
 	var out strings.Builder
 

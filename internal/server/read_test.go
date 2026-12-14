@@ -30,10 +30,10 @@ func TestReadBacklogReturnsTheOpenIterationsWithTheirStoriesAndNothingElseOfTheD
 		t.Errorf("read_backlog without iterations returned %v, want %v", empty, want)
 	}
 	want := map[string]any{"iterations": []any{map[string]any{
-		"label": "1", "title": "First", "done_stories": float64(0), "discarded_stories": float64(0),
-		"stories": []any{
-			map[string]any{"label": "1", "title": "Estimated", "status": "pending", "points": float64(3)},
-			map[string]any{"label": "2", "title": "Unestimated", "status": "pending"},
+		"label": "1", "title": "First", "done_items": float64(0), "discarded_items": float64(0),
+		"items": []any{
+			map[string]any{"type": "story", "label": "1", "title": "Estimated", "status": "pending", "points": float64(3)},
+			map[string]any{"type": "story", "label": "2", "title": "Unestimated", "status": "pending"},
 		},
 	}}}
 	if !reflect.DeepEqual(backlog, want) {

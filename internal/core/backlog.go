@@ -11,19 +11,21 @@ type Backlog struct {
 }
 
 type BacklogIteration struct {
-	id               int64
-	Label            string         `json:"label"`
-	Title            string         `json:"title"`
-	Stories          []BacklogStory `json:"stories"`
-	DoneStories      int            `json:"done_stories"`
-	DiscardedStories int            `json:"discarded_stories"`
+	id             int64
+	Label          string        `json:"label"`
+	Title          string        `json:"title"`
+	Items          []BacklogItem `json:"items"`
+	DoneItems      int           `json:"done_items"`
+	DiscardedItems int           `json:"discarded_items"`
 }
 
-type BacklogStory struct {
+type BacklogItem struct {
+	Type      string `json:"type"`
 	Label     string `json:"label"`
 	Title     string `json:"title"`
 	Status    string `json:"status"`
 	Points    any    `json:"points,omitempty"`
+	TimeBox   string `json:"time_box,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
 }
 
@@ -39,7 +41,7 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 			return err
 		}
 		for i := range backlog.Iterations {
-			if backlog.Iterations[i].Stories, err = openStories(tx, backlog.Iterations[i].id); err != nil {
+			if backlog.Iterations[i].Items, err = openItems(tx, backlog.Iterations[i].id); err != nil {
 				return err
 			}
 		}
@@ -51,28 +53,32 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 func openIterations(tx *sql.Tx) ([]BacklogIteration, error) {
 	return queryAll(tx, func(rows *sql.Rows) (iteration BacklogIteration, err error) {
 		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title,
-			&iteration.DoneStories, &iteration.DiscardedStories)
+			&iteration.DoneItems, &iteration.DiscardedItems)
 	}, `SELECT iteration.id, iteration.label, iteration.title,
-			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = :done),
-			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = :discarded)
+			(SELECT COUNT(*) FROM records WHERE `+isItem+` AND parent = iteration.id AND status = :done),
+			(SELECT COUNT(*) FROM records WHERE `+isItem+` AND parent = iteration.id AND status = :discarded)
 		FROM records AS iteration
 		WHERE iteration.type = 'iteration' AND iteration.status = :open ORDER BY iteration.id`,
 		sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded), sql.Named("open", statusOpen))
 }
 
-func openStories(tx *sql.Tx, iteration int64) ([]BacklogStory, error) {
-	return queryAll(tx, func(rows *sql.Rows) (story BacklogStory, err error) {
-		var points, startedBy sql.NullString
-		if err := rows.Scan(&story.Label, &story.Title, &story.Status, &points, &startedBy); err != nil {
-			return story, err
+func openItems(tx *sql.Tx, iteration int64) ([]BacklogItem, error) {
+	return queryAll(tx, func(rows *sql.Rows) (item BacklogItem, err error) {
+		var points, timeBox, startedBy sql.NullString
+		if err := rows.Scan(&item.Type, &item.Label, &item.Title, &item.Status, &points, &timeBox, &startedBy); err != nil {
+			return item, err
 		}
-		story.StartedBy = startedBy.String
+		item.TimeBox, item.StartedBy = timeBox.String, startedBy.String
 		if !points.Valid {
-			return story, nil
+			return item, nil
 		}
-		return story, json.Unmarshal([]byte(points.String), &story.Points)
-	}, `SELECT label, title, status, document -> '$.points', document ->> '$.started_by' FROM records
-		WHERE type = 'story' AND parent = :iteration AND status IN (:pending, :in_progress) ORDER BY position`,
+		return item, json.Unmarshal([]byte(points.String), &item.Points)
+	}, `SELECT type, label, title, status,
+			CASE type WHEN 'story' THEN document -> '$.points' END,
+			CASE type WHEN 'spike' THEN document ->> '$.time_box' END,
+			document ->> '$.started_by'
+		FROM records
+		WHERE `+isItem+` AND parent = :iteration AND status IN (:pending, :in_progress) ORDER BY position`,
 		sql.Named("iteration", iteration), sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress))
 }
 

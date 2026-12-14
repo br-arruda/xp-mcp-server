@@ -134,8 +134,8 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	printed, stderr, status := runXP(t, checkout, "backlog")
 
 	wantPending := map[string]any{"iterations": []any{map[string]any{
-		"label": "1", "title": "First", "done_stories": float64(0), "discarded_stories": float64(0),
-		"stories": []any{map[string]any{"label": "1", "title": "Journey", "status": "pending", "points": float64(2)}},
+		"label": "1", "title": "First", "done_items": float64(0), "discarded_items": float64(0),
+		"items": []any{map[string]any{"type": "story", "label": "1", "title": "Journey", "status": "pending", "points": float64(2)}},
 	}}}
 	if !reflect.DeepEqual(pending, wantPending) {
 		t.Errorf("read_backlog before the start returned %v, want %v", pending, wantPending)
@@ -147,7 +147,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 		t.Errorf("change_item_status to done returned %v, want it done, keeping its start date", done)
 	}
 	wantClosed := map[string]any{"iterations": []any{map[string]any{
-		"label": "1", "title": "First", "done_stories": float64(1), "discarded_stories": float64(0), "stories": []any{},
+		"label": "1", "title": "First", "done_items": float64(1), "discarded_items": float64(0), "items": []any{},
 	}}}
 	if !reflect.DeepEqual(closed, wantClosed) {
 		t.Errorf("read_backlog after the story is done returned %v, want %v", closed, wantClosed)
