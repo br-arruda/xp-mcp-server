@@ -16,8 +16,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+var started = time.Now().Format(time.RFC3339Nano)
+
 type report struct {
 	Stage           string            `json:"stage"`
+	PID             int               `json:"pid"`
+	Started         string            `json:"process_started"`
+	GitCommonDir    string            `json:"git_common_dir"`
 	WorkingDir      string            `json:"working_dir"`
 	GitTopLevel     string            `json:"git_top_level"`
 	GitOrigin       string            `json:"git_origin"`
@@ -67,12 +72,15 @@ func snapshot(stage string) report {
 		wd = "error: " + err.Error()
 	}
 	r := report{
-		Stage:       stage,
-		WorkingDir:  wd,
-		GitTopLevel: git("rev-parse", "--show-toplevel"),
-		GitOrigin:   git("remote", "get-url", "origin"),
-		Env:         map[string]string{},
-		Roots:       []string{},
+		Stage:        stage,
+		PID:          os.Getpid(),
+		Started:      started,
+		GitCommonDir: git("rev-parse", "--path-format=absolute", "--git-common-dir"),
+		WorkingDir:   wd,
+		GitTopLevel:  git("rev-parse", "--show-toplevel"),
+		GitOrigin:    git("remote", "get-url", "origin"),
+		Env:          map[string]string{},
+		Roots:        []string{},
 	}
 	for _, entry := range os.Environ() {
 		name, value, _ := strings.Cut(entry, "=")

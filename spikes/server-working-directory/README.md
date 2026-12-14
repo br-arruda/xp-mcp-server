@@ -149,3 +149,121 @@ configuration.
   parameter on the tools; choosing it is a decision for the owner, not taken here.
 - Unchecked items 2 and 3 become acceptance criteria of the story that documents how to register
   the server in each assistant.
+
+## Extension: git worktrees
+
+Time box: 30 minutes, on 2026-12-13. This extension checks unchecked item 1 above for git
+worktrees.
+
+### Question
+
+When the assistant's session is in a linked git worktree, does the server still identify the
+right project? Which directory and which `origin` does it see, and is the server process
+restarted when the session changes directory?
+
+### Answer
+
+Yes for the project, not always for the checkout. Every linked worktree reports the same
+`origin` as the main checkout, so identifying the project by `origin` at start holds in every
+case run, and the project database, derived from `HOME` and `origin`, is the same. What the
+server sees as its checkout is the directory the session was in when the server was born: a
+session started in a worktree gives a server in that worktree, but a session that enters a
+worktree later, or changes directory through its shell, keeps the same server process in the
+old directory. Neither assistant restarted the server in any run. In Claude Code only the
+deprecated roots follow the session into the worktree.
+
+### What was proven
+
+Versions as above. `$W` is a new disposable directory; `$W/checkout` is a git repository with
+`origin` set to `https://example.com/acme/sample.git` and a subdirectory `sub`, and
+`$W/wt-linked` is a linked worktree of it made with `git worktree add $W/wt-linked -b feature`.
+The probe now also records its process id (`pid`), the instant the process started
+(`process_started`) and `git rev-parse --path-format=absolute --git-common-dir`, in every log
+line and every tool result, so two calls answered by one process show the same `pid` and
+`process_started`. The Claude Code runs use
+`--mcp-config $W/claude-mcp-N.json --strict-mcp-config`, and the Codex runs the same `-c`
+options as proof 4 above, each with its own log file.
+
+1. **Git alone: a linked worktree has its own top level and shares `origin` and the common
+   directory with the main checkout.**
+   `cd $W/wt-linked/sub && git rev-parse --show-toplevel && git remote get-url origin && git rev-parse --git-common-dir`
+   Result: `$W/wt-linked`, `https://example.com/acme/sample.git`, `$W/checkout/.git`.
+
+2. **Claude Code, session started in the main checkout that enters a worktree with the
+   `EnterWorktree` tool: the server is the same process and still sees the main checkout;
+   only the roots move.**
+   `cd $W/checkout && claude -p "<call where_am_i; call EnterWorktree with path $W/checkout/.claude/worktrees/wt-enter; call where_am_i again>" ... --allowedTools "mcp__probe__where_am_i EnterWorktree"`
+   (the worktree was made beforehand with `git worktree add`, because the tool only enters
+   existing worktrees under `.claude/worktrees/`)
+   Result: both calls `"pid": 1274122` with the same `process_started`, `"working_dir"` and
+   `"git_top_level": "$W/checkout"`, `"git_origin": "https://example.com/acme/sample.git"`,
+   `CLAUDE_PROJECT_DIR` `$W/checkout`; `"roots"` went from `file://$W/checkout` to
+   `file://$W/checkout/.claude/worktrees/wt-enter`.
+
+3. **Claude Code, session started inside a linked worktree: the server is born there.**
+   `cd $W/wt-linked && claude -p "<call where_am_i; cd $W/wt-linked/sub; pwd; call where_am_i again>" ... --allowedTools "mcp__probe__where_am_i Bash"`
+   Result: `"working_dir"`, `"git_top_level"` and `CLAUDE_PROJECT_DIR` `$W/wt-linked`,
+   `"git_common_dir": "$W/checkout/.git"`, `"git_origin": "https://example.com/acme/sample.git"`.
+
+4. **Claude Code, session started with the `--worktree` option: the server is born in the new
+   worktree.**
+   `cd $W/checkout && claude -w flagwt -p "<call where_am_i once>" ... --allowedTools mcp__probe__where_am_i`
+   Result: `"working_dir"` and `"git_top_level": "$W/checkout/.claude/worktrees/flagwt"`,
+   `"git_origin": "https://example.com/acme/sample.git"`.
+
+5. **Claude Code, a `cd` through the shell tool changes nothing the server sees.** Same run as 3.
+   Result: `pwd` printed `$W/wt-linked/sub`; both calls `"pid": 1274223` with the same
+   `process_started` and `"working_dir": "$W/wt-linked"`.
+
+6. **Codex, linked worktree as the session's working root: the server is born there, and a
+   `cd` through the shell changes nothing it sees.**
+   `cd $W && codex exec --ephemeral -s read-only -C $W/wt-linked -c ... "<call where_am_i; run cd $W/wt-linked/sub && pwd; call where_am_i again>"`
+   Result: `pwd` printed `$W/wt-linked/sub`; both calls `"pid": 1274630` with the same
+   `process_started`, `"working_dir"` and `"git_top_level": "$W/wt-linked"`,
+   `"git_common_dir": "$W/checkout/.git"`, `"git_origin": "https://example.com/acme/sample.git"`.
+   Codex runs each shell command as a separate `bash -lc` in the working root, so a `cd` does not
+   even persist between its own commands.
+
+7. **Documentation read, consistent with the runs.**
+   - Claude Code `--help`: `-w, --worktree [name]` creates a git worktree for the session.
+     The `EnterWorktree` tool switches the session into a new or existing worktree under
+     `.claude/worktrees/`, and the Bash tool keeps a `cd` only while it stays inside the working
+     directories.
+   - Codex `exec --help`: `-C, --cd <DIR>` and `--worktree` ("Run the session in a new managed
+     Git worktree"). Codex source, TUI slash commands: `/cd` ("change the current working
+     directory") and `/worktree` (start or continue a conversation in a separate worktree).
+     The TUI offers no command that restarts MCP servers; a reload exists only as the app-server
+     request `config/mcpServer/reload`.
+
+### What was not checked, and why
+
+1. **Codex `/cd` and `/worktree` in the middle of a session.** They exist only in the
+   interactive TUI, and this spike is limited to non-interactive runs. Whether Codex restarts
+   MCP servers when `/cd` changes the working directory is not known.
+2. **Codex `--worktree`.** `codex exec --worktree` refuses `--ephemeral`
+   (`Error: --worktree cannot be combined with --ephemeral`), and a non-ephemeral run stores a
+   session under the user's Codex directory, which this spike must not touch. By analogy with
+   proof 6 the server would be born in the managed worktree, but that is not proven.
+3. **`EnterWorktree` with a new name instead of an existing path.** Only the path form was run;
+   the name form creates the worktree first and should behave as proof 2.
+4. **Interactive Claude Code sessions.** Only `claude -p` was run; the `/mcp` reconnect of an
+   interactive session restarts the server, and in which directory is not known.
+5. The limits of the first spike still apply: Linux only, command-line configuration only.
+
+### What this changes in the next stories
+
+- Identification at start (the first story) holds: `origin` is the same in every worktree, so
+  the project and its database are the same whichever worktree the session is in. Nothing in
+  the earlier sections is contradicted.
+- The checkout the server writes "repository" files to (decisions, spikes, the project
+  document, per ADR-002) is the top level of the directory it was born in. A session that
+  enters a worktree after start (Claude Code `EnterWorktree`, probably Codex `/cd` and
+  `/worktree`) would get those files in the main checkout, not in the worktree it is working
+  in. This is now proven for Claude Code, so the acceptance criterion proposed above for the
+  first story that writes a repository file stands, and it fails without a change: the owner
+  must choose between an optional path parameter on the tools (the fallback the specification
+  recommends) and documenting that such sessions must restart the server.
+- Roots are not a way out: they follow the worktree in Claude Code but are deprecated, empty in
+  Codex, and only reachable through the multi round-trip request.
+- `git rev-parse --show-toplevel` is the right call for the checkout and must not be replaced by
+  `--git-common-dir`, which points to the main checkout's `.git` from every worktree.
