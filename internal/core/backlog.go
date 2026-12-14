@@ -11,10 +11,12 @@ type Backlog struct {
 }
 
 type BacklogIteration struct {
-	id      int64
-	Label   string         `json:"label"`
-	Title   string         `json:"title"`
-	Stories []BacklogStory `json:"stories"`
+	id               int64
+	Label            string         `json:"label"`
+	Title            string         `json:"title"`
+	Stories          []BacklogStory `json:"stories"`
+	DoneStories      int            `json:"done_stories"`
+	DiscardedStories int            `json:"discarded_stories"`
 }
 
 type BacklogStory struct {
@@ -47,8 +49,13 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 
 func openIterations(db *sql.DB) ([]BacklogIteration, error) {
 	return queryAll(db, func(rows *sql.Rows) (iteration BacklogIteration, err error) {
-		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title)
-	}, `SELECT id, label, title FROM records WHERE type = 'iteration' AND status = 'open' ORDER BY id`)
+		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title,
+			&iteration.DoneStories, &iteration.DiscardedStories)
+	}, `SELECT iteration.id, iteration.label, iteration.title,
+			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = 'done'),
+			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = 'discarded')
+		FROM records AS iteration
+		WHERE iteration.type = 'iteration' AND iteration.status = 'open' ORDER BY iteration.id`)
 }
 
 func openStories(db *sql.DB, iteration int64) ([]BacklogStory, error) {

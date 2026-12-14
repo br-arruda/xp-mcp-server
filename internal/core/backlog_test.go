@@ -71,6 +71,29 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *
 	}
 }
 
+func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStories(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	for label, status := range map[string]string{"1": "done", "2": "done", "3": "discarded", "4": "pending"} {
+		story := createStory(t, workspace, core.NewStory{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
+		setStatus(t, database, story.ID, status)
+	}
+
+	backlog := readBacklog(t, workspace, "")
+
+	counts := map[string][2]int{}
+	for _, iteration := range backlog.Iterations {
+		counts[iteration.Label] = [2]int{iteration.DoneStories, iteration.DiscardedStories}
+	}
+	if want := map[string][2]int{"1": {2, 1}, "2": {0, 0}}; !reflect.DeepEqual(counts, want) {
+		t.Errorf("done and discarded stories per iteration = %v, want %v", counts, want)
+	}
+}
+
 func readBacklog(t *testing.T, workspace core.Workspace, project string) core.Backlog {
 	t.Helper()
 	backlog, err := workspace.ReadBacklog(project)
