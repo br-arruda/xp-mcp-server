@@ -64,6 +64,30 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool:     "read_backlog", args: map[string]any{"project": "feature-z"},
 			want: `project "feature-z" does not exist`,
 		},
+		"read_story with no project": {
+			tool: "read_story", args: map[string]any{"iteration": "1", "label": "1"},
+			want: "create one",
+		},
+		"read_story with more than one open project and no name": {
+			projects: []string{"feature-a", "feature-b"},
+			tool:     "read_story", args: map[string]any{"iteration": "1", "label": "1"},
+			want: `"feature-a", "feature-b"`,
+		},
+		"read_story of a project that does not exist": {
+			projects: []string{"feature-a"},
+			tool:     "read_story", args: map[string]any{"project": "feature-z", "iteration": "1", "label": "1"},
+			want: `project "feature-z" does not exist`,
+		},
+		"read_story in an iteration that does not exist": {
+			projects: []string{"feature-a"},
+			tool:     "read_story", args: map[string]any{"iteration": "9", "label": "1"},
+			want: `iteration "9" does not exist`,
+		},
+		"read_story of a story that does not exist": {
+			projects: []string{"feature-a"},
+			tool:     "read_story", args: map[string]any{"iteration": "1", "label": "7"},
+			want: `story "7" does not exist in iteration "1"`,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)

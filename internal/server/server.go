@@ -33,6 +33,11 @@ func New(workingDir string) *mcp.Server {
 			"each with its pending and in-progress stories in order (label, title, status and points) " +
 			"and the number of its done and discarded stories. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_story",
+		Description: "Read one story of a project of this repository, whole and with its document, whatever its status, " +
+			"named by the label of its iteration and its own label. Changes nothing.",
+	}, withWorkspace(opened, readStory))
 	return server
 }
 
@@ -119,4 +124,14 @@ type readBacklogArguments struct {
 
 func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlog, error) {
 	return workspace.ReadBacklog(in.Project)
+}
+
+type readStoryArguments struct {
+	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Iteration string `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
+	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
+}
+
+func readStory(workspace core.Workspace, in readStoryArguments) (core.Story, error) {
+	return workspace.ReadStory(core.StoryName{Project: in.Project, Iteration: in.Iteration, Label: in.Label})
 }
