@@ -29,7 +29,7 @@ func TestTwoProcessesCreatingTheSameProjectAtOnceBothSucceed(t *testing.T) {
 func TestTwoProcessesWritingToAnExistingProjectAtOnceBothSucceed(t *testing.T) {
 	home := isolateFromTheUser(t)
 	checkout := newCheckout(t, "https://example.com/acme/sample.git")
-	if err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
+	if _, err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -94,7 +94,7 @@ func TestWriterProcess(t *testing.T) {
 	workspace := openWorkspace(t, checkout)
 	time.Sleep(time.Until(time.Unix(0, startAt)))
 	for round := range rounds {
-		if err := workspace.CreateProject("feature-a"); err != nil {
+		if _, err := workspace.CreateProject("feature-a"); err != nil {
 			fmt.Fprintf(os.Stderr, "round %d: %v\n", round, err)
 			t.FailNow()
 		}

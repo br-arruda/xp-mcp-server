@@ -21,7 +21,7 @@ func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := workspace.CreateProject("feature-a"); err != nil {
+	if _, err := workspace.CreateProject("feature-a"); err != nil {
 		t.Fatalf("CreateProject() error = %v", err)
 	}
 
@@ -40,12 +40,12 @@ func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
 	home := isolateFromTheUser(t)
 	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
 	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
-	if err := workspace.CreateProject("feature-a"); err != nil {
+	if _, err := workspace.CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
 	first := projectRecords(t, database)
 
-	if err := workspace.CreateProject("feature-a"); err != nil {
+	if _, err := workspace.CreateProject("feature-a"); err != nil {
 		t.Fatalf("second CreateProject() error = %v", err)
 	}
 
@@ -54,17 +54,38 @@ func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
 	}
 }
 
+func TestCreatingAProjectReturnsItsRecordAndCreatingItAgainReturnsTheSameOne(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+
+	created, err := workspace.CreateProject("feature-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := workspace.CreateProject("feature-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	stored := projectRecords(t, database)[0]
+	want := core.Project{ID: stored.ID, Label: "feature-a", Status: "open", CreatedAt: stored.CreatedAt}
+	if created != want || again != want {
+		t.Errorf("CreateProject() = %+v, then %+v, want %+v both times", created, again, want)
+	}
+}
+
 func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
 	home := isolateFromTheUser(t)
 	checkout := newCheckout(t, "https://example.com/acme/sample.git")
 	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
-	if err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
+	if _, err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
 	before := projectRecords(t, database)
 	git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/sample.git")
 
-	err := openWorkspace(t, checkout).CreateProject("feature-a")
+	_, err := openWorkspace(t, checkout).CreateProject("feature-a")
 
 	if err == nil || !strings.Contains(err.Error(), "example.com") || !strings.Contains(err.Error(), "other.example") {
 		t.Errorf("CreateProject() error = %v, want one naming both hosts", err)
@@ -79,7 +100,7 @@ func TestALabelWithAccentsSpacesOrURLCharactersNamesItsOwnFolder(t *testing.T) {
 	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
 
 	for _, label := range []string{"migração", "two words", "what?#100%"} {
-		if err := workspace.CreateProject(label); err != nil {
+		if _, err := workspace.CreateProject(label); err != nil {
 			t.Errorf("CreateProject(%q) error = %v", label, err)
 			continue
 		}
@@ -107,7 +128,7 @@ func TestADatabaseLeftWithoutItsProjectRecordIsCompleted(t *testing.T) {
 			database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
 			leaveDatabase(t, database, statements)
 
-			if err := workspace.CreateProject("feature-a"); err != nil {
+			if _, err := workspace.CreateProject("feature-a"); err != nil {
 				t.Fatalf("CreateProject() error = %v", err)
 			}
 
@@ -144,7 +165,7 @@ func TestALabelThatCannotBeAFolderNameCreatesNothing(t *testing.T) {
 	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
 
 	for _, label := range []string{"", "../escape", ".hidden"} {
-		if err := workspace.CreateProject(label); err == nil {
+		if _, err := workspace.CreateProject(label); err == nil {
 			t.Errorf("CreateProject(%q) error = nil, want a refusal", label)
 		}
 	}
