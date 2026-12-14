@@ -176,3 +176,50 @@ func TestAFolderWhoseDatabaseCannotBeReadAffectsOnlyItsOwnProject(t *testing.T) 
 		t.Errorf("iterations of feature-a = %+v, want two", stored)
 	}
 }
+
+func TestACopyOfAProjectFolderUnderAnotherNameIsNotAProject(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	copyFile(t, databaseOf(home, "feature-a"), databaseOf(home, "feature-a-backup"))
+	before := projectRecords(t, databaseOf(home, "feature-a-backup"))
+	want := `the folder "feature-a-backup" holds the record of project "feature-a"`
+
+	_, withoutLabel := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
+	_, backupLabel := workspace.CreateIteration(core.NewIteration{Project: "feature-a-backup", Label: "2", Title: "Second"})
+	_, originalLabel := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "3", Title: "Third"})
+	_, created := workspace.CreateProject("feature-a-backup")
+
+	if withoutLabel != nil || originalLabel != nil {
+		t.Errorf("CreateIteration() without a label error = %v, and with feature-a %v; want both in feature-a", withoutLabel, originalLabel)
+	}
+	if backupLabel == nil || !strings.Contains(backupLabel.Error(), want) {
+		t.Errorf("CreateIteration() in feature-a-backup error = %v, want one containing %q", backupLabel, want)
+	}
+	if created == nil || !strings.Contains(created.Error(), want) {
+		t.Errorf("CreateProject(feature-a-backup) error = %v, want one containing %q", created, want)
+	}
+	if stored := storedRecords(t, databaseOf(home, "feature-a"), "iteration"); len(stored) != 2 {
+		t.Errorf("iterations of feature-a = %+v, want 1 and 3", stored)
+	}
+	if stored := storedRecords(t, databaseOf(home, "feature-a-backup"), "iteration"); len(stored) != 0 {
+		t.Errorf("iterations of the copy = %+v, want none", stored)
+	}
+	if after := projectRecords(t, databaseOf(home, "feature-a-backup")); len(after) != 1 || after[0] != before[0] {
+		t.Errorf("project records of the copy = %+v, want only %+v", after, before[0])
+	}
+}
+
+func copyFile(t *testing.T, from, to string) {
+	t.Helper()
+	content, err := os.ReadFile(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

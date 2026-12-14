@@ -77,6 +77,9 @@ func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Proje
 	if err != nil {
 		return Project{}, err
 	}
+	if project.Label != label {
+		return Project{}, recordOfAnotherProject(label, project.Label)
+	}
 	if err := checkBelongs(label, recorded, identity); err != nil {
 		return Project{}, err
 	}

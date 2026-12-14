@@ -103,8 +103,15 @@ func readProject(folder, database string) (project projectEntry, found bool) {
 	if err != nil {
 		return projectEntry{label: folder, problem: fmt.Errorf("project %q cannot be read: %s: %w", folder, database, err)}, true
 	}
+	if found && project.label != folder {
+		return projectEntry{label: folder, problem: recordOfAnotherProject(folder, project.label)}, true
+	}
 	project.database = database
 	return project, found
+}
+
+func recordOfAnotherProject(folder, recorded string) error {
+	return fmt.Errorf("the folder %q holds the record of project %q and is not a project of this repository", folder, recorded)
 }
 
 func queryProject(db *sql.DB) (project projectEntry, found bool, err error) {
