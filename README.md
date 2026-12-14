@@ -19,6 +19,9 @@ claude mcp add xp -- xp mcp
 codex mcp add xp -- xp mcp
 ```
 
+To try the code of a clone beside the installed release, `mise run install-dev` builds it as
+`xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
+
 The server finds the repository from the directory it is started in, so the repository needs a
 git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
