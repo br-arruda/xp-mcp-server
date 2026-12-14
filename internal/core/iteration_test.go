@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,32 @@ func TestAnIterationIsCreatedOpenInTheOnlyOpenProject(t *testing.T) {
 	if _, err := time.Parse(time.RFC3339Nano, iteration.CreatedAt); err != nil {
 		t.Errorf("created at %q is not a date: %v", iteration.CreatedAt, err)
 	}
+}
+
+func TestAnIterationLabelRepeatedInTheSameProjectIsRefused(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+
+	_, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "Second"})
+
+	if err == nil || !strings.Contains(err.Error(), `iteration "1" already exists`) {
+		t.Errorf("CreateIteration() error = %v, want one saying iteration \"1\" already exists", err)
+	}
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	if stored := storedRecords(t, database, "iteration"); len(stored) != 1 || stored[0].Title != "First" {
+		t.Errorf("stored iterations = %+v, want only the first", stored)
+	}
+}
+
+func createIteration(t *testing.T, workspace core.Workspace, request core.NewIteration) core.Iteration {
+	t.Helper()
+	iteration, err := workspace.CreateIteration(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return iteration
 }
 
 func createProject(t *testing.T, workspace core.Workspace, label string) {

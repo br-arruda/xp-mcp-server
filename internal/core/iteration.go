@@ -1,6 +1,9 @@
 package core
 
-import "database/sql"
+import (
+	"database/sql"
+	"fmt"
+)
 
 type NewIteration struct {
 	Project string
@@ -23,6 +26,15 @@ func (w Workspace) CreateIteration(request NewIteration) (Iteration, error) {
 	}
 	iteration := Iteration{Label: request.Label, Title: request.Title, Status: "open"}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
+		var exists bool
+		err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM records WHERE type = 'iteration' AND label = ?)`,
+			iteration.Label).Scan(&exists)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return fmt.Errorf("iteration %q already exists in project %q", iteration.Label, project.label)
+		}
 		return tx.QueryRow(`INSERT INTO records (type, label, title, status, parent, created_at, updated_at, document)
 			VALUES ('iteration', ?, ?, ?, (SELECT id FROM records WHERE type = 'project'), `+now+`, `+now+`, '{}')
 			RETURNING id, created_at`,
