@@ -46,3 +46,10 @@ repos:
         # A commit with no Go code, module file, linter setting or pinned version does not pay
         # for the lint.
         files: (\.go|^go\.mod|^go\.sum|^\.golangci\.yml|^mise\.toml)$
+      - id: test
+        name: go test
+        entry: mise run test
+        language: system
+        pass_filenames: false
+        # The owner's decision: the tests guard the push, so that a commit stays fast.
+        stages: [pre-push]
