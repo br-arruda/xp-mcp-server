@@ -10,9 +10,14 @@ run = [
 ]
 
 [tasks.install-dev]
-description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, for local use of the development build"
+description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, and the skill as xp-dev in ~/.claude/skills, for local use of the development build"
 run = [
   'mkdir -p "$HOME/.local/bin"',
   'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
+  'rm -rf "$HOME/.claude/skills/xp-dev"',
+  'mkdir -p "$HOME/.claude/skills"',
+  'cp -R skills/xp "$HOME/.claude/skills/xp-dev"',
+  '''sed '1,/^---$/s/^name: xp$/name: xp-dev/' skills/xp/SKILL.md > "$HOME/.claude/skills/xp-dev/SKILL.md"''',
   'echo "Installed the development build at $HOME/.local/bin/xp-dev"',
+  'echo "Installed the development skill at $HOME/.claude/skills/xp-dev"',
 ]
