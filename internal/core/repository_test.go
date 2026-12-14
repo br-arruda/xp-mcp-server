@@ -53,3 +53,32 @@ func TestWithoutAnOriginTheErrorSaysSo(t *testing.T) {
 		t.Errorf("FindRepository() error = %v, want one saying the repository has no origin", err)
 	}
 }
+
+func TestAnyOtherFailureOfGitReachesTheCallerWithTheMessageOfGit(t *testing.T) {
+	for name, broken := range map[string]struct{ config, want string }{
+		"while finding the repository": {config: "[core\n", want: "bad config line"},
+		"while reading the origin":     {config: "[remote \"origin\"]\n\turl\n", want: "missing value for 'remote.origin.url'"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			checkout := gittest.NewCheckout(t, "")
+			config, err := os.OpenFile(filepath.Join(checkout, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := config.WriteString(broken.config); err != nil {
+				t.Fatal(err)
+			}
+			if err := config.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = core.FindRepository(checkout)
+
+			if err == nil || !strings.Contains(err.Error(), broken.want) ||
+				strings.Contains(err.Error(), "not inside a git repository") || strings.Contains(err.Error(), "no remote named") {
+				t.Errorf("FindRepository() error = %v, want the message of git containing %q", err, broken.want)
+			}
+		})
+	}
+}
