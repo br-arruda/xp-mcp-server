@@ -34,6 +34,9 @@ type repositoryIdentity struct {
 }
 
 func (w Workspace) CreateProject(label string) error {
+	if err := ValidateProjectLabel(label); err != nil {
+		return err
+	}
 	path := DatabasePath(w.home, w.repository.Organization, w.repository.Name, label)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err

@@ -73,6 +73,38 @@ func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
 	}
 }
 
+func TestALabelThatCannotBeAFolderNameCreatesNothing(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+
+	for _, label := range []string{"", "../escape", ".hidden"} {
+		if err := workspace.CreateProject(label); err == nil {
+			t.Errorf("CreateProject(%q) error = nil, want a refusal", label)
+		}
+	}
+
+	assertNothingUnder(t, home)
+}
+
+func TestWithoutARepositoryNothingIsCreated(t *testing.T) {
+	home := isolateFromTheUser(t)
+
+	for _, dir := range []string{t.TempDir(), newCheckout(t, "")} {
+		if _, err := core.OpenWorkspace(dir); err == nil {
+			t.Errorf("OpenWorkspace(%q) error = nil, want a refusal", dir)
+		}
+	}
+
+	assertNothingUnder(t, home)
+}
+
+func assertNothingUnder(t *testing.T, home string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(home, ".local")); !os.IsNotExist(err) {
+		t.Errorf("something was created under %s: %v", home, err)
+	}
+}
+
 func openWorkspace(t *testing.T, workingDir string) core.Workspace {
 	t.Helper()
 	workspace, err := core.OpenWorkspace(workingDir)
