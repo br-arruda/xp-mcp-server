@@ -35,6 +35,12 @@
 - **Do not write a comment that explains what the code does or how it does it; comment only the
   reason, and only when it cannot be easily derived from the code.**
   _Source: owner's decision 2026-12-13_
+- **Write every commit message and every pull request title as a Conventional Commit,
+  `<type>[(scope)]: <description>`, with one of the types `build`, `chore`, `ci`, `docs`, `feat`,
+  `fix`, `perf`, `refactor`, `revert`, `style`, `test` or `spike`. The scope is optional, and the
+  description states the intent of the change.**
+  _Source: owner's decision 2026-12-14: merges are made without squash, so every commit of a
+  branch lands on `master` as it is_
 
 ## Quality
 
