@@ -11,6 +11,9 @@ func ValidateStoryDocument(document map[string]any) error {
 	if err := checkCriteria(document[acceptanceCriteria]); err != nil {
 		return err
 	}
+	if _, given := document["started_at"]; given {
+		return errors.New(`the story field "started_at" is written by the server when the story starts; leave it out`)
+	}
 	if points, given := document["points"]; given {
 		switch points.(type) {
 		case string, float64:

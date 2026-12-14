@@ -51,3 +51,11 @@ func TestAStoryDocumentWithAKnownFieldOfTheWrongKindIsRefusedNamingTheField(t *t
 		t.Error("ValidateStoryDocument() with an empty criterion = nil, want a refusal")
 	}
 }
+
+func TestAStoryDocumentCarryingTheStartDateIsRefusedBecauseOnlyTheServerWritesIt(t *testing.T) {
+	err := core.ValidateStoryDocument(map[string]any{"acceptance_criteria": []any{"It works."}, "started_at": "2026-01-01"})
+
+	if err == nil || !strings.Contains(err.Error(), `"started_at"`) || !strings.Contains(err.Error(), "server") {
+		t.Errorf("ValidateStoryDocument() = %v, want an error naming \"started_at\" as written by the server", err)
+	}
+}
