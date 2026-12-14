@@ -1,0 +1,75 @@
+package core
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+)
+
+type projectEntry struct {
+	label    string
+	status   string
+	database string
+}
+
+func (w Workspace) chooseProject(name string) (projectEntry, error) {
+	projects, err := w.listProjects()
+	if err != nil {
+		return projectEntry{}, err
+	}
+	var open []projectEntry
+	for _, project := range projects {
+		if project.status == "open" {
+			open = append(open, project)
+		}
+	}
+	if len(open) != 1 {
+		return projectEntry{}, errors.New("there is not exactly one open project")
+	}
+	return open[0], nil
+}
+
+func (w Workspace) listProjects() ([]projectEntry, error) {
+	folder := repositoryFolder(w.home, w.repository.Organization, w.repository.Name)
+	entries, err := os.ReadDir(folder)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var projects []projectEntry
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		project, found, err := readProject(filepath.Join(folder, entry.Name(), databaseFile))
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			projects = append(projects, project)
+		}
+	}
+	return projects, nil
+}
+
+func readProject(database string) (project projectEntry, found bool, err error) {
+	if _, err := os.Stat(database); errors.Is(err, os.ErrNotExist) {
+		return projectEntry{}, false, nil
+	}
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database, RawQuery: "mode=ro"}).String())
+	if err != nil {
+		return projectEntry{}, false, err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	project.database = database
+	err = db.QueryRow(`SELECT label, status FROM records WHERE type = 'project'`).Scan(&project.label, &project.status)
+	if err != nil {
+		return projectEntry{}, false, fmt.Errorf("reading the project in %s: %w", database, err)
+	}
+	return project, true, nil
+}
