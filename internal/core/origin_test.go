@@ -32,3 +32,23 @@ func TestOriginNamesTheHostTheOrganizationAndTheRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOriginThatDoesNotNameAnOrganizationAndARepositoryIsRefused(t *testing.T) {
+	for _, origin := range []string{
+		"",
+		"https://example.com/sample.git",
+		"git@example.com:sample.git",
+		"https:///acme/sample.git",
+		"/srv/git/acme/sample.git",
+		"file:///srv/git/acme/sample.git",
+		"ftp://example.com/acme/sample.git",
+		"https://example.com/../../outside/sample.git",
+		"git@example.com:acme/../../sample.git",
+		"https://example.com/acme//sample.git",
+		"https://example.com/acme/.git",
+	} {
+		if got, err := core.ParseOrigin(origin); err == nil {
+			t.Errorf("ParseOrigin(%q) = %+v, want an error", origin, got)
+		}
+	}
+}
