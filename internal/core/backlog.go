@@ -20,10 +20,11 @@ type BacklogIteration struct {
 }
 
 type BacklogStory struct {
-	Label  string `json:"label"`
-	Title  string `json:"title"`
-	Status string `json:"status"`
-	Points any    `json:"points,omitempty"`
+	Label     string `json:"label"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Points    any    `json:"points,omitempty"`
+	StartedBy string `json:"started_by,omitempty"`
 }
 
 func (w Workspace) ReadBacklog(project string) (Backlog, error) {
@@ -61,12 +62,16 @@ func openIterations(tx *sql.Tx) ([]BacklogIteration, error) {
 
 func openStories(tx *sql.Tx, iteration int64) ([]BacklogStory, error) {
 	return queryAll(tx, func(rows *sql.Rows) (story BacklogStory, err error) {
-		var points sql.NullString
-		if err := rows.Scan(&story.Label, &story.Title, &story.Status, &points); err != nil || !points.Valid {
+		var points, startedBy sql.NullString
+		if err := rows.Scan(&story.Label, &story.Title, &story.Status, &points, &startedBy); err != nil {
 			return story, err
 		}
+		story.StartedBy = startedBy.String
+		if !points.Valid {
+			return story, nil
+		}
 		return story, json.Unmarshal([]byte(points.String), &story.Points)
-	}, `SELECT label, title, status, document -> '$.points' FROM records
+	}, `SELECT label, title, status, document -> '$.points', document ->> '$.started_by' FROM records
 		WHERE type = 'story' AND parent = :iteration AND status IN (:pending, :in_progress) ORDER BY position`,
 		sql.Named("iteration", iteration), sql.Named("pending", storyPending), sql.Named("in_progress", storyInProgress))
 }

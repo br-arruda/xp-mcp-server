@@ -40,7 +40,7 @@ func TestTheBacklogOfAProjectWithoutIterationsIsAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *testing.T) {
+func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrderWithWhoStartedThem(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -53,8 +53,10 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "5", Title: "Taken", Document: criteria()})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "5", Status: "in_progress", By: "agent 7"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "done", By: "agent 8"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "4", Status: "discarded", Reason: "Obsolete"})
 
 	backlog := readBacklog(t, workspace, "")
@@ -63,6 +65,7 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *
 		{Label: "1", Title: "Pending", Status: "pending", Points: float64(3)},
 		{Label: "2", Title: "Started", Status: "in_progress", Points: "Spike 2h"},
 		{Label: "14a", Title: "Unestimated", Status: "pending"},
+		{Label: "5", Title: "Taken", Status: "in_progress", StartedBy: "agent 7"},
 	}
 	if len(backlog.Iterations) != 1 || !reflect.DeepEqual(backlog.Iterations[0].Stories, want) {
 		t.Errorf("backlog = %+v, want one iteration with the stories %+v", backlog, want)
