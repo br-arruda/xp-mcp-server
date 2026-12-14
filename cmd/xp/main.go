@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -36,7 +37,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return serveMCP(stderr)
 	case "backlog":
-		return printBacklog(stdout, stderr)
+		return printBacklog(args[1:], stdout, stderr)
 	default:
 		return printUsage(stderr)
 	}
@@ -58,12 +59,17 @@ func serveMCP(stderr io.Writer) int {
 	return succeeded
 }
 
-func printBacklog(stdout, stderr io.Writer) int {
+func printBacklog(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
+	project := flags.String("project", "", "label of the project")
+	if err := flags.Parse(args); err != nil {
+		return printUsage(stderr)
+	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return refuse(stderr, "backlog", err)
 	}
-	backlog, err := workspace.ReadBacklog("")
+	backlog, err := workspace.ReadBacklog(*project)
 	if err != nil {
 		return refuse(stderr, "backlog", err)
 	}

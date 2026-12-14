@@ -27,6 +27,35 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyOpenProject(t *testing.T) {
 	}
 }
 
+func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+
+	_, stderr, status := runXP(t, checkout, "backlog")
+	if want := "xp backlog: there is no open project in this repository; create one first\n"; stderr != want || status != 1 {
+		t.Errorf("xp backlog without projects: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+
+	projectWithAStory(t, checkout, "feature-a")
+	workspace := projectWithAStory(t, checkout, "feature-b")
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-b", Label: "2", Title: "Only in b"}); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, status := runXP(t, checkout, "backlog")
+	want := `xp backlog: there is more than one open project in this repository; name one of "feature-a", "feature-b"` + "\n"
+	if stdout != "" || stderr != want || status != 1 {
+		t.Errorf("xp backlog with two projects: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+			stdout, stderr, status, want)
+	}
+
+	stdout, stderr, status = runXP(t, checkout, "backlog", "--project", "feature-b")
+	if !strings.Contains(stdout, "Iteration 2: Only in b") || stderr != "" || status != 0 {
+		t.Errorf("xp backlog --project feature-b: printed %q, error output %q, exit status %d; want its iteration 2",
+			stdout, stderr, status)
+	}
+}
+
 func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	t.Helper()
 	workspace, err := core.OpenWorkspace(checkout)
