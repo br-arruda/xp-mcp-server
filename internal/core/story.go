@@ -46,12 +46,7 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 		Status: "pending", Document: request.Document,
 	}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
-		var iteration int64
-		err := tx.QueryRow(`SELECT id FROM records WHERE type = 'iteration' AND label = ?`, story.Iteration).
-			Scan(&iteration)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("iteration %q does not exist in project %q", story.Iteration, project.label)
-		}
+		iteration, err := findIteration(tx, project.label, story.Iteration)
 		if err != nil {
 			return err
 		}
@@ -71,4 +66,49 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 			Scan(&story.ID, &story.Position, &story.CreatedAt)
 	})
 	return story, err
+}
+
+type StoryName struct {
+	Project   string
+	Iteration string
+	Label     string
+}
+
+func (w Workspace) ReadStory(name StoryName) (Story, error) {
+	project, err := w.chooseProject(name.Project)
+	if err != nil {
+		return Story{}, err
+	}
+	story := Story{Iteration: name.Iteration, Label: name.Label}
+	err = readFrom(project.database, func(db *sql.DB) error {
+		iteration, err := findIteration(db, project.label, name.Iteration)
+		if err != nil {
+			return err
+		}
+		var document string
+		err = db.QueryRow(`SELECT id, title, status, position, created_at, document FROM records
+			WHERE type = 'story' AND parent = ? AND label = ?`, iteration, name.Label).
+			Scan(&story.ID, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &document)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("story %q does not exist in iteration %q", name.Label, name.Iteration)
+		}
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal([]byte(document), &story.Document)
+	})
+	return story, err
+}
+
+type rowQuerier interface {
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+func findIteration(db rowQuerier, project, label string) (int64, error) {
+	var iteration int64
+	err := db.QueryRow(`SELECT id FROM records WHERE type = 'iteration' AND label = ?`, label).Scan(&iteration)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("iteration %q does not exist in project %q", label, project)
+	}
+	return iteration, err
 }

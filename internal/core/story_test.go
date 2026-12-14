@@ -102,3 +102,45 @@ func createStory(t *testing.T, workspace core.Workspace, request core.NewStory) 
 	}
 	return story
 }
+
+func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Same label elsewhere", Document: criteria()})
+	created := createStory(t, workspace, core.NewStory{Iteration: "2", Label: "3", Title: "Wanted", Document: map[string]any{
+		"acceptance_criteria": []any{"It is read."}, "points": "Spike 2h", "risk": map[string]any{"level": "high"},
+	}})
+	setStatus(t, filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db"), created.ID, "discarded")
+
+	story, err := workspace.ReadStory(core.StoryName{Iteration: "2", Label: "3"})
+	if err != nil {
+		t.Fatalf("ReadStory() error = %v", err)
+	}
+
+	want := created
+	want.Status = "discarded"
+	if !reflect.DeepEqual(story, want) {
+		t.Errorf("ReadStory() = %+v, want %+v", story, want)
+	}
+}
+
+func TestReadingAStoryOrAnIterationThatDoesNotExistIsRefusedNamingIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Only", Document: criteria()})
+
+	_, missingIteration := workspace.ReadStory(core.StoryName{Iteration: "9", Label: "1"})
+	_, missingStory := workspace.ReadStory(core.StoryName{Project: "feature-a", Iteration: "1", Label: "7"})
+
+	if missingIteration == nil || !strings.Contains(missingIteration.Error(), `iteration "9" does not exist`) {
+		t.Errorf("ReadStory() in a missing iteration error = %v, want one naming iteration \"9\"", missingIteration)
+	}
+	if missingStory == nil || !strings.Contains(missingStory.Error(), `story "7" does not exist in iteration "1"`) {
+		t.Errorf("ReadStory() of a missing story error = %v, want one naming story \"7\"", missingStory)
+	}
+}
