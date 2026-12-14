@@ -65,6 +65,8 @@ mise run check
 It runs `go vet`, the linter and the tests. The linter also fails on a file that is not formatted,
 without rewriting it. Its version is pinned in `mise.toml`, and mise installs it on the first run.
 
+`mise run build` builds the binary into `bin/xp`, which git ignores.
+
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types
 listed in the Convention section of [`docs/contract.md`](docs/contract.md). With
 [pre-commit](https://pre-commit.com) installed, install the hooks once in each clone so that git

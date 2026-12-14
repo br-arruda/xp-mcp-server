@@ -1,4 +1,6 @@
 # Holds local tokens, such as the one for code analysis.
 .env
-# `go build ./cmd/xp` writes the binary here.
+# `mise run build` writes the binary here.
+/bin/
+# A bare `go build ./cmd/xp` writes the binary here instead.
 /xp

@@ -19,6 +19,10 @@ run = [
 description = "Run the tests"
 run = "go test ./..."
 
+[tasks.build]
+description = "Build ./cmd/xp into bin/xp"
+run = "go build -o bin/xp ./cmd/xp"
+
 [tasks.install-dev]
 description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, and the skill as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"
 run = [
