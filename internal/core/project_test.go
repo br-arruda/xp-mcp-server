@@ -90,6 +90,55 @@ func TestALabelWithAccentsSpacesOrURLCharactersNamesItsOwnFolder(t *testing.T) {
 	}
 }
 
+func TestADatabaseLeftWithoutItsProjectRecordIsCompleted(t *testing.T) {
+	for name, statements := range map[string][]string{
+		"an empty file":                {},
+		"a file never switched to WAL": {`CREATE TABLE unrelated (id INTEGER)`},
+		"a WAL file with the schema and no project record": {
+			`PRAGMA journal_mode = WAL`,
+			`CREATE TABLE records (id INTEGER PRIMARY KEY, type TEXT NOT NULL, label TEXT NOT NULL,
+				title TEXT, status TEXT NOT NULL, parent INTEGER, position INTEGER, created_at TEXT NOT NULL,
+				updated_at TEXT NOT NULL, closed_at TEXT, document TEXT NOT NULL)`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := isolateFromTheUser(t)
+			workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+			database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+			leaveDatabase(t, database, statements)
+
+			if err := workspace.CreateProject("feature-a"); err != nil {
+				t.Fatalf("CreateProject() error = %v", err)
+			}
+
+			want := projectRecord{Label: "feature-a", Status: "open", Host: "example.com", Path: "acme/sample"}
+			if projects := projectRecords(t, database); len(projects) != 1 || projects[0].withoutTimes() != want {
+				t.Errorf("project records = %+v, want one %+v", projects, want)
+			}
+		})
+	}
+}
+
+func leaveDatabase(t *testing.T, database string, statements []string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(database), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(database, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, db)
+	for _, statement := range statements {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestALabelThatCannotBeAFolderNameCreatesNothing(t *testing.T) {
 	home := isolateFromTheUser(t)
 	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
