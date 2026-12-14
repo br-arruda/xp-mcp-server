@@ -38,3 +38,15 @@ Iteration 2: Nothing open
 		t.Errorf("writeBacklog() printed\n%s\nwant\n%s", out.String(), want)
 	}
 }
+
+func TestABacklogWithoutOpenIterationsPrintsALineSayingSo(t *testing.T) {
+	var out strings.Builder
+
+	if err := writeBacklog(&out, core.Backlog{Iterations: []core.BacklogIteration{}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "There is no open iteration in this project.\n"; out.String() != want {
+		t.Errorf("writeBacklog() printed %q, want %q", out.String(), want)
+	}
+}
