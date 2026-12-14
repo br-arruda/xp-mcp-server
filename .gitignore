@@ -1,0 +1,4 @@
+# Holds local tokens, such as the one for code analysis.
+.env
+# `go build ./cmd/xp` writes the binary here.
+/xp
