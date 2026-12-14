@@ -11,7 +11,7 @@ func TestAStoryDocumentWithAcceptanceCriteriaIsAcceptedWithOrWithoutTheOptionalF
 	criteria := []any{"The project is created."}
 	for name, document := range map[string]map[string]any{
 		"criteria only":         {"acceptance_criteria": criteria},
-		"points as free text":   {"acceptance_criteria": criteria, "points": "Spike 2h"},
+		"points as a fraction":  {"acceptance_criteria": criteria, "points": 0.5},
 		"points as a number":    {"acceptance_criteria": criteria, "points": float64(5)},
 		"theme and origin":      {"acceptance_criteria": criteria, "theme": "Storage", "origin": "Planning game"},
 		"a field never defined": {"acceptance_criteria": criteria, "risk": map[string]any{"level": "high"}},
@@ -25,7 +25,7 @@ func TestAStoryDocumentWithAcceptanceCriteriaIsAcceptedWithOrWithoutTheOptionalF
 func TestAStoryDocumentWithoutAcceptanceCriteriaIsRefusedNamingTheField(t *testing.T) {
 	for name, document := range map[string]map[string]any{
 		"no document":    nil,
-		"no criteria":    {"points": "3"},
+		"no criteria":    {"points": float64(3)},
 		"empty criteria": {"acceptance_criteria": []any{}},
 	} {
 		err := core.ValidateStoryDocument(document)
@@ -73,5 +73,16 @@ func TestAStoryDocumentCarryingWhoStartedItIsRefusedBecauseOnlyTheServerWritesIt
 
 	if err == nil || !strings.Contains(err.Error(), `"started_by"`) || !strings.Contains(err.Error(), "server") {
 		t.Errorf("ValidateStoryDocument() = %v, want an error naming \"started_by\" as written by the server", err)
+	}
+}
+
+func TestAStoryWithPointsAsTextIsRefusedSayingThatATimeBoxBelongsToASpike(t *testing.T) {
+	for _, points := range []any{"Spike 2h", "3"} {
+		err := core.ValidateStoryDocument(map[string]any{"acceptance_criteria": []any{"It works."}, "points": points})
+
+		if err == nil || !strings.Contains(err.Error(), `the story field "points" must be a number`) ||
+			!strings.Contains(err.Error(), "a time box belongs to a spike") {
+			t.Errorf("ValidateStoryDocument() with the points %q = %v, want a refusal saying points are a number and a time box belongs to a spike", points, err)
+		}
 	}
 }

@@ -93,8 +93,9 @@ type createStoryArguments struct {
 
 type storyDocument map[string]any
 
-// The acceptance criteria are left out of "required" so that a story without them is refused by
-// the core, whose message names the field, rather than by the schema validation of the SDK.
+// The acceptance criteria are left out of "required", and the points have no type, so that a story
+// without criteria or with points as text is refused by the core, whose message names the field and
+// says where a time box belongs, rather than by the schema validation of the SDK.
 func createStorySchema() *jsonschema.Schema {
 	text := &jsonschema.Schema{Type: "string"}
 	schema, err := jsonschema.For[createStoryArguments](&jsonschema.ForOptions{
@@ -107,7 +108,7 @@ func createStorySchema() *jsonschema.Schema {
 						Type: "array", Items: text,
 						Description: "required: the acceptance criteria, one text each",
 					},
-					"points": {Types: []string{"string", "number"}, Description: `estimate, as a number or free text such as "Spike 2h"`},
+					"points": {Description: "estimate, as a number; a time box belongs to a spike"},
 					"theme":  {Type: "string", Description: "theme the story belongs to"},
 					"origin": {Type: "string", Description: "where the story came from"},
 				},

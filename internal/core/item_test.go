@@ -18,7 +18,7 @@ func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Earlier", Document: criteria()})
 	document := map[string]any{
 		"acceptance_criteria": []any{"The story is created."},
-		"points":              "Spike 2h",
+		"points":              float64(2),
 		"risk":                map[string]any{"level": "high"},
 	}
 
@@ -110,7 +110,7 @@ func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t 
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Same label elsewhere", Document: criteria()})
 	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "3", Title: "Wanted", Document: map[string]any{
-		"acceptance_criteria": []any{"It is read."}, "points": "Spike 2h", "risk": map[string]any{"level": "high"},
+		"acceptance_criteria": []any{"It is read."}, "points": float64(5), "risk": map[string]any{"level": "high"},
 	}})
 	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "2", Label: "3", Status: "discarded", Reason: "Obsolete"})
 
@@ -120,7 +120,7 @@ func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t 
 	}
 
 	want := discarded
-	if want.Title != "Wanted" || want.Document["points"] != "Spike 2h" || !reflect.DeepEqual(story, want) {
+	if want.Title != "Wanted" || want.Document["points"] != float64(5) || !reflect.DeepEqual(story, want) {
 		t.Errorf("ReadItem() = %+v, want %+v", story, want)
 	}
 }

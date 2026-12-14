@@ -83,7 +83,7 @@ func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *test
 	}, &struct{}{})
 	document := map[string]any{
 		"acceptance_criteria": []any{"The story is created."},
-		"points":              "Spike 2h",
+		"points":              float64(5),
 		"theme":               "Storage",
 		"origin":              "Planning game",
 		"risk":                map[string]any{"level": "high"},

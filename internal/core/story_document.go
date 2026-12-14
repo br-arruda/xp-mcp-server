@@ -23,10 +23,8 @@ func ValidateStoryDocument(document map[string]any) error {
 		}
 	}
 	if points, given := document["points"]; given {
-		switch points.(type) {
-		case string, float64:
-		default:
-			return errors.New(`the story field "points" must be a text or a number`)
+		if _, isNumber := points.(float64); !isNumber {
+			return errors.New(`the story field "points" must be a number; a time box belongs to a spike`)
 		}
 	}
 	for _, field := range []string{"theme", "origin"} {

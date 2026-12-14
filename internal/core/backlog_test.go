@@ -49,7 +49,7 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrderWith
 		return map[string]any{"acceptance_criteria": []any{"It works."}, "points": points, "theme": "Storage"}
 	}
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Pending", Document: withPoints(float64(3))})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Started", Document: withPoints("Spike 2h")})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Started", Document: withPoints(0.5)})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
@@ -63,7 +63,7 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrderWith
 
 	want := []core.BacklogStory{
 		{Label: "1", Title: "Pending", Status: "pending", Points: float64(3)},
-		{Label: "2", Title: "Started", Status: "in_progress", Points: "Spike 2h"},
+		{Label: "2", Title: "Started", Status: "in_progress", Points: 0.5},
 		{Label: "14a", Title: "Unestimated", Status: "pending"},
 		{Label: "5", Title: "Taken", Status: "in_progress", StartedBy: "agent 7"},
 	}

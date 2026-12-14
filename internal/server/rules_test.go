@@ -42,8 +42,15 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 		},
 		"a story without acceptance criteria": {
 			projects: []string{"feature-a"},
-			tool:     "create_story", args: map[string]any{"iteration": "1", "label": "2", "title": "Vague", "document": map[string]any{"points": "3"}},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "label": "2", "title": "Vague", "document": map[string]any{"points": 3}},
 			want: `"acceptance_criteria"`,
+		},
+		"a story with points as text": {
+			projects: []string{"feature-a"},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "label": "2", "title": "Spike", "document": map[string]any{
+				"acceptance_criteria": []any{"It works."}, "points": "Spike 2h",
+			}},
+			want: "a time box belongs to a spike",
 		},
 		"a story for an iteration that does not exist": {
 			projects: []string{"feature-a"},
