@@ -96,8 +96,8 @@ func readProject(folder, database string) (project projectEntry, found bool) {
 	if _, err := os.Stat(database); errors.Is(err, os.ErrNotExist) {
 		return projectEntry{}, false
 	}
-	err := readFrom(database, func(db *sql.DB) (err error) {
-		project, found, err = queryProject(db)
+	err := readFrom(database, func(tx *sql.Tx) (err error) {
+		project, found, err = queryProject(tx)
 		return err
 	})
 	if err != nil {
@@ -114,14 +114,14 @@ func recordOfAnotherProject(folder, recorded string) error {
 	return fmt.Errorf("the folder %q holds the record of project %q and is not a project of this repository", folder, recorded)
 }
 
-func queryProject(db *sql.DB) (project projectEntry, found bool, err error) {
+func queryProject(tx *sql.Tx) (project projectEntry, found bool, err error) {
 	var hasRecords bool
-	err = db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'records')`).
+	err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'records')`).
 		Scan(&hasRecords)
 	if err != nil || !hasRecords {
 		return projectEntry{}, false, err
 	}
-	err = db.QueryRow(`SELECT label, status, document ->> '$.repository.host', document ->> '$.repository.path'
+	err = tx.QueryRow(`SELECT label, status, document ->> '$.repository.host', document ->> '$.repository.path'
 		FROM records WHERE type = 'project'
 			AND document ->> '$.repository.host' IS NOT NULL AND document ->> '$.repository.path' IS NOT NULL`).
 		Scan(&project.label, &project.status, &project.repository.Host, &project.repository.Path)

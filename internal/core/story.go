@@ -83,22 +83,22 @@ func (w Workspace) ReadStory(labels StoryLabels) (Story, error) {
 		return Story{}, err
 	}
 	var story Story
-	err = readFrom(project.database, func(db *sql.DB) (err error) {
-		story, err = findStory(db, project.label, labels)
+	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
+		story, err = findStory(tx, project.label, labels)
 		return err
 	})
 	return story, err
 }
 
-func findStory(db rowQuerier, project string, labels StoryLabels) (Story, error) {
-	iteration, err := findIteration(db, project, labels.Iteration)
+func findStory(tx *sql.Tx, project string, labels StoryLabels) (Story, error) {
+	iteration, err := findIteration(tx, project, labels.Iteration)
 	if err != nil {
 		return Story{}, err
 	}
 	story := Story{Iteration: labels.Iteration, Label: labels.Label}
 	var startedAt, closedAt sql.NullString
 	var document string
-	err = db.QueryRow(`SELECT id, title, status, position, created_at, updated_at, closed_at,
+	err = tx.QueryRow(`SELECT id, title, status, position, created_at, updated_at, closed_at,
 			document ->> '$.started_at', json_remove(document, '$.started_at')
 		FROM records WHERE type = 'story' AND parent = ? AND label = ?`, iteration, labels.Label).
 		Scan(&story.ID, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &story.UpdatedAt,
@@ -113,13 +113,9 @@ func findStory(db rowQuerier, project string, labels StoryLabels) (Story, error)
 	return story, json.Unmarshal([]byte(document), &story.Document)
 }
 
-type rowQuerier interface {
-	QueryRow(query string, args ...any) *sql.Row
-}
-
-func findIteration(db rowQuerier, project, label string) (int64, error) {
+func findIteration(tx *sql.Tx, project, label string) (int64, error) {
 	var iteration int64
-	err := db.QueryRow(`SELECT id FROM records WHERE type = 'iteration' AND label = ?`, label).Scan(&iteration)
+	err := tx.QueryRow(`SELECT id FROM records WHERE type = 'iteration' AND label = ?`, label).Scan(&iteration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("iteration %q does not exist in project %q", label, project)
 	}

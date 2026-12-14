@@ -41,13 +41,18 @@ func openForWriting(path string, busy time.Duration) (*sql.DB, error) {
 	}).String())
 }
 
-func readFrom(path string, read func(*sql.DB) error) (err error) {
+func readFrom(path string, read func(*sql.Tx) error) (err error) {
 	db, err := openForReading(path)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
-	return read(db)
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, tx.Rollback()) }()
+	return read(tx)
 }
 
 func openForReading(path string) (*sql.DB, error) {

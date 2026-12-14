@@ -32,13 +32,13 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 		return Backlog{}, err
 	}
 	var backlog Backlog
-	err = readFrom(chosen.database, func(db *sql.DB) (err error) {
-		backlog.Iterations, err = openIterations(db)
+	err = readFrom(chosen.database, func(tx *sql.Tx) (err error) {
+		backlog.Iterations, err = openIterations(tx)
 		if err != nil {
 			return err
 		}
 		for i := range backlog.Iterations {
-			if backlog.Iterations[i].Stories, err = openStories(db, backlog.Iterations[i].id); err != nil {
+			if backlog.Iterations[i].Stories, err = openStories(tx, backlog.Iterations[i].id); err != nil {
 				return err
 			}
 		}
@@ -47,8 +47,8 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 	return backlog, err
 }
 
-func openIterations(db *sql.DB) ([]BacklogIteration, error) {
-	return queryAll(db, func(rows *sql.Rows) (iteration BacklogIteration, err error) {
+func openIterations(tx *sql.Tx) ([]BacklogIteration, error) {
+	return queryAll(tx, func(rows *sql.Rows) (iteration BacklogIteration, err error) {
 		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title,
 			&iteration.DoneStories, &iteration.DiscardedStories)
 	}, `SELECT iteration.id, iteration.label, iteration.title,
@@ -59,8 +59,8 @@ func openIterations(db *sql.DB) ([]BacklogIteration, error) {
 		sql.Named("done", storyDone), sql.Named("discarded", storyDiscarded), sql.Named("open", statusOpen))
 }
 
-func openStories(db *sql.DB, iteration int64) ([]BacklogStory, error) {
-	return queryAll(db, func(rows *sql.Rows) (story BacklogStory, err error) {
+func openStories(tx *sql.Tx, iteration int64) ([]BacklogStory, error) {
+	return queryAll(tx, func(rows *sql.Rows) (story BacklogStory, err error) {
 		var points sql.NullString
 		if err := rows.Scan(&story.Label, &story.Title, &story.Status, &points); err != nil || !points.Valid {
 			return story, err
@@ -71,8 +71,8 @@ func openStories(db *sql.DB, iteration int64) ([]BacklogStory, error) {
 		sql.Named("iteration", iteration), sql.Named("pending", storyPending), sql.Named("in_progress", storyInProgress))
 }
 
-func queryAll[T any](db *sql.DB, scan func(*sql.Rows) (T, error), query string, args ...any) (_ []T, err error) {
-	rows, err := db.Query(query, args...)
+func queryAll[T any](tx *sql.Tx, scan func(*sql.Rows) (T, error), query string, args ...any) (_ []T, err error) {
+	rows, err := tx.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -146,9 +146,9 @@ func TestAReadingConnectionWaitsForAConnectionThatHoldsTheDatabase(t *testing.T)
 		released <- err
 	}()
 
-	err = readFrom(path, func(db *sql.DB) error {
+	err = readFrom(path, func(tx *sql.Tx) error {
 		var count int
-		return db.QueryRow(`SELECT COUNT(*) FROM records`).Scan(&count)
+		return tx.QueryRow(`SELECT COUNT(*) FROM records`).Scan(&count)
 	})
 
 	if err != nil {
@@ -156,5 +156,36 @@ func TestAReadingConnectionWaitsForAConnectionThatHoldsTheDatabase(t *testing.T)
 	}
 	if err := <-released; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEveryReadOfAReaderSeesTheDatabaseAsItWasAtItsFirstRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xp.db")
+	insertProject := func() {
+		t.Helper()
+		if err := writeInTransaction(path, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(schema); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`INSERT INTO records (type, label, status, created_at, updated_at, document)
+				VALUES ('project', 'feature-a', 'open', '', '', '{}')`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insertProject()
+	var before, after int
+
+	err := readFrom(path, func(tx *sql.Tx) error {
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM records`).Scan(&before); err != nil {
+			return err
+		}
+		insertProject()
+		return tx.QueryRow(`SELECT COUNT(*) FROM records`).Scan(&after)
+	})
+
+	if err != nil || before != 1 || after != before {
+		t.Errorf("readFrom() error = %v, counted %d then %d records, want 1 both times", err, before, after)
 	}
 }
