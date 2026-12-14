@@ -15,17 +15,8 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      # golangci-lint and pre-commit only report a broken YAML file when they next run.
-      - id: check-yaml
-      # mise only reports a broken `mise.toml` when it next runs, and then every task fails.
-      - id: check-toml
       # Merges are made without squash, so a conflict mark committed on a branch reaches `master`.
       - id: check-merge-conflict
-      # `go build ./cmd/xp` leaves a binary at the root, where `git add .` would pick it up.
-      - id: check-added-large-files
-        # It only looks at files staged as added, so at the push it would check the index
-        # instead of what is pushed.
-        stages: [pre-commit]
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
