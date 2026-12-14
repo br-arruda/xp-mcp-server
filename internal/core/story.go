@@ -64,9 +64,9 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 			VALUES ('story', ?, ?, ?, ?,
 				(SELECT COALESCE(MAX(position), 0) + 1 FROM records WHERE type = 'story' AND parent = ?),
 				`+now+`, `+now+`, ?)
-			RETURNING id, position, created_at`,
+			RETURNING id, position, created_at, updated_at`,
 			story.Label, story.Title, story.Status, iteration, iteration, string(document)).
-			Scan(&story.ID, &story.Position, &story.CreatedAt)
+			Scan(&story.ID, &story.Position, &story.CreatedAt, &story.UpdatedAt)
 	})
 	return story, err
 }
@@ -82,25 +82,35 @@ func (w Workspace) ReadStory(name StoryName) (Story, error) {
 	if err != nil {
 		return Story{}, err
 	}
-	story := Story{Iteration: name.Iteration, Label: name.Label}
-	err = readFrom(project.database, func(db *sql.DB) error {
-		iteration, err := findIteration(db, project.label, name.Iteration)
-		if err != nil {
-			return err
-		}
-		var document string
-		err = db.QueryRow(`SELECT id, title, status, position, created_at, document FROM records
-			WHERE type = 'story' AND parent = ? AND label = ?`, iteration, name.Label).
-			Scan(&story.ID, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &document)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("story %q does not exist in iteration %q", name.Label, name.Iteration)
-		}
-		if err != nil {
-			return err
-		}
-		return json.Unmarshal([]byte(document), &story.Document)
+	var story Story
+	err = readFrom(project.database, func(db *sql.DB) (err error) {
+		story, err = findStory(db, project.label, name)
+		return err
 	})
 	return story, err
+}
+
+func findStory(db rowQuerier, project string, name StoryName) (Story, error) {
+	iteration, err := findIteration(db, project, name.Iteration)
+	if err != nil {
+		return Story{}, err
+	}
+	story := Story{Iteration: name.Iteration, Label: name.Label}
+	var startedAt, closedAt sql.NullString
+	var document string
+	err = db.QueryRow(`SELECT id, title, status, position, created_at, updated_at, closed_at,
+			document ->> '$.started_at', json_remove(document, '$.started_at')
+		FROM records WHERE type = 'story' AND parent = ? AND label = ?`, iteration, name.Label).
+		Scan(&story.ID, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &story.UpdatedAt,
+			&closedAt, &startedAt, &document)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Story{}, fmt.Errorf("story %q does not exist in iteration %q", name.Label, name.Iteration)
+	}
+	if err != nil {
+		return Story{}, err
+	}
+	story.StartedAt, story.ClosedAt = startedAt.String, closedAt.String
+	return story, json.Unmarshal([]byte(document), &story.Document)
 }
 
 type rowQuerier interface {

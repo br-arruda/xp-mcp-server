@@ -36,7 +36,7 @@ func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T
 	last := stored[1]
 	want := core.Story{
 		ID: last.ID, Iteration: "1", Label: "B1", Title: "Later", Status: "pending",
-		Position: 2, CreatedAt: last.CreatedAt, Document: document,
+		Position: 2, CreatedAt: last.CreatedAt, UpdatedAt: last.CreatedAt, Document: document,
 	}
 	if !reflect.DeepEqual(story, want) {
 		t.Errorf("CreateStory() = %+v, want %+v", story, want)

@@ -1,0 +1,50 @@
+package core_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	created := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Started", Document: criteria()})
+
+	story, err := workspace.ChangeStoryStatus(core.StatusChange{Iteration: "1", Label: "3", Status: "in_progress"})
+	if err != nil {
+		t.Fatalf("ChangeStoryStatus() error = %v", err)
+	}
+
+	if story.StartedAt == "" || story.UpdatedAt != story.StartedAt || story.ClosedAt != "" {
+		t.Errorf("ChangeStoryStatus() = %+v, want a start date equal to the date of last update and no closing date", story)
+	}
+	want := created
+	want.Status, want.UpdatedAt, want.StartedAt = "in_progress", story.UpdatedAt, story.StartedAt
+	if !reflect.DeepEqual(story, want) {
+		t.Errorf("ChangeStoryStatus() = %+v, want %+v", story, want)
+	}
+	if read := readStory(t, workspace, "1", "3"); !reflect.DeepEqual(read, story) {
+		t.Errorf("ReadStory() = %+v, want %+v", read, story)
+	}
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	var stored map[string]any
+	if err := json.Unmarshal([]byte(storedRecords(t, database, "story")[0].Document), &stored); err != nil || stored["started_at"] != story.StartedAt {
+		t.Errorf("stored document = %v (%v), want the start date in it", stored, err)
+	}
+}
+
+func readStory(t *testing.T, workspace core.Workspace, iteration, label string) core.Story {
+	t.Helper()
+	story, err := workspace.ReadStory(core.StoryName{Iteration: iteration, Label: label})
+	if err != nil {
+		t.Fatalf("ReadStory() error = %v", err)
+	}
+	return story
+}

@@ -1,11 +1,47 @@
 package core
 
 import (
+	"database/sql"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 )
+
+type StatusChange struct {
+	Project   string
+	Iteration string
+	Label     string
+	Status    string
+	Reason    string
+}
+
+func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
+	project, err := w.chooseProject(change.Project)
+	if err != nil {
+		return Story{}, err
+	}
+	name := StoryName{Project: change.Project, Iteration: change.Iteration, Label: change.Label}
+	var story Story
+	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
+		story, err = findStory(tx, project.label, name)
+		if err != nil {
+			return err
+		}
+		if err := checkStatusChange(story, change.Status, change.Reason); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE records SET status = ?1, updated_at = `+now+`,
+				document = json_set(document, '$.started_at', `+now+`)
+			WHERE id = ?2`, change.Status, story.ID)
+		if err != nil {
+			return err
+		}
+		story, err = findStory(tx, project.label, name)
+		return err
+	})
+	return story, err
+}
 
 var storyStatuses = []string{"pending", "in_progress", "done", "discarded"}
 
