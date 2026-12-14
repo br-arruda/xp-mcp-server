@@ -40,6 +40,19 @@ branch=$(git symbolic-ref --short -q HEAD) || {
   exit 1
 }
 
+# The scanner reads the working tree, so it must hold exactly the commit being analysed.
+if ! git diff --quiet HEAD --; then
+  echo "Tracked files have uncommitted changes: commit or stash them before the analysis." >&2
+  exit 1
+fi
+# pre-commit leaves out the pushed commit when every commit of a new branch is already on a remote,
+# and then gives only the local branch.
+pushed=${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-}}
+if [ -n "$pushed" ] && [ "$(git rev-parse --verify -q "$pushed^{commit}")" != "$(git rev-parse HEAD)" ]; then
+  echo "The push sends $pushed, not HEAD: check out the branch you push before pushing it, or skip this hook with SKIP=sonar." >&2
+  exit 1
+fi
+
 errors=$(mktemp)
 trap 'rm -f "$errors"' EXIT
 # `gh pr view` also returns the merged and closed pull requests of the branch.
