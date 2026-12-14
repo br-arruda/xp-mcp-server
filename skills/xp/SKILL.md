@@ -59,7 +59,8 @@ which, and pass `project` from then on. Never pick one yourself.
 Stories and spikes come from the user's decisions, in a planning game or a refinement. Do not
 invent them, their acceptance criteria or their estimates.
 
-- A story needs acceptance criteria. Points are a number and may come later.
+- A story needs acceptance criteria. Points are a number. Nothing changes a story after it is
+  created yet, except its status, so create it once its criteria and estimate are settled.
 - A spike needs the uncertainties it sets out to answer and a time box, such as `2h`. Propose
   a spike when the next decision or estimate depends on something nobody has done or checked:
   whether it can be done, how a library or a platform really behaves, a limit that only a
