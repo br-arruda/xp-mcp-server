@@ -35,9 +35,16 @@ func New(workingDir string) *mcp.Server {
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_story",
-		Description: "Read one story of a project of this repository, whole and with its document, whatever its status, " +
-			"named by the label of its iteration and its own label. Changes nothing.",
+		Description: "Read one story of a project of this repository, whole, with its dates and its document, " +
+			"whatever its status, named by the label of its iteration and its own label. Changes nothing.",
 	}, withWorkspace(opened, readStory))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "change_story_status",
+		Description: "Change the status of one story of a project of this repository, named by the label of its " +
+			"iteration and its own label, and return it as it is after the change. A pending story may start or " +
+			"close, a story in progress may go back to pending or close, and a done or discarded story never " +
+			"changes again. Asking for the status the story already has is refused, saying since when it has it.",
+	}, withWorkspace(opened, changeStoryStatus))
 	return server
 }
 
@@ -134,4 +141,20 @@ type readStoryArguments struct {
 
 func readStory(workspace core.Workspace, in readStoryArguments) (core.Story, error) {
 	return workspace.ReadStory(core.StoryName{Project: in.Project, Iteration: in.Iteration, Label: in.Label})
+}
+
+// The status is free text rather than an enumeration so that an unknown one is refused by the core,
+// whose message lists the valid statuses, rather than by the schema validation of the SDK.
+type changeStoryStatusArguments struct {
+	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Iteration string `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
+	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
+	Status    string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
+	Reason    string `json:"reason,omitempty" jsonschema:"why the story is discarded; required to discard it"`
+}
+
+func changeStoryStatus(workspace core.Workspace, in changeStoryStatusArguments) (core.Story, error) {
+	return workspace.ChangeStoryStatus(core.StatusChange{
+		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Status: in.Status, Reason: in.Reason,
+	})
 }

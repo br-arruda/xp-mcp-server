@@ -64,6 +64,9 @@ type story struct {
 	Status    string         `json:"status"`
 	Position  int64          `json:"position"`
 	CreatedAt string         `json:"created_at"`
+	UpdatedAt string         `json:"updated_at"`
+	StartedAt string         `json:"started_at"`
+	ClosedAt  string         `json:"closed_at"`
 	Document  map[string]any `json:"document"`
 }
 
@@ -91,7 +94,7 @@ func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *test
 
 	want := story{
 		ID: created.ID, Iteration: "1", Label: "14a", Title: "Later", Status: "pending",
-		Position: 2, CreatedAt: created.CreatedAt, Document: document,
+		Position: 2, CreatedAt: created.CreatedAt, UpdatedAt: created.CreatedAt, Document: document,
 	}
 	if created.ID == 0 || created.CreatedAt == "" || !reflect.DeepEqual(created, want) {
 		t.Errorf("create_story returned %+v, want %+v with an id and a creation date", created, want)
