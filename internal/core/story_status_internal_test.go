@@ -1,0 +1,62 @@
+package core
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
+	pending := Story{Label: "3", Status: "pending", CreatedAt: "2026-01-01", UpdatedAt: "2026-01-02"}
+	inProgress := Story{Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03"}
+	done := Story{Label: "3", Status: "done", UpdatedAt: "2026-01-04", ClosedAt: "2026-01-04"}
+	discarded := Story{Label: "3", Status: "discarded", UpdatedAt: "2026-01-05", ClosedAt: "2026-01-05"}
+	for name, change := range map[string]struct {
+		story  Story
+		to     string
+		reason string
+		want   []string
+	}{
+		"pending to in_progress":               {story: pending, to: "in_progress"},
+		"in_progress back to pending":          {story: inProgress, to: "pending"},
+		"pending to done":                      {story: pending, to: "done"},
+		"in_progress to done":                  {story: inProgress, to: "done"},
+		"pending to discarded with a reason":   {story: pending, to: "discarded", reason: "Obsolete"},
+		"in_progress to discarded with reason": {story: inProgress, to: "discarded", reason: "Obsolete"},
+		"to discarded without a reason": {
+			story: inProgress, to: "discarded", want: []string{`"reason"`},
+		},
+		"an unknown status": {
+			story: pending, to: "closed",
+			want: []string{`"closed"`, `"pending", "in_progress", "done", "discarded"`},
+		},
+		"a done story": {
+			story: done, to: "pending", want: []string{`story "3" is done since 2026-01-04`, "never changes again"},
+		},
+		"a discarded story": {
+			story: discarded, to: "discarded", reason: "Again",
+			want: []string{`story "3" is discarded since 2026-01-05`, "never changes again"},
+		},
+		"the status the story already has, in progress": {
+			story: inProgress, to: "in_progress", want: []string{`story "3" is already in_progress since 2026-01-03`},
+		},
+		"the status the story already has, pending": {
+			story: pending, to: "pending", want: []string{`story "3" is already pending since 2026-01-02`},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := checkStatusChange(change.story, change.to, change.reason)
+
+			if change.want == nil {
+				if err != nil {
+					t.Errorf("checkStatusChange() error = %v, want the change allowed", err)
+				}
+				return
+			}
+			for _, part := range change.want {
+				if err == nil || !strings.Contains(err.Error(), part) {
+					t.Errorf("checkStatusChange() error = %v, want one containing %q", err, part)
+				}
+			}
+		})
+	}
+}

@@ -23,6 +23,9 @@ type Story struct {
 	Status    string         `json:"status"`
 	Position  int64          `json:"position"`
 	CreatedAt string         `json:"created_at"`
+	UpdatedAt string         `json:"updated_at"`
+	StartedAt string         `json:"started_at,omitempty"`
+	ClosedAt  string         `json:"closed_at,omitempty"`
 	Document  map[string]any `json:"document"`
 }
 
