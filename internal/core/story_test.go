@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -45,6 +46,23 @@ func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T
 	var storedDocument map[string]any
 	if err := json.Unmarshal([]byte(last.Document), &storedDocument); err != nil || !reflect.DeepEqual(storedDocument, document) {
 		t.Errorf("stored document = %s (%v), want %v", last.Document, err, document)
+	}
+}
+
+func TestAStoryForAnIterationThatDoesNotExistIsRefusedNamingTheIteration(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+
+	_, err := workspace.CreateStory(core.NewStory{Iteration: "7", Label: "1", Title: "Lost", Document: criteria()})
+
+	if err == nil || !strings.Contains(err.Error(), `iteration "7" does not exist`) {
+		t.Errorf("CreateStory() error = %v, want one saying iteration \"7\" does not exist", err)
+	}
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	if stored := storedRecords(t, database, "story"); len(stored) != 0 {
+		t.Errorf("stored stories = %+v, want none", stored)
 	}
 }
 

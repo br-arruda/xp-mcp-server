@@ -3,6 +3,8 @@ package core
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 )
 
 type NewStory struct {
@@ -44,6 +46,9 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 		var iteration int64
 		err := tx.QueryRow(`SELECT id FROM records WHERE type = 'iteration' AND label = ?`, story.Iteration).
 			Scan(&iteration)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("iteration %q does not exist in project %q", story.Iteration, project.label)
+		}
 		if err != nil {
 			return err
 		}
