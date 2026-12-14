@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,4 +18,23 @@ func TestWithNoProjectTheErrorSaysToCreateOne(t *testing.T) {
 		t.Errorf("CreateIteration() error = %v, want one saying to create a project", err)
 	}
 	assertNothingUnder(t, home)
+}
+
+func TestWithMoreThanOneOpenProjectAndNoNameTheOpenOnesAreListed(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-b")
+	createProject(t, workspace, "feature-a")
+
+	_, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
+
+	if err == nil || !strings.Contains(err.Error(), `"feature-a", "feature-b"`) {
+		t.Errorf("CreateIteration() error = %v, want one listing the open projects", err)
+	}
+	for _, project := range []string{"feature-a", "feature-b"} {
+		database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", project, "xp.db")
+		if stored := storedRecords(t, database, "iteration"); len(stored) != 0 {
+			t.Errorf("iterations of %s = %+v, want none", project, stored)
+		}
+	}
 }

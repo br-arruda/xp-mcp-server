@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 type projectEntry struct {
@@ -32,8 +34,17 @@ func (w Workspace) chooseProject(name string) (projectEntry, error) {
 	case 1:
 		return open[0], nil
 	default:
-		return projectEntry{}, errors.New("there is more than one open project")
+		return projectEntry{}, fmt.Errorf("there is more than one open project in this repository; name one of %s",
+			quotedLabels(open))
 	}
+}
+
+func quotedLabels(projects []projectEntry) string {
+	labels := make([]string, len(projects))
+	for i, project := range projects {
+		labels[i] = strconv.Quote(project.label)
+	}
+	return strings.Join(labels, ", ")
 }
 
 func (w Workspace) listProjects() ([]projectEntry, error) {
