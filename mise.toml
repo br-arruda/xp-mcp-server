@@ -23,6 +23,10 @@ run = "go test ./..."
 description = "Build ./cmd/xp into bin/xp"
 run = "go build -o bin/xp ./cmd/xp"
 
+[tasks.sonar]
+description = "Send the test coverage and the analysis of the branch, or of its open pull request, to Sonar, and fail when the Quality Gate fails"
+file = "scripts/sonar.sh"
+
 [tasks.install-dev]
 description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, and the skill as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"
 run = [

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+# Not mise's own `.env` loading: it would override a value set in the environment.
+value_in_env_file() {
+  [ -f .env ] || return 0
+  sed -n -E "s/^(export[[:space:]]+)?$1=//p" .env | tail -n 1 |
+    sed -E "s/^\"(.*)\"\$/\\1/; s/^'(.*)'\$/\\1/"
+}
+
+missing=()
+for name in SONAR_TOKEN SONAR_HOST_URL; do
+  if [ -z "${!name:-}" ]; then
+    value=$(value_in_env_file "$name")
+    if [ -z "$value" ]; then
+      missing+=("$name")
+      continue
+    fi
+    export "$name=$value"
+  fi
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  for name in "${missing[@]}"; do
+    echo "$name is not set: export it, or add the line $name=<value> to .env at the root of the repository." >&2
+  done
+  exit 1
+fi
+
+branch=$(git symbolic-ref --short -q HEAD) || {
+  echo "HEAD is detached: check out the branch to analyse." >&2
+  exit 1
+}
+
+errors=$(mktemp)
+trap 'rm -f "$errors"' EXIT
+# `gh pr view` also returns the merged and closed pull requests of the branch.
+if pull_request=$(gh pr view "$branch" --json state,number,headRefName,baseRefName \
+  --template '{{.state}} {{.number}} {{.headRefName}} {{.baseRefName}}' 2>"$errors"); then
+  read -r state number head base <<<"$pull_request"
+  [ "$state" = OPEN ] || pull_request=""
+elif grep -q '^no pull requests found' "$errors"; then
+  pull_request=""
+else
+  cat "$errors" >&2
+  echo "Could not ask GitHub for the pull request of $branch; fix gh, or, at a push, skip this hook with SKIP=sonar." >&2
+  exit 1
+fi
+
+mkdir -p coverage
+go test -coverprofile=coverage/go.out ./...
+
+if [ -n "$pull_request" ]; then
+  sonar-scanner \
+    "-Dsonar.pullrequest.key=$number" \
+    "-Dsonar.pullrequest.branch=$head" \
+    "-Dsonar.pullrequest.base=$base"
+else
+  sonar-scanner "-Dsonar.branch.name=$branch"
+fi
