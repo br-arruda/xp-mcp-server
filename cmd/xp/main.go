@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
@@ -17,7 +18,9 @@ const usage = `usage: xp mcp
 
   mcp   start the MCP server over standard input and output`
 
-var errMisused = errors.New("the command line was misused")
+type misuse struct{ reason string }
+
+func (m misuse) Error() string { return m.reason }
 
 type subcommand func(args []string, stdout io.Writer) error
 
@@ -32,11 +35,17 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || subcommands[args[0]] == nil {
+	if len(args) == 0 {
+		return printUsage(stderr)
+	}
+	if subcommands[args[0]] == nil {
+		_, _ = fmt.Fprintf(stderr, "xp: unknown subcommand %q\n", args[0])
 		return printUsage(stderr)
 	}
 	err := subcommands[args[0]](args[1:], stdout)
-	if errors.Is(err, errMisused) {
+	var wrongUse misuse
+	if errors.As(err, &wrongUse) {
+		_, _ = fmt.Fprintf(stderr, "xp %s: %s\n", args[0], wrongUse.reason)
 		return printUsage(stderr)
 	}
 	if err != nil {
@@ -52,8 +61,8 @@ func printUsage(stderr io.Writer) int {
 }
 
 func serveMCP(args []string, _ io.Writer) error {
-	if len(args) != 0 {
-		return errMisused
+	if err := parse(flag.NewFlagSet("mcp", flag.ContinueOnError), args); err != nil {
+		return err
 	}
 	workingDir, err := os.Getwd()
 	if err != nil {
@@ -65,8 +74,8 @@ func serveMCP(args []string, _ io.Writer) error {
 func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
-	if err := flags.Parse(args); err != nil {
-		return errMisused
+	if err := parse(flags, args); err != nil {
+		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
@@ -83,8 +92,8 @@ func changeStatus(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
 	reason := flags.String("reason", "", "why the story is discarded")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 3 {
-		return errMisused
+	if err := parse(flags, args, "<iteration>", "<story>", "<status>"); err != nil {
+		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
@@ -98,6 +107,20 @@ func changeStatus(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "Story %q of iteration %q is now %s.\n", story.Label, story.Iteration, story.Status)
 	return err
+}
+
+func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
+	flags.SetOutput(io.Discard)
+	if err := flags.Parse(args); err != nil {
+		return misuse{err.Error()}
+	}
+	if len(arguments) == 0 && flags.NArg() > 0 {
+		return misuse{"unexpected argument " + flags.Arg(0)}
+	}
+	if flags.NArg() != len(arguments) {
+		return misuse{"needs " + strings.Join(arguments, " ")}
+	}
+	return nil
 }
 
 func openWorkspace() (core.Workspace, error) {

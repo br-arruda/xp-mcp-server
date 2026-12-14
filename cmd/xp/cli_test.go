@@ -108,6 +108,34 @@ func TestStatusRefusesWithTheMessageOfTheCoreOnTheErrorOutputAndExitStatusOne(t 
 	}
 }
 
+func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWithExitStatusTwo(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	for _, misuse := range []struct {
+		args   []string
+		reason string
+	}{
+		{[]string{"serve"}, `xp: unknown subcommand "serve"`},
+		{[]string{"mcp", "extra"}, "xp mcp: unexpected argument extra"},
+		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
+		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
+		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
+		{[]string{"status", "1", "1"}, "xp status: needs <iteration> <story> <status>"},
+		{[]string{"status", "1", "1", "done", "extra"}, "xp status: needs <iteration> <story> <status>"},
+		{[]string{"status", "--reason"}, "xp status: flag needs an argument: -reason"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, misuse.args...)
+
+		if stdout != "" || status != 2 || !strings.HasPrefix(stderr, misuse.reason+"\n") ||
+			!strings.Contains(stderr, "usage: xp ") || strings.Contains(stderr, "Usage of") {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q with the usage, and 2",
+				misuse.args, stdout, stderr, status, misuse.reason)
+		}
+	}
+}
+
 func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	t.Helper()
 	workspace, err := core.OpenWorkspace(checkout)
