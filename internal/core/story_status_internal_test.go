@@ -8,6 +8,7 @@ import (
 func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 	pending := Story{Label: "3", Status: "pending", CreatedAt: "2026-01-01", UpdatedAt: "2026-01-02"}
 	inProgress := Story{Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03"}
+	taken := Story{Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03", StartedBy: "agent 7"}
 	done := Story{Label: "3", Status: "done", UpdatedAt: "2026-01-04", ClosedAt: "2026-01-04"}
 	discarded := Story{Label: "3", Status: "discarded", UpdatedAt: "2026-01-05", ClosedAt: "2026-01-05"}
 	for name, change := range map[string]struct {
@@ -47,6 +48,9 @@ func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 		},
 		"the status the story already has, in progress": {
 			story: inProgress, to: "in_progress", want: []string{`story "3" is already in_progress since 2026-01-03`},
+		},
+		"the status the story already has, in progress, with who started it": {
+			story: taken, to: "in_progress", want: []string{`story "3" is already in_progress since 2026-01-03 by "agent 7"`},
 		},
 		"the status the story already has, pending": {
 			story: pending, to: "pending", want: []string{`story "3" is already pending since 2026-01-02`},

@@ -91,6 +91,9 @@ func (s Story) closed() bool {
 }
 
 func (s Story) since() string {
+	if s.Status == storyInProgress && s.StartedBy != "" {
+		return fmt.Sprintf("%s by %q", s.StartedAt, s.StartedBy)
+	}
 	if s.Status == storyInProgress {
 		return s.StartedAt
 	}
