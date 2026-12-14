@@ -4,6 +4,37 @@ A local MCP server that keeps the structure of XP work in progress (iterations, 
 and technical debts) in a per-project database, so that an assistant reads and updates one
 backlog item at a time.
 
+## Using it
+
+With Go installed, build and install the `xp` binary from a clone of this repository:
+
+```sh
+go install ./cmd/xp
+```
+
+Register the server in the assistant, from inside the repository whose work it will record:
+
+```sh
+claude mcp add xp -- xp mcp
+codex mcp add xp -- xp mcp
+```
+
+The server finds the repository from the directory it is started in, so the repository needs a
+git remote named `origin`. Records live outside the checkout, in
+`~/.local/share/xp/<organization>/<repository>/<project>/`.
+
+The assistant gets tools to create a project, an iteration and a story, to read the open backlog
+or one story, and to change the status of a story. The same binary is the command line:
+
+```sh
+xp backlog
+xp status <iteration> <story> <status>
+xp status --reason "<text>" <iteration> <story> discarded
+```
+
+Both accept `--project <label>` before the arguments, for a repository with more than one open
+project.
+
 ## Checking the code
 
 With Go and [mise](https://mise.jdx.dev) installed:

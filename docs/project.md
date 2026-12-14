@@ -154,3 +154,4 @@ flowchart LR
 | [ADR-005](decisions/ADR-005-record-language-setting.md) | Record language as a project setting |
 | [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, and staying out of its files |
 | [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
+| [ADR-008](decisions/ADR-008-opening-the-project-database.md) | Opening the project database |
