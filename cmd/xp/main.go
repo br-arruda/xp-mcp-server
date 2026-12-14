@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -40,11 +41,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return printUsage(stderr)
 	}
+	if slices.Contains([]string{"-h", "-help", "--help"}, args[0]) {
+		return printHelp(stdout)
+	}
 	if subcommands[args[0]] == nil {
 		_, _ = fmt.Fprintf(stderr, "xp: unknown subcommand %q\n", args[0])
 		return printUsage(stderr)
 	}
 	err := subcommands[args[0]](args[1:], stdout)
+	if errors.Is(err, flag.ErrHelp) {
+		return printHelp(stdout)
+	}
 	var wrongUse misuse
 	if errors.As(err, &wrongUse) {
 		_, _ = fmt.Fprintf(stderr, "xp %s: %s\n", args[0], wrongUse.reason)
@@ -60,6 +67,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 func printUsage(stderr io.Writer) int {
 	_, _ = fmt.Fprintln(stderr, usage)
 	return 2
+}
+
+func printHelp(stdout io.Writer) int {
+	if _, err := fmt.Fprintln(stdout, usage); err != nil {
+		return 1
+	}
+	return 0
 }
 
 func serveMCP(args []string, _ io.Writer) error {
@@ -113,7 +127,11 @@ func changeStatus(args []string, stdout io.Writer) error {
 
 func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
 	flags.SetOutput(io.Discard)
-	if err := flags.Parse(args); err != nil {
+	err := flags.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	if err != nil {
 		return misuse{err.Error()}
 	}
 	if len(arguments) == 0 && flags.NArg() > 0 {

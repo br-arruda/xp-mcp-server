@@ -240,3 +240,18 @@ func runXP(t *testing.T, workingDir string, args ...string) (stdout, stderr stri
 	}
 	return out.String(), errOut.String(), 0
 }
+
+func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+
+	for _, args := range [][]string{
+		{"--help"}, {"-h"}, {"mcp", "--help"}, {"backlog", "--help"}, {"backlog", "-h"}, {"status", "--help"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, args...)
+
+		if !strings.HasPrefix(stdout, "usage: xp ") || stderr != "" || status != 0 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the usage, nothing and 0", args, stdout, stderr, status)
+		}
+	}
+}
