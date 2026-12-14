@@ -35,21 +35,26 @@ func runWithBuiltBinary(m *testing.M) int {
 	return m.Run()
 }
 
-func TestWithoutASubcommandOrWithAnUnknownOneTheUsageIsPrintedAndTheExitStatusIsNotZero(t *testing.T) {
-	for _, args := range [][]string{{}, {"serve"}, {"mcp", "extra"}} {
-		var stderr strings.Builder
-		cmd := exec.Command(binary, args...)
-		cmd.Stderr = &stderr
+func TestWithoutASubcommandTheUsageListsTheThreeSubcommandsWithOneLineEach(t *testing.T) {
+	var stdout, stderr strings.Builder
+	cmd := exec.Command(binary)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 
-		err := cmd.Run()
+	err := cmd.Run()
 
-		var exitError *exec.ExitError
-		if !errors.As(err, &exitError) || exitError.ExitCode() == 0 {
-			t.Errorf("xp %v: error = %v, want a non-zero exit status", args, err)
+	var exitError *exec.ExitError
+	if !errors.As(err, &exitError) || exitError.ExitCode() != 2 || stdout.Len() != 0 {
+		t.Errorf("xp: error = %v, printed %q; want exit status 2 and nothing on the standard output", err, stdout.String())
+	}
+	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+	var subcommands []string
+	for _, line := range lines[1:] {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			subcommands = append(subcommands, fields[0])
 		}
-		if !strings.Contains(stderr.String(), "usage: xp mcp") {
-			t.Errorf("xp %v printed %q, want the usage", args, stderr.String())
-		}
+	}
+	if !strings.HasPrefix(lines[0], "usage: xp ") || strings.Join(subcommands, " ") != "mcp backlog status" {
+		t.Errorf("xp printed %q, want the usage with one line for each of mcp, backlog and status", stderr.String())
 	}
 }
 

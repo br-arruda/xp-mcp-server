@@ -14,9 +14,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `usage: xp mcp
+const usage = `usage: xp <subcommand> [flags] [arguments]
 
-  mcp   start the MCP server over standard input and output`
+  mcp                                                                        start the MCP server over standard input and output
+  backlog [--project <label>]                                                print the open backlog of the project
+  status [--project <label>] [--reason <text>] <iteration> <story> <status>  change the status of a story; a discard needs --reason`
 
 type misuse struct{ reason string }
 
