@@ -101,6 +101,29 @@ func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
 	}
 }
 
+func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+
+	started, stderr, status := runXP(t, checkout, "status", "--by", "agent 7", "1", "1", "in_progress")
+	_, again, _ := runXP(t, checkout, "status", "1", "1", "in_progress")
+
+	if want := `Story "1" of iteration "1" is now in_progress.` + "\n"; started != want || stderr != "" || status != 0 {
+		t.Errorf("xp status --by: printed %q, error output %q, exit status %d; want %q, nothing and 0", started, stderr, status, want)
+	}
+	story, err := workspace.ReadStory(core.StoryLabels{Iteration: "1", Label: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if story.StartedBy != "agent 7" {
+		t.Errorf("story after xp status --by = %+v, want it started by \"agent 7\"", story)
+	}
+	if want := `xp status: story "1" is already in_progress since ` + story.StartedAt + ` by "agent 7"` + "\n"; again != want {
+		t.Errorf("xp status of a story in progress: error output %q, want %q", again, want)
+	}
+}
+
 func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
