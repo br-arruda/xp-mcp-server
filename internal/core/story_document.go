@@ -9,6 +9,7 @@ const acceptanceCriteria = "acceptance_criteria"
 
 var serverWrittenFields = []struct{ name, when string }{
 	{"started_at", "the story starts"},
+	{"started_by", "the story starts"},
 	{"discard_reason", "the story is discarded"},
 }
 
