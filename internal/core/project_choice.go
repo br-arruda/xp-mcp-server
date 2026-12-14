@@ -14,6 +14,7 @@ type projectEntry struct {
 	status     string
 	repository repositoryIdentity
 	database   string
+	problem    error
 }
 
 func (w Workspace) chooseProject(label string) (projectEntry, error) {
@@ -29,9 +30,13 @@ func (w Workspace) chooseProject(label string) (projectEntry, error) {
 
 func findProject(projects []projectEntry, label string, identity repositoryIdentity) (projectEntry, error) {
 	for _, project := range projects {
-		if project.label == label {
-			return project, checkBelongs(label, project.repository, identity)
+		if project.label != label {
+			continue
 		}
+		if project.problem != nil {
+			return projectEntry{}, project.problem
+		}
+		return project, checkBelongs(label, project.repository, identity)
 	}
 	return projectEntry{}, fmt.Errorf("project %q does not exist in this repository", label)
 }
@@ -39,7 +44,7 @@ func findProject(projects []projectEntry, label string, identity repositoryIdent
 func onlyOpenProject(projects []projectEntry, identity repositoryIdentity) (projectEntry, error) {
 	var open []projectEntry
 	for _, project := range projects {
-		if project.status == statusOpen && project.repository == identity {
+		if project.problem == nil && project.status == statusOpen && project.repository == identity {
 			open = append(open, project)
 		}
 	}
@@ -79,10 +84,7 @@ func (w Workspace) listProjects() ([]projectEntry, error) {
 		if !entry.IsDir() {
 			continue
 		}
-		project, found, err := readProject(w.databasePath(entry.Name()))
-		if err != nil {
-			return nil, err
-		}
+		project, found := readProject(entry.Name(), w.databasePath(entry.Name()))
 		if found {
 			projects = append(projects, project)
 		}
@@ -90,19 +92,19 @@ func (w Workspace) listProjects() ([]projectEntry, error) {
 	return projects, nil
 }
 
-func readProject(database string) (project projectEntry, found bool, err error) {
+func readProject(folder, database string) (project projectEntry, found bool) {
 	if _, err := os.Stat(database); errors.Is(err, os.ErrNotExist) {
-		return projectEntry{}, false, nil
+		return projectEntry{}, false
 	}
-	err = readFrom(database, func(db *sql.DB) (err error) {
+	err := readFrom(database, func(db *sql.DB) (err error) {
 		project, found, err = queryProject(db)
 		return err
 	})
 	if err != nil {
-		return projectEntry{}, false, fmt.Errorf("reading the project in %s: %w", database, err)
+		return projectEntry{label: folder, problem: fmt.Errorf("project %q cannot be read: %s: %w", folder, database, err)}, true
 	}
 	project.database = database
-	return project, found, nil
+	return project, found
 }
 
 func queryProject(db *sql.DB) (project projectEntry, found bool, err error) {

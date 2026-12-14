@@ -143,3 +143,36 @@ func TestAProjectRecordWithoutTheHostOrThePathOfItsRepositoryIsSkippedByTheListi
 		t.Errorf("CreateIteration() error = %v, want the only complete project to be used", err)
 	}
 }
+
+func TestAFolderWhoseDatabaseCannotBeReadAffectsOnlyItsOwnProject(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	notADatabase := databaseOf(home, "not-a-database")
+	if err := os.MkdirAll(filepath.Dir(notADatabase), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(notADatabase, []byte("This text is not a database, but it is long enough to look like one.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(databaseOf(home, "a-directory"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"}); err != nil {
+		t.Errorf("CreateIteration() without a label error = %v, want the only readable project to be used", err)
+	}
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "2", Title: "Second"}); err != nil {
+		t.Errorf("CreateIteration() in feature-a error = %v, want it created", err)
+	}
+	for _, unreadable := range []string{"not-a-database", "a-directory"} {
+		_, err := workspace.CreateIteration(core.NewIteration{Project: unreadable, Label: "1", Title: "First"})
+		prefix := `project "` + unreadable + `" cannot be read: `
+		if err == nil || !strings.HasPrefix(err.Error(), prefix) || len(err.Error()) == len(prefix) {
+			t.Errorf("CreateIteration() in %s error = %v, want one starting with %q and giving the cause", unreadable, err, prefix)
+		}
+	}
+	if stored := storedRecords(t, databaseOf(home, "feature-a"), "iteration"); len(stored) != 2 {
+		t.Errorf("iterations of feature-a = %+v, want two", stored)
+	}
+}
