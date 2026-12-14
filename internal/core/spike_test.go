@@ -1,0 +1,125 @@
+package core_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestASpikeIsCreatedPendingInTheOneOrderOfTheStoriesAndSpikesOfItsIteration(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	iteration := createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Story first", Document: criteria()})
+	document := map[string]any{
+		"uncertainties": []any{"Does the driver offer the JSON functions?"},
+		"time_box":      "2h",
+		"risk":          map[string]any{"level": "high"},
+	}
+
+	spike, err := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "S1", Title: "Spike second", Document: document})
+	if err != nil {
+		t.Fatalf("CreateSpike() error = %v", err)
+	}
+	story := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Story third", Document: criteria()})
+
+	stored := storedRecords(t, databaseOf(home, "feature-a"), "spike")
+	if len(stored) != 1 {
+		t.Fatalf("stored spikes = %+v, want one", stored)
+	}
+	want := core.Item{
+		ID: stored[0].ID, Type: "spike", Iteration: "1", Label: "S1", Title: "Spike second", Status: "pending",
+		Position: 2, CreatedAt: stored[0].CreatedAt, UpdatedAt: stored[0].CreatedAt, Document: document,
+	}
+	if spike.CreatedAt == "" || !reflect.DeepEqual(spike, want) {
+		t.Errorf("CreateSpike() = %+v, want %+v", spike, want)
+	}
+	if stored[0].Parent != iteration.ID || stored[0].Status != "pending" || stored[0].Position != 2 {
+		t.Errorf("stored spike = %+v, want it pending at position 2 under iteration %d", stored[0], iteration.ID)
+	}
+	var storedDocument map[string]any
+	if err := json.Unmarshal([]byte(stored[0].Document), &storedDocument); err != nil || !reflect.DeepEqual(storedDocument, document) {
+		t.Errorf("stored document = %s (%v), want %v", stored[0].Document, err, document)
+	}
+	if story.Position != 3 {
+		t.Errorf("story created after the spike has position %d, want 3", story.Position)
+	}
+}
+
+func TestALabelIsUniqueInItsIterationAcrossStoriesAndSpikes(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Story", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "4", Title: "Spike", Document: timeBoxed()})
+
+	_, spikeOverStory := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "3", Title: "Copy", Document: timeBoxed()})
+	_, storyOverSpike := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "4", Title: "Copy", Document: criteria()})
+	_, spikeOverSpike := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "4", Title: "Copy", Document: timeBoxed()})
+	_, elsewhere := workspace.CreateSpike(core.NewItem{Iteration: "2", Label: "3", Title: "Other", Document: timeBoxed()})
+
+	for name, refusal := range map[string]struct {
+		err  error
+		want string
+	}{
+		"a spike with the label of a story": {spikeOverStory, `story "3" already exists in iteration "1"`},
+		"a story with the label of a spike": {storyOverSpike, `spike "4" already exists in iteration "1"`},
+		"a spike with the label of a spike": {spikeOverSpike, `spike "4" already exists in iteration "1"`},
+	} {
+		if refusal.err == nil || !strings.Contains(refusal.err.Error(), refusal.want) {
+			t.Errorf("%s: error = %v, want one containing %q", name, refusal.err, refusal.want)
+		}
+	}
+	if elsewhere != nil {
+		t.Errorf("CreateSpike() in another iteration error = %v, want nil", elsewhere)
+	}
+	database := databaseOf(home, "feature-a")
+	if stories, spikes := storedRecords(t, database, "story"), storedRecords(t, database, "spike"); len(stories) != 1 || len(spikes) != 2 {
+		t.Errorf("stored stories = %+v and spikes = %+v, want one story and the two spikes created first", stories, spikes)
+	}
+}
+
+func TestASpikeWithAnInvalidDocumentOrForAnIterationThatDoesNotExistIsRefusedAndNothingIsStored(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+
+	_, withoutTimeBox := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "1", Title: "Open-ended",
+		Document: map[string]any{"uncertainties": []any{"Does it work?"}}})
+	_, withoutTitle := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "1", Document: timeBoxed()})
+	_, lost := workspace.CreateSpike(core.NewItem{Iteration: "7", Label: "1", Title: "Lost", Document: timeBoxed()})
+
+	if withoutTimeBox == nil || !strings.Contains(withoutTimeBox.Error(), `"time_box"`) {
+		t.Errorf("CreateSpike() without a time box error = %v, want one naming \"time_box\"", withoutTimeBox)
+	}
+	if withoutTitle == nil || !strings.Contains(withoutTitle.Error(), `the spike field "title" is empty`) {
+		t.Errorf("CreateSpike() without a title error = %v, want one naming the empty title", withoutTitle)
+	}
+	if lost == nil || !strings.Contains(lost.Error(), `iteration "7" does not exist`) {
+		t.Errorf("CreateSpike() in a missing iteration error = %v, want one naming iteration \"7\"", lost)
+	}
+	if stored := storedRecords(t, databaseOf(home, "feature-a"), "spike"); len(stored) != 0 {
+		t.Errorf("stored spikes = %+v, want none", stored)
+	}
+}
+
+func timeBoxed() map[string]any {
+	return map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "2h"}
+}
+
+func createSpike(t *testing.T, workspace core.Workspace, request core.NewItem) core.Item {
+	t.Helper()
+	spike, err := workspace.CreateSpike(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return spike
+}
