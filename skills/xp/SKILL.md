@@ -1,101 +1,110 @@
 ---
 name: xp
-description: Keep the records of XP work (projects, iterations, stories and spikes, with their status) in the local database served by the xp MCP server, instead of in backlog files. Use when starting or resuming work in a repository where the xp server is available, when asking what comes next, when creating or refining stories and spikes, and whenever a story or a spike starts, finishes or is discarded.
+description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review an iteration, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's local database instead of backlog files.
 ---
 
-# XP records through the server
+# XP — coordinating the work
 
-The xp MCP server keeps the structure of the work in progress in a local database, one per
-project, outside the checkout. You read and change one item at a time through its tools. No
-backlog file is written, and nothing about the progress of the work goes into the repository.
+The user is the client: they decide the stories, the priority and the acceptance, and do not
+review code line by line. You are the navigator of the pair: you lead the work, delegate the
+writing of code to a writer subagent, and check the result before you report it. Follow the
+user's goal without asking them to know the names of the procedures below. Say what you will
+do next and why. Speak to the user in their language; write the records in the language of
+the project.
 
-The server only stores and serves records and refuses what breaks a rule of the methodology.
-It does not tell you how to plan, write or review. Those procedures come from the XP skills
-you already follow; wherever they tell you to read or write the backlog file, use the tools
-instead. Speak to the user in the user's language; write the records in the language of the
-project.
-
-## Vocabulary
-
-- **Repository:** the git repository. The server finds it by itself, from its `origin`.
-- **Project:** an initiative with a life cycle inside a repository. A repository may have
-  several. Most have one open, and then you never name it.
-- **Iteration:** the set of stories, and the spikes that clear their way, that came out of a
-  planning game.
-- **Story:** one deliverable behaviour, with acceptance criteria and points.
-- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with a
-  discovery. It is an item of the iteration, next to the stories, not a kind of story.
-- **Label:** the identifier the user sees and says. One label names one story or spike in the
-  whole project, whatever its iteration.
+This skill is complete by itself. It does not depend on any other XP skill, and where another
+one describes backlog files, this one prevails: the backlog lives in the xp server.
 
 ## Starting or resuming
 
-1. Call `read_backlog`. It is small on purpose: the open iterations, their pending and
-   in-progress items in order, and only a count of what is done or discarded.
-2. Prefer the item already in progress. Otherwise take the first pending item in the order of
-   its iteration, unless the user asks for another.
-3. Call `read_item` for the one item you will work on, to get its acceptance criteria or its
-   uncertainties. Do not read items you will not touch.
+1. Read the project's instructions (`AGENTS.md` or `CLAUDE.md`).
+2. Call `read_backlog`. If the server answers that there is no open project, the project is
+   new to it: see "A new project" in [references/records.md](references/records.md).
+3. Read only what the next activity needs. The project document, the contract, the decisions
+   and the code come in when the table below or the chosen activity asks for them.
+4. Find the work in progress, the last point reached, the authorizations already given and
+   the open decisions that affect the next step. A file that exists is not a file that is
+   complete: tell apart a proposal, a decision, an implementation and a verified result.
+5. Say briefly what you found, what you recommend next and why. Then load the procedure and
+   go on inside what the user authorized.
 
-When the server answers that there is no open project, ask the user for a label and call
-`create_project`. When it answers that more than one is open, it lists them: ask the user
-which, and pass `project` from then on. Never pick one yourself.
+When the user names a specific activity, do that one. Do not replace a local request with a
+general audit. Without enough context, ask the smallest question that lets you choose.
 
-## Working on an item
+## Choosing the next activity
 
-- **Before the first change,** set the item to `in_progress`, with `by` saying who you are (a
-  session name or an id). If the server answers that it is already in progress, someone else
-  has it: tell the user and take another item. Do not work on it anyway.
-- **A story is done** when its acceptance criteria are met and verified. Set it to `done`.
-- **A spike is done** when its uncertainties have an answer. Set it to `done` with
-  `discovery`: the answer in a few sentences, including what was not checked. The code and the
-  write-up of the spike stay in its own directory.
-- **An item the user gives up on** is set to `discarded` with `reason`. It is never marked as
-  done to tidy up the iteration.
-- **An item you stop without finishing** goes back to `pending`.
+| State of the work | Procedure |
+|---|---|
+| Work in progress with enough context | Resume it at the point it stopped |
+| Problem, user or expected result still undefined | [references/vision.md](references/vision.md) |
+| Open technical decision that affects the next change | [references/architecture.md](references/architecture.md); [references/frontend.md](references/frontend.md) when it is about how to use the frontend framework |
+| Idea, problem or change without scope or acceptance | [references/refinement.md](references/refinement.md) |
+| Stories without acceptance, breakdown or priority | [references/planning-game.md](references/planning-game.md) |
+| A decision or an estimate depends on something nobody checked | [references/spike.md](references/spike.md) |
+| Story ready, a fix, or an authorized technical change | [references/code.md](references/code.md) |
+| Last item of the iteration done, a push or a pull request ahead, or the user asked for a review | [references/review.md](references/review.md) |
+| A decision or a rule confirmed without a record | [references/decisions.md](references/decisions.md), [references/contract.md](references/contract.md) |
+| A story that will not be done, or an iteration with nothing left open | [references/closing.md](references/closing.md) |
 
-## Creating items
+Do not impose a rigid sequence of phases. A gap blocks a change only when it affects its
+behaviour, its safety or its validation. A local bug does not require redoing the vision, and
+a spike does not require a final architecture. Keep the choices already confirmed.
 
-Stories and spikes come from the user's decisions, in a planning game or a refinement. Do not
-invent them, their acceptance criteria or their estimates.
+In the backlog, prefer the item in progress, then the first pending item in the order of its
+iteration. Do not start items that are postponed, blocked by a dependency or only proposed.
 
-- A story needs acceptance criteria. Points are a number. Nothing changes a story after it is
-  created yet, except its status, so create it once its criteria and estimate are settled.
-- A spike needs the uncertainties it sets out to answer and a time box, such as `2h`. Propose
-  a spike when the next decision or estimate depends on something nobody has done or checked:
-  whether it can be done, how a library or a platform really behaves, a limit that only a
-  measurement shows. A preference or a product choice is a question for the user, not a spike.
-- Items enter at the end of their iteration. Use a label that was never used in the project;
-  the server refuses a repeated one and says where it is.
+**Signs of a spike.** Propose one, with its uncertainties and a time box, when the next
+decision or estimate depends on something nobody has done or checked: whether it can be done;
+how a library, an API, a platform or an infrastructure really behaves when the documentation
+does not settle it; a performance or a limit that only a measurement shows; two alternatives
+that only an experiment tells apart. It is not a spike when it is a preference or a product
+choice (ask the user) or a documented use of a tool (read the documentation first). In doubt,
+say which assumption was not checked and propose the spike instead of deciding as if it were
+proven.
 
-## What the server refuses
+## Moving between activities
 
-Treat a refusal as information about the state of the work, not as an obstacle to get around.
+Each procedure checks its own prerequisites and settles the doubts that belong to it. When it
+lacks something another activity produces, come back to the table above, solve the gap, and
+resume the original activity where it stopped. Do not ask the user to call anything by name,
+and do not loop between procedures without new information, a decision or an experiment.
 
-- A label already used by a story or a spike of the project.
-- A story without acceptance criteria; a spike without uncertainties or without a time box.
-- Concluding a spike without its discovery; discarding without a reason.
-- Any change to an item that is done or discarded. What is closed does not reopen: what comes
-  after it is a new item.
-- The status the item already has. The answer says since when, and by whom when known.
-- A call without a project when the choice is not certain.
+Product choices, technical decisions and approvals are still needed when they are really
+missing. Changing procedure neither creates a new approval step nor revokes one already
+given. Do not reopen what was confirmed and do not widen the scope on your own.
 
-Never open or edit the database files yourself, and never recreate a refused record under
-another label to get past a rule.
+## Rules of the records
 
-## What is not in the server yet
+- One source of truth for each record. The backlog is in the server; what governs the code is
+  in files. Never keep a second copy of either.
+- Tell apart a proposal, an accepted decision, an implementation and a verified result.
+- An item is pending, in progress, done or discarded. An abandoned item is discarded, with a
+  reason, and never marked as done, not even to finish the iteration.
+- Nothing closed is reopened. What comes after it is a new item, or a new iteration that says
+  it extends the earlier one.
+- Do not invent stories, decisions, context, alternatives or evidence.
 
-Until the server covers them, these stay as the XP skills describe today:
+Where each record lives, and how to use the server, is in
+[references/records.md](references/records.md). Read it before the first write of a session.
 
-- the long text of an item (context, refinement, results, lessons learned);
-- reviews, technical debts, links between items and the closing of an iteration.
+## References
 
-These always stay as files in the repository, written by you: the decisions (ADR), the
-project contract and the project document.
-
-## For the person at the terminal
-
-The same binary is a command line that shows and changes the same records: `xp backlog` and
-`xp status <label> <status>`. A development build answers as `xp-dev`. The user may change
-records there without telling you, so read an item again before relying on what you read
-earlier in the session.
+| When | File |
+|---|---|
+| Any read or write of a record; a new project; what the server refuses | [references/records.md](references/records.md) |
+| The why of the project | [references/vision.md](references/vision.md) |
+| Layers, technologies and how they talk | [references/architecture.md](references/architecture.md) |
+| How to use the frontend framework already chosen | [references/frontend.md](references/frontend.md) |
+| An idea that is not yet a story | [references/refinement.md](references/refinement.md) |
+| Stories, acceptance, points, breakdown, order | [references/planning-game.md](references/planning-game.md) |
+| Implementing, fixing, a new idea in the middle of the work | [references/code.md](references/code.md) |
+| You talk to the user: delegating and checking | [references/navigator.md](references/navigator.md) |
+| You received a request from a navigator | [references/writer.md](references/writer.md) |
+| Unit, integration or end to end; mocks | [references/test-levels.md](references/test-levels.md) |
+| CI, containers, clusters, infrastructure as code, deploy scripts | [references/infra.md](references/infra.md) |
+| Something nobody checked stands before a decision | [references/spike.md](references/spike.md) |
+| Reviewing the accumulated work of an iteration | [references/review.md](references/review.md) |
+| You received a review request | [references/reviewer.md](references/reviewer.md) |
+| Recording a decision | [references/decisions.md](references/decisions.md) |
+| Rules every agent must follow | [references/contract.md](references/contract.md) |
+| Discarding an item; an iteration with nothing left open | [references/closing.md](references/closing.md) |
