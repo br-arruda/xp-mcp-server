@@ -118,7 +118,12 @@ func changeStatus(args []string, stdout io.Writer) error {
 	story, err := workspace.ChangeStoryStatus(core.StatusChange{
 		Project: *project, Iteration: flags.Arg(0), Label: flags.Arg(1), Status: flags.Arg(2), Reason: *reason,
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, core.ErrDiscardWithoutReason):
+		return errors.New("discarding a story needs --reason")
+	case errors.Is(err, core.ErrReasonWithoutDiscard):
+		return errors.New("--reason applies only to a discard")
+	case err != nil:
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "Story %q of iteration %q is now %s.\n", story.Label, story.Iteration, story.Status)

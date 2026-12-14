@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -52,6 +53,11 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 	return story, err
 }
 
+var (
+	ErrDiscardWithoutReason = errors.New(`discarding a story needs the argument "reason"`)
+	ErrReasonWithoutDiscard = errors.New(`the argument "reason" applies only to a discard`)
+)
+
 func checkStatusChange(story Story, to, reason string) error {
 	if !slices.Contains(storyStatuses, to) {
 		quoted := make([]string, len(storyStatuses))
@@ -68,10 +74,10 @@ func checkStatusChange(story Story, to, reason string) error {
 		return fmt.Errorf("story %q is already %s since %s", story.Label, story.Status, story.since())
 	}
 	if to == storyDiscarded && reason == "" {
-		return fmt.Errorf("discarding a story needs the argument %q", "reason")
+		return ErrDiscardWithoutReason
 	}
 	if to != storyDiscarded && reason != "" {
-		return fmt.Errorf("the argument %q applies only to a discard", "reason")
+		return ErrReasonWithoutDiscard
 	}
 	return nil
 }
