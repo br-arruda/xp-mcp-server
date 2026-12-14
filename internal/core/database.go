@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
-	"path/filepath"
 	"time"
 
 	"modernc.org/sqlite"
@@ -15,42 +13,15 @@ import (
 
 const busyTimeout = 5 * time.Second
 
-// Two connections switching a new file to WAL at the same time deadlock on its lock, and SQLite
-// answers SQLITE_BUSY at once instead of waiting for the busy timeout. So a new database is
-// written where no one else sees it and only then linked to its path.
-func createIfMissing(path string, write func(*sql.Tx) error) error {
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	draft, err := os.CreateTemp(filepath.Dir(path), ".draft-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(draft.Name()) }()
-	if err := draft.Close(); err != nil {
-		return err
-	}
-	if err := writeInTransaction(draft.Name(), write); err != nil {
-		return err
-	}
-	if err := os.Link(draft.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
-		return err
-	}
-	return nil
-}
-
 func writeInTransaction(path string, write func(*sql.Tx) error) (err error) {
-	db, err := sql.Open("sqlite", (&url.URL{
-		Scheme:   "file",
-		OmitHost: true,
-		Path:     path,
-		RawQuery: fmt.Sprintf("_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_txlock=immediate",
-			busyTimeout.Milliseconds()),
-	}).String())
+	db, err := openForWriting(path, busyTimeout)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
+	if err := switchToWAL(db, busyTimeout); err != nil {
+		return err
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -70,6 +41,9 @@ func openForWriting(path string, busy time.Duration) (*sql.DB, error) {
 	}).String())
 }
 
+// Two connections switching a brand-new file to WAL at the same time deadlock on its lock, and
+// SQLite answers SQLITE_BUSY at once instead of waiting for the busy timeout. Only this switch is
+// tried again; once the file is in WAL, the busy timeout alone makes writers wait their turn.
 func switchToWAL(db *sql.DB, limit time.Duration) error {
 	deadline := time.Now().Add(limit)
 	for {

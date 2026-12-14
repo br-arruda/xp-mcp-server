@@ -45,11 +45,7 @@ func (w Workspace) CreateProject(label string) error {
 		Host: w.repository.Host,
 		Path: w.repository.Organization + "/" + w.repository.Name,
 	}
-	record := func(tx *sql.Tx) error { return recordProject(tx, label, identity) }
-	if err := createIfMissing(path, record); err != nil {
-		return err
-	}
-	return writeInTransaction(path, record)
+	return writeInTransaction(path, func(tx *sql.Tx) error { return recordProject(tx, label, identity) })
 }
 
 func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) error {
