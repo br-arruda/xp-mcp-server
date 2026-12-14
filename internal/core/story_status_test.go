@@ -40,6 +40,28 @@ func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
 	}
 }
 
+func TestStartingAStoryWithWhoTakesItRecordsThemWithTheStartDate(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Taken", Document: criteria()})
+
+	story := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "in_progress", By: "agent 7"})
+
+	if story.StartedBy != "agent 7" || story.StartedAt == "" || !reflect.DeepEqual(story.Document, criteria()) {
+		t.Errorf("ChangeStoryStatus() = %+v, want it started by \"agent 7\" with the document as created", story)
+	}
+	if read := readStory(t, workspace, "1", "3"); !reflect.DeepEqual(read, story) {
+		t.Errorf("ReadStory() = %+v, want %+v", read, story)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal([]byte(storedRecords(t, databaseOf(home, "feature-a"), "story")[0].Document), &stored); err != nil ||
+		stored["started_by"] != "agent 7" {
+		t.Errorf("stored document = %v (%v), want who started it in it", stored, err)
+	}
+}
+
 func readStory(t *testing.T, workspace core.Workspace, iteration, label string) core.Story {
 	t.Helper()
 	story, err := workspace.ReadStory(core.StoryLabels{Iteration: iteration, Label: label})

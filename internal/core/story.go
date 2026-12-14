@@ -25,6 +25,7 @@ type Story struct {
 	CreatedAt string         `json:"created_at"`
 	UpdatedAt string         `json:"updated_at"`
 	StartedAt string         `json:"started_at,omitempty"`
+	StartedBy string         `json:"started_by,omitempty"`
 	ClosedAt  string         `json:"closed_at,omitempty"`
 	Document  map[string]any `json:"document"`
 }
@@ -96,20 +97,20 @@ func findStory(tx *sql.Tx, project string, labels StoryLabels) (Story, error) {
 		return Story{}, err
 	}
 	story := Story{Iteration: labels.Iteration, Label: labels.Label}
-	var startedAt, closedAt sql.NullString
+	var startedAt, startedBy, closedAt sql.NullString
 	var document string
 	err = tx.QueryRow(`SELECT id, title, status, position, created_at, updated_at, closed_at,
-			document ->> '$.started_at', json_remove(document, '$.started_at')
+			document ->> '$.started_at', document ->> '$.started_by', json_remove(document, '$.started_at', '$.started_by')
 		FROM records WHERE type = 'story' AND parent = ? AND label = ?`, iteration, labels.Label).
 		Scan(&story.ID, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &story.UpdatedAt,
-			&closedAt, &startedAt, &document)
+			&closedAt, &startedAt, &startedBy, &document)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Story{}, fmt.Errorf("story %q does not exist in iteration %q", labels.Label, labels.Iteration)
 	}
 	if err != nil {
 		return Story{}, err
 	}
-	story.StartedAt, story.ClosedAt = startedAt.String, closedAt.String
+	story.StartedAt, story.StartedBy, story.ClosedAt = startedAt.String, startedBy.String, closedAt.String
 	return story, json.Unmarshal([]byte(document), &story.Document)
 }
 

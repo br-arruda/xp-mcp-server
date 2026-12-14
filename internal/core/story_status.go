@@ -15,6 +15,7 @@ type StatusChange struct {
 	Label     string
 	Status    string
 	Reason    string
+	By        string
 }
 
 func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
@@ -35,13 +36,16 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 		_, err = tx.Exec(`UPDATE records SET status = :to, updated_at = `+now+`,
 				closed_at = CASE WHEN :to IN (:done, :discarded) THEN `+now+` END,
 				document = CASE :to
-					WHEN :in_progress THEN json_set(document, '$.started_at', `+now+`)
+					WHEN :in_progress THEN CASE :by
+						WHEN '' THEN json_set(document, '$.started_at', `+now+`)
+						ELSE json_set(document, '$.started_at', `+now+`, '$.started_by', :by)
+					END
 					WHEN :pending THEN json_remove(document, '$.started_at')
 					WHEN :discarded THEN json_set(document, '$.discard_reason', :reason)
 					ELSE document
 				END
 			WHERE id = :id`,
-			sql.Named("to", change.Status), sql.Named("id", story.ID), sql.Named("reason", change.Reason),
+			sql.Named("to", change.Status), sql.Named("id", story.ID), sql.Named("reason", change.Reason), sql.Named("by", change.By),
 			sql.Named("pending", storyPending), sql.Named("in_progress", storyInProgress),
 			sql.Named("done", storyDone), sql.Named("discarded", storyDiscarded))
 		if err != nil {
