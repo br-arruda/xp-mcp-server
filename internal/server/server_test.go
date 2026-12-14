@@ -28,6 +28,33 @@ func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
 	}
 }
 
+type iteration struct {
+	ID        int64  `json:"id"`
+	Label     string `json:"label"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"created_at"`
+}
+
+func TestCreateIterationCreatesAnOpenIterationInTheOnlyOpenProjectOrInTheNamedOne(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+
+	var first, second iteration
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "Walking skeleton"}, &first)
+	callTool(t, session, "create_project", map[string]any{"label": "feature-b"}, &struct{}{})
+	callTool(t, session, "create_iteration",
+		map[string]any{"project": "feature-b", "label": "1", "title": "Other"}, &second)
+
+	if first.ID == 0 || first.Label != "1" || first.Title != "Walking skeleton" || first.Status != "open" || first.CreatedAt == "" {
+		t.Errorf("create_iteration returned %+v, want the open iteration 1 with its id and creation date", first)
+	}
+	if second.Title != "Other" || second.Status != "open" {
+		t.Errorf("create_iteration in the named project returned %+v", second)
+	}
+}
+
 func TestWhenTheRepositoryCannotBeFoundTheToolsSayWhatIsMissing(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, ""))
