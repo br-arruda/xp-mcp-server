@@ -3,6 +3,7 @@ package core_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -28,5 +29,26 @@ func TestTheRepositoryIsTheSameFromTheCheckoutASubdirectoryOrALinkedWorktree(t *
 		if got != want {
 			t.Errorf("FindRepository(%q) = %+v, want %+v", dir, got, want)
 		}
+	}
+}
+
+func TestOutsideAGitRepositoryTheErrorSaysSo(t *testing.T) {
+	isolateFromTheUser(t)
+
+	_, err := core.FindRepository(t.TempDir())
+
+	if err == nil || !strings.Contains(err.Error(), "not inside a git repository") {
+		t.Errorf("FindRepository() error = %v, want one saying it is not inside a git repository", err)
+	}
+}
+
+func TestWithoutAnOriginTheErrorSaysSo(t *testing.T) {
+	isolateFromTheUser(t)
+	checkout := newCheckout(t, "")
+
+	_, err := core.FindRepository(checkout)
+
+	if err == nil || !strings.Contains(err.Error(), `has no remote named "origin"`) {
+		t.Errorf("FindRepository() error = %v, want one saying the repository has no origin", err)
 	}
 }
