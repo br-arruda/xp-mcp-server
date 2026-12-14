@@ -150,7 +150,7 @@ type changeStoryStatusArguments struct {
 	Iteration string `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
 	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
 	Status    string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
-	Reason    string `json:"reason,omitempty" jsonschema:"why the story is discarded; required to discard it"`
+	Reason    string `json:"reason,omitempty" jsonschema:"why the story is discarded; required to discard it and refused with any other status"`
 }
 
 func changeStoryStatus(workspace core.Workspace, in changeStoryStatusArguments) (core.Story, error) {

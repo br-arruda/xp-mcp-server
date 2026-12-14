@@ -70,6 +70,9 @@ func checkStatusChange(story Story, to, reason string) error {
 	if to == storyDiscarded && reason == "" {
 		return fmt.Errorf("discarding a story needs the argument %q", "reason")
 	}
+	if to != storyDiscarded && reason != "" {
+		return fmt.Errorf("the argument %q applies only to a discard", "reason")
+	}
 	return nil
 }
 

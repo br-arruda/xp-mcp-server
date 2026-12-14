@@ -116,6 +116,8 @@ func TestStatusRefusesWithTheMessageOfTheCoreOnTheErrorOutputAndExitStatusOne(t 
 		{[]string{"status", "--project", "feature-c", "1", "1", "done"}, `project "feature-c" does not exist in this repository`},
 		{[]string{"status", "--project", "feature-a", "1", "9", "done"}, `story "9" does not exist in iteration "1"`},
 		{[]string{"status", "--project", "feature-a", "1", "1", "discarded"}, `discarding a story needs the argument "reason"`},
+		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "1", "done"},
+			`the argument "reason" applies only to a discard`},
 		{[]string{"status", "--project", "feature-a", "1", "1", "finished"},
 			`unknown story status "finished"; use one of "pending", "in_progress", "done", "discarded"`},
 	} {

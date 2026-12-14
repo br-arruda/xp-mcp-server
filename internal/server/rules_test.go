@@ -117,6 +117,11 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "closed"},
 			want: `"pending", "in_progress", "done", "discarded"`,
 		},
+		"change_story_status with a reason for a status other than discarded": {
+			projects: []string{"feature-a"},
+			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done", "reason": "Shipped"},
+			want: `the argument "reason" applies only to a discard`,
+		},
 		"change_story_status to discarded without a reason": {
 			projects: []string{"feature-a"},
 			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "discarded"},

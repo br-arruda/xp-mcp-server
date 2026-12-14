@@ -25,6 +25,15 @@ func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 		"to discarded without a reason": {
 			story: inProgress, to: "discarded", want: []string{`"reason"`},
 		},
+		"a reason to start": {
+			story: pending, to: "in_progress", reason: "Urgent", want: []string{`the argument "reason" applies only to a discard`},
+		},
+		"a reason to return to pending": {
+			story: inProgress, to: "pending", reason: "Blocked", want: []string{`the argument "reason" applies only to a discard`},
+		},
+		"a reason to finish": {
+			story: inProgress, to: "done", reason: "Shipped", want: []string{`the argument "reason" applies only to a discard`},
+		},
 		"an unknown status": {
 			story: pending, to: "closed",
 			want: []string{`"closed"`, `"pending", "in_progress", "done", "discarded"`},
