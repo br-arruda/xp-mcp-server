@@ -2,7 +2,9 @@ package main_test
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -132,6 +134,52 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 			!strings.Contains(stderr, "usage: xp ") || strings.Contains(stderr, "Usage of") {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q with the usage, and 2",
 				misuse.args, stdout, stderr, status, misuse.reason)
+		}
+	}
+}
+
+func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	subdirectory := filepath.Join(checkout, "docs", "notes")
+	if err := os.MkdirAll(subdirectory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	worktree := filepath.Join(t.TempDir(), "worktree")
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+
+	confirmation, stderr, status := runXP(t, subdirectory, "status", "1", "1", "in_progress")
+	if !strings.Contains(confirmation, "is now in_progress") || stderr != "" || status != 0 {
+		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
+	}
+	backlog, stderr, status := runXP(t, worktree, "backlog")
+	if !strings.Contains(backlog, "  1      in_progress  2       Story one\n") || stderr != "" || status != 0 {
+		t.Errorf("xp backlog from a linked worktree: printed %q, error output %q, exit status %d; want the story in progress",
+			backlog, stderr, status)
+	}
+}
+
+func TestOutsideAGitRepositoryOrWithoutAnOriginTheErrorSaysWhatIsMissing(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	outside := t.TempDir()
+	withoutOrigin := gittest.NewCheckout(t, "")
+
+	for _, run := range []struct {
+		dir     string
+		args    []string
+		missing string
+	}{
+		{outside, []string{"backlog"}, "is not inside a git repository"},
+		{outside, []string{"status", "1", "1", "done"}, "is not inside a git repository"},
+		{withoutOrigin, []string{"backlog"}, `has no remote named "origin"`},
+		{withoutOrigin, []string{"status", "1", "1", "done"}, `has no remote named "origin"`},
+	} {
+		stdout, stderr, status := runXP(t, run.dir, run.args...)
+
+		if stdout != "" || status != 1 || !strings.HasPrefix(stderr, "xp "+run.args[0]+": ") || !strings.Contains(stderr, run.missing) {
+			t.Errorf("xp %v in %s: printed %q, error output %q, exit status %d; want an error saying it %s, and 1",
+				run.args, run.dir, stdout, stderr, status, run.missing)
 		}
 	}
 }
