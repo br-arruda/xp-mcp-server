@@ -14,19 +14,41 @@ import (
 const (
 	writerCheckout = "XP_TEST_WRITER_CHECKOUT"
 	writerStartAt  = "XP_TEST_WRITER_START_AT"
-	writerRounds   = 50
+	writerRounds   = "XP_TEST_WRITER_ROUNDS"
 )
 
-func TestTwoProcessesWritingTheSameProjectAtOnceBothSucceed(t *testing.T) {
+func TestTwoProcessesCreatingTheSameProjectAtOnceBothSucceed(t *testing.T) {
 	home := isolateFromTheUser(t)
 	checkout := newCheckout(t, "https://example.com/acme/sample.git")
-	startAt := strconv.FormatInt(time.Now().Add(500*time.Millisecond).UnixNano(), 10)
 
+	runTwoWritersAtOnce(t, checkout, 1)
+
+	assertOneProjectRecord(t, home)
+}
+
+func TestTwoProcessesWritingToAnExistingProjectAtOnceBothSucceed(t *testing.T) {
+	home := isolateFromTheUser(t)
+	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	if err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
+		t.Fatal(err)
+	}
+
+	runTwoWritersAtOnce(t, checkout, 50)
+
+	assertOneProjectRecord(t, home)
+}
+
+func runTwoWritersAtOnce(t *testing.T, checkout string, rounds int) {
+	t.Helper()
+	startAt := strconv.FormatInt(time.Now().Add(500*time.Millisecond).UnixNano(), 10)
 	writers := make([]*exec.Cmd, 2)
 	for i := range writers {
 		writers[i] = exec.Command(os.Args[0], "-test.run=^TestWriterProcess$")
 		writers[i].Stderr = os.Stderr
-		writers[i].Env = append(os.Environ(), writerCheckout+"="+checkout, writerStartAt+"="+startAt)
+		writers[i].Env = append(os.Environ(),
+			writerCheckout+"="+checkout,
+			writerStartAt+"="+startAt,
+			writerRounds+"="+strconv.Itoa(rounds))
 		if err := writers[i].Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +58,10 @@ func TestTwoProcessesWritingTheSameProjectAtOnceBothSucceed(t *testing.T) {
 			t.Errorf("writer %d: %v", i, err)
 		}
 	}
+}
 
+func assertOneProjectRecord(t *testing.T, home string) {
+	t.Helper()
 	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
 	if projects := projectRecords(t, database); len(projects) != 1 {
 		t.Errorf("project records = %+v, want exactly one", projects)
@@ -52,7 +77,7 @@ func TestTwoProcessesWritingTheSameProjectAtOnceBothSucceed(t *testing.T) {
 	}
 }
 
-// Not a test: the body of each writer process started by the test above.
+// Not a test: the body of each writer process started by the tests above.
 func TestWriterProcess(t *testing.T) {
 	checkout := os.Getenv(writerCheckout)
 	if checkout == "" {
@@ -62,9 +87,13 @@ func TestWriterProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rounds, err := strconv.Atoi(os.Getenv(writerRounds))
+	if err != nil {
+		t.Fatal(err)
+	}
 	workspace := openWorkspace(t, checkout)
 	time.Sleep(time.Until(time.Unix(0, startAt)))
-	for round := range writerRounds {
+	for round := range rounds {
 		if err := workspace.CreateProject("feature-a"); err != nil {
 			fmt.Fprintf(os.Stderr, "round %d: %v\n", round, err)
 			t.FailNow()
