@@ -21,8 +21,10 @@ backup, and two hosts can serve the same organization and repository path.
   another host with the same path is not used, and the error names both repositories.
 - The name of the folder is the identity of the project. A database whose recorded label differs
   from the name of its folder is not a project of the repository.
-- A database that cannot be read affects only its own project: the others are still listed and
-  chosen.
+- A database that cannot be read affects only its own project: the others are still used when
+  named by their label. Without a label, a folder that cannot be read or that holds the record of
+  another project makes the choice refuse and say which folder it is, because the server cannot
+  tell whether that folder is an open project.
 
 ## Alternatives considered
 - A draft file hard-linked to the final path once written — rejected by the owner.
@@ -37,8 +39,8 @@ backup, and two hosts can serve the same organization and repository path.
 - Two processes creating the same project at the same instant both succeed, and so do two
   processes writing to an existing project; both are tested with real processes.
 - A crash during creation leaves a file that the next creation completes.
-- A copy of a project folder inside the repository folder is ignored until it is renamed back,
-  instead of showing up as a second project with the same label.
+- A copy of a project folder inside the repository folder never answers as the project it was
+  copied from; until it is renamed back or removed, calls without a label are refused.
 - Decided during implementation, reported to the owner and still open to change: only `https`,
   `ssh` and `user@host:path` origins are accepted, and the start date of a story lives in its
   document, written by the server.
