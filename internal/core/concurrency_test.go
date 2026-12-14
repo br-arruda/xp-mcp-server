@@ -120,7 +120,6 @@ const (
 	refusedOutcome = "outcome: refused: "
 )
 
-// Not a test: the body of each starter process started by the test above.
 func TestStarterProcess(t *testing.T) {
 	workspace := openWorkspaceAtStart(t, "a starter")
 	_, err := workspace.ChangeStoryStatus(core.StatusChange{Iteration: "1", Label: "1", Status: "in_progress"})
@@ -146,7 +145,6 @@ func openWorkspaceAtStart(t *testing.T, role string) core.Workspace {
 	return workspace
 }
 
-// Not a test: the body of each writer process started by the tests above.
 func TestWriterProcess(t *testing.T) {
 	workspace := openWorkspaceAtStart(t, "a writer")
 	rounds, err := strconv.Atoi(os.Getenv(writerRounds))

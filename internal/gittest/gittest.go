@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// IsolateFromTheUser keeps a test from reading the user's git configuration and from writing to
-// the user's local folder.
 func IsolateFromTheUser(t *testing.T) (home string) {
 	t.Helper()
 	home = t.TempDir()
