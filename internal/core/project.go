@@ -47,6 +47,13 @@ func (w Workspace) CreateProject(label string) error {
 		if _, err := tx.Exec(schema); err != nil {
 			return err
 		}
+		var existing int
+		if err := tx.QueryRow(`SELECT count(*) FROM records WHERE type = 'project'`).Scan(&existing); err != nil {
+			return err
+		}
+		if existing > 0 {
+			return nil
+		}
 		_, err := tx.Exec(`INSERT INTO records (type, label, status, created_at, updated_at, document)
 			VALUES ('project', ?, 'open', strftime('%Y-%m-%dT%H:%M:%fZ'), strftime('%Y-%m-%dT%H:%M:%fZ'), ?)`,
 			label, string(document))

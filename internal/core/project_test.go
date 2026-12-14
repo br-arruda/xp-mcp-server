@@ -34,6 +34,33 @@ func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
 	}
 }
 
+func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	if err := workspace.CreateProject("feature-a"); err != nil {
+		t.Fatal(err)
+	}
+	first := projectRecords(t, database)
+
+	if err := workspace.CreateProject("feature-a"); err != nil {
+		t.Fatalf("second CreateProject() error = %v", err)
+	}
+
+	if again := projectRecords(t, database); len(again) != 1 || again[0] != first[0] {
+		t.Errorf("project records after the second run = %+v, want only %+v", again, first[0])
+	}
+}
+
+func openWorkspace(t *testing.T, workingDir string) core.Workspace {
+	t.Helper()
+	workspace, err := core.OpenWorkspace(workingDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workspace
+}
+
 type projectRecord struct {
 	ID        int64
 	Label     string
