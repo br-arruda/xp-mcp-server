@@ -11,11 +11,13 @@ func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 	taken := Item{Type: "story", Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03", StartedBy: "agent 7"}
 	done := Item{Type: "story", Label: "3", Status: "done", UpdatedAt: "2026-01-04", ClosedAt: "2026-01-04"}
 	discarded := Item{Type: "story", Label: "3", Status: "discarded", UpdatedAt: "2026-01-05", ClosedAt: "2026-01-05"}
+	spike := Item{Type: "spike", Label: "S1", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03"}
 	for name, change := range map[string]struct {
-		story  Item
-		to     string
-		reason string
-		want   []string
+		story     Item
+		to        string
+		reason    string
+		discovery string
+		want      []string
 	}{
 		"pending to in_progress":               {story: pending, to: "in_progress"},
 		"in_progress back to pending":          {story: inProgress, to: "pending"},
@@ -52,12 +54,29 @@ func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 		"the status the story already has, in progress, with who started it": {
 			story: taken, to: "in_progress", want: []string{`story "3" is already in_progress since 2026-01-03 by "agent 7"`},
 		},
+		"a spike concluded with its discovery": {story: spike, to: "done", discovery: "It works."},
+		"a spike concluded without its discovery": {
+			story: spike, to: "done", want: []string{`concluding a spike needs the argument "discovery"`},
+		},
+		"a spike discarded with a reason and no discovery": {story: spike, to: "discarded", reason: "Obsolete"},
+		"a discovery for a story": {
+			story: inProgress, to: "done", discovery: "It works.",
+			want: []string{`the argument "discovery" applies only to concluding a spike`},
+		},
+		"a discovery to discard a spike": {
+			story: spike, to: "discarded", reason: "Obsolete", discovery: "It works.",
+			want: []string{`the argument "discovery" applies only to concluding a spike`},
+		},
+		"a discovery to return a spike to pending": {
+			story: spike, to: "pending", discovery: "It works.",
+			want: []string{`the argument "discovery" applies only to concluding a spike`},
+		},
 		"the status the story already has, pending": {
 			story: pending, to: "pending", want: []string{`story "3" is already pending since 2026-01-02`},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := checkStatusChange(change.story, change.to, change.reason)
+			err := checkStatusChange(change.story, StatusChange{Status: change.to, Reason: change.reason, Discovery: change.discovery})
 
 			if change.want == nil {
 				if err != nil {

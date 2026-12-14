@@ -162,3 +162,27 @@ func TestASpikeGoesThroughTheStatusesOfAStoryWithTheSameRulesAndIsReadWhole(t *t
 		t.Errorf("ReadItem() = %+v, want %+v", read, discarded)
 	}
 }
+
+func TestConcludingASpikeKeepsItsDiscoveryInItsDocumentAndWithoutItChangesNothing(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike", Document: timeBoxed()})
+	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "in_progress"})
+
+	_, refused := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "done"})
+	unchanged := readItem(t, workspace, "1", "S1")
+	done := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "done", Discovery: "It works with WAL."})
+
+	if refused == nil || !strings.Contains(refused.Error(), `"discovery"`) || !reflect.DeepEqual(unchanged, started) {
+		t.Errorf("concluding without a discovery error = %v and spike %+v, want a refusal naming \"discovery\" and %+v", refused, unchanged, started)
+	}
+	want := map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "2h", "discovery": "It works with WAL."}
+	if done.Status != "done" || done.ClosedAt == "" || done.StartedAt != started.StartedAt || !reflect.DeepEqual(done.Document, want) {
+		t.Errorf("concluded spike = %+v, want it done, still started at %s, with the document %v", done, started.StartedAt, want)
+	}
+	if read := readItem(t, workspace, "1", "S1"); !reflect.DeepEqual(read, done) {
+		t.Errorf("ReadItem() = %+v, want %+v", read, done)
+	}
+}

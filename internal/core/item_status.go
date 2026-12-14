@@ -14,6 +14,7 @@ type StatusChange struct {
 	Label     string
 	Status    string
 	Reason    string
+	Discovery string
 	By        string
 }
 
@@ -29,7 +30,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		if err != nil {
 			return err
 		}
-		if err := checkStatusChange(item, change.Status, change.Reason); err != nil {
+		if err := checkStatusChange(item, change); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE records SET status = :to, updated_at = `+now+`,
@@ -41,10 +42,15 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 					END
 					WHEN :pending THEN json_remove(document, '$.started_at', '$.started_by')
 					WHEN :discarded THEN json_set(document, '$.discard_reason', :reason)
+					WHEN :done THEN CASE :discovery
+						WHEN '' THEN document
+						ELSE json_set(document, '$.discovery', :discovery)
+					END
 					ELSE document
 				END
 			WHERE id = :id`,
 			sql.Named("to", change.Status), sql.Named("id", item.ID), sql.Named("reason", change.Reason), sql.Named("by", change.By),
+			sql.Named("discovery", change.Discovery),
 			sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress),
 			sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded))
 		if err != nil {
@@ -64,26 +70,38 @@ func (e ArgumentError) Error() string {
 	return e.Before + `the argument "` + e.Argument + `"` + e.After
 }
 
-func checkStatusChange(item Item, to, reason string) error {
-	if !slices.Contains(itemStatuses, to) {
+func checkStatusChange(item Item, change StatusChange) error {
+	if !slices.Contains(itemStatuses, change.Status) {
 		quoted := make([]string, len(itemStatuses))
 		for i, status := range itemStatuses {
 			quoted[i] = strconv.Quote(status)
 		}
-		return fmt.Errorf("unknown %s status %q; use one of %s", item.Type, to, strings.Join(quoted, ", "))
+		return fmt.Errorf("unknown %s status %q; use one of %s", item.Type, change.Status, strings.Join(quoted, ", "))
 	}
 	if item.closed() {
 		return fmt.Errorf("%s %q is %s since %s; a done or discarded %s never changes again",
 			item.Type, item.Label, item.Status, item.ClosedAt, item.Type)
 	}
-	if item.Status == to {
+	if item.Status == change.Status {
 		return fmt.Errorf("%s %q is already %s since %s", item.Type, item.Label, item.Status, item.since())
 	}
-	if to == statusDiscarded && reason == "" {
+	return checkArguments(item, change)
+}
+
+func checkArguments(item Item, change StatusChange) error {
+	discards := change.Status == statusDiscarded
+	if discards && change.Reason == "" {
 		return ArgumentError{Before: "discarding a " + item.Type + " needs ", Argument: "reason"}
 	}
-	if to != statusDiscarded && reason != "" {
+	if !discards && change.Reason != "" {
 		return ArgumentError{Argument: "reason", After: " applies only to a discard"}
+	}
+	concludesASpike := item.Type == "spike" && change.Status == statusDone
+	if concludesASpike && change.Discovery == "" {
+		return ArgumentError{Before: "concluding a spike needs ", Argument: discoveryField}
+	}
+	if !concludesASpike && change.Discovery != "" {
+		return ArgumentError{Argument: discoveryField, After: " applies only to concluding a spike"}
 	}
 	return nil
 }
