@@ -22,11 +22,24 @@ func (w Workspace) chooseProject(name string) (projectEntry, error) {
 	if err != nil {
 		return projectEntry{}, err
 	}
-	var open []projectEntry
+	if name != "" {
+		return findProject(projects, name)
+	}
+	return onlyOpenProject(projects)
+}
+
+func findProject(projects []projectEntry, name string) (projectEntry, error) {
 	for _, project := range projects {
-		if name != "" && project.label == name {
+		if project.label == name {
 			return project, nil
 		}
+	}
+	return projectEntry{}, fmt.Errorf("project %q does not exist in this repository", name)
+}
+
+func onlyOpenProject(projects []projectEntry) (projectEntry, error) {
+	var open []projectEntry
+	for _, project := range projects {
 		if project.status == "open" {
 			open = append(open, project)
 		}

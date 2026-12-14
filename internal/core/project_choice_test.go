@@ -56,3 +56,19 @@ func TestANamedProjectIsUsedEvenWithOthersOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestAProjectNameThatDoesNotExistIsRefused(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+
+	_, err := workspace.CreateIteration(core.NewIteration{Project: "feature-z", Label: "1", Title: "First"})
+
+	if err == nil || !strings.Contains(err.Error(), `project "feature-z" does not exist`) {
+		t.Errorf("CreateIteration() error = %v, want one saying project \"feature-z\" does not exist", err)
+	}
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	if stored := storedRecords(t, database, "iteration"); len(stored) != 0 {
+		t.Errorf("iterations of feature-a = %+v, want none", stored)
+	}
+}
