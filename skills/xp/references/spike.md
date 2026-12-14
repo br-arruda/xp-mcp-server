@@ -9,7 +9,8 @@ its own record in the server.
 2. **Fix the time box before starting** ("we explore for 30 minutes"). At its end the user
    decides with what was learned; it is not extended without an explicit decision.
 3. **Record it:** `create_spike`, with the uncertainties and the time box, before the work
-   starts. Set it to `in_progress` when it starts.
+   starts, in the iteration [records.md](records.md) says. Set it to `in_progress` when it
+   starts.
 4. **Isolate it:** a directory, a branch or a disposable environment. No spike in production
    code. The code and a `README` go in the directory of spikes ([records.md](records.md)).
 5. **The code is disposable.** The goal is learning. Never promote spike code to production.
@@ -18,7 +19,7 @@ its own record in the server.
    stories. Write it in the `README` of the spike.
 7. **Conclude it:** set it to `done` with `discovery`, the answer in a few sentences,
    including what was left unchecked. What was left unchecked becomes an acceptance
-   criterion of the story that depends on it.
+   criterion of the story that depends on it, which is created only now.
 8. **Then implement from scratch, with TDD.** The learning guides; the code of the
    experiment does not.
 

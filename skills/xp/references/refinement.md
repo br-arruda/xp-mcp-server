@@ -41,4 +41,5 @@ it was postponed.
 Show the proposal in short. A technical decision taken here is recorded
 ([decisions.md](decisions.md)). Then go on to the planning game
 ([planning-game.md](planning-game.md)), which is where the stories enter the server: nothing
-edits an item after it is created yet, so do not create items during the refinement.
+edits an item after it is created yet, so do not create stories during the refinement. A spike
+the refinement needs is the exception: record it and run it as [spike.md](spike.md) says.

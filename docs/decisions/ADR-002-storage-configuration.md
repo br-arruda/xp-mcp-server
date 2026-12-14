@@ -1,7 +1,8 @@
 # ADR-002 — Storage configuration per project
 
 **Date:** 2026-12-13
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-14: until the server answers where each artifact
+lives, the skill carries the default paths
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions
@@ -11,7 +12,9 @@ which already requires writing to it.
 
 ## Decision
 - Each project has a storage configuration kept in the project database and served by the
-  server. The skills ask the server where each artifact lives.
+  server. The skills ask the server where each artifact lives. Until a tool answers that, the
+  skill carries the default paths itself and follows the project's instructions when they set
+  another one.
 - The server identifies the project from the git `origin`.
 - Each kind of file (project document, decisions, contracts, spikes, item texts) has its own
   destination: a folder in the repository or a local folder outside it.

@@ -16,8 +16,10 @@ iteration with code goes through its review first ([review.md](review.md)).
 2. Call `read_backlog` and check that the iteration shows no open item, and that its count of
    done and discarded items is the one you expect.
 3. Write the closing in the file of the iteration ([records.md](records.md)):
-   - **Finished** when every item is done; **ended** when at least one was discarded, with
-     "Ended on <date>, by the owner's decision", the reason and what still stands.
+   - **Finished** when every item is done; **ended** when at least one was discarded and not
+     replaced, with "Ended on <date>, by the owner's decision", the reason and what still
+     stands. An item discarded only to be created again with its content corrected, its reason
+     naming the label that replaces it, does not end the iteration.
    - **What was learned, whole:** why each decision was that one, what almost went wrong. This
      is what makes the record worth more than the git log. Summarizing it throws away exactly
      that part.

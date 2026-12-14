@@ -22,7 +22,7 @@ stories. For each one, agree on:
   With no ground to estimate because the story depends on something nobody has done or
   checked (an integration, a platform limit, performance, feasibility), do not guess. Propose
   a spike, with its uncertainties and a time box ([spike.md](spike.md)), and estimate with
-  its discovery.
+  its discovery. Such a story is not created yet; see step 5.
 - **Breakdown by layer:** one explicit task for each layer the story touches, leaving none
   out. For "sign in": frontend (form with validation and error), backend (the endpoint that
   returns a token), integration (the frontend handles a refusal) and database (the schema of
@@ -52,8 +52,12 @@ because items enter at the end of their iteration and nothing edits or reorders 
 2. `create_story` and `create_spike` for each item, with a label never used in the project.
    The acceptance criteria, the points, the theme, the breakdown by layer (`layers`) and the
    test strategy (`test_strategy`) go in the document of the story.
-3. The context of the iteration (its goal, the decisions it is linked to, what was left out
-   and why) goes in the file of the iteration; see [records.md](records.md).
+3. A story that waits for a spike is not created now, because its acceptance and its points
+   depend on the discovery. Create the spike; when it is concluded, create the story, which
+   enters at the end of the iteration.
+4. The context of the iteration (its goal, the decisions it is linked to, the stories that
+   wait for a spike, what was left out and why) goes in the file of the iteration; see
+   [records.md](records.md).
 
 Then say what was planned and what is still open. In the first iteration, point out
 decisions without a record and configuration the next task needs. With enough context, the

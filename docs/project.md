@@ -20,7 +20,7 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 
 ## Problem
 
-Assistants that follow the XP methodology (the `xp-*` and `ux` skills) keep every record in
+Assistants that follow the XP methodology through skills written for files keep every record in
 markdown files inside the repository. The backlog and the history grow without bound, the
 assistant loads the whole file to change one status, and the backlog is touched by two out of
 every three commits.
@@ -44,8 +44,8 @@ in the same local path as the texts when it does not.
 
 ## Users
 
-AI assistants running the `xp-*` and `ux` skills. The people who use the methodology: today the
-author and a friend; later, anyone who wants to try it.
+AI assistants running the skill that ships with the server. The people who use the methodology:
+today the author and a friend; later, anyone who wants to try it.
 
 ## Goals
 
@@ -137,7 +137,7 @@ assistant how to use the server.
 
 ```mermaid
 flowchart LR
-    assistant["Assistant with the xp and ux skills"]
+    assistant["Assistant with the skill"]
     user["User"]
     subgraph program["Local program"]
         mcp["MCP server"]

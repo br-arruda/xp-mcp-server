@@ -12,7 +12,8 @@ reaches outside the repository stay in the main conversation.
 1. Confirm with the client the behaviour, the acceptance and the decisions still missing. The
    writer does not talk to the client. In a bug, the questions of "Understand" are yours; the
    reading of the code and the hypotheses go with the writer.
-2. Set the item to `in_progress` in the server, with `by`.
+2. Set the item to `in_progress` in the server, with `by`, unless you are resuming one that
+   is already in progress ([records.md](records.md)).
 3. Note the current commit (`git rev-parse HEAD`) and check that the working tree is clean. A
    pending change that does not belong to the story: settle it with the client first.
 4. Delegate one whole story at a time, not one cycle at a time. A story of 8 points: break it

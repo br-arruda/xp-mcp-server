@@ -1,7 +1,8 @@
 # ADR-001 — Split of the records between repository, database and local files
 
 **Date:** 2026-12-13
-**Status:** Accepted — revised in place on 2026-12-14: the database also keeps the record of a spike
+**Status:** Accepted — revised in place on 2026-12-14: the database also keeps the record of a spike;
+until the server keeps the long text, the skill keeps it in one file per iteration
 
 ## Context
 The XP methodology keeps every record in markdown files inside the repository today. The backlog
@@ -23,7 +24,10 @@ order to change the code without breaking a decision; the progress of the work s
 - **In ordinary files outside the repository:** the long text. Each story and each iteration has
   at most one markdown file, at a path derived from its identifier, holding context, refinement,
   breakdown, results, lessons learned and review defects. The server creates and reads the whole
-  file and never interprets its content.
+  file and never interprets its content. Until the server does that, the skill keeps this text
+  itself, in one file per iteration, `iterations/<iteration label>.md` in the folder of the
+  project, with a heading per item; the story that brings the texts to the server decides what
+  becomes of those files.
 - **Spikes:** a directory with code and a `README`, in the repository when it accepts it and in
   the local path when it does not. The record of the spike (uncertainties, time box, discovery
   and status) lives in the database, like the other items of an iteration.

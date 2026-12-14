@@ -93,11 +93,12 @@ Infrastructure has its own shape of the cycle: [infra.md](infra.md).
 
 Resume the item in progress or take the first pending one in the order of its iteration, or
 the one the user names. Present its label, title, acceptance criteria and points, set it to
-`in_progress`, and run one TDD cycle per behaviour. When it is finished, set it to `done` and
-show the progress of the iteration. If it was the last one open, go through the review of the
-iteration ([review.md](review.md)) and then [closing.md](closing.md). New scope in the middle
-of the way becomes a new story; come back to the focus. Changing the status and writing the
-records belongs to the navigator; the cycles, to the writer.
+`in_progress` when it is pending, and run one TDD cycle per behaviour. When it is finished,
+set it to `done` and show the progress of the iteration. If it was the last one open, go
+through the review of the iteration ([review.md](review.md)) and then
+[closing.md](closing.md). New scope in the middle of the way becomes a new story; come back to
+the focus. Changing the status and writing the records belongs to the navigator; the cycles,
+to the writer.
 
 ## A new idea in the middle of the work
 

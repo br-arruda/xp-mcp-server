@@ -51,7 +51,8 @@ behaviour, its safety or its validation. A local bug does not require redoing th
 a spike does not require a final architecture. Keep the choices already confirmed.
 
 In the backlog, prefer the item in progress, then the first pending item in the order of its
-iteration. Do not start items that are postponed, blocked by a dependency or only proposed.
+iteration. An item in progress is resumed without changing its status. Do not start items
+that are postponed, blocked by a dependency or only proposed.
 
 **Signs of a spike.** Propose one, with its uncertainties and a time box, when the next
 decision or estimate depends on something nobody has done or checked: whether it can be done;
