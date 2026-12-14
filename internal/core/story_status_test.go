@@ -77,3 +77,28 @@ func changeStatus(t *testing.T, workspace core.Workspace, change core.StatusChan
 	}
 	return story
 }
+
+func TestAStoryDoneFromPendingOrInProgressRecordsItsClosingDate(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Never started", Document: criteria()})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "2", Title: "Started", Document: criteria()})
+	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress"})
+
+	fromPending := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "done"})
+	fromInProgress := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done"})
+
+	for _, story := range []core.Story{fromPending, fromInProgress} {
+		if story.Status != "done" || story.ClosedAt == "" || story.UpdatedAt != story.ClosedAt {
+			t.Errorf("ChangeStoryStatus() = %+v, want it done with a closing date equal to the date of last update", story)
+		}
+	}
+	if fromPending.StartedAt != "" || fromInProgress.StartedAt != started.StartedAt {
+		t.Errorf("start dates = %q and %q, want none and %q", fromPending.StartedAt, fromInProgress.StartedAt, started.StartedAt)
+	}
+	if read := readStory(t, workspace, "1", "2"); !reflect.DeepEqual(read, fromInProgress) {
+		t.Errorf("ReadStory() = %+v, want %+v", read, fromInProgress)
+	}
+}
