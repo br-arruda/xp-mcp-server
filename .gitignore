@@ -1,0 +1,10 @@
+# Holds local tokens, such as the one for code analysis.
+.env
+# `mise run build` writes the binary here.
+/bin/
+# A bare `go build ./cmd/xp` writes the binary here instead.
+/xp
+# `mise run sonar` writes the test coverage here for the scanner.
+/coverage/
+# The scanner keeps its working files here.
+/.scannerwork/

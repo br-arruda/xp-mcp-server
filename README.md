@@ -64,3 +64,23 @@ mise run check
 
 It runs `go vet`, the linter and the tests. The linter also fails on a file that is not formatted,
 without rewriting it. Its version is pinned in `mise.toml`, and mise installs it on the first run.
+
+`mise run build` builds the binary into `bin/xp`, which git ignores.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types
+listed in the Convention section of [`docs/contract.md`](docs/contract.md). With
+[pre-commit](https://pre-commit.com) installed, install the hooks once in each clone so that git
+refuses a message that breaks the rule:
+
+```sh
+pre-commit install
+```
+
+The same hooks refuse a commit that adds a conflict mark or a secret, or that leaves the Go code
+failing formatting, `go vet` or the linter. Before a push they run `mise run sonar`, which runs the
+tests and sends the analysis of the current branch to Sonar, and fails when a test or the Quality
+Gate fails; `SKIP=sonar git push` skips it.
+
+`mise run sonar` needs `sonar-scanner` on the `PATH`, and `SONAR_TOKEN=<token>` and
+`SONAR_HOST_URL=<server address>` in a `.env` at the root of the clone, which git ignores. After
+each merge, run it on `master` to analyse `master`.

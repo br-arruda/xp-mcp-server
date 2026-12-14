@@ -35,6 +35,13 @@
 - **Do not write a comment that explains what the code does or how it does it; comment only the
   reason, and only when it cannot be easily derived from the code.**
   _Source: owner's decision 2026-12-13_
+- **Write every commit message and every pull request title as a Conventional Commit,
+  `<type>[(scope)]: <description>`, with one of the types `build`, `chore`, `ci`, `docs`, `feat`,
+  `fix`, `perf`, `refactor`, `revert`, `style`, `test` or `spike`. The scope is optional, and the
+  description states the intent of the change. A merge commit keeps the message git or GitHub
+  gives it, and a `fixup!`, `squash!` or `amend!` commit is squashed before the push.**
+  _Source: owner's decision 2026-12-14: merges are made without squash, so every commit of a
+  branch lands on `master` as it is_
 
 ## Quality
 
@@ -42,5 +49,8 @@
 - **Never cite the name, a link or a path of a private project in anything that goes to git or
   GitHub (files, tests, sample data, commit messages, PRs); use neutral terms and numbers only.**
   _Source: owner's decision 2026-12-13; this repository is public_
+- **Never write the address of the Sonar server or a token in a versioned file; they come from
+  `SONAR_HOST_URL` and `SONAR_TOKEN`, in the environment or in the local `.env`.**
+  _Source: owner's decision 2026-12-14: the repository is public and the server is his own_
 
 ## Revoked

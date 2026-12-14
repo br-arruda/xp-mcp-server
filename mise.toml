@@ -1,13 +1,41 @@
 [tools]
 golangci-lint = "2.16.0"
 
+[env]
+# SONAR_TOKEN and SONAR_HOST_URL for `mise run sonar`. Git ignores the file.
+_.file = ".env"
+
 [tasks.check]
 description = "Check formatting, vet, lint and tests without rewriting any file"
 run = [
+  { task = "lint" },
+  { task = "test" },
+]
+
+[tasks.lint]
+description = "Check formatting, vet and lint without rewriting any file"
+run = [
   "go vet ./...",
   "golangci-lint run",
-  "go test ./...",
 ]
+
+[tasks.test]
+description = "Run the tests and write the coverage profile that Sonar reads"
+# With `-coverpkg=./...` a line counts as covered when any test of the module runs it; otherwise a
+# helper used only by other packages' tests counts as 0%.
+run = [
+  "mkdir -p coverage",
+  "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
+]
+
+[tasks.build]
+description = "Build ./cmd/xp into bin/xp"
+run = "go build -o bin/xp ./cmd/xp"
+
+[tasks.sonar]
+description = "Run the tests and send the analysis of the current branch to Sonar; fails when the Quality Gate fails"
+depends = ["test"]
+run = 'sonar-scanner -Dsonar.branch.name="$(git branch --show-current)"'
 
 [tasks.install-dev]
 description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, and the skill as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"

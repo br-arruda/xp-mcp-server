@@ -1,0 +1,48 @@
+# A single `pre-commit install` in a fresh clone must install every stage this file checks.
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+# A hook that names no stage would otherwise run again at the message and at the push.
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+        # Listing types replaces the hook's defaults, which lack `spike`, so the contract's list
+        # is repeated whole.
+        args: [build, chore, ci, docs, feat, fix, perf, refactor, revert, spike, style, test]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # Merges are made without squash, so a conflict mark committed on a branch reaches `master`.
+      - id: check-merge-conflict
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      # This repository is public: a secret that reaches a commit is published at the push.
+      - id: gitleaks
+
+  # The Go checks call the same mise tasks as `mise run check`, so they run the linter version
+  # pinned in `mise.toml` and never disagree with it. They check the whole module, not the files
+  # of a commit, so none takes file names, and each always runs: a deletion or a rename passes no
+  # file to a hook yet can break the build, the lint or the tests, and nothing else would catch it
+  # before the push.
+  - repo: local
+    hooks:
+      - id: lint
+        name: go vet and golangci-lint
+        entry: mise run lint
+        language: system
+        pass_filenames: false
+        always_run: true
+      # The tests and the Quality Gate judge the branch before others see it. It needs the Sonar
+      # server, so a push without it can skip this hook with `SKIP=sonar git push`.
+      - id: sonar
+        name: sonar analysis
+        entry: mise run sonar
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
