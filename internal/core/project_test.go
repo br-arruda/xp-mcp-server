@@ -1,0 +1,86 @@
+package core_test
+
+import (
+	"database/sql"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	_ "modernc.org/sqlite"
+)
+
+func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
+	home := isolateFromTheUser(t)
+	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := workspace.CreateProject("feature-a"); err != nil {
+		t.Fatalf("CreateProject() error = %v", err)
+	}
+
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	projects := projectRecords(t, database)
+	want := projectRecord{Label: "feature-a", Status: "open", Host: "example.com", Path: "acme/sample"}
+	if len(projects) != 1 || projects[0].withoutTimes() != want {
+		t.Errorf("project records = %+v, want one %+v", projects, want)
+	}
+	if _, err := os.Stat(os.Getenv("XDG_DATA_HOME")); !os.IsNotExist(err) {
+		t.Errorf("XDG_DATA_HOME was used: %v", err)
+	}
+}
+
+type projectRecord struct {
+	ID        int64
+	Label     string
+	Status    string
+	Host      string
+	Path      string
+	CreatedAt string
+}
+
+func (r projectRecord) withoutTimes() projectRecord {
+	r.ID, r.CreatedAt = 0, ""
+	return r
+}
+
+func projectRecords(t *testing.T, database string) []projectRecord {
+	t.Helper()
+	if _, err := os.Stat(database); err != nil {
+		t.Fatalf("database file: %v", err)
+	}
+	db, err := sql.Open("sqlite", "file:"+database+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { closeOrFail(t, db) })
+	rows, err := db.Query(`SELECT id, label, status, document ->> '$.repository.host',
+		document ->> '$.repository.path', created_at FROM records WHERE type = 'project'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, rows)
+	var records []projectRecord
+	for rows.Next() {
+		var r projectRecord
+		if err := rows.Scan(&r.ID, &r.Label, &r.Status, &r.Host, &r.Path, &r.CreatedAt); err != nil {
+			t.Fatal(err)
+		}
+		records = append(records, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return records
+}
+
+func closeOrFail(t *testing.T, closer io.Closer) {
+	t.Helper()
+	if err := closer.Close(); err != nil {
+		t.Error(err)
+	}
+}

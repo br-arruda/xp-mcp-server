@@ -1,0 +1,55 @@
+package core
+
+import (
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS records (
+	id INTEGER PRIMARY KEY,
+	type TEXT NOT NULL,
+	label TEXT NOT NULL,
+	title TEXT,
+	status TEXT NOT NULL,
+	parent INTEGER REFERENCES records (id),
+	position INTEGER,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	closed_at TEXT,
+	document TEXT NOT NULL
+)`
+
+type projectDocument struct {
+	Repository repositoryIdentity `json:"repository"`
+}
+
+type repositoryIdentity struct {
+	Host string `json:"host"`
+	Path string `json:"path"`
+}
+
+func (w Workspace) CreateProject(label string) error {
+	path := DatabasePath(w.home, w.repository.Organization, w.repository.Name, label)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	document, err := json.Marshal(projectDocument{Repository: repositoryIdentity{
+		Host: w.repository.Host,
+		Path: w.repository.Organization + "/" + w.repository.Name,
+	}})
+	if err != nil {
+		return err
+	}
+	return writeInTransaction(path, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(schema); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO records (type, label, status, created_at, updated_at, document)
+			VALUES ('project', ?, 'open', strftime('%Y-%m-%dT%H:%M:%fZ'), strftime('%Y-%m-%dT%H:%M:%fZ'), ?)`,
+			label, string(document))
+		return err
+	})
+}
