@@ -40,6 +40,32 @@ func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
 	}
 }
 
+func TestWhoStartedAStoryIsRemovedWhenItReturnsToPendingAndKeptWhenItIsDone(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Returned", Document: criteria()})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "2", Title: "Finished", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "in_progress", By: "agent 7"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress", By: "agent 8"})
+
+	returned := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "pending"})
+	done := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done", By: "agent 9"})
+
+	if returned.StartedBy != "" || returned.StartedAt != "" {
+		t.Errorf("story returned to pending = %+v, want it without who started it nor its start date", returned)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal([]byte(storedRecords(t, databaseOf(home, "feature-a"), "story")[0].Document), &stored); err != nil ||
+		!reflect.DeepEqual(stored, criteria()) {
+		t.Errorf("stored document = %v (%v), want %v", stored, err, criteria())
+	}
+	if done.StartedBy != "agent 8" || done.StartedAt == "" {
+		t.Errorf("story done = %+v, want it still started by \"agent 8\"", done)
+	}
+}
+
 func TestStartingAStoryWithWhoTakesItRecordsThemWithTheStartDate(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))

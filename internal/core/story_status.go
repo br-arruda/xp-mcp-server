@@ -40,7 +40,7 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 						WHEN '' THEN json_set(document, '$.started_at', `+now+`)
 						ELSE json_set(document, '$.started_at', `+now+`, '$.started_by', :by)
 					END
-					WHEN :pending THEN json_remove(document, '$.started_at')
+					WHEN :pending THEN json_remove(document, '$.started_at', '$.started_by')
 					WHEN :discarded THEN json_set(document, '$.discard_reason', :reason)
 					ELSE document
 				END
