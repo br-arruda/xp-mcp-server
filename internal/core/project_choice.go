@@ -64,7 +64,10 @@ func quotedLabels(projects []projectEntry) string {
 }
 
 func (w Workspace) listProjects() ([]projectEntry, error) {
-	folder := repositoryFolder(w.home, w.repository.Organization, w.repository.Name)
+	folder, err := w.projectsFolder()
+	if err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(folder)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

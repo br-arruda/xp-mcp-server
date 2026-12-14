@@ -21,3 +21,10 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 	}
 	return Workspace{home: home, repository: repository}, nil
 }
+
+func (w Workspace) projectsFolder() (string, error) {
+	if w.home == "" {
+		return "", errors.New("the workspace was not opened with OpenWorkspace")
+	}
+	return repositoryFolder(w.home, w.repository.Organization, w.repository.Name), nil
+}
