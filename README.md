@@ -1,6 +1,6 @@
 # xp-mcp-server
 
-A local MCP server that keeps the structure of XP work in progress (groupings, stories, reviews
+A local MCP server that keeps the structure of XP work in progress (iterations, stories, reviews
 and technical debts) in a per-project database, so that an assistant reads and updates one
 backlog item at a time.
 

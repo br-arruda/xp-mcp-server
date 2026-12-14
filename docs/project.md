@@ -17,11 +17,11 @@ Measurements from projects that use the methodology:
 - In one of them, the backlog is 224 KB and was changed in 249 of the 369 commits on the main
   branch.
 - In another, the backlog is 83 KB and was changed in 1,332 of the 5,179 commits, and the history
-  of closed groupings adds up to 1.7 MB in 133 files.
+  of closed iterations adds up to 1.7 MB in 133 files.
 
 ## Solution
 
-An MCP server with a local database keeps the structure of the work in progress (groupings,
+An MCP server with a local database keeps the structure of the work in progress (iterations,
 stories, reviews and technical debts, with status, dates, order and links), read and updated one
 item at a time. The long text of each item lives in an ordinary file outside the repository, which
 the database points to. What governs the code (decisions, contracts and the project document)
@@ -85,7 +85,7 @@ and output, started by the assistant, and a command line.
 ### Database
 - **Technology:** SQLite, one file per project, with a cgo-free driver.
 - **Runs on:** `~/.local/share/xp/<organization>/<repository>/xp.db`.
-- **Responsibility:** keep the structure of the work in progress (project, groupings, stories,
+- **Responsibility:** keep the structure of the work in progress (project, iterations, stories,
   reviews, technical debts and links) in fixed columns plus one JSON document per record.
 - **Talks to:** the core.
 
@@ -103,7 +103,7 @@ and output, started by the assistant, and a command line.
 | Service | Purpose | How it connects |
 |---------|---------|-----------------|
 | Git | Identify the project from its `origin` | Reads the local repository |
-| GitHub Issues | Optional projection of the backlog, one issue per grouping | The server does not connect: it hands over the issue body, and the skill publishes it |
+| GitHub Issues | Optional projection of the backlog, one issue per iteration | The server does not connect: it hands over the issue body, and the skill publishes it |
 
 ## Diagram
 

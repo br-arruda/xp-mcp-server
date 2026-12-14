@@ -5,7 +5,7 @@
 
 ## Context
 The real content of the records is irregular: the label of a story may be `14a` or `B1` and
-repeats across groupings, the points accept "Spike 2h", and each project carries fields the
+repeats across iterations, the points accept "Spike 2h", and each project carries fields the
 others do not have. The methodology itself has already changed format. A schema made only of
 columns would force a database migration at every variation; one free document per artifact would
 bring back the problem of the huge file.
@@ -13,17 +13,17 @@ bring back the problem of the huge file.
 ## Decision
 - The database is SQLite, one file per project, in the project's local folder and next to the
   texts: `~/.local/share/xp/<organization>/<repository>/xp.db`.
-- There are five record types: project, grouping, story, review and technical debt.
+- There are five record types: project, iteration, story, review and technical debt.
 - Each record has a few fixed columns, used to find, filter and order: internal identifier, type,
   visible label, title, status, parent, order, created at, updated at and closed at.
 - The content specific to the type goes in a JSON document: for a story, acceptance criteria,
   points, theme, origin and discard reason. The server validates the document against a schema
   with few required fields and accepts extra fields.
-- The key is the internal identifier; the visible label is unique within its grouping.
+- The key is the internal identifier; the visible label is unique within its iteration.
 - Links (implements, supersedes, extends, inherits from, origin of) live in their own table,
   because they are queried in both directions.
 - The server enforces the methodology's invariants: an identifier is never reused, a discard
-  requires a date and a reason, a grouping is archived only whole.
+  requires a date and a reason, an iteration is archived only whole.
 
 ## Alternatives considered
 - Everything in columns — rejected by the owner; it does not fit the irregularity of the real

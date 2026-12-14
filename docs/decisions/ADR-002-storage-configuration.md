@@ -16,7 +16,7 @@ which already requires writing to it.
 - Each kind of file (project document, decisions, contracts, spikes, item texts) has its own
   destination: a folder in the repository or a local folder outside it.
 - The structure of the backlog always lives in the database. GitHub Issues is only a projection,
-  one issue per grouping, never the source.
+  one issue per iteration, never the source.
 - The server does not talk to GitHub: it hands over the finished issue body, and the skill
   publishes it.
 - The configuration is changed through a server tool or the command line.
@@ -29,7 +29,7 @@ Defaults for a new project:
 | Decisions | repository | `docs/decisions/` |
 | Contracts | repository | `docs/` |
 | Spikes | repository | `spikes/` |
-| Item texts | local | `groupings/` |
+| Item texts | local | `iterations/` |
 | Backlog projection | none | |
 
 ## Alternatives considered

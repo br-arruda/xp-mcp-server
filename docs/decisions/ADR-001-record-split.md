@@ -5,7 +5,7 @@
 
 ## Context
 The XP methodology keeps every record in markdown files inside the repository today. The backlog
-changes in two out of every three commits, the history of closed groupings exceeds 1 MB in one of
+changes in two out of every three commits, the history of closed iterations exceeds 1 MB in one of
 the measured projects, and structure written as text tables decays: the status column shows up in
 more than a dozen shapes. At the same time, the code cites decisions by identifier, and the owner
 wants to keep reading, editing and running texts and spikes in the editor of his choice.
@@ -18,9 +18,9 @@ order to change the code without breaking a decision; the progress of the work s
   contract, the UX contract with its `UX-NNN` records, and a single project document with the
   vision and the architecture. The server keeps no copy of them, only the link by label
   (`ADR-020`, `UX-004.1`).
-- **In the database:** the structure of the work in progress, that is, groupings, stories,
+- **In the database:** the structure of the work in progress, that is, iterations, stories,
   reviews and technical debts, with status, dates, order, links and short fields.
-- **In ordinary files outside the repository:** the long text. Each story and each grouping has
+- **In ordinary files outside the repository:** the long text. Each story and each iteration has
   at most one markdown file, at a path derived from its identifier, holding context, refinement,
   breakdown, results, lessons learned and review defects. The server creates and reads the whole
   file and never interprets its content.
@@ -28,7 +28,7 @@ order to change the code without breaking a decision; the progress of the work s
   the local path when it does not.
 
 The evolution table of the vision stops existing as hand-maintained text: the evolution is the
-list of groupings in the database, with date, motivation and status.
+list of iterations in the database, with date, motivation and status.
 
 ## Alternatives considered
 - Everything in files in the repository, as today — rejected because of the volume, the noise in
@@ -38,13 +38,13 @@ list of groupings in the database, with date, motivation and status.
 - One file per story with a header of fields — rejected because the server would have to parse
   and validate every file, the status would be text again and two simultaneous writes would be
   unprotected.
-- History exported to the repository when a grouping closes — rejected because it keeps the
+- History exported to the repository when an iteration closes — rejected because it keeps the
   volume in git; the lessons that must last become a decision or a contract rule at closing.
 - Vision in the database — rejected by the owner: it stays next to the architecture, in the
   project document.
 
 ## Consequences
-- Closing a grouping becomes a status change; no text is cut and pasted between files.
+- Closing an iteration becomes a status change; no text is cut and pasted between files.
 - The database and the local texts are the only copy of the backlog and the history, with no git
   behind them. The backup is a copy of the project's local folder.
 - The server cannot prevent an accepted decision from being edited, because it is a file; the git
