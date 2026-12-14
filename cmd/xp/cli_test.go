@@ -1,0 +1,67 @@
+package main_test
+
+import (
+	"errors"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestBacklogPrintsTheOpenBacklogOfTheOnlyOpenProject(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	stdout, stderr, status := runXP(t, checkout, "backlog")
+
+	want := "Iteration 1: First\n" +
+		"  LABEL  STATUS   POINTS  TITLE\n" +
+		"  1      pending  2       Story one\n" +
+		"  0 done, 0 discarded\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			stdout, stderr, status, want)
+	}
+}
+
+func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
+	t.Helper()
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateProject(project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: project, Label: "1", Title: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = workspace.CreateStory(core.NewStory{
+		Project: project, Iteration: "1", Label: "1", Title: "Story one",
+		Document: map[string]any{"acceptance_criteria": []any{"It works."}, "points": float64(2)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workspace
+}
+
+func runXP(t *testing.T, workingDir string, args ...string) (stdout, stderr string, status int) {
+	t.Helper()
+	var out, errOut strings.Builder
+	cmd := exec.Command(binary, args...)
+	cmd.Dir = workingDir
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	var exitError *exec.ExitError
+	if errors.As(err, &exitError) {
+		return out.String(), errOut.String(), exitError.ExitCode()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.String(), errOut.String(), 0
+}

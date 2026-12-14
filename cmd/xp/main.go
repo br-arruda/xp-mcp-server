@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -13,18 +15,73 @@ const usage = `usage: xp mcp
 
   mcp   start the MCP server over standard input and output`
 
+const (
+	succeeded = 0
+	refused   = 1
+	misused   = 2
+)
+
 func main() {
-	if len(os.Args) != 2 || os.Args[1] != "mcp" {
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return printUsage(stderr)
 	}
+	switch args[0] {
+	case "mcp":
+		if len(args) != 1 {
+			return printUsage(stderr)
+		}
+		return serveMCP(stderr)
+	case "backlog":
+		return printBacklog(stdout, stderr)
+	default:
+		return printUsage(stderr)
+	}
+}
+
+func printUsage(stderr io.Writer) int {
+	_, _ = fmt.Fprintln(stderr, usage)
+	return misused
+}
+
+func serveMCP(stderr io.Writer) int {
 	workingDir, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "xp mcp:", err)
-		os.Exit(1)
+		return refuse(stderr, "mcp", err)
 	}
 	if err := server.New(workingDir).Run(context.Background(), &mcp.StdioTransport{}); err != nil {
-		fmt.Fprintln(os.Stderr, "xp mcp:", err)
-		os.Exit(1)
+		return refuse(stderr, "mcp", err)
 	}
+	return succeeded
+}
+
+func printBacklog(stdout, stderr io.Writer) int {
+	workspace, err := openWorkspace()
+	if err != nil {
+		return refuse(stderr, "backlog", err)
+	}
+	backlog, err := workspace.ReadBacklog("")
+	if err != nil {
+		return refuse(stderr, "backlog", err)
+	}
+	if err := writeBacklog(stdout, backlog); err != nil {
+		return refuse(stderr, "backlog", err)
+	}
+	return succeeded
+}
+
+func openWorkspace() (core.Workspace, error) {
+	workingDir, err := os.Getwd()
+	if err != nil {
+		return core.Workspace{}, err
+	}
+	return core.OpenWorkspace(workingDir)
+}
+
+func refuse(stderr io.Writer, subcommand string, err error) int {
+	_, _ = fmt.Fprintf(stderr, "xp %s: %v\n", subcommand, err)
+	return refused
 }
