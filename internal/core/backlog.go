@@ -55,8 +55,8 @@ func openIterations(tx *sql.Tx) ([]BacklogIteration, error) {
 		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title,
 			&iteration.DoneItems, &iteration.DiscardedItems)
 	}, `SELECT iteration.id, iteration.label, iteration.title,
-			(SELECT COUNT(*) FROM records WHERE `+isItem+` AND parent = iteration.id AND status = :done),
-			(SELECT COUNT(*) FROM records WHERE `+isItem+` AND parent = iteration.id AND status = :discarded)
+			(SELECT COUNT(*) FROM records WHERE type IN `+itemTypes+` AND parent = iteration.id AND status = :done),
+			(SELECT COUNT(*) FROM records WHERE type IN `+itemTypes+` AND parent = iteration.id AND status = :discarded)
 		FROM records AS iteration
 		WHERE iteration.type = 'iteration' AND iteration.status = :open ORDER BY iteration.id`,
 		sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded), sql.Named("open", statusOpen))
@@ -78,7 +78,7 @@ func openItems(tx *sql.Tx, iteration int64) ([]BacklogItem, error) {
 			CASE type WHEN 'spike' THEN document ->> '$.time_box' END,
 			document ->> '$.started_by'
 		FROM records
-		WHERE `+isItem+` AND parent = :iteration AND status IN (:pending, :in_progress) ORDER BY position`,
+		WHERE type IN `+itemTypes+` AND parent = :iteration AND status IN (:pending, :in_progress) ORDER BY position`,
 		sql.Named("iteration", iteration), sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress))
 }
 

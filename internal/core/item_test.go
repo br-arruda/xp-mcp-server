@@ -66,7 +66,7 @@ func TestAStoryForAnIterationThatDoesNotExistIsRefusedNamingTheIteration(t *test
 	}
 }
 
-func TestAStoryLabelIsRefusedTwiceInAnIterationButAcceptedInAnother(t *testing.T) {
+func TestAStoryLabelIsRefusedAgainInAnyIterationOfTheProjectSayingWhichIterationHoldsIt(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -76,16 +76,20 @@ func TestAStoryLabelIsRefusedTwiceInAnIterationButAcceptedInAnother(t *testing.T
 
 	_, repeated := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "3", Title: "Copy", Document: criteria()})
 	_, elsewhere := workspace.CreateStory(core.NewItem{Iteration: "2", Label: "3", Title: "Other", Document: criteria()})
+	_, sameAsAnIteration := workspace.CreateStory(core.NewItem{Iteration: "2", Label: "1", Title: "Named like an iteration", Document: criteria()})
 
 	if repeated == nil || !strings.Contains(repeated.Error(), `story "3" already exists in iteration "1"`) {
 		t.Errorf("CreateStory() in the same iteration error = %v, want one saying story \"3\" already exists", repeated)
 	}
-	if elsewhere != nil {
-		t.Errorf("CreateStory() in another iteration error = %v, want nil", elsewhere)
+	if elsewhere == nil || !strings.Contains(elsewhere.Error(), `story "3" already exists in iteration "1"`) {
+		t.Errorf("CreateStory() in another iteration error = %v, want one saying story \"3\" already exists in iteration \"1\"", elsewhere)
+	}
+	if sameAsAnIteration != nil {
+		t.Errorf("CreateStory() with the label of an iteration error = %v, want nil", sameAsAnIteration)
 	}
 	database := databaseOf(home, "feature-a")
-	if stored := storedRecords(t, database, "story"); len(stored) != 2 || stored[0].Title != "Original" || stored[1].Title != "Other" {
-		t.Errorf("stored stories = %+v, want the original and the one in the other iteration", stored)
+	if stored := storedRecords(t, database, "story"); len(stored) != 2 || stored[0].Title != "Original" || stored[1].Title != "Named like an iteration" {
+		t.Errorf("stored stories = %+v, want the original and the one named like an iteration", stored)
 	}
 }
 
@@ -108,13 +112,13 @@ func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t 
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Same label elsewhere", Document: criteria()})
-	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "3", Title: "Wanted", Document: map[string]any{
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Another", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "4", Title: "Wanted", Document: map[string]any{
 		"acceptance_criteria": []any{"It is read."}, "points": float64(5), "risk": map[string]any{"level": "high"},
 	}})
-	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "2", Label: "3", Status: "discarded", Reason: "Obsolete"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "2", Label: "4", Status: "discarded", Reason: "Obsolete"})
 
-	story, err := workspace.ReadItem(core.ItemLabels{Iteration: "2", Label: "3"})
+	story, err := workspace.ReadItem(core.ItemLabels{Iteration: "2", Label: "4"})
 	if err != nil {
 		t.Fatalf("ReadItem() error = %v", err)
 	}

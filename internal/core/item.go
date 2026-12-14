@@ -39,7 +39,7 @@ func (w Workspace) CreateSpike(request NewItem) (Item, error) {
 	return w.createItem("spike", ValidateSpikeDocument, request)
 }
 
-const isItem = `type IN ('story', 'spike')`
+const itemTypes = `('story', 'spike')`
 
 func (w Workspace) createItem(itemType string, validate func(map[string]any) error, request NewItem) (Item, error) {
 	if err := checkLabelAndTitle(itemType, request.Label, request.Title); err != nil {
@@ -65,12 +65,12 @@ func (w Workspace) createItem(itemType string, validate func(map[string]any) err
 		if err != nil {
 			return err
 		}
-		if err := refuseTakenItemLabel(tx, iteration, item); err != nil {
+		if err := refuseTakenItemLabel(tx, item.Label); err != nil {
 			return err
 		}
 		return tx.QueryRow(`INSERT INTO records (type, label, title, status, parent, position, created_at, updated_at, document)
 			VALUES (?, ?, ?, ?, ?,
-				(SELECT COALESCE(MAX(position), 0) + 1 FROM records WHERE `+isItem+` AND parent = ?),
+				(SELECT COALESCE(MAX(position), 0) + 1 FROM records WHERE type IN `+itemTypes+` AND parent = ?),
 				`+now+`, `+now+`, ?)
 			RETURNING id, position, created_at, updated_at`,
 			item.Type, item.Label, item.Title, item.Status, iteration, iteration, string(document)).
@@ -79,17 +79,18 @@ func (w Workspace) createItem(itemType string, validate func(map[string]any) err
 	return item, err
 }
 
-func refuseTakenItemLabel(tx *sql.Tx, iteration int64, item Item) error {
-	var holder string
-	err := tx.QueryRow(`SELECT type FROM records WHERE `+isItem+` AND parent = ? AND label = ?`, iteration, item.Label).
-		Scan(&holder)
+func refuseTakenItemLabel(tx *sql.Tx, label string) error {
+	var holder, iteration string
+	err := tx.QueryRow(`SELECT item.type, iteration.label
+		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
+		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).Scan(&holder, &iteration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("%s %q already exists in iteration %q", holder, item.Label, item.Iteration)
+	return fmt.Errorf("%s %q already exists in iteration %q", holder, label, iteration)
 }
 
 type ItemLabels struct {
@@ -121,7 +122,7 @@ func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
 	var document string
 	err = tx.QueryRow(`SELECT id, type, title, status, position, created_at, updated_at, closed_at,
 			document ->> '$.started_at', document ->> '$.started_by', json_remove(document, '$.started_at', '$.started_by')
-		FROM records WHERE `+isItem+` AND parent = ? AND label = ?`, iteration, labels.Label).
+		FROM records WHERE type IN `+itemTypes+` AND parent = ? AND label = ?`, iteration, labels.Label).
 		Scan(&item.ID, &item.Type, &item.Title, &item.Status, &item.Position, &item.CreatedAt, &item.UpdatedAt,
 			&closedAt, &startedAt, &startedBy, &document)
 	if errors.Is(err, sql.ErrNoRows) {

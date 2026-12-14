@@ -51,7 +51,7 @@ func TestASpikeIsCreatedPendingInTheOneOrderOfTheStoriesAndSpikesOfItsIteration(
 	}
 }
 
-func TestALabelIsUniqueInItsIterationAcrossStoriesAndSpikes(t *testing.T) {
+func TestALabelIsUniqueInItsProjectAcrossStoriesAndSpikesOfEveryIteration(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -63,26 +63,26 @@ func TestALabelIsUniqueInItsIterationAcrossStoriesAndSpikes(t *testing.T) {
 	_, spikeOverStory := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "3", Title: "Copy", Document: timeBoxed()})
 	_, storyOverSpike := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "4", Title: "Copy", Document: criteria()})
 	_, spikeOverSpike := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "4", Title: "Copy", Document: timeBoxed()})
-	_, elsewhere := workspace.CreateSpike(core.NewItem{Iteration: "2", Label: "3", Title: "Other", Document: timeBoxed()})
+	_, spikeOverStoryElsewhere := workspace.CreateSpike(core.NewItem{Iteration: "2", Label: "3", Title: "Other", Document: timeBoxed()})
+	_, storyOverSpikeElsewhere := workspace.CreateStory(core.NewItem{Iteration: "2", Label: "4", Title: "Other", Document: criteria()})
 
 	for name, refusal := range map[string]struct {
 		err  error
 		want string
 	}{
-		"a spike with the label of a story": {spikeOverStory, `story "3" already exists in iteration "1"`},
-		"a story with the label of a spike": {storyOverSpike, `spike "4" already exists in iteration "1"`},
-		"a spike with the label of a spike": {spikeOverSpike, `spike "4" already exists in iteration "1"`},
+		"a spike with the label of a story":                      {spikeOverStory, `story "3" already exists in iteration "1"`},
+		"a story with the label of a spike":                      {storyOverSpike, `spike "4" already exists in iteration "1"`},
+		"a spike with the label of a spike":                      {spikeOverSpike, `spike "4" already exists in iteration "1"`},
+		"a spike in another iteration with the label of a story": {spikeOverStoryElsewhere, `story "3" already exists in iteration "1"`},
+		"a story in another iteration with the label of a spike": {storyOverSpikeElsewhere, `spike "4" already exists in iteration "1"`},
 	} {
 		if refusal.err == nil || !strings.Contains(refusal.err.Error(), refusal.want) {
 			t.Errorf("%s: error = %v, want one containing %q", name, refusal.err, refusal.want)
 		}
 	}
-	if elsewhere != nil {
-		t.Errorf("CreateSpike() in another iteration error = %v, want nil", elsewhere)
-	}
 	database := databaseOf(home, "feature-a")
-	if stories, spikes := storedRecords(t, database, "story"), storedRecords(t, database, "spike"); len(stories) != 1 || len(spikes) != 2 {
-		t.Errorf("stored stories = %+v and spikes = %+v, want one story and the two spikes created first", stories, spikes)
+	if stories, spikes := storedRecords(t, database, "story"), storedRecords(t, database, "spike"); len(stories) != 1 || len(spikes) != 1 {
+		t.Errorf("stored stories = %+v and spikes = %+v, want only the story and the spike created first", stories, spikes)
 	}
 }
 
