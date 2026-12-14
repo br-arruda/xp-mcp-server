@@ -9,7 +9,8 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 - **Project:** an initiative with a life cycle, recorded inside a repository. A repository may
   have several, at the same time or in sequence.
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes
-  out of a planning game.
+  out of a planning game. The skill also keeps one, labelled `discovery`, for the spikes that
+  come before any planning.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with a discovery.
   It is an item of an iteration, next to the stories, and not a kind of story.

@@ -12,7 +12,7 @@ progress of the work goes into the repository.
 - **Project:** an initiative with a life cycle inside a repository. A repository may have
   several. Most have one open, and then you never name it.
 - **Iteration:** the set of stories, and the spikes that clear their way, that came out of a
-  planning game.
+  planning game. The one exception is the iteration `discovery`, described under "Writing".
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with a
   discovery. It is an item of the iteration, next to the stories, not a kind of story.
@@ -50,6 +50,8 @@ yourself.
   Outside one, it goes into the open iteration it serves. When there is none, as in a spike
   asked by the vision, the architecture or a refinement of a new project, create an iteration
   for that work first, with the label `discovery`, and put there every spike of that kind.
+  It is a standing place for discovery, not a planned delivery: [closing.md](closing.md) does
+  not apply to it.
 - **Nothing edits an item after it is created yet,** except its status. Create an item once
   its content is settled. To change one that is not started, create another with a new label
   and discard the first, with a reason that names the label that replaces it.
@@ -79,7 +81,8 @@ Treat a refusal as information about the state of the work, not as an obstacle t
 - A call without a project when the choice is not certain.
 
 Never open or edit the database files yourself, and never recreate a refused record under
-another label to get past a rule.
+another label to get past a rule. A label refused as taken is not such a rule: it only asks
+for the next number.
 
 ## What stays in files
 

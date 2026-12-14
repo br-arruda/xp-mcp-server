@@ -10,7 +10,8 @@ keeps the idea from coming back by distraction or being rediscovered from scratc
 ## An iteration with nothing left open
 
 Only when **no** item is still pending or in progress: all are done or discarded. An
-iteration with code goes through its review first ([review.md](review.md)).
+iteration with code goes through its review first ([review.md](review.md)). The iteration
+`discovery` ([records.md](records.md)) is never closed: it receives the next spike.
 
 1. Set the last item to `done` or `discarded`.
 2. Call `read_backlog` and check that the iteration shows no open item, and that its count of

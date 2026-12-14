@@ -19,7 +19,10 @@ its own record in the server.
    stories. Write it in the `README` of the spike.
 7. **Conclude it:** set it to `done` with `discovery`, the answer in a few sentences,
    including what was left unchecked. What was left unchecked becomes an acceptance
-   criterion of the story that depends on it, which is created only now.
+   criterion of the story that depends on it. A story that was waiting for the spike is
+   created only now, with that criterion. A story that already exists, as when a TDD cycle
+   stopped for the spike, is replaced: create it again with the criterion and discard the
+   first ([records.md](records.md)).
 8. **Then implement from scratch, with TDD.** The learning guides; the code of the
    experiment does not.
 

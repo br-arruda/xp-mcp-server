@@ -5,7 +5,8 @@ no context: it knows only what is in the request.
 
 Delegating the writing is part of this procedure: a user who asks for work through this skill
 asks for that delegation. Records, approvals, pushes, pull requests and every action that
-reaches outside the repository stay in the main conversation.
+reaches outside the repository stay in the main conversation, except the writing of a spike
+in a folder the request names.
 
 ## Before delegating
 
@@ -33,7 +34,8 @@ Write the complete request, in this order:
   for tests, lint and types of the project.
 - **Screen:** when there is an interface, who uses it, the tasks and the main action, and the
   usability rules of the project.
-- **Limits:** what not to touch and the authorizations in force.
+- **Limits:** what not to touch, the authorizations in force and, for a spike kept outside
+  the repository, the folder the writer may write in.
 - **Procedure:** the absolute paths of `references/code.md` and `references/writer.md` of
   this skill, with the instruction to read both first and act as the writer.
 
