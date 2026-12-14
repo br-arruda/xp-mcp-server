@@ -81,6 +81,33 @@ func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
 	}
 }
 
+func TestStatusRefusesWithTheMessageOfTheCoreOnTheErrorOutputAndExitStatusOne(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	projectWithAStory(t, checkout, "feature-b")
+
+	for _, refusal := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"status", "1", "1", "done"},
+			`there is more than one open project in this repository; name one of "feature-a", "feature-b"`},
+		{[]string{"status", "--project", "feature-c", "1", "1", "done"}, `project "feature-c" does not exist in this repository`},
+		{[]string{"status", "--project", "feature-a", "1", "9", "done"}, `story "9" does not exist in iteration "1"`},
+		{[]string{"status", "--project", "feature-a", "1", "1", "discarded"}, `discarding a story needs the argument "reason"`},
+		{[]string{"status", "--project", "feature-a", "1", "1", "finished"},
+			`unknown story status "finished"; use one of "pending", "in_progress", "done", "discarded"`},
+	} {
+		stdout, stderr, status := runXP(t, checkout, refusal.args...)
+
+		if want := "xp status: " + refusal.want + "\n"; stdout != "" || stderr != want || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+				refusal.args, stdout, stderr, status, want)
+		}
+	}
+}
+
 func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	t.Helper()
 	workspace, err := core.OpenWorkspace(checkout)
