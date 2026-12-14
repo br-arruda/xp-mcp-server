@@ -26,13 +26,15 @@ The server finds the repository from the directory it is started in, so the repo
 git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
 
-The assistant gets tools to create a project, an iteration and a story, to read the open backlog
-or one story, and to change the status of a story. The same binary is the command line:
+The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
+backlog or one story or spike, and to change the status of a story or spike. The same binary is the
+command line:
 
 ```sh
 xp backlog
-xp status <iteration> <story> <status>
-xp status --reason "<text>" <iteration> <story> discarded
+xp status <label> <status>
+xp status --reason "<text>" <label> discarded
+xp status --discovery "<text>" <spike> done
 ```
 
 Both accept `--project <label>` before the arguments, for a repository with more than one open
