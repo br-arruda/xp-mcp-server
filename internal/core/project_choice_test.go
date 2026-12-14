@@ -99,3 +99,25 @@ func TestAFolderWithoutADatabaseOrADatabaseWithoutAProjectRecordIsNotAProject(t 
 		t.Errorf("CreateIteration() in a folder without a project record error = %v, want it not to exist", err)
 	}
 }
+
+func TestAProjectRecordedForAnotherHostIsNotChosen(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	createProject(t, openWorkspace(t, checkout), "feature-a")
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+
+	_, unnamed := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
+	_, named := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "1", Title: "First"})
+
+	if unnamed == nil || !strings.Contains(unnamed.Error(), "no open project") {
+		t.Errorf("CreateIteration() without a name error = %v, want one saying there is no open project", unnamed)
+	}
+	if named == nil || !strings.Contains(named.Error(), "example.com") || !strings.Contains(named.Error(), "other.example") {
+		t.Errorf("CreateIteration() naming the project error = %v, want one naming both hosts", named)
+	}
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	if stored := storedRecords(t, database, "iteration"); len(stored) != 0 {
+		t.Errorf("iterations of feature-a = %+v, want none", stored)
+	}
+}

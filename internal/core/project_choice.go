@@ -12,9 +12,10 @@ import (
 )
 
 type projectEntry struct {
-	label    string
-	status   string
-	database string
+	label      string
+	status     string
+	repository repositoryIdentity
+	database   string
 }
 
 func (w Workspace) chooseProject(name string) (projectEntry, error) {
@@ -23,24 +24,24 @@ func (w Workspace) chooseProject(name string) (projectEntry, error) {
 		return projectEntry{}, err
 	}
 	if name != "" {
-		return findProject(projects, name)
+		return findProject(projects, name, w.identity())
 	}
-	return onlyOpenProject(projects)
+	return onlyOpenProject(projects, w.identity())
 }
 
-func findProject(projects []projectEntry, name string) (projectEntry, error) {
+func findProject(projects []projectEntry, name string, identity repositoryIdentity) (projectEntry, error) {
 	for _, project := range projects {
 		if project.label == name {
-			return project, nil
+			return project, checkBelongs(name, project.repository, identity)
 		}
 	}
 	return projectEntry{}, fmt.Errorf("project %q does not exist in this repository", name)
 }
 
-func onlyOpenProject(projects []projectEntry) (projectEntry, error) {
+func onlyOpenProject(projects []projectEntry, identity repositoryIdentity) (projectEntry, error) {
 	var open []projectEntry
 	for _, project := range projects {
-		if project.status == "open" {
+		if project.status == "open" && project.repository == identity {
 			open = append(open, project)
 		}
 	}
@@ -115,7 +116,9 @@ func queryProject(db *sql.DB) (project projectEntry, found bool, err error) {
 	if err != nil || !hasRecords {
 		return projectEntry{}, false, err
 	}
-	err = db.QueryRow(`SELECT label, status FROM records WHERE type = 'project'`).Scan(&project.label, &project.status)
+	err = db.QueryRow(`SELECT label, status, document ->> '$.repository.host', document ->> '$.repository.path'
+		FROM records WHERE type = 'project'`).
+		Scan(&project.label, &project.status, &project.repository.Host, &project.repository.Path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return projectEntry{}, false, nil
 	}
