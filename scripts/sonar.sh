@@ -53,24 +53,17 @@ if [ -n "$pushed" ] && [ "$(git rev-parse --verify -q "$pushed^{commit}")" != "$
   exit 1
 fi
 
-errors=$(mktemp)
-trap 'rm -f "$errors"' EXIT
-# `gh pr view` also returns the merged and closed pull requests of the branch.
-if pull_request=$(gh pr view "$branch" --json state,number,headRefName,baseRefName \
-  --template '{{.state}} {{.number}} {{.headRefName}} {{.baseRefName}}' 2>"$errors"); then
-  read -r state number head base <<<"$pull_request"
-  [ "$state" = OPEN ] || pull_request=""
-elif grep -q '^no pull requests found' "$errors"; then
-  pull_request=""
-else
-  cat "$errors" >&2
-  echo "Could not ask GitHub for the pull request of $branch; fix gh, or, at a push, skip this hook with SKIP=sonar." >&2
+# `gh pr view <branch>` would read an all-digit branch name as a pull request number.
+if ! pull_request=$(gh pr list --head "$branch" --state open --json number,headRefName,baseRefName \
+  --jq '.[] | "\(.number) \(.headRefName) \(.baseRefName)"'); then
+  echo "Could not ask GitHub for the pull request of $branch: authenticate gh, or, at a push, skip this hook with SKIP=sonar." >&2
   exit 1
 fi
 
 mise run test
 
 if [ -n "$pull_request" ]; then
+  read -r number head base <<<"${pull_request%%$'\n'*}"
   sonar-scanner \
     "-Dsonar.pullrequest.key=$number" \
     "-Dsonar.pullrequest.branch=$head" \
