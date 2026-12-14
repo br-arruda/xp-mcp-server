@@ -19,6 +19,11 @@ func New(workingDir string) *mcp.Server {
 		Name:        "create_iteration",
 		Description: "Create an iteration, open, in a project of this repository, and return it.",
 	}, withWorkspace(opened, createIteration))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "create_story",
+		Description: "Create a story, pending, at the end of an iteration of a project of this repository, " +
+			"and return it.",
+	}, withWorkspace(opened, createStory))
 	return server
 }
 
@@ -54,4 +59,18 @@ type createIterationArguments struct {
 
 func createIteration(workspace core.Workspace, in createIterationArguments) (core.Iteration, error) {
 	return workspace.CreateIteration(core.NewIteration{Project: in.Project, Label: in.Label, Title: in.Title})
+}
+
+type createStoryArguments struct {
+	Project   string         `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Iteration string         `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
+	Label     string         `json:"label" jsonschema:"label of the story, unique in its iteration"`
+	Title     string         `json:"title" jsonschema:"title of the story"`
+	Document  map[string]any `json:"document" jsonschema:"content of the story; fields beyond the known ones are kept as given"`
+}
+
+func createStory(workspace core.Workspace, in createStoryArguments) (core.Story, error) {
+	return workspace.CreateStory(core.NewStory{
+		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Title: in.Title, Document: in.Document,
+	})
 }

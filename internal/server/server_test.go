@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -52,6 +53,48 @@ func TestCreateIterationCreatesAnOpenIterationInTheOnlyOpenProjectOrInTheNamedOn
 	}
 	if second.Title != "Other" || second.Status != "open" {
 		t.Errorf("create_iteration in the named project returned %+v", second)
+	}
+}
+
+type story struct {
+	ID        int64          `json:"id"`
+	Iteration string         `json:"iteration"`
+	Label     string         `json:"label"`
+	Title     string         `json:"title"`
+	Status    string         `json:"status"`
+	Position  int64          `json:"position"`
+	CreatedAt string         `json:"created_at"`
+	Document  map[string]any `json:"document"`
+}
+
+func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Earlier",
+		"document": map[string]any{"acceptance_criteria": []any{"It works."}},
+	}, &struct{}{})
+	document := map[string]any{
+		"acceptance_criteria": []any{"The story is created."},
+		"points":              "Spike 2h",
+		"theme":               "Storage",
+		"origin":              "Planning game",
+		"risk":                map[string]any{"level": "high"},
+	}
+
+	var created story
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "14a", "title": "Later", "document": document,
+	}, &created)
+
+	want := story{
+		ID: created.ID, Iteration: "1", Label: "14a", Title: "Later", Status: "pending",
+		Position: 2, CreatedAt: created.CreatedAt, Document: document,
+	}
+	if created.ID == 0 || created.CreatedAt == "" || !reflect.DeepEqual(created, want) {
+		t.Errorf("create_story returned %+v, want %+v with an id and a creation date", created, want)
 	}
 }
 
