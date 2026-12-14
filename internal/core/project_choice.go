@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -80,7 +79,7 @@ func (w Workspace) listProjects() ([]projectEntry, error) {
 		if !entry.IsDir() {
 			continue
 		}
-		project, found, err := readProject(filepath.Join(folder, entry.Name(), databaseFile))
+		project, found, err := readProject(w.databasePath(entry.Name()))
 		if err != nil {
 			return nil, err
 		}

@@ -28,3 +28,7 @@ func (w Workspace) projectsFolder() (string, error) {
 	}
 	return repositoryFolder(w.home, w.repository.Organization, w.repository.Name), nil
 }
+
+func (w Workspace) databasePath(project string) string {
+	return DatabasePath(w.home, w.repository.Organization, w.repository.Name, project)
+}

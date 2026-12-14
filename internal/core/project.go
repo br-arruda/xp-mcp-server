@@ -46,16 +46,15 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 	if err := ValidateProjectLabel(label); err != nil {
 		return Project{}, err
 	}
-	folder, err := w.projectsFolder()
-	if err != nil {
+	if _, err := w.projectsFolder(); err != nil {
 		return Project{}, err
 	}
-	path := filepath.Join(folder, label, databaseFile)
+	path := w.databasePath(label)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return Project{}, err
 	}
 	var project Project
-	err = writeInTransaction(path, func(tx *sql.Tx) (err error) {
+	err := writeInTransaction(path, func(tx *sql.Tx) (err error) {
 		project, err = recordProject(tx, label, w.identity())
 		return err
 	})
