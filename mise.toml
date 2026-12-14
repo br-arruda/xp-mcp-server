@@ -8,3 +8,11 @@ run = [
   "golangci-lint run",
   "go test ./...",
 ]
+
+[tasks.install-dev]
+description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, for local use of the development build"
+run = [
+  'mkdir -p "$HOME/.local/bin"',
+  'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
+  'echo "Installed the development build at $HOME/.local/bin/xp-dev"',
+]
