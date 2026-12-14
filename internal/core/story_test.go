@@ -1,0 +1,62 @@
+package core_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+)
+
+func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	iteration := createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "14a", Title: "Earlier", Document: criteria()})
+	document := map[string]any{
+		"acceptance_criteria": []any{"The story is created."},
+		"points":              "Spike 2h",
+		"risk":                map[string]any{"level": "high"},
+	}
+
+	story, err := workspace.CreateStory(core.NewStory{Iteration: "1", Label: "B1", Title: "Later", Document: document})
+	if err != nil {
+		t.Fatalf("CreateStory() error = %v", err)
+	}
+
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	stored := storedRecords(t, database, "story")
+	if len(stored) != 2 {
+		t.Fatalf("stored stories = %+v, want two", stored)
+	}
+	last := stored[1]
+	want := core.Story{
+		ID: last.ID, Iteration: "1", Label: "B1", Title: "Later", Status: "pending",
+		Position: 2, CreatedAt: last.CreatedAt, Document: document,
+	}
+	if !reflect.DeepEqual(story, want) {
+		t.Errorf("CreateStory() = %+v, want %+v", story, want)
+	}
+	if last.Parent != iteration.ID || last.Position != 2 || last.Status != "pending" || stored[0].Position != 1 {
+		t.Errorf("stored stories = %+v, want the new one pending at position 2 under iteration %d", stored, iteration.ID)
+	}
+	var storedDocument map[string]any
+	if err := json.Unmarshal([]byte(last.Document), &storedDocument); err != nil || !reflect.DeepEqual(storedDocument, document) {
+		t.Errorf("stored document = %s (%v), want %v", last.Document, err, document)
+	}
+}
+
+func criteria() map[string]any {
+	return map[string]any{"acceptance_criteria": []any{"It works."}}
+}
+
+func createStory(t *testing.T, workspace core.Workspace, request core.NewStory) core.Story {
+	t.Helper()
+	story, err := workspace.CreateStory(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return story
+}
