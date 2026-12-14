@@ -75,7 +75,7 @@ func switchToWAL(db *sql.DB, limit time.Duration) error {
 		case !isBusy(err):
 			return err
 		case time.Now().After(deadline):
-			return fmt.Errorf("the project database is busy being created; gave up after %v: %w", limit, err)
+			return fmt.Errorf("the project database is busy; gave up switching it to WAL after %v: %w", limit, err)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

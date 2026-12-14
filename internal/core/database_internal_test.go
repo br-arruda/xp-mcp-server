@@ -84,8 +84,8 @@ func TestSwitchingANewFileToWALGivesUpAfterTheLimit(t *testing.T) {
 	err = switchToWAL(db, 200*time.Millisecond)
 	elapsed := time.Since(started)
 
-	if err == nil || !strings.Contains(err.Error(), "busy being created") {
-		t.Errorf("switchToWAL() error = %v, want one saying the database is busy being created", err)
+	if err == nil || !strings.Contains(err.Error(), "the project database is busy") || strings.Contains(err.Error(), "created") {
+		t.Errorf("switchToWAL() error = %v, want one saying the database is busy, without claiming it is being created", err)
 	}
 	if elapsed < 200*time.Millisecond || elapsed > 2*time.Second {
 		t.Errorf("switchToWAL() gave up after %v, want soon after 200ms", elapsed)
