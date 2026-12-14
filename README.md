@@ -22,6 +22,10 @@ codex mcp add xp -- xp mcp
 To try the code of a clone beside the installed release, `mise run install-dev` builds it as
 `xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
 
+The server comes with a skill that tells the assistant how to keep its XP records through it, in
+`skills/xp/`. `mise run install-dev` also installs it as `xp-dev` in `~/.claude/skills/xp-dev/`,
+beside any `xp` skill you already have.
+
 The server finds the repository from the directory it is started in, so the repository needs a
 git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
