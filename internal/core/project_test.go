@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -49,6 +50,26 @@ func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
 
 	if again := projectRecords(t, database); len(again) != 1 || again[0] != first[0] {
 		t.Errorf("project records after the second run = %+v, want only %+v", again, first[0])
+	}
+}
+
+func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
+	home := isolateFromTheUser(t)
+	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	if err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
+		t.Fatal(err)
+	}
+	before := projectRecords(t, database)
+	git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/sample.git")
+
+	err := openWorkspace(t, checkout).CreateProject("feature-a")
+
+	if err == nil || !strings.Contains(err.Error(), "example.com") || !strings.Contains(err.Error(), "other.example") {
+		t.Errorf("CreateProject() error = %v, want one naming both hosts", err)
+	}
+	if after := projectRecords(t, database); len(after) != 1 || after[0] != before[0] {
+		t.Errorf("project records = %+v, want only %+v", after, before[0])
 	}
 }
 

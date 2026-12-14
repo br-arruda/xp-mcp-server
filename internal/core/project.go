@@ -3,6 +3,8 @@ package core
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -36,27 +38,38 @@ func (w Workspace) CreateProject(label string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	document, err := json.Marshal(projectDocument{Repository: repositoryIdentity{
+	identity := repositoryIdentity{
 		Host: w.repository.Host,
 		Path: w.repository.Organization + "/" + w.repository.Name,
-	}})
-	if err != nil {
-		return err
 	}
 	return writeInTransaction(path, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(schema); err != nil {
 			return err
 		}
-		var existing int
-		if err := tx.QueryRow(`SELECT count(*) FROM records WHERE type = 'project'`).Scan(&existing); err != nil {
+		var recorded repositoryIdentity
+		err := tx.QueryRow(`SELECT document ->> '$.repository.host', document ->> '$.repository.path'
+			FROM records WHERE type = 'project'`).Scan(&recorded.Host, &recorded.Path)
+		if errors.Is(err, sql.ErrNoRows) {
+			return insertProject(tx, label, identity)
+		}
+		if err != nil {
 			return err
 		}
-		if existing > 0 {
-			return nil
+		if recorded != identity {
+			return fmt.Errorf("project %q at %s belongs to the repository %s/%s, not to %s/%s",
+				label, path, recorded.Host, recorded.Path, identity.Host, identity.Path)
 		}
-		_, err := tx.Exec(`INSERT INTO records (type, label, status, created_at, updated_at, document)
-			VALUES ('project', ?, 'open', strftime('%Y-%m-%dT%H:%M:%fZ'), strftime('%Y-%m-%dT%H:%M:%fZ'), ?)`,
-			label, string(document))
-		return err
+		return nil
 	})
+}
+
+func insertProject(tx *sql.Tx, label string, identity repositoryIdentity) error {
+	document, err := json.Marshal(projectDocument{Repository: identity})
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO records (type, label, status, created_at, updated_at, document)
+		VALUES ('project', ?, 'open', strftime('%Y-%m-%dT%H:%M:%fZ'), strftime('%Y-%m-%dT%H:%M:%fZ'), ?)`,
+		label, string(document))
+	return err
 }
