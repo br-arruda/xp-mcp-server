@@ -14,7 +14,8 @@ bring back the problem of the huge file.
 
 ## Decision
 - The database is SQLite, one file per project, in the project's local folder and next to the
-  texts: `~/.local/share/xp/<organization>/<repository>/xp.db`.
+  texts: `~/.local/share/xp/<organization>/<repository>/<project>/xp.db` (the `<project>` level
+  comes from ADR-007).
 - There are six record types: project, iteration, story, spike, review and technical debt.
 - Each record has a few fixed columns, used to find, filter and order: internal identifier, type,
   visible label, title, status, parent, order, created at, updated at and closed at.

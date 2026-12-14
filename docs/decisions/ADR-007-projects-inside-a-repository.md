@@ -18,7 +18,7 @@ with a life cycle, and asked for the projects of a repository to be kept apart. 
   texts next to it, in `iterations/`.
 - The list of projects of a repository comes from the folders. Each project keeps in its own file
   whether it is open or closed and which other projects it may read.
-- Every tool accepts the name of the project. Without it, the only open project of the repository
+- Every tool accepts the label of the project. Without it, the only open project of the repository
   is used; with more than one open, the server refuses and lists the open ones.
 - The storage configuration (ADR-002) and the record language (ADR-005) belong to each project.
   Projects of the same repository may point to the same folders of decisions and contracts, and

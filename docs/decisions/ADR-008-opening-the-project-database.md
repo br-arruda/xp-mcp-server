@@ -41,6 +41,7 @@ backup, and two hosts can serve the same organization and repository path.
 - A crash during creation leaves a file that the next creation completes.
 - A copy of a project folder inside the repository folder never answers as the project it was
   copied from; until it is renamed back or removed, calls without a label are refused.
-- Decided during implementation, reported to the owner and still open to change: only `https`,
-  `ssh` and `user@host:path` origins are accepted, and the start date of a story lives in its
-  document, written by the server.
+- Only `https`, `ssh` and `user@host:path` origins are accepted.
+- The start date of a story or a spike, and who started it when the caller says so, live in the
+  item document and are written only by the server, like the discard reason and the discovery of
+  a spike.

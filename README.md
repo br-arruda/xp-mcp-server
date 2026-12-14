@@ -35,6 +35,7 @@ xp backlog
 xp status <label> <status>
 xp status --reason "<text>" <label> discarded
 xp status --discovery "<text>" <spike> done
+xp status --by "<who>" <label> in_progress
 ```
 
 Both accept `--project <label>` before the arguments, for a repository with more than one open
