@@ -137,7 +137,7 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 		{[]string{"status", "1", "1", "done"},
 			`there is more than one open project in this repository; give the label of one of "feature-a", "feature-b"`},
 		{[]string{"status", "--project", "feature-c", "1", "1", "done"}, `project "feature-c" does not exist in this repository`},
-		{[]string{"status", "--project", "feature-a", "1", "9", "done"}, `story "9" does not exist in iteration "1"`},
+		{[]string{"status", "--project", "feature-a", "1", "9", "done"}, `story or spike "9" does not exist in iteration "1"`},
 		{[]string{"status", "--project", "feature-a", "1", "1", "discarded"}, `discarding a story needs --reason`},
 		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "1", "done"},
 			`--reason applies only to a discard`},

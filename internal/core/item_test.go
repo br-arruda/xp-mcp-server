@@ -138,7 +138,7 @@ func TestReadingAStoryOrAnIterationThatDoesNotExistIsRefusedNamingIt(t *testing.
 	if missingIteration == nil || !strings.Contains(missingIteration.Error(), `iteration "9" does not exist`) {
 		t.Errorf("ReadItem() in a missing iteration error = %v, want one naming iteration \"9\"", missingIteration)
 	}
-	if missingStory == nil || !strings.Contains(missingStory.Error(), `story "7" does not exist in iteration "1"`) {
+	if missingStory == nil || !strings.Contains(missingStory.Error(), `story or spike "7" does not exist in iteration "1"`) {
 		t.Errorf("ReadItem() of a missing story error = %v, want one naming story \"7\"", missingStory)
 	}
 }

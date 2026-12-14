@@ -123,3 +123,42 @@ func createSpike(t *testing.T, workspace core.Workspace, request core.NewItem) c
 	}
 	return spike
 }
+
+func TestASpikeGoesThroughTheStatusesOfAStoryWithTheSameRulesAndIsReadWhole(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	created := createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike", Document: timeBoxed()})
+
+	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "in_progress", By: "agent 7"})
+	_, again := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "in_progress"})
+	returned := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "pending"})
+	_, withoutReason := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "discarded"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "discarded", Reason: "Answered elsewhere"})
+	_, reopened := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "pending"})
+
+	if started.Type != "spike" || started.StartedBy != "agent 7" || started.StartedAt == "" || started.UpdatedAt != started.StartedAt {
+		t.Errorf("started spike = %+v, want a spike started now by \"agent 7\"", started)
+	}
+	if want := `spike "S1" is already in_progress since ` + started.StartedAt + ` by "agent 7"`; again == nil || !strings.Contains(again.Error(), want) {
+		t.Errorf("starting the spike again error = %v, want one containing %q", again, want)
+	}
+	if returned.Status != "pending" || returned.StartedAt != "" || returned.StartedBy != "" || !reflect.DeepEqual(returned.Document, created.Document) {
+		t.Errorf("spike back to pending = %+v, want it pending without who started it nor when", returned)
+	}
+	if withoutReason == nil || !strings.Contains(withoutReason.Error(), `discarding a spike needs the argument "reason"`) {
+		t.Errorf("discarding the spike without a reason error = %v, want one naming \"reason\"", withoutReason)
+	}
+	wantDocument := map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "2h", "discard_reason": "Answered elsewhere"}
+	if discarded.ClosedAt == "" || discarded.UpdatedAt != discarded.ClosedAt || !reflect.DeepEqual(discarded.Document, wantDocument) {
+		t.Errorf("discarded spike = %+v, want it closed with the document %v", discarded, wantDocument)
+	}
+	if want := `spike "S1" is discarded since ` + discarded.ClosedAt; reopened == nil ||
+		!strings.Contains(reopened.Error(), want) || !strings.Contains(reopened.Error(), "never changes again") {
+		t.Errorf("reopening the discarded spike error = %v, want one containing %q", reopened, want)
+	}
+	if read := readItem(t, workspace, "1", "S1"); !reflect.DeepEqual(read, discarded) {
+		t.Errorf("ReadItem() = %+v, want %+v", read, discarded)
+	}
+}

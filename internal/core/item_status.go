@@ -2,7 +2,6 @@ package core
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -24,13 +23,13 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		return Item{}, err
 	}
 	labels := ItemLabels{Project: change.Project, Iteration: change.Iteration, Label: change.Label}
-	var story Item
+	var item Item
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		story, err = findItem(tx, project.label, labels)
+		item, err = findItem(tx, project.label, labels)
 		if err != nil {
 			return err
 		}
-		if err := checkStatusChange(story, change.Status, change.Reason); err != nil {
+		if err := checkStatusChange(item, change.Status, change.Reason); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE records SET status = :to, updated_at = `+now+`,
@@ -45,57 +44,60 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 					ELSE document
 				END
 			WHERE id = :id`,
-			sql.Named("to", change.Status), sql.Named("id", story.ID), sql.Named("reason", change.Reason), sql.Named("by", change.By),
+			sql.Named("to", change.Status), sql.Named("id", item.ID), sql.Named("reason", change.Reason), sql.Named("by", change.By),
 			sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress),
 			sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded))
 		if err != nil {
 			return err
 		}
-		story, err = findItem(tx, project.label, labels)
+		item, err = findItem(tx, project.label, labels)
 		return err
 	})
-	return story, err
+	return item, err
 }
 
-var (
-	ErrDiscardWithoutReason = errors.New(`discarding a story needs the argument "reason"`)
-	ErrReasonWithoutDiscard = errors.New(`the argument "reason" applies only to a discard`)
-)
+// ArgumentError keeps the name of an argument apart from the rest of its message, so that the
+// command line can name its own flag in its place.
+type ArgumentError struct{ Before, Argument, After string }
 
-func checkStatusChange(story Item, to, reason string) error {
+func (e ArgumentError) Error() string {
+	return e.Before + `the argument "` + e.Argument + `"` + e.After
+}
+
+func checkStatusChange(item Item, to, reason string) error {
 	if !slices.Contains(itemStatuses, to) {
 		quoted := make([]string, len(itemStatuses))
 		for i, status := range itemStatuses {
 			quoted[i] = strconv.Quote(status)
 		}
-		return fmt.Errorf("unknown story status %q; use one of %s", to, strings.Join(quoted, ", "))
+		return fmt.Errorf("unknown %s status %q; use one of %s", item.Type, to, strings.Join(quoted, ", "))
 	}
-	if story.closed() {
-		return fmt.Errorf("story %q is %s since %s; a done or discarded story never changes again",
-			story.Label, story.Status, story.ClosedAt)
+	if item.closed() {
+		return fmt.Errorf("%s %q is %s since %s; a done or discarded %s never changes again",
+			item.Type, item.Label, item.Status, item.ClosedAt, item.Type)
 	}
-	if story.Status == to {
-		return fmt.Errorf("story %q is already %s since %s", story.Label, story.Status, story.since())
+	if item.Status == to {
+		return fmt.Errorf("%s %q is already %s since %s", item.Type, item.Label, item.Status, item.since())
 	}
 	if to == statusDiscarded && reason == "" {
-		return ErrDiscardWithoutReason
+		return ArgumentError{Before: "discarding a " + item.Type + " needs ", Argument: "reason"}
 	}
 	if to != statusDiscarded && reason != "" {
-		return ErrReasonWithoutDiscard
+		return ArgumentError{Argument: "reason", After: " applies only to a discard"}
 	}
 	return nil
 }
 
-func (s Item) closed() bool {
-	return s.Status == statusDone || s.Status == statusDiscarded
+func (item Item) closed() bool {
+	return item.Status == statusDone || item.Status == statusDiscarded
 }
 
-func (s Item) since() string {
-	if s.Status == statusInProgress && s.StartedBy != "" {
-		return fmt.Sprintf("%s by %q", s.StartedAt, s.StartedBy)
+func (item Item) since() string {
+	if item.Status == statusInProgress && item.StartedBy != "" {
+		return fmt.Sprintf("%s by %q", item.StartedAt, item.StartedBy)
 	}
-	if s.Status == statusInProgress {
-		return s.StartedAt
+	if item.Status == statusInProgress {
+		return item.StartedAt
 	}
-	return s.UpdatedAt
+	return item.UpdatedAt
 }

@@ -103,12 +103,12 @@ func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	var story Item
+	var item Item
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		story, err = findItem(tx, project.label, labels)
+		item, err = findItem(tx, project.label, labels)
 		return err
 	})
-	return story, err
+	return item, err
 }
 
 func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
@@ -116,22 +116,22 @@ func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	story := Item{Iteration: labels.Iteration, Label: labels.Label}
+	item := Item{Iteration: labels.Iteration, Label: labels.Label}
 	var startedAt, startedBy, closedAt sql.NullString
 	var document string
 	err = tx.QueryRow(`SELECT id, type, title, status, position, created_at, updated_at, closed_at,
 			document ->> '$.started_at', document ->> '$.started_by', json_remove(document, '$.started_at', '$.started_by')
-		FROM records WHERE type = 'story' AND parent = ? AND label = ?`, iteration, labels.Label).
-		Scan(&story.ID, &story.Type, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &story.UpdatedAt,
+		FROM records WHERE `+isItem+` AND parent = ? AND label = ?`, iteration, labels.Label).
+		Scan(&item.ID, &item.Type, &item.Title, &item.Status, &item.Position, &item.CreatedAt, &item.UpdatedAt,
 			&closedAt, &startedAt, &startedBy, &document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Item{}, fmt.Errorf("story %q does not exist in iteration %q", labels.Label, labels.Iteration)
+		return Item{}, fmt.Errorf("story or spike %q does not exist in iteration %q", labels.Label, labels.Iteration)
 	}
 	if err != nil {
 		return Item{}, err
 	}
-	story.StartedAt, story.StartedBy, story.ClosedAt = startedAt.String, startedBy.String, closedAt.String
-	return story, json.Unmarshal([]byte(document), &story.Document)
+	item.StartedAt, item.StartedBy, item.ClosedAt = startedAt.String, startedBy.String, closedAt.String
+	return item, json.Unmarshal([]byte(document), &item.Document)
 }
 
 func findIteration(tx *sql.Tx, project, label string) (int64, error) {
