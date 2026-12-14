@@ -3,11 +3,13 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-# Not mise's own `.env` loading: it would override a value set in the environment.
+# Not mise's own `.env` loading: it would override a value set in the environment. A carriage
+# return or spaces around the value, as a Windows editor or a stray space leaves them, would reach
+# the scanner as part of it.
 value_in_env_file() {
   [ -f .env ] || return 0
-  sed -n -E "s/^(export[[:space:]]+)?$1=//p" .env | tail -n 1 |
-    sed -E "s/^\"(.*)\"\$/\\1/; s/^'(.*)'\$/\\1/"
+  sed -n -E "s/^(export[[:space:]]+)?$1[[:space:]]*=//p" .env | tail -n 1 | tr -d '\r' |
+    sed -E "s/^[[:space:]]+//; s/[[:space:]]+\$//; s/^\"(.*)\"\$/\\1/; s/^'(.*)'\$/\\1/"
 }
 
 missing=()
