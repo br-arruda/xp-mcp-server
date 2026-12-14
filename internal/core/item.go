@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-type NewStory struct {
+type NewItem struct {
 	Project   string
 	Iteration string
 	Label     string
@@ -15,8 +15,9 @@ type NewStory struct {
 	Document  map[string]any
 }
 
-type Story struct {
+type Item struct {
 	ID        int64          `json:"id"`
+	Type      string         `json:"type"`
 	Iteration string         `json:"iteration"`
 	Label     string         `json:"label"`
 	Title     string         `json:"title"`
@@ -30,24 +31,24 @@ type Story struct {
 	Document  map[string]any `json:"document"`
 }
 
-func (w Workspace) CreateStory(request NewStory) (Story, error) {
+func (w Workspace) CreateStory(request NewItem) (Item, error) {
 	if err := checkLabelAndTitle("story", request.Label, request.Title); err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
 	if err := ValidateStoryDocument(request.Document); err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
 	document, err := json.Marshal(request.Document)
 	if err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
 	project, err := w.chooseProject(request.Project)
 	if err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
-	story := Story{
-		Iteration: request.Iteration, Label: request.Label, Title: request.Title,
-		Status: storyPending, Document: request.Document,
+	story := Item{
+		Type: "story", Iteration: request.Iteration, Label: request.Label, Title: request.Title,
+		Status: statusPending, Document: request.Document,
 	}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
 		iteration, err := findIteration(tx, project.label, story.Iteration)
@@ -72,43 +73,43 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 	return story, err
 }
 
-type StoryLabels struct {
+type ItemLabels struct {
 	Project   string
 	Iteration string
 	Label     string
 }
 
-func (w Workspace) ReadStory(labels StoryLabels) (Story, error) {
+func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
 	project, err := w.chooseProject(labels.Project)
 	if err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
-	var story Story
+	var story Item
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		story, err = findStory(tx, project.label, labels)
+		story, err = findItem(tx, project.label, labels)
 		return err
 	})
 	return story, err
 }
 
-func findStory(tx *sql.Tx, project string, labels StoryLabels) (Story, error) {
+func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
 	iteration, err := findIteration(tx, project, labels.Iteration)
 	if err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
-	story := Story{Iteration: labels.Iteration, Label: labels.Label}
+	story := Item{Iteration: labels.Iteration, Label: labels.Label}
 	var startedAt, startedBy, closedAt sql.NullString
 	var document string
-	err = tx.QueryRow(`SELECT id, title, status, position, created_at, updated_at, closed_at,
+	err = tx.QueryRow(`SELECT id, type, title, status, position, created_at, updated_at, closed_at,
 			document ->> '$.started_at', document ->> '$.started_by', json_remove(document, '$.started_at', '$.started_by')
 		FROM records WHERE type = 'story' AND parent = ? AND label = ?`, iteration, labels.Label).
-		Scan(&story.ID, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &story.UpdatedAt,
+		Scan(&story.ID, &story.Type, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &story.UpdatedAt,
 			&closedAt, &startedAt, &startedBy, &document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Story{}, fmt.Errorf("story %q does not exist in iteration %q", labels.Label, labels.Iteration)
+		return Item{}, fmt.Errorf("story %q does not exist in iteration %q", labels.Label, labels.Iteration)
 	}
 	if err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
 	story.StartedAt, story.StartedBy, story.ClosedAt = startedAt.String, startedBy.String, closedAt.String
 	return story, json.Unmarshal([]byte(document), &story.Document)

@@ -56,8 +56,9 @@ func TestCreateIterationCreatesAnOpenIterationInTheOnlyOpenProjectOrInTheOneGive
 	}
 }
 
-type story struct {
+type item struct {
 	ID        int64          `json:"id"`
+	Type      string         `json:"type"`
 	Iteration string         `json:"iteration"`
 	Label     string         `json:"label"`
 	Title     string         `json:"title"`
@@ -88,13 +89,13 @@ func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *test
 		"risk":                map[string]any{"level": "high"},
 	}
 
-	var created story
+	var created item
 	callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "label": "14a", "title": "Later", "document": document,
 	}, &created)
 
-	want := story{
-		ID: created.ID, Iteration: "1", Label: "14a", Title: "Later", Status: "pending",
+	want := item{
+		ID: created.ID, Type: "story", Iteration: "1", Label: "14a", Title: "Later", Status: "pending",
 		Position: 2, CreatedAt: created.CreatedAt, UpdatedAt: created.CreatedAt, Document: document,
 	}
 	if created.ID == 0 || created.CreatedAt == "" || !reflect.DeepEqual(created, want) {

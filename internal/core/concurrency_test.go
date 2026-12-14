@@ -95,7 +95,7 @@ func TestTwoProcessesStartingTheSameStoryAtOnceOnlyOneSucceeds(t *testing.T) {
 	workspace := openWorkspace(t, checkout)
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
 
 	printed := runTwoProcessesAtOnce(t, "TestStarterProcess", checkout)
 
@@ -122,7 +122,7 @@ const (
 
 func TestStarterProcess(t *testing.T) {
 	workspace := openWorkspaceAtStart(t, "a starter")
-	_, err := workspace.ChangeStoryStatus(core.StatusChange{Iteration: "1", Label: "1", Status: "in_progress"})
+	_, err := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "1", Status: "in_progress"})
 	if err != nil {
 		fmt.Println(refusedOutcome + err.Error())
 		return

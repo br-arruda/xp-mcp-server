@@ -6,13 +6,13 @@ import (
 )
 
 func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
-	pending := Story{Label: "3", Status: "pending", CreatedAt: "2026-01-01", UpdatedAt: "2026-01-02"}
-	inProgress := Story{Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03"}
-	taken := Story{Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03", StartedBy: "agent 7"}
-	done := Story{Label: "3", Status: "done", UpdatedAt: "2026-01-04", ClosedAt: "2026-01-04"}
-	discarded := Story{Label: "3", Status: "discarded", UpdatedAt: "2026-01-05", ClosedAt: "2026-01-05"}
+	pending := Item{Label: "3", Status: "pending", CreatedAt: "2026-01-01", UpdatedAt: "2026-01-02"}
+	inProgress := Item{Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03"}
+	taken := Item{Label: "3", Status: "in_progress", UpdatedAt: "2026-01-03", StartedAt: "2026-01-03", StartedBy: "agent 7"}
+	done := Item{Label: "3", Status: "done", UpdatedAt: "2026-01-04", ClosedAt: "2026-01-04"}
+	discarded := Item{Label: "3", Status: "discarded", UpdatedAt: "2026-01-05", ClosedAt: "2026-01-05"}
 	for name, change := range map[string]struct {
-		story  Story
+		story  Item
 		to     string
 		reason string
 		want   []string

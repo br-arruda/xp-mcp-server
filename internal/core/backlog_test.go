@@ -48,12 +48,12 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrderWith
 	withPoints := func(points any) map[string]any {
 		return map[string]any{"acceptance_criteria": []any{"It works."}, "points": points, "theme": "Storage"}
 	}
-	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Pending", Document: withPoints(float64(3))})
-	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "2", Title: "Started", Document: withPoints("Spike 2h")})
-	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
-	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
-	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
-	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "5", Title: "Taken", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Pending", Document: withPoints(float64(3))})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Started", Document: withPoints("Spike 2h")})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "5", Title: "Taken", Document: criteria()})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "5", Status: "in_progress", By: "agent 7"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "done", By: "agent 8"})
@@ -79,7 +79,7 @@ func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStories(t *testing.T)
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
 	for _, label := range []string{"1", "2", "3", "4"} {
-		createStory(t, workspace, core.NewStory{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
+		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
 	}
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "done"})
 	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done"})

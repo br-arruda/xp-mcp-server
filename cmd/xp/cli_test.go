@@ -92,7 +92,7 @@ func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
 			discarded, stderr, status, want)
 	}
 
-	story, err := workspace.ReadStory(core.StoryLabels{Iteration: "1", Label: "1"})
+	story, err := workspace.ReadItem(core.ItemLabels{Iteration: "1", Label: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
 	if want := `Story "1" of iteration "1" is now in_progress.` + "\n"; started != want || stderr != "" || status != 0 {
 		t.Errorf("xp status --by: printed %q, error output %q, exit status %d; want %q, nothing and 0", started, stderr, status, want)
 	}
-	story, err := workspace.ReadStory(core.StoryLabels{Iteration: "1", Label: "1"})
+	story, err := workspace.ReadItem(core.ItemLabels{Iteration: "1", Label: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	if _, err := workspace.CreateIteration(core.NewIteration{Project: project, Label: "1", Title: "First"}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = workspace.CreateStory(core.NewStory{
+	_, err = workspace.CreateStory(core.NewItem{
 		Project: project, Iteration: "1", Label: "1", Title: "Story one",
 		Document: map[string]any{"acceptance_criteria": []any{"It works."}, "points": float64(2)},
 	})

@@ -18,15 +18,15 @@ type StatusChange struct {
 	By        string
 }
 
-func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
+func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	project, err := w.chooseProject(change.Project)
 	if err != nil {
-		return Story{}, err
+		return Item{}, err
 	}
-	labels := StoryLabels{Project: change.Project, Iteration: change.Iteration, Label: change.Label}
-	var story Story
+	labels := ItemLabels{Project: change.Project, Iteration: change.Iteration, Label: change.Label}
+	var story Item
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		story, err = findStory(tx, project.label, labels)
+		story, err = findItem(tx, project.label, labels)
 		if err != nil {
 			return err
 		}
@@ -46,12 +46,12 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 				END
 			WHERE id = :id`,
 			sql.Named("to", change.Status), sql.Named("id", story.ID), sql.Named("reason", change.Reason), sql.Named("by", change.By),
-			sql.Named("pending", storyPending), sql.Named("in_progress", storyInProgress),
-			sql.Named("done", storyDone), sql.Named("discarded", storyDiscarded))
+			sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress),
+			sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded))
 		if err != nil {
 			return err
 		}
-		story, err = findStory(tx, project.label, labels)
+		story, err = findItem(tx, project.label, labels)
 		return err
 	})
 	return story, err
@@ -62,10 +62,10 @@ var (
 	ErrReasonWithoutDiscard = errors.New(`the argument "reason" applies only to a discard`)
 )
 
-func checkStatusChange(story Story, to, reason string) error {
-	if !slices.Contains(storyStatuses, to) {
-		quoted := make([]string, len(storyStatuses))
-		for i, status := range storyStatuses {
+func checkStatusChange(story Item, to, reason string) error {
+	if !slices.Contains(itemStatuses, to) {
+		quoted := make([]string, len(itemStatuses))
+		for i, status := range itemStatuses {
 			quoted[i] = strconv.Quote(status)
 		}
 		return fmt.Errorf("unknown story status %q; use one of %s", to, strings.Join(quoted, ", "))
@@ -77,24 +77,24 @@ func checkStatusChange(story Story, to, reason string) error {
 	if story.Status == to {
 		return fmt.Errorf("story %q is already %s since %s", story.Label, story.Status, story.since())
 	}
-	if to == storyDiscarded && reason == "" {
+	if to == statusDiscarded && reason == "" {
 		return ErrDiscardWithoutReason
 	}
-	if to != storyDiscarded && reason != "" {
+	if to != statusDiscarded && reason != "" {
 		return ErrReasonWithoutDiscard
 	}
 	return nil
 }
 
-func (s Story) closed() bool {
-	return s.Status == storyDone || s.Status == storyDiscarded
+func (s Item) closed() bool {
+	return s.Status == statusDone || s.Status == statusDiscarded
 }
 
-func (s Story) since() string {
-	if s.Status == storyInProgress && s.StartedBy != "" {
+func (s Item) since() string {
+	if s.Status == statusInProgress && s.StartedBy != "" {
 		return fmt.Sprintf("%s by %q", s.StartedAt, s.StartedBy)
 	}
-	if s.Status == storyInProgress {
+	if s.Status == statusInProgress {
 		return s.StartedAt
 	}
 	return s.UpdatedAt

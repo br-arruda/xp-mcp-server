@@ -17,7 +17,7 @@ func TestAWorkspaceNotOpenedWithOpenWorkspaceWritesNowhere(t *testing.T) {
 
 	_, projectErr := workspace.CreateProject("feature-a")
 	_, iterationErr := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
-	_, storyErr := workspace.CreateStory(core.NewStory{Iteration: "1", Label: "1", Title: "Only", Document: criteria()})
+	_, storyErr := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "1", Title: "Only", Document: criteria()})
 
 	for operation, err := range map[string]error{
 		"CreateProject": projectErr, "CreateIteration": iterationErr, "CreateStory": storyErr,

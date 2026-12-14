@@ -34,18 +34,18 @@ func New(workingDir string) *mcp.Server {
 			"and the number of its done and discarded stories. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "read_story",
+		Name: "read_item",
 		Description: "Read one story of a project of this repository, whole, with its dates and its document, " +
 			"whatever its status, named by the label of its iteration and its own label. Changes nothing.",
-	}, withWorkspace(opened, readStory))
+	}, withWorkspace(opened, readItem))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "change_story_status",
+		Name: "change_item_status",
 		Description: "Change the status of one story of a project of this repository, named by the label of its " +
 			"iteration and its own label, and return it as it is after the change. A pending story may start or " +
 			"close, a story in progress may go back to pending or close, and a done or discarded story never " +
 			"changes again. Asking for the status the story already has is refused, saying since when it has it " +
 			"and, for a story in progress, who started it when known.",
-	}, withWorkspace(opened, changeStoryStatus))
+	}, withWorkspace(opened, changeItemStatus))
 	return server
 }
 
@@ -120,8 +120,8 @@ func createStorySchema() *jsonschema.Schema {
 	return schema
 }
 
-func createStory(workspace core.Workspace, in createStoryArguments) (core.Story, error) {
-	return workspace.CreateStory(core.NewStory{
+func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, error) {
+	return workspace.CreateStory(core.NewItem{
 		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Title: in.Title, Document: in.Document,
 	})
 }
@@ -134,19 +134,19 @@ func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlo
 	return workspace.ReadBacklog(in.Project)
 }
 
-type readStoryArguments struct {
+type readItemArguments struct {
 	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Iteration string `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
 	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
 }
 
-func readStory(workspace core.Workspace, in readStoryArguments) (core.Story, error) {
-	return workspace.ReadStory(core.StoryLabels{Project: in.Project, Iteration: in.Iteration, Label: in.Label})
+func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error) {
+	return workspace.ReadItem(core.ItemLabels{Project: in.Project, Iteration: in.Iteration, Label: in.Label})
 }
 
 // The status is free text rather than an enumeration so that an unknown one is refused by the core,
 // whose message lists the valid statuses, rather than by the schema validation of the SDK.
-type changeStoryStatusArguments struct {
+type changeItemStatusArguments struct {
 	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Iteration string `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
 	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
@@ -155,8 +155,8 @@ type changeStoryStatusArguments struct {
 	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the story starts, and only informative"`
 }
 
-func changeStoryStatus(workspace core.Workspace, in changeStoryStatusArguments) (core.Story, error) {
-	return workspace.ChangeStoryStatus(core.StatusChange{
+func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
+	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Status: in.Status, Reason: in.Reason, By: in.By,
 	})
 }

@@ -28,14 +28,14 @@ func TestAnEmptyLabelOrTitleIsRefusedNamingTheField(t *testing.T) {
 		},
 		"story without label": {
 			create: func() error {
-				_, err := workspace.CreateStory(core.NewStory{Iteration: "1", Title: "Only", Document: criteria()})
+				_, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "Only", Document: criteria()})
 				return err
 			},
 			want: `story field "label" is empty`,
 		},
 		"story without title": {
 			create: func() error {
-				_, err := workspace.CreateStory(core.NewStory{Iteration: "1", Label: "1", Document: criteria()})
+				_, err := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "1", Document: criteria()})
 				return err
 			},
 			want: `story field "title" is empty`,

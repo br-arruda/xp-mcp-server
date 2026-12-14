@@ -64,67 +64,67 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool:     "read_backlog", args: map[string]any{"project": "feature-z"},
 			want: `project "feature-z" does not exist`,
 		},
-		"read_story with no project": {
-			tool: "read_story", args: map[string]any{"iteration": "1", "label": "1"},
+		"read_item with no project": {
+			tool: "read_item", args: map[string]any{"iteration": "1", "label": "1"},
 			want: "create one",
 		},
-		"read_story with more than one open project and no label": {
+		"read_item with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
-			tool:     "read_story", args: map[string]any{"iteration": "1", "label": "1"},
+			tool:     "read_item", args: map[string]any{"iteration": "1", "label": "1"},
 			want: `"feature-a", "feature-b"`,
 		},
-		"read_story of a project that does not exist": {
+		"read_item of a project that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "read_story", args: map[string]any{"project": "feature-z", "iteration": "1", "label": "1"},
+			tool:     "read_item", args: map[string]any{"project": "feature-z", "iteration": "1", "label": "1"},
 			want: `project "feature-z" does not exist`,
 		},
-		"read_story in an iteration that does not exist": {
+		"read_item in an iteration that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "read_story", args: map[string]any{"iteration": "9", "label": "1"},
+			tool:     "read_item", args: map[string]any{"iteration": "9", "label": "1"},
 			want: `iteration "9" does not exist`,
 		},
-		"read_story of a story that does not exist": {
+		"read_item of a story that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "read_story", args: map[string]any{"iteration": "1", "label": "7"},
+			tool:     "read_item", args: map[string]any{"iteration": "1", "label": "7"},
 			want: `story "7" does not exist in iteration "1"`,
 		},
-		"change_story_status with no project": {
-			tool: "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
+		"change_item_status with no project": {
+			tool: "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
 			want: "create one",
 		},
-		"change_story_status with more than one open project and no label": {
+		"change_item_status with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
-			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
 			want: `"feature-a", "feature-b"`,
 		},
-		"change_story_status of a project that does not exist": {
+		"change_item_status of a project that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "change_story_status", args: map[string]any{"project": "feature-z", "iteration": "1", "label": "1", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"project": "feature-z", "iteration": "1", "label": "1", "status": "done"},
 			want: `project "feature-z" does not exist`,
 		},
-		"change_story_status in an iteration that does not exist": {
+		"change_item_status in an iteration that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "change_story_status", args: map[string]any{"iteration": "9", "label": "1", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"iteration": "9", "label": "1", "status": "done"},
 			want: `iteration "9" does not exist`,
 		},
-		"change_story_status of a story that does not exist": {
+		"change_item_status of a story that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "7", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "7", "status": "done"},
 			want: `story "7" does not exist in iteration "1"`,
 		},
-		"change_story_status to an unknown status": {
+		"change_item_status to an unknown status": {
 			projects: []string{"feature-a"},
-			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "closed"},
+			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "closed"},
 			want: `"pending", "in_progress", "done", "discarded"`,
 		},
-		"change_story_status with a reason for a status other than discarded": {
+		"change_item_status with a reason for a status other than discarded": {
 			projects: []string{"feature-a"},
-			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done", "reason": "Shipped"},
+			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done", "reason": "Shipped"},
 			want: `the argument "reason" applies only to a discard`,
 		},
-		"change_story_status to discarded without a reason": {
+		"change_item_status to discarded without a reason": {
 			projects: []string{"feature-a"},
-			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "discarded"},
+			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "discarded"},
 			want: `"reason"`,
 		},
 	} {
