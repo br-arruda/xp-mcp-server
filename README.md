@@ -73,3 +73,8 @@ refuses a message that breaks the rule:
 ```sh
 pre-commit install
 ```
+
+The same hooks refuse a commit that adds a broken configuration file, a conflict mark, a large
+file or a secret, or Go code that fails formatting, `go vet` or the linter. Before a push they run
+the tests. The Go checks are the `lint` and `test` tasks of `mise run check`, so both use the same
+versions.
