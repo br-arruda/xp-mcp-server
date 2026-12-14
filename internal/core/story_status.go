@@ -32,7 +32,10 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE records SET status = ?1, updated_at = `+now+`,
-				document = json_set(document, '$.started_at', `+now+`)
+				document = CASE ?1
+					WHEN 'in_progress' THEN json_set(document, '$.started_at', `+now+`)
+					ELSE json_remove(document, '$.started_at')
+				END
 			WHERE id = ?2`, change.Status, story.ID)
 		if err != nil {
 			return err

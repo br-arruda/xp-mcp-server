@@ -48,3 +48,32 @@ func readStory(t *testing.T, workspace core.Workspace, iteration, label string) 
 	}
 	return story
 }
+
+func TestReturningAStartedStoryToPendingRemovesItsStartDate(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Returned", Document: criteria()})
+	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "in_progress"})
+
+	story := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "pending"})
+
+	if story.Status != "pending" || story.StartedAt != "" || story.ClosedAt != "" || story.UpdatedAt < started.UpdatedAt {
+		t.Errorf("ChangeStoryStatus() = %+v, want it pending, without a start date, updated after %s", story, started.UpdatedAt)
+	}
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	var stored map[string]any
+	if err := json.Unmarshal([]byte(storedRecords(t, database, "story")[0].Document), &stored); err != nil || !reflect.DeepEqual(stored, criteria()) {
+		t.Errorf("stored document = %v (%v), want %v", stored, err, criteria())
+	}
+}
+
+func changeStatus(t *testing.T, workspace core.Workspace, change core.StatusChange) core.Story {
+	t.Helper()
+	story, err := workspace.ChangeStoryStatus(change)
+	if err != nil {
+		t.Fatalf("ChangeStoryStatus() error = %v", err)
+	}
+	return story
+}
