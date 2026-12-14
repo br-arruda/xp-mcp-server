@@ -50,6 +50,20 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool:     "create_story", args: map[string]any{"iteration": "9", "label": "1", "title": "Lost", "document": criteria},
 			want: `iteration "9" does not exist`,
 		},
+		"read_backlog with no project": {
+			tool: "read_backlog", args: map[string]any{},
+			want: "create one",
+		},
+		"read_backlog with more than one open project and no name": {
+			projects: []string{"feature-a", "feature-b"},
+			tool:     "read_backlog", args: map[string]any{},
+			want: `"feature-a", "feature-b"`,
+		},
+		"read_backlog of a project that does not exist": {
+			projects: []string{"feature-a"},
+			tool:     "read_backlog", args: map[string]any{"project": "feature-z"},
+			want: `project "feature-z" does not exist`,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)

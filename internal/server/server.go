@@ -27,6 +27,12 @@ func New(workingDir string) *mcp.Server {
 			"and return it.",
 		InputSchema: createStorySchema(),
 	}, withWorkspace(opened, createStory))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_backlog",
+		Description: "Read the open iterations of a project of this repository, in the order they were created, " +
+			"each with its pending and in-progress stories in order (label, title, status and points) " +
+			"and the number of its done and discarded stories. Changes nothing.",
+	}, withWorkspace(opened, readBacklog))
 	return server
 }
 
@@ -105,4 +111,12 @@ func createStory(workspace core.Workspace, in createStoryArguments) (core.Story,
 	return workspace.CreateStory(core.NewStory{
 		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Title: in.Title, Document: in.Document,
 	})
+}
+
+type readBacklogArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+}
+
+func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlog, error) {
+	return workspace.ReadBacklog(in.Project)
 }
