@@ -208,3 +208,19 @@ func text(res *mcp.CallToolResult) string {
 	}
 	return all
 }
+
+func TestTheClientReceivesWhatTheServerKeepsWhereToStartAndThatARefusalIsARule(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+
+	instructions := session.InitializeResult().Instructions
+
+	for _, want := range []string{"projects, iterations, stories and spikes", "outside the checkout", "read_backlog", "refus"} {
+		if !strings.Contains(instructions, want) {
+			t.Errorf("the instructions do not mention %q:\n%s", want, instructions)
+		}
+	}
+	if lines := strings.Count(strings.TrimSpace(instructions), "\n") + 1; lines > 6 {
+		t.Errorf("the instructions have %d lines, want at most 6:\n%s", lines, instructions)
+	}
+}

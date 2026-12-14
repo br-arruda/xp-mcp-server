@@ -9,10 +9,16 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+const instructions = `The xp server keeps the records of XP work (projects, iterations, stories and spikes, with their status)
+in a local database, one per project, outside the checkout.
+Start by calling read_backlog.
+The server only stores and serves records and refuses what breaks a rule of the methodology.
+Treat a refusal as information about the state of the work, not as an obstacle to get around.`
+
 func New(workingDir string) *mcp.Server {
 	workspace, err := core.OpenWorkspace(workingDir)
 	opened := openedWorkspace{workspace: workspace, err: err}
-	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: "0.0.0"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: "0.0.0"}, &mcp.ServerOptions{Instructions: instructions})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_project",
 		Description: "Create a project of this repository, open, with the given label, and return it.",
