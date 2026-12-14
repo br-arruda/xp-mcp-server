@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -24,6 +25,17 @@ func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
 
 	if project.ID == 0 || project.Label != "feature-a" || project.Status != "open" || project.CreatedAt == "" {
 		t.Errorf("create_project returned %+v, want the open project feature-a with its id and creation date", project)
+	}
+}
+
+func TestWhenTheRepositoryCannotBeFoundTheToolsSayWhatIsMissing(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, ""))
+
+	message := callToolError(t, session, "create_project", map[string]any{"label": "feature-a"})
+
+	if !strings.Contains(message, `has no remote named "origin"`) {
+		t.Errorf("create_project error = %q, want one saying the repository has no origin", message)
 	}
 }
 
@@ -63,6 +75,18 @@ func callTool(t *testing.T, session *mcp.ClientSession, name string, arguments m
 	if err := json.Unmarshal(structured, result); err != nil {
 		t.Fatalf("%s returned %s: %v", name, structured, err)
 	}
+}
+
+func callToolError(t *testing.T, session *mcp.ClientSession, name string, arguments map[string]any) string {
+	t.Helper()
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: arguments})
+	if err != nil {
+		t.Fatalf("%s failed in the protocol instead of answering a tool error: %v", name, err)
+	}
+	if !res.IsError {
+		t.Fatalf("%s succeeded with %s, want a tool error", name, text(res))
+	}
+	return text(res)
 }
 
 func text(res *mcp.CallToolResult) string {
