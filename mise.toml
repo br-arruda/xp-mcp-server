@@ -1,0 +1,10 @@
+[tools]
+golangci-lint = "2.16.0"
+
+[tasks.check]
+description = "Check formatting, vet, lint and tests without rewriting any file"
+run = [
+  "go vet ./...",
+  "golangci-lint run",
+  "go test ./...",
+]
