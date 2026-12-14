@@ -53,3 +53,11 @@ repos:
         pass_filenames: false
         # The owner's decision: the tests guard the push, so that a commit stays fast.
         stages: [pre-push]
+      # The Quality Gate judges the branch before others see it. It needs the Sonar server, so a
+      # push without it can skip this hook with `SKIP=sonar git push`.
+      - id: sonar
+        name: sonar analysis
+        entry: mise run sonar
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
