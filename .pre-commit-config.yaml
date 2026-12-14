@@ -11,3 +11,38 @@ repos:
         # Listing types replaces the hook's defaults, which lack `spike`, so the contract's list
         # is repeated whole.
         args: [build, chore, ci, docs, feat, fix, perf, refactor, revert, spike, style, test]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # golangci-lint and pre-commit only report a broken YAML file when they next run.
+      - id: check-yaml
+      # mise only reports a broken `mise.toml` when it next runs, and then every task fails.
+      - id: check-toml
+      # Merges are made without squash, so a conflict mark committed on a branch reaches `master`.
+      - id: check-merge-conflict
+      # `go build ./cmd/xp` leaves a binary at the root, where `git add .` would pick it up.
+      - id: check-added-large-files
+        # It only looks at files staged as added, so at the push it would check the index
+        # instead of what is pushed.
+        stages: [pre-commit]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      # This repository is public: a secret that reaches a commit is published at the push.
+      - id: gitleaks
+
+  # The Go checks call the same mise tasks as `mise run check`, so they run the linter version
+  # pinned in `mise.toml` and never disagree with it.
+  - repo: local
+    hooks:
+      - id: lint
+        name: go vet and golangci-lint
+        entry: mise run lint
+        language: system
+        # Vet and the linter check whole packages, not the files of the commit.
+        pass_filenames: false
+        # A commit with no Go code, module file, linter setting or pinned version does not pay
+        # for the lint.
+        files: (\.go|^go\.mod|^go\.sum|^\.golangci\.yml|^mise\.toml)$
