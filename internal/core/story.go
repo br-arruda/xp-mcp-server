@@ -27,6 +27,9 @@ type Story struct {
 }
 
 func (w Workspace) CreateStory(request NewStory) (Story, error) {
+	if err := checkLabelAndTitle("story", request.Label, request.Title); err != nil {
+		return Story{}, err
+	}
 	if err := ValidateStoryDocument(request.Document); err != nil {
 		return Story{}, err
 	}

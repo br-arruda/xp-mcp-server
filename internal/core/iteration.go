@@ -20,6 +20,9 @@ type Iteration struct {
 }
 
 func (w Workspace) CreateIteration(request NewIteration) (Iteration, error) {
+	if err := checkLabelAndTitle("iteration", request.Label, request.Title); err != nil {
+		return Iteration{}, err
+	}
 	project, err := w.chooseProject(request.Project)
 	if err != nil {
 		return Iteration{}, err
