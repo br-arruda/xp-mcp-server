@@ -26,6 +26,15 @@ The server comes with a skill that tells the assistant how to keep its XP record
 `skills/xp/`. `mise run install-dev` also installs it as `xp-dev` in `~/.agents/skills/xp-dev/`,
 linked from `~/.claude/skills/xp-dev`, beside any `xp` skill you already have.
 
+The skill stands by itself. If the assistant also has an older skill for the same work, turn that
+one off in the project where you use this one, so that only one of them reaches the assistant.
+In Claude Code that is the `skillOverrides` setting, in the `.claude/settings.local.json` of that
+project, which the `/skills` menu also writes:
+
+```json
+{ "skillOverrides": { "xp": "off" } }
+```
+
 The server finds the repository from the directory it is started in, so the repository needs a
 git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
