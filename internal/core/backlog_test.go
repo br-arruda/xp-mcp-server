@@ -15,7 +15,7 @@ func TestTheBacklogHoldsTheOpenIterationsInTheOrderTheyWereCreated(t *testing.T)
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Created first"})
 	closed := createIteration(t, workspace, core.NewIteration{Label: "1", Title: "Closed"})
 	createIteration(t, workspace, core.NewIteration{Label: "0", Title: "Created last"})
-	setStatus(t, databaseOf(home, "feature-a"), closed.ID, "closed")
+	closeIterationBypassingTheProduct(t, databaseOf(home, "feature-a"), closed.ID)
 
 	backlog := readBacklog(t, workspace, "")
 
@@ -41,7 +41,7 @@ func TestTheBacklogOfAProjectWithoutIterationsIsAnEmptyList(t *testing.T) {
 }
 
 func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
@@ -49,14 +49,13 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *
 		return map[string]any{"acceptance_criteria": []any{"It works."}, "points": points, "theme": "Storage"}
 	}
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Pending", Document: withPoints(float64(3))})
-	started := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "2", Title: "Started", Document: withPoints("Spike 2h")})
-	done := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
-	discarded := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "2", Title: "Started", Document: withPoints("Spike 2h")})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
-	database := databaseOf(home, "feature-a")
-	setStatus(t, database, started.ID, "in_progress")
-	setStatus(t, database, done.ID, "done")
-	setStatus(t, database, discarded.ID, "discarded")
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "4", Status: "discarded", Reason: "Obsolete"})
 
 	backlog := readBacklog(t, workspace, "")
 
@@ -71,16 +70,17 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *
 }
 
 func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStories(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
-	database := databaseOf(home, "feature-a")
-	for label, status := range map[string]string{"1": "done", "2": "done", "3": "discarded", "4": "pending"} {
-		story := createStory(t, workspace, core.NewStory{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
-		setStatus(t, database, story.ID, status)
+	for _, label := range []string{"1", "2", "3", "4"} {
+		createStory(t, workspace, core.NewStory{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
 	}
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "discarded", Reason: "Obsolete"})
 
 	backlog := readBacklog(t, workspace, "")
 

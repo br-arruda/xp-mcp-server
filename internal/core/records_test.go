@@ -44,14 +44,18 @@ func storedRecords(t *testing.T, database, recordType string) []storedRecord {
 	return records
 }
 
-func setStatus(t *testing.T, database string, id int64, status string) {
+func closeIterationBypassingTheProduct(t *testing.T, database string, id int64) {
 	t.Helper()
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database}).String())
+	db, err := sql.Open("sqlite", (&url.URL{
+		Scheme: "file", OmitHost: true, Path: database,
+		RawQuery: "_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate",
+	}).String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closeOrFail(t, db)
-	if _, err := db.Exec(`UPDATE records SET status = ? WHERE id = ?`, status, id); err != nil {
+	if _, err := db.Exec(`UPDATE records SET status = 'closed', closed_at = strftime('%Y-%m-%dT%H:%M:%fZ')
+		WHERE type = 'iteration' AND id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 }

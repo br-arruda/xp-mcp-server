@@ -103,25 +103,24 @@ func createStory(t *testing.T, workspace core.Workspace, request core.NewStory) 
 }
 
 func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Same label elsewhere", Document: criteria()})
-	created := createStory(t, workspace, core.NewStory{Iteration: "2", Label: "3", Title: "Wanted", Document: map[string]any{
+	createStory(t, workspace, core.NewStory{Iteration: "2", Label: "3", Title: "Wanted", Document: map[string]any{
 		"acceptance_criteria": []any{"It is read."}, "points": "Spike 2h", "risk": map[string]any{"level": "high"},
 	}})
-	setStatus(t, databaseOf(home, "feature-a"), created.ID, "discarded")
+	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "2", Label: "3", Status: "discarded", Reason: "Obsolete"})
 
 	story, err := workspace.ReadStory(core.StoryName{Iteration: "2", Label: "3"})
 	if err != nil {
 		t.Fatalf("ReadStory() error = %v", err)
 	}
 
-	want := created
-	want.Status = "discarded"
-	if !reflect.DeepEqual(story, want) {
+	want := discarded
+	if want.Title != "Wanted" || want.Document["points"] != "Spike 2h" || !reflect.DeepEqual(story, want) {
 		t.Errorf("ReadStory() = %+v, want %+v", story, want)
 	}
 }
