@@ -24,6 +24,9 @@ func (w Workspace) chooseProject(name string) (projectEntry, error) {
 	}
 	var open []projectEntry
 	for _, project := range projects {
+		if name != "" && project.label == name {
+			return project, nil
+		}
 		if project.status == "open" {
 			open = append(open, project)
 		}

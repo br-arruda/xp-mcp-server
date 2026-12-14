@@ -38,3 +38,21 @@ func TestWithMoreThanOneOpenProjectAndNoNameTheOpenOnesAreListed(t *testing.T) {
 		}
 	}
 }
+
+func TestANamedProjectIsUsedEvenWithOthersOpen(t *testing.T) {
+	home := isolateFromTheUser(t)
+	workspace := openWorkspace(t, newCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createProject(t, workspace, "feature-b")
+
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-b", Label: "1", Title: "First"}); err != nil {
+		t.Fatalf("CreateIteration() error = %v", err)
+	}
+
+	for project, want := range map[string]int{"feature-a": 0, "feature-b": 1} {
+		database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", project, "xp.db")
+		if stored := storedRecords(t, database, "iteration"); len(stored) != want {
+			t.Errorf("iterations of %s = %+v, want %d", project, stored, want)
+		}
+	}
+}
