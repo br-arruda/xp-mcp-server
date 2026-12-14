@@ -1,0 +1,32 @@
+# Spike
+
+Use it when a technical doubt stands before the implementation: nobody knows whether it can
+be done, how, or what it costs. A spike is an item of the iteration, next to the stories, with
+its own record in the server.
+
+1. **State the uncertainties** the spike answers, one sentence each. A spike without them is
+   exploration without an end.
+2. **Fix the time box before starting** ("we explore for 30 minutes"). At its end the user
+   decides with what was learned; it is not extended without an explicit decision.
+3. **Record it:** `create_spike`, with the uncertainties and the time box, before the work
+   starts, in the iteration [records.md](records.md) says. Set it to `in_progress` when it
+   starts.
+4. **Isolate it:** a directory, a branch or a disposable environment. No spike in production
+   code. The code and a `README` go in the directory of spikes ([records.md](records.md)).
+5. **The code is disposable.** The goal is learning. Never promote spike code to production.
+6. **What comes out:** the answer to each uncertainty, what was proven, what was left
+   **unchecked** (for lack of access, an account or real data) and what this changes in the
+   stories. Write it in the `README` of the spike.
+7. **Conclude it:** set it to `done` with `discovery`, the answer in a few sentences,
+   including what was left unchecked. What was left unchecked becomes an acceptance
+   criterion of the story that depends on it. A story that was waiting for the spike is
+   created only now, with that criterion. A story that already exists, as when a TDD cycle
+   stopped for the spike, is replaced: create it again with the criterion and discard the
+   first ([records.md](records.md)).
+8. **Then implement from scratch, with TDD.** The learning guides; the code of the
+   experiment does not.
+
+The discovery goes back to whoever asked for the spike (a refinement, the architecture, the
+planning game or a TDD cycle that stopped), which resumes the decision or the estimate with
+what was learned. Do not go on implementing from the spike. If it produced a decision, record
+it ([decisions.md](decisions.md)).

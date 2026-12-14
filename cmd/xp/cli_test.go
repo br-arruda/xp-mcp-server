@@ -1,0 +1,368 @@
+package main_test
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestBacklogPrintsTheOpenBacklogOfTheOnlyOpenProject(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	stdout, stderr, status := runXP(t, checkout, "backlog")
+
+	want := "Iteration 1: First\n" +
+		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
+		"  1      story  pending  2         Story one\n" +
+		"  0 done, 0 discarded\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			stdout, stderr, status, want)
+	}
+}
+
+func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateProject("feature-a"); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, status := runXP(t, checkout, "backlog")
+
+	if want := "There is no open iteration in this project.\n"; stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+}
+
+func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+
+	_, stderr, status := runXP(t, checkout, "backlog")
+	if want := "xp backlog: there is no open project in this repository; create one first\n"; stderr != want || status != 1 {
+		t.Errorf("xp backlog without projects: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+
+	projectWithAStory(t, checkout, "feature-a")
+	workspace := projectWithAStory(t, checkout, "feature-b")
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-b", Label: "2", Title: "Only in b"}); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, status := runXP(t, checkout, "backlog")
+	want := `xp backlog: there is more than one open project in this repository; give the label of one of "feature-a", "feature-b"` + "\n"
+	if stdout != "" || stderr != want || status != 1 {
+		t.Errorf("xp backlog with two projects: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+			stdout, stderr, status, want)
+	}
+
+	stdout, stderr, status = runXP(t, checkout, "backlog", "--project", "feature-b")
+	if !strings.Contains(stdout, "Iteration 2: Only in b") || stderr != "" || status != 0 {
+		t.Errorf("xp backlog --project feature-b: printed %q, error output %q, exit status %d; want its iteration 2",
+			stdout, stderr, status)
+	}
+}
+
+func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+
+	started, stderr, status := runXP(t, checkout, "status", "1", "in_progress")
+	if want := `Story "1" of iteration "1" is now in_progress.` + "\n"; started != want || stderr != "" || status != 0 {
+		t.Errorf("xp status 1 1 in_progress: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			started, stderr, status, want)
+	}
+	discarded, stderr, status := runXP(t, checkout, "status", "--project", "feature-a", "--reason", "Replaced by 2", "1", "discarded")
+	if want := `Story "1" of iteration "1" is now discarded.` + "\n"; discarded != want || stderr != "" || status != 0 {
+		t.Errorf("xp status 1 1 discarded: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			discarded, stderr, status, want)
+	}
+
+	story, err := workspace.ReadItem(core.ItemLabels{Label: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if story.Status != "discarded" || story.StartedAt == "" || story.Document["discard_reason"] != "Replaced by 2" {
+		t.Errorf("story after xp status = %+v, want it started, then discarded with its reason", story)
+	}
+}
+
+func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+
+	started, stderr, status := runXP(t, checkout, "status", "--by", "agent 7", "1", "in_progress")
+	_, again, _ := runXP(t, checkout, "status", "1", "in_progress")
+
+	if want := `Story "1" of iteration "1" is now in_progress.` + "\n"; started != want || stderr != "" || status != 0 {
+		t.Errorf("xp status --by: printed %q, error output %q, exit status %d; want %q, nothing and 0", started, stderr, status, want)
+	}
+	story, err := workspace.ReadItem(core.ItemLabels{Label: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if story.StartedBy != "agent 7" {
+		t.Errorf("story after xp status --by = %+v, want it started by \"agent 7\"", story)
+	}
+	if want := `xp status: story "1" is already in_progress since ` + story.StartedAt + ` by "agent 7"` + "\n"; again != want {
+		t.Errorf("xp status of a story in progress: error output %q, want %q", again, want)
+	}
+}
+
+func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReasonOrTheDiscovery(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	addSpike(t, projectWithAStory(t, checkout, "feature-a"), "feature-a")
+	projectWithAStory(t, checkout, "feature-b")
+
+	for _, refusal := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"status", "1", "done"},
+			`there is more than one open project in this repository; give the label of one of "feature-a", "feature-b"`},
+		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in this repository`},
+		{[]string{"status", "--project", "feature-a", "9", "done"}, `story or spike "9" does not exist in project "feature-a"`},
+		{[]string{"status", "--project", "feature-a", "1", "discarded"}, `discarding a story needs --reason`},
+		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "done"},
+			`--reason applies only to a discard`},
+		{[]string{"status", "--project", "feature-a", "--discovery", "It works.", "1", "done"},
+			`--discovery applies only to concluding a spike`},
+		{[]string{"status", "--project", "feature-a", "S1", "done"}, `concluding a spike needs --discovery`},
+		{[]string{"status", "--project", "feature-a", "S1", "discarded"}, `discarding a spike needs --reason`},
+		{[]string{"status", "--project", "feature-a", "1", "finished"},
+			`unknown story status "finished"; use one of "pending", "in_progress", "done", "discarded"`},
+	} {
+		stdout, stderr, status := runXP(t, checkout, refusal.args...)
+
+		if want := "xp status: " + refusal.want + "\n"; stdout != "" || stderr != want || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+				refusal.args, stdout, stderr, status, want)
+		}
+	}
+}
+
+func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWithExitStatusTwo(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	for _, misuse := range []struct {
+		args   []string
+		reason string
+	}{
+		{[]string{"serve"}, `xp: unknown subcommand "serve"`},
+		{[]string{"mcp", "extra"}, "xp mcp: unexpected argument extra"},
+		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
+		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
+		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
+		{[]string{"status", "1"}, "xp status: needs <label> <status>"},
+		{[]string{"status", "1", "done", "extra"}, "xp status: needs <label> <status>"},
+		{[]string{"status", "--discovery"}, "xp status: flag needs an argument: -discovery"},
+		{[]string{"status", "--reason"}, "xp status: flag needs an argument: -reason"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, misuse.args...)
+
+		if stdout != "" || status != 2 || !strings.HasPrefix(stderr, misuse.reason+"\n") ||
+			!strings.Contains(stderr, "usage: xp ") || strings.Contains(stderr, "Usage of") {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q with the usage, and 2",
+				misuse.args, stdout, stderr, status, misuse.reason)
+		}
+	}
+}
+
+func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	subdirectory := filepath.Join(checkout, "docs", "notes")
+	if err := os.MkdirAll(subdirectory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	worktree := filepath.Join(t.TempDir(), "worktree")
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+
+	confirmation, stderr, status := runXP(t, subdirectory, "status", "1", "in_progress")
+	if !strings.Contains(confirmation, "is now in_progress") || stderr != "" || status != 0 {
+		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
+	}
+	backlog, stderr, status := runXP(t, worktree, "backlog")
+	if !strings.Contains(backlog, "  1      story  in_progress  2         Story one\n") || stderr != "" || status != 0 {
+		t.Errorf("xp backlog from a linked worktree: printed %q, error output %q, exit status %d; want the story in progress",
+			backlog, stderr, status)
+	}
+}
+
+func TestOutsideAGitRepositoryOrWithoutAnOriginTheErrorSaysWhatIsMissing(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	outside := t.TempDir()
+	withoutOrigin := gittest.NewCheckout(t, "")
+
+	for _, run := range []struct {
+		dir     string
+		args    []string
+		missing string
+	}{
+		{outside, []string{"backlog"}, "is not inside a git repository"},
+		{outside, []string{"status", "1", "done"}, "is not inside a git repository"},
+		{withoutOrigin, []string{"backlog"}, `has no remote named "origin"`},
+		{withoutOrigin, []string{"status", "1", "done"}, `has no remote named "origin"`},
+	} {
+		stdout, stderr, status := runXP(t, run.dir, run.args...)
+
+		if stdout != "" || status != 1 || !strings.HasPrefix(stderr, "xp "+run.args[0]+": ") || !strings.Contains(stderr, run.missing) {
+			t.Errorf("xp %v in %s: printed %q, error output %q, exit status %d; want an error saying it %s, and 1",
+				run.args, run.dir, stdout, stderr, status, run.missing)
+		}
+	}
+}
+
+func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
+	t.Helper()
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateProject(project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: project, Label: "1", Title: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = workspace.CreateStory(core.NewItem{
+		Project: project, Iteration: "1", Label: "1", Title: "Story one",
+		Document: map[string]any{"acceptance_criteria": []any{"It works."}, "points": float64(2)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workspace
+}
+
+func addSpike(t *testing.T, workspace core.Workspace, project string) {
+	t.Helper()
+	_, err := workspace.CreateSpike(core.NewItem{
+		Project: project, Iteration: "1", Label: "S1", Title: "Spike one",
+		Document: map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "30min"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASpikeWithItsDiscovery(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, workspace, "feature-a")
+
+	backlog, stderr, status := runXP(t, checkout, "backlog")
+	want := "Iteration 1: First\n" +
+		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
+		"  1      story  pending  2         Story one\n" +
+		"  S1     spike  pending  30min     Spike one\n" +
+		"  0 done, 0 discarded\n"
+	if backlog != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
+	}
+
+	concluded, stderr, status := runXP(t, checkout, "status", "--discovery", "It works.", "S1", "done")
+	if want := `Spike "S1" of iteration "1" is now done.` + "\n"; concluded != want || stderr != "" || status != 0 {
+		t.Errorf("xp status --discovery: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			concluded, stderr, status, want)
+	}
+	spike, err := workspace.ReadItem(core.ItemLabels{Label: "S1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spike.Status != "done" || spike.Document["discovery"] != "It works." {
+		t.Errorf("spike after xp status --discovery = %+v, want it done with its discovery", spike)
+	}
+}
+
+func runXP(t *testing.T, workingDir string, args ...string) (stdout, stderr string, status int) {
+	t.Helper()
+	var out, errOut strings.Builder
+	cmd := exec.Command(binary, args...)
+	cmd.Dir = workingDir
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	var exitError *exec.ExitError
+	if errors.As(err, &exitError) {
+		return out.String(), errOut.String(), exitError.ExitCode()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.String(), errOut.String(), 0
+}
+
+func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+
+	for _, args := range [][]string{
+		{"--help"}, {"-h"}, {"mcp", "--help"}, {"backlog", "--help"}, {"backlog", "-h"}, {"status", "--help"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, args...)
+
+		if !strings.HasPrefix(stdout, "usage: xp ") || stderr != "" || status != 0 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the usage, nothing and 0", args, stdout, stderr, status)
+		}
+	}
+}
+
+func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	development := filepath.Join(t.TempDir(), "xp-dev")
+	content, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(development, content, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+
+	for _, run := range []struct {
+		args       []string
+		stderr     string
+		withUsage  bool
+		exitStatus int
+	}{
+		{nil, "usage: xp-dev <subcommand>", true, 2},
+		{[]string{"serve"}, `xp-dev: unknown subcommand "serve"` + "\n", true, 2},
+		{[]string{"status", "1"}, "xp-dev status: needs <label> <status>\n", true, 2},
+		{[]string{"backlog"}, "xp-dev backlog: ", false, 1},
+	} {
+		var stdout, stderr strings.Builder
+		cmd := exec.Command(development, run.args...)
+		cmd.Dir = outside
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+
+		var exitError *exec.ExitError
+		if !errors.As(err, &exitError) || exitError.ExitCode() != run.exitStatus || stdout.Len() != 0 ||
+			!strings.HasPrefix(stderr.String(), run.stderr) ||
+			strings.Contains(stderr.String(), "usage: xp-dev <subcommand>") != run.withUsage ||
+			strings.Contains(stderr.String(), "usage: xp <") {
+			t.Errorf("xp-dev %v: error = %v, printed %q, error output %q; want exit status %d and an error output starting with %q",
+				run.args, err, stdout.String(), stderr.String(), run.exitStatus, run.stderr)
+		}
+	}
+}

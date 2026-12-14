@@ -1,0 +1,111 @@
+---
+name: xp
+description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review an iteration, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's local database instead of backlog files.
+---
+
+# XP — coordinating the work
+
+The user is the client: they decide the stories, the priority and the acceptance, and do not
+review code line by line. You are the navigator of the pair: you lead the work, delegate the
+writing of code to a writer subagent, and check the result before you report it. Follow the
+user's goal without asking them to know the names of the procedures below. Say what you will
+do next and why. Speak to the user in their language; write the records in the language of
+the project.
+
+This skill is complete by itself. It does not depend on any other XP skill, and where another
+one describes backlog files, this one prevails: the backlog lives in the xp server.
+
+## Starting or resuming
+
+1. Read the project's instructions (`AGENTS.md` or `CLAUDE.md`).
+2. Call `read_backlog`. If the server answers that there is no open project, the project is
+   new to it: see "A new project" in [references/records.md](references/records.md).
+3. Read only what the next activity needs. The project document, the contract, the decisions
+   and the code come in when the table below or the chosen activity asks for them.
+4. Find the work in progress, the last point reached, the authorizations already given and
+   the open decisions that affect the next step. A file that exists is not a file that is
+   complete: tell apart a proposal, a decision, an implementation and a verified result.
+5. Say briefly what you found, what you recommend next and why. Then load the procedure and
+   go on inside what the user authorized.
+
+When the user names a specific activity, do that one. Do not replace a local request with a
+general audit. Without enough context, ask the smallest question that lets you choose.
+
+## Choosing the next activity
+
+| State of the work | Procedure |
+|---|---|
+| Work in progress with enough context | Resume it at the point it stopped |
+| Problem, user or expected result still undefined | [references/vision.md](references/vision.md) |
+| Open technical decision that affects the next change | [references/architecture.md](references/architecture.md); [references/frontend.md](references/frontend.md) when it is about how to use the frontend framework |
+| Idea, problem or change without scope or acceptance | [references/refinement.md](references/refinement.md) |
+| Stories without acceptance, breakdown or priority | [references/planning-game.md](references/planning-game.md) |
+| A decision or an estimate depends on something nobody checked | [references/spike.md](references/spike.md) |
+| Story ready, a fix, or an authorized technical change | [references/code.md](references/code.md) |
+| Last item of the iteration done, a push or a pull request ahead, or the user asked for a review | [references/review.md](references/review.md) |
+| A decision or a rule confirmed without a record | [references/decisions.md](references/decisions.md), [references/contract.md](references/contract.md) |
+| A story that will not be done, or an iteration with nothing left open | [references/closing.md](references/closing.md) |
+
+Do not impose a rigid sequence of phases. A gap blocks a change only when it affects its
+behaviour, its safety or its validation. A local bug does not require redoing the vision, and
+a spike does not require a final architecture. Keep the choices already confirmed.
+
+In the backlog, prefer the item in progress, then the first pending item in the order of its
+iteration. An item in progress is resumed without changing its status. Do not start items
+that are postponed, blocked by a dependency or only proposed.
+
+**Signs of a spike.** Propose one, with its uncertainties and a time box, when the next
+decision or estimate depends on something nobody has done or checked: whether it can be done;
+how a library, an API, a platform or an infrastructure really behaves when the documentation
+does not settle it; a performance or a limit that only a measurement shows; two alternatives
+that only an experiment tells apart. It is not a spike when it is a preference or a product
+choice (ask the user) or a documented use of a tool (read the documentation first). In doubt,
+say which assumption was not checked and propose the spike instead of deciding as if it were
+proven.
+
+## Moving between activities
+
+Each procedure checks its own prerequisites and settles the doubts that belong to it. When it
+lacks something another activity produces, come back to the table above, solve the gap, and
+resume the original activity where it stopped. Do not ask the user to call anything by name,
+and do not loop between procedures without new information, a decision or an experiment.
+
+Product choices, technical decisions and approvals are still needed when they are really
+missing. Changing procedure neither creates a new approval step nor revokes one already
+given. Do not reopen what was confirmed and do not widen the scope on your own.
+
+## Rules of the records
+
+- One source of truth for each record. The backlog is in the server; what governs the code is
+  in files. Never keep a second copy of either.
+- Tell apart a proposal, an accepted decision, an implementation and a verified result.
+- An item is pending, in progress, done or discarded. An abandoned item is discarded, with a
+  reason, and never marked as done, not even to finish the iteration.
+- Nothing closed is reopened. What comes after it is a new item, or a new iteration that says
+  it extends the earlier one.
+- Do not invent stories, decisions, context, alternatives or evidence.
+
+Where each record lives, and how to use the server, is in
+[references/records.md](references/records.md). Read it before the first write of a session.
+
+## References
+
+| When | File |
+|---|---|
+| Any read or write of a record; a new project; what the server refuses | [references/records.md](references/records.md) |
+| The why of the project | [references/vision.md](references/vision.md) |
+| Layers, technologies and how they talk | [references/architecture.md](references/architecture.md) |
+| How to use the frontend framework already chosen | [references/frontend.md](references/frontend.md) |
+| An idea that is not yet a story | [references/refinement.md](references/refinement.md) |
+| Stories, acceptance, points, breakdown, order | [references/planning-game.md](references/planning-game.md) |
+| Implementing, fixing, a new idea in the middle of the work | [references/code.md](references/code.md) |
+| You talk to the user: delegating and checking | [references/navigator.md](references/navigator.md) |
+| You received a request from a navigator | [references/writer.md](references/writer.md) |
+| Unit, integration or end to end; mocks | [references/test-levels.md](references/test-levels.md) |
+| CI, containers, clusters, infrastructure as code, deploy scripts | [references/infra.md](references/infra.md) |
+| Something nobody checked stands before a decision | [references/spike.md](references/spike.md) |
+| Reviewing the accumulated work of an iteration | [references/review.md](references/review.md) |
+| You received a review request | [references/reviewer.md](references/reviewer.md) |
+| Recording a decision | [references/decisions.md](references/decisions.md) |
+| Rules every agent must follow | [references/contract.md](references/contract.md) |
+| Discarding an item; an iteration with nothing left open | [references/closing.md](references/closing.md) |

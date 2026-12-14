@@ -1,0 +1,55 @@
+# ADR-006 — Finding the repository, and staying out of its files
+
+**Date:** 2026-12-13
+**Status:** Accepted — extends ADR-002 and ADR-003
+
+## Context
+ADR-002 says the server identifies its target from the git `origin`, which assumes the server
+knows where the checkout is. Two spikes checked how Claude Code and Codex start a server over
+standard input and output (`spikes/server-working-directory/`). The server process is born in the
+working directory of the session, which may be a subdirectory or a linked worktree. Neither
+assistant restarts the server when the session later enters a worktree or changes directory, so
+the server keeps seeing the checkout it was born in. Every linked worktree reports the same
+`origin`.
+
+## Decision
+- The server identifies the repository once, at start: it reads the process working directory,
+  resolves the top level with `git rev-parse --show-toplevel` and reads `origin`. It does not use
+  the protocol roots or the `CLAUDE_PROJECT_DIR` variable.
+- The location of the local folder is derived from `HOME` alone:
+  `~/.local/share/xp/<organization>/<repository>/`. `XDG_DATA_HOME` is not consulted.
+- Outside a git repository, or without an `origin`, the server refuses with an error that says
+  what is missing and creates nothing.
+- The server never reads or writes files of the repository. For destinations inside the
+  repository it returns paths relative to the repository root, and the assistant resolves them
+  in the checkout it is in.
+- The program is a single binary named `xp`, with subcommands: one starts the MCP server and the
+  others are the command line.
+
+## Alternatives considered
+- Every tool receives the path of the checkout — rejected because it costs one argument on every
+  call, which the assistant can get wrong; it stays as the fallback if the relative paths fail.
+- The protocol roots — rejected because they are deprecated since protocol version 2026-07-28,
+  Codex answers an empty list, and the SDK blocks when the client stays silent.
+- The `CLAUDE_PROJECT_DIR` variable — rejected because only Claude Code sets it.
+- Honouring `XDG_DATA_HOME` — rejected because Codex forwards only seven environment variables to
+  the server, none of them `XDG_*`, so the same project would get two databases depending on the
+  assistant.
+- A manual mapping from folder to repository for checkouts without an `origin` — postponed until
+  a real project needs it.
+- Documenting that the session must restart the server when it changes worktree — rejected
+  because relative paths make the restart unnecessary.
+- The binary named after the repository — rejected as too long for daily use on the command
+  line.
+
+## Consequences
+- Whichever worktree the session is in, the repository and its local folder are the same.
+- A repository just created, still without a remote, cannot use the server until it has an
+  `origin`.
+- The owner accepted the relative paths as a strategy to try, on the condition that it is tested
+  broadly: sessions in Claude Code native worktrees, in Codex worktrees and in plain git
+  worktrees, including a layout with one worktree per project in a folder next to the
+  repository.
+- Not checked by the spikes: Codex changing directory or worktree inside an interactive session,
+  an interactive Claude Code reconnect, a server registered through a configuration file, and
+  macOS.
