@@ -76,13 +76,14 @@ refuses a message that breaks the rule:
 pre-commit install
 ```
 
-The same hooks refuse a commit that adds a broken configuration file, a conflict mark, a large
-file or a secret, or Go code that fails formatting, `go vet` or the linter. Before a push they run
-the tests, then `mise run sonar`, which sends the analysis of the branch, or of its open pull
-request, to Sonar and fails when the Quality Gate fails; `SKIP=sonar git push` skips it. The Go
-checks are the `lint` and `test` tasks of `mise run check`, so both use the same versions.
+The same hooks refuse a commit that adds a conflict mark or a secret, or that leaves the Go code
+failing formatting, `go vet` or the linter. Before a push they run the tests, then `mise run sonar`,
+which sends the analysis of the branch, or of its open pull request, to Sonar and fails when the
+Quality Gate fails; `SKIP=sonar git push` skips it. The Go checks are the `lint` and `test` tasks
+of `mise run check`, so both use the same versions.
 
-`mise run sonar` reads `SONAR_TOKEN` and `SONAR_HOST_URL` from the environment or, when they are
-not set there, from lines `SONAR_TOKEN=<token>` and `SONAR_HOST_URL=<server address>` in a `.env`
-at the root of the clone, which git ignores. After each merge, run it on `master` to analyse
-`master`.
+`mise run sonar` needs `sonar-scanner` and an authenticated [gh](https://cli.github.com) on the
+`PATH`, a working tree with no uncommitted change to tracked files, and the pushed branch checked
+out. It reads `SONAR_TOKEN` and `SONAR_HOST_URL` from the environment or, when they are not set
+there, from lines `SONAR_TOKEN=<token>` and `SONAR_HOST_URL=<server address>` in a `.env` at the
+root of the clone, which git ignores. After each merge, run it on `master` to analyse `master`.
