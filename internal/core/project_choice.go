@@ -26,10 +26,14 @@ func (w Workspace) chooseProject(name string) (projectEntry, error) {
 			open = append(open, project)
 		}
 	}
-	if len(open) != 1 {
-		return projectEntry{}, errors.New("there is not exactly one open project")
+	switch len(open) {
+	case 0:
+		return projectEntry{}, errors.New("there is no open project in this repository; create one first")
+	case 1:
+		return open[0], nil
+	default:
+		return projectEntry{}, errors.New("there is more than one open project")
 	}
-	return open[0], nil
 }
 
 func (w Workspace) listProjects() ([]projectEntry, error) {
