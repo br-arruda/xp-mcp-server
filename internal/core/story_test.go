@@ -114,7 +114,7 @@ func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t 
 	}})
 	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "2", Label: "3", Status: "discarded", Reason: "Obsolete"})
 
-	story, err := workspace.ReadStory(core.StoryName{Iteration: "2", Label: "3"})
+	story, err := workspace.ReadStory(core.StoryLabels{Iteration: "2", Label: "3"})
 	if err != nil {
 		t.Fatalf("ReadStory() error = %v", err)
 	}
@@ -132,8 +132,8 @@ func TestReadingAStoryOrAnIterationThatDoesNotExistIsRefusedNamingIt(t *testing.
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Only", Document: criteria()})
 
-	_, missingIteration := workspace.ReadStory(core.StoryName{Iteration: "9", Label: "1"})
-	_, missingStory := workspace.ReadStory(core.StoryName{Project: "feature-a", Iteration: "1", Label: "7"})
+	_, missingIteration := workspace.ReadStory(core.StoryLabels{Iteration: "9", Label: "1"})
+	_, missingStory := workspace.ReadStory(core.StoryLabels{Project: "feature-a", Iteration: "1", Label: "7"})
 
 	if missingIteration == nil || !strings.Contains(missingIteration.Error(), `iteration "9" does not exist`) {
 		t.Errorf("ReadStory() in a missing iteration error = %v, want one naming iteration \"9\"", missingIteration)

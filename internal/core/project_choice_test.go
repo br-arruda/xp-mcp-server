@@ -22,7 +22,7 @@ func TestWithNoProjectTheErrorSaysToCreateOne(t *testing.T) {
 	assertNothingUnder(t, home)
 }
 
-func TestWithMoreThanOneOpenProjectAndNoNameTheOpenOnesAreListed(t *testing.T) {
+func TestWithMoreThanOneOpenProjectAndNoLabelTheOpenOnesAreListed(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-b")
@@ -41,7 +41,7 @@ func TestWithMoreThanOneOpenProjectAndNoNameTheOpenOnesAreListed(t *testing.T) {
 	}
 }
 
-func TestANamedProjectIsUsedEvenWithOthersOpen(t *testing.T) {
+func TestAProjectGivenByItsLabelIsUsedEvenWithOthersOpen(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -59,7 +59,7 @@ func TestANamedProjectIsUsedEvenWithOthersOpen(t *testing.T) {
 	}
 }
 
-func TestAProjectNameThatDoesNotExistIsRefused(t *testing.T) {
+func TestAProjectLabelThatDoesNotExistIsRefused(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -106,14 +106,14 @@ func TestAProjectRecordedForAnotherHostIsNotChosen(t *testing.T) {
 	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/sample.git")
 	workspace := openWorkspace(t, checkout)
 
-	_, unnamed := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
-	_, named := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "1", Title: "First"})
+	_, withoutLabel := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"})
+	_, withLabel := workspace.CreateIteration(core.NewIteration{Project: "feature-a", Label: "1", Title: "First"})
 
-	if unnamed == nil || !strings.Contains(unnamed.Error(), "no open project") {
-		t.Errorf("CreateIteration() without a name error = %v, want one saying there is no open project", unnamed)
+	if withoutLabel == nil || !strings.Contains(withoutLabel.Error(), "no open project") {
+		t.Errorf("CreateIteration() without a label error = %v, want one saying there is no open project", withoutLabel)
 	}
-	if named == nil || !strings.Contains(named.Error(), "example.com") || !strings.Contains(named.Error(), "other.example") {
-		t.Errorf("CreateIteration() naming the project error = %v, want one naming both hosts", named)
+	if withLabel == nil || !strings.Contains(withLabel.Error(), "example.com") || !strings.Contains(withLabel.Error(), "other.example") {
+		t.Errorf("CreateIteration() with the label of the project error = %v, want one naming both hosts", withLabel)
 	}
 	database := databaseOf(home, "feature-a")
 	if stored := storedRecords(t, database, "iteration"); len(stored) != 0 {

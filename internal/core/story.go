@@ -71,40 +71,40 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 	return story, err
 }
 
-type StoryName struct {
+type StoryLabels struct {
 	Project   string
 	Iteration string
 	Label     string
 }
 
-func (w Workspace) ReadStory(name StoryName) (Story, error) {
-	project, err := w.chooseProject(name.Project)
+func (w Workspace) ReadStory(labels StoryLabels) (Story, error) {
+	project, err := w.chooseProject(labels.Project)
 	if err != nil {
 		return Story{}, err
 	}
 	var story Story
 	err = readFrom(project.database, func(db *sql.DB) (err error) {
-		story, err = findStory(db, project.label, name)
+		story, err = findStory(db, project.label, labels)
 		return err
 	})
 	return story, err
 }
 
-func findStory(db rowQuerier, project string, name StoryName) (Story, error) {
-	iteration, err := findIteration(db, project, name.Iteration)
+func findStory(db rowQuerier, project string, labels StoryLabels) (Story, error) {
+	iteration, err := findIteration(db, project, labels.Iteration)
 	if err != nil {
 		return Story{}, err
 	}
-	story := Story{Iteration: name.Iteration, Label: name.Label}
+	story := Story{Iteration: labels.Iteration, Label: labels.Label}
 	var startedAt, closedAt sql.NullString
 	var document string
 	err = db.QueryRow(`SELECT id, title, status, position, created_at, updated_at, closed_at,
 			document ->> '$.started_at', json_remove(document, '$.started_at')
-		FROM records WHERE type = 'story' AND parent = ? AND label = ?`, iteration, name.Label).
+		FROM records WHERE type = 'story' AND parent = ? AND label = ?`, iteration, labels.Label).
 		Scan(&story.ID, &story.Title, &story.Status, &story.Position, &story.CreatedAt, &story.UpdatedAt,
 			&closedAt, &startedAt, &document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Story{}, fmt.Errorf("story %q does not exist in iteration %q", name.Label, name.Iteration)
+		return Story{}, fmt.Errorf("story %q does not exist in iteration %q", labels.Label, labels.Iteration)
 	}
 	if err != nil {
 		return Story{}, err

@@ -16,24 +16,24 @@ type projectEntry struct {
 	database   string
 }
 
-func (w Workspace) chooseProject(name string) (projectEntry, error) {
+func (w Workspace) chooseProject(label string) (projectEntry, error) {
 	projects, err := w.listProjects()
 	if err != nil {
 		return projectEntry{}, err
 	}
-	if name != "" {
-		return findProject(projects, name, w.identity())
+	if label != "" {
+		return findProject(projects, label, w.identity())
 	}
 	return onlyOpenProject(projects, w.identity())
 }
 
-func findProject(projects []projectEntry, name string, identity repositoryIdentity) (projectEntry, error) {
+func findProject(projects []projectEntry, label string, identity repositoryIdentity) (projectEntry, error) {
 	for _, project := range projects {
-		if project.label == name {
-			return project, checkBelongs(name, project.repository, identity)
+		if project.label == label {
+			return project, checkBelongs(label, project.repository, identity)
 		}
 	}
-	return projectEntry{}, fmt.Errorf("project %q does not exist in this repository", name)
+	return projectEntry{}, fmt.Errorf("project %q does not exist in this repository", label)
 }
 
 func onlyOpenProject(projects []projectEntry, identity repositoryIdentity) (projectEntry, error) {
@@ -49,7 +49,7 @@ func onlyOpenProject(projects []projectEntry, identity repositoryIdentity) (proj
 	case 1:
 		return open[0], nil
 	default:
-		return projectEntry{}, fmt.Errorf("there is more than one open project in this repository; name one of %s",
+		return projectEntry{}, fmt.Errorf("there is more than one open project in this repository; give the label of one of %s",
 			quotedLabels(open))
 	}
 }

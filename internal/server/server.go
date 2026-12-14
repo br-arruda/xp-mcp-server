@@ -140,7 +140,7 @@ type readStoryArguments struct {
 }
 
 func readStory(workspace core.Workspace, in readStoryArguments) (core.Story, error) {
-	return workspace.ReadStory(core.StoryName{Project: in.Project, Iteration: in.Iteration, Label: in.Label})
+	return workspace.ReadStory(core.StoryLabels{Project: in.Project, Iteration: in.Iteration, Label: in.Label})
 }
 
 // The status is free text rather than an enumeration so that an unknown one is refused by the core,

@@ -21,10 +21,10 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 	if err != nil {
 		return Story{}, err
 	}
-	name := StoryName{Project: change.Project, Iteration: change.Iteration, Label: change.Label}
+	labels := StoryLabels{Project: change.Project, Iteration: change.Iteration, Label: change.Label}
 	var story Story
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		story, err = findStory(tx, project.label, name)
+		story, err = findStory(tx, project.label, labels)
 		if err != nil {
 			return err
 		}
@@ -46,7 +46,7 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 		if err != nil {
 			return err
 		}
-		story, err = findStory(tx, project.label, name)
+		story, err = findStory(tx, project.label, labels)
 		return err
 	})
 	return story, err

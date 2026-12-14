@@ -63,7 +63,7 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 	}
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
-	want := `xp backlog: there is more than one open project in this repository; name one of "feature-a", "feature-b"` + "\n"
+	want := `xp backlog: there is more than one open project in this repository; give the label of one of "feature-a", "feature-b"` + "\n"
 	if stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp backlog with two projects: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
@@ -92,7 +92,7 @@ func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
 			discarded, stderr, status, want)
 	}
 
-	story, err := workspace.ReadStory(core.StoryName{Iteration: "1", Label: "1"})
+	story, err := workspace.ReadStory(core.StoryLabels{Iteration: "1", Label: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestStatusRefusesWithTheMessageOfTheCoreOnTheErrorOutputAndExitStatusOne(t 
 		want string
 	}{
 		{[]string{"status", "1", "1", "done"},
-			`there is more than one open project in this repository; name one of "feature-a", "feature-b"`},
+			`there is more than one open project in this repository; give the label of one of "feature-a", "feature-b"`},
 		{[]string{"status", "--project", "feature-c", "1", "1", "done"}, `project "feature-c" does not exist in this repository`},
 		{[]string{"status", "--project", "feature-a", "1", "9", "done"}, `story "9" does not exist in iteration "1"`},
 		{[]string{"status", "--project", "feature-a", "1", "1", "discarded"}, `discarding a story needs the argument "reason"`},

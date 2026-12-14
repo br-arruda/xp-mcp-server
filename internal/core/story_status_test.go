@@ -42,7 +42,7 @@ func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
 
 func readStory(t *testing.T, workspace core.Workspace, iteration, label string) core.Story {
 	t.Helper()
-	story, err := workspace.ReadStory(core.StoryName{Iteration: iteration, Label: label})
+	story, err := workspace.ReadStory(core.StoryLabels{Iteration: iteration, Label: label})
 	if err != nil {
 		t.Fatalf("ReadStory() error = %v", err)
 	}

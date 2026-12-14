@@ -37,7 +37,7 @@ type iteration struct {
 	CreatedAt string `json:"created_at"`
 }
 
-func TestCreateIterationCreatesAnOpenIterationInTheOnlyOpenProjectOrInTheNamedOne(t *testing.T) {
+func TestCreateIterationCreatesAnOpenIterationInTheOnlyOpenProjectOrInTheOneGivenByItsLabel(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
@@ -52,7 +52,7 @@ func TestCreateIterationCreatesAnOpenIterationInTheOnlyOpenProjectOrInTheNamedOn
 		t.Errorf("create_iteration returned %+v, want the open iteration 1 with its id and creation date", first)
 	}
 	if second.Title != "Other" || second.Status != "open" {
-		t.Errorf("create_iteration in the named project returned %+v", second)
+		t.Errorf("create_iteration in the project given by its label returned %+v", second)
 	}
 }
 

@@ -20,12 +20,12 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool: "create_iteration", args: map[string]any{"label": "1", "title": "First"},
 			want: "create one",
 		},
-		"more than one open project and no name": {
+		"more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
 			tool:     "create_iteration", args: map[string]any{"label": "1", "title": "First"},
 			want: `"feature-a", "feature-b"`,
 		},
-		"a project name that does not exist": {
+		"a project label that does not exist": {
 			projects: []string{"feature-a"},
 			tool:     "create_iteration", args: map[string]any{"project": "feature-z", "label": "1", "title": "First"},
 			want: `project "feature-z" does not exist`,
@@ -54,7 +54,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool: "read_backlog", args: map[string]any{},
 			want: "create one",
 		},
-		"read_backlog with more than one open project and no name": {
+		"read_backlog with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
 			tool:     "read_backlog", args: map[string]any{},
 			want: `"feature-a", "feature-b"`,
@@ -68,7 +68,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool: "read_story", args: map[string]any{"iteration": "1", "label": "1"},
 			want: "create one",
 		},
-		"read_story with more than one open project and no name": {
+		"read_story with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
 			tool:     "read_story", args: map[string]any{"iteration": "1", "label": "1"},
 			want: `"feature-a", "feature-b"`,
@@ -92,7 +92,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool: "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
 			want: "create one",
 		},
-		"change_story_status with more than one open project and no name": {
+		"change_story_status with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
 			tool:     "change_story_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
 			want: `"feature-a", "feature-b"`,

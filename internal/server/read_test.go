@@ -41,7 +41,7 @@ func TestReadBacklogReturnsTheOpenIterationsWithTheirStoriesAndNothingElseOfTheD
 	}
 }
 
-func TestReadStoryReturnsTheWholeStoryNamedByItsIterationAndItsLabel(t *testing.T) {
+func TestReadStoryReturnsTheWholeStoryLabelsdByItsIterationAndItsLabel(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
