@@ -41,6 +41,15 @@ func openForWriting(path string, busy time.Duration) (*sql.DB, error) {
 	}).String())
 }
 
+func readFrom(path string, read func(*sql.DB) error) (err error) {
+	db, err := openForReading(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	return read(db)
+}
+
 func openForReading(path string) (*sql.DB, error) {
 	return sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: "mode=ro"}).String())
 }

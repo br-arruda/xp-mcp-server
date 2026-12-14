@@ -43,3 +43,15 @@ func storedRecords(t *testing.T, database, recordType string) []storedRecord {
 	}
 	return records
 }
+
+func setStatus(t *testing.T, database string, id int64, status string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, db)
+	if _, err := db.Exec(`UPDATE records SET status = ? WHERE id = ?`, status, id); err != nil {
+		t.Fatal(err)
+	}
+}

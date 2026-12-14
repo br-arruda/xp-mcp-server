@@ -95,12 +95,10 @@ func readProject(database string) (project projectEntry, found bool, err error) 
 	if _, err := os.Stat(database); errors.Is(err, os.ErrNotExist) {
 		return projectEntry{}, false, nil
 	}
-	db, err := openForReading(database)
-	if err != nil {
-		return projectEntry{}, false, err
-	}
-	defer func() { err = errors.Join(err, db.Close()) }()
-	project, found, err = queryProject(db)
+	err = readFrom(database, func(db *sql.DB) (err error) {
+		project, found, err = queryProject(db)
+		return err
+	})
 	if err != nil {
 		return projectEntry{}, false, fmt.Errorf("reading the project in %s: %w", database, err)
 	}
