@@ -15,7 +15,8 @@ backup, and two hosts can serve the same organization and repository path.
 - A new database is created directly at its final path. Only the switch to WAL is tried again,
   for a bounded time; once the file is in WAL, the busy timeout alone makes writers wait. The
   owner rejected writing a draft file and hard-linking it to the final path.
-- Readers open the database through a read-only connection that also has the busy timeout.
+- Readers open the database through a read-only connection that also has the busy timeout, and
+  every read of one answer runs inside one transaction, so it sees a single snapshot.
 - The project record keeps the host and the path of its repository. A database recorded for
   another host with the same path is not used, and the error names both repositories.
 - The name of the folder is the identity of the project. A database whose recorded label differs

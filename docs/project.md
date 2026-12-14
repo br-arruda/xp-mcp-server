@@ -88,7 +88,7 @@ and output, started by the assistant, and a command line.
 - **Technology:** Go.
 - **Runs on:** inside the binary.
 - **Responsibility:** identify the repository once, at start, from the working directory and the
-  git `origin`; choose the project by its name, or the only open one; enforce the methodology's
+  git `origin`; choose the project by its label, or the only open one; enforce the methodology's
   invariants; validate the document of each record type; and resolve the paths of the storage
   configuration, relative to the repository root when they are inside the repository.
 - **Talks to:** the database and the text files.

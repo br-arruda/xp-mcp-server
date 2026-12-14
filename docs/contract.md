@@ -3,7 +3,7 @@
 > Active rules every agent must follow.
 
 ## Business
-- **Never guess the project: with more than one project open and no name given, refuse and list
+- **Never guess the project: with more than one project open and no label given, refuse and list
   the open ones.**
   _Source: ADR-007-projects-inside-a-repository_
 - **Only the pilot project is modified by the migration; the other projects used as reference are
