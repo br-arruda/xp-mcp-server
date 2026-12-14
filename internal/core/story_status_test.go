@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -100,5 +101,30 @@ func TestAStoryDoneFromPendingOrInProgressRecordsItsClosingDate(t *testing.T) {
 	}
 	if read := readStory(t, workspace, "1", "2"); !reflect.DeepEqual(read, fromInProgress) {
 		t.Errorf("ReadStory() = %+v, want %+v", read, fromInProgress)
+	}
+}
+
+func TestADiscardedStoryKeepsItsReasonInItsDocumentAndADiscardWithoutAReasonChangesNothing(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	created := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Obsolete", Document: criteria()})
+
+	_, refused := workspace.ChangeStoryStatus(core.StatusChange{Iteration: "1", Label: "1", Status: "discarded"})
+	unchanged := readStory(t, workspace, "1", "1")
+	story := changeStatus(t, workspace, core.StatusChange{
+		Iteration: "1", Label: "1", Status: "discarded", Reason: "Replaced by story 2",
+	})
+
+	if refused == nil || !strings.Contains(refused.Error(), `"reason"`) || !reflect.DeepEqual(unchanged, created) {
+		t.Errorf("discard without a reason error = %v and story %+v, want a refusal naming \"reason\" and %+v", refused, unchanged, created)
+	}
+	want := map[string]any{"acceptance_criteria": []any{"It works."}, "discard_reason": "Replaced by story 2"}
+	if story.Status != "discarded" || story.ClosedAt == "" || story.UpdatedAt != story.ClosedAt || !reflect.DeepEqual(story.Document, want) {
+		t.Errorf("ChangeStoryStatus() = %+v, want it discarded with a closing date and the document %v", story, want)
+	}
+	if read := readStory(t, workspace, "1", "1"); !reflect.DeepEqual(read, story) {
+		t.Errorf("ReadStory() = %+v, want %+v", read, story)
 	}
 }

@@ -36,9 +36,10 @@ func (w Workspace) ChangeStoryStatus(change StatusChange) (Story, error) {
 				document = CASE ?1
 					WHEN 'in_progress' THEN json_set(document, '$.started_at', `+now+`)
 					WHEN 'pending' THEN json_remove(document, '$.started_at')
+					WHEN 'discarded' THEN json_set(document, '$.discard_reason', ?3)
 					ELSE document
 				END
-			WHERE id = ?2`, change.Status, story.ID)
+			WHERE id = ?2`, change.Status, story.ID, change.Reason)
 		if err != nil {
 			return err
 		}
