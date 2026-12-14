@@ -1,0 +1,142 @@
+# xp-mcp-server
+
+This document holds the vision and the architecture of the project. The rules every agent follows
+are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
+
+# Vision
+
+## Problem
+
+Assistants that follow the XP methodology (the `xp-*` and `ux` skills) keep every record in
+markdown files inside the repository. The backlog and the history grow without bound, the
+assistant loads the whole file to change one status, and the backlog is touched by two out of
+every three commits.
+
+Measurements from projects that use the methodology:
+
+- In one of them, the backlog is 224 KB and was changed in 249 of the 369 commits on the main
+  branch.
+- In another, the backlog is 83 KB and was changed in 1,332 of the 5,179 commits, and the history
+  of closed groupings adds up to 1.7 MB in 133 files.
+
+## Solution
+
+An MCP server with a local database keeps the structure of the work in progress (groupings,
+stories, reviews and technical debts, with status, dates, order and links), read and updated one
+item at a time. The long text of each item lives in an ordinary file outside the repository, which
+the database points to. What governs the code (decisions, contracts and the project document)
+stays in files inside the repository. Spike code lives in the repository when it accepts it, and
+in the same local path as the texts when it does not.
+
+## Users
+
+AI assistants running the `xp-*` and `ux` skills. The people who use the methodology: today the
+author and a friend; later, anyone who wants to try it.
+
+## Goals
+
+- [ ] The repository holds only what governs the code, in small files.
+- [ ] Read and update one backlog item without loading the whole file.
+- [ ] One real project of the author migrated as a pilot, with no text lost.
+
+## Constraints
+
+- One database per machine, outside the checkout.
+- Every text and all code in the records can be opened in the user's own editor.
+- Only one repository of the author takes part as the pilot; the other reference projects are
+  for comparison and are not modified.
+- Others: to be defined.
+
+## Out of scope
+
+- Syncing the database between machines.
+- A web interface for the records.
+- Serving the methodology's procedures from the server.
+
+# Architecture
+
+## System type
+
+A single local program with no network service and two modes: an MCP server over standard input
+and output, started by the assistant, and a command line.
+
+## Layers
+
+### MCP server
+- **Technology:** Go, with the official MCP SDK.
+- **Runs on:** a process started by the assistant on the user's machine.
+- **Responsibility:** expose the core operations as typed tools.
+- **Talks to:** the assistant, over standard input and output; the core.
+
+### Command line
+- **Technology:** Go, in the same binary.
+- **Runs on:** the user's terminal.
+- **Responsibility:** list the backlog, change status and change the project settings.
+- **Talks to:** the core.
+
+### Core
+- **Technology:** Go.
+- **Runs on:** inside the binary.
+- **Responsibility:** identify the project from the git `origin`, enforce the methodology's
+  invariants, validate the document of each record type and resolve the paths of the storage
+  configuration.
+- **Talks to:** the database and the text files.
+
+### Database
+- **Technology:** SQLite, one file per project, with a cgo-free driver.
+- **Runs on:** `~/.local/share/xp/<organization>/<repository>/xp.db`.
+- **Responsibility:** keep the structure of the work in progress (project, groupings, stories,
+  reviews, technical debts and links) in fixed columns plus one JSON document per record.
+- **Talks to:** the core.
+
+### Files
+- **Technology:** markdown and code, in ordinary files.
+- **Runs on:** the project's local folder and folders of the repository, as the storage
+  configuration says.
+- **Responsibility:** keep the long text of each item, the spikes and what governs the code (the
+  project document, decisions and contracts).
+- **Talks to:** the core creates and reads item texts whole, without interpreting them; the
+  skills and the user read and write the others directly.
+
+## External integrations
+
+| Service | Purpose | How it connects |
+|---------|---------|-----------------|
+| Git | Identify the project from its `origin` | Reads the local repository |
+| GitHub Issues | Optional projection of the backlog, one issue per grouping | The server does not connect: it hands over the issue body, and the skill publishes it |
+
+## Diagram
+
+```mermaid
+flowchart LR
+    assistant["Assistant with the xp and ux skills"]
+    user["User"]
+    subgraph program["Local program"]
+        mcp["MCP server"]
+        cli["Command line"]
+        core["Core"]
+    end
+    db[("Project SQLite")]
+    texts["Item texts"]
+    repo["Repository: project document, decisions, contracts, spikes"]
+
+    assistant -- "standard input and output" --> mcp
+    user -- "terminal" --> cli
+    mcp --> core
+    cli --> core
+    core --> db
+    core --> texts
+    assistant -- "reads and writes" --> repo
+    user -- "editor" --> texts
+    user -- "editor" --> repo
+```
+
+## Recorded decisions
+
+| Decision | Subject |
+|---|---|
+| [ADR-001](decisions/ADR-001-record-split.md) | Split of the records between repository, database and local files |
+| [ADR-002](decisions/ADR-002-storage-configuration.md) | Storage configuration per project |
+| [ADR-003](decisions/ADR-003-single-local-program-in-go.md) | Single local program in Go |
+| [ADR-004](decisions/ADR-004-sqlite-per-project-with-json-document.md) | SQLite per project, with fixed columns and a JSON document |
+| [ADR-005](decisions/ADR-005-record-language-setting.md) | Record language as a project setting |
