@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -37,6 +38,36 @@ func TestTheBacklogOfAProjectWithoutIterationsIsAnEmptyList(t *testing.T) {
 
 	if backlog.Iterations == nil || len(backlog.Iterations) != 0 {
 		t.Errorf("iterations of the backlog = %#v, want an empty list", backlog.Iterations)
+	}
+}
+
+func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesInOrder(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	withPoints := func(points any) map[string]any {
+		return map[string]any{"acceptance_criteria": []any{"It works."}, "points": points, "theme": "Storage"}
+	}
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "1", Title: "Pending", Document: withPoints(float64(3))})
+	started := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "2", Title: "Started", Document: withPoints("Spike 2h")})
+	done := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
+	discarded := createStory(t, workspace, core.NewStory{Iteration: "1", Label: "4", Title: "Discarded", Document: criteria()})
+	createStory(t, workspace, core.NewStory{Iteration: "1", Label: "14a", Title: "Unestimated", Document: criteria()})
+	database := filepath.Join(home, ".local", "share", "xp", "acme", "sample", "feature-a", "xp.db")
+	setStatus(t, database, started.ID, "in_progress")
+	setStatus(t, database, done.ID, "done")
+	setStatus(t, database, discarded.ID, "discarded")
+
+	backlog := readBacklog(t, workspace, "")
+
+	want := []core.BacklogStory{
+		{Label: "1", Title: "Pending", Status: "pending", Points: float64(3)},
+		{Label: "2", Title: "Started", Status: "in_progress", Points: "Spike 2h"},
+		{Label: "14a", Title: "Unestimated", Status: "pending"},
+	}
+	if len(backlog.Iterations) != 1 || !reflect.DeepEqual(backlog.Iterations[0].Stories, want) {
+		t.Errorf("backlog = %+v, want one iteration with the stories %+v", backlog, want)
 	}
 }
 

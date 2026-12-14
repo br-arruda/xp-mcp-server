@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -10,8 +11,17 @@ type Backlog struct {
 }
 
 type BacklogIteration struct {
-	Label string `json:"label"`
-	Title string `json:"title"`
+	id      int64
+	Label   string         `json:"label"`
+	Title   string         `json:"title"`
+	Stories []BacklogStory `json:"stories"`
+}
+
+type BacklogStory struct {
+	Label  string `json:"label"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	Points any    `json:"points,omitempty"`
 }
 
 func (w Workspace) ReadBacklog(project string) (Backlog, error) {
@@ -19,27 +29,52 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 	if err != nil {
 		return Backlog{}, err
 	}
-	backlog := Backlog{Iterations: []BacklogIteration{}}
+	var backlog Backlog
 	err = readFrom(chosen.database, func(db *sql.DB) (err error) {
 		backlog.Iterations, err = openIterations(db)
-		return err
+		if err != nil {
+			return err
+		}
+		for i := range backlog.Iterations {
+			if backlog.Iterations[i].Stories, err = openStories(db, backlog.Iterations[i].id); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return backlog, err
 }
 
-func openIterations(db *sql.DB) (_ []BacklogIteration, err error) {
-	rows, err := db.Query(`SELECT label, title FROM records WHERE type = 'iteration' AND status = 'open' ORDER BY id`)
+func openIterations(db *sql.DB) ([]BacklogIteration, error) {
+	return queryAll(db, func(rows *sql.Rows) (iteration BacklogIteration, err error) {
+		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title)
+	}, `SELECT id, label, title FROM records WHERE type = 'iteration' AND status = 'open' ORDER BY id`)
+}
+
+func openStories(db *sql.DB, iteration int64) ([]BacklogStory, error) {
+	return queryAll(db, func(rows *sql.Rows) (story BacklogStory, err error) {
+		var points sql.NullString
+		if err := rows.Scan(&story.Label, &story.Title, &story.Status, &points); err != nil || !points.Valid {
+			return story, err
+		}
+		return story, json.Unmarshal([]byte(points.String), &story.Points)
+	}, `SELECT label, title, status, document -> '$.points' FROM records
+		WHERE type = 'story' AND parent = ? AND status IN ('pending', 'in_progress') ORDER BY position`, iteration)
+}
+
+func queryAll[T any](db *sql.DB, scan func(*sql.Rows) (T, error), query string, args ...any) (_ []T, err error) {
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
-	iterations := []BacklogIteration{}
+	all := []T{}
 	for rows.Next() {
-		var iteration BacklogIteration
-		if err := rows.Scan(&iteration.Label, &iteration.Title); err != nil {
+		item, err := scan(rows)
+		if err != nil {
 			return nil, err
 		}
-		iterations = append(iterations, iteration)
+		all = append(all, item)
 	}
-	return iterations, rows.Err()
+	return all, rows.Err()
 }
