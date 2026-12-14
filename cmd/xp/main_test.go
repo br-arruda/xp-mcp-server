@@ -2,11 +2,13 @@ package main_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -111,4 +113,58 @@ func callTool(t *testing.T, session *mcp.ClientSession, name string, arguments m
 		t.Fatalf("%s answered a tool error: %s", name, text)
 	}
 	return text
+}
+
+func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBacklog(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	session := startServer(t, checkout)
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Journey",
+		"document": map[string]any{"acceptance_criteria": []any{"It works."}, "points": 2},
+	})
+
+	pending := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
+	started := decode(t, callTool(t, session, "change_story_status", map[string]any{"iteration": "1", "label": "1", "status": "in_progress"}))
+	done := decode(t, callTool(t, session, "change_story_status", map[string]any{"iteration": "1", "label": "1", "status": "done"}))
+	closed := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
+	read := decode(t, callTool(t, session, "read_story", map[string]any{"iteration": "1", "label": "1"}))
+	printed, stderr, status := runXP(t, checkout, "backlog")
+
+	wantPending := map[string]any{"iterations": []any{map[string]any{
+		"label": "1", "title": "First", "done_stories": float64(0), "discarded_stories": float64(0),
+		"stories": []any{map[string]any{"label": "1", "title": "Journey", "status": "pending", "points": float64(2)}},
+	}}}
+	if !reflect.DeepEqual(pending, wantPending) {
+		t.Errorf("read_backlog before the start returned %v, want %v", pending, wantPending)
+	}
+	if started["status"] != "in_progress" || started["started_at"] == nil {
+		t.Errorf("change_story_status to in_progress returned %v, want it started", started)
+	}
+	if done["status"] != "done" || done["started_at"] != started["started_at"] || done["closed_at"] == nil {
+		t.Errorf("change_story_status to done returned %v, want it done, keeping its start date", done)
+	}
+	wantClosed := map[string]any{"iterations": []any{map[string]any{
+		"label": "1", "title": "First", "done_stories": float64(1), "discarded_stories": float64(0), "stories": []any{},
+	}}}
+	if !reflect.DeepEqual(closed, wantClosed) {
+		t.Errorf("read_backlog after the story is done returned %v, want %v", closed, wantClosed)
+	}
+	if !reflect.DeepEqual(read, done) {
+		t.Errorf("read_story returned %v, want %v", read, done)
+	}
+	if want := "Iteration 1: First\n  1 done, 0 discarded\n"; printed != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, want)
+	}
+}
+
+func decode(t *testing.T, text string) map[string]any {
+	t.Helper()
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(text), &decoded); err != nil {
+		t.Fatalf("decoding %s: %v", text, err)
+	}
+	return decoded
 }
