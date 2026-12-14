@@ -120,3 +120,41 @@ func TestAReadingConnectionRefusesToWrite(t *testing.T) {
 		t.Errorf("a write through the reading connection error = %v, want a read-only refusal", err)
 	}
 }
+
+func TestAReadingConnectionWaitsForAConnectionThatHoldsTheDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xp.db")
+	blocker, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: path}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, blocker)
+	if _, err := blocker.Exec(`CREATE TABLE records (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := blocker.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, lock)
+	if _, err := lock.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		_, err := lock.ExecContext(context.Background(), "COMMIT")
+		released <- err
+	}()
+
+	err = readFrom(path, func(db *sql.DB) error {
+		var count int
+		return db.QueryRow(`SELECT COUNT(*) FROM records`).Scan(&count)
+	})
+
+	if err != nil {
+		t.Errorf("readFrom() error = %v, want it to wait until the database is released", err)
+	}
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+}

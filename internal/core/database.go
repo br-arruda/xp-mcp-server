@@ -51,7 +51,12 @@ func readFrom(path string, read func(*sql.DB) error) (err error) {
 }
 
 func openForReading(path string) (*sql.DB, error) {
-	return sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: "mode=ro"}).String())
+	return sql.Open("sqlite", (&url.URL{
+		Scheme:   "file",
+		OmitHost: true,
+		Path:     path,
+		RawQuery: fmt.Sprintf("mode=ro&_pragma=busy_timeout(%d)", busyTimeout.Milliseconds()),
+	}).String())
 }
 
 // Two connections switching a brand-new file to WAL at the same time deadlock on its lock, and
