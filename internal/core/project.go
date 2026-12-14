@@ -45,29 +45,31 @@ func (w Workspace) CreateProject(label string) error {
 		Host: w.repository.Host,
 		Path: w.repository.Organization + "/" + w.repository.Name,
 	}
-	recordProject := func(tx *sql.Tx) error {
-		if _, err := tx.Exec(schema); err != nil {
-			return err
-		}
-		var recorded repositoryIdentity
-		err := tx.QueryRow(`SELECT document ->> '$.repository.host', document ->> '$.repository.path'
-			FROM records WHERE type = 'project'`).Scan(&recorded.Host, &recorded.Path)
-		if errors.Is(err, sql.ErrNoRows) {
-			return insertProject(tx, label, identity)
-		}
-		if err != nil {
-			return err
-		}
-		if recorded != identity {
-			return fmt.Errorf("project %q at %s belongs to the repository %s/%s, not to %s/%s",
-				label, path, recorded.Host, recorded.Path, identity.Host, identity.Path)
-		}
-		return nil
-	}
-	if err := createIfMissing(path, recordProject); err != nil {
+	record := func(tx *sql.Tx) error { return recordProject(tx, label, identity) }
+	if err := createIfMissing(path, record); err != nil {
 		return err
 	}
-	return writeInTransaction(path, recordProject)
+	return writeInTransaction(path, record)
+}
+
+func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) error {
+	if _, err := tx.Exec(schema); err != nil {
+		return err
+	}
+	var recorded repositoryIdentity
+	err := tx.QueryRow(`SELECT document ->> '$.repository.host', document ->> '$.repository.path'
+		FROM records WHERE type = 'project'`).Scan(&recorded.Host, &recorded.Path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return insertProject(tx, label, identity)
+	}
+	if err != nil {
+		return err
+	}
+	if recorded != identity {
+		return fmt.Errorf("project %q belongs to the repository %s/%s, not to %s/%s",
+			label, recorded.Host, recorded.Path, identity.Host, identity.Path)
+	}
+	return nil
 }
 
 func insertProject(tx *sql.Tx, label string, identity repositoryIdentity) error {
