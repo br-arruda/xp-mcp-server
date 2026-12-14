@@ -9,7 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 const busyTimeout = 5 * time.Second
@@ -58,4 +59,32 @@ func writeInTransaction(path string, write func(*sql.Tx) error) (err error) {
 		return errors.Join(err, tx.Rollback())
 	}
 	return tx.Commit()
+}
+
+func openForWriting(path string, busy time.Duration) (*sql.DB, error) {
+	return sql.Open("sqlite", (&url.URL{
+		Scheme:   "file",
+		OmitHost: true,
+		Path:     path,
+		RawQuery: fmt.Sprintf("_pragma=busy_timeout(%d)&_txlock=immediate", busy.Milliseconds()),
+	}).String())
+}
+
+func switchToWAL(db *sql.DB, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
+	for {
+		_, err := db.Exec(`PRAGMA journal_mode = WAL`)
+		switch {
+		case !isBusy(err):
+			return err
+		case time.Now().After(deadline):
+			return fmt.Errorf("the project database is busy being created; gave up after %v: %w", limit, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func isBusy(err error) bool {
+	var sqliteError *sqlite.Error
+	return errors.As(err, &sqliteError) && sqliteError.Code()&0xff == sqlite3.SQLITE_BUSY
 }

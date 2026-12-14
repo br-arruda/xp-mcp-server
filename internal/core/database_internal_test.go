@@ -1,10 +1,14 @@
 package core
 
 import (
+	"context"
 	"database/sql"
+	"io"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestAWriteTransactionUsesWALABusyTimeoutAndHoldsTheWriteLockFromItsStart(t *testing.T) {
@@ -53,4 +57,44 @@ func anotherWriterIsRefused(t *testing.T, path string) bool {
 		t.Error(err)
 	}
 	return false
+}
+
+func TestSwitchingANewFileToWALGivesUpAfterTheLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xp.db")
+	blocker, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: path}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, blocker)
+	lock, err := blocker.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, lock)
+	if _, err := lock.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openForWriting(path, 10*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, db)
+
+	started := time.Now()
+	err = switchToWAL(db, 200*time.Millisecond)
+	elapsed := time.Since(started)
+
+	if err == nil || !strings.Contains(err.Error(), "busy being created") {
+		t.Errorf("switchToWAL() error = %v, want one saying the database is busy being created", err)
+	}
+	if elapsed < 200*time.Millisecond || elapsed > 2*time.Second {
+		t.Errorf("switchToWAL() gave up after %v, want soon after 200ms", elapsed)
+	}
+}
+
+func closeOrFail(t *testing.T, closer io.Closer) {
+	t.Helper()
+	if err := closer.Close(); err != nil {
+		t.Error(err)
+	}
 }
