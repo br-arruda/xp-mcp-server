@@ -4,10 +4,20 @@ golangci-lint = "2.16.0"
 [tasks.check]
 description = "Check formatting, vet, lint and tests without rewriting any file"
 run = [
+  { task = "lint" },
+  { task = "test" },
+]
+
+[tasks.lint]
+description = "Check formatting, vet and lint without rewriting any file"
+run = [
   "go vet ./...",
   "golangci-lint run",
-  "go test ./...",
 ]
+
+[tasks.test]
+description = "Run the tests"
+run = "go test ./..."
 
 [tasks.install-dev]
 description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, and the skill as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"
