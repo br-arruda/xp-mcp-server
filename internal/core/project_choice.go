@@ -114,7 +114,8 @@ func queryProject(db *sql.DB) (project projectEntry, found bool, err error) {
 		return projectEntry{}, false, err
 	}
 	err = db.QueryRow(`SELECT label, status, document ->> '$.repository.host', document ->> '$.repository.path'
-		FROM records WHERE type = 'project'`).
+		FROM records WHERE type = 'project'
+			AND document ->> '$.repository.host' IS NOT NULL AND document ->> '$.repository.path' IS NOT NULL`).
 		Scan(&project.label, &project.status, &project.repository.Host, &project.repository.Path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return projectEntry{}, false, nil

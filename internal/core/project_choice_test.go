@@ -121,3 +121,27 @@ func TestAProjectRecordedForAnotherHostIsNotChosen(t *testing.T) {
 		t.Errorf("iterations of feature-a = %+v, want none", stored)
 	}
 }
+
+func TestAProjectRecordWithoutTheHostOrThePathOfItsRepositoryIsSkippedByTheListing(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	repository := filepath.Join(home, ".local", "share", "xp", "acme", "sample")
+	for folder, document := range map[string]string{
+		"no-host": `{"repository": {"path": "acme/sample"}}`,
+		"no-path": `{"repository": {"host": "example.com"}}`,
+		"empty":   `{}`,
+	} {
+		leaveDatabase(t, filepath.Join(repository, folder, "xp.db"), []string{
+			`CREATE TABLE records (id INTEGER PRIMARY KEY, type TEXT NOT NULL, label TEXT NOT NULL,
+				title TEXT, status TEXT NOT NULL, parent INTEGER, position INTEGER, created_at TEXT NOT NULL,
+				updated_at TEXT NOT NULL, closed_at TEXT, document TEXT NOT NULL)`,
+			`INSERT INTO records (type, label, status, created_at, updated_at, document)
+				VALUES ('project', '` + folder + `', 'open', '', '', '` + document + `')`,
+		})
+	}
+	createProject(t, workspace, "feature-a")
+
+	if _, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"}); err != nil {
+		t.Errorf("CreateIteration() error = %v, want the only complete project to be used", err)
+	}
+}
