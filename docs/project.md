@@ -13,6 +13,8 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with a discovery.
   It is an item of an iteration, next to the stories, and not a kind of story.
+- **Label:** the visible identifier of a record. The label of a story or a spike is unique in the
+  project, so it names one item whatever its iteration; iterations have their own labels.
 
 # Vision
 
