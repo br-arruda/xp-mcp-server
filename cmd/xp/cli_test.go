@@ -29,6 +29,24 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyOpenProject(t *testing.T) {
 	}
 }
 
+func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateProject("feature-a"); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, status := runXP(t, checkout, "backlog")
+
+	if want := "There is no open iteration in this project.\n"; stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+}
+
 func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
