@@ -39,7 +39,7 @@ func findProject(projects []projectEntry, name string, identity repositoryIdenti
 func onlyOpenProject(projects []projectEntry, identity repositoryIdentity) (projectEntry, error) {
 	var open []projectEntry
 	for _, project := range projects {
-		if project.status == "open" && project.repository == identity {
+		if project.status == statusOpen && project.repository == identity {
 			open = append(open, project)
 		}
 	}

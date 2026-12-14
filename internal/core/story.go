@@ -46,7 +46,7 @@ func (w Workspace) CreateStory(request NewStory) (Story, error) {
 	}
 	story := Story{
 		Iteration: request.Iteration, Label: request.Label, Title: request.Title,
-		Status: "pending", Document: request.Document,
+		Status: storyPending, Document: request.Document,
 	}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
 		iteration, err := findIteration(tx, project.label, story.Iteration)

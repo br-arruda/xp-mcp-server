@@ -27,7 +27,7 @@ func (w Workspace) CreateIteration(request NewIteration) (Iteration, error) {
 	if err != nil {
 		return Iteration{}, err
 	}
-	iteration := Iteration{Label: request.Label, Title: request.Title, Status: "open"}
+	iteration := Iteration{Label: request.Label, Title: request.Title, Status: statusOpen}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
 		var parent int64
 		if err := tx.QueryRow(`SELECT id FROM records WHERE type = 'project'`).Scan(&parent); err != nil {

@@ -52,10 +52,11 @@ func openIterations(db *sql.DB) ([]BacklogIteration, error) {
 		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title,
 			&iteration.DoneStories, &iteration.DiscardedStories)
 	}, `SELECT iteration.id, iteration.label, iteration.title,
-			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = 'done'),
-			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = 'discarded')
+			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = :done),
+			(SELECT COUNT(*) FROM records WHERE type = 'story' AND parent = iteration.id AND status = :discarded)
 		FROM records AS iteration
-		WHERE iteration.type = 'iteration' AND iteration.status = 'open' ORDER BY iteration.id`)
+		WHERE iteration.type = 'iteration' AND iteration.status = :open ORDER BY iteration.id`,
+		sql.Named("done", storyDone), sql.Named("discarded", storyDiscarded), sql.Named("open", statusOpen))
 }
 
 func openStories(db *sql.DB, iteration int64) ([]BacklogStory, error) {
@@ -66,7 +67,8 @@ func openStories(db *sql.DB, iteration int64) ([]BacklogStory, error) {
 		}
 		return story, json.Unmarshal([]byte(points.String), &story.Points)
 	}, `SELECT label, title, status, document -> '$.points' FROM records
-		WHERE type = 'story' AND parent = ? AND status IN ('pending', 'in_progress') ORDER BY position`, iteration)
+		WHERE type = 'story' AND parent = :iteration AND status IN (:pending, :in_progress) ORDER BY position`,
+		sql.Named("iteration", iteration), sql.Named("pending", storyPending), sql.Named("in_progress", storyInProgress))
 }
 
 func queryAll[T any](db *sql.DB, scan func(*sql.Rows) (T, error), query string, args ...any) (_ []T, err error) {

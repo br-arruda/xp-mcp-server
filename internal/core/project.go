@@ -100,7 +100,7 @@ func insertProject(tx *sql.Tx, label string, identity repositoryIdentity) (Proje
 	if err != nil {
 		return Project{}, err
 	}
-	project := Project{Label: label, Status: "open"}
+	project := Project{Label: label, Status: statusOpen}
 	err = tx.QueryRow(`INSERT INTO records (type, label, status, created_at, updated_at, document)
 		VALUES ('project', ?, ?, `+now+`, `+now+`, ?) RETURNING id, created_at`,
 		label, project.Status, string(document)).Scan(&project.ID, &project.CreatedAt)
