@@ -66,17 +66,21 @@ func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Proje
 		return Project{}, err
 	}
 	var project Project
-	var recorded repositoryIdentity
+	var host, path sql.NullString
 	err := tx.QueryRow(`SELECT id, label, status, created_at,
 		document ->> '$.repository.host', document ->> '$.repository.path'
 		FROM records WHERE type = 'project'`).
-		Scan(&project.ID, &project.Label, &project.Status, &project.CreatedAt, &recorded.Host, &recorded.Path)
+		Scan(&project.ID, &project.Label, &project.Status, &project.CreatedAt, &host, &path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return insertProject(tx, label, identity)
 	}
 	if err != nil {
 		return Project{}, err
 	}
+	if !host.Valid || !path.Valid {
+		return Project{}, fmt.Errorf("the project record in the folder %q is incomplete: it lacks the host or the path of its repository", label)
+	}
+	recorded := repositoryIdentity{Host: host.String, Path: path.String}
 	if project.Label != label {
 		return Project{}, recordOfAnotherProject(label, project.Label)
 	}

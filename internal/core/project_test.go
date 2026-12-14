@@ -268,3 +268,30 @@ func TestWithoutHomeTheErrorSaysSo(t *testing.T) {
 func databaseOf(home, project string) string {
 	return core.DatabasePath(home, "acme", "sample", project)
 }
+
+func TestCreatingAProjectWhoseFolderHoldsAnIncompleteProjectRecordSaysSo(t *testing.T) {
+	for name, document := range map[string]string{
+		"without the host": `{"repository": {"path": "acme/sample"}}`,
+		"without the path": `{"repository": {"host": "example.com"}}`,
+		"without either":   `{}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+			leaveDatabase(t, databaseOf(home, "feature-a"), []string{
+				`CREATE TABLE records (id INTEGER PRIMARY KEY, type TEXT NOT NULL, label TEXT NOT NULL,
+					title TEXT, status TEXT NOT NULL, parent INTEGER, position INTEGER, created_at TEXT NOT NULL,
+					updated_at TEXT NOT NULL, closed_at TEXT, document TEXT NOT NULL)`,
+				`INSERT INTO records (type, label, status, created_at, updated_at, document)
+					VALUES ('project', 'feature-a', 'open', '', '', '` + document + `')`,
+			})
+
+			_, err := workspace.CreateProject("feature-a")
+
+			want := `the project record in the folder "feature-a" is incomplete`
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("CreateProject() error = %v, want one containing %q", err, want)
+			}
+		})
+	}
+}
