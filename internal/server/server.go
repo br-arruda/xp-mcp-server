@@ -24,27 +24,37 @@ func New(workingDir string) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "create_story",
 		Description: "Create a story, pending, at the end of an iteration of a project of this repository, " +
-			"and return it.",
+			"after its stories and spikes, and return it.",
 		InputSchema: createStorySchema(),
 	}, withWorkspace(opened, createStory))
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "create_spike",
+		Description: "Create a spike, pending, at the end of an iteration of a project of this repository, " +
+			"after its stories and spikes, and return it. A spike is a time-boxed experiment that answers " +
+			"stated uncertainties and ends with a discovery, given when it is concluded.",
+		InputSchema: createSpikeSchema(),
+	}, withWorkspace(opened, createSpike))
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_backlog",
 		Description: "Read the open iterations of a project of this repository, in the order they were created, " +
-			"each with its pending and in-progress stories in order (label, title, status, points and who started it) " +
-			"and the number of its done and discarded stories. Changes nothing.",
+			"each with its pending and in-progress stories and spikes in their one order (type, label, title, " +
+			"status, the points of a story or the time box of a spike, and who started it) and the number of its " +
+			"done and discarded items. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_item",
-		Description: "Read one story of a project of this repository, whole, with its dates and its document, " +
-			"whatever its status, named by the label of its iteration and its own label. Changes nothing.",
+		Description: "Read one story or spike of a project of this repository, whole, with its type, its dates " +
+			"and its document, whatever its status, named by the label of its iteration and its own label. " +
+			"Changes nothing.",
 	}, withWorkspace(opened, readItem))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "change_item_status",
-		Description: "Change the status of one story of a project of this repository, named by the label of its " +
-			"iteration and its own label, and return it as it is after the change. A pending story may start or " +
-			"close, a story in progress may go back to pending or close, and a done or discarded story never " +
-			"changes again. Asking for the status the story already has is refused, saying since when it has it " +
-			"and, for a story in progress, who started it when known.",
+		Description: "Change the status of one story or spike of a project of this repository, named by the label " +
+			"of its iteration and its own label, and return it as it is after the change. A pending item may start " +
+			"or close, an item in progress may go back to pending or close, and a done or discarded item never " +
+			"changes again. Concluding a spike, the change to done, needs its discovery. Asking for the status the " +
+			"item already has is refused, saying since when it has it and, for an item in progress, who started " +
+			"it when known.",
 	}, withWorkspace(opened, changeItemStatus))
 	return server
 }
@@ -86,7 +96,7 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 type createStoryArguments struct {
 	Project   string        `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Iteration string        `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
-	Label     string        `json:"label" jsonschema:"label of the story, unique in its iteration"`
+	Label     string        `json:"label" jsonschema:"label of the story, unique in its iteration among its stories and spikes"`
 	Title     string        `json:"title" jsonschema:"title of the story"`
 	Document  storyDocument `json:"document"`
 }
@@ -97,21 +107,58 @@ type storyDocument map[string]any
 // without criteria or with points as text is refused by the core, whose message names the field and
 // says where a time box belongs, rather than by the schema validation of the SDK.
 func createStorySchema() *jsonschema.Schema {
-	text := &jsonschema.Schema{Type: "string"}
-	schema, err := jsonschema.For[createStoryArguments](&jsonschema.ForOptions{
+	return itemSchema[createStoryArguments, storyDocument]("content of the story", map[string]*jsonschema.Schema{
+		"acceptance_criteria": {
+			Type: "array", Items: &jsonschema.Schema{Type: "string"},
+			Description: "required: the acceptance criteria, one text each",
+		},
+		"points": {Description: "estimate, as a number; a time box belongs to a spike"},
+		"theme":  {Type: "string", Description: "theme the story belongs to"},
+		"origin": {Type: "string", Description: "where the story came from"},
+	})
+}
+
+func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, error) {
+	return workspace.CreateStory(core.NewItem{
+		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Title: in.Title, Document: in.Document,
+	})
+}
+
+type createSpikeArguments struct {
+	Project   string        `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Iteration string        `json:"iteration" jsonschema:"label of the iteration the spike belongs to"`
+	Label     string        `json:"label" jsonschema:"label of the spike, unique in its iteration among its stories and spikes"`
+	Title     string        `json:"title" jsonschema:"title of the spike"`
+	Document  spikeDocument `json:"document"`
+}
+
+type spikeDocument map[string]any
+
+// The fields are left out of "required" so that a spike without them is refused by the core, whose
+// message names the missing field, rather than by the schema validation of the SDK.
+func createSpikeSchema() *jsonschema.Schema {
+	return itemSchema[createSpikeArguments, spikeDocument]("content of the spike", map[string]*jsonschema.Schema{
+		"uncertainties": {
+			Type: "array", Items: &jsonschema.Schema{Type: "string"},
+			Description: "required: the uncertainties the spike sets out to answer, one text each",
+		},
+		"time_box": {Type: "string", Description: `required: how long the spike may take, such as "2h" or "30min"`},
+	})
+}
+
+func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, error) {
+	return workspace.CreateSpike(core.NewItem{
+		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Title: in.Title, Document: in.Document,
+	})
+}
+
+func itemSchema[Arguments, Document any](content string, known map[string]*jsonschema.Schema) *jsonschema.Schema {
+	schema, err := jsonschema.For[Arguments](&jsonschema.ForOptions{
 		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
-			reflect.TypeFor[storyDocument](): {
+			reflect.TypeFor[Document](): {
 				Type:        "object",
-				Description: "content of the story; fields beyond the known ones are kept as given",
-				Properties: map[string]*jsonschema.Schema{
-					"acceptance_criteria": {
-						Type: "array", Items: text,
-						Description: "required: the acceptance criteria, one text each",
-					},
-					"points": {Description: "estimate, as a number; a time box belongs to a spike"},
-					"theme":  {Type: "string", Description: "theme the story belongs to"},
-					"origin": {Type: "string", Description: "where the story came from"},
-				},
+				Description: content + "; fields beyond the known ones are kept as given",
+				Properties:  known,
 			},
 		},
 	})
@@ -119,12 +166,6 @@ func createStorySchema() *jsonschema.Schema {
 		panic(err)
 	}
 	return schema
-}
-
-func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, error) {
-	return workspace.CreateStory(core.NewItem{
-		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Title: in.Title, Document: in.Document,
-	})
 }
 
 type readBacklogArguments struct {
@@ -137,8 +178,8 @@ func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlo
 
 type readItemArguments struct {
 	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
-	Iteration string `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
-	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
+	Iteration string `json:"iteration" jsonschema:"label of the iteration the story or spike belongs to"`
+	Label     string `json:"label" jsonschema:"label of the story or spike in its iteration"`
 }
 
 func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error) {
@@ -149,15 +190,17 @@ func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error)
 // whose message lists the valid statuses, rather than by the schema validation of the SDK.
 type changeItemStatusArguments struct {
 	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
-	Iteration string `json:"iteration" jsonschema:"label of the iteration the story belongs to"`
-	Label     string `json:"label" jsonschema:"label of the story in its iteration"`
+	Iteration string `json:"iteration" jsonschema:"label of the iteration the story or spike belongs to"`
+	Label     string `json:"label" jsonschema:"label of the story or spike in its iteration"`
 	Status    string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
-	Reason    string `json:"reason,omitempty" jsonschema:"why the story is discarded; required to discard it and refused with any other status"`
-	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the story starts, and only informative"`
+	Reason    string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
+	Discovery string `json:"discovery,omitempty" jsonschema:"what the spike found out; required to conclude a spike, the change to done, and refused for a story or with any other status"`
+	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
 }
 
 func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
 	return workspace.ChangeItemStatus(core.StatusChange{
-		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Status: in.Status, Reason: in.Reason, By: in.By,
+		Project: in.Project, Iteration: in.Iteration, Label: in.Label, Status: in.Status, Reason: in.Reason,
+		Discovery: in.Discovery, By: in.By,
 	})
 }

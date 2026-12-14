@@ -134,6 +134,36 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "discarded"},
 			want: `"reason"`,
 		},
+		"a spike without uncertainties": {
+			projects: []string{"feature-a"},
+			tool:     "create_spike", args: map[string]any{"iteration": "1", "label": "S1", "title": "Vague", "document": map[string]any{"time_box": "2h"}},
+			want: `"uncertainties"`,
+		},
+		"a spike without a time box": {
+			projects: []string{"feature-a"},
+			tool:     "create_spike", args: map[string]any{"iteration": "1", "label": "S1", "title": "Endless", "document": map[string]any{"uncertainties": []any{"Does it work?"}}},
+			want: `"time_box"`,
+		},
+		"a spike carrying its discovery": {
+			projects: []string{"feature-a"},
+			tool:     "create_spike", args: map[string]any{"iteration": "1", "label": "S1", "title": "Known", "document": spikeDocument("discovery", "It works.")},
+			want: `the spike field "discovery" is written by the server`,
+		},
+		"a spike with the label of a story": {
+			projects: []string{"feature-a"},
+			tool:     "create_spike", args: map[string]any{"iteration": "1", "label": "1", "title": "Again", "document": spikeDocument()},
+			want: `story "1" already exists in iteration "1"`,
+		},
+		"a spike for an iteration that does not exist": {
+			projects: []string{"feature-a"},
+			tool:     "create_spike", args: map[string]any{"iteration": "9", "label": "S1", "title": "Lost", "document": spikeDocument()},
+			want: `iteration "9" does not exist`,
+		},
+		"change_item_status with a discovery for a story": {
+			projects: []string{"feature-a"},
+			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done", "discovery": "It works."},
+			want: `the argument "discovery" applies only to concluding a spike`,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
@@ -161,4 +191,12 @@ func startIterationWithAStory(t *testing.T, session *mcp.ClientSession) {
 		"iteration": "1", "label": "1", "title": "Only",
 		"document": map[string]any{"acceptance_criteria": []any{"It works."}},
 	}, &struct{}{})
+}
+
+func spikeDocument(extra ...string) map[string]any {
+	document := map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "2h"}
+	for i := 0; i+1 < len(extra); i += 2 {
+		document[extra[i]] = extra[i+1]
+	}
+	return document
 }
