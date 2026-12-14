@@ -59,3 +59,11 @@ func TestAStoryDocumentCarryingTheStartDateIsRefusedBecauseOnlyTheServerWritesIt
 		t.Errorf("ValidateStoryDocument() = %v, want an error naming \"started_at\" as written by the server", err)
 	}
 }
+
+func TestAStoryDocumentCarryingTheDiscardReasonIsRefusedBecauseOnlyTheServerWritesIt(t *testing.T) {
+	err := core.ValidateStoryDocument(map[string]any{"acceptance_criteria": []any{"It works."}, "discard_reason": "Obsolete"})
+
+	if err == nil || !strings.Contains(err.Error(), `"discard_reason"`) || !strings.Contains(err.Error(), "server") {
+		t.Errorf("ValidateStoryDocument() = %v, want an error naming \"discard_reason\" as written by the server", err)
+	}
+}

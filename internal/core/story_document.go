@@ -7,12 +7,19 @@ import (
 
 const acceptanceCriteria = "acceptance_criteria"
 
+var serverWrittenFields = []struct{ name, when string }{
+	{"started_at", "the story starts"},
+	{"discard_reason", "the story is discarded"},
+}
+
 func ValidateStoryDocument(document map[string]any) error {
 	if err := checkCriteria(document[acceptanceCriteria]); err != nil {
 		return err
 	}
-	if _, given := document["started_at"]; given {
-		return errors.New(`the story field "started_at" is written by the server when the story starts; leave it out`)
+	for _, field := range serverWrittenFields {
+		if _, given := document[field.name]; given {
+			return fmt.Errorf("the story field %q is written by the server when %s; leave it out", field.name, field.when)
+		}
 	}
 	if points, given := document["points"]; given {
 		switch points.(type) {
