@@ -22,18 +22,21 @@ func writeBacklog(w io.Writer, backlog core.Backlog) error {
 		}
 		out.printf("Iteration %s: %s\n", iteration.Label, iteration.Title)
 		if len(iteration.Items) > 0 {
-			out.printf("  LABEL\tSTATUS\tPOINTS\tTITLE\n")
+			out.printf("  LABEL\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
 		}
-		for _, story := range iteration.Items {
-			out.printf("  %s\t%s\t%s\t%s\n", story.Label, story.Status, points(story.Points), story.Title)
+		for _, item := range iteration.Items {
+			out.printf("  %s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Status, estimate(item), item.Title)
 		}
 		out.printf("  %d done, %d discarded\n", iteration.DoneItems, iteration.DiscardedItems)
 	}
 	return errors.Join(out.err, table.Flush())
 }
 
-func points(value any) string {
-	switch points := value.(type) {
+func estimate(item core.BacklogItem) string {
+	if item.TimeBox != "" {
+		return item.TimeBox
+	}
+	switch points := item.Points.(type) {
 	case nil:
 		return "-"
 	case float64:

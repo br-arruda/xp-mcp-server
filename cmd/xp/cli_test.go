@@ -20,8 +20,8 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyOpenProject(t *testing.T) {
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
 	want := "Iteration 1: First\n" +
-		"  LABEL  STATUS   POINTS  TITLE\n" +
-		"  1      pending  2       Story one\n" +
+		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
+		"  1      story  pending  2         Story one\n" +
 		"  0 done, 0 discarded\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
@@ -124,10 +124,10 @@ func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
 	}
 }
 
-func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason(t *testing.T) {
+func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReasonOrTheDiscovery(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
-	projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, projectWithAStory(t, checkout, "feature-a"), "feature-a")
 	projectWithAStory(t, checkout, "feature-b")
 
 	for _, refusal := range []struct {
@@ -141,6 +141,10 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 		{[]string{"status", "--project", "feature-a", "1", "1", "discarded"}, `discarding a story needs --reason`},
 		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "1", "done"},
 			`--reason applies only to a discard`},
+		{[]string{"status", "--project", "feature-a", "--discovery", "It works.", "1", "1", "done"},
+			`--discovery applies only to concluding a spike`},
+		{[]string{"status", "--project", "feature-a", "1", "S1", "done"}, `concluding a spike needs --discovery`},
+		{[]string{"status", "--project", "feature-a", "1", "S1", "discarded"}, `discarding a spike needs --reason`},
 		{[]string{"status", "--project", "feature-a", "1", "1", "finished"},
 			`unknown story status "finished"; use one of "pending", "in_progress", "done", "discarded"`},
 	} {
@@ -167,8 +171,9 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
 		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
 		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
-		{[]string{"status", "1", "1"}, "xp status: needs <iteration> <story> <status>"},
-		{[]string{"status", "1", "1", "done", "extra"}, "xp status: needs <iteration> <story> <status>"},
+		{[]string{"status", "1", "1"}, "xp status: needs <iteration> <item> <status>"},
+		{[]string{"status", "1", "1", "done", "extra"}, "xp status: needs <iteration> <item> <status>"},
+		{[]string{"status", "--discovery"}, "xp status: flag needs an argument: -discovery"},
 		{[]string{"status", "--reason"}, "xp status: flag needs an argument: -reason"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, misuse.args...)
@@ -197,7 +202,7 @@ func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.
 		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
 	}
 	backlog, stderr, status := runXP(t, worktree, "backlog")
-	if !strings.Contains(backlog, "  1      in_progress  2       Story one\n") || stderr != "" || status != 0 {
+	if !strings.Contains(backlog, "  1      story  in_progress  2         Story one\n") || stderr != "" || status != 0 {
 		t.Errorf("xp backlog from a linked worktree: printed %q, error output %q, exit status %d; want the story in progress",
 			backlog, stderr, status)
 	}
@@ -247,6 +252,47 @@ func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 		t.Fatal(err)
 	}
 	return workspace
+}
+
+func addSpike(t *testing.T, workspace core.Workspace, project string) {
+	t.Helper()
+	_, err := workspace.CreateSpike(core.NewItem{
+		Project: project, Iteration: "1", Label: "S1", Title: "Spike one",
+		Document: map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "30min"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASpikeWithItsDiscovery(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, workspace, "feature-a")
+
+	backlog, stderr, status := runXP(t, checkout, "backlog")
+	want := "Iteration 1: First\n" +
+		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
+		"  1      story  pending  2         Story one\n" +
+		"  S1     spike  pending  30min     Spike one\n" +
+		"  0 done, 0 discarded\n"
+	if backlog != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
+	}
+
+	concluded, stderr, status := runXP(t, checkout, "status", "--discovery", "It works.", "1", "S1", "done")
+	if want := `Spike "S1" of iteration "1" is now done.` + "\n"; concluded != want || stderr != "" || status != 0 {
+		t.Errorf("xp status --discovery: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			concluded, stderr, status, want)
+	}
+	spike, err := workspace.ReadItem(core.ItemLabels{Iteration: "1", Label: "S1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spike.Status != "done" || spike.Document["discovery"] != "It works." {
+		t.Errorf("spike after xp status --discovery = %+v, want it done with its discovery", spike)
+	}
 }
 
 func runXP(t *testing.T, workingDir string, args ...string) (stdout, stderr string, status int) {
@@ -301,7 +347,7 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 	}{
 		{nil, "usage: xp-dev <subcommand>", true, 2},
 		{[]string{"serve"}, `xp-dev: unknown subcommand "serve"` + "\n", true, 2},
-		{[]string{"status", "1", "1"}, "xp-dev status: needs <iteration> <story> <status>\n", true, 2},
+		{[]string{"status", "1", "1"}, "xp-dev status: needs <iteration> <item> <status>\n", true, 2},
 		{[]string{"backlog"}, "xp-dev backlog: ", false, 1},
 	} {
 		var stdout, stderr strings.Builder

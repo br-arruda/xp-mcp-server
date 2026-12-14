@@ -7,13 +7,13 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-func TestTheBacklogPrintsEachOpenIterationWithItsOpenStoriesAsAnAlignedTableAndTheCountOfTheClosedOnes(t *testing.T) {
+func TestTheBacklogPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndTheCountOfTheClosedOnes(t *testing.T) {
 	backlog := core.Backlog{Iterations: []core.BacklogIteration{
 		{Label: "1", Title: "Walking skeleton", DoneItems: 2, DiscardedItems: 1, Items: []core.BacklogItem{
-			{Label: "7", Title: "Command line", Status: "in_progress", Points: float64(2)},
-			{Label: "14a", Title: "Spike on worktrees", Status: "pending", Points: "Spike 2h"},
-			{Label: "8", Title: "Unestimated", Status: "pending"},
-			{Label: "9", Title: "Half a point", Status: "pending", Points: 0.5},
+			{Type: "story", Label: "7", Title: "Command line", Status: "in_progress", Points: float64(2)},
+			{Type: "spike", Label: "14a", Title: "Worktrees", Status: "pending", TimeBox: "2h"},
+			{Type: "story", Label: "8", Title: "Unestimated", Status: "pending"},
+			{Type: "story", Label: "9", Title: "Half a point", Status: "pending", Points: 0.5},
 		}},
 		{Label: "2", Title: "Nothing open", Items: []core.BacklogItem{}},
 	}}
@@ -24,11 +24,11 @@ func TestTheBacklogPrintsEachOpenIterationWithItsOpenStoriesAsAnAlignedTableAndT
 	}
 
 	want := `Iteration 1: Walking skeleton
-  LABEL  STATUS       POINTS    TITLE
-  7      in_progress  2         Command line
-  14a    pending      Spike 2h  Spike on worktrees
-  8      pending      -         Unestimated
-  9      pending      0.5       Half a point
+  LABEL  TYPE   STATUS       ESTIMATE  TITLE
+  7      story  in_progress  2         Command line
+  14a    spike  pending      2h        Worktrees
+  8      story  pending      -         Unestimated
+  9      story  pending      0.5       Half a point
   2 done, 1 discarded
 
 Iteration 2: Nothing open

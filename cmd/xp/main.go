@@ -18,9 +18,9 @@ import (
 
 const usage = `usage: %s <subcommand> [flags] [arguments]
 
-  mcp                                                                                    start the MCP server over standard input and output
-  backlog [--project <label>]                                                            print the open backlog of the project
-  status [--project <label>] [--reason <text>] [--by <who>] <iteration> <story> <status>  change the status of a story; a discard needs --reason`
+  mcp                                                                                                         start the MCP server over standard input and output
+  backlog [--project <label>]                                                                                 print the open backlog of the project
+  status [--project <label>] [--reason <text>] [--discovery <text>] [--by <who>] <iteration> <item> <status>  change the status of a story or spike; a discard needs --reason, concluding a spike needs --discovery`
 
 type misuse struct{ reason string }
 
@@ -108,17 +108,19 @@ func printBacklog(args []string, stdout io.Writer) error {
 func changeStatus(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
-	reason := flags.String("reason", "", "why the story is discarded")
+	reason := flags.String("reason", "", "why the item is discarded")
+	discovery := flags.String("discovery", "", "what the spike found out")
 	by := flags.String("by", "", "who makes the change")
-	if err := parse(flags, args, "<iteration>", "<story>", "<status>"); err != nil {
+	if err := parse(flags, args, "<iteration>", "<item>", "<status>"); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	story, err := workspace.ChangeItemStatus(core.StatusChange{
-		Project: *project, Iteration: flags.Arg(0), Label: flags.Arg(1), Status: flags.Arg(2), Reason: *reason, By: *by,
+	item, err := workspace.ChangeItemStatus(core.StatusChange{
+		Project: *project, Iteration: flags.Arg(0), Label: flags.Arg(1), Status: flags.Arg(2),
+		Reason: *reason, Discovery: *discovery, By: *by,
 	})
 	var refused core.ArgumentError
 	if errors.As(err, &refused) {
@@ -127,7 +129,8 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Story %q of iteration %q is now %s.\n", story.Label, story.Iteration, story.Status)
+	_, err = fmt.Fprintf(stdout, "%s %q of iteration %q is now %s.\n",
+		strings.ToUpper(item.Type[:1])+item.Type[1:], item.Label, item.Iteration, item.Status)
 	return err
 }
 
