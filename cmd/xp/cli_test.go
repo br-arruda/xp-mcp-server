@@ -56,6 +56,31 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 	}
 }
 
+func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+
+	started, stderr, status := runXP(t, checkout, "status", "1", "1", "in_progress")
+	if want := `Story "1" of iteration "1" is now in_progress.` + "\n"; started != want || stderr != "" || status != 0 {
+		t.Errorf("xp status 1 1 in_progress: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			started, stderr, status, want)
+	}
+	discarded, stderr, status := runXP(t, checkout, "status", "--project", "feature-a", "--reason", "Replaced by 2", "1", "1", "discarded")
+	if want := `Story "1" of iteration "1" is now discarded.` + "\n"; discarded != want || stderr != "" || status != 0 {
+		t.Errorf("xp status 1 1 discarded: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			discarded, stderr, status, want)
+	}
+
+	story, err := workspace.ReadStory(core.StoryName{Iteration: "1", Label: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if story.Status != "discarded" || story.StartedAt == "" || story.Document["discard_reason"] != "Replaced by 2" {
+		t.Errorf("story after xp status = %+v, want it started, then discarded with its reason", story)
+	}
+}
+
 func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	t.Helper()
 	workspace, err := core.OpenWorkspace(checkout)
