@@ -1,0 +1,80 @@
+package server_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
+	criteria := map[string]any{"acceptance_criteria": []any{"It works."}}
+	for name, rule := range map[string]struct {
+		projects []string
+		tool     string
+		args     map[string]any
+		want     string
+	}{
+		"no project": {
+			tool: "create_iteration", args: map[string]any{"label": "1", "title": "First"},
+			want: "create one",
+		},
+		"more than one open project and no name": {
+			projects: []string{"feature-a", "feature-b"},
+			tool:     "create_iteration", args: map[string]any{"label": "1", "title": "First"},
+			want: `"feature-a", "feature-b"`,
+		},
+		"a project name that does not exist": {
+			projects: []string{"feature-a"},
+			tool:     "create_iteration", args: map[string]any{"project": "feature-z", "label": "1", "title": "First"},
+			want: `project "feature-z" does not exist`,
+		},
+		"a repeated iteration label": {
+			projects: []string{"feature-a"},
+			tool:     "create_iteration", args: map[string]any{"label": "1", "title": "Again"},
+			want: `iteration "1" already exists`,
+		},
+		"a repeated story label in the same iteration": {
+			projects: []string{"feature-a"},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "label": "1", "title": "Again", "document": criteria},
+			want: `story "1" already exists in iteration "1"`,
+		},
+		"a story without acceptance criteria": {
+			projects: []string{"feature-a"},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "label": "2", "title": "Vague", "document": map[string]any{"points": "3"}},
+			want: `"acceptance_criteria"`,
+		},
+		"a story for an iteration that does not exist": {
+			projects: []string{"feature-a"},
+			tool:     "create_story", args: map[string]any{"iteration": "9", "label": "1", "title": "Lost", "document": criteria},
+			want: `iteration "9" does not exist`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+			for _, project := range rule.projects {
+				callTool(t, session, "create_project", map[string]any{"label": project}, &struct{}{})
+			}
+			if len(rule.projects) == 1 {
+				startIterationWithAStory(t, session)
+			}
+
+			message := callToolError(t, session, rule.tool, rule.args)
+
+			if !strings.Contains(message, rule.want) {
+				t.Errorf("%s error = %q, want one containing %q", rule.tool, message, rule.want)
+			}
+		})
+	}
+}
+
+func startIterationWithAStory(t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Only",
+		"document": map[string]any{"acceptance_criteria": []any{"It works."}},
+	}, &struct{}{})
+}
