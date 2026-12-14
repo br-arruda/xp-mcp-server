@@ -3,6 +3,14 @@
 This document holds the vision and the architecture of the project. The rules every agent follows
 are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
+# Vocabulary
+
+- **Repository:** the git repository, identified by its `origin`.
+- **Project:** an initiative with a life cycle, recorded inside a repository. A repository may
+  have several, at the same time or in sequence.
+- **Iteration:** the set of deliverable stories that comes out of a planning game.
+- **Story:** one deliverable behaviour, with acceptance criteria and points.
+
 # Vision
 
 ## Problem
@@ -21,7 +29,7 @@ Measurements from projects that use the methodology:
 
 ## Solution
 
-An MCP server with a local database keeps the structure of the work in progress (iterations,
+An MCP server with one local database per project keeps the structure of the work in progress (iterations,
 stories, reviews and technical debts, with status, dates, order and links), read and updated one
 item at a time. The long text of each item lives in an ordinary file outside the repository, which
 the database points to. What governs the code (decisions, contracts and the project document)
@@ -41,7 +49,7 @@ author and a friend; later, anyone who wants to try it.
 
 ## Constraints
 
-- One database per machine, outside the checkout.
+- The databases live on each machine, outside the checkout.
 - Every text and all code in the records can be opened in the user's own editor.
 - Only one repository of the author takes part as the pilot; the other reference projects are
   for comparison and are not modified.
@@ -71,20 +79,24 @@ and output, started by the assistant, and a command line.
 ### Command line
 - **Technology:** Go, in the same binary.
 - **Runs on:** the user's terminal.
-- **Responsibility:** list the backlog, change status and change the project settings.
+- **Responsibility:** list the backlog, change status, change the project settings and authorize
+  one project to read another. The binary is named `xp`, and one of its subcommands starts the MCP
+  server.
 - **Talks to:** the core.
 
 ### Core
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the project from the git `origin`, enforce the methodology's
-  invariants, validate the document of each record type and resolve the paths of the storage
-  configuration.
+- **Responsibility:** identify the repository once, at start, from the working directory and the
+  git `origin`; choose the project by its name, or the only open one; enforce the methodology's
+  invariants; validate the document of each record type; and resolve the paths of the storage
+  configuration, relative to the repository root when they are inside the repository.
 - **Talks to:** the database and the text files.
 
 ### Database
 - **Technology:** SQLite, one file per project, with a cgo-free driver.
-- **Runs on:** `~/.local/share/xp/<organization>/<repository>/xp.db`.
+- **Runs on:** `~/.local/share/xp/<organization>/<repository>/<project>/xp.db`, written with WAL, a
+  busy timeout and immediate transactions.
 - **Responsibility:** keep the structure of the work in progress (project, iterations, stories,
   reviews, technical debts and links) in fixed columns plus one JSON document per record.
 - **Talks to:** the core.
@@ -95,14 +107,14 @@ and output, started by the assistant, and a command line.
   configuration says.
 - **Responsibility:** keep the long text of each item, the spikes and what governs the code (the
   project document, decisions and contracts).
-- **Talks to:** the core creates and reads item texts whole, without interpreting them; the
-  skills and the user read and write the others directly.
+- **Talks to:** the core creates and reads item texts whole, without interpreting them, and never
+  touches the files of the repository; the skills and the user read and write those directly.
 
 ## External integrations
 
 | Service | Purpose | How it connects |
 |---------|---------|-----------------|
-| Git | Identify the project from its `origin` | Reads the local repository |
+| Git | Identify the repository from its `origin` | Runs `git` in the working directory, once at start |
 | GitHub Issues | Optional projection of the backlog, one issue per iteration | The server does not connect: it hands over the issue body, and the skill publishes it |
 
 ## Diagram
@@ -140,3 +152,5 @@ flowchart LR
 | [ADR-003](decisions/ADR-003-single-local-program-in-go.md) | Single local program in Go |
 | [ADR-004](decisions/ADR-004-sqlite-per-project-with-json-document.md) | SQLite per project, with fixed columns and a JSON document |
 | [ADR-005](decisions/ADR-005-record-language-setting.md) | Record language as a project setting |
+| [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, and staying out of its files |
+| [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
