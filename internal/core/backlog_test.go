@@ -28,6 +28,21 @@ func TestTheBacklogHoldsTheOpenIterationsInTheOrderTheyWereCreated(t *testing.T)
 	}
 }
 
+func TestTheBacklogNamesTheProjectItWasReadFromWhetherGivenOrTheOnlyOpenOne(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+
+	chosen := readBacklog(t, workspace, "")
+	createProject(t, workspace, "feature-b")
+	named := readBacklog(t, workspace, "feature-b")
+
+	if chosen.Project != "feature-a" || named.Project != "feature-b" {
+		t.Errorf("project of the backlog = %q without a label and %q given feature-b, want feature-a and feature-b",
+			chosen.Project, named.Project)
+	}
+}
+
 func TestTheBacklogOfAProjectWithoutIterationsIsAnEmptyList(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))

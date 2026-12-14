@@ -42,7 +42,8 @@ func New(workingDir string) *mcp.Server {
 	}, withWorkspace(opened, createSpike))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_backlog",
-		Description: "Read the open iterations of a project of this repository, in the order they were created, " +
+		Description: "Read the label of a project of this repository, the one given or else the only open one, " +
+			"and its open iterations, in the order they were created, " +
 			"each with its pending and in-progress stories and spikes in their one order (type, label, title, " +
 			"status, the points of a story or the time box of a spike, and who started it) and the number of its " +
 			"done and discarded items. Changes nothing.",

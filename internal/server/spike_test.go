@@ -64,7 +64,7 @@ func TestASpikeIsConcludedWithItsDiscoveryThroughChangeItemStatusAndReadWithRead
 	if !reflect.DeepEqual(read, done) {
 		t.Errorf("read_item returned %+v, want %+v", read, done)
 	}
-	wantBacklog := map[string]any{"iterations": []any{map[string]any{
+	wantBacklog := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(1), "discarded_items": float64(0),
 		"items": []any{
 			map[string]any{"type": "story", "label": "1", "title": "Only", "status": "pending"},

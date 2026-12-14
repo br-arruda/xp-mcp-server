@@ -133,7 +133,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
 	printed, stderr, status := runXP(t, checkout, "backlog")
 
-	wantPending := map[string]any{"iterations": []any{map[string]any{
+	wantPending := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(0), "discarded_items": float64(0),
 		"items": []any{map[string]any{"type": "story", "label": "1", "title": "Journey", "status": "pending", "points": float64(2)}},
 	}}}
@@ -146,7 +146,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	if done["status"] != "done" || done["started_at"] != started["started_at"] || done["closed_at"] == nil {
 		t.Errorf("change_item_status to done returned %v, want it done, keeping its start date", done)
 	}
-	wantClosed := map[string]any{"iterations": []any{map[string]any{
+	wantClosed := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(1), "discarded_items": float64(0), "items": []any{},
 	}}}
 	if !reflect.DeepEqual(closed, wantClosed) {

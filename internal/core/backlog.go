@@ -7,6 +7,7 @@ import (
 )
 
 type Backlog struct {
+	Project    string             `json:"project"`
 	Iterations []BacklogIteration `json:"iterations"`
 }
 
@@ -34,7 +35,7 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 	if err != nil {
 		return Backlog{}, err
 	}
-	var backlog Backlog
+	backlog := Backlog{Project: chosen.label}
 	err = readFrom(chosen.database, func(tx *sql.Tx) (err error) {
 		backlog.Iterations, err = openIterations(tx)
 		if err != nil {

@@ -26,10 +26,10 @@ func TestReadBacklogReturnsTheOpenIterationsWithTheirStoriesAndNothingElseOfTheD
 	var backlog map[string]any
 	callTool(t, session, "read_backlog", map[string]any{"project": "feature-a"}, &backlog)
 
-	if want := map[string]any{"iterations": []any{}}; !reflect.DeepEqual(empty, want) {
+	if want := map[string]any{"project": "feature-a", "iterations": []any{}}; !reflect.DeepEqual(empty, want) {
 		t.Errorf("read_backlog without iterations returned %v, want %v", empty, want)
 	}
-	want := map[string]any{"iterations": []any{map[string]any{
+	want := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(0), "discarded_items": float64(0),
 		"items": []any{
 			map[string]any{"type": "story", "label": "1", "title": "Estimated", "status": "pending", "points": float64(3)},
