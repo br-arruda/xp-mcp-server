@@ -127,10 +127,10 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	})
 
 	pending := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
-	started := decode(t, callTool(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "1", "status": "in_progress"}))
-	done := decode(t, callTool(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "1", "status": "done"}))
+	started := decode(t, callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "in_progress"}))
+	done := decode(t, callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "done"}))
 	closed := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
-	read := decode(t, callTool(t, session, "read_item", map[string]any{"iteration": "1", "label": "1"}))
+	read := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
 	printed, stderr, status := runXP(t, checkout, "backlog")
 
 	wantPending := map[string]any{"iterations": []any{map[string]any{

@@ -41,7 +41,7 @@ func TestReadBacklogReturnsTheOpenIterationsWithTheirStoriesAndNothingElseOfTheD
 	}
 }
 
-func TestReadStoryReturnsTheWholeStoryLabelsdByItsIterationAndItsLabel(t *testing.T) {
+func TestReadItemReturnsTheWholeStoryNamedByItsLabelAlone(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
@@ -53,7 +53,7 @@ func TestReadStoryReturnsTheWholeStoryLabelsdByItsIterationAndItsLabel(t *testin
 	}, &created)
 
 	var read item
-	callTool(t, session, "read_item", map[string]any{"iteration": "1", "label": "14a"}, &read)
+	callTool(t, session, "read_item", map[string]any{"label": "14a"}, &read)
 
 	if !reflect.DeepEqual(read, created) {
 		t.Errorf("read_item returned %+v, want %+v", read, created)

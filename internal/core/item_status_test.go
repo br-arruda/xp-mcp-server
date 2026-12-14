@@ -17,7 +17,7 @@ func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	created := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Started", Document: criteria()})
 
-	story, err := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "3", Status: "in_progress"})
+	story, err := workspace.ChangeItemStatus(core.StatusChange{Label: "3", Status: "in_progress"})
 	if err != nil {
 		t.Fatalf("ChangeItemStatus() error = %v", err)
 	}
@@ -30,7 +30,7 @@ func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
 	if !reflect.DeepEqual(story, want) {
 		t.Errorf("ChangeItemStatus() = %+v, want %+v", story, want)
 	}
-	if read := readItem(t, workspace, "1", "3"); !reflect.DeepEqual(read, story) {
+	if read := readItem(t, workspace, "3"); !reflect.DeepEqual(read, story) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, story)
 	}
 	database := databaseOf(home, "feature-a")
@@ -47,11 +47,11 @@ func TestWhoStartedAStoryIsRemovedWhenItReturnsToPendingAndKeptWhenItIsDone(t *t
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Returned", Document: criteria()})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Finished", Document: criteria()})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "in_progress", By: "agent 7"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress", By: "agent 8"})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "in_progress", By: "agent 7"})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "in_progress", By: "agent 8"})
 
-	returned := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "pending"})
-	done := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done", By: "agent 9"})
+	returned := changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "pending"})
+	done := changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done", By: "agent 9"})
 
 	if returned.StartedBy != "" || returned.StartedAt != "" {
 		t.Errorf("story returned to pending = %+v, want it without who started it nor its start date", returned)
@@ -73,12 +73,12 @@ func TestStartingAStoryWithWhoTakesItRecordsThemWithTheStartDate(t *testing.T) {
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Taken", Document: criteria()})
 
-	story := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "in_progress", By: "agent 7"})
+	story := changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "in_progress", By: "agent 7"})
 
 	if story.StartedBy != "agent 7" || story.StartedAt == "" || !reflect.DeepEqual(story.Document, criteria()) {
 		t.Errorf("ChangeItemStatus() = %+v, want it started by \"agent 7\" with the document as created", story)
 	}
-	if read := readItem(t, workspace, "1", "3"); !reflect.DeepEqual(read, story) {
+	if read := readItem(t, workspace, "3"); !reflect.DeepEqual(read, story) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, story)
 	}
 	var stored map[string]any
@@ -88,9 +88,9 @@ func TestStartingAStoryWithWhoTakesItRecordsThemWithTheStartDate(t *testing.T) {
 	}
 }
 
-func readItem(t *testing.T, workspace core.Workspace, iteration, label string) core.Item {
+func readItem(t *testing.T, workspace core.Workspace, label string) core.Item {
 	t.Helper()
-	story, err := workspace.ReadItem(core.ItemLabels{Iteration: iteration, Label: label})
+	story, err := workspace.ReadItem(core.ItemLabels{Label: label})
 	if err != nil {
 		t.Fatalf("ReadItem() error = %v", err)
 	}
@@ -103,9 +103,9 @@ func TestReturningAStartedStoryToPendingRemovesItsStartDate(t *testing.T) {
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Returned", Document: criteria()})
-	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "in_progress"})
+	started := changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "in_progress"})
 
-	story := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "pending"})
+	story := changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "pending"})
 
 	if story.Status != "pending" || story.StartedAt != "" || story.ClosedAt != "" || story.UpdatedAt < started.UpdatedAt {
 		t.Errorf("ChangeItemStatus() = %+v, want it pending, without a start date, updated after %s", story, started.UpdatedAt)
@@ -133,10 +133,10 @@ func TestAStoryDoneFromPendingOrInProgressRecordsItsClosingDate(t *testing.T) {
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Never started", Document: criteria()})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Started", Document: criteria()})
-	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress"})
+	started := changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "in_progress"})
 
-	fromPending := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "done"})
-	fromInProgress := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done"})
+	fromPending := changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	fromInProgress := changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done"})
 
 	for _, story := range []core.Item{fromPending, fromInProgress} {
 		if story.Status != "done" || story.ClosedAt == "" || story.UpdatedAt != story.ClosedAt {
@@ -146,7 +146,7 @@ func TestAStoryDoneFromPendingOrInProgressRecordsItsClosingDate(t *testing.T) {
 	if fromPending.StartedAt != "" || fromInProgress.StartedAt != started.StartedAt {
 		t.Errorf("start dates = %q and %q, want none and %q", fromPending.StartedAt, fromInProgress.StartedAt, started.StartedAt)
 	}
-	if read := readItem(t, workspace, "1", "2"); !reflect.DeepEqual(read, fromInProgress) {
+	if read := readItem(t, workspace, "2"); !reflect.DeepEqual(read, fromInProgress) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, fromInProgress)
 	}
 }
@@ -158,10 +158,10 @@ func TestADiscardedStoryKeepsItsReasonInItsDocumentAndADiscardWithoutAReasonChan
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	created := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Obsolete", Document: criteria()})
 
-	_, refused := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "1", Status: "discarded"})
-	unchanged := readItem(t, workspace, "1", "1")
+	_, refused := workspace.ChangeItemStatus(core.StatusChange{Label: "1", Status: "discarded"})
+	unchanged := readItem(t, workspace, "1")
 	story := changeStatus(t, workspace, core.StatusChange{
-		Iteration: "1", Label: "1", Status: "discarded", Reason: "Replaced by story 2",
+		Label: "1", Status: "discarded", Reason: "Replaced by story 2",
 	})
 
 	if refused == nil || !strings.Contains(refused.Error(), `"reason"`) || !reflect.DeepEqual(unchanged, created) {
@@ -171,7 +171,7 @@ func TestADiscardedStoryKeepsItsReasonInItsDocumentAndADiscardWithoutAReasonChan
 	if story.Status != "discarded" || story.ClosedAt == "" || story.UpdatedAt != story.ClosedAt || !reflect.DeepEqual(story.Document, want) {
 		t.Errorf("ChangeItemStatus() = %+v, want it discarded with a closing date and the document %v", story, want)
 	}
-	if read := readItem(t, workspace, "1", "1"); !reflect.DeepEqual(read, story) {
+	if read := readItem(t, workspace, "1"); !reflect.DeepEqual(read, story) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, story)
 	}
 }

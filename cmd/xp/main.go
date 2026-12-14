@@ -18,9 +18,9 @@ import (
 
 const usage = `usage: %s <subcommand> [flags] [arguments]
 
-  mcp                                                                                                         start the MCP server over standard input and output
-  backlog [--project <label>]                                                                                 print the open backlog of the project
-  status [--project <label>] [--reason <text>] [--discovery <text>] [--by <who>] <iteration> <item> <status>  change the status of a story or spike; a discard needs --reason, concluding a spike needs --discovery`
+  mcp                                                                                             start the MCP server over standard input and output
+  backlog [--project <label>]                                                                     print the open backlog of the project
+  status [--project <label>] [--reason <text>] [--discovery <text>] [--by <who>] <label> <status>  change the status of a story or spike; a discard needs --reason, concluding a spike needs --discovery`
 
 type misuse struct{ reason string }
 
@@ -111,7 +111,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	reason := flags.String("reason", "", "why the item is discarded")
 	discovery := flags.String("discovery", "", "what the spike found out")
 	by := flags.String("by", "", "who makes the change")
-	if err := parse(flags, args, "<iteration>", "<item>", "<status>"); err != nil {
+	if err := parse(flags, args, "<label>", "<status>"); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -119,7 +119,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	item, err := workspace.ChangeItemStatus(core.StatusChange{
-		Project: *project, Iteration: flags.Arg(0), Label: flags.Arg(1), Status: flags.Arg(2),
+		Project: *project, Label: flags.Arg(0), Status: flags.Arg(1),
 		Reason: *reason, Discovery: *discovery, By: *by,
 	})
 	var refused core.ArgumentError

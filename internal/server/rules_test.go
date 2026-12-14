@@ -72,66 +72,56 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			want: `project "feature-z" does not exist`,
 		},
 		"read_item with no project": {
-			tool: "read_item", args: map[string]any{"iteration": "1", "label": "1"},
+			tool: "read_item", args: map[string]any{"label": "1"},
 			want: "create one",
 		},
 		"read_item with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
-			tool:     "read_item", args: map[string]any{"iteration": "1", "label": "1"},
+			tool:     "read_item", args: map[string]any{"label": "1"},
 			want: `"feature-a", "feature-b"`,
 		},
 		"read_item of a project that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "read_item", args: map[string]any{"project": "feature-z", "iteration": "1", "label": "1"},
+			tool:     "read_item", args: map[string]any{"project": "feature-z", "label": "1"},
 			want: `project "feature-z" does not exist`,
 		},
-		"read_item in an iteration that does not exist": {
+		"read_item of an item that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "read_item", args: map[string]any{"iteration": "9", "label": "1"},
-			want: `iteration "9" does not exist`,
-		},
-		"read_item of a story that does not exist": {
-			projects: []string{"feature-a"},
-			tool:     "read_item", args: map[string]any{"iteration": "1", "label": "7"},
-			want: `story or spike "7" does not exist in iteration "1"`,
+			tool:     "read_item", args: map[string]any{"label": "7"},
+			want: `story or spike "7" does not exist in project "feature-a"`,
 		},
 		"change_item_status with no project": {
-			tool: "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
+			tool: "change_item_status", args: map[string]any{"label": "1", "status": "done"},
 			want: "create one",
 		},
 		"change_item_status with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
-			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "done"},
 			want: `"feature-a", "feature-b"`,
 		},
 		"change_item_status of a project that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"project": "feature-z", "iteration": "1", "label": "1", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"project": "feature-z", "label": "1", "status": "done"},
 			want: `project "feature-z" does not exist`,
 		},
-		"change_item_status in an iteration that does not exist": {
+		"change_item_status of an item that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"iteration": "9", "label": "1", "status": "done"},
-			want: `iteration "9" does not exist`,
-		},
-		"change_item_status of a story that does not exist": {
-			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "7", "status": "done"},
-			want: `story or spike "7" does not exist in iteration "1"`,
+			tool:     "change_item_status", args: map[string]any{"label": "7", "status": "done"},
+			want: `story or spike "7" does not exist in project "feature-a"`,
 		},
 		"change_item_status to an unknown status": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "closed"},
+			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "closed"},
 			want: `"pending", "in_progress", "done", "discarded"`,
 		},
 		"change_item_status with a reason for a status other than discarded": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done", "reason": "Shipped"},
+			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "done", "reason": "Shipped"},
 			want: `the argument "reason" applies only to a discard`,
 		},
 		"change_item_status to discarded without a reason": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "discarded"},
+			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "discarded"},
 			want: `"reason"`,
 		},
 		"a spike without uncertainties": {
@@ -161,7 +151,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 		},
 		"change_item_status with a discovery for a story": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"iteration": "1", "label": "1", "status": "done", "discovery": "It works."},
+			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "done", "discovery": "It works."},
 			want: `the argument "discovery" applies only to concluding a spike`,
 		},
 	} {

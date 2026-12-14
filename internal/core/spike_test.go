@@ -131,12 +131,12 @@ func TestASpikeGoesThroughTheStatusesOfAStoryWithTheSameRulesAndIsReadWhole(t *t
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	created := createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike", Document: timeBoxed()})
 
-	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "in_progress", By: "agent 7"})
-	_, again := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "in_progress"})
-	returned := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "pending"})
-	_, withoutReason := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "discarded"})
-	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "discarded", Reason: "Answered elsewhere"})
-	_, reopened := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "pending"})
+	started := changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "in_progress", By: "agent 7"})
+	_, again := workspace.ChangeItemStatus(core.StatusChange{Label: "S1", Status: "in_progress"})
+	returned := changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "pending"})
+	_, withoutReason := workspace.ChangeItemStatus(core.StatusChange{Label: "S1", Status: "discarded"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "discarded", Reason: "Answered elsewhere"})
+	_, reopened := workspace.ChangeItemStatus(core.StatusChange{Label: "S1", Status: "pending"})
 
 	if started.Type != "spike" || started.StartedBy != "agent 7" || started.StartedAt == "" || started.UpdatedAt != started.StartedAt {
 		t.Errorf("started spike = %+v, want a spike started now by \"agent 7\"", started)
@@ -158,7 +158,7 @@ func TestASpikeGoesThroughTheStatusesOfAStoryWithTheSameRulesAndIsReadWhole(t *t
 		!strings.Contains(reopened.Error(), want) || !strings.Contains(reopened.Error(), "never changes again") {
 		t.Errorf("reopening the discarded spike error = %v, want one containing %q", reopened, want)
 	}
-	if read := readItem(t, workspace, "1", "S1"); !reflect.DeepEqual(read, discarded) {
+	if read := readItem(t, workspace, "S1"); !reflect.DeepEqual(read, discarded) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, discarded)
 	}
 }
@@ -169,11 +169,11 @@ func TestConcludingASpikeKeepsItsDiscoveryInItsDocumentAndWithoutItChangesNothin
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike", Document: timeBoxed()})
-	started := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "in_progress"})
+	started := changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "in_progress"})
 
-	_, refused := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "S1", Status: "done"})
-	unchanged := readItem(t, workspace, "1", "S1")
-	done := changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "done", Discovery: "It works with WAL."})
+	_, refused := workspace.ChangeItemStatus(core.StatusChange{Label: "S1", Status: "done"})
+	unchanged := readItem(t, workspace, "S1")
+	done := changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "done", Discovery: "It works with WAL."})
 
 	if refused == nil || !strings.Contains(refused.Error(), `"discovery"`) || !reflect.DeepEqual(unchanged, started) {
 		t.Errorf("concluding without a discovery error = %v and spike %+v, want a refusal naming \"discovery\" and %+v", refused, unchanged, started)
@@ -182,7 +182,7 @@ func TestConcludingASpikeKeepsItsDiscoveryInItsDocumentAndWithoutItChangesNothin
 	if done.Status != "done" || done.ClosedAt == "" || done.StartedAt != started.StartedAt || !reflect.DeepEqual(done.Document, want) {
 		t.Errorf("concluded spike = %+v, want it done, still started at %s, with the document %v", done, started.StartedAt, want)
 	}
-	if read := readItem(t, workspace, "1", "S1"); !reflect.DeepEqual(read, done) {
+	if read := readItem(t, workspace, "S1"); !reflect.DeepEqual(read, done) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, done)
 	}
 }

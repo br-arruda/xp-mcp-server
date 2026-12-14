@@ -16,11 +16,11 @@ func TestChangeStoryStatusReturnsTheStoryAsItIsAfterTheChangeAndReadStoryShowsTh
 
 	var started, discarded, read item
 	callTool(t, session, "change_item_status",
-		map[string]any{"iteration": "1", "label": "1", "status": "in_progress"}, &started)
+		map[string]any{"label": "1", "status": "in_progress"}, &started)
 	callTool(t, session, "change_item_status", map[string]any{
-		"project": "feature-a", "iteration": "1", "label": "1", "status": "discarded", "reason": "Replaced by story 2",
+		"project": "feature-a", "label": "1", "status": "discarded", "reason": "Replaced by story 2",
 	}, &discarded)
-	callTool(t, session, "read_item", map[string]any{"iteration": "1", "label": "1"}, &read)
+	callTool(t, session, "read_item", map[string]any{"label": "1"}, &read)
 
 	if started.Status != "in_progress" || started.StartedAt == "" || started.UpdatedAt != started.StartedAt || started.ClosedAt != "" {
 		t.Errorf("change_item_status to in_progress returned %+v, want it started now and not closed", started)
@@ -47,10 +47,10 @@ func TestAStoryDoneOrDiscardedLeavesTheBacklogAndEntersTheCountOfItsIteration(t 
 			"document": map[string]any{"acceptance_criteria": []any{"It works."}},
 		}, &struct{}{})
 	}
-	callTool(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "1", "status": "done"}, &struct{}{})
+	callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "done"}, &struct{}{})
 	callTool(t, session, "change_item_status",
-		map[string]any{"iteration": "1", "label": "2", "status": "discarded", "reason": "Obsolete"}, &struct{}{})
-	callTool(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "3", "status": "in_progress"}, &struct{}{})
+		map[string]any{"label": "2", "status": "discarded", "reason": "Obsolete"}, &struct{}{})
+	callTool(t, session, "change_item_status", map[string]any{"label": "3", "status": "in_progress"}, &struct{}{})
 
 	var backlog map[string]any
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
@@ -70,11 +70,11 @@ func TestAChangeToTheStatusTheStoryHasOrOfAClosedStoryIsRefusedSayingSinceWhen(t
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
 	startIterationWithAStory(t, session)
 	var started, done item
-	callTool(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "1", "status": "in_progress"}, &started)
+	callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "in_progress"}, &started)
 
-	again := callToolError(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "1", "status": "in_progress"})
-	callTool(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "1", "status": "done"}, &done)
-	reopened := callToolError(t, session, "change_item_status", map[string]any{"iteration": "1", "label": "1", "status": "pending"})
+	again := callToolError(t, session, "change_item_status", map[string]any{"label": "1", "status": "in_progress"})
+	callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "done"}, &done)
+	reopened := callToolError(t, session, "change_item_status", map[string]any{"label": "1", "status": "pending"})
 
 	if want := `story "1" is already in_progress since ` + started.StartedAt; !strings.Contains(again, want) {
 		t.Errorf("change_item_status to the same status error = %q, want one containing %q", again, want)
@@ -93,11 +93,11 @@ func TestWhoStartsAStoryIsShownByReadStoryReadBacklogAndTheRefusalToStartItAgain
 	var started, read item
 	var backlog map[string]any
 	callTool(t, session, "change_item_status",
-		map[string]any{"iteration": "1", "label": "1", "status": "in_progress", "by": "agent 7"}, &started)
-	callTool(t, session, "read_item", map[string]any{"iteration": "1", "label": "1"}, &read)
+		map[string]any{"label": "1", "status": "in_progress", "by": "agent 7"}, &started)
+	callTool(t, session, "read_item", map[string]any{"label": "1"}, &read)
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 	again := callToolError(t, session, "change_item_status",
-		map[string]any{"iteration": "1", "label": "1", "status": "in_progress", "by": "agent 8"})
+		map[string]any{"label": "1", "status": "in_progress", "by": "agent 8"})
 
 	if started.StartedBy != "agent 7" || !reflect.DeepEqual(read, started) {
 		t.Errorf("change_item_status returned %+v and read_item %+v, want both started by \"agent 7\"", started, read)

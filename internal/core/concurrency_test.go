@@ -122,7 +122,7 @@ const (
 
 func TestStarterProcess(t *testing.T) {
 	workspace := openWorkspaceAtStart(t, "a starter")
-	_, err := workspace.ChangeItemStatus(core.StatusChange{Iteration: "1", Label: "1", Status: "in_progress"})
+	_, err := workspace.ChangeItemStatus(core.StatusChange{Label: "1", Status: "in_progress"})
 	if err != nil {
 		fmt.Println(refusedOutcome + err.Error())
 		return

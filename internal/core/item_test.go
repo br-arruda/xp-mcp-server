@@ -106,7 +106,7 @@ func createStory(t *testing.T, workspace core.Workspace, request core.NewItem) c
 	return story
 }
 
-func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t *testing.T) {
+func TestAStoryIsReadWholeByItsLabelAloneWhateverItsStatusSayingItsIteration(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -116,33 +116,29 @@ func TestAStoryIsReadWholeByTheLabelsOfItsIterationAndItsOwnWhateverItsStatus(t 
 	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "4", Title: "Wanted", Document: map[string]any{
 		"acceptance_criteria": []any{"It is read."}, "points": float64(5), "risk": map[string]any{"level": "high"},
 	}})
-	discarded := changeStatus(t, workspace, core.StatusChange{Iteration: "2", Label: "4", Status: "discarded", Reason: "Obsolete"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Label: "4", Status: "discarded", Reason: "Obsolete"})
 
-	story, err := workspace.ReadItem(core.ItemLabels{Iteration: "2", Label: "4"})
+	story, err := workspace.ReadItem(core.ItemLabels{Label: "4"})
 	if err != nil {
 		t.Fatalf("ReadItem() error = %v", err)
 	}
 
 	want := discarded
-	if want.Title != "Wanted" || want.Document["points"] != float64(5) || !reflect.DeepEqual(story, want) {
+	if want.Title != "Wanted" || want.Iteration != "2" || want.Document["points"] != float64(5) || !reflect.DeepEqual(story, want) {
 		t.Errorf("ReadItem() = %+v, want %+v", story, want)
 	}
 }
 
-func TestReadingAStoryOrAnIterationThatDoesNotExistIsRefusedNamingIt(t *testing.T) {
+func TestReadingAnItemThatDoesNotExistIsRefusedNamingItAndItsProject(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Only", Document: criteria()})
 
-	_, missingIteration := workspace.ReadItem(core.ItemLabels{Iteration: "9", Label: "1"})
-	_, missingStory := workspace.ReadItem(core.ItemLabels{Project: "feature-a", Iteration: "1", Label: "7"})
+	_, missing := workspace.ReadItem(core.ItemLabels{Project: "feature-a", Label: "7"})
 
-	if missingIteration == nil || !strings.Contains(missingIteration.Error(), `iteration "9" does not exist`) {
-		t.Errorf("ReadItem() in a missing iteration error = %v, want one naming iteration \"9\"", missingIteration)
-	}
-	if missingStory == nil || !strings.Contains(missingStory.Error(), `story or spike "7" does not exist in iteration "1"`) {
-		t.Errorf("ReadItem() of a missing story error = %v, want one naming story \"7\"", missingStory)
+	if missing == nil || !strings.Contains(missing.Error(), `story or spike "7" does not exist in project "feature-a"`) {
+		t.Errorf("ReadItem() of a missing item error = %v, want one naming item \"7\" and project \"feature-a\"", missing)
 	}
 }

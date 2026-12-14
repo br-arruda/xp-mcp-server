@@ -94,9 +94,8 @@ func refuseTakenItemLabel(tx *sql.Tx, label string) error {
 }
 
 type ItemLabels struct {
-	Project   string
-	Iteration string
-	Label     string
+	Project string
+	Label   string
 }
 
 func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
@@ -113,20 +112,19 @@ func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
 }
 
 func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
-	iteration, err := findIteration(tx, project, labels.Iteration)
-	if err != nil {
-		return Item{}, err
-	}
-	item := Item{Iteration: labels.Iteration, Label: labels.Label}
+	item := Item{Label: labels.Label}
 	var startedAt, startedBy, closedAt sql.NullString
 	var document string
-	err = tx.QueryRow(`SELECT id, type, title, status, position, created_at, updated_at, closed_at,
-			document ->> '$.started_at', document ->> '$.started_by', json_remove(document, '$.started_at', '$.started_by')
-		FROM records WHERE type IN `+itemTypes+` AND parent = ? AND label = ?`, iteration, labels.Label).
-		Scan(&item.ID, &item.Type, &item.Title, &item.Status, &item.Position, &item.CreatedAt, &item.UpdatedAt,
-			&closedAt, &startedAt, &startedBy, &document)
+	err := tx.QueryRow(`SELECT item.id, item.type, iteration.label, item.title, item.status, item.position,
+			item.created_at, item.updated_at, item.closed_at,
+			item.document ->> '$.started_at', item.document ->> '$.started_by',
+			json_remove(item.document, '$.started_at', '$.started_by')
+		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
+		WHERE item.type IN `+itemTypes+` AND item.label = ?`, labels.Label).
+		Scan(&item.ID, &item.Type, &item.Iteration, &item.Title, &item.Status, &item.Position,
+			&item.CreatedAt, &item.UpdatedAt, &closedAt, &startedAt, &startedBy, &document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Item{}, fmt.Errorf("story or spike %q does not exist in iteration %q", labels.Label, labels.Iteration)
+		return Item{}, fmt.Errorf("story or spike %q does not exist in project %q", labels.Label, project)
 	}
 	if err != nil {
 		return Item{}, err

@@ -59,12 +59,12 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesAndSpikesIn
 	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S3", Title: "Spike taken", Document: map[string]any{
 		"uncertainties": []any{"Does it scale?"}, "time_box": "30min",
 	}})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S3", Status: "in_progress", By: "agent 9"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S2", Status: "done", Discovery: "It works."})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "in_progress"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "5", Status: "in_progress", By: "agent 7"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "done", By: "agent 8"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "4", Status: "discarded", Reason: "Obsolete"})
+	changeStatus(t, workspace, core.StatusChange{Label: "S3", Status: "in_progress", By: "agent 9"})
+	changeStatus(t, workspace, core.StatusChange{Label: "S2", Status: "done", Discovery: "It works."})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Label: "5", Status: "in_progress", By: "agent 7"})
+	changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "done", By: "agent 8"})
+	changeStatus(t, workspace, core.StatusChange{Label: "4", Status: "discarded", Reason: "Obsolete"})
 
 	backlog := readBacklog(t, workspace, "")
 
@@ -90,14 +90,14 @@ func TestEachIterationOfTheBacklogCountsItsDoneAndDiscardedStoriesAndSpikesToget
 	for _, label := range []string{"1", "2", "3", "4"} {
 		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
 	}
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "1", Status: "done"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "2", Status: "done"})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "3", Status: "discarded", Reason: "Obsolete"})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "discarded", Reason: "Obsolete"})
 	for _, label := range []string{"S1", "S2", "S3"} {
 		createSpike(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Spike " + label, Document: timeBoxed()})
 	}
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S1", Status: "done", Discovery: "It works."})
-	changeStatus(t, workspace, core.StatusChange{Iteration: "1", Label: "S2", Status: "discarded", Reason: "Obsolete"})
+	changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "done", Discovery: "It works."})
+	changeStatus(t, workspace, core.StatusChange{Label: "S2", Status: "discarded", Reason: "Obsolete"})
 
 	backlog := readBacklog(t, workspace, "")
 

@@ -10,7 +10,6 @@ import (
 
 type StatusChange struct {
 	Project   string
-	Iteration string
 	Label     string
 	Status    string
 	Reason    string
@@ -23,7 +22,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	labels := ItemLabels{Project: change.Project, Iteration: change.Iteration, Label: change.Label}
+	labels := ItemLabels{Project: change.Project, Label: change.Label}
 	var item Item
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
 		item, err = findItem(tx, project.label, labels)

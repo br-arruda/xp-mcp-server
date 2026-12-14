@@ -81,18 +81,18 @@ func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	workspace := projectWithAStory(t, checkout, "feature-a")
 
-	started, stderr, status := runXP(t, checkout, "status", "1", "1", "in_progress")
+	started, stderr, status := runXP(t, checkout, "status", "1", "in_progress")
 	if want := `Story "1" of iteration "1" is now in_progress.` + "\n"; started != want || stderr != "" || status != 0 {
 		t.Errorf("xp status 1 1 in_progress: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			started, stderr, status, want)
 	}
-	discarded, stderr, status := runXP(t, checkout, "status", "--project", "feature-a", "--reason", "Replaced by 2", "1", "1", "discarded")
+	discarded, stderr, status := runXP(t, checkout, "status", "--project", "feature-a", "--reason", "Replaced by 2", "1", "discarded")
 	if want := `Story "1" of iteration "1" is now discarded.` + "\n"; discarded != want || stderr != "" || status != 0 {
 		t.Errorf("xp status 1 1 discarded: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			discarded, stderr, status, want)
 	}
 
-	story, err := workspace.ReadItem(core.ItemLabels{Iteration: "1", Label: "1"})
+	story, err := workspace.ReadItem(core.ItemLabels{Label: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,13 +106,13 @@ func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	workspace := projectWithAStory(t, checkout, "feature-a")
 
-	started, stderr, status := runXP(t, checkout, "status", "--by", "agent 7", "1", "1", "in_progress")
-	_, again, _ := runXP(t, checkout, "status", "1", "1", "in_progress")
+	started, stderr, status := runXP(t, checkout, "status", "--by", "agent 7", "1", "in_progress")
+	_, again, _ := runXP(t, checkout, "status", "1", "in_progress")
 
 	if want := `Story "1" of iteration "1" is now in_progress.` + "\n"; started != want || stderr != "" || status != 0 {
 		t.Errorf("xp status --by: printed %q, error output %q, exit status %d; want %q, nothing and 0", started, stderr, status, want)
 	}
-	story, err := workspace.ReadItem(core.ItemLabels{Iteration: "1", Label: "1"})
+	story, err := workspace.ReadItem(core.ItemLabels{Label: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,18 +134,18 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 		args []string
 		want string
 	}{
-		{[]string{"status", "1", "1", "done"},
+		{[]string{"status", "1", "done"},
 			`there is more than one open project in this repository; give the label of one of "feature-a", "feature-b"`},
-		{[]string{"status", "--project", "feature-c", "1", "1", "done"}, `project "feature-c" does not exist in this repository`},
-		{[]string{"status", "--project", "feature-a", "1", "9", "done"}, `story or spike "9" does not exist in iteration "1"`},
-		{[]string{"status", "--project", "feature-a", "1", "1", "discarded"}, `discarding a story needs --reason`},
-		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "1", "done"},
+		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in this repository`},
+		{[]string{"status", "--project", "feature-a", "9", "done"}, `story or spike "9" does not exist in project "feature-a"`},
+		{[]string{"status", "--project", "feature-a", "1", "discarded"}, `discarding a story needs --reason`},
+		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "done"},
 			`--reason applies only to a discard`},
-		{[]string{"status", "--project", "feature-a", "--discovery", "It works.", "1", "1", "done"},
+		{[]string{"status", "--project", "feature-a", "--discovery", "It works.", "1", "done"},
 			`--discovery applies only to concluding a spike`},
-		{[]string{"status", "--project", "feature-a", "1", "S1", "done"}, `concluding a spike needs --discovery`},
-		{[]string{"status", "--project", "feature-a", "1", "S1", "discarded"}, `discarding a spike needs --reason`},
-		{[]string{"status", "--project", "feature-a", "1", "1", "finished"},
+		{[]string{"status", "--project", "feature-a", "S1", "done"}, `concluding a spike needs --discovery`},
+		{[]string{"status", "--project", "feature-a", "S1", "discarded"}, `discarding a spike needs --reason`},
+		{[]string{"status", "--project", "feature-a", "1", "finished"},
 			`unknown story status "finished"; use one of "pending", "in_progress", "done", "discarded"`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, refusal.args...)
@@ -171,8 +171,8 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
 		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
 		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
-		{[]string{"status", "1", "1"}, "xp status: needs <iteration> <item> <status>"},
-		{[]string{"status", "1", "1", "done", "extra"}, "xp status: needs <iteration> <item> <status>"},
+		{[]string{"status", "1"}, "xp status: needs <label> <status>"},
+		{[]string{"status", "1", "done", "extra"}, "xp status: needs <label> <status>"},
 		{[]string{"status", "--discovery"}, "xp status: flag needs an argument: -discovery"},
 		{[]string{"status", "--reason"}, "xp status: flag needs an argument: -reason"},
 	} {
@@ -197,7 +197,7 @@ func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.
 	worktree := filepath.Join(t.TempDir(), "worktree")
 	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
 
-	confirmation, stderr, status := runXP(t, subdirectory, "status", "1", "1", "in_progress")
+	confirmation, stderr, status := runXP(t, subdirectory, "status", "1", "in_progress")
 	if !strings.Contains(confirmation, "is now in_progress") || stderr != "" || status != 0 {
 		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
 	}
@@ -219,9 +219,9 @@ func TestOutsideAGitRepositoryOrWithoutAnOriginTheErrorSaysWhatIsMissing(t *test
 		missing string
 	}{
 		{outside, []string{"backlog"}, "is not inside a git repository"},
-		{outside, []string{"status", "1", "1", "done"}, "is not inside a git repository"},
+		{outside, []string{"status", "1", "done"}, "is not inside a git repository"},
 		{withoutOrigin, []string{"backlog"}, `has no remote named "origin"`},
-		{withoutOrigin, []string{"status", "1", "1", "done"}, `has no remote named "origin"`},
+		{withoutOrigin, []string{"status", "1", "done"}, `has no remote named "origin"`},
 	} {
 		stdout, stderr, status := runXP(t, run.dir, run.args...)
 
@@ -281,12 +281,12 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}
 
-	concluded, stderr, status := runXP(t, checkout, "status", "--discovery", "It works.", "1", "S1", "done")
+	concluded, stderr, status := runXP(t, checkout, "status", "--discovery", "It works.", "S1", "done")
 	if want := `Spike "S1" of iteration "1" is now done.` + "\n"; concluded != want || stderr != "" || status != 0 {
 		t.Errorf("xp status --discovery: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			concluded, stderr, status, want)
 	}
-	spike, err := workspace.ReadItem(core.ItemLabels{Iteration: "1", Label: "S1"})
+	spike, err := workspace.ReadItem(core.ItemLabels{Label: "S1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 	}{
 		{nil, "usage: xp-dev <subcommand>", true, 2},
 		{[]string{"serve"}, `xp-dev: unknown subcommand "serve"` + "\n", true, 2},
-		{[]string{"status", "1", "1"}, "xp-dev status: needs <iteration> <item> <status>\n", true, 2},
+		{[]string{"status", "1"}, "xp-dev status: needs <label> <status>\n", true, 2},
 		{[]string{"backlog"}, "xp-dev backlog: ", false, 1},
 	} {
 		var stdout, stderr strings.Builder
