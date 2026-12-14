@@ -181,3 +181,15 @@ func closeOrFail(t *testing.T, closer io.Closer) {
 		t.Error(err)
 	}
 }
+
+func TestWithoutHomeTheErrorSaysSo(t *testing.T) {
+	isolateFromTheUser(t)
+	checkout := newCheckout(t, "https://example.com/acme/sample.git")
+	t.Setenv("HOME", "")
+
+	_, err := core.OpenWorkspace(checkout)
+
+	if err == nil || !strings.Contains(err.Error(), "HOME is not set") {
+		t.Errorf("OpenWorkspace() error = %v, want one saying HOME is not set", err)
+	}
+}
