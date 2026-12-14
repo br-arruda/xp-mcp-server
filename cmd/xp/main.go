@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,7 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `usage: xp <subcommand> [flags] [arguments]
+const usage = `usage: %s <subcommand> [flags] [arguments]
 
   mcp                                                                        start the MCP server over standard input and output
   backlog [--project <label>]                                                print the open backlog of the project
@@ -34,43 +35,43 @@ var subcommands = map[string]subcommand{
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(filepath.Base(os.Args[0]), os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(name string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return printUsage(stderr)
+		return printUsage(name, stderr)
 	}
 	if slices.Contains([]string{"-h", "-help", "--help"}, args[0]) {
-		return printHelp(stdout)
+		return printHelp(name, stdout)
 	}
 	if subcommands[args[0]] == nil {
-		_, _ = fmt.Fprintf(stderr, "xp: unknown subcommand %q\n", args[0])
-		return printUsage(stderr)
+		_, _ = fmt.Fprintf(stderr, "%s: unknown subcommand %q\n", name, args[0])
+		return printUsage(name, stderr)
 	}
 	err := subcommands[args[0]](args[1:], stdout)
 	if errors.Is(err, flag.ErrHelp) {
-		return printHelp(stdout)
+		return printHelp(name, stdout)
 	}
 	var wrongUse misuse
 	if errors.As(err, &wrongUse) {
-		_, _ = fmt.Fprintf(stderr, "xp %s: %s\n", args[0], wrongUse.reason)
-		return printUsage(stderr)
+		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongUse.reason)
+		return printUsage(name, stderr)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "xp %s: %v\n", args[0], err)
+		_, _ = fmt.Fprintf(stderr, "%s %s: %v\n", name, args[0], err)
 		return 1
 	}
 	return 0
 }
 
-func printUsage(stderr io.Writer) int {
-	_, _ = fmt.Fprintln(stderr, usage)
+func printUsage(name string, stderr io.Writer) int {
+	_, _ = fmt.Fprintf(stderr, usage+"\n", name)
 	return 2
 }
 
-func printHelp(stdout io.Writer) int {
-	if _, err := fmt.Fprintln(stdout, usage); err != nil {
+func printHelp(name string, stdout io.Writer) int {
+	if _, err := fmt.Fprintf(stdout, usage+"\n", name); err != nil {
 		return 1
 	}
 	return 0

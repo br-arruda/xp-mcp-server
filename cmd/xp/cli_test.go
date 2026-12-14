@@ -257,3 +257,43 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		}
 	}
 }
+
+func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	development := filepath.Join(t.TempDir(), "xp-dev")
+	content, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(development, content, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+
+	for _, run := range []struct {
+		args       []string
+		stderr     string
+		withUsage  bool
+		exitStatus int
+	}{
+		{nil, "usage: xp-dev <subcommand>", true, 2},
+		{[]string{"serve"}, `xp-dev: unknown subcommand "serve"` + "\n", true, 2},
+		{[]string{"status", "1", "1"}, "xp-dev status: needs <iteration> <story> <status>\n", true, 2},
+		{[]string{"backlog"}, "xp-dev backlog: ", false, 1},
+	} {
+		var stdout, stderr strings.Builder
+		cmd := exec.Command(development, run.args...)
+		cmd.Dir = outside
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+
+		var exitError *exec.ExitError
+		if !errors.As(err, &exitError) || exitError.ExitCode() != run.exitStatus || stdout.Len() != 0 ||
+			!strings.HasPrefix(stderr.String(), run.stderr) ||
+			strings.Contains(stderr.String(), "usage: xp-dev <subcommand>") != run.withUsage ||
+			strings.Contains(stderr.String(), "usage: xp <") {
+			t.Errorf("xp-dev %v: error = %v, printed %q, error output %q; want exit status %d and an error output starting with %q",
+				run.args, err, stdout.String(), stderr.String(), run.exitStatus, run.stderr)
+		}
+	}
+}
