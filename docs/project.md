@@ -72,7 +72,8 @@ author and a friend; later, anyone who wants to try it.
 ## System type
 
 A single local program with no network service and two modes: an MCP server over standard input
-and output, started by the assistant, and a command line.
+and output, started by the assistant, and a command line. A skill ships with it and tells the
+assistant how to use the server.
 
 ## Layers
 
@@ -89,6 +90,14 @@ and output, started by the assistant, and a command line.
   one project to read another. The binary is named `xp`, and one of its subcommands starts the MCP
   server.
 - **Talks to:** the core.
+
+### Skill
+- **Technology:** markdown, in `skills/`, installed in the assistant.
+- **Runs on:** the context of the assistant, when it works in a repository that has the server.
+- **Responsibility:** tell the assistant what the server is for and how the records fit in the
+  flow of the work. It grows with the server, one iteration at a time, taking from the existing
+  XP skills what still has to exist once the records are in the database.
+- **Talks to:** the assistant, which then calls the tools of the MCP server.
 
 ### Core
 - **Technology:** Go.
