@@ -389,7 +389,8 @@ func TestTwoProcessesWritingTheSameTextFromTheSameVersionAtOnceLeaveOneWriteAndO
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
-	writeText(t, filepath.Join(textsOf(home, "feature-a"), "1", "1.md"), "Read by both.\n")
+	path := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
+	writeText(t, path, "Read by both.\n")
 
 	printed := runTwoProcessesAtOnce(t, "TestTextWriterProcess", checkout, textVersion+"="+versionOf("Read by both.\n"))
 
@@ -409,6 +410,7 @@ func TestTwoProcessesWritingTheSameTextFromTheSameVersionAtOnceLeaveOneWriteAndO
 	if written != 1 || refused != 1 {
 		t.Errorf("written %d and refused %d, want exactly one of each", written, refused)
 	}
+	assertFiles(t, filepath.Dir(path), map[string]string{"1.md": current.Text, "1.md.previous": "Read by both.\n"})
 }
 
 const writtenOutcome = "outcome: wrote "

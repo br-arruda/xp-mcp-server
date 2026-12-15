@@ -105,7 +105,8 @@ func appendText(path string, content []byte) ([]byte, error) {
 
 // The new text is put in place only where no file is, so that a file saved by an editor after the
 // current one was moved aside is never overwritten. What was moved is compared rather than the file
-// in place, because a save can land between comparing a file and replacing it.
+// in place, because a save can land between comparing a file and replacing it. It is moved under a
+// name of its own, so that a refused write leaves the previous copy as it was.
 func replaceText(text Text, content []byte, version string) error {
 	if err := os.MkdirAll(filepath.Dir(text.Path), 0o700); err != nil {
 		return err
@@ -114,15 +115,14 @@ func replaceText(text Text, content []byte, version string) error {
 	if err != nil {
 		return err
 	}
-	previous := text.Path + ".previous"
-	moved, existed, err := moveAside(text.Path, previous)
+	aside, moved, err := moveAside(text.Path)
 	if err != nil {
 		return errors.Join(err, os.Remove(written))
 	}
 	textMovedAside()
 	if versionOf(moved) != version {
-		if existed {
-			err = renameNoReplace(previous, text.Path)
+		if aside != "" {
+			err = renameNoReplace(aside, text.Path)
 		}
 		return errors.Join(staleText(text, moved, version), err, os.Remove(written))
 	}
@@ -132,25 +132,39 @@ func replaceText(text Text, content []byte, version string) error {
 		err = errors.Join(staleText(text, saved, version), readErr)
 	}
 	if err != nil {
-		return errors.Join(err, os.Remove(written))
+		return errors.Join(err, keepAsPrevious(aside, text.Path), os.Remove(written))
 	}
-	return nil
+	return keepAsPrevious(aside, text.Path)
+}
+
+func keepAsPrevious(aside, path string) error {
+	if aside == "" {
+		return nil
+	}
+	return os.Rename(aside, path+".previous")
 }
 
 // The tests set it to save a file in place of the text at the one moment no other event reaches.
 var textMovedAside = func() {}
 
-// A text that has no file is moved aside as the empty text.
-func moveAside(path, previous string) (moved []byte, existed bool, err error) {
-	err = os.Rename(path, previous)
+// A text that has no file is moved aside as the empty text, and its name aside is empty.
+func moveAside(path string) (aside string, moved []byte, err error) {
+	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".aside.*")
+	if err != nil {
+		return "", nil, err
+	}
+	if err := file.Close(); err != nil {
+		return "", nil, errors.Join(err, os.Remove(file.Name()))
+	}
+	err = os.Rename(path, file.Name())
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, nil
+		return "", nil, os.Remove(file.Name())
 	}
 	if err != nil {
-		return nil, false, err
+		return "", nil, errors.Join(err, os.Remove(file.Name()))
 	}
-	moved, err = os.ReadFile(previous)
-	return moved, true, err
+	moved, err = os.ReadFile(file.Name())
+	return file.Name(), moved, err
 }
 
 // The current text goes whole into the refusal so that the caller merges its text into it and tries

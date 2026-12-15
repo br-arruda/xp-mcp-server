@@ -300,3 +300,27 @@ func TestThePlaceOfATextIsAnsweredWithTheItemOutOfItsVersionAndWrittenOnlyByTheS
 		t.Errorf("CreateStory() with the field text error = %v, want %q", err, want)
 	}
 }
+
+func TestARefusedWriteLeavesThePreviousCopyAsItWas(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+	for _, change := range []core.TextChange{
+		{Label: "14a", Text: "First.\n", Version: versionOf("")},
+		{Label: "14a", Text: "Second.\n", Version: versionOf("First.\n")},
+	} {
+		if _, err := workspace.ChangeText(change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(textsOf(home, "feature-a"), "1", "14a.md")
+	writeText(t, path, "Saved in an editor.\n")
+
+	if _, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "Mine.\n", Version: versionOf("Second.\n")}); err == nil {
+		t.Fatal("ChangeText() with a stale version error = nil, want it refused")
+	}
+
+	assertFiles(t, filepath.Dir(path), map[string]string{"14a.md": "Saved in an editor.\n", "14a.md.previous": "First.\n"})
+}
