@@ -46,10 +46,6 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 	if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "artifact: item_texts\n") {
 		t.Errorf("xp show settings --output yaml printed %q, want the settings as YAML", stdout)
 	}
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "settings", "Named settings")
-	if stdout, stderr, _ := runXP(t, checkout, "show", "story", "settings"); !strings.HasPrefix(stdout, "Story settings: Named settings\n") {
-		t.Errorf("xp show story settings printed %q, error output %q; want the story labeled settings", stdout, stderr)
-	}
 }
 
 func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved(t *testing.T) {
@@ -120,7 +116,6 @@ func TestSettingsAloneWhereTheLabelWouldBeNamesTheSettingsWhereverTheFlagsAreAnd
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "settings", "Named settings")
 	asItem := "xp edit: \"settings\" alone edits the settings of the project, which take no flag of a story or a spike; " +
 		"a story or a spike labeled settings is edited with its type, as in \"xp edit story --title <title> settings\"\n"
 	nothingToChange := "xp edit: needs <artifact> with --storage and --path, or language with --mode\n"
@@ -135,9 +130,6 @@ func TestSettingsAloneWhereTheLabelWouldBeNamesTheSettingsWhereverTheFlagsAreAnd
 		{[]string{"edit", "settings"}, "", nothingToChange, 2},
 		{[]string{"edit", "--project", "feature-a", "settings"}, "", nothingToChange, 2},
 		{[]string{"show", "--deleted", "settings"}, "", "xp show: flag provided but not defined: -deleted\n", 2},
-		{[]string{"edit", "story", "--title", "Renamed", "settings"}, "Story settings: Renamed\n", "", 0},
-		{[]string{"edit", "--title", "Renamed again", "story", "settings"}, "Story settings: Renamed again\n", "", 0},
-		{[]string{"show", "--project", "feature-a", "story", "settings"}, "Story settings: Renamed again\n", "", 0},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 

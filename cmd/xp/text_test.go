@@ -55,7 +55,6 @@ func TestShowTextPrintsOnlyThePathOrWhatTheToolAnswersAndTakesTheTypeAfterTheFla
 	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "text", "Named text")
 	story := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
 	iteration := filepath.Join(textsOf(home, "feature-a"), "1.md")
 	writeText(t, story, "Results.\n")
@@ -82,7 +81,6 @@ func TestShowTextPrintsOnlyThePathOrWhatTheToolAnswersAndTakesTheTypeAfterTheFla
 		{[]string{"show", "text", "--output", "yaml", "1"}, "label: '1'\npath: " + story +
 			"\nproject: feature-a\ntext: |\n  Results.\ntype: story\nversion: f612a1379caaadc0\n", "", 0},
 		{[]string{"show", "text", "spike", "1"}, "", `xp show: "1" is a story, not a spike` + "\n", 1},
-		{[]string{"show", "text"}, "Story text: Named text\n", "", 0},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 

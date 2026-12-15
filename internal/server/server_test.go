@@ -29,6 +29,33 @@ func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
 	}
 }
 
+func TestTheCreateToolsRefuseALabelThatIsAWordOfTheCommandLineListingTheWords(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"}, &struct{}{})
+
+	for _, call := range []struct {
+		tool      string
+		arguments map[string]any
+		label     string
+	}{
+		{"create_project", map[string]any{"label": "recover"}, `the project label "recover"`},
+		{"create_iteration", map[string]any{"label": "open", "title": "Second"}, `the iteration label "open"`},
+		{"create_story", map[string]any{"iteration": "1", "label": "stories", "title": "Named",
+			"document": map[string]any{"acceptance_criteria": []any{"It works."}}}, `the story label "stories"`},
+		{"create_spike", map[string]any{"iteration": "1", "label": "decisions", "title": "Named",
+			"document": map[string]any{"uncertainties": []any{"Why?"}, "time_box": "1h"}}, `the spike label "decisions"`},
+	} {
+		message := callToolError(t, session, call.tool, call.arguments)
+
+		want := call.label + " is a word of the command line; a label cannot be any of: mcp, backlog, list, "
+		if !strings.Contains(message, want) || !strings.Contains(message, ", item_texts") {
+			t.Errorf("%s error = %q, want one containing %q and the words up to item_texts", call.tool, message, want)
+		}
+	}
+}
+
 type iteration struct {
 	ID        int64  `json:"id"`
 	Label     string `json:"label"`

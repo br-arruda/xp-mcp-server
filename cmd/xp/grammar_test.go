@@ -1,9 +1,13 @@
 package main_test
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
@@ -43,29 +47,36 @@ func TestTheTypeOfAStoryOrASpikeMayComeBeforeItsLabelAndIsCheckedAgainstTheRecor
 	}
 }
 
-func TestALabelEqualToATypeWordStillNamesItsItemAlone(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+func TestALabelThatIsAWordOfTheCommandLineIsRefusedAtCreationAndNothingIsCreated(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "story", "Named story")
-	runXP(t, checkout, "create", "spike", "--iteration", "1", "--uncertainty", "Why?", "--time-box", "1h", "iteration", "Named iteration")
 
 	for _, run := range []struct {
-		args   []string
-		stdout string
+		args  []string
+		label string
 	}{
-		{[]string{"show", "story"}, "Story story: Named story\n"},
-		{[]string{"show", "story", "story"}, "Story story: Named story\n"},
-		{[]string{"show", "iteration"}, "Spike iteration: Named iteration\n"},
-		{[]string{"show", "spike", "iteration"}, "Spike iteration: Named iteration\n"},
-		{[]string{"status", "story", "in_progress"}, `Story "story" of iteration "1" is now in_progress.` + "\n"},
-		{[]string{"status", "story", "story", "pending"}, `Story "story" of iteration "1" is now pending.` + "\n"},
+		{[]string{"create", "project", "list"}, `the project label "list"`},
+		{[]string{"create", "iteration", "iterations", "Second"}, `the iteration label "iterations"`},
+		{[]string{"create", "story", "--iteration", "1", "--criterion", "It works.", "story", "Named story"}, `the story label "story"`},
+		{[]string{"create", "spike", "--iteration", "1", "--uncertainty", "Why?", "--time-box", "1h", "settings", "Named settings"},
+			`the spike label "settings"`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
-		if !strings.HasPrefix(stdout, run.stdout) || stderr != "" || status != 0 {
-			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.stdout)
+		want := "xp create: " + run.label + " is a word of the command line; a label cannot be any of: mcp, backlog, list, "
+		if stdout != "" || !strings.HasPrefix(stderr, want) || !strings.HasSuffix(stderr, ", item_texts\n") || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q... and 1", run.args, stdout, stderr, status, want)
 		}
+	}
+	if listed, _, _ := runXP(t, checkout, "list", "items"); strings.Count(listed, "\n") != 4 {
+		t.Errorf("xp list items printed %q, want only story 1", listed)
+	}
+	if listed, _, _ := runXP(t, checkout, "list", "iterations"); strings.Count(listed, "\n") != 4 {
+		t.Errorf("xp list iterations printed %q, want only iteration 1", listed)
+	}
+	if _, err := os.Stat(core.DatabasePath(home, "acme", "sample", "list")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the database of a project labeled list: %v, want none", err)
 	}
 }
 

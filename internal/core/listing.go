@@ -22,8 +22,8 @@ type ListedIteration struct {
 }
 
 func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
-	if status != "" && status != statusOpen && status != statusClosed {
-		return Iterations{}, unknownStatus("iteration", status, []string{statusOpen, statusClosed})
+	if status != "" && !slices.Contains(iterationStatuses, status) {
+		return Iterations{}, unknownStatus("iteration", status, iterationStatuses)
 	}
 	chosen, err := w.chooseProject(project)
 	if err != nil {
