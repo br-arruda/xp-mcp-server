@@ -76,8 +76,8 @@ func TestALabelThatIsAWordOfTheCommandLineIsRefusedForEveryKindOfRecordListingTh
 			return errorOf(workspace.CreateSpike(core.NewItem{Project: "feature-a", Iteration: "1", Label: label, Title: "Reserved", Document: timeBoxed()}))
 		},
 	}
-	words := "mcp, backlog, list, show, create, edit, move, status, close, delete, recover, " +
-		"project, projects, iteration, iterations, item, items, story, stories, spike, spikes, text, settings, language, " +
+	words := "mcp, backlog, list, show, create, edit, move, status, close, delete, recover, install, " +
+		"project, projects, iteration, iterations, item, items, story, stories, spike, spikes, text, settings, language, skill, " +
 		"pending, in_progress, done, discarded, deleted, open, closed, " +
 		"project_document, decisions, contracts, item_texts"
 

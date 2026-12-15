@@ -23,8 +23,21 @@ To try the code of a clone beside the installed release, `mise run install-dev` 
 `xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
 
 The server comes with a skill that tells the assistant how to keep its XP records through it, in
-`skills/xp/`. `mise run install-dev` also installs it as `xp-dev` in `~/.agents/skills/xp-dev/`,
-linked from `~/.claude/skills/xp-dev`, beside any `xp` skill you already have.
+`skills/xp/`, and the binary carries it. Install it with:
+
+```sh
+xp install skill
+```
+
+It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`. Run it
+again after an upgrade to replace what it installed before. It never replaces a folder or a link
+it did not install: when you already have a skill named `xp` there, it refuses and changes
+nothing, and `xp install skill --name <name>` installs this one under another name: up to 64
+lower-case letters, digits and hyphens, starting with a letter or a digit.
+`mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
+beside any `xp` skill you already have. A `~/.agents/skills/xp-dev/` folder left by an earlier
+`install-dev`, which copied the skill without the mark of `xp install skill`, is refused: remove
+it once by hand.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that
 one off in the project where you use this one, so that only one of them reaches the assistant.
@@ -117,6 +130,23 @@ from the database; `xp recover` brings the item back with the status it had when
 A closed iteration takes back only what agrees with its record: no pending or in-progress item,
 and a discarded one only when the iteration ended, not when it closed as finished.
 
+## Releases
+
+A release is cut by GitHub Actions, with no manual step, at every push to `master` that brings a
+`feat` or a `fix` commit since the last release, once the check of that push passes. The version
+follows the commits ([svu](https://github.com/caarlos0/svu)): a `fix` raises the patch and a `feat`
+the minor. While the project is at 0.x, a breaking change also raises only the minor. A push with
+no `feat` and no `fix` releases nothing.
+
+The job pushes the tag before it publishes the release, so when a release fails after that, running
+the job again finds the tag and releases nothing: delete the tag on GitHub, then run the job again.
+
+Each release ([GoReleaser](https://goreleaser.com), configured in
+[`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
+on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
+since the release before, under Features and Fixes, and below them the pull requests the release
+brings. `xp --version` answers the version, the commit and the date of the build.
+
 ## Checking the code
 
 With Go and [mise](https://mise.jdx.dev) installed:
@@ -128,7 +158,18 @@ mise run check
 It runs `go vet`, the linter and the tests. The linter also fails on a file that is not formatted,
 without rewriting it. Its version is pinned in `mise.toml`, and mise installs it on the first run.
 
+GitHub Actions runs the same `mise run check` on every pull request and on every push to `master`
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and a failing check fails the run.
+
 `mise run build` builds the binary into `bin/xp`, which git ignores.
+
+```sh
+mise run release-check
+```
+
+It validates the GoReleaser configuration and builds the release of the four platforms into
+`dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull
+request and every push to `master`, so a broken release configuration shows before the merge.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types
 listed in the Convention section of [`docs/contract.md`](docs/contract.md). With
@@ -145,5 +186,9 @@ tests and sends the analysis of the current branch to Sonar, and fails when a te
 Gate fails; `SKIP=sonar git push` skips it.
 
 `mise run sonar` needs `sonar-scanner` on the `PATH`, and `SONAR_TOKEN=<token>` and
-`SONAR_HOST_URL=<server address>` in a `.env` at the root of the clone, which git ignores. After
-each merge, run it on `master` to analyse `master`.
+`SONAR_HOST_URL=<server address>` in a `.env` at the root of the clone, which git ignores.
+
+The same analysis runs in GitHub Actions after `mise run check`, as the analysis of the pull request
+on every pull request and as the analysis of `master` on every push to `master`, and a failing
+Quality Gate fails the run. GitHub gives no secrets to a pull request from a fork, so the analysis
+of such a pull request cannot run there.

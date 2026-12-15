@@ -1,0 +1,295 @@
+package main_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/skills"
+)
+
+func TestInstallSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSaysWhereAndFromWhichBuild(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+	assertTheSkillIsInstalled(t, installed, "xp")
+	if target, err := os.Readlink(link); err != nil || target != installed {
+		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	}
+}
+
+func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
+	t.Helper()
+	carried, err := fs.Sub(skills.XP, "xp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = fs.WalkDir(carried, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		want, _ := fs.ReadFile(carried, path)
+		if path == "SKILL.md" {
+			want = bytes.Replace(want, []byte("\nname: xp\n"), []byte("\nname: "+name+"\n"), 1)
+		}
+		if got, err := os.ReadFile(filepath.Join(installed, path)); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("the installed %s differs from the skill the binary carries (%v)", path, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marker, err := os.ReadFile(filepath.Join(installed, ".installed-by-xp")); err != nil || !strings.Contains(string(marker), "development build") {
+		t.Errorf("the marker of the installed skill holds %q (%v), want the description of the build", marker, err)
+	}
+}
+
+func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeftTheSkillLeaveTheFolder(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	if _, stderr, status := runXP(t, t.TempDir(), "install", "skill"); status != 0 {
+		t.Fatalf("the first install failed: %s", stderr)
+	}
+	left := filepath.Join(installed, "references", "left-the-skill.md")
+	if err := os.WriteFile(left, []byte("a reference an earlier build carried\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(installed, ".installed-by-xp"), []byte("0.1.0 (commit 0a0a0a0, built 2026-12-01T00:00:00Z)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp install skill again: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+	if _, err := os.Lstat(left); !os.IsNotExist(err) {
+		t.Errorf("%s is still there after the reinstall (%v)", left, err)
+	}
+	assertTheSkillIsInstalled(t, installed, "xp")
+	if target, err := os.Readlink(link); err != nil || target != installed {
+		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	}
+}
+
+func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereAndHowToUseAnotherName(t *testing.T) {
+	for _, foreign := range []struct {
+		name  string
+		place func(t *testing.T, installed, link string)
+		says  string
+	}{
+		{"a skill folder without the marker", func(t *testing.T, installed, _ string) {
+			mustWrite(t, filepath.Join(installed, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+		}, "%[1]s is a folder that xp did not install"},
+		{"a link to another folder", func(t *testing.T, _, link string) {
+			elsewhere := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(link))), "elsewhere")
+			mustWrite(t, filepath.Join(elsewhere, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(elsewhere, link); err != nil {
+				t.Fatal(err)
+			}
+		}, "%[2]s is a link to " + "%[3]s that xp did not install"},
+		{"a regular file at the path of the link", func(t *testing.T, _, link string) {
+			mustWrite(t, link, "not a skill\n")
+		}, "%[2]s is a file that xp did not install"},
+		{"a link at the destination to a folder xp installed", func(t *testing.T, installed, _ string) {
+			mustInstall(t, "install", "skill")
+			elsewhere := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(installed))), "elsewhere")
+			if err := os.Rename(installed, elsewhere); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(elsewhere, installed); err != nil {
+				t.Fatal(err)
+			}
+		}, "%[1]s is a link to " + "%[3]s that xp did not install"},
+		{"a link at the destination to another skill xp installed", func(t *testing.T, installed, _ string) {
+			mustInstall(t, "install", "skill", "--name", "other")
+			if err := os.Symlink(filepath.Join(filepath.Dir(installed), "other"), installed); err != nil {
+				t.Fatal(err)
+			}
+		}, "%[1]s is a link to " + "%[4]s that xp did not install"},
+	} {
+		t.Run(foreign.name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+			foreign.place(t, installed, link)
+			before := snapshot(t, home)
+
+			stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+			says := fmt.Sprintf(foreign.says, installed, link, filepath.Join(home, "elsewhere"), filepath.Join(home, ".agents", "skills", "other"))
+			if stdout != "" || status != 1 || !strings.Contains(stderr, says) || !strings.Contains(stderr, "--name <name>") {
+				t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want nothing, an error saying %q and --name <name>, and 1",
+					stdout, stderr, status, says)
+			}
+			assertUnchanged(t, before, snapshot(t, home))
+		})
+	}
+}
+
+func assertUnchanged(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	for path := range maps.Collect(func(yield func(string, string) bool) {
+		maps.All(before)(yield)
+		maps.All(after)(yield)
+	}) {
+		if before[path] != after[path] {
+			t.Errorf("%s changed: it was %.40q, it is %.40q", path, before[path], after[path])
+		}
+	}
+}
+
+func mustInstall(t *testing.T, args ...string) {
+	t.Helper()
+	if _, stderr, status := runXP(t, t.TempDir(), args...); status != 0 {
+		t.Fatalf("xp %s failed: %s", strings.Join(args, " "), stderr)
+	}
+}
+
+func mustWrite(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	entries := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			entries[path] = "link to " + target
+			return err
+		case entry.IsDir():
+			entries[path] = "folder"
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		entries[path] = string(content)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMatter(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp-dev"), filepath.Join(home, ".claude", "skills", "xp-dev")
+
+	mustInstall(t, "install", "skill", "--name", "0-"+strings.Repeat("x", 62))
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "xp-dev")
+
+	want := "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp install skill --name xp-dev: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+	if skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md")); err != nil || !strings.HasPrefix(string(skill), "---\nname: xp-dev\n") {
+		t.Errorf("the installed SKILL.md starts %.30q (%v), want the name xp-dev in its front matter", skill, err)
+	}
+	assertTheSkillIsInstalled(t, installed, "xp-dev")
+	if target, err := os.Readlink(link); err != nil || target != installed {
+		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	}
+}
+
+func TestInstallSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseThatWritesNothing(t *testing.T) {
+	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp", "x p", "x\ndescription: y", "a: b", "#x", "[x]",
+		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 65)} {
+		home := gittest.IsolateFromTheUser(t)
+
+		stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", name)
+
+		if stdout != "" || status != 2 || !strings.Contains(stderr, "lower-case letters, digits and hyphens") {
+			t.Errorf("xp install skill --name %q: printed %q, error output %q, exit status %d; want nothing, a wrong use and 2",
+				name, stdout, stderr, status)
+		}
+		if written := snapshot(t, home); len(written) != 1 {
+			t.Errorf("xp install skill --name %q wrote %v", name, written)
+		}
+	}
+}
+
+func TestInstallWithoutTheTypeSkillIsAWrongUse(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	for _, args := range [][]string{{"install"}, {"install", "story"}, {"install", "--name", "xp-dev"}, {"install", "skill", "extra"}} {
+		stdout, stderr, status := runXP(t, t.TempDir(), args...)
+
+		if stdout != "" || status != 2 || !strings.HasPrefix(stderr, "xp install: ") || !strings.Contains(stderr, "usage:") {
+			t.Errorf("xp %s: printed %q, error output %q, exit status %d; want nothing, a wrong use with the usage and 2",
+				strings.Join(args, " "), stdout, stderr, status)
+		}
+	}
+}
+
+func TestTheHelpOfInstallSkillSaysWhereItInstallsAndExplainsTheFlags(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+
+	stdout, _, status := runXP(t, t.TempDir(), "install", "skill", "--help")
+	if !strings.HasPrefix(stdout, "usage: xp install skill [flags]\n") || !strings.Contains(stdout, "-name") ||
+		!strings.Contains(stdout, ".agents/skills") || status != 0 {
+		t.Errorf("xp install skill --help printed %q with exit status %d; want its usage, where it installs, the flag --name and 0", stdout, status)
+	}
+}
+
+func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucceeds(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	installed := filepath.Join(home, ".agents", "skills", "xp")
+	mustInstall(t, "install", "skill")
+	before := snapshot(t, home)
+	saved := *xp.CopySkill
+	t.Cleanup(func() { *xp.CopySkill = saved })
+	*xp.CopySkill = func(dir string, skill fs.FS) error {
+		return errors.Join(saved(dir, skill), errors.New("no space left on device"))
+	}
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+	if stdout != "" || status != 1 || !strings.Contains(stderr, "no space left on device") {
+		t.Errorf("xp install skill failing half way: printed %q, error output %q, exit status %d; want nothing, the failure and 1", stdout, stderr, status)
+	}
+	assertUnchanged(t, before, snapshot(t, home))
+	*xp.CopySkill = saved
+	mustInstall(t, "install", "skill")
+	assertTheSkillIsInstalled(t, installed, "xp")
+}
+
+func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	skillsFolder := filepath.Join(home, ".agents", "skills")
+	mustWrite(t, filepath.Join(skillsFolder, ".xp.installing-by-xp", "SKILL.md"), "half of a skill\n")
+	mustWrite(t, filepath.Join(skillsFolder, ".xp.replaced-by-xp", "SKILL.md"), "an earlier install\n")
+
+	mustInstall(t, "install", "skill")
+
+	assertTheSkillIsInstalled(t, filepath.Join(skillsFolder, "xp"), "xp")
+	if entries, err := os.ReadDir(skillsFolder); err != nil || len(entries) != 1 {
+		t.Errorf("%s holds %v (%v), want only the installed skill", skillsFolder, entries, err)
+	}
+}

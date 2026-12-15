@@ -43,8 +43,10 @@ A label cannot be a word of the command line: a verb, a type, a status or an art
   close iteration                    close an iteration whose stories and spikes are all done or discarded
   delete [story|spike]               take a story or a spike out of sight, removing nothing
   recover [story|spike]              bring a deleted story or spike back with the status it had
+  install skill                      install the skill this build carries, which tells the assistant how to use the server
 
-Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.`
+Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
+Run "%[1]s --version" to see which build of %[1]s this is.`
 
 type misuse struct{ reason string }
 
@@ -75,6 +77,7 @@ var subcommands = map[string]subcommand{
 	"close":   closeRecord,
 	"delete":  deleteItem,
 	"recover": recoverItem,
+	"install": install,
 }
 
 func main() {
@@ -88,11 +91,15 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 	if slices.Contains(helpFlags, args[0]) {
 		return printHelp(name, stdout)
 	}
-	if subcommands[args[0]] == nil {
+	command := subcommands[args[0]]
+	if args[0] == versionFlag {
+		command = printVersion(name)
+	}
+	if command == nil {
 		_, _ = fmt.Fprintf(stderr, "%s: unknown command %q\n", name, args[0])
 		return printUsage(name, stderr)
 	}
-	err := subcommands[args[0]](args[1:], stdout)
+	err := command(args[1:], stdout)
 	if errors.Is(err, flag.ErrHelp) {
 		return printHelp(name, stdout)
 	}
@@ -160,7 +167,7 @@ func serveMCP(args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return server.New(workingDir).Run(context.Background(), &mcp.StdioTransport{})
+	return server.New(workingDir, buildDescription()).Run(context.Background(), &mcp.StdioTransport{})
 }
 
 func printBacklog(args []string, stdout io.Writer) error {

@@ -1,0 +1,72 @@
+# ADR-010 — Checks, releases and installation
+
+**Date:** 2026-12-15
+**Status:** Accepted
+
+## Context
+Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
+commit and before the push, described in `README.md`), and the program was installed only from a
+clone, with Go. The repository is public, works trunk-based, merges pull requests by a merge
+commit without squash, and every commit follows Conventional Commits. The owner asked for the
+checks and the Sonar analysis on every pull request and on `master`, for a build and a release
+from `master` with a changelog, and for the installation with mise from the release.
+
+## Decision
+- **Checks.** A workflow of GitHub Actions runs `mise run check`, the same command a person runs,
+  on every pull request and on every push to `master`, and then sends the analysis to Sonar with
+  the official action, in the same job, because the coverage profile is there. A failing check or
+  Quality Gate fails the job, and `master` requires the job before a merge. The hooks stay.
+- **Workflows hold secrets and write releases,** so every action is pinned by the full commit of
+  a released version, each job asks only for the permission it needs, and the token and the
+  address of Sonar reach one step, as secrets.
+- **A release is cut at every push to `master` that brings a `feat` or a `fix`,** with no manual
+  step, once the checks of that push pass. The version follows the commits since the last tag
+  (`svu`): a `fix` raises the patch, a `feat` the minor, and while the project is at 0.x a
+  breaking change also raises only the minor. A push with neither releases nothing. The job
+  creates the tag and GoReleaser publishes the release. Nobody tags by hand.
+- **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, and
+  the file of their checksums. Its notes list the `feat` and `fix` commits since the release
+  before, under two titles, with no author on the line; below them come the pull requests the
+  release brings, as GitHub lists them, so that a delivery is related to its pull request.
+- **The program says its version:** `xp --version` prints the version, the commit and the date
+  of a release, and for any other build that it is a development build, with its commit. The
+  MCP server announces the same.
+- **The skill comes inside the program.** The binary carries the skill of its own commit, and
+  `xp install skill` writes it to `~/.agents/skills/<name>`, linked from
+  `~/.claude/skills/<name>`. It marks the folder it installs and replaces only a real folder
+  that holds its mark; anything else at either place is refused, and `--name` installs the
+  skill under another name. The development install uses the same command.
+- **Installation:** with mise, from the release (`github:br-arruda/xp-mcp-server`), then
+  `xp install skill`; from a clone, with Go, for whoever changes the code.
+
+## Alternatives considered
+- A pull request of release kept by a tool, with a changelog file versioned — rejected by the
+  owner: it adds a merge to every release.
+- A tag pushed by hand — rejected by the owner: a manual step.
+- The notes GitHub generates alone, one line per pull request — rejected as the whole of the
+  notes: a pull request here can be a whole iteration; kept as the list below the changelog.
+- Every commit in the changelog — rejected by the owner: a release of one iteration passes a
+  hundred lines of documentation, tests and refactorings.
+- The skill installed only from a clone — rejected by the owner: who installs the release would
+  get a server with nothing to tell the assistant how to use it.
+- A token of Sonar only for the workflows — not chosen by the owner; the workflows use the same
+  analysis token as the local hook.
+
+## Consequences
+- A pull request from a fork gets no secrets from GitHub, so its analysis cannot run and its
+  job fails at that step.
+- The release job runs only on `master`, so a pull request cannot prove it; every pull request
+  validates the release configuration and builds the four platforms without publishing.
+- The tag is pushed before the release is published: when a release fails after that, the tag
+  is deleted on GitHub and the job run again.
+- The first release, `v0.1.0`, lists the `feat` and `fix` commits of the whole history.
+- Windows is compiled by nobody and released for nobody; the binaries for macOS are built on
+  Linux and were never run by the project.
+- `xp install skill` writes outside the folder of the project, in the home of whoever runs it,
+  and only on that command. It knows two assistants' folders; a home where
+  `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
+- Two runs of `xp install skill` for the same name within a few milliseconds share the folder
+  the skill is assembled in, and can leave it with files missing while one of them says it was
+  installed; a run alone afterwards repairs it. Kept as a limit by the owner's decision of
+  2026-12-15: nobody runs two at once.
+- `install` and `skill` are words of the command line, reserved as labels (ADR-009).

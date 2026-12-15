@@ -1,0 +1,21 @@
+version: 2
+
+builds:
+  - main: ./cmd/xp
+    binary: xp
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+changelog:
+  use: github
+  # One person writes this project, and the author's e-mail stays off the public release page.
+  format: "{{ .SHA }}: {{ .Message }}"
+  groups:
+    - title: Features
+      regexp: '^feat(\([^)]+\))?!?:'
+      order: 0
+    - title: Fixes
+      regexp: '^fix(\([^)]+\))?!?:'
+      order: 1

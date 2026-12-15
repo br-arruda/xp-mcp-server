@@ -1,5 +1,7 @@
 [tools]
 golangci-lint = "2.16.0"
+goreleaser = "2.20.6"
+svu = "3.4.4"
 
 [env]
 # SONAR_TOKEN and SONAR_HOST_URL for `mise run sonar`. Git ignores the file.
@@ -32,24 +34,23 @@ run = [
 description = "Build ./cmd/xp into bin/xp"
 run = "go build -o bin/xp ./cmd/xp"
 
+[tasks.release-check]
+description = "Validate the GoReleaser configuration and build the release of every platform into dist/ without publishing it"
+run = [
+  "goreleaser check",
+  "goreleaser release --snapshot --clean",
+]
+
 [tasks.sonar]
 description = "Run the tests and send the analysis of the current branch to Sonar; fails when the Quality Gate fails"
 depends = ["test"]
 run = 'sonar-scanner -Dsonar.branch.name="$(git branch --show-current)"'
 
 [tasks.install-dev]
-description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, and the skill as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"
+description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, then install with it the skill it carries as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build; a ~/.agents/skills/xp-dev folder left by an earlier install-dev is refused and is removed once by hand"
 run = [
   'mkdir -p "$HOME/.local/bin"',
   'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
-  'rm -rf "$HOME/.agents/skills/xp-dev"',
-  'mkdir -p "$HOME/.agents/skills"',
-  'cp -R skills/xp "$HOME/.agents/skills/xp-dev"',
-  '''sed '1,/^---$/s/^name: xp$/name: xp-dev/' skills/xp/SKILL.md > "$HOME/.agents/skills/xp-dev/SKILL.md"''',
-  'rm -rf "$HOME/.claude/skills/xp-dev"',
-  'mkdir -p "$HOME/.claude/skills"',
-  'ln -s "$HOME/.agents/skills/xp-dev" "$HOME/.claude/skills/xp-dev"',
   'echo "Installed the development build at $HOME/.local/bin/xp-dev"',
-  'echo "Installed the development skill at $HOME/.agents/skills/xp-dev"',
-  'echo "Linked it from $HOME/.claude/skills/xp-dev"',
+  '"$HOME/.local/bin/xp-dev" install skill --name xp-dev',
 ]

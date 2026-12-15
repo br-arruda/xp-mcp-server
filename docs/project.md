@@ -92,12 +92,14 @@ assistant how to use the server.
 - **Responsibility:** give the person at the terminal what the tools give the assistant, over the
   same records and under the same rules (list, show, create, edit, reorder, change status and
   close), in text made for reading, JSON or YAML; delete and recover a record, which the MCP
-  server does not; change the project settings and authorize one project to read another. The
-  binary is named `xp`, and one of its subcommands starts the MCP server.
+  server does not; change the project settings and authorize one project to read another; say
+  which build it is and install the skill it carries. The binary is named `xp`, and one of its
+  subcommands starts the MCP server.
 - **Talks to:** the core.
 
 ### Skill
-- **Technology:** markdown, in `skills/`, installed in the assistant.
+- **Technology:** markdown, in `skills/`, carried inside the binary and installed in the
+  assistant by `xp install skill`.
 - **Runs on:** the context of the assistant, when it works in a repository that has the server.
 - **Responsibility:** carry the procedures of the methodology (vision, architecture, refinement,
   planning game, the TDD cycle, review, decisions, contract and closing) and say where each
@@ -121,6 +123,14 @@ assistant how to use the server.
 - **Responsibility:** keep the structure of the work in progress (project, iterations, stories,
   spikes, reviews, technical debts and links) in fixed columns plus one JSON document per record.
 - **Talks to:** the core.
+
+### Delivery
+- **Technology:** GitHub Actions, the Sonar scan action, GoReleaser and `svu`.
+- **Runs on:** GitHub's runners, on every pull request and on every push to `master`.
+- **Responsibility:** run the checks a person runs and the Sonar analysis; from `master`, when
+  the commits bring a `feat` or a `fix`, compute the version, tag it and publish the release
+  with its archives, checksums and notes (ADR-010).
+- **Talks to:** GitHub and the Sonar server. The program itself still opens no connection.
 
 ### Files
 - **Technology:** markdown and code, in ordinary files.
@@ -177,3 +187,4 @@ flowchart LR
 | [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
 | [ADR-008](decisions/ADR-008-opening-the-project-database.md) | Opening the project database |
 | [ADR-009](decisions/ADR-009-grammar-of-the-command-line.md) | The grammar of the command line |
+| [ADR-010](decisions/ADR-010-checks-releases-and-installation.md) | Checks, releases and installation |
