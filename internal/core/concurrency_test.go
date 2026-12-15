@@ -21,6 +21,8 @@ const (
 	starterLabel   = "XP_TEST_STARTER_LABEL"
 	starterVersion = "XP_TEST_STARTER_VERSION"
 	editorVersion  = "XP_TEST_EDITOR_VERSION"
+	changerVersion = "XP_TEST_CHANGER_VERSION"
+	processIndex   = "XP_TEST_PROCESS_INDEX"
 )
 
 func TestTwoProcessesCreatingTheSameProjectAtOnceBothSucceed(t *testing.T) {
@@ -60,7 +62,8 @@ func runTwoProcessesAtOnce(t *testing.T, body, checkout string, env ...string) [
 		processes[i].Stderr = os.Stderr
 		processes[i].Env = append(append(os.Environ(),
 			writerCheckout+"="+checkout,
-			writerStartAt+"="+startAt), env...)
+			writerStartAt+"="+startAt,
+			processIndex+"="+strconv.Itoa(i)), env...)
 		if err := processes[i].Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -124,10 +127,11 @@ func assertOnlyOneStarts(t *testing.T, checkout string, read core.Item) {
 		switch {
 		case strings.Contains(output, startedOutcome):
 			started++
-		case strings.Contains(output, refusedOutcome) && strings.Contains(output, itemType+` "`+label+`" is already in_progress since`):
+		case strings.Contains(output, refusedOutcome) && strings.Contains(output, itemType+` "`+label+`" is already in_progress since`) &&
+			strings.Contains(output, ` by "process `):
 			refused++
 		default:
-			t.Errorf("a starter printed %q, want it started or refused because the %s is already in progress", output, itemType)
+			t.Errorf("a starter printed %q, want it started or refused because the %s is already in progress by the other", output, itemType)
 		}
 	}
 	if started != 1 || refused != 1 {
@@ -144,6 +148,7 @@ func TestStarterProcess(t *testing.T) {
 	workspace := openWorkspaceAtStart(t, "a starter")
 	_, err := workspace.ChangeItemStatus(core.StatusChange{
 		Label: os.Getenv(starterLabel), Version: os.Getenv(starterVersion), Status: "in_progress",
+		By: "process " + strconv.Itoa(os.Getpid()),
 	})
 	if err != nil {
 		fmt.Println(refusedOutcome + err.Error())
@@ -220,4 +225,56 @@ func TestEditorProcess(t *testing.T) {
 		return
 	}
 	fmt.Println(editedOutcome + title)
+}
+
+func TestTwoProcessesChangingTheStatusOfTheSameStoryFromTheSameVersionAtOnceOnlyOneSucceeds(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
+	read := changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "in_progress"})
+
+	printed := runTwoProcessesAtOnce(t, "TestStatusChangerProcess", checkout, changerVersion+"="+read.Version)
+
+	current := readItem(t, workspace, "1")
+	// Whoever loses sees what the winner left: a story back to pending answers the stale refusal with
+	// its content, a story done answers that it never changes again.
+	loserRefusal := map[string]string{
+		"pending": `story "1" changed since version ` + read.Version,
+		"done":    `story "1" is done since ` + current.ClosedAt,
+	}[current.Status]
+	var changed, refused int
+	for _, output := range printed {
+		switch {
+		case strings.Contains(output, changedOutcome+current.Status):
+			changed++
+		case loserRefusal != "" && strings.Contains(output, refusedOutcome+loserRefusal) &&
+			(current.Status == "done" || strings.Contains(output, `"version":"`+current.Version+`"`)):
+			refused++
+		default:
+			t.Errorf("a changer printed %q, want it changed the story to %s or refused saying so", output, current.Status)
+		}
+	}
+	if changed != 1 || refused != 1 {
+		t.Errorf("changed %d and refused %d, want exactly one of each", changed, refused)
+	}
+}
+
+const changedOutcome = "outcome: changed to "
+
+func TestStatusChangerProcess(t *testing.T) {
+	workspace := openWorkspaceAtStart(t, "a status changer")
+	index, err := strconv.Atoi(os.Getenv(processIndex))
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := []string{"pending", "done"}[index]
+	_, err = workspace.ChangeItemStatus(core.StatusChange{Label: "1", Version: os.Getenv(changerVersion), Status: status})
+	if err != nil {
+		fmt.Println(refusedOutcome + err.Error())
+		return
+	}
+	fmt.Println(changedOutcome + status)
 }
