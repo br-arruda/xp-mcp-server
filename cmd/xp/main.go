@@ -166,6 +166,9 @@ func printBacklog(args []string, stdout io.Writer) error {
 }
 
 func showItem(args []string, stdout io.Writer) error {
+	if len(args) > 1 && args[0] == "iteration" {
+		return showIteration(args[1:], stdout)
+	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)

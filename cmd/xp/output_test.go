@@ -10,7 +10,7 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-func TestShowAndBacklogWithOutputJSONOrYAMLPrintWhatTheToolsAnswer(t *testing.T) {
+func TestShowBacklogAndTheListOfIterationsWithOutputJSONOrYAMLPrintWhatTheToolsAnswer(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	session := startServer(t, checkout)
@@ -22,19 +22,26 @@ func TestShowAndBacklogWithOutputJSONOrYAMLPrintWhatTheToolsAnswer(t *testing.T)
 	})
 	item := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
 	backlog := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
+	iteration := decode(t, callTool(t, session, "read_iteration", map[string]any{"label": "1"}))
+	iterations := decode(t, callTool(t, session, "read_iterations", map[string]any{}))
 
 	for _, run := range []struct {
-		args []string
-		want map[string]any
+		format string
+		args   []string
+		want   map[string]any
 	}{
-		{[]string{"show", "--output", "json", "1"}, item},
-		{[]string{"show", "--output", "yaml", "1"}, item},
-		{[]string{"backlog", "--output", "json"}, backlog},
-		{[]string{"backlog", "--output", "yaml"}, backlog},
+		{"json", []string{"show", "--output", "json", "1"}, item},
+		{"yaml", []string{"show", "--output", "yaml", "1"}, item},
+		{"json", []string{"backlog", "--output", "json"}, backlog},
+		{"yaml", []string{"backlog", "--output", "yaml"}, backlog},
+		{"json", []string{"show", "iteration", "--output", "json", "1"}, iteration},
+		{"yaml", []string{"show", "iteration", "--output", "yaml", "1"}, iteration},
+		{"json", []string{"list", "iterations", "--output", "json"}, iterations},
+		{"yaml", []string{"list", "iterations", "--output", "yaml"}, iterations},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
-		if printed := decodeOutput(t, run.args[2], stdout); !reflect.DeepEqual(printed, run.want) || stderr != "" || status != 0 {
+		if printed := decodeOutput(t, run.format, stdout); !reflect.DeepEqual(printed, run.want) || stderr != "" || status != 0 {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %v, nothing and 0",
 				run.args, stdout, stderr, status, run.want)
 		}

@@ -164,3 +164,43 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 	}
 	return errors.Join(out.err, table.Flush())
 }
+
+func showIteration(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("show iteration", flag.ContinueOnError)
+	project := projectFlag(flags)
+	output := outputFlag(flags)
+	if err := parse(flags, args, labelArgument); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	iteration, err := workspace.ReadIteration(*project, flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, iteration) })
+}
+
+func writeIteration(w io.Writer, iteration core.WholeIteration) error {
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	out := printer{w: table}
+	out.printf("Iteration %s: %s\nStatus: %s\nCreated: %s\n", iteration.Label, iteration.Title, iteration.Status, iteration.CreatedAt)
+	if iteration.ClosedAt != "" {
+		out.printf("Closed: %s, %s\n", iteration.ClosedAt, iteration.Ending)
+	}
+	if iteration.Reason != "" {
+		out.printf("Reason: %s\n", iteration.Reason)
+	}
+	out.printf("\n")
+	if len(iteration.Items) == 0 {
+		out.printf("There is no story or spike in this iteration.\n")
+	} else {
+		out.printf("LABEL\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
+	}
+	for _, item := range iteration.Items {
+		out.printf("%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Status, estimate(item.BacklogItem), item.Title)
+	}
+	return errors.Join(out.err, table.Flush())
+}

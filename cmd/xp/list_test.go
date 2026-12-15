@@ -130,3 +130,36 @@ func mustOpen(t *testing.T, checkout string) core.Workspace {
 	}
 	return workspace
 }
+
+func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, workspace, "feature-a")
+	runXP(t, checkout, "status", "1", "done")
+	runXP(t, checkout, "status", "--reason", "Not needed", "S1", "discarded")
+	runXP(t, checkout, "create", "iteration", "2", "Second")
+	closed, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Spike S1 was not needed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shown, stderr, status := runXP(t, checkout, "show", "iteration", "1")
+	empty, _, _ := runXP(t, checkout, "show", "iteration", "--project", "feature-a", "2")
+	_, unknown, unknownStatus := runXP(t, checkout, "show", "iteration", "9")
+
+	want := "Iteration 1: First\nStatus: closed\nCreated: " + closed.CreatedAt + "\nClosed: " + closed.ClosedAt + ", ended\n" +
+		"Reason: Spike S1 was not needed\n\n" +
+		"LABEL  TYPE   STATUS     ESTIMATE  TITLE\n" +
+		"1      story  done       2         Story one\n" +
+		"S1     spike  discarded  30min     Spike one\n"
+	if shown != want || stderr != "" || status != 0 {
+		t.Errorf("xp show iteration 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", shown, stderr, status, want)
+	}
+	if want := "Status: open\n"; !strings.Contains(empty, want) || !strings.HasSuffix(empty, "\nThere is no story or spike in this iteration.\n") {
+		t.Errorf("xp show iteration 2 printed %q, want it open and saying it has no story or spike", empty)
+	}
+	if want := `xp show: iteration "9" does not exist in project "feature-a"` + "\n"; unknown != want || unknownStatus != 1 {
+		t.Errorf("xp show iteration 9: error output %q, exit status %d; want %q and 1", unknown, unknownStatus, want)
+	}
+}
