@@ -26,7 +26,7 @@ func TestChangeStoryStatusReturnsTheStoryAsItIsAfterTheChangeAndReadStoryShowsTh
 		t.Errorf("change_item_status to in_progress returned %+v, want it started now and not closed", started)
 	}
 	want := started
-	want.Status, want.UpdatedAt, want.ClosedAt = "discarded", discarded.ClosedAt, discarded.ClosedAt
+	want.Status, want.UpdatedAt, want.ClosedAt, want.Version = "discarded", discarded.ClosedAt, discarded.ClosedAt, discarded.Version
 	want.Document = map[string]any{"acceptance_criteria": []any{"It works."}, "discard_reason": "Replaced by story 2"}
 	if discarded.ClosedAt == "" || !reflect.DeepEqual(discarded, want) {
 		t.Errorf("change_item_status to discarded returned %+v, want %+v with a closing date", discarded, want)

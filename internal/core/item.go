@@ -1,7 +1,9 @@
 package core
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +31,20 @@ type Item struct {
 	StartedBy string         `json:"started_by,omitempty"`
 	ClosedAt  string         `json:"closed_at,omitempty"`
 	Document  map[string]any `json:"document"`
+	Version   string         `json:"version"`
+}
+
+// The version comes from what the item holds, rather than from a column, so that a database written
+// before versions existed answers one without a migration.
+func (item Item) withVersion() (Item, error) {
+	item.Version = ""
+	content, err := json.Marshal(item)
+	if err != nil {
+		return Item{}, err
+	}
+	sum := sha256.Sum256(content)
+	item.Version = hex.EncodeToString(sum[:8])
+	return item, nil
 }
 
 func (w Workspace) CreateStory(request NewItem) (Item, error) {
@@ -76,7 +92,10 @@ func (w Workspace) createItem(itemType string, validate func(map[string]any) err
 			item.Type, item.Label, item.Title, item.Status, iteration, iteration, string(document)).
 			Scan(&item.ID, &item.Position, &item.CreatedAt, &item.UpdatedAt)
 	})
-	return item, err
+	if err != nil {
+		return Item{}, err
+	}
+	return item.withVersion()
 }
 
 func refuseTakenItemLabel(tx *sql.Tx, label string) error {
@@ -130,7 +149,10 @@ func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
 		return Item{}, err
 	}
 	item.StartedAt, item.StartedBy, item.ClosedAt = startedAt.String, startedBy.String, closedAt.String
-	return item, json.Unmarshal([]byte(document), &item.Document)
+	if err := json.Unmarshal([]byte(document), &item.Document); err != nil {
+		return Item{}, err
+	}
+	return item.withVersion()
 }
 
 func findIteration(tx *sql.Tx, project, label string) (int64, error) {

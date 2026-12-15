@@ -34,7 +34,7 @@ func TestASpikeIsCreatedPendingInTheOneOrderOfTheStoriesAndSpikesOfItsIteration(
 	}
 	want := core.Item{
 		ID: stored[0].ID, Type: "spike", Iteration: "1", Label: "S1", Title: "Spike second", Status: "pending",
-		Position: 2, CreatedAt: stored[0].CreatedAt, UpdatedAt: stored[0].CreatedAt, Document: document,
+		Position: 2, CreatedAt: stored[0].CreatedAt, UpdatedAt: stored[0].CreatedAt, Document: document, Version: spike.Version,
 	}
 	if spike.CreatedAt == "" || !reflect.DeepEqual(spike, want) {
 		t.Errorf("CreateSpike() = %+v, want %+v", spike, want)

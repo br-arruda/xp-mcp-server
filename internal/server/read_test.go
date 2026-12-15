@@ -59,3 +59,29 @@ func TestReadItemReturnsTheWholeStoryNamedByItsLabelAlone(t *testing.T) {
 		t.Errorf("read_item returned %+v, want %+v", read, created)
 	}
 }
+
+func TestEveryAnswerOfAnItemCarriesTheVersionOfWhatItHoldsAndTheVersionChangesWithIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"}, &struct{}{})
+	var created, read, readAgain, started, readAfterStart item
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Versioned",
+		"document": map[string]any{"acceptance_criteria": []any{"It works."}, "points": 3},
+	}, &created)
+
+	callTool(t, session, "read_item", map[string]any{"label": "1"}, &read)
+	callTool(t, session, "read_item", map[string]any{"label": "1"}, &readAgain)
+	callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "in_progress"}, &started)
+	callTool(t, session, "read_item", map[string]any{"label": "1"}, &readAfterStart)
+
+	if created.Version == "" || read.Version != created.Version || readAgain.Version != created.Version {
+		t.Errorf("versions of the creation and two reads = %q, %q, %q, want one and the same, not empty",
+			created.Version, read.Version, readAgain.Version)
+	}
+	if started.Version == "" || started.Version == created.Version || readAfterStart.Version != started.Version {
+		t.Errorf("versions before the start, of the start and of the read after it = %q, %q, %q, want a new one after the start",
+			created.Version, started.Version, readAfterStart.Version)
+	}
+}

@@ -26,7 +26,7 @@ func TestStartingAPendingStoryRecordsWhenItStarted(t *testing.T) {
 		t.Errorf("ChangeItemStatus() = %+v, want a start date equal to the date of last update and no closing date", story)
 	}
 	want := created
-	want.Status, want.UpdatedAt, want.StartedAt = "in_progress", story.UpdatedAt, story.StartedAt
+	want.Status, want.UpdatedAt, want.StartedAt, want.Version = "in_progress", story.UpdatedAt, story.StartedAt, story.Version
 	if !reflect.DeepEqual(story, want) {
 		t.Errorf("ChangeItemStatus() = %+v, want %+v", story, want)
 	}
