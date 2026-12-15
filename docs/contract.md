@@ -10,6 +10,11 @@
   read-only.**
   _Source: owner's decision 2026-12-13_
 
+- **Every tool that changes a story or a spike requires the version the caller read, and with a
+  stale one changes nothing and answers the current item; the command line follows the same
+  rule.**
+  _Source: owner's decision 2026-12-14; ADR-004-sqlite-per-project-with-json-document_
+
 ## Infra
 
 ## Integrations
@@ -52,5 +57,10 @@
 - **Never write the address of the Sonar server or a token in a versioned file; they come from
   `SONAR_HOST_URL` and `SONAR_TOKEN`, in the environment or in the local `.env`.**
   _Source: owner's decision 2026-12-14: the repository is public and the server is his own_
+
+- **No tool of the MCP server deletes or recovers a record, nor answers the content of a deleted
+  one; only the command line does.**
+  _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of
+  sight; ADR-004-sqlite-per-project-with-json-document_
 
 ## Revoked
