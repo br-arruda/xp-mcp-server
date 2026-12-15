@@ -130,7 +130,7 @@ assistant how to use the server.
 - **Responsibility:** run the checks a person runs and the Sonar analysis; from `master`, when
   the commits bring a `feat` or a `fix`, compute the version, tag it and publish the release
   with its archives, checksums and notes (ADR-010).
-- **Talks to:** GitHub and the Sonar server. The program itself still opens no connection.
+- **Talks to:** GitHub and SonarQube Cloud. The program itself still opens no connection.
 
 ### Files
 - **Technology:** markdown and code, in ordinary files.

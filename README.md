@@ -186,14 +186,13 @@ pre-commit install
 ```
 
 The same hooks refuse a commit that adds a conflict mark or a secret, or that leaves the Go code
-failing formatting, `go vet` or the linter. Before a push they run `mise run sonar`, which runs the
-tests and sends the analysis of the current branch to Sonar, and fails when a test or the Quality
-Gate fails; `SKIP=sonar git push` skips it.
+failing formatting, `go vet` or the linter.
 
-`mise run sonar` needs `sonar-scanner` on the `PATH`, and `SONAR_TOKEN=<token>` and
-`SONAR_HOST_URL=<server address>` in a `.env` at the root of the clone, which git ignores.
+GitHub Actions runs `mise run check` on every pull request and on every push to `master`, and hands
+the coverage the tests wrote to [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server),
+which runs no test itself. A failing check or a failing Quality Gate fails the run. GitHub gives a
+pull request from a fork no identity to sign in with, so its analysis cannot run; its check does.
 
-The same analysis runs in GitHub Actions after `mise run check`, as the analysis of the pull request
-on every pull request and as the analysis of `master` on every push to `master`, and a failing
-Quality Gate fails the run. GitHub gives no secrets to a pull request from a fork, so the analysis
-of such a pull request cannot run there.
+`mise run sonar` sends an analysis by hand to another Sonar server. It needs `sonar-scanner` on the
+`PATH`, and `SONAR_TOKEN=<token>` and `SONAR_HOST_URL=<server address>` in a `.env` at the root of
+the clone, which git ignores.

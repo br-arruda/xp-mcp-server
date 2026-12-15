@@ -1,7 +1,8 @@
 # ADR-010 — Checks, releases and installation
 
 **Date:** 2026-12-15
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-15: the analysis moved to SonarQube Cloud, and
+the hook before the push is gone
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -13,12 +14,13 @@ from `master` with a changelog, and for the installation with mise from the rele
 
 ## Decision
 - **Checks.** A workflow of GitHub Actions runs `mise run check`, the same command a person runs,
-  on every pull request and on every push to `master`, and then sends the analysis to Sonar with
-  the official action, in the same job, because the coverage profile is there. A failing check or
-  Quality Gate fails the job, and `master` requires the job before a merge. The hooks stay.
-- **Workflows hold secrets and write releases,** so every action is pinned by the full commit of
-  a released version, each job asks only for the permission it needs, and the token and the
-  address of Sonar reach one step, as secrets.
+  on every pull request and on every push to `master`. A second job sends the analysis to
+  SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
+  reads the coverage profile that job wrote. `master` requires both jobs before a merge, and a
+  release waits for both. The hooks before the commit stay; none runs before the push.
+- **Workflows write releases,** so every action is pinned by the full commit of a released
+  version and each job asks only for the permission it needs. No token of Sonar is stored: the
+  job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
 - **A release is cut at every push to `master` that brings a `feat` or a `fix`,** with no manual
   step, once the checks of that push pass. The version follows the commits since the last tag
   (`svu`): a `fix` raises the patch, a `feat` the minor, and while the project is at 0.x a
@@ -49,12 +51,13 @@ from `master` with a changelog, and for the installation with mise from the rele
   hundred lines of documentation, tests and refactorings.
 - The skill installed only from a clone — rejected by the owner: who installs the release would
   get a server with nothing to tell the assistant how to use it.
-- A token of Sonar only for the workflows — not chosen by the owner; the workflows use the same
-  analysis token as the local hook.
+- The owner's own Sonar server, with its token and address as secrets — used for the first
+  release and replaced by the owner on 2026-12-15: its address is private, so it can serve no
+  public badge.
 
 ## Consequences
-- A pull request from a fork gets no secrets from GitHub, so its analysis cannot run and its
-  job fails at that step.
+- A pull request from a fork gets no GitHub identity to exchange, so its analysis cannot run
+  and that job fails; its check runs.
 - The release job runs only on `master`, so a pull request cannot prove it; every pull request
   validates the release configuration and builds the four platforms without publishing.
 - The tag is pushed before the release is published: when a release fails after that, the tag
