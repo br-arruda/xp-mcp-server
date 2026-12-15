@@ -88,3 +88,31 @@ func everyRecord(t *testing.T, database string) map[int64]string {
 	}
 	return records
 }
+
+func TestADatabaseWrittenAt4bd4c88DeletesAndRecoversItsItemsWithoutAMigration(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	database := databaseOf(home, "feature-a")
+	copyFile(t, databaseAt4bd4c88, database)
+	before := everyRecord(t, database)
+	read := map[string]core.Item{}
+	for _, label := range []string{"1", "2", "3", "4", "S1", "S2"} {
+		read[label] = readItem(t, workspace, label)
+		if _, err := workspace.DeleteItem(core.ItemLabels{Label: label}); err != nil {
+			t.Fatalf("DeleteItem(%s) error = %v", label, err)
+		}
+	}
+
+	if deleted, err := workspace.ReadDeletedItems(""); err != nil || len(deleted.Items) != 6 {
+		t.Errorf("ReadDeletedItems() = %+v, %v; want the 6 items", deleted, err)
+	}
+	for label, item := range read {
+		recovered, err := workspace.RecoverItem(core.ItemRecovery{Label: label, Status: item.Status})
+		if err != nil || !reflect.DeepEqual(recovered, item) {
+			t.Errorf("RecoverItem(%s) = %+v, %v; want %+v", label, recovered, err, item)
+		}
+	}
+	if after := everyRecord(t, database); !reflect.DeepEqual(after, before) {
+		t.Errorf("records after deleting and recovering every item = %v, want them as before: %v", after, before)
+	}
+}
