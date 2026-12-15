@@ -35,10 +35,13 @@ type Item struct {
 }
 
 // The version comes from what the item holds, rather than from a column, so that a database written
-// before versions existed answers one without a migration.
+// before versions existed answers one without a migration. The position is left out because it is
+// where the item sits, not what it holds: moving one item renumbers the others, and what other
+// callers read of those must stay valid.
 func (item Item) withVersion() (Item, error) {
-	item.Version = ""
-	content, err := json.Marshal(item)
+	held := item
+	held.Version, held.Position = "", 0
+	content, err := json.Marshal(held)
 	if err != nil {
 		return Item{}, err
 	}

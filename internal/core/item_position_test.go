@@ -59,6 +59,24 @@ func TestAMoveFromAStaleVersionIsRefusedWithTheCurrentItemAndChangesNoOrder(t *t
 	}
 }
 
+func TestMovingAnItemLeavesTheVersionsOtherCallersReadOfTheItemsAroundItValid(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	for _, label := range []string{"1", "2", "3"} {
+		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
+	}
+	neighbour := readItem(t, workspace, "2")
+
+	moveItem(t, workspace, core.ItemMove{Label: "3", Before: "1"})
+	edited, err := workspace.ChangeItem(core.ItemChange{Label: "2", Version: neighbour.Version, Title: "Edited after the move"})
+
+	if err != nil || edited.Title != "Edited after the move" {
+		t.Errorf("ChangeItem() of a neighbour from the version read before the move = %+v, %v; want it edited", edited, err)
+	}
+}
+
 func moveItem(t *testing.T, workspace core.Workspace, move core.ItemMove) core.Item {
 	t.Helper()
 	if move.Version == "" {
