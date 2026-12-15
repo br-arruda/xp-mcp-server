@@ -72,5 +72,8 @@ func writeSettings(w io.Writer, settings core.Settings) error {
 	for _, destination := range settings.Storage {
 		out.printf("%s\t%s\t%s\t%s\n", destination.Artifact, destination.Storage, destination.Path, destination.Resolved)
 	}
-	return errors.Join(out.err, table.Flush())
+	if err := errors.Join(out.err, table.Flush()); err != nil {
+		return err
+	}
+	return printf(w, "\nLanguage of the records: %s\n", settings.Language.Mode)()
 }

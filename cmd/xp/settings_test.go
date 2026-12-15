@@ -24,7 +24,8 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 		"decisions         repository  docs/decisions/  docs/decisions/\n" +
 		"contracts         repository  docs/            docs/\n" +
 		"spikes            repository  spikes/          spikes/\n" +
-		"item_texts        local       iterations/      " + texts + "\n"
+		"item_texts        local       iterations/      " + texts + "\n" +
+		"\nLanguage of the records: repository\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -37,7 +38,7 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 
 		var answered core.Settings
 		if err := json.Unmarshal([]byte(stdout), &answered); err != nil || stderr != "" || status != 0 ||
-			answered.Project != "feature-a" || len(answered.Storage) != 5 || answered.Storage[4].Resolved != texts || answered.Version == "" {
+			answered.Project != "feature-a" || len(answered.Storage) != 5 || answered.Storage[4].Resolved != texts || answered.Language.Mode != "repository" || answered.Version == "" {
 			t.Errorf("xp %v: printed %q (%v), error output %q, exit status %d; want the settings as the tool answers them",
 				args, stdout, err, stderr, status)
 		}
