@@ -2,10 +2,12 @@ package core_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -377,5 +379,44 @@ func TestAnIterationAnswersThePlaceOfItsTextOnceItIsWritten(t *testing.T) {
 	}
 	if allErr != nil || len(all.Iterations) != 2 || !reflect.DeepEqual(all.Iterations[0].TextPlace, place) || all.Iterations[1].TextPlace != nil {
 		t.Errorf("ReadIterations() = %+v, error %v; want the first with the text at %+v and the second without", all, allErr, place)
+	}
+}
+
+func TestAWriteThatFailsAfterTheTextWasMovedAsidePutsItBackAndNamesThePathAndWhatFailed(t *testing.T) {
+	for name, prepare := range map[string]func(path string) error{
+		"unreadable": func(path string) error {
+			return errors.Join(os.WriteFile(path, []byte("Read.\n"), 0o600), os.Chmod(path, 0))
+		},
+		"dangling symbolic link": func(path string) error { return os.Symlink("missing.md", path) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+			createProject(t, workspace, "feature-a")
+			createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+			createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+			path := filepath.Join(textsOf(home, "feature-a"), "1", "14a.md")
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := prepare(path); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = workspace.ChangeText(core.TextChange{Label: "14a", Text: "Mine.\n", Version: versionOf("Read.\n")})
+
+			if want := "the text at " + path + " was not written, and it is back in its place: open "; err == nil || !strings.HasPrefix(err.Error(), want) {
+				t.Errorf("ChangeText() error = %v, want it to start with %q", err, want)
+			}
+			entries, readErr := os.ReadDir(filepath.Dir(path))
+			after, statErr := os.Lstat(path)
+			if readErr != nil || statErr != nil || len(entries) != 1 || after.Mode() != before.Mode() {
+				t.Errorf("after the failed write the folder holds %v (%v) and the text is %v (%v), want only the text, as it was", entries, readErr, after, statErr)
+			}
+		})
 	}
 }
