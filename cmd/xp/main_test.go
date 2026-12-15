@@ -37,7 +37,7 @@ func runWithBuiltBinary(m *testing.M) int {
 	return m.Run()
 }
 
-func TestWithoutACommandTheUsageListsTheCommandsWithOneLineEach(t *testing.T) {
+func TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach(t *testing.T) {
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -49,14 +49,19 @@ func TestWithoutACommandTheUsageListsTheCommandsWithOneLineEach(t *testing.T) {
 		t.Errorf("xp: error = %v, printed %q; want exit status 2 and nothing on the standard output", err, stdout.String())
 	}
 	blocks := strings.Split(strings.TrimSpace(stderr.String()), "\n\n")
+	if len(blocks) != 4 {
+		t.Fatalf("xp printed %q, want the usage, the grammar, the commands and how to see the flags of one", stderr.String())
+	}
 	var commands []string
-	for _, line := range strings.Split(blocks[1], "\n") {
+	for _, line := range strings.Split(blocks[2], "\n") {
 		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	want := "mcp|backlog|show|create project|create iteration|create story|create spike|edit|move|status|close|delete|recover"
-	if len(blocks) != 3 || !strings.HasPrefix(blocks[0], "usage: xp ") || strings.Join(commands, "|") != want ||
-		!strings.Contains(blocks[2], "xp <command> --help") {
-		t.Errorf("xp printed %q, want the usage, one line for each of %s, and how to see the flags of one", stderr.String(), want)
+	want := "mcp|backlog|list projects|list iterations|list items|stories|spikes|show [story|spike]|show iteration|" +
+		"create project|create iteration|create story|create spike|edit [story|spike]|move [story|spike]|" +
+		"status [story|spike]|close iteration|delete [story|spike]|recover [story|spike]"
+	if blocks[0] != "usage: xp <verb> [type] [flags] <label>" || !strings.Contains(blocks[1], "type may be left out") ||
+		strings.Join(commands, "|") != want || !strings.Contains(blocks[3], "xp <verb> [type] --help") {
+		t.Errorf("xp printed %q, want the grammar first, one line for each of %s by verb, and how to see the flags of one", stderr.String(), want)
 	}
 }
 

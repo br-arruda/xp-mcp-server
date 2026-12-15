@@ -16,23 +16,30 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `usage: %[1]s <command> [flags] [arguments]
+const usage = `usage: %[1]s <verb> [type] [flags] <label>
 
-  mcp               start the MCP server over standard input and output
-  backlog           print the open backlog of the project
-  show              print a story or a spike whole
-  create project    create a project in this repository
-  create iteration  create an open iteration in the project
-  create story      create a pending story at the end of an iteration
-  create spike      create a pending spike at the end of an iteration
-  edit              change the title or the fields of a story or a spike, with flags or in $EDITOR
-  move              reorder a story or a spike, or move a pending one to another iteration
-  status            change the status of a story or a spike
-  close             close an iteration whose stories and spikes are all done or discarded
-  delete            take a story or a spike out of sight, removing nothing
-  recover           bring a deleted story or spike back with the status it had
+The verb comes first, then the type of record. For a story or a spike the type may be left out,
+because one label names one story or spike in the whole project.
 
-Run "%[1]s <command> --help" to see the flags and arguments of a command.`
+  mcp                        start the MCP server over standard input and output
+  backlog                    print the open backlog of the project
+  list projects              list the projects of this repository
+  list iterations            list the iterations of the project, open and closed
+  list items|stories|spikes  list the stories and spikes of the project in the order of the backlog
+  show [story|spike]         print a story or a spike whole
+  show iteration             print an iteration whole, with all its stories and spikes
+  create project             create a project in this repository
+  create iteration           create an open iteration in the project
+  create story               create a pending story at the end of an iteration
+  create spike               create a pending spike at the end of an iteration
+  edit [story|spike]         change the title or the fields of a story or a spike, with flags or in $EDITOR
+  move [story|spike]         reorder a story or a spike, or move a pending one to another iteration
+  status [story|spike]       change the status of a story or a spike
+  close iteration            close an iteration whose stories and spikes are all done or discarded
+  delete [story|spike]       take a story or a spike out of sight, removing nothing
+  recover [story|spike]      bring a deleted story or spike back with the status it had
+
+Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.`
 
 type misuse struct{ reason string }
 
@@ -178,6 +185,11 @@ func showItem(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	deleted := flags.Bool("deleted", false, "print a deleted story or spike")
 	itemType, positional, err := parseItem(flags, args, labelArgument)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = `An iteration is shown with "xp show iteration <label>".`
+		return asked
+	}
 	if err != nil {
 		return err
 	}

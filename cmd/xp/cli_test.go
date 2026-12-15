@@ -554,13 +554,22 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		usage string
 		flags []string
 	}{
-		{[]string{"--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
-		{[]string{"-h"}, "usage: xp <command> [flags] [arguments]\n", nil},
+		{[]string{"--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"-h"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
 		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
-		{[]string{"show", "--help"}, "usage: xp show [story|spike] [flags] <label>\n", []string{"-project", "-output", "-deleted"}},
-		{[]string{"create", "--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
+		{[]string{"show", "--help"}, "usage: xp show [story|spike] [flags] <label>\nAn iteration is shown with \"xp show iteration <label>\".\n",
+			[]string{"-project", "-output", "-deleted"}},
+		{[]string{"create", "--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"list", "--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"close", "--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"list", "projects", "--help"}, "usage: xp list projects [flags]\n", []string{"-output"}},
+		{[]string{"list", "iterations", "--help"}, "usage: xp list iterations [flags]\n", []string{"-project", "-output", "-status"}},
+		{[]string{"list", "items", "--help"}, "usage: xp list items [flags]\n", []string{"-project", "-output", "-iteration", "-status", "-deleted"}},
+		{[]string{"list", "stories", "--help"}, "usage: xp list stories [flags]\n", []string{"-iteration", "-status", "-deleted"}},
+		{[]string{"list", "spikes", "--help"}, "usage: xp list spikes [flags]\n", []string{"-iteration", "-status", "-deleted"}},
+		{[]string{"show", "iteration", "--help"}, "usage: xp show iteration [flags] <label>\n", []string{"-project", "-output"}},
 		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <label> <title>\n", []string{"-project"}},
 		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <label> <title>\n",
@@ -611,7 +620,7 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 		withUsage  bool
 		exitStatus int
 	}{
-		{nil, "usage: xp-dev <command>", true, 2},
+		{nil, "usage: xp-dev <verb>", true, 2},
 		{[]string{"serve"}, `xp-dev: unknown command "serve"` + "\n", true, 2},
 		{[]string{"status", "1"}, "xp-dev status: needs <label> <status>\n", true, 2},
 		{[]string{"backlog"}, "xp-dev backlog: ", false, 1},
@@ -625,7 +634,7 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 		var exitError *exec.ExitError
 		if !errors.As(err, &exitError) || exitError.ExitCode() != run.exitStatus || stdout.Len() != 0 ||
 			!strings.HasPrefix(stderr.String(), run.stderr) ||
-			strings.Contains(stderr.String(), "usage: xp-dev <command>") != run.withUsage ||
+			strings.Contains(stderr.String(), "usage: xp-dev <verb>") != run.withUsage ||
 			strings.Contains(stderr.String(), "usage: xp <") {
 			t.Errorf("xp-dev %v: error = %v, printed %q, error output %q; want exit status %d and an error output starting with %q",
 				run.args, err, stdout.String(), stderr.String(), run.exitStatus, run.stderr)
