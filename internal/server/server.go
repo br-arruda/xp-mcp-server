@@ -18,6 +18,7 @@ Treat a refusal as information about the state of the work, not as an obstacle t
 func New(workingDir string) *mcp.Server {
 	workspace, err := core.OpenWorkspace(workingDir)
 	opened := openedWorkspace{workspace: workspace, err: err}
+	answeredItem := answeredItemSchema()
 	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: "0.0.0"}, &mcp.ServerOptions{Instructions: instructions})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_project",
@@ -28,13 +29,15 @@ func New(workingDir string) *mcp.Server {
 		Description: "Create an iteration, open, in a project of this repository, and return it.",
 	}, withWorkspace(opened, createIteration))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "create_story",
+		Name:         "create_story",
+		OutputSchema: answeredItem,
 		Description: "Create a story, pending, at the end of an iteration of a project of this repository, " +
 			"after its stories and spikes, and return it.",
 		InputSchema: createStorySchema(),
 	}, withWorkspace(opened, createStory))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "create_spike",
+		Name:         "create_spike",
+		OutputSchema: answeredItem,
 		Description: "Create a spike, pending, at the end of an iteration of a project of this repository, " +
 			"after its stories and spikes, and return it. A spike is a time-boxed experiment that answers " +
 			"stated uncertainties and ends with a discovery, given when it is concluded.",
@@ -49,13 +52,15 @@ func New(workingDir string) *mcp.Server {
 			"done and discarded items, and the number of its closed iterations, which are not listed. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "read_item",
+		Name:         "read_item",
+		OutputSchema: answeredItem,
 		Description: "Read one story or spike of a project of this repository, whole, with its type, its iteration, " +
 			"its dates and its document, whatever its status, named by its label, unique in the project. " +
 			"Changes nothing.",
 	}, withWorkspace(opened, readItem))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "change_item_status",
+		Name:         "change_item_status",
+		OutputSchema: answeredItem,
 		Description: "Change the status of one story or spike of a project of this repository, named by its label, " +
 			"unique in the project, and return it as it is after the change. A pending item may start " +
 			"or close, an item in progress may go back to pending or close, and a done or discarded item never " +
@@ -66,7 +71,8 @@ func New(workingDir string) *mcp.Server {
 			"as it is now, with its version.",
 	}, withWorkspace(opened, changeItemStatus))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "change_item",
+		Name:         "change_item",
+		OutputSchema: answeredItem,
 		Description: "Change the title and the fields of the document of one story or spike of a project of this " +
 			"repository, named by its label, unique in the project, and return it as it is after the change, " +
 			"with its new version. Only what is given changes, and the result follows the rules of the creation. " +
@@ -75,7 +81,8 @@ func New(workingDir string) *mcp.Server {
 			"the type and the fields the server writes never change, and a done or discarded item is never edited.",
 	}, withWorkspace(opened, changeItem))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "change_item_position",
+		Name:         "change_item_position",
+		OutputSchema: answeredItem,
 		Description: "Place one story or spike of a project of this repository, named by its label, unique in the " +
 			"project, before another item of its iteration, or at the end of the iteration when no other item is " +
 			"named, and return it as it is after the move. Given an iteration, a pending item goes to that open " +
@@ -201,6 +208,17 @@ func itemSchema[Arguments, Document any](content string, known map[string]*jsons
 	if err != nil {
 		panic(err)
 	}
+	return schema
+}
+
+// No tool answers a deleted item, so the fields of a deletion are left out of what the tools advertise.
+func answeredItemSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[core.Item](nil)
+	if err != nil {
+		panic(err)
+	}
+	delete(schema.Properties, "status_before_deletion")
+	delete(schema.Properties, "deleted_at")
 	return schema
 }
 

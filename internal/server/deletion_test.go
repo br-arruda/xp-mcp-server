@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -25,6 +26,13 @@ func TestNoToolDeletesOrRecoversAndAStatusChangeRefusesDeletedAsAnUnknownStatus(
 	for _, tool := range tools.Tools {
 		if strings.Contains(tool.Name, "delete") || strings.Contains(tool.Name, "recover") {
 			t.Errorf("the server offers the tool %q, want no tool that deletes or recovers", tool.Name)
+		}
+		answered, err := json.Marshal(tool.OutputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(answered), "status_before_deletion") || strings.Contains(string(answered), "deleted_at") {
+			t.Errorf("the tool %q advertises %s, want no field of a deletion, which no tool answers", tool.Name, answered)
 		}
 	}
 	if want := `unknown story status "deleted"; use one of "pending", "in_progress", "done", "discarded"`; message != want {
