@@ -44,6 +44,8 @@ const (
 	itemTexts         = "item_texts"
 
 	languageRepository = "repository"
+	languageUser       = "user"
+	languageFixed      = "fixed"
 )
 
 var defaultStorage = []Destination{
@@ -158,8 +160,15 @@ func (s Settings) destination(artifact string) Destination {
 // Whether the file or the folder exists is not checked, because the server never reads or writes them;
 // the path of the texts of the items, which the server does write, is checked apart.
 func (change SettingsChange) refuseUnaccepted() error {
-	if change.changesLanguage() {
-		return nil
+	const either = "give either an artifact with its storage and its path, or the language mode, with the language when the mode is fixed"
+	changesStorage := change.Artifact != "" || change.Storage != "" || change.Path != ""
+	switch {
+	case changesStorage && change.changesLanguage():
+		return errors.New(either + ", not both")
+	case change.changesLanguage():
+		return change.refuseUnacceptedLanguage()
+	case !changesStorage:
+		return errors.New(either)
 	}
 	var artifacts []string
 	for _, destination := range defaultStorage {
@@ -182,6 +191,20 @@ func (change SettingsChange) refuseUnaccepted() error {
 	if !filepath.IsLocal(filepath.FromSlash(change.Path)) {
 		return fmt.Errorf("the path %q leaves its root; give a path relative to the root of the repository, or to the "+
 			"folder of the project when the storage is local, that stays inside it", change.Path)
+	}
+	return nil
+}
+
+func (change SettingsChange) refuseUnacceptedLanguage() error {
+	modes := []string{languageRepository, languageUser, languageFixed}
+	if !slices.Contains(modes, change.LanguageMode) {
+		return fmt.Errorf("the language mode %q is not one of %s", change.LanguageMode, strings.Join(modes, ", "))
+	}
+	if change.LanguageMode == languageFixed && change.Language == "" {
+		return errors.New("the language mode fixed needs the name of the language in which the records are written")
+	}
+	if change.LanguageMode != languageFixed && change.Language != "" {
+		return fmt.Errorf("a language is named only with the mode fixed; the mode %q takes none", change.LanguageMode)
 	}
 	return nil
 }

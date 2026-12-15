@@ -151,6 +151,7 @@ func TestAChangeIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 	read := readSettings(t, workspace)
 	outside := `the path %q leaves its root; give a path relative to the root of the repository, or to the folder of the ` +
 		`project when the storage is local, that stays inside it`
+	either := "give either an artifact with its storage and its path, or the language mode, with the language when the mode is fixed"
 
 	for _, refused := range []struct {
 		change core.SettingsChange
@@ -170,6 +171,17 @@ func TestAChangeIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 			fmt.Sprintf(outside, "/tmp/decisions/")},
 		{core.SettingsChange{Artifact: "item_texts", Storage: "local", Path: "../other/iterations/"},
 			fmt.Sprintf(outside, "../other/iterations/")},
+		{core.SettingsChange{}, either},
+		{core.SettingsChange{Artifact: "decisions", Storage: "local", Path: "decisions/", LanguageMode: "user"},
+			either + `, not both`},
+		{core.SettingsChange{LanguageMode: "english"},
+			`the language mode "english" is not one of repository, user, fixed`},
+		{core.SettingsChange{Language: "English"},
+			`the language mode "" is not one of repository, user, fixed`},
+		{core.SettingsChange{LanguageMode: "fixed"},
+			`the language mode fixed needs the name of the language in which the records are written`},
+		{core.SettingsChange{LanguageMode: "user", Language: "English"},
+			`a language is named only with the mode fixed; the mode "user" takes none`},
 	} {
 		refused.change.Version = read.Version
 		_, err := workspace.ChangeSettings(refused.change)
