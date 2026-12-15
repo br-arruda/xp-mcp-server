@@ -79,7 +79,7 @@ Delegating the review is part of this procedure, like delegating the writing.
    reasoning of the reviewer, your own reading of it, and the alternatives (one more
    correction, accepting it as a note or as a debt, changing the acceptance, discarding the
    story). Do not start a third round on your own.
-4. **Approved:** record the point reviewed in the file of the iteration (`Reviewed up to
+4. **Approved:** add the point reviewed to the text of the iteration (`Reviewed up to
    <short hash> on YYYY-MM-DD`), set the item to `done` and notify the client
    ([navigator.md](navigator.md)).
 

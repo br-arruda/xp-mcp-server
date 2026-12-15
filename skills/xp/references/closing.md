@@ -4,8 +4,8 @@
 
 Set it to `discarded`, with `reason`: why it will not be done, in one or two sentences. The
 server records the date. It is never marked as done. If another item inherits its question,
-say so in the text of both, in the file of the iteration: what will not be done, and why,
-keeps the idea from coming back by distraction or being rediscovered from scratch.
+say so in the text of both ([records.md](records.md)): what will not be done, and why, keeps
+the idea from coming back by distraction or being rediscovered from scratch.
 
 An item whose content is wrong is not discarded: correct it with `change_item`
 ([records.md](records.md)).
@@ -19,7 +19,8 @@ iteration with code delivers its report first ([review.md](review.md)). The iter
 1. Set the last item to `done` or `discarded`.
 2. Call `read_backlog` and check that the iteration shows no open item, and that its count of
    done and discarded items is the one you expect.
-3. Write the closing in the file of the iteration ([records.md](records.md)):
+3. Write the closing in the text of the iteration (`change_text` with `type: iteration`;
+   [records.md](records.md)):
    - **Finished** when every item is done; **ended** when at least one was discarded, with
      "Ended on <date>, by the owner's decision", the reason and what still stands.
    - **What was learned, whole:** why each decision was that one, what almost went wrong. This

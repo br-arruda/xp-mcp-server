@@ -42,10 +42,8 @@ Write the complete request, in this order:
 Do not send the whole backlog, the history or the conversation.
 
 Write the request in the language of the project and ask for the report in that same
-language. The language of the project is the one its instructions or its contract set;
-without that, the predominant one in the READMEs and the documentation of the repository,
-then in the code comments, and English when it is still unclear. With the client, stay in
-the client's language.
+language. The language of the project is the language of its records, which `read_settings`
+answers ([records.md](records.md)). With the client, stay in the client's language.
 
 Use a subagent that can edit files and run commands. When the environment lets you choose,
 give the writer a cheaper model than the one that plans.
