@@ -27,6 +27,9 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		if err != nil {
 			return err
 		}
+		if err := item.refuseIfClosed(); err != nil {
+			return err
+		}
 		if change.Version != item.Version {
 			return staleVersion(item, change.Version)
 		}

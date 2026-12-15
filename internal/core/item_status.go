@@ -77,9 +77,8 @@ func checkStatusChange(item Item, change StatusChange) error {
 		}
 		return fmt.Errorf("unknown %s status %q; use one of %s", item.Type, change.Status, strings.Join(quoted, ", "))
 	}
-	if item.closed() {
-		return fmt.Errorf("%s %q is %s since %s; a done or discarded %s never changes again",
-			item.Type, item.Label, item.Status, item.ClosedAt, item.Type)
+	if err := item.refuseIfClosed(); err != nil {
+		return err
 	}
 	if item.Status == change.Status {
 		return fmt.Errorf("%s %q is already %s since %s", item.Type, item.Label, item.Status, item.since())
@@ -105,8 +104,12 @@ func checkArguments(item Item, change StatusChange) error {
 	return nil
 }
 
-func (item Item) closed() bool {
-	return item.Status == statusDone || item.Status == statusDiscarded
+func (item Item) refuseIfClosed() error {
+	if item.Status == statusDone || item.Status == statusDiscarded {
+		return fmt.Errorf("%s %q is %s since %s; a done or discarded %s never changes again",
+			item.Type, item.Label, item.Status, item.ClosedAt, item.Type)
+	}
+	return nil
 }
 
 func (item Item) since() string {

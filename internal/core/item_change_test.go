@@ -45,3 +45,27 @@ func TestAnEditThatBreaksARuleOfTheCreationIsRefusedSayingWhyAndChangesNothing(t
 		}
 	}
 }
+
+func TestADoneOrDiscardedItemIsNeverEditedSayingSinceWhenItIsClosed(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Story", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike", Document: timeBoxed()})
+	done := changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "discarded", Reason: "Obsolete"})
+
+	for _, closed := range []core.Item{done, discarded} {
+		_, err := workspace.ChangeItem(core.ItemChange{Label: closed.Label, Version: closed.Version, Title: "Reopened"})
+
+		want := closed.Type + ` "` + closed.Label + `" is ` + closed.Status + " since " + closed.ClosedAt +
+			"; a done or discarded " + closed.Type + " never changes again"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ChangeItem(%s) error = %v, want one containing %q", closed.Label, err, want)
+		}
+		if after := readItem(t, workspace, closed.Label); after.Version != closed.Version {
+			t.Errorf("ChangeItem(%s) changed the item to %+v", closed.Label, after)
+		}
+	}
+}
