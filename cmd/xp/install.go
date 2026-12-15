@@ -65,8 +65,9 @@ func install(args []string, stdout io.Writer) error {
 
 // Both places are checked before anything is written, so that a refusal leaves nothing half done.
 func refuseWhatXPDidNotInstall(installed, link string) error {
-	if _, err := os.Lstat(installed); err == nil {
-		if _, err := os.Stat(filepath.Join(installed, skillMarker)); err != nil {
+	if info, err := os.Lstat(installed); err == nil {
+		marker, err := os.Lstat(filepath.Join(installed, skillMarker))
+		if !info.IsDir() || err != nil || !marker.Mode().IsRegular() {
 			return notInstalledByXP(installed)
 		}
 	}

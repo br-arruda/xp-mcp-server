@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -96,7 +96,7 @@ func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereA
 			mustWrite(t, filepath.Join(installed, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
 		}, "%[1]s is a folder that xp did not install"},
 		{"a link to another folder", func(t *testing.T, _, link string) {
-			elsewhere := filepath.Join(filepath.Dir(filepath.Dir(link)), "elsewhere")
+			elsewhere := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(link))), "elsewhere")
 			mustWrite(t, filepath.Join(elsewhere, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
 			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 				t.Fatal(err)
@@ -108,6 +108,22 @@ func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereA
 		{"a regular file at the path of the link", func(t *testing.T, _, link string) {
 			mustWrite(t, link, "not a skill\n")
 		}, "%[2]s is a file that xp did not install"},
+		{"a link at the destination to a folder xp installed", func(t *testing.T, installed, _ string) {
+			mustInstall(t, "install", "skill")
+			elsewhere := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(installed))), "elsewhere")
+			if err := os.Rename(installed, elsewhere); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(elsewhere, installed); err != nil {
+				t.Fatal(err)
+			}
+		}, "%[1]s is a link to " + "%[3]s that xp did not install"},
+		{"a link at the destination to another skill xp installed", func(t *testing.T, installed, _ string) {
+			mustInstall(t, "install", "skill", "--name", "other")
+			if err := os.Symlink(filepath.Join(filepath.Dir(installed), "other"), installed); err != nil {
+				t.Fatal(err)
+			}
+		}, "%[1]s is a link to " + "%[4]s that xp did not install"},
 	} {
 		t.Run(foreign.name, func(t *testing.T) {
 			home := gittest.IsolateFromTheUser(t)
@@ -117,15 +133,32 @@ func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereA
 
 			stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
 
-			says := fmt.Sprintf(foreign.says, installed, link, filepath.Join(home, ".claude", "elsewhere"))
+			says := fmt.Sprintf(foreign.says, installed, link, filepath.Join(home, "elsewhere"), filepath.Join(home, ".agents", "skills", "other"))
 			if stdout != "" || status != 1 || !strings.Contains(stderr, says) || !strings.Contains(stderr, "--name <name>") {
 				t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want nothing, an error saying %q and --name <name>, and 1",
 					stdout, stderr, status, says)
 			}
-			if after := snapshot(t, home); !reflect.DeepEqual(after, before) {
-				t.Errorf("the refusal changed the home:\nbefore %v\nafter  %v", before, after)
-			}
+			assertUnchanged(t, before, snapshot(t, home))
 		})
+	}
+}
+
+func assertUnchanged(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	for path := range maps.Collect(func(yield func(string, string) bool) {
+		maps.All(before)(yield)
+		maps.All(after)(yield)
+	}) {
+		if before[path] != after[path] {
+			t.Errorf("%s changed: it was %.40q, it is %.40q", path, before[path], after[path])
+		}
+	}
+}
+
+func mustInstall(t *testing.T, args ...string) {
+	t.Helper()
+	if _, stderr, status := runXP(t, t.TempDir(), args...); status != 0 {
+		t.Fatalf("xp %s failed: %s", strings.Join(args, " "), stderr)
 	}
 }
 
