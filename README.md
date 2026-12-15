@@ -6,7 +6,24 @@ backlog item at a time.
 
 ## Using it
 
-With Go installed, build and install the `xp` binary from a clone of this repository:
+With [mise](https://mise.jdx.dev), install `xp` from the latest release. Add this to the `mise.toml`
+of your project, or to `~/.config/mise/config.toml` to have it everywhere, and run `mise install`:
+
+```toml
+[tool_alias]
+xp = "github:br-arruda/xp-mcp-server"
+
+[settings]
+minimum_release_age_excludes = ["xp"]
+
+[tools.xp]
+version = "latest"
+bin = "xp"
+```
+
+mise hides a release for its first 24 hours; `minimum_release_age_excludes` lifts that for `xp` alone.
+
+To build it from a clone of this repository instead, with Go installed:
 
 ```sh
 go install ./cmd/xp
@@ -19,7 +36,7 @@ claude mcp add xp -- xp mcp
 codex mcp add xp -- xp mcp
 ```
 
-To try the code of a clone beside the installed release, `mise run install-dev` builds it as
+To try the code of a clone beside the installed `xp`, `mise run install-dev` builds it as
 `xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
 
 The server comes with a skill that tells the assistant how to keep its XP records through it, in
