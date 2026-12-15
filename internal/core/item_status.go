@@ -4,8 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 )
 
 type StatusChange struct {
@@ -58,11 +56,7 @@ func (e ArgumentError) Error() string {
 
 func checkStatusChange(item Item, change StatusChange) error {
 	if !slices.Contains(itemStatuses, change.Status) {
-		quoted := make([]string, len(itemStatuses))
-		for i, status := range itemStatuses {
-			quoted[i] = strconv.Quote(status)
-		}
-		return fmt.Errorf("unknown %s status %q; use one of %s", item.Type, change.Status, strings.Join(quoted, ", "))
+		return unknownStatus(item.Type, change.Status, itemStatuses)
 	}
 	if err := item.RefuseIfClosed(); err != nil {
 		return err
