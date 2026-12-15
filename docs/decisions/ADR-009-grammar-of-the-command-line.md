@@ -50,8 +50,9 @@ become commands too, and a second way of closing (a project) is planned.
 - `xp close <label>` becomes `xp close iteration <label>`; the listing of deleted items moves
   from `xp backlog` to `xp list`.
 - A record that an earlier build labelled with a reserved word is not migrated: the tools still
-  read and change it by its label, and the command line reaches it only right after its type,
-  where the next word is the label whatever it is (`xp show story story`).
+  read and change it by its label, and the command line takes it as a label only right after
+  its type, where the next word is the label whatever it is (`xp show story story`), or as the
+  value of a flag that names a record (`--iteration`, `--before`, `--project`).
 - A verb, a type, a status or an artifact added later takes a word away from the labels; a test
   fails when the command line gains a word that is not reserved.
 - A verb that serves only one kind (`move`, `status`, `recover`) still reads as the others.
