@@ -35,6 +35,30 @@ func TestAnItemGoesBeforeAnotherOfItsIterationOrToItsEndAndTheBacklogShowsTheNew
 	}
 }
 
+func TestAPendingItemGoesToAnotherIterationBeforeOneOfItsItemsOrToItsEnd(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	for _, label := range []string{"1", "2", "3"} {
+		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
+	}
+	for _, label := range []string{"4", "5"} {
+		createStory(t, workspace, core.NewItem{Iteration: "2", Label: label, Title: "Story " + label, Document: criteria()})
+	}
+
+	moved := moveItem(t, workspace, core.ItemMove{Label: "2", Iteration: "2", Before: "5"})
+	moveItem(t, workspace, core.ItemMove{Label: "1", Iteration: "2"})
+
+	if moved.Iteration != "2" {
+		t.Errorf("ChangeItemPosition() = %+v, want it in iteration 2", moved)
+	}
+	if want := map[string][]string{"1": {"3"}, "2": {"4", "2", "5", "1"}}; !reflect.DeepEqual(openLabels(t, workspace), want) {
+		t.Errorf("backlog after the moves = %v, want %v", openLabels(t, workspace), want)
+	}
+}
+
 func TestAMoveFromAStaleVersionIsRefusedWithTheCurrentItemAndChangesNoOrder(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))

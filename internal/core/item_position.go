@@ -5,10 +5,11 @@ import (
 )
 
 type ItemMove struct {
-	Project string
-	Label   string
-	Version string
-	Before  string
+	Project   string
+	Label     string
+	Version   string
+	Before    string
+	Iteration string
 }
 
 func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
@@ -26,7 +27,11 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 		if move.Version != item.Version {
 			return staleVersion(item, move.Version)
 		}
-		iteration, err := findIteration(tx, project.label, item.Iteration)
+		target := move.Iteration
+		if target == "" {
+			target = item.Iteration
+		}
+		iteration, err := findIteration(tx, project.label, target)
 		if err != nil {
 			return err
 		}
