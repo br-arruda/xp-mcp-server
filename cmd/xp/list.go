@@ -10,13 +10,45 @@ import (
 )
 
 var listings = map[string]subcommand{
+	"projects":   listProjects,
 	"iterations": listIterations,
 	"items":      itemList("items", "", "story or spike"),
 	"stories":    itemList("stories", "story", "story"),
 	"spikes":     itemList("spikes", "spike", "spike"),
 }
 
-var list = byType(listings, "iterations, items, stories or spikes")
+var list = byType(listings, "projects, iterations, items, stories or spikes")
+
+func listProjects(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)
+	output := outputFlag(flags)
+	if err := parse(flags, args); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	projects, err := workspace.ReadProjects()
+	if err != nil {
+		return err
+	}
+	return writeRecord(stdout, *output, projects, func() error { return writeProjects(stdout, projects) })
+}
+
+func writeProjects(w io.Writer, projects core.Projects) error {
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	out := printer{w: table}
+	if len(projects.Projects) == 0 {
+		out.printf("There is no project in this repository.\n")
+	} else {
+		out.printf("LABEL\tSTATUS\n")
+	}
+	for _, project := range projects.Projects {
+		out.printf("%s\t%s\n", project.Label, project.Status)
+	}
+	return errors.Join(out.err, table.Flush())
+}
 
 func listIterations(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list iterations", flag.ContinueOnError)

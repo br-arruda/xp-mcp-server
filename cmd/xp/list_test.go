@@ -82,6 +82,23 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 	}
 }
 
+func TestListProjectsPrintsTheProjectsOfThisRepositoryWithTheirStatus(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	none, _, _ := runXP(t, checkout, "list", "projects")
+	runXP(t, checkout, "create", "project", "feature-a")
+	runXP(t, checkout, "create", "project", "feature-b")
+
+	listed, stderr, status := runXP(t, checkout, "list", "projects")
+
+	if want := "There is no project in this repository.\n"; none != want {
+		t.Errorf("xp list projects without projects printed %q, want %q", none, want)
+	}
+	if want := "LABEL      STATUS\nfeature-a  open\nfeature-b  open\n"; listed != want || stderr != "" || status != 0 {
+		t.Errorf("xp list projects: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
+	}
+}
+
 func TestAListWithNothingInItSaysSoInsteadOfPrintingAnEmptyTable(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
