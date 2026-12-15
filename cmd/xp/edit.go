@@ -26,7 +26,7 @@ func editItem(args []string, stdout io.Writer) error {
 	document := map[string]any{}
 	storyFlags(flags, document)
 	spikeFlags(flags, document)
-	err := parse(flags, args, labelArgument)
+	itemType, positional, err := parseItem(flags, args, labelArgument)
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML."
@@ -39,11 +39,11 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
-	change := core.ItemChange{Project: *project, Label: flags.Arg(0), Title: *title, Document: document}
+	change := core.ItemChange{Project: *project, Label: positional[0], Title: *title, Document: document}
 	if *title == "" && len(document) == 0 {
 		if err := read.RefuseIfClosed(); err != nil {
 			return err

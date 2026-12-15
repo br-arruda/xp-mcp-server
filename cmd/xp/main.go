@@ -40,6 +40,7 @@ func (m misuse) Error() string { return m.reason }
 
 type help struct {
 	flags     *flag.FlagSet
+	types     string
 	arguments []string
 	note      string
 }
@@ -117,6 +118,9 @@ func printHelp(name string, stdout io.Writer) int {
 
 func printCommandHelp(name string, asked help, stdout io.Writer) int {
 	line := []string{"usage:", name, asked.flags.Name()}
+	if asked.types != "" {
+		line = append(line, asked.types)
+	}
 	hasFlags := false
 	asked.flags.VisitAll(func(*flag.Flag) { hasFlags = true })
 	if hasFlags {
@@ -173,7 +177,8 @@ func showItem(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	output := outputFlag(flags)
 	deleted := flags.Bool("deleted", false, "print a deleted story or spike")
-	if err := parse(flags, args, labelArgument); err != nil {
+	itemType, positional, err := parseItem(flags, args, labelArgument)
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -184,7 +189,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if *deleted {
 		read = workspace.ReadDeletedItem
 	}
-	item, err := read(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	item, err := read(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
@@ -197,19 +202,20 @@ func moveItem(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
 	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
-	if err := parse(flags, args, labelArgument); err != nil {
+	itemType, positional, err := parseItem(flags, args, labelArgument)
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
 	item, err := changePosition(workspace, read, core.ItemMove{
-		Project: *project, Label: flags.Arg(0), Before: *before, Iteration: *iteration,
+		Project: *project, Label: positional[0], Before: *before, Iteration: *iteration,
 	})
 	if err != nil {
 		return err
@@ -229,19 +235,20 @@ func changeStatus(args []string, stdout io.Writer) error {
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
 	discovery := flags.String("discovery", "", "what the spike found out; needed to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
-	if err := parse(flags, args, labelArgument, "<status>"); err != nil {
+	itemType, positional, err := parseItem(flags, args, labelArgument, "<status>")
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
-		Project: *project, Label: flags.Arg(0), Status: flags.Arg(1), Reason: *reason, Discovery: *discovery, By: *by,
+		Project: *project, Label: positional[0], Status: positional[1], Reason: *reason, Discovery: *discovery, By: *by,
 	})
 	if err != nil {
 		return err
@@ -299,6 +306,16 @@ func projectFlag(flags *flag.FlagSet) *string {
 }
 
 func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
+	if err := parseFlags(flags, args, arguments); err != nil {
+		return err
+	}
+	if len(arguments) == 0 && flags.NArg() > 0 {
+		return misuse{"unexpected argument " + flags.Arg(0)}
+	}
+	return checkCount(flags.Args(), arguments)
+}
+
+func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	flags.SetOutput(io.Discard)
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -307,13 +324,41 @@ func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
 	if err != nil {
 		return misuse{err.Error()}
 	}
-	if len(arguments) == 0 && flags.NArg() > 0 {
-		return misuse{"unexpected argument " + flags.Arg(0)}
-	}
-	if flags.NArg() != len(arguments) {
+	return nil
+}
+
+func checkCount(positional, arguments []string) error {
+	if len(positional) != len(arguments) {
 		return misuse{"needs " + strings.Join(arguments, " ")}
 	}
 	return nil
+}
+
+var itemTypeWords = []string{"story", "spike"}
+
+// The type of a story or a spike may come before the flags, as ADR-009 writes the grammar, or after
+// them. One argument more than the command needs is a type; one fewer after a type word means that
+// word was the label itself.
+func parseItem(flags *flag.FlagSet, args []string, arguments ...string) (itemType string, positional []string, err error) {
+	if len(args) > 0 && slices.Contains(itemTypeWords, args[0]) {
+		itemType, args = args[0], args[1:]
+	}
+	if err := parseFlags(flags, args, arguments); err != nil {
+		var asked help
+		if errors.As(err, &asked) {
+			asked.types = "[" + strings.Join(itemTypeWords, "|") + "]"
+			return "", nil, asked
+		}
+		return "", nil, err
+	}
+	positional = flags.Args()
+	switch {
+	case itemType != "" && len(positional) == len(arguments)-1:
+		itemType, positional = "", append([]string{itemType}, positional...)
+	case itemType == "" && len(positional) == len(arguments)+1 && slices.Contains(itemTypeWords, positional[0]):
+		itemType, positional = positional[0], positional[1:]
+	}
+	return itemType, positional, checkCount(positional, arguments)
 }
 
 func openWorkspace() (core.Workspace, error) {
