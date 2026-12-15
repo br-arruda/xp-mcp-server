@@ -45,11 +45,13 @@ write the text of a story, a spike or an iteration, to change the title and the 
 story or spike, to reorder it or move it to another iteration, to change its status, to close
 an iteration, and to read and change the settings of the project: where each artifact lives (the
 project document, the decisions, the contracts, the spikes and the texts of the items), in the
-repository or in the folder of the project. The text is the prose kept apart from the record, by
-default in `iterations/<iteration>.md` and `iterations/<iteration>/<item>.md` in the folder of the
-project, or wherever the settings put the texts of the items; a text not yet written is read
-empty, with the path where it will be. Changing a destination moves no file: a text already
-written stays where it is, and only texts written afterwards go to the new destination. A write gives the version
+repository or in the folder of the project. The texts of the items live only in the folder of the
+project, because the server never reads or writes files of the repository. The text is the prose
+kept apart from the record, by default in `iterations/<iteration>.md` and
+`iterations/<iteration>/<item>.md` in the folder of the project, or under the path the settings
+give the texts of the items; a text not yet written is read empty, with the path where it will be.
+Changing a destination moves no file: a text already written stays where it is, and only texts
+written afterwards go under the new path. A write gives the version
 of the text it read and is refused, with the text as it is now, when the file changed since, by
 another agent or in an editor; the copy it replaced stays beside the file as `<name>.previous`.
 
@@ -82,7 +84,7 @@ xp edit text <label>
 xp edit text iteration --from <file> <label>
 xp edit text --append --from - <label>
 xp show settings
-xp edit settings --storage repository --path docs/iterations/ item_texts
+xp edit settings --storage local --path notes/ item_texts
 xp move --before <other label> <label>
 xp move --iteration <iteration label> <label>
 xp status <label> <status>

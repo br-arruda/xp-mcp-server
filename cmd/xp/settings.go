@@ -32,7 +32,7 @@ func showSettings(args []string, stdout io.Writer) error {
 
 func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputFormat, storage, path *string) {
 	project, output = settingsFlags(flags)
-	storage = flags.String("storage", "", "where the artifact lives: repository or local")
+	storage = flags.String("storage", "", "where the artifact lives: repository or local; only local for item_texts")
 	path = flags.String("path", "", "relative to the root of the repository, or to the local folder of the project when the storage is local")
 	return project, output, storage, path
 }

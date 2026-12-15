@@ -143,14 +143,17 @@ func New(workingDir string) *mcp.Server {
 			"repository or local, its path as set, of a file for the project document and of a folder for the others, " +
 			"and the path resolved: relative to the root of the repository when the storage is repository, absolute " +
 			"in the local folder of the project when it is local. It also answers the version of the settings, which " +
-			"change_settings needs. A project with nothing set answers the defaults. Changes nothing.",
+			"change_settings needs. A project with nothing set answers the defaults. The texts of the items are always " +
+			"local. Changes nothing.",
 	}, withWorkspace(opened, readSettings))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "change_settings",
 		Description: "Change where one artifact of a project of this repository lives, its storage and its path, and " +
 			"answer the settings as read_settings does. It moves no file: what is at the old destination stays there, " +
 			"and the answer says so. Texts of items already written keep their place, and only texts written " +
-			"afterwards go to the new destination of the item texts. The server never reads or writes the project " +
+			"afterwards go under the new path of the item texts. The texts of the items are kept only in the local " +
+			"folder of the project, because the server never reads or writes files of the repository, so the storage " +
+			"repository is refused for them. The server never reads or writes the project " +
 			"document, the decisions, the contracts or the spikes: it only keeps and answers where they are. It needs " +
 			"the version answered by read_settings; when the settings changed since, nothing changes and the refusal " +
 			"carries the settings as they are now, with their version.",
@@ -409,7 +412,7 @@ func readSettings(workspace core.Workspace, in readBacklogArguments) (core.Setti
 type changeSettingsArguments struct {
 	Project  string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Artifact string `json:"artifact" jsonschema:"the artifact whose destination changes: project_document, decisions, contracts, spikes or item_texts"`
-	Storage  string `json:"storage" jsonschema:"repository or local"`
+	Storage  string `json:"storage" jsonschema:"repository or local; only local for item_texts"`
 	Path     string `json:"path" jsonschema:"relative to the root of the repository, or to the local folder of the project when the storage is local, and staying inside it; of a file for project_document, of a folder for the others"`
 	Version  string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
 }
