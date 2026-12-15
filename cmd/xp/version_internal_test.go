@@ -52,6 +52,31 @@ func TestABuildWithNoVersionGivenSaysItIsADevelopmentBuild(t *testing.T) {
 	}
 }
 
+func TestVersionWithAnythingAfterItIsAWrongUse(t *testing.T) {
+	releasedAs(t, "0.3.0", "1a2b3c4", "2026-12-15T17:04:44Z")
+	for _, args := range [][]string{{"--version", "extra"}, {"--version", "--help"}} {
+		var stdout, stderr strings.Builder
+
+		status := run("xp", args, &stdout, &stderr)
+
+		want := "xp --version: unexpected argument " + args[1] + "\nusage: xp <verb>"
+		if status != 2 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), want) {
+			t.Errorf("xp %v printed %q, error output %q, exit status %d; want nothing, an error output starting with %q and 2",
+				args, stdout.String(), stderr.String(), status, want)
+		}
+	}
+}
+
+func TestTheHelpMentionsVersion(t *testing.T) {
+	var stdout, stderr strings.Builder
+
+	run("xp", []string{"--help"}, &stdout, &stderr)
+
+	if want := `Run "xp --version" to see which build of xp this is.`; !strings.Contains(stdout.String(), want) {
+		t.Errorf("xp --help printed %q, want it to contain %q", stdout.String(), want)
+	}
+}
+
 func releasedAs(t *testing.T, releaseVersion, releaseCommit, releaseDate string) {
 	t.Helper()
 	saved := []string{version, commit, date}

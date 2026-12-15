@@ -44,7 +44,8 @@ A label cannot be a word of the command line: a verb, a type, a status or an art
   delete [story|spike]               take a story or a spike out of sight, removing nothing
   recover [story|spike]              bring a deleted story or spike back with the status it had
 
-Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.`
+Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
+Run "%[1]s --version" to see which build of %[1]s this is.`
 
 type misuse struct{ reason string }
 

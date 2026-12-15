@@ -13,7 +13,10 @@ const versionFlag = "--version"
 var version, commit, date string
 
 func printVersion(name string) subcommand {
-	return func(_ []string, stdout io.Writer) error {
+	return func(args []string, stdout io.Writer) error {
+		if len(args) > 0 {
+			return misuse{"unexpected argument " + args[0]}
+		}
 		_, err := fmt.Fprintln(stdout, name+" "+buildDescription())
 		return err
 	}
