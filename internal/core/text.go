@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type Text struct {
@@ -77,7 +78,7 @@ func textPath(project projectEntry, record textRecord) (string, error) {
 		labels = labels[1:]
 	}
 	for _, label := range labels {
-		if label == "." || label == ".." || filepath.Base(label) != label {
+		if label == "." || label == ".." || strings.ContainsAny(label, "/\x00"+string(filepath.Separator)) {
 			return "", fmt.Errorf("the label %q cannot be the name of a file, so no text can be kept for a record with it", label)
 		}
 	}

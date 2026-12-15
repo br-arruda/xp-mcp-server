@@ -183,7 +183,7 @@ func TestNoLabelMakesTheTextBeReadOutsideTheFolderOfTheTexts(t *testing.T) {
 	outside := filepath.Join(home, "outside")
 	writeText(t, outside+".md", "Not a text of the project.\n")
 	writeText(t, filepath.Join(textsOf(home, "feature-a"), "x.md"), "Not the text of story ../x.\n")
-	labels := []string{"../x", "a/b", "..", ".", outside}
+	labels := []string{"../x", "a/b", "..", ".", outside, "/", "//", "x/", "a\x00b"}
 
 	for i, label := range labels {
 		createIteration(t, workspace, core.NewIteration{Label: label, Title: "Odd iteration " + label})
@@ -192,7 +192,7 @@ func TestNoLabelMakesTheTextBeReadOutsideTheFolderOfTheTexts(t *testing.T) {
 	}
 
 	for i, label := range labels {
-		want := `the label "` + label + `" cannot be the name of a file, so no text can be kept for a record with it`
+		want := fmt.Sprintf("the label %q cannot be the name of a file, so no text can be kept for a record with it", label)
 		for _, labels := range []core.ItemLabels{{Label: label, Type: "iteration"}, {Label: label}, {Label: fmt.Sprint("in-", i)}} {
 			text, err := workspace.ReadText(labels)
 
