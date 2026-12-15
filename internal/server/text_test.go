@@ -115,3 +115,25 @@ func TestChangeTextWithAStaleVersionIsRefusedAnsweringTheCurrentTextWithItsVersi
 		t.Errorf("change_text with a stale version error = %q, want the refusal with the current text", message)
 	}
 }
+
+func TestReadTextRefusesATextThatIsNotUTF8SayingThatAPersonReadsItAtTheCommandLine(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	startIterationWithAStory(t, session)
+	texts := filepath.Join(filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a")), "iterations")
+	if err := os.MkdirAll(filepath.Join(texts, "1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(texts, "1.md"), []byte("Latin-1 \xe9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	message := callToolError(t, session, "read_text", map[string]any{"label": "1", "type": "iteration"})
+
+	want := `the text of iteration "1" is in a file that is not UTF-8 text, so it cannot be answered here without damage; ` +
+		`a person reads it at the command line, with "xp show text iteration 1"`
+	if message != want {
+		t.Errorf("read_text of a text that is not UTF-8 error = %q, want %q", message, want)
+	}
+}

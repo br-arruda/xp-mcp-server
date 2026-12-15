@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"reflect"
+	"unicode/utf8"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -79,7 +81,8 @@ func New(workingDir string) *mcp.Server {
 			"review and the lessons of an iteration. It answers the project, the type and the label of the record, " +
 			"the absolute path of the file, the text whole, as it is in the file, and its version. A text not yet " +
 			"written is answered empty, with the path where it will be and the version of the empty text. A done or " +
-			"discarded item and a closed iteration are still read. Changes nothing.",
+			"discarded item and a closed iteration are still read. A text whose file is not UTF-8 is refused; a person " +
+			"reads it at the command line. Changes nothing.",
 	}, withWorkspace(opened, readText))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "change_text",
@@ -293,8 +296,15 @@ type readTextArguments struct {
 	Type    string `json:"type,omitempty" jsonschema:"story, spike or iteration; without it, the label is of a story or spike, and a story or spike given is checked against the record"`
 }
 
+// A text that is not UTF-8 would reach the assistant with replacement characters and the version of
+// the real bytes, so a write of it back would damage the file without any refusal.
 func readText(workspace core.Workspace, in readTextArguments) (core.Text, error) {
-	return workspace.ReadText(core.ItemLabels{Project: in.Project, Label: in.Label, Type: in.Type})
+	text, err := workspace.ReadText(core.ItemLabels{Project: in.Project, Label: in.Label, Type: in.Type})
+	if err == nil && !utf8.ValidString(text.Text) {
+		return core.Text{}, fmt.Errorf("the text of %s %q is in a file that is not UTF-8 text, so it cannot be answered here "+
+			"without damage; a person reads it at the command line, with \"xp show text %s %s\"", text.Type, text.Label, text.Type, text.Label)
+	}
+	return text, err
 }
 
 type changeTextArguments struct {
