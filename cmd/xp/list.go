@@ -174,10 +174,10 @@ func showIteration(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, iteration) })
+	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, workspace, iteration) })
 }
 
-func writeIteration(w io.Writer, iteration core.WholeIteration) error {
+func writeIteration(w io.Writer, workspace core.Workspace, iteration core.WholeIteration) error {
 	return writeTable(w, func(out *printer) {
 		out.printf("Iteration %s: %s\nStatus: %s\nCreated: %s\n", iteration.Label, iteration.Title, iteration.Status, iteration.CreatedAt)
 		if iteration.ClosedAt != "" {
@@ -186,9 +186,7 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 		if iteration.Reason != "" {
 			out.printf("Reason: %s\n", iteration.Reason)
 		}
-		if iteration.TextPlace != nil {
-			out.printf("Text: %s\n", iteration.TextPlace.Path)
-		}
+		writeTextPlace(out, workspace, iteration.Project, iteration.TextPlace)
 		out.printf("\n")
 		if len(iteration.Items) == 0 {
 			out.printf("There is no story or spike in this iteration.\n")

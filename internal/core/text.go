@@ -50,6 +50,15 @@ func (w Workspace) TextPath(labels ItemLabels) (string, error) {
 	return text.Path, err
 }
 
+// A place is recorded relative to the folder of the project, and a person is shown where the file is.
+func (w Workspace) PathOfPlace(project string, place TextPlace) (string, error) {
+	chosen, err := w.chooseProject(project)
+	if err != nil {
+		return "", err
+	}
+	return pathOf(chosen, place), nil
+}
+
 func (w Workspace) placeText(labels ItemLabels) (Text, error) {
 	project, err := w.chooseProject(labels.Project)
 	if err != nil {

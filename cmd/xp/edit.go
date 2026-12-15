@@ -58,7 +58,7 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, workspace, *project, item) })
 }
 
 func editFlags(flags *flag.FlagSet) (project, title *string, output *outputFormat, document map[string]any) {
@@ -82,7 +82,7 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 	return inEditor(opened, "xp-edit-*.yaml", named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
 		item, err := writeEdited(workspace, read, change, saved)
 		return func() error {
-			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, workspace, change.Project, item) })
 		}, err
 	})
 }
@@ -214,7 +214,7 @@ func shownIfStale(workspace core.Workspace, read core.Item, project string, err 
 		return err
 	}
 	var shown strings.Builder
-	if err := writeItem(&shown, current); err != nil {
+	if err := writeItem(&shown, workspace, project, current); err != nil {
 		return err
 	}
 	return fmt.Errorf("%s %q changed since it was read, and nothing was changed; this is the %s now:\n%s",

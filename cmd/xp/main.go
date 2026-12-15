@@ -215,7 +215,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, workspace, *project, item) })
 }
 
 func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, deleted *bool) {

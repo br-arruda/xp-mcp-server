@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -208,32 +209,46 @@ func TestEditTextRefusesAppendWithoutAFileToAppend(t *testing.T) {
 	}
 }
 
-func TestShowPrintsThePlaceOfTheTextOfAnItemOnceItIsWritten(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+func TestShowPrintsWhereTheTextOfAnItemIsOnceItIsWrittenEvenWhenTheItemIsDeleted(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
 	standardInput(t, "Context.\n")
 	runXP(t, checkout, "edit", "text", "--append", "--from", "-", "1")
+	text := filepath.Join(filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a")), "iterations", "1", "1.md")
 
 	stdout, stderr, status := runXP(t, checkout, "show", "1")
 
-	want := "Story 1: Story one\nIteration: 1\nStatus: pending\nText: iterations/1/1.md\nPoints: 2\nAcceptance criteria:\n  - It works.\n"
+	want := "Story 1: Story one\nIteration: 1\nStatus: pending\nText: " + text + "\nPoints: 2\nAcceptance criteria:\n  - It works.\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp show: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
+	answer, _, _ := runXP(t, checkout, "show", "--output", "json", "1")
+	var answered core.Item
+	if err := json.Unmarshal([]byte(answer), &answered); err != nil || answered.TextPlace == nil || answered.TextPlace.Path != "iterations/1/1.md" {
+		t.Errorf("xp show --output json printed %q (%v), want text_place as recorded, iterations/1/1.md", answer, err)
+	}
+	if path, _, _ := runXP(t, checkout, "show", "text", "--path", "1"); path != text+"\n" {
+		t.Errorf("xp show text --path printed %q, want %q, the path xp show prints", path, text+"\n")
+	}
+	runXP(t, checkout, "delete", "1")
+	if stdout, stderr, _ := runXP(t, checkout, "show", "--deleted", "1"); !strings.Contains(stdout, "\nText: "+text+"\n") {
+		t.Errorf("xp show --deleted: printed %q, error output %q; want the line Text: %s", stdout, stderr, text)
+	}
 }
 
-func TestShowIterationPrintsThePlaceOfItsTextOnceItIsWritten(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+func TestShowIterationPrintsWhereItsTextIsOnceItIsWritten(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
 	standardInput(t, "Lessons.\n")
 	runXP(t, checkout, "edit", "text", "--append", "--from", "-", "iteration", "1")
+	text := filepath.Join(filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a")), "iterations", "1.md")
 
 	stdout, stderr, status := runXP(t, checkout, "show", "iteration", "1")
 
-	if !strings.Contains(stdout, "\nStatus: open\nCreated: ") || !strings.Contains(stdout, "\nText: iterations/1.md\n\n") || stderr != "" || status != 0 {
-		t.Errorf("xp show iteration: printed %q, error output %q, exit status %d; want the line Text: iterations/1.md after the dates", stdout, stderr, status)
+	if !strings.Contains(stdout, "\nStatus: open\nCreated: ") || !strings.Contains(stdout, "\nText: "+text+"\n\n") || stderr != "" || status != 0 {
+		t.Errorf("xp show iteration: printed %q, error output %q, exit status %d; want the line Text: %s after the dates", stdout, stderr, status, text)
 	}
 }
 
