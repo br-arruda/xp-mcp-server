@@ -12,9 +12,9 @@ import (
 
 // A label that cannot name a file has no text, so an item with one moves with nothing to take along.
 // A recorded place follows the item even without its file, so that the next write is not under the
-// old iteration. The text stays in its storage, moving to the folder of the new iteration beside the
-// one it is in.
-func (w Workspace) moveText(tx *sql.Tx, project projectEntry, item Item, iteration string) error {
+// old iteration. The text moves to the folder of the new iteration beside the one it is in, so that a
+// text under an earlier path of item_texts stays under it.
+func moveText(tx *sql.Tx, project projectEntry, item Item, iteration string) error {
 	record := textRecord{id: item.ID, recordType: item.Type, iteration: item.Iteration, label: item.Label}
 	place, recorded, err := placeOf(tx, project, record)
 	if errors.As(err, &unnamedFile{}) {
@@ -23,10 +23,7 @@ func (w Workspace) moveText(tx *sql.Tx, project projectEntry, item Item, iterati
 	if err != nil {
 		return err
 	}
-	from, err := w.pathOf(project, record, place)
-	if err != nil {
-		return err
-	}
+	from := pathOf(project, place)
 	_, err = os.Lstat(from)
 	missing := errors.Is(err, fs.ErrNotExist)
 	if missing && !recorded {
@@ -42,10 +39,7 @@ func (w Workspace) moveText(tx *sql.Tx, project projectEntry, item Item, iterati
 	if missing {
 		return recordTextPlace(tx, item.ID, place)
 	}
-	to, err := w.pathOf(project, record, place)
-	if err != nil {
-		return err
-	}
+	to := pathOf(project, place)
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
 	}

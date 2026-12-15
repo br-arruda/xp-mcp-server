@@ -85,7 +85,7 @@ func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
 			return staleSettings(current, change.Version)
 		}
 		if change.Artifact == itemTexts {
-			if err := w.keepTextsWhereTheyAre(tx, project, current.destination(itemTexts)); err != nil {
+			if err := keepTextsWhereTheyAre(tx, project, current.destination(itemTexts).Path); err != nil {
 				return err
 			}
 		}

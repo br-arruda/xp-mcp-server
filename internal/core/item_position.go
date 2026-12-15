@@ -30,7 +30,7 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 			return err
 		}
 		if target != item.Iteration {
-			if err := w.moveText(tx, project, item, target); err != nil {
+			if err := moveText(tx, project, item, target); err != nil {
 				return err
 			}
 		}

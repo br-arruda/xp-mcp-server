@@ -50,13 +50,13 @@ func (w Workspace) placeText(labels ItemLabels) (Text, error) {
 	}
 	var text Text
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		text, _, _, err = w.locateText(tx, project, labels)
+		text, _, _, err = locateText(tx, project, labels)
 		return err
 	})
 	return text, err
 }
 
-func (w Workspace) locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (Text, TextPlace, int64, error) {
+func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (Text, TextPlace, int64, error) {
 	record, err := findTextRecord(tx, project.label, labels)
 	if err != nil {
 		return Text{}, TextPlace{}, 0, err
@@ -65,11 +65,7 @@ func (w Workspace) locateText(tx *sql.Tx, project projectEntry, labels ItemLabel
 	if err != nil {
 		return Text{}, TextPlace{}, 0, err
 	}
-	path, err := w.pathOf(project, record, place)
-	if err != nil {
-		return Text{}, TextPlace{}, 0, err
-	}
-	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}, place, record.id, nil
+	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: pathOf(project, place)}, place, record.id, nil
 }
 
 type textRecord struct {
@@ -91,8 +87,8 @@ func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, 
 	return textRecord{id: item.ID, recordType: item.Type, iteration: item.Iteration, label: item.Label}, item.refuseOtherType(labels.Type)
 }
 
-// A record with no place has its text at the default one of the destination of the item texts, so
-// that a file written before places were recorded is served with no step of the person.
+// A record with no place has its text at the default one, under the path of item_texts, so that a
+// file written before places were recorded is served with no step of the person.
 func placeOf(tx *sql.Tx, project projectEntry, record textRecord) (place TextPlace, recorded bool, err error) {
 	recordedPlace, err := recordedPlace(tx, record.id, record.recordType, record.label)
 	if err != nil {
@@ -105,11 +101,11 @@ func placeOf(tx *sql.Tx, project projectEntry, record textRecord) (place TextPla
 	if err != nil {
 		return TextPlace{}, false, err
 	}
-	place, err = defaultPlace(settings.destination(itemTexts), record)
+	place, err = defaultPlace(settings.destination(itemTexts).Path, record)
 	return place, false, err
 }
 
-func defaultPlace(texts Destination, record textRecord) (TextPlace, error) {
+func defaultPlace(texts string, record textRecord) (TextPlace, error) {
 	labels := []string{record.iteration, record.label}
 	if record.recordType == iterationType {
 		labels = labels[1:]
@@ -120,7 +116,7 @@ func defaultPlace(texts Destination, record textRecord) (TextPlace, error) {
 		}
 	}
 	labels[len(labels)-1] += ".md"
-	return TextPlace{Storage: texts.Storage, Path: path.Join(append([]string{filepath.ToSlash(texts.Path)}, labels...)...)}, nil
+	return TextPlace{Storage: storageLocal, Path: path.Join(append([]string{filepath.ToSlash(texts)}, labels...)...)}, nil
 }
 
 type unnamedFile struct{ label string }
@@ -136,21 +132,14 @@ func refuseUnnamedFile(label string) error {
 	return nil
 }
 
-func (w Workspace) pathOf(project projectEntry, record textRecord, place TextPlace) (string, error) {
-	if place.Storage != storageRepository {
-		return filepath.Join(filepath.Dir(project.database), filepath.FromSlash(place.Path)), nil
-	}
-	if w.root == "" {
-		return "", fmt.Errorf("the text of %s %q is kept in the repository, at %s, and the server was not started inside "+
-			"a checkout that can hold it, so it is neither read nor written", record.recordType, record.label, place.Path)
-	}
-	return filepath.Join(w.root, filepath.FromSlash(place.Path)), nil
+func pathOf(project projectEntry, place TextPlace) string {
+	return filepath.Join(filepath.Dir(project.database), filepath.FromSlash(place.Path))
 }
 
 // A text at the default place of a record with no place would be looked for at the new destination
 // once item_texts changes, so the place it has is recorded first. A deleted record keeps its text too,
 // for when it is recovered.
-func (w Workspace) keepTextsWhereTheyAre(tx *sql.Tx, project projectEntry, texts Destination) error {
+func keepTextsWhereTheyAre(tx *sql.Tx, project projectEntry, texts string) error {
 	records, err := recordsWithoutPlace(tx)
 	if err != nil {
 		return err
@@ -163,11 +152,7 @@ func (w Workspace) keepTextsWhereTheyAre(tx *sql.Tx, project projectEntry, texts
 		if err != nil {
 			return err
 		}
-		path, err := w.pathOf(project, record, place)
-		if err != nil {
-			return err
-		}
-		_, err = os.Lstat(path)
+		_, err = os.Lstat(pathOf(project, place))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

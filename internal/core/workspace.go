@@ -8,7 +8,6 @@ import (
 type Workspace struct {
 	home       string
 	repository Repository
-	root       string
 }
 
 func OpenWorkspace(workingDir string) (Workspace, error) {
@@ -16,11 +15,11 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 	if home == "" {
 		return Workspace{}, errors.New("HOME is not set")
 	}
-	repository, root, err := findCheckout(workingDir)
+	repository, err := FindRepository(workingDir)
 	if err != nil {
 		return Workspace{}, err
 	}
-	return Workspace{home: home, repository: repository, root: root}, nil
+	return Workspace{home: home, repository: repository}, nil
 }
 
 func (w Workspace) projectsFolder() (string, error) {

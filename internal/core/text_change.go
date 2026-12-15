@@ -41,7 +41,7 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
 		var place TextPlace
 		var id int64
-		text, place, id, err = w.locateText(tx, project, ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
+		text, place, id, err = locateText(tx, project, ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
 		if err != nil {
 			return err
 		}
@@ -88,7 +88,7 @@ type TextPlace struct {
 }
 
 // A place is used only when it is one the server writes, so that a document changed by other means
-// never sends a read or a write outside the folder of the project or the root of the repository.
+// never sends a read or a write outside the folder of the project.
 func parsePlace(recorded sql.NullString) (*TextPlace, error) {
 	if !recorded.Valid {
 		return nil, nil
@@ -97,8 +97,8 @@ func parsePlace(recorded sql.NullString) (*TextPlace, error) {
 	if err := json.Unmarshal([]byte(recorded.String), &place); err != nil {
 		return nil, err
 	}
-	if (place.Storage != storageLocal && place.Storage != storageRepository) || !filepath.IsLocal(filepath.FromSlash(place.Path)) {
-		return nil, errors.New("its storage is neither local nor repository, or its path leaves its root")
+	if place.Storage != storageLocal || !filepath.IsLocal(filepath.FromSlash(place.Path)) {
+		return nil, errors.New("its storage is not local or its path is not inside the folder of the project")
 	}
 	return &place, nil
 }
@@ -126,8 +126,8 @@ func recordedPlace(tx *sql.Tx, id int64, recordType, label string) (*TextPlace, 
 	return place, nil
 }
 
-// The path is relative to the root of its storage, so that a copied folder or another checkout still
-// finds its texts.
+// The storage is recorded although local is the only one, because nothing migrates a database later.
+// The path is relative to the folder of the project, so that a copied folder still finds its texts.
 func recordTextPlace(tx *sql.Tx, id int64, place TextPlace) error {
 	recorded, err := json.Marshal(place)
 	if err != nil {
