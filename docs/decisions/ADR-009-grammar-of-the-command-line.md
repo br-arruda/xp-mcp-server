@@ -1,8 +1,8 @@
 # ADR-009 — The grammar of the command line
 
 **Date:** 2026-12-15
-**Status:** Accepted — revised in place on 2026-12-15: the type after the flags, and `settings` as a
-type that takes no label
+**Status:** Accepted — revised in place on 2026-12-15: the type after the flags, and the words of
+the command line reserved, so that no label can be one
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -26,10 +26,14 @@ become commands too, and a second way of closing (a project) is planned.
 - New kinds of record enter as types, not as verbs: the text of an item and the settings of a
   project are read with `show` and changed with `edit`. `text` goes before the type and the
   label of the record it belongs to (`xp show text 12`, `xp edit text iteration 3`).
-- `settings` is a type that takes no label, since a project has one set of them: alone where
-  the label would be, it means the settings, in `show` and in `edit` alike. A story or a spike
-  labelled `settings` is reached only with its type (`xp show story settings`). It is the one
-  word for which the number of arguments does not tell a type from a label.
+- `settings` is a type that takes no label, since a project has one set of them.
+- The words of the command line are reserved: no project, iteration, story or spike can be
+  created with a label equal to one of them, through a tool or through the command line. They
+  are the verbs, the type words in the singular and in the plural, the status values and the
+  names of the artifacts of the settings; the refusal lists them. The comparison is exact, so
+  `Story` or `settings-2` is an ordinary label. So a type word is always a type, and nothing
+  tells a type from a label by counting arguments. Decided by the owner on 2026-12-15, after a
+  review found `settings` meaning the settings in one verb and a story of that label in another.
 - `xp backlog` stays as a named view, the open work in order; it is not a type.
 - The verbs match the tools of the MCP server, which already put the verb first
   (`create_story`, `read_item`, `close_iteration`).
@@ -44,6 +48,9 @@ become commands too, and a second way of closing (a project) is planned.
 ## Consequences
 - `xp close <label>` becomes `xp close iteration <label>`; the listing of deleted items moves
   from `xp backlog` to `xp list`.
-- A label equal to a type word is still reachable, because the number of arguments tells the
-  two forms apart; `settings` is the exception above.
+- A record that an earlier build labelled with a reserved word is not migrated: the tools still
+  read and change it by its label, and the command line reaches it only where a type word
+  before it leaves no doubt (`xp show story story`).
+- A verb, a type, a status or an artifact added later takes a word away from the labels; a test
+  fails when the command line gains a word that is not reserved.
 - A verb that serves only one kind (`move`, `status`, `recover`) still reads as the others.
