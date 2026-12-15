@@ -339,6 +339,31 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 	}
 }
 
+func TestEditChangesOnlyTheGivenFieldsAndAListFlagReplacesTheWholeList(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	runXP(t, checkout, "create", "project", "feature-a")
+	runXP(t, checkout, "create", "iteration", "1", "First")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It shows.", "--criterion", "It edits.",
+		"--points", "2", "--theme", "CLI", "7", "Command line")
+
+	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--criterion", "It moves.", "--points", "3", "7")
+
+	want := "Story 7: Terminal\nIteration: 1\nStatus: pending\nPoints: 3\nTheme: CLI\nAcceptance criteria:\n  - It moves.\n"
+	if edited != want || stderr != "" || status != 0 {
+		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
+	}
+	if shown, _, _ := runXP(t, checkout, "show", "7"); shown != want {
+		t.Errorf("xp show after xp edit printed %q, want %q", shown, want)
+	}
+	runXP(t, checkout, "status", "7", "in_progress")
+	runXP(t, checkout, "status", "7", "done")
+	_, stderr, status = runXP(t, checkout, "edit", "--title", "Late", "7")
+	if !strings.HasPrefix(stderr, `xp edit: story "7" is done since `) || status != 1 {
+		t.Errorf("xp edit of a done story: error output %q, exit status %d; want the refusal of the core and 1", stderr, status)
+	}
+}
+
 func lines(texts []string) string {
 	if len(texts) == 0 {
 		return ""
@@ -448,6 +473,8 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			[]string{"-project", "-iteration", "-criterion", "-points", "-theme", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <label> <title>\n",
 			[]string{"-project", "-iteration", "-uncertainty", "-time-box"}},
+		{[]string{"edit", "--help"}, "usage: xp edit [flags] <label>\n", []string{"-project", "-title", "-criterion",
+			"-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
 	} {
