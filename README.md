@@ -135,6 +135,9 @@ follows the commits ([svu](https://github.com/caarlos0/svu)): a `fix` raises the
 the minor. While the project is at 0.x, a breaking change also raises only the minor. A push with
 no `feat` and no `fix` releases nothing.
 
+The job pushes the tag before it publishes the release, so when a release fails after that, running
+the job again finds the tag and releases nothing: delete the tag on GitHub, then run the job again.
+
 Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
 on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
