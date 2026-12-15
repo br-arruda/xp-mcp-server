@@ -192,7 +192,7 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"create", "task"}, `xp create: unknown kind "task"; use project, iteration, story or spike`},
 		{[]string{"create", "iteration", "1"}, "xp create: needs <label> <title>"},
 		{[]string{"create", "story", "--points", "two", "1", "Story"},
-			`xp create: invalid value "two" for flag -points: strconv.ParseFloat: parsing "two": invalid syntax`},
+			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, misuse.args...)
 

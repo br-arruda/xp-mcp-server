@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -106,7 +107,7 @@ func storyFlags(flags *flag.FlagSet, document map[string]any) {
 	flags.Func("points", "estimate of the story, one of "+core.StoryPointScale, func(value string) error {
 		points, err := strconv.ParseFloat(value, 64)
 		if err != nil {
-			return err
+			return errors.New("use one of " + core.StoryPointScale)
 		}
 		document["points"] = points
 		return nil

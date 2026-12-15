@@ -20,7 +20,7 @@ func ValidateStoryDocument(document map[string]any) error {
 	if points, given := document["points"]; given {
 		number, isNumber := points.(float64)
 		if !isNumber {
-			return errors.New(`the story field "points" must be a number; a time box belongs to a spike`)
+			return errors.New(`the story field "points" must be a number, one of ` + StoryPointScale + `; a time box belongs to a spike`)
 		}
 		if !slices.Contains(storyPoints, number) {
 			return fmt.Errorf(`the story field "points" is %v and must be one of %s`, number, StoryPointScale)
