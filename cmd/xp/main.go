@@ -182,7 +182,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 }
 
 func showItem(args []string, stdout io.Writer) error {
-	if rest, named := withoutType(args, "iteration", func(flags *flag.FlagSet) { showFlags(flags) }); named {
+	if rest, named := withoutType(args, iterationType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return showIteration(rest, stdout)
 	}
 	if rest, named := withoutType(args, textType, func(flags *flag.FlagSet) { textFlags(flags) }); named {
@@ -223,11 +223,12 @@ func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, dele
 	return projectFlag(flags), outputFlag(flags), flags.Bool("deleted", false, "print a deleted story or spike")
 }
 
-var textTypeWords = []string{"story", "spike", "iteration"}
+var textTypeWords = []string{"story", "spike", iterationType}
 
 const (
-	textType     = "text"
-	settingsType = "settings"
+	iterationType = "iteration"
+	textType      = "text"
+	settingsType  = "settings"
 )
 
 func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
@@ -371,7 +372,7 @@ func closeRecord(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
-	recordType, positional, err := typed(flags, args, []string{"iteration"}, []string{labelArgument})
+	recordType, positional, err := typed(flags, args, []string{iterationType}, []string{labelArgument})
 	if err != nil {
 		return err
 	}
