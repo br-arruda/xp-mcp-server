@@ -32,7 +32,8 @@ xp install skill
 It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`. Run it
 again after an upgrade to replace what it installed before. It never replaces a folder or a link
 it did not install: when you already have a skill named `xp` there, it refuses and changes
-nothing, and `xp install skill --name <name>` installs this one under another name.
+nothing, and `xp install skill --name <name>` installs this one under another name: up to 64
+lower-case letters, digits and hyphens, starting with a letter or a digit.
 `mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
 beside any `xp` skill you already have.
 

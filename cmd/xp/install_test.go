@@ -203,6 +203,7 @@ func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMa
 	home := gittest.IsolateFromTheUser(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp-dev"), filepath.Join(home, ".claude", "skills", "xp-dev")
 
+	mustInstall(t, "install", "skill", "--name", "0-"+strings.Repeat("x", 62))
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "xp-dev")
 
 	want := "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
@@ -218,13 +219,14 @@ func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMa
 	}
 }
 
-func TestInstallSkillWithANameThatIsNotASingleFolderNameIsAWrongUseThatWritesNothing(t *testing.T) {
-	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp"} {
+func TestInstallSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseThatWritesNothing(t *testing.T) {
+	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp", "x p", "x\ndescription: y", "a: b", "#x", "[x]",
+		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 65)} {
 		home := gittest.IsolateFromTheUser(t)
 
 		stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", name)
 
-		if stdout != "" || status != 2 || !strings.Contains(stderr, "a single folder name") {
+		if stdout != "" || status != 2 || !strings.Contains(stderr, "lower-case letters, digits and hyphens") {
 			t.Errorf("xp install skill --name %q: printed %q, error output %q, exit status %d; want nothing, a wrong use and 2",
 				name, stdout, stderr, status)
 		}

@@ -9,8 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
@@ -20,6 +20,9 @@ const (
 	skillMarker = ".installed-by-xp"
 )
 
+// What the assistants accept as the name of a skill.
+var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
 func install(args []string, stdout io.Writer) error {
 	if len(args) > 0 && slices.Contains(helpFlags, args[0]) {
 		return flag.ErrHelp
@@ -28,7 +31,8 @@ func install(args []string, stdout io.Writer) error {
 		return misuse{`name what to install, as in "install skill"`}
 	}
 	flags := flag.NewFlagSet("install skill", flag.ContinueOnError)
-	name := flags.String("name", "xp", "the name of the skill and of its folder in both places")
+	name := flags.String("name", "xp", "the name of the skill and of its folder in both places: up to 64 lower-case letters, "+
+		"digits and hyphens, starting with a letter or a digit")
 	err := parse(flags, args[1:])
 	var asked help
 	if errors.As(err, &asked) {
@@ -39,8 +43,9 @@ func install(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *name == "" || *name == "." || *name == ".." || strings.ContainsAny(*name, `/`+string(filepath.Separator)) {
-		return misuse{fmt.Sprintf("--name %q is not a single folder name", *name)}
+	if !skillName.MatchString(*name) {
+		return misuse{fmt.Sprintf("--name %q is not the name of a skill: up to 64 lower-case letters, digits and hyphens, "+
+			"starting with a letter or a digit", *name)}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
