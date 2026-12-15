@@ -181,8 +181,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 }
 
 func showItem(args []string, stdout io.Writer) error {
-	if len(args) > 1 && args[0] == "iteration" {
-		return showIteration(args[1:], stdout)
+	if rest, named := withoutType(args, "iteration", 1, func(flags *flag.FlagSet) { showFlags(flags) }); named {
+		return showIteration(rest, stdout)
 	}
 	if rest, named := withoutType(args, "text", 1, func(flags *flag.FlagSet) { textFlags(flags) }); named {
 		return showText(rest, stdout)
@@ -191,12 +191,7 @@ func showItem(args []string, stdout io.Writer) error {
 		return showSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
-	project := projectFlag(flags)
-	output := outputFlag(flags)
-	deleted := flags.Bool("deleted", false, "print a deleted story or spike")
-	if parseFlags(flags, args, nil) == nil && flags.NArg() == 2 && flags.Arg(0) == "iteration" {
-		return showIteration(append(slices.Clone(args[:len(args)-2]), flags.Arg(1)), stdout)
-	}
+	project, output, deleted := showFlags(flags)
 	itemType, positional, err := parseItem(flags, args, labelArgument)
 	var asked help
 	if errors.As(err, &asked) {
@@ -223,22 +218,30 @@ func showItem(args []string, stdout io.Writer) error {
 	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
 }
 
+func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, deleted *bool) {
+	return projectFlag(flags), outputFlag(flags), flags.Bool("deleted", false, "print a deleted story or spike")
+}
+
 var textTypeWords = []string{"story", "spike", "iteration"}
 
 func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
 	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file of the text")
 }
 
-// The words "text" and "settings" are the type of what is shown or edited, so like any type they may
-// come before or after the flags. Settings have no label, so "settings" alone names them rather than
-// a story or a spike with that label, which is still reached with its type.
+// The words "iteration", "text" and "settings" are the type of what is shown or edited, so like any type
+// they may come before or after the flags. Settings have no label, so "settings" alone names them rather
+// than a story or a spike with that label, which is still reached with its type.
 func withoutType(args []string, word string, arguments int, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
 	define(flags)
-	if parseFlags(flags, args, nil) != nil || flags.NArg() < arguments+1 || flags.Arg(0) != word {
+	recordType, positional, _ := typed(flags, args, []string{word}, make([]string, arguments))
+	switch {
+	case recordType == "":
 		return nil, false
+	case args[0] == word:
+		return args[1:], true
 	}
-	return append(slices.Clone(args[:len(args)-flags.NArg()]), flags.Args()[1:]...), true
+	return append(slices.Clone(args[:len(args)-len(positional)-1]), positional...), true
 }
 
 func showText(args []string, stdout io.Writer) error {
@@ -353,27 +356,16 @@ func closeRecord(args []string, stdout io.Writer) error {
 	if len(args) > 0 && slices.Contains(helpFlags, args[0]) {
 		return flag.ErrHelp
 	}
-	typed := len(args) > 0 && args[0] == "iteration"
-	if typed {
-		args = args[1:]
-	}
-	return closeIteration(args, typed, stdout)
-}
-
-func closeIteration(args []string, typed bool, stdout io.Writer) error {
 	flags := flag.NewFlagSet("close iteration", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
-	if err := parseFlags(flags, args, []string{labelArgument}); err != nil {
+	recordType, positional, err := typed(flags, args, []string{"iteration"}, []string{labelArgument})
+	if err != nil {
 		return err
 	}
-	positional := flags.Args()
-	if !typed && (len(positional) != 2 || positional[0] != "iteration") {
+	if recordType == "" {
 		return misuse{`name the type of what to close, as in "close iteration <label>"`}
-	}
-	if !typed {
-		positional = positional[1:]
 	}
 	if err := checkCount(positional, []string{labelArgument}); err != nil {
 		return err
@@ -431,27 +423,36 @@ func parseItem(flags *flag.FlagSet, args []string, arguments ...string) (itemTyp
 	return parseTyped(flags, args, itemTypeWords, arguments...)
 }
 
-// A label may equal a type word, so the number of arguments, not the word, tells a type from a label.
 func parseTyped(flags *flag.FlagSet, args, typeWords []string, arguments ...string) (recordType string, positional []string, err error) {
+	recordType, positional, err = typed(flags, args, typeWords, arguments)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.types = "[" + strings.Join(typeWords, "|") + "]"
+		return "", nil, asked
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return recordType, positional, checkCount(positional, arguments)
+}
+
+// The type word comes first or after the flags, right before the arguments. A label may equal a type
+// word, so the number of arguments, not the word, tells a type from a label.
+func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType string, positional []string, err error) {
 	if len(args) > 0 && slices.Contains(typeWords, args[0]) {
-		recordType, args = args[0], args[1:]
+		if err := parseFlags(flags, args[1:], arguments); err != nil || flags.NArg() >= len(arguments) {
+			return args[0], flags.Args(), err
+		}
+		return "", append([]string{args[0]}, flags.Args()...), nil
 	}
 	if err := parseFlags(flags, args, arguments); err != nil {
-		var asked help
-		if errors.As(err, &asked) {
-			asked.types = "[" + strings.Join(typeWords, "|") + "]"
-			return "", nil, asked
-		}
 		return "", nil, err
 	}
 	positional = flags.Args()
-	switch {
-	case recordType != "" && len(positional) == len(arguments)-1:
-		recordType, positional = "", append([]string{recordType}, positional...)
-	case recordType == "" && len(positional) == len(arguments)+1 && slices.Contains(typeWords, positional[0]):
-		recordType, positional = positional[0], positional[1:]
+	if len(positional) > len(arguments) && slices.Contains(typeWords, positional[0]) {
+		return positional[0], positional[1:], nil
 	}
-	return recordType, positional, checkCount(positional, arguments)
+	return "", positional, nil
 }
 
 func openWorkspace() (core.Workspace, error) {
