@@ -29,8 +29,7 @@ func editItem(args []string, stdout io.Writer) error {
 	err := parse(flags, args, "<label>")
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML; " +
-			"a terminal interface for comfortable editing is later work."
+		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML."
 		return asked
 	}
 	if err != nil {
