@@ -95,8 +95,11 @@ func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, 
 // that a file written before places were recorded is served with no step of the person.
 func placeOf(tx *sql.Tx, project projectEntry, record textRecord) (place TextPlace, recorded bool, err error) {
 	recordedPlace, err := recordedPlace(tx, record.id, record.recordType, record.label)
-	if err != nil || recordedPlace != nil {
-		return deref(recordedPlace), true, err
+	if err != nil {
+		return TextPlace{}, false, err
+	}
+	if recordedPlace != nil {
+		return *recordedPlace, true, nil
 	}
 	settings, _, err := readStorage(tx, project)
 	if err != nil {
@@ -104,13 +107,6 @@ func placeOf(tx *sql.Tx, project projectEntry, record textRecord) (place TextPla
 	}
 	place, err = defaultPlace(settings.destination(itemTexts), record)
 	return place, false, err
-}
-
-func deref(place *TextPlace) TextPlace {
-	if place == nil {
-		return TextPlace{}
-	}
-	return *place
 }
 
 func defaultPlace(texts Destination, record textRecord) (TextPlace, error) {
