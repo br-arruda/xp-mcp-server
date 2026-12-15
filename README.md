@@ -51,6 +51,7 @@ xp create story --iteration <label> --criterion "<text>" --points 2 <label> "<ti
 xp create spike --iteration <label> --uncertainty "<text>" --time-box 2h <label> "<title>"
 xp backlog
 xp show <label>
+xp show --output json <label>
 xp edit --title "<title>" --criterion "<text>" <label>
 xp edit <label>
 xp move --before <other label> <label>
@@ -66,6 +67,8 @@ xp close --reason "<text>" <iteration label>
 whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML.
 The commands that act inside a project accept `--project <label>` before the arguments, for a
 repository with more than one open project, and `xp <command> --help` shows its flags.
+`--output json` or `--output yaml` prints the record a command reads or writes, as the tools
+answer it, for a script to read.
 
 ## Checking the code
 
