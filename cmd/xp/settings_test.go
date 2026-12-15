@@ -108,4 +108,10 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 		t.Errorf("xp edit settings with a mode and an artifact: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
 	}
+	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--storage", "local", "--path", "x", "language")
+	if want := "xp edit: language takes --mode, and --language when the mode is fixed, not --storage or --path\n"; stdout != "" ||
+		!strings.HasPrefix(stderr, want) || status != 2 {
+		t.Errorf("xp edit settings language with a storage and a path: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2",
+			stdout, stderr, status, want)
+	}
 }
