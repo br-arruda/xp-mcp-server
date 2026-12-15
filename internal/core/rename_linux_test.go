@@ -47,3 +47,47 @@ func TestAFailedRenameNamesBothPaths(t *testing.T) {
 		t.Errorf("renameNoReplace() error = %v, want %q", err, want)
 	}
 }
+
+func TestATextIsReplacedOrRefusedAsUsualWhereTheFilesystemHasNoRenameThatDoesNotReplace(t *testing.T) {
+	t.Cleanup(func() { renameat2 = unix.Renameat2 })
+	renameat2 = func(int, string, int, string, uint) error { return unix.EINVAL }
+	folder := t.TempDir()
+	path := filepath.Join(folder, "14a.md")
+	for file, content := range map[string]string{path: "Read.\n", path + ".previous": "Older.\n"} {
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := Text{Type: "story", Label: "14a", Path: path}
+
+	stale := replaceText(text, []byte("Mine.\n"), versionOf([]byte("Other.\n")), false)
+	staleFiles := filesIn(t, folder)
+	written := replaceText(text, []byte("Mine.\n"), versionOf([]byte("Read.\n")), false)
+
+	if stale == nil || !strings.Contains(stale.Error(), "changed since version") || written != nil {
+		t.Errorf("replaceText() errors = %v and %v, want the stale one refused and the other written", stale, written)
+	}
+	if want := "14a.md=Read.\n|14a.md.previous=Older.\n"; staleFiles != want {
+		t.Errorf("the files after the refusal are %q, want %q", staleFiles, want)
+	}
+	if got, want := filesIn(t, folder), "14a.md=Mine.\n|14a.md.previous=Read.\n"; got != want {
+		t.Errorf("the files after the write are %q, want %q", got, want)
+	}
+}
+
+func filesIn(t *testing.T, folder string) string {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, entry := range entries {
+		content, err := os.ReadFile(filepath.Join(folder, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, entry.Name()+"="+string(content))
+	}
+	return strings.Join(files, "|")
+}
