@@ -60,6 +60,11 @@ Defaults for a new project:
 - A repository that accepts nothing has every destination set to "local"; there is no separate
   rule for that case.
 - The history of the items is not versioned in git for now: their texts stay local.
+- The path of the item texts must be a folder: one that is or passes through a file is refused.
+- The configuration is checked when it is changed through the server, not when it is read: one
+  changed in the database by hand is used as it is, and can take the texts out of the folder of
+  the project. The authorization is a barrier against accidents (ADR-007).
+- A path of the item texts inside the folder of one iteration can make two records share a file.
 - An existing project keeps its current paths by changing only the configuration.
 - The projection in issues depends on the skill publishing it; the server does not know whether
   it was published.
