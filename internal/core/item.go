@@ -48,9 +48,13 @@ func (item Item) withVersion() (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	sum := sha256.Sum256(content)
-	item.Version = hex.EncodeToString(sum[:8])
+	item.Version = versionOf(content)
 	return item, nil
+}
+
+func versionOf(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:8])
 }
 
 func (w Workspace) CreateStory(request NewItem) (Item, error) {

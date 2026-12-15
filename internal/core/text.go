@@ -1,9 +1,7 @@
 package core
 
 import (
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -34,8 +32,7 @@ func (w Workspace) ReadText(labels ItemLabels) (Text, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Text{}, err
 	}
-	sum := sha256.Sum256(content)
-	text.Text, text.Version = string(content), hex.EncodeToString(sum[:8])
+	text.Text, text.Version = string(content), versionOf(content)
 	return text, nil
 }
 
