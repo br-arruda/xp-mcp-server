@@ -81,3 +81,31 @@ func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved
 			stdout, stderr, status, want)
 	}
 }
+
+func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
+
+	want := "\nLanguage of the records: fixed, Português do Brasil\n"
+	if !strings.HasSuffix(stdout, "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
+		t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
+			"nothing about files", stdout, stderr, status, want)
+	}
+	if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.HasSuffix(shown, want) {
+		t.Errorf("xp show settings after the edit printed %q, want it to end in %q", shown, want)
+	}
+	stdout, _, _ = runXP(t, checkout, "edit", "settings", "--output", "json", "--mode", "user", "language")
+	var answered core.Settings
+	if err := json.Unmarshal([]byte(stdout), &answered); err != nil || answered.Language != (core.Language{Mode: "user"}) {
+		t.Errorf("xp edit settings --output json --mode user language printed %q (%v), want the settings with the mode user", stdout, err)
+	}
+	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--mode", "user", "--storage", "local", "--path", "spikes/", "spikes")
+	if want := "xp edit: give either an artifact with its storage and its path, or the language mode, with the language when " +
+		"the mode is fixed, not both\n"; stdout != "" || stderr != want || status != 1 {
+		t.Errorf("xp edit settings with a mode and an artifact: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+			stdout, stderr, status, want)
+	}
+}

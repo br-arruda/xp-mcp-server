@@ -29,14 +29,14 @@ because one label names one story or spike in the whole project.
   show [story|spike]                 print a story or a spike whole
   show iteration                     print an iteration whole, with all its stories and spikes
   show text [story|spike|iteration]  print the text of a story, a spike or an iteration exactly as it is
-  show settings                      print where each artifact of the project lives
+  show settings                      print where each artifact of the project lives and the language of the records
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
   create story                       create a pending story at the end of an iteration
   create spike                       create a pending spike at the end of an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
-  edit settings                      change where one artifact of the project lives, moving no file
+  edit settings                      change where one artifact of the project lives, moving no file, or the language of the records
   move [story|spike]                 reorder a story or a spike, or move a pending one to another iteration
   status [story|spike]               change the status of a story or a spike
   close iteration                    close an iteration whose stories and spikes are all done or discarded

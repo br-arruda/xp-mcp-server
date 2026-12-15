@@ -37,7 +37,8 @@ func editItem(args []string, stdout io.Writer) error {
 	if errors.As(err, &asked) {
 		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML. " +
 			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <label>", ` +
-			`and where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>".`
+			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
+			`and the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language".`
 		return asked
 	}
 	if err != nil {
