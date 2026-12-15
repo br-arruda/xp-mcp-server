@@ -46,6 +46,8 @@ yourself.
    whole, with the absolute `path` of its file and its `version`; a text not yet written comes
    empty, with the path where it will be. `change_text` writes it: the whole text with the
    `version` that `read_text` answered, or `append: true` to add to its end.
+   `read_settings` answers where each artifact of the project lives. `change_settings` changes
+   one of them, with the `version` that `read_settings` answered, and moves no file.
 6. The user, or another session, may change records without telling you. Read an item again
    before relying on what you read earlier in the session.
 

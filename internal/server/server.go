@@ -136,6 +136,25 @@ func New(workingDir string) *mcp.Server {
 			"pending or in progress, naming each. A closed iteration is no longer listed by read_backlog, " +
 			"receives no story or spike and never reopens; its items are still read with read_item.",
 	}, withWorkspace(opened, closeIteration))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_settings",
+		Description: "Read where each artifact of a project of this repository lives: the project document, the " +
+			"decisions, the contracts, the spikes and the texts of the items. Each comes with its key, its storage, " +
+			"repository or local, its path as set, of a file for the project document and of a folder for the others, " +
+			"and the path resolved: relative to the root of the repository when the storage is repository, absolute " +
+			"in the local folder of the project when it is local. It also answers the version of the settings, which " +
+			"change_settings needs. A project with nothing set answers the defaults. Changes nothing.",
+	}, withWorkspace(opened, readSettings))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "change_settings",
+		Description: "Change where one artifact of a project of this repository lives, its storage and its path, and " +
+			"answer the settings as read_settings does. It moves no file: what is at the old destination stays there, " +
+			"and the answer says so. Texts of items already written keep their place, and only texts written " +
+			"afterwards go to the new destination of the item texts. The server never reads or writes the project " +
+			"document, the decisions, the contracts or the spikes: it only keeps and answers where they are. It needs " +
+			"the version answered by read_settings; when the settings changed since, nothing changes and the refusal " +
+			"carries the settings as they are now, with their version.",
+	}, withWorkspace(opened, changeSettings))
 	return server
 }
 
@@ -379,4 +398,24 @@ type closeIterationArguments struct {
 
 func closeIteration(workspace core.Workspace, in closeIterationArguments) (core.Iteration, error) {
 	return workspace.CloseIteration(core.IterationClosing{Project: in.Project, Label: in.Label, Reason: in.Reason})
+}
+
+func readSettings(workspace core.Workspace, in readBacklogArguments) (core.Settings, error) {
+	return workspace.ReadSettings(in.Project)
+}
+
+// The artifact and the storage are free text rather than enumerations so that an unknown one is refused
+// by the core, whose message lists what is accepted, rather than by the schema validation of the SDK.
+type changeSettingsArguments struct {
+	Project  string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Artifact string `json:"artifact" jsonschema:"the artifact whose destination changes: project_document, decisions, contracts, spikes or item_texts"`
+	Storage  string `json:"storage" jsonschema:"repository or local"`
+	Path     string `json:"path" jsonschema:"relative to the root of the repository, or to the local folder of the project when the storage is local, and staying inside it; of a file for project_document, of a folder for the others"`
+	Version  string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
+}
+
+func changeSettings(workspace core.Workspace, in changeSettingsArguments) (core.Settings, error) {
+	return workspace.ChangeSettings(core.SettingsChange{
+		Project: in.Project, Artifact: in.Artifact, Storage: in.Storage, Path: in.Path, Version: in.Version,
+	})
 }
