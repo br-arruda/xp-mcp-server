@@ -108,6 +108,6 @@ decides). Estimate 1, 2, 3, 5, 8 or 13 and judge the impact (code affected, risk
 contract):
 
 - **1 or 2 and low impact:** create the story and run a TDD cycle now.
-- **3 to 5 or moderate impact:** create the story at the end of the iteration and treat it as
+- **3 to 8 or moderate impact:** create the story at the end of the iteration and treat it as
   an item of the backlog.
-- **8 or high impact:** break it into smaller stories before anything else.
+- **13 or high impact:** break it into smaller stories before anything else.

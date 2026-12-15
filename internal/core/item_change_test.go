@@ -110,7 +110,7 @@ func TestAStoryWithPointsFromBeforeTheScaleIsReadListedAndStartedButEditedOnlyWi
 		t.Fatal(err)
 	}
 	defer closeOrFail(t, db)
-	if _, err := db.Exec(`UPDATE records SET document = json_set(document, '$.points', 0.5) WHERE label = '1'`); err != nil {
+	if _, err := db.Exec(`UPDATE records SET document = json_set(document, '$.points', 0.5) WHERE type = 'story' AND label = '1'`); err != nil {
 		t.Fatal(err)
 	}
 
