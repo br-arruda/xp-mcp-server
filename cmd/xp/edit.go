@@ -22,16 +22,11 @@ func editItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, "text", 1, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
 		return editText(rest, stdout)
 	}
-	if rest, named := withoutType(args, "settings", 1, func(flags *flag.FlagSet) { editSettingsFlags(flags) }); named {
+	if rest, named := namesSettings(args, func(flags *flag.FlagSet) { editSettingsFlags(flags) }, func(flags *flag.FlagSet) { editFlags(flags) }); named {
 		return editSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
-	project := projectFlag(flags)
-	title := flags.String("title", "", "the new title")
-	output := outputFlag(flags)
-	document := map[string]any{}
-	storyFlags(flags, document)
-	spikeFlags(flags, document)
+	project, title, output, document := editFlags(flags)
 	itemType, positional, err := parseItem(flags, args, labelArgument)
 	var asked help
 	if errors.As(err, &asked) {
@@ -64,6 +59,13 @@ func editItem(args []string, stdout io.Writer) error {
 		return err
 	}
 	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+}
+
+func editFlags(flags *flag.FlagSet) (project, title *string, output *outputFormat, document map[string]any) {
+	project, title, output, document = projectFlag(flags), flags.String("title", "", "the new title"), outputFlag(flags), map[string]any{}
+	storyFlags(flags, document)
+	spikeFlags(flags, document)
+	return project, title, output, document
 }
 
 type editable struct {

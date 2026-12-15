@@ -44,7 +44,14 @@ func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputForm
 func editSettings(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit settings", flag.ContinueOnError)
 	project, output, change := editSettingsFlags(flags)
-	if err := parse(flags, args, "<artifact>|language"); err != nil {
+	arguments := []string{"<artifact>|language"}
+	if err := parseFlags(flags, args, arguments); err != nil {
+		return refusedAsItem(err, args)
+	}
+	if flags.NArg() == 0 {
+		return misuse{"needs <artifact> with --storage and --path, or language with --mode"}
+	}
+	if err := checkCount(flags.Args(), arguments); err != nil {
 		return err
 	}
 	if flags.Arg(0) == "language" && (change.Storage != "" || change.Path != "") {
@@ -72,6 +79,18 @@ func editSettings(args []string, stdout io.Writer) error {
 		}
 		return printf(stdout, "\n%s\n", settings.Moved)()
 	})
+}
+
+// A flag of a story or a spike given to "settings" alone is someone reaching a story or a spike with that label.
+func refusedAsItem(err error, args []string) error {
+	var wrongUse misuse
+	items := flag.NewFlagSet("edit", flag.ContinueOnError)
+	editFlags(items)
+	if !errors.As(err, &wrongUse) || parseFlags(items, args, nil) != nil {
+		return err
+	}
+	return misuse{`"settings" alone edits the settings of the project, which take no flag of a story or a spike; ` +
+		`a story or a spike labeled settings is edited with its type, as in "xp edit story --title <title> settings"`}
 }
 
 func writeSettings(w io.Writer, settings core.Settings) error {

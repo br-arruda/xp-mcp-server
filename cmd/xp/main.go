@@ -187,7 +187,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, "text", 1, func(flags *flag.FlagSet) { textFlags(flags) }); named {
 		return showText(rest, stdout)
 	}
-	if rest, named := withoutType(args, "settings", 0, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
+	if rest, named := namesSettings(args, func(flags *flag.FlagSet) { settingsFlags(flags) }, func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return showSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
@@ -229,8 +229,7 @@ func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path
 }
 
 // The words "iteration", "text" and "settings" are the type of what is shown or edited, so like any type
-// they may come before or after the flags. Settings have no label, so "settings" alone names them rather
-// than a story or a spike with that label, which is still reached with its type.
+// they may come before or after the flags.
 func withoutType(args []string, word string, arguments int, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
 	define(flags)
@@ -242,6 +241,15 @@ func withoutType(args []string, word string, arguments int, define func(*flag.Fl
 		return args[1:], true
 	}
 	return append(slices.Clone(args[:len(args)-len(positional)-1]), positional...), true
+}
+
+// Settings have no label, so "settings" alone where the label would be names them, after the flags of the
+// settings or of an item alike; a story or a spike with that label is reached with its type.
+func namesSettings(args []string, settingsFlags, itemFlags func(*flag.FlagSet)) (rest []string, named bool) {
+	if rest, named := withoutType(args, "settings", 0, settingsFlags); named {
+		return rest, true
+	}
+	return withoutType(args, "settings", 0, itemFlags)
 }
 
 func showText(args []string, stdout io.Writer) error {
