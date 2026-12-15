@@ -266,3 +266,37 @@ func TestTheRecordedPlaceOfATextIsWhereItIsReadAndWritten(t *testing.T) {
 	}
 	assertFiles(t, filepath.Dir(path), map[string]string{"14a.md": "Written.\n", "14a.md.previous": "Recorded.\n"})
 }
+
+func TestThePlaceOfATextIsAnsweredWithTheItemOutOfItsVersionAndWrittenOnlyByTheServer(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	read := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+	if _, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "Context.\n", Append: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := workspace.ChangeItem(core.ItemChange{Label: "14a", Version: read.Version, Title: "Edited"})
+
+	place := &core.TextPlace{Storage: "local", Path: "iterations/1/14a.md"}
+	if err != nil || !reflect.DeepEqual(changed.Text, place) || changed.Document["text"] != nil {
+		t.Errorf("ChangeItem() with the version read before the text was written = %+v, error %v; want it changed with the text at %+v",
+			changed, err, place)
+	}
+	if again := readItem(t, workspace, "14a"); !reflect.DeepEqual(again.Text, place) {
+		t.Errorf("ReadItem() after the change = %+v, want the text at %+v", again, place)
+	}
+	whole, err := workspace.ReadIteration("", "1")
+	if err != nil || len(whole.Items) != 1 || !reflect.DeepEqual(whole.Items[0].Text, place) {
+		t.Errorf("ReadIteration() = %+v, error %v; want its item with the text at %+v", whole, err, place)
+	}
+	want := `the story field "text" is written by the server when the story has its text written; leave it out`
+	document := map[string]any{"acceptance_criteria": []any{"It works."}, "text": map[string]any{"storage": "local", "path": "x.md"}}
+	if _, err := workspace.ChangeItem(core.ItemChange{Label: "14a", Version: changed.Version, Document: document}); err == nil || err.Error() != want {
+		t.Errorf("ChangeItem() with the field text error = %v, want %q", err, want)
+	}
+	if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "15", Title: "With text", Document: document}); err == nil || err.Error() != want {
+		t.Errorf("CreateStory() with the field text error = %v, want %q", err, want)
+	}
+}

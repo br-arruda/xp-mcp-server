@@ -31,6 +31,7 @@ type Item struct {
 	StartedBy string         `json:"started_by,omitempty"`
 	ClosedAt  string         `json:"closed_at,omitempty"`
 	Document  map[string]any `json:"document"`
+	Text      *TextPlace     `json:"text,omitempty"`
 	Version   string         `json:"version"`
 
 	StatusBeforeDeletion string `json:"status_before_deletion,omitempty"`
@@ -40,10 +41,11 @@ type Item struct {
 // The version comes from what the item holds, rather than from a column, so that a database written
 // before versions existed answers one without a migration. The position is left out because it is
 // where the item sits, not what it holds: moving one item renumbers the others, and what other
-// callers read of those must stay valid.
+// callers read of those must stay valid. The place of the text is left out too, so that writing the
+// text never makes a read of the item stale.
 func (item Item) withVersion() (Item, error) {
 	held := item
-	held.Version, held.Position = "", 0
+	held.Version, held.Position, held.Text = "", 0, nil
 	content, err := json.Marshal(held)
 	if err != nil {
 		return Item{}, err
@@ -219,17 +221,17 @@ func deletedLabel(label string) error {
 
 func findItemEvenDeleted(tx *sql.Tx, project, label string) (Item, error) {
 	item := Item{Label: label}
-	var startedAt, startedBy, closedAt, statusBeforeDeletion, deletedAt sql.NullString
+	var startedAt, startedBy, closedAt, statusBeforeDeletion, deletedAt, text sql.NullString
 	var document string
 	err := tx.QueryRow(`SELECT item.id, item.type, iteration.label, item.title, item.status, item.position,
 			item.created_at, item.updated_at, item.closed_at,
 			item.document ->> '$.started_at', item.document ->> '$.started_by',
-			item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at',
-			json_remove(item.document, '$.started_at', '$.started_by', '$.status_before_deletion', '$.deleted_at')
+			item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at', item.document -> '$.text',
+			json_remove(item.document, '$.started_at', '$.started_by', '$.status_before_deletion', '$.deleted_at', '$.text')
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
 		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).
 		Scan(&item.ID, &item.Type, &item.Iteration, &item.Title, &item.Status, &item.Position,
-			&item.CreatedAt, &item.UpdatedAt, &closedAt, &startedAt, &startedBy, &statusBeforeDeletion, &deletedAt, &document)
+			&item.CreatedAt, &item.UpdatedAt, &closedAt, &startedAt, &startedBy, &statusBeforeDeletion, &deletedAt, &text, &document)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Item{}, fmt.Errorf("story or spike %q does not exist in project %q", label, project)
 	}
@@ -239,6 +241,9 @@ func findItemEvenDeleted(tx *sql.Tx, project, label string) (Item, error) {
 	item.StartedAt, item.StartedBy, item.ClosedAt = startedAt.String, startedBy.String, closedAt.String
 	item.StatusBeforeDeletion, item.DeletedAt = statusBeforeDeletion.String, deletedAt.String
 	if err := json.Unmarshal([]byte(document), &item.Document); err != nil {
+		return Item{}, err
+	}
+	if item.Text, err = textPlace(text); err != nil {
 		return Item{}, err
 	}
 	return item.withVersion()

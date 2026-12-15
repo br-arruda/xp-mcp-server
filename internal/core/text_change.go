@@ -62,6 +62,14 @@ type TextPlace struct {
 	Path    string `json:"path"`
 }
 
+func textPlace(recorded sql.NullString) (*TextPlace, error) {
+	if !recorded.Valid {
+		return nil, nil
+	}
+	var place TextPlace
+	return &place, json.Unmarshal([]byte(recorded.String), &place)
+}
+
 // The storage is recorded although local is the only one, because nothing migrates a database later.
 // The path is relative to the folder of the project, so that a copied folder still finds its texts.
 func recordTextPlace(tx *sql.Tx, project projectEntry, id int64, path string) error {

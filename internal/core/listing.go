@@ -102,6 +102,7 @@ type Items struct {
 type ListedItem struct {
 	Iteration string `json:"iteration"`
 	BacklogItem
+	Text *TextPlace `json:"text,omitempty"`
 }
 
 func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
@@ -127,9 +128,13 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 
 func listItems(tx *sql.Tx, filter ItemFilter) ([]ListedItem, error) {
 	return queryAll(tx, func(rows *sql.Rows) (listed ListedItem, err error) {
-		listed.BacklogItem, err = scanItem(rows, &listed.Iteration)
+		var text sql.NullString
+		if listed.BacklogItem, err = scanItem(rows, &listed.Iteration, &text); err != nil {
+			return listed, err
+		}
+		listed.Text, err = textPlace(text)
 		return listed, err
-	}, `SELECT iteration.label, `+itemColumns+`
+	}, `SELECT iteration.label, item.document -> '$.text', `+itemColumns+`
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
 		WHERE item.type IN `+itemTypes+` AND item.status != :deleted
 			AND (:type = '' OR item.type = :type)
