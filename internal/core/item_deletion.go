@@ -79,7 +79,7 @@ type DeletedItem struct {
 	DeletedAt            string `json:"deleted_at"`
 }
 
-func (w Workspace) ReadDeletedItems(project string) (DeletedItems, error) {
+func (w Workspace) ReadDeletedItems(project, itemType string) (DeletedItems, error) {
 	chosen, err := w.chooseProject(project)
 	if err != nil {
 		return DeletedItems{}, err
@@ -92,8 +92,9 @@ func (w Workspace) ReadDeletedItems(project string) (DeletedItems, error) {
 		}, `SELECT item.type, item.label, iteration.label, item.title,
 				item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at'
 			FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
-			WHERE item.type IN `+itemTypes+` AND item.status = ? ORDER BY item.document ->> '$.deleted_at', item.id`,
-			statusDeleted)
+			WHERE item.type IN `+itemTypes+` AND item.status = :deleted AND (:type = '' OR item.type = :type)
+			ORDER BY item.document ->> '$.deleted_at', item.id`,
+			sql.Named("deleted", statusDeleted), sql.Named("type", itemType))
 		return err
 	})
 	return deleted, err

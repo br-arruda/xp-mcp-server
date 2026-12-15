@@ -159,7 +159,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 		return err
 	}
 	if *deleted {
-		items, err := workspace.ReadDeletedItems(*project)
+		items, err := workspace.ReadDeletedItems(*project, "")
 		if err != nil {
 			return err
 		}

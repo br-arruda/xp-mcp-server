@@ -286,9 +286,13 @@ func TestTheDeletedItemsOfAProjectAreListedAndEachIsReadWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	listed, err := workspace.ReadDeletedItems("")
+	listed, err := workspace.ReadDeletedItems("", "")
 	if err != nil {
 		t.Fatalf("ReadDeletedItems() error = %v", err)
+	}
+	spikes, err := workspace.ReadDeletedItems("", "spike")
+	if err != nil {
+		t.Fatalf("ReadDeletedItems() of the spikes error = %v", err)
 	}
 	read, err := workspace.ReadDeletedItem(core.ItemLabels{Label: "2"})
 	if err != nil {
@@ -302,6 +306,9 @@ func TestTheDeletedItemsOfAProjectAreListedAndEachIsReadWhole(t *testing.T) {
 	}}
 	if !reflect.DeepEqual(listed, want) {
 		t.Errorf("ReadDeletedItems() = %+v, want %+v", listed, want)
+	}
+	if len(spikes.Items) != 1 || spikes.Items[0].Label != "S1" {
+		t.Errorf("ReadDeletedItems() of the spikes = %+v, want only S1", spikes)
 	}
 	if read.Status != "deleted" || read.StatusBeforeDeletion != "done" || read.ClosedAt != done.ClosedAt ||
 		!reflect.DeepEqual(read.Document, done.Document) {
