@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
@@ -510,6 +511,14 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 }
 
 func runXP(t *testing.T, workingDir string, args ...string) (stdout, stderr string, status int) {
+	t.Helper()
+	t.Chdir(workingDir)
+	var out, errOut strings.Builder
+	status = xp.Run("xp", args, &out, &errOut)
+	return out.String(), errOut.String(), status
+}
+
+func runBuiltXP(t *testing.T, workingDir string, args ...string) (stdout, stderr string, status int) {
 	t.Helper()
 	var out, errOut strings.Builder
 	cmd := exec.Command(binary, args...)

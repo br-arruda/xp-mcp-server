@@ -147,7 +147,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 		map[string]any{"label": "1", "version": started["version"], "status": "done"}))
 	closed := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
-	printed, stderr, status := runXP(t, checkout, "backlog")
+	printed, stderr, status := runBuiltXP(t, checkout, "backlog")
 
 	wantPending := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(0), "discarded_items": float64(0),

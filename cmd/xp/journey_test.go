@@ -33,14 +33,14 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 		{[]string{"close", "1"}, `Iteration "1" is now closed, finished.`},
 		{[]string{"backlog"}, "Project feature-a\n\nThere is no open iteration in this project.\nClosed iterations: 1"},
 	} {
-		stdout, stderr, status := runXP(t, checkout, step.args...)
+		stdout, stderr, status := runBuiltXP(t, checkout, step.args...)
 
 		if stdout != step.want+"\n" || stderr != "" || status != 0 {
 			t.Fatalf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 				step.args, stdout, stderr, status, step.want+"\n")
 		}
 	}
-	spike, _, _ := runXP(t, checkout, "show", "S1")
+	spike, _, _ := runBuiltXP(t, checkout, "show", "S1")
 	if !strings.Contains(spike, "Status: done\n") || !strings.Contains(spike, "Discovery: It works.\n") {
 		t.Errorf("xp show S1 at the end printed %q, want the spike done with its discovery", spike)
 	}
