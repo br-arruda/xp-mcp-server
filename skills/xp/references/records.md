@@ -53,7 +53,9 @@ yourself.
   It is a standing place for discovery, not a planned delivery: [closing.md](closing.md) does
   not apply to it.
 - **Editing an item.** `change_item`, with the label, the `version` that `read_item` answered,
-  and only the title or the document fields that change; what is not given stays.
+  and only the title or the document fields that change; what is not given stays. When the
+  item changed since that read, the server refuses and answers the item as it is now, with its
+  version: merge your change into that content and call again with the new version.
 - **Changing a status.** `change_item_status`, with the label and the new status, is the one
   tool for every change below.
 - **Starting.** Set a pending item to `in_progress`, with `by` saying who you are (a session

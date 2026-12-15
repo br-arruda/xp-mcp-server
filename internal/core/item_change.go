@@ -3,6 +3,7 @@ package core
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"maps"
 )
 
@@ -25,6 +26,9 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		item, err = findItem(tx, project.label, labels)
 		if err != nil {
 			return err
+		}
+		if change.Version != item.Version {
+			return staleVersion(item, change.Version)
 		}
 		if change.Title != "" {
 			item.Title = change.Title
@@ -54,4 +58,16 @@ func (item Item) stored() map[string]any {
 		document["started_by"] = item.StartedBy
 	}
 	return document
+}
+
+// The current item goes whole into the refusal so that the caller merges its change into it and
+// tries again without another read.
+func staleVersion(current Item, read string) error {
+	content, err := json.Marshal(current)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s %q changed since version %s was read, and nothing was changed; merge your change "+
+		"into the %s as it is now, below, and try again with its version:\n%s",
+		current.Type, current.Label, read, current.Type, content)
 }
