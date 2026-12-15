@@ -34,6 +34,13 @@ run = [
 description = "Build ./cmd/xp into bin/xp"
 run = "go build -o bin/xp ./cmd/xp"
 
+[tasks.release-check]
+description = "Validate the GoReleaser configuration and build the release of every platform into dist/ without publishing it"
+run = [
+  "goreleaser check",
+  "goreleaser release --snapshot --clean",
+]
+
 [tasks.sonar]
 description = "Run the tests and send the analysis of the current branch to Sonar; fails when the Quality Gate fails"
 depends = ["test"]
