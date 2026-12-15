@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -90,6 +91,26 @@ func TestAnIterationWithADiscardedItemClosesEndedOnlyWithTheReasonWhichIsKeptAnd
 	stored := storedRecords(t, databaseOf(home, "feature-a"), "iteration")
 	if wantDocument := `{"ending":"ended","reason":"` + reason + `"}`; len(stored) != 1 || stored[0].Document != wantDocument {
 		t.Errorf("stored iteration %+v, want the document %s", stored, wantDocument)
+	}
+}
+
+func TestAReasonToCloseAnIterationWithNothingDiscardedIsRefusedAndTheIterationStaysOpen(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "Delivered"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Story", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+
+	_, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Nothing to say"})
+
+	want := core.ArgumentError{Argument: "reason", After: " applies only to closing an iteration with a discarded item"}
+	var refused core.ArgumentError
+	if !errors.As(err, &refused) || refused != want {
+		t.Errorf("CloseIteration() with a reason and nothing discarded error = %v, want %v", err, want)
+	}
+	if backlog := readBacklog(t, workspace, ""); len(backlog.Iterations) != 1 || backlog.ClosedIterations != 0 {
+		t.Errorf("ReadBacklog() = %+v, want the iteration still open", backlog)
 	}
 }
 

@@ -67,6 +67,8 @@ func ending(tx *sql.Tx, iteration int64, reason string) (string, error) {
 	switch {
 	case err != nil:
 		return "", err
+	case !discarded && reason != "":
+		return "", ArgumentError{Argument: "reason", After: " applies only to closing an iteration with a discarded item"}
 	case !discarded:
 		return endingFinished, nil
 	case reason == "":
