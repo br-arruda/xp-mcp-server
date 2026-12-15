@@ -65,3 +65,30 @@ func TestAnIterationWithAPendingOrInProgressItemIsNotClosedAndTheRefusalNamesEac
 		t.Errorf("stored iteration after the refusal = %+v, want it as before, %+v", after, before)
 	}
 }
+
+func TestAnIterationWithADiscardedItemClosesEndedOnlyWithTheReasonWhichIsKeptAndAnswered(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Dropped", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "discarded", Reason: "Obsolete"})
+
+	_, refused := workspace.CloseIteration(core.IterationClosing{Label: "1"})
+	reason := "Story 2 was not delivered: the format it exported is no longer used."
+	closed, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: reason})
+
+	want := `closing an iteration with a discarded item needs the argument "reason"`
+	if refused == nil || !strings.Contains(refused.Error(), want) {
+		t.Errorf("CloseIteration() without a reason error = %v, want one containing %q", refused, want)
+	}
+	if err != nil || closed.Status != "closed" || closed.Ending != "ended" || closed.Reason != reason || closed.ClosedAt == "" {
+		t.Errorf("CloseIteration() with a reason = %+v, %v; want it closed, ended, with the reason and the date", closed, err)
+	}
+	stored := storedRecords(t, databaseOf(home, "feature-a"), "iteration")
+	if wantDocument := `{"ending":"ended","reason":"` + reason + `"}`; len(stored) != 1 || stored[0].Document != wantDocument {
+		t.Errorf("stored iteration %+v, want the document %s", stored, wantDocument)
+	}
+}
