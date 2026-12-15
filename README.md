@@ -45,15 +45,27 @@ reorder it or move it to another iteration, to change its status, and to close a
 same binary is the command line:
 
 ```sh
+xp create project <label>
+xp create iteration <label> "<title>"
+xp create story --iteration <label> --criterion "<text>" --points 2 <label> "<title>"
+xp create spike --iteration <label> --uncertainty "<text>" --time-box 2h <label> "<title>"
 xp backlog
+xp show <label>
+xp edit --title "<title>" --criterion "<text>" <label>
+xp edit <label>
+xp move --before <other label> <label>
+xp move --iteration <iteration label> <label>
 xp status <label> <status>
 xp status --reason "<text>" <label> discarded
 xp status --discovery "<text>" <spike> done
 xp status --by "<who>" <label> in_progress
+xp close --reason "<text>" <iteration label>
 ```
 
-Both accept `--project <label>` before the arguments, for a repository with more than one open
-project.
+`--criterion` and `--uncertainty` repeat, one value each; given to `xp edit`, they replace the
+whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as JSON.
+The commands that act inside a project accept `--project <label>` before the arguments, for a
+repository with more than one open project, and `xp <command> --help` shows its flags.
 
 ## Checking the code
 
