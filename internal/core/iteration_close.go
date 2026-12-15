@@ -24,7 +24,7 @@ func (w Workspace) CloseIteration(closing IterationClosing) (Iteration, error) {
 	}
 	iteration := Iteration{Label: closing.Label, Status: statusClosed, Reason: closing.Reason}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
-		id, err := findIteration(tx, project.label, closing.Label)
+		id, err := findOpenIteration(tx, project.label, closing.Label, "a closed iteration never reopens")
 		if err != nil {
 			return err
 		}

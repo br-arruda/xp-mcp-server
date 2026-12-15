@@ -30,7 +30,7 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 		if err != nil {
 			return err
 		}
-		iteration, err := findOpenIteration(tx, project.label, target)
+		iteration, err := findOpenIteration(tx, project.label, target, onlyToAnOpenIteration)
 		if err != nil {
 			return err
 		}
@@ -48,6 +48,8 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 	})
 	return item, err
 }
+
+const onlyToAnOpenIteration = "a story or spike goes only to an open iteration"
 
 func checkMove(item Item, move ItemMove) (target string, err error) {
 	if err := item.refuseIfClosed(); err != nil {
@@ -69,17 +71,18 @@ func checkMove(item Item, move ItemMove) (target string, err error) {
 	return move.Iteration, nil
 }
 
-func findOpenIteration(tx *sql.Tx, project, label string) (int64, error) {
+func findOpenIteration(tx *sql.Tx, project, label, refusal string) (int64, error) {
 	iteration, err := findIteration(tx, project, label)
 	if err != nil {
 		return 0, err
 	}
 	var status string
-	if err := tx.QueryRow(`SELECT status FROM records WHERE id = ?`, iteration).Scan(&status); err != nil {
+	var closedAt sql.NullString
+	if err := tx.QueryRow(`SELECT status, closed_at FROM records WHERE id = ?`, iteration).Scan(&status, &closedAt); err != nil {
 		return 0, err
 	}
 	if status != statusOpen {
-		return 0, fmt.Errorf("iteration %q is %s; a story or spike goes only to an open iteration", label, status)
+		return 0, fmt.Errorf("iteration %q is %s since %s; %s", label, status, closedAt.String, refusal)
 	}
 	return iteration, nil
 }

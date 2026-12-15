@@ -92,3 +92,25 @@ func TestAnIterationWithADiscardedItemClosesEndedOnlyWithTheReasonWhichIsKeptAnd
 		t.Errorf("stored iteration %+v, want the document %s", stored, wantDocument)
 	}
 }
+
+func TestClosingAClosedIterationIsRefusedSayingSinceWhenAndKeepsItAsItWas(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	closed, err := workspace.CloseIteration(core.IterationClosing{Label: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := storedRecords(t, databaseOf(home, "feature-a"), "iteration")
+
+	_, err = workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Again"})
+
+	want := `iteration "1" is closed since ` + closed.ClosedAt + "; a closed iteration never reopens"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("CloseIteration() again error = %v, want one containing %q", err, want)
+	}
+	if after := storedRecords(t, databaseOf(home, "feature-a"), "iteration"); !reflect.DeepEqual(after, before) {
+		t.Errorf("stored iteration after the refusal = %+v, want it as before, %+v", after, before)
+	}
+}

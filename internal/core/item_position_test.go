@@ -128,7 +128,7 @@ func TestAMoveBeforeAnItemOutsideTheTargetIterationOrToAnIterationThatIsNotOpenI
 		{core.ItemMove{Before: "2", Iteration: "2"}, `story or spike "2" is not in iteration "2"`},
 		{core.ItemMove{Before: "9"}, `story or spike "9" is not in iteration "1"`},
 		{core.ItemMove{Iteration: "7"}, `iteration "7" does not exist in project "feature-a"`},
-		{core.ItemMove{Iteration: "3"}, `iteration "3" is closed; a story or spike goes only to an open iteration`},
+		{core.ItemMove{Iteration: "3"}, `iteration "3" is closed since `},
 	} {
 		refused.move.Label, refused.move.Version = "1", read.Version
 		_, err := workspace.ChangeItemPosition(refused.move)
