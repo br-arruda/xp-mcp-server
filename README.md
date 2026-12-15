@@ -45,7 +45,10 @@ write the text of a story, a spike or an iteration, to change the title and the 
 story or spike, to reorder it or move it to another iteration, to change its status, to close
 an iteration, and to read and change the settings of the project: where each artifact lives (the
 project document, the decisions, the contracts, the spikes and the texts of the items), in the
-repository or in the folder of the project. The texts of the items live only in the folder of the
+repository or in the folder of the project, and the language in which the records are written:
+the predominant language of the repository (the default), the language of the user, or a fixed
+language named in the setting. The server only keeps and answers the language; the assistant
+works out which one it is, and nothing is translated. The texts of the items live only in the folder of the
 project, because the server never reads or writes files of the repository. The text is the prose
 kept apart from the record, by default in `iterations/<iteration>.md` and
 `iterations/<iteration>/<item>.md` in the folder of the project, or under the path the settings
@@ -85,6 +88,7 @@ xp edit text iteration --from <file> <label>
 xp edit text --append --from - <label>
 xp show settings
 xp edit settings --storage local --path notes/ item_texts
+xp edit settings --mode fixed --language English language
 xp move --before <other label> <label>
 xp move --iteration <iteration label> <label>
 xp status <label> <status>
