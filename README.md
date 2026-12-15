@@ -127,6 +127,20 @@ from the database; `xp recover` brings the item back with the status it had when
 A closed iteration takes back only what agrees with its record: no pending or in-progress item,
 and a discarded one only when the iteration ended, not when it closed as finished.
 
+## Releases
+
+A release is cut by GitHub Actions, with no manual step, at every push to `master` that brings a
+`feat` or a `fix` commit since the last release, once the check of that push passes. The version
+follows the commits ([svu](https://github.com/caarlos0/svu)): a `fix` raises the patch and a `feat`
+the minor. While the project is at 0.x, a breaking change also raises only the minor. A push with
+no `feat` and no `fix` releases nothing.
+
+Each release ([GoReleaser](https://goreleaser.com), configured in
+[`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
+on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
+since the release before, under Features and Fixes, and below them the pull requests the release
+brings. `xp --version` answers the version, the commit and the date of the build.
+
 ## Checking the code
 
 With Go and [mise](https://mise.jdx.dev) installed:
@@ -142,6 +156,14 @@ GitHub Actions runs the same `mise run check` on every pull request and on every
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and a failing check fails the run.
 
 `mise run build` builds the binary into `bin/xp`, which git ignores.
+
+```sh
+mise run release-check
+```
+
+It validates the GoReleaser configuration and builds the release of the four platforms into
+`dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull
+request and every push to `master`, so a broken release configuration shows before the merge.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types
 listed in the Convention section of [`docs/contract.md`](docs/contract.md). With
