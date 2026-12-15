@@ -59,9 +59,9 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 		text.Text, text.Version = change.Text, versionOf(content)
 		return replaceText(text, content, change.Version, change.OnlyUTF8)
 	})
-	var stale staleTextError
+	var stale StaleText
 	if change.OnlyUTF8 && errors.As(err, &stale) {
-		err = cmp.Or(stale.current.RefuseUnlessUTF8([]byte(stale.current.Text)), err)
+		err = cmp.Or(stale.Current.RefuseUnlessUTF8([]byte(stale.Current.Text)), err)
 	}
 	if err == nil && change.OnlyUTF8 {
 		err = text.RefuseUnlessUTF8([]byte(text.Text))
@@ -234,8 +234,8 @@ func tookThePlace(text Text, aside, version string) error {
 	if err := keepAsPrevious(aside, text.Path); err != nil {
 		return errors.Join(refusal, err)
 	}
-	return fmt.Errorf("another file took the place of %s while the text was being written, and the text it replaced is "+
-		"kept in %s.previous; %w", text.Path, text.Path, refusal)
+	refusal.Replaced = text.Path + ".previous"
+	return refusal
 }
 
 func keepAsPrevious(aside, path string) error {
@@ -274,23 +274,43 @@ func moveAside(text Text, version string) (aside string, moved []byte, err error
 
 // The current text goes whole into the refusal so that the caller merges its text into it and tries
 // again without another read.
-func staleText(current Text, content []byte, read string) error {
+func staleText(current Text, content []byte, read string) StaleText {
 	current.Text, current.Version = string(content), versionOf(content)
-	return staleTextError{current: current, read: read}
+	return StaleText{Current: current, Read: read}
 }
 
-type staleTextError struct {
-	current Text
-	read    string
+// StaleText keeps its parts apart so that the command line tells a person where the text is rather
+// than answering it as JSON, as the refusal does for an assistant.
+type StaleText struct {
+	Current Text
+	Read    string
+	// The path of the previous copy, when another file took the place of the text being written.
+	Replaced string
 }
 
-func (e staleTextError) Error() string {
-	answer, err := json.Marshal(e.current)
+func (e StaleText) Changed() string {
+	return fmt.Sprintf("the text of %s %q changed since version %s was read, and nothing was written",
+		e.Current.Type, e.Current.Label, e.Read)
+}
+
+func (e StaleText) TookThePlace() string {
+	if e.Replaced == "" {
+		return ""
+	}
+	return fmt.Sprintf("another file took the place of %s while the text was being written, and the text it replaced is kept in %s",
+		e.Current.Path, e.Replaced)
+}
+
+func (e StaleText) Error() string {
+	answer, err := json.Marshal(e.Current)
 	if err != nil {
 		return err.Error()
 	}
-	return fmt.Sprintf("the text of %s %q changed since version %s was read, and nothing was written; merge your text "+
-		"into the text as it is now, below, and try again with its version:\n%s", e.current.Type, e.current.Label, e.read, answer)
+	refusal := e.Changed() + "; merge your text into the text as it is now, below, and try again with its version:\n" + string(answer)
+	if took := e.TookThePlace(); took != "" {
+		return took + "; " + refusal
+	}
+	return refusal
 }
 
 // The new file takes the mode of the one it replaces, so that a write never changes who may read the text.

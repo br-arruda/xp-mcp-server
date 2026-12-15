@@ -216,10 +216,9 @@ func TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingShowsTheTextNow
 	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "text", "1")
 
 	reason, path, found := strings.Cut(strings.TrimSuffix(stderr, "\n"), "\nNothing was written; your text is kept in ")
-	want := `xp edit: the text of story "1" changed since version 3f15b799424b9449 was read, and nothing was written; ` +
-		"merge your text into the text as it is now, below, and try again with its version:\n"
-	if !found || !strings.HasPrefix(reason, want) || !strings.HasSuffix(reason, `"text":"Theirs.\n","version":"`+
-		"b28db25e9aeae8c5"+`"}`) || !strings.HasSuffix(path, ".md") || stdout != "" || status != 1 {
+	want := `xp edit: the text of story "1" changed since version 3f15b799424b9449 was read, and nothing was written.` +
+		"\nThe text is now in " + story + "."
+	if !found || reason != want || !strings.HasSuffix(path, ".md") || stdout != "" || status != 1 {
 		t.Fatalf("xp edit text refused: printed %q, error output %q, exit status %d; want nothing, %q with where the text is kept, and 1",
 			stdout, stderr, status, want)
 	}

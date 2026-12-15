@@ -2,8 +2,10 @@ package main_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -232,5 +234,42 @@ func TestShowIterationPrintsThePlaceOfItsTextOnceItIsWritten(t *testing.T) {
 
 	if !strings.Contains(stdout, "\nStatus: open\nCreated: ") || !strings.Contains(stdout, "\nText: iterations/1.md\n\n") || stderr != "" || status != 0 {
 		t.Errorf("xp show iteration: printed %q, error output %q, exit status %d; want the line Text: iterations/1.md after the dates", stdout, stderr, status)
+	}
+}
+
+func TestEditTextFromAFileOfATextChangedMeanwhileWritesNothingAndSaysWhereTheTextIsNow(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	story := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
+	writeText(t, story, "Read.\n")
+	source := filepath.Join(t.TempDir(), "source")
+	if err := syscall.Mkfifo(source, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	cmd := exec.Command(binary, "edit", "text", "--from", source, "1")
+	cmd.Dir, cmd.Stdout, cmd.Stderr = checkout, &stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := os.OpenFile(source, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeText(t, story, "Theirs.\n")
+	if _, err := writer.WriteString("Mine.\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmd.Wait()
+
+	want := `xp edit: the text of story "1" changed since version 3f15b799424b9449 was read, and nothing was written.` +
+		"\nThe text is now in " + story + ".\n"
+	if err == nil || stdout.String() != "" || stderr.String() != want {
+		t.Errorf("xp edit text --from: printed %q, error output %q, %v; want nothing, %q and a failure", stdout.String(), stderr.String(), err, want)
 	}
 }

@@ -40,21 +40,36 @@ func editText(args []string, stdout io.Writer) error {
 	if *from == "" {
 		return editTextInEditor(workspace, labels, change, *output, stdout)
 	}
+	if *appended {
+		return appendText(workspace, change, *from, *output, stdout)
+	}
+	read, err := workspace.ReadText(labels)
+	if err != nil {
+		return err
+	}
 	content, err := readFrom(*from)
 	if err != nil {
 		return err
 	}
 	change.Text = string(content)
-	var text core.Text
-	if *appended {
-		text, err = workspace.ChangeText(change)
-	} else {
-		text, err = replaceText(workspace, labels, change)
-	}
+	text, err := changeReadText(workspace, read, change)
 	if err != nil {
 		return err
 	}
 	return writeText(stdout, *output, text)
+}
+
+func appendText(workspace core.Workspace, change core.TextChange, from string, output outputFormat, stdout io.Writer) error {
+	content, err := readFrom(from)
+	if err != nil {
+		return err
+	}
+	change.Text = string(content)
+	text, err := workspace.ChangeText(change)
+	if err != nil {
+		return err
+	}
+	return writeText(stdout, output, text)
 }
 
 func editTextInEditor(workspace core.Workspace, labels core.ItemLabels, change core.TextChange, output outputFormat, stdout io.Writer) error {
@@ -70,17 +85,19 @@ func editTextInEditor(workspace core.Workspace, labels core.ItemLabels, change c
 	})
 }
 
-func replaceText(workspace core.Workspace, labels core.ItemLabels, change core.TextChange) (core.Text, error) {
-	read, err := workspace.ReadText(labels)
-	if err != nil {
-		return core.Text{}, err
-	}
-	return changeReadText(workspace, read, change)
-}
-
+// The text a person reads is where the text is now, not the text itself as JSON, which is for an assistant.
 func changeReadText(workspace core.Workspace, read core.Text, change core.TextChange) (core.Text, error) {
 	change.Version = read.Version
-	return workspace.ChangeText(change)
+	text, err := workspace.ChangeText(change)
+	var stale core.StaleText
+	if !errors.As(err, &stale) {
+		return text, err
+	}
+	refusal := stale.Changed() + "."
+	if took := stale.TookThePlace(); took != "" {
+		refusal += "\n" + capitalized(took) + "."
+	}
+	return core.Text{}, errors.New(refusal + "\nThe text is now in " + stale.Current.Path + ".")
 }
 
 func writeText(stdout io.Writer, output outputFormat, text core.Text) error {
