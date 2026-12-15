@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — revised in place on 2026-12-14: until the server answers where each artifact
-lives, the skill carries the default paths
+lives, the skill carries the default paths. Revised in place on 2026-12-15: the server answers and
+changes the configuration; the texts of the items are kept only in the local folder
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions
@@ -12,12 +13,23 @@ which already requires writing to it.
 
 ## Decision
 - Each project has a storage configuration kept in the project database and served by the
-  server. The skills ask the server where each artifact lives. Until a tool answers that, the
-  skill carries the default paths itself and follows the project's instructions when they set
-  another one.
+  server (`read_settings`, `change_settings`, `xp show settings`, `xp edit settings`). The skills
+  ask the server where each artifact lives. A project with nothing set answers the defaults
+  below, and only what was changed is kept.
 - The server identifies the project from the git `origin`.
 - Each kind of file (project document, decisions, contracts, spikes, item texts) has its own
-  destination: a folder in the repository or a local folder outside it.
+  destination: a folder in the repository or a local folder outside it. The server answers a
+  place in the repository as a path relative to its root, and a local one as an absolute path in
+  the folder of the project.
+- The server only keeps and answers the places of the project document, the decisions, the
+  contracts and the spikes; it never reads or writes those files.
+- The texts of the items are the files the server itself reads and writes, so they are kept only
+  in the local folder of the project: the server never reads or writes files of the repository
+  (ADR-006). Their path inside that folder can change. Decided by the owner on 2026-12-15; a
+  text versioned in the repository is to be refined together with the remote destinations.
+- Changing a destination moves no file. When the path of the item texts changes, every record
+  that has a file at the place it had by default gets that place recorded (ADR-001), so no text
+  goes out of sight; only texts created afterwards go under the new path.
 - The structure of the backlog always lives in the database. GitHub Issues is only a projection,
   one issue per iteration, never the source.
 - The server does not talk to GitHub: it hands over the finished issue body, and the skill
@@ -47,7 +59,7 @@ Defaults for a new project:
 ## Consequences
 - A repository that accepts nothing has every destination set to "local"; there is no separate
   rule for that case.
-- Whoever wants the history versioned points the item texts at the repository.
+- The history of the items is not versioned in git for now: their texts stay local.
 - An existing project keeps its current paths by changing only the configuration.
 - The projection in issues depends on the skill publishing it; the server does not know whether
   it was published.
