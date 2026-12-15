@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -153,5 +154,68 @@ func TestTheLabelOfADeletedItemStaysTaken(t *testing.T) {
 		if err == nil || err.Error() != lockedRefusal {
 			t.Errorf("creating an item with the label of a deleted one: error = %v, want %q", err, lockedRefusal)
 		}
+	}
+}
+
+func TestRecoveringAnItemWithTheStatusItHadReturnsItExactlyAsItWas(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Back", Document: criteria()})
+	started := changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "in_progress", By: "agent 7"})
+	database := databaseOf(home, "feature-a")
+	before := everyRecord(t, database)
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	recovered, err := workspace.RecoverItem(core.ItemRecovery{Label: "3", Status: "in_progress"})
+
+	if err != nil || !reflect.DeepEqual(recovered, started) {
+		t.Errorf("RecoverItem() = %+v, %v; want %+v", recovered, err, started)
+	}
+	if after := everyRecord(t, database); !reflect.DeepEqual(after, before) {
+		t.Errorf("records after the recovery = %v, want them as before the deletion: %v", after, before)
+	}
+	if items := readBacklog(t, workspace, "").Iterations[0].Items; len(items) != 1 || items[0].Label != "3" {
+		t.Errorf("ReadBacklog() items = %+v, want the recovered story back", items)
+	}
+}
+
+func TestRecoveringIsRefusedWithAnotherStatusIntoAClosedIterationWhileOpenOrWhenNotDeleted(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Pending", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Kept", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done"})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, otherStatus := workspace.RecoverItem(core.ItemRecovery{Label: "1", Status: "done"})
+	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	_, closedIteration := workspace.RecoverItem(core.ItemRecovery{Label: "1", Status: "pending"})
+	_, notDeleted := workspace.RecoverItem(core.ItemRecovery{Label: "2", Status: "done"})
+
+	for _, refusal := range []struct {
+		err  error
+		want string
+	}{
+		{otherStatus, `story "1" was pending when it was deleted, and it comes back only as pending; ` +
+			`"xp status" changes its status after the recovery, under the usual rules`},
+		{closedIteration, `iteration "1" is closed since `},
+		{notDeleted, `story "2" is not deleted`},
+	} {
+		if refusal.err == nil || !strings.HasPrefix(refusal.err.Error(), refusal.want) {
+			t.Errorf("RecoverItem() error = %v, want one starting with %q", refusal.err, refusal.want)
+		}
+	}
+	if closedIteration != nil && !strings.HasSuffix(closedIteration.Error(), "; a closed iteration never holds an open item") {
+		t.Errorf("RecoverItem() into a closed iteration error = %v, want it to say a closed iteration never holds an open item", closedIteration)
 	}
 }
