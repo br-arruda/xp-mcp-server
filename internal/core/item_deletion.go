@@ -65,8 +65,8 @@ func (w Workspace) RecoverItem(recovery ItemRecovery) (Item, error) {
 }
 
 func checkRecovery(tx *sql.Tx, project string, item Item, status string) error {
-	if item.Status != statusDeleted {
-		return fmt.Errorf("%s %q is not deleted", item.Type, item.Label)
+	if err := item.refuseUnlessDeleted(); err != nil {
+		return err
 	}
 	if status != item.StatusBeforeDeletion {
 		return fmt.Errorf(`%s %q was %s when it was deleted, and it comes back only as %s; `+
@@ -78,4 +78,61 @@ func checkRecovery(tx *sql.Tx, project string, item Item, status string) error {
 	}
 	_, err := findOpenIteration(tx, project, item.Iteration, "a closed iteration never holds an open item")
 	return err
+}
+
+type DeletedItems struct {
+	Project string        `json:"project"`
+	Items   []DeletedItem `json:"items"`
+}
+
+type DeletedItem struct {
+	Type                 string `json:"type"`
+	Label                string `json:"label"`
+	Iteration            string `json:"iteration"`
+	Title                string `json:"title"`
+	StatusBeforeDeletion string `json:"status_before_deletion"`
+	DeletedAt            string `json:"deleted_at"`
+}
+
+func (w Workspace) ReadDeletedItems(project string) (DeletedItems, error) {
+	chosen, err := w.chooseProject(project)
+	if err != nil {
+		return DeletedItems{}, err
+	}
+	deleted := DeletedItems{Project: chosen.label}
+	err = readFrom(chosen.database, func(tx *sql.Tx) (err error) {
+		deleted.Items, err = queryAll(tx, func(rows *sql.Rows) (item DeletedItem, err error) {
+			return item, rows.Scan(&item.Type, &item.Label, &item.Iteration, &item.Title,
+				&item.StatusBeforeDeletion, &item.DeletedAt)
+		}, `SELECT item.type, item.label, iteration.label, item.title,
+				item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at'
+			FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
+			WHERE item.type IN `+itemTypes+` AND item.status = ? ORDER BY item.document ->> '$.deleted_at', item.id`,
+			statusDeleted)
+		return err
+	})
+	return deleted, err
+}
+
+func (w Workspace) ReadDeletedItem(labels ItemLabels) (Item, error) {
+	project, err := w.chooseProject(labels.Project)
+	if err != nil {
+		return Item{}, err
+	}
+	var item Item
+	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
+		item, err = findItemEvenDeleted(tx, project.label, labels.Label)
+		if err != nil {
+			return err
+		}
+		return item.refuseUnlessDeleted()
+	})
+	return item, err
+}
+
+func (item Item) refuseUnlessDeleted() error {
+	if item.Status != statusDeleted {
+		return fmt.Errorf("%s %q is not deleted", item.Type, item.Label)
+	}
+	return nil
 }

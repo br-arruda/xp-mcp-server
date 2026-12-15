@@ -219,3 +219,48 @@ func TestRecoveringIsRefusedWithAnotherStatusIntoAClosedIterationWhileOpenOrWhen
 		t.Errorf("RecoverItem() into a closed iteration error = %v, want it to say a closed iteration never holds an open item", closedIteration)
 	}
 }
+
+func TestTheDeletedItemsOfAProjectAreListedAndEachIsReadWhole(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Kept", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Done", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "2", Label: "S1", Title: "Pending", Document: timeBoxed()})
+	done := changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done"})
+	deletedStory, err := workspace.DeleteItem(core.ItemLabels{Label: "2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deletedSpike, err := workspace.DeleteItem(core.ItemLabels{Label: "S1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listed, err := workspace.ReadDeletedItems("")
+	if err != nil {
+		t.Fatalf("ReadDeletedItems() error = %v", err)
+	}
+	read, err := workspace.ReadDeletedItem(core.ItemLabels{Label: "2"})
+	if err != nil {
+		t.Fatalf("ReadDeletedItem() error = %v", err)
+	}
+	_, notDeleted := workspace.ReadDeletedItem(core.ItemLabels{Label: "1"})
+
+	want := core.DeletedItems{Project: "feature-a", Items: []core.DeletedItem{
+		{Type: "story", Label: "2", Iteration: "1", Title: "Done", StatusBeforeDeletion: "done", DeletedAt: deletedStory.DeletedAt},
+		{Type: "spike", Label: "S1", Iteration: "2", Title: "Pending", StatusBeforeDeletion: "pending", DeletedAt: deletedSpike.DeletedAt},
+	}}
+	if !reflect.DeepEqual(listed, want) {
+		t.Errorf("ReadDeletedItems() = %+v, want %+v", listed, want)
+	}
+	if read.Status != "deleted" || read.StatusBeforeDeletion != "done" || read.ClosedAt != done.ClosedAt ||
+		!reflect.DeepEqual(read.Document, done.Document) {
+		t.Errorf("ReadDeletedItem() = %+v, want the story whole, deleted, done before", read)
+	}
+	if want := `story "1" is not deleted`; notDeleted == nil || notDeleted.Error() != want {
+		t.Errorf("ReadDeletedItem() of a story not deleted error = %v, want %q", notDeleted, want)
+	}
+}
