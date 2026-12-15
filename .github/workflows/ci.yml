@@ -37,7 +37,7 @@ jobs:
             -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
 
   release:
-    needs: check
+    needs: sonarqube
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
