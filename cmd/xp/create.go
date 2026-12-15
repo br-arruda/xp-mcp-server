@@ -33,7 +33,7 @@ func create(args []string, stdout io.Writer) error {
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
 	output := outputFlag(flags)
-	if err := parse(flags, args, "<label>"); err != nil {
+	if err := parse(flags, args, labelArgument); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -50,8 +50,8 @@ func createProject(args []string, stdout io.Writer) error {
 func createIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create iteration", flag.ContinueOnError)
 	output := outputFlag(flags)
-	project := flags.String("project", "", "label of the project")
-	if err := parse(flags, args, "<label>", "<title>"); err != nil {
+	project := projectFlag(flags)
+	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -81,10 +81,10 @@ func createSpike(args []string, stdout io.Writer) error {
 
 func createItem(flags *flag.FlagSet, args []string, document map[string]any, stdout io.Writer,
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
 	iteration := flags.String("iteration", "", "label of the iteration it goes to, at its end")
 	output := outputFlag(flags)
-	if err := parse(flags, args, "<label>", "<title>"); err != nil {
+	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()

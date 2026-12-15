@@ -20,13 +20,13 @@ import (
 
 func editItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
 	title := flags.String("title", "", "the new title")
 	output := outputFlag(flags)
 	document := map[string]any{}
 	storyFlags(flags, document)
 	spikeFlags(flags, document)
-	err := parse(flags, args, "<label>")
+	err := parse(flags, args, labelArgument)
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML."

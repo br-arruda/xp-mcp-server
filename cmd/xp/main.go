@@ -148,7 +148,7 @@ func serveMCP(args []string, _ io.Writer) error {
 
 func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
 	output := outputFlag(flags)
 	deleted := flags.Bool("deleted", false, "print the deleted stories and spikes instead of the open backlog")
 	if err := parse(flags, args); err != nil {
@@ -174,10 +174,10 @@ func printBacklog(args []string, stdout io.Writer) error {
 
 func showItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
 	output := outputFlag(flags)
 	deleted := flags.Bool("deleted", false, "print a deleted story or spike")
-	if err := parse(flags, args, "<label>"); err != nil {
+	if err := parse(flags, args, labelArgument); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -198,10 +198,10 @@ func showItem(args []string, stdout io.Writer) error {
 func moveItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("move", flag.ContinueOnError)
 	output := outputFlag(flags)
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
 	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
 	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
-	if err := parse(flags, args, "<label>"); err != nil {
+	if err := parse(flags, args, labelArgument); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -229,11 +229,11 @@ func moveItem(args []string, stdout io.Writer) error {
 func changeStatus(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
 	output := outputFlag(flags)
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
 	discovery := flags.String("discovery", "", "what the spike found out; needed to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
-	if err := parse(flags, args, "<label>", "<status>"); err != nil {
+	if err := parse(flags, args, labelArgument, "<status>"); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -269,7 +269,7 @@ func changeItemStatus(workspace core.Workspace, read core.Item, change core.Stat
 func closeIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("close", flag.ContinueOnError)
 	output := outputFlag(flags)
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
 	if err := parse(flags, args, "<iteration label>"); err != nil {
 		return err
@@ -284,6 +284,12 @@ func closeIteration(args []string, stdout io.Writer) error {
 	}
 	return writeRecord(stdout, *output, iteration,
 		printf(stdout, "Iteration %q is now closed, %s.\n", iteration.Label, iteration.Ending))
+}
+
+const labelArgument = "<label>"
+
+func projectFlag(flags *flag.FlagSet) *string {
+	return flags.String("project", "", "label of the project")
 }
 
 func parse(flags *flag.FlagSet, args []string, arguments ...string) error {

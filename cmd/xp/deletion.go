@@ -10,8 +10,8 @@ import (
 func deleteItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("delete", flag.ContinueOnError)
 	output := outputFlag(flags)
-	project := flags.String("project", "", "label of the project")
-	if err := parse(flags, args, "<label>"); err != nil {
+	project := projectFlag(flags)
+	if err := parse(flags, args, labelArgument); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -29,8 +29,8 @@ func deleteItem(args []string, stdout io.Writer) error {
 func recoverItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("recover", flag.ContinueOnError)
 	output := outputFlag(flags)
-	project := flags.String("project", "", "label of the project")
-	if err := parse(flags, args, "<label>", "<status>"); err != nil {
+	project := projectFlag(flags)
+	if err := parse(flags, args, labelArgument, "<status>"); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
