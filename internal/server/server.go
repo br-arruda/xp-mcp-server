@@ -142,15 +142,19 @@ func New(workingDir string) *mcp.Server {
 			"decisions, the contracts, the spikes and the texts of the items. Each comes with its key, its storage, " +
 			"repository or local, its path as set, of a file for the project document and of a folder for the others, " +
 			"and the path resolved: relative to the root of the repository when the storage is repository, absolute " +
-			"in the local folder of the project when it is local. It also answers the version of the settings, which " +
-			"change_settings needs. A project with nothing set answers the defaults. The texts of the items are always " +
-			"local. Changes nothing.",
+			"in the local folder of the project when it is local. It also answers the language in which the records " +
+			"are written: its mode, repository for the predominant language of the repository, user for the language " +
+			"of the user, or fixed with the language named as it was written. The server only keeps the language: it " +
+			"never detects one and never translates. It also answers the version of the settings, which " +
+			"change_settings needs. A project with nothing set answers the defaults, and the language mode repository. " +
+			"The texts of the items are always local. Changes nothing.",
 	}, withWorkspace(opened, readSettings))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "change_settings",
-		Description: "Change where one artifact of a project of this repository lives, its storage and its path, and " +
-			"answer the settings as read_settings does. It moves no file: what is at the old destination stays there, " +
-			"and the answer says so. Texts of items already written keep their place, and only texts written " +
+		Description: "Change either where one artifact of a project of this repository lives, its storage and its " +
+			"path, or the language in which its records are written, its mode and, for the mode fixed, the language; " +
+			"one change, not both. It answers the settings as read_settings does. A change of a destination moves " +
+			"no file: what is at the old destination stays there, and the answer says so. Texts of items already written keep their place, and only texts written " +
 			"afterwards go under the new path of the item texts. The texts of the items are kept only in the local " +
 			"folder of the project, because the server never reads or writes files of the repository, so the storage " +
 			"repository is refused for them. The server never reads or writes the project " +
@@ -407,18 +411,22 @@ func readSettings(workspace core.Workspace, in readBacklogArguments) (core.Setti
 	return workspace.ReadSettings(in.Project)
 }
 
-// The artifact and the storage are free text rather than enumerations so that an unknown one is refused
-// by the core, whose message lists what is accepted, rather than by the schema validation of the SDK.
+// The artifact, the storage and the language mode are free text rather than enumerations, and none of
+// them is required by the schema, so that an unknown value or a missing one is refused by the core, whose
+// message says what is accepted, rather than by the schema validation of the SDK.
 type changeSettingsArguments struct {
-	Project  string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
-	Artifact string `json:"artifact" jsonschema:"the artifact whose destination changes: project_document, decisions, contracts, spikes or item_texts"`
-	Storage  string `json:"storage" jsonschema:"repository or local; only local for item_texts"`
-	Path     string `json:"path" jsonschema:"relative to the root of the repository, or to the local folder of the project when the storage is local, and staying inside it; of a file for project_document, of a folder for the others"`
-	Version  string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
+	Project      string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Artifact     string `json:"artifact,omitempty" jsonschema:"the artifact whose destination changes: project_document, decisions, contracts, spikes or item_texts"`
+	Storage      string `json:"storage,omitempty" jsonschema:"repository or local; only local for item_texts"`
+	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the local folder of the project when the storage is local, and staying inside it; of a file for project_document, of a folder for the others"`
+	LanguageMode string `json:"language_mode,omitempty" jsonschema:"the language in which the records are written: repository for the predominant language of the repository, user for the language of the user, fixed for the language named in language"`
+	Language     string `json:"language,omitempty" jsonschema:"the name of the language, only with the mode fixed; kept as written"`
+	Version      string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
 }
 
 func changeSettings(workspace core.Workspace, in changeSettingsArguments) (core.Settings, error) {
 	return workspace.ChangeSettings(core.SettingsChange{
-		Project: in.Project, Artifact: in.Artifact, Storage: in.Storage, Path: in.Path, Version: in.Version,
+		Project: in.Project, Artifact: in.Artifact, Storage: in.Storage, Path: in.Path,
+		LanguageMode: in.LanguageMode, Language: in.Language, Version: in.Version,
 	})
 }
