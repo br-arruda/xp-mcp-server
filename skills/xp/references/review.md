@@ -1,57 +1,93 @@
-# Review of the iteration
+# Review — one method, at every story
 
-The continuous review happens at each story: the navigator checks what the writer hands back
-and only then sets the story to done ([navigator.md](navigator.md)). This does not replace
-it. It is the larger review, of the whole, and the moment the user receives the delivery
-report.
+There is one review, and it happens at each story, before the story is set to done. It has
+two parts, read by two different readers:
+
+- **The acceptance,** by the navigator: does the change do what was asked?
+  ([navigator.md](navigator.md), "On the way back".)
+- **The attack,** by a reviewer with a clean context: what did nobody think of? Whoever wrote
+  the request checks what it imagined and shares the blind spots of the request; the reviewer
+  did not write it.
+
+No larger review is kept for the end of the iteration. A defect found at its story costs one
+correction; found at the end, it costs a second pass over everything.
 
 ## When
 
-- The last open item of an iteration is finished, before [closing.md](closing.md).
-- Before a push, a pull request or a merge.
-- The user asked for it.
-- The review per story raised a sign (list in [navigator.md](navigator.md)).
+- At each story or fix that changes behaviour, after the navigator's check of the acceptance
+  and before the item is set to done.
+- A change of text only (documentation, a message, a comment) skips the reviewer: the
+  navigator reads it.
+- When the user asks for a review: the same method, over the range the user names. Without a
+  range, from the point the branch left the default branch.
 
-## What to review
+## What the reviewer attacks
 
-Range: from the last review recorded in the file of the iteration up to `HEAD`. Without a
-record, from the point the branch left the default branch; without a branch of its own, from
-the commit before the first story of the iteration.
+The change of the story, crossed with what already exists:
 
-1. **Integration:** the stories work together; one does not undo or work around another.
-2. **Journey:** each journey touched has an end-to-end test, and it passes. The whole suite,
-   the lint and the types run again over the set.
-3. **Design across stories:** duplication that only shows when the changes are added up, an
-   abstraction created by one story and ignored by another, different names for the same
+1. **Each new operation against each rule in force.** The rules are the active rules of the
+   project contract, the recorded decisions, the refusals the product states, and the
+   acceptance criteria of the stories already done in the iteration. For each thing the change
+   lets someone do, look for a sequence of allowed steps that leaves a rule broken. The defects
+   that pass a check of the acceptance live here, between two stories.
+2. **Each acceptance criterion** has a test that would fail without the implementation, and
+   each journey touched has an end-to-end test that passes.
+3. **Design:** duplication that shows once this change is added to the earlier ones, an
+   abstraction an earlier story created and this one ignored, another name for the same
    concept.
-4. **Contract:** every active rule of the project contract, checked against the whole change.
-5. **Leftovers:** dead code, forgotten debugging, a pending note in the code, a file that
+4. **Leftovers:** dead code, forgotten debugging, a pending note in the code, a file that
    should not be versioned.
-6. **Records:** a decision taken on the way without a record, a new rule without a line in
-   the contract, documentation the change left wrong.
+5. **Records:** a decision taken on the way without a record, a new rule without a line in
+   the contract, a sentence of the documentation the change made false.
+
+## What counts as a defect
+
+A finding is a defect only when it brings both:
+
+- **what it breaks, quoted:** the acceptance criterion, the rule of the contract, the recorded
+  decision or the sentence of the documentation;
+- **how it was shown:** met in a real run, with the steps and what came out; or, for a
+  sentence that became false, the line that makes it so.
+
+Anything else is a note: an input nobody gives, something that would be better, a rule the
+project never stated. A note never fails a story. Show the client the notes that are worth a
+story, and drop the rest.
 
 ## Who reviews
 
-Delegate the reading to a reviewer subagent, with a clean context and no permission to write.
-The request carries: the repository, the range of commits, the stories and spikes of the
-range with their acceptance criteria, the paths of the contract and of the pertinent
-decisions, the commands for tests, lint and types, the list above, and the absolute path of
-`references/reviewer.md` of this skill, with the instruction to read it first. Write the
-request in the language of the project and ask for the report in it. Label the delegation
-with the iteration and the range of stories reviewed, as [navigator.md](navigator.md) says for
-the writer. Without subagents, do the review in the main conversation.
+Delegate the attack to a reviewer subagent, with a clean context and no permission to write.
+The request carries: the repository; the commit noted before the story and `HEAD`; the story
+with its acceptance criteria; the stories already done in the iteration, one line each with
+what they guarantee; the paths of the contract and of the pertinent decisions; the commands
+for tests, lint and types; and the absolute path of `references/reviewer.md` of this skill,
+with the instruction to read it first. Write the request in the language of the project and
+ask for the report in it. Label the delegation with the iteration and the story, as
+[navigator.md](navigator.md) says for the writer.
+
+Without subagents, do the attack yourself in the main conversation, after the acceptance, and
+tell the client that one reader did both.
 
 Delegating the review is part of this procedure, like delegating the writing.
 
 ## After the verdict
 
-1. Check the verdict before passing it on: run the suite and open the excerpts cited in the
-   defects that fail the review.
-2. **Failed:** each defect becomes a fix delegated through [code.md](code.md), with the
-   defect in the request. Once fixed, review again only what changed.
-3. **Approved:** record the point reviewed in the file of the iteration (`Reviewed up to
-   <short hash> on YYYY-MM-DD`), deliver the report below and go on to the next step: closing
-   the iteration, recording decisions or opening the pull request.
+1. Check each defect before it counts: repeat the run, or open the line. The report of the
+   reviewer is a statement of the reviewer, as the report of the writer is of the writer.
+2. **Failed:** the defects that stand go to the same writer, each with what it breaks and how
+   to reproduce it. Then the reviewer reads again only what changed.
+3. **Failed a second time:** stop, and take it to the client: what the problem is, the
+   reasoning of the reviewer, your own reading of it, and the alternatives (one more
+   correction, accepting it as a note or as a debt, changing the acceptance, discarding the
+   story). Do not start a third round on your own.
+4. **Approved:** record the point reviewed in the file of the iteration (`Reviewed up to
+   <short hash> on YYYY-MM-DD`), set the item to `done` and notify the client
+   ([navigator.md](navigator.md)).
+
+## The end of the iteration
+
+When the last item is done there is no further review. Run the whole suite, the lint and the
+types once more over the set, deliver the report below and go on to [closing.md](closing.md)
+and to the pull request.
 
 ## Delivery report
 
