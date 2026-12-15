@@ -102,7 +102,7 @@ func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
 			return err
 		}
 		if change.Version != current.Version {
-			return staleSettings(current, change.Version)
+			return StaleSettings{Current: current, Read: change.Version}
 		}
 		if change.changesLanguage() {
 			err = setInProject(tx, "$.language", Language{Mode: change.LanguageMode, Language: change.Language})
@@ -229,15 +229,22 @@ func refuseThroughAFile(project projectEntry, texts string) error {
 	return nil
 }
 
+// StaleSettings keeps the current settings apart so that the command line shows them to a person as
+// it prints them, rather than as JSON, as the refusal does for an assistant.
+type StaleSettings struct {
+	Current Settings
+	Read    string
+}
+
 // The current settings go whole into the refusal so that the caller merges its change into them and
 // tries again without another read.
-func staleSettings(current Settings, read string) error {
-	content, err := json.Marshal(current)
+func (e StaleSettings) Error() string {
+	content, err := json.Marshal(e.Current)
 	if err != nil {
-		return err
+		return err.Error()
 	}
-	return fmt.Errorf("the settings of project %q changed since version %s was read, and nothing was changed; merge your "+
-		"change into the settings as they are now, below, and try again with their version:\n%s", current.Project, read, content)
+	return fmt.Sprintf("the settings of project %q changed since version %s was read, and nothing was changed; merge your "+
+		"change into the settings as they are now, below, and try again with their version:\n%s", e.Current.Project, e.Read, content)
 }
 
 // Only what was changed is kept, so that a project with nothing set, or written before settings

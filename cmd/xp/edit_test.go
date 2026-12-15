@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -62,4 +63,35 @@ func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 		t.Fatal(err)
 	}
 	return workspace, read
+}
+
+func TestASettingsChangeFromAStaleReadIsRefusedShowingTheSettingsAsTheyAreNow(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace, err := core.OpenWorkspace(gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateProject("feature-a"); err != nil {
+		t.Fatal(err)
+	}
+	read, err := workspace.ReadSettings("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := workspace.ChangeSettings(core.SettingsChange{LanguageMode: "user", Version: read.Version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shown strings.Builder
+	if err := writeSettings(&shown, current); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = changeReadSettings(workspace, read, core.SettingsChange{Artifact: "spikes", Storage: "local", Path: "spikes/"})
+
+	want := `the settings of project "feature-a" changed since they were read, and nothing was changed; these are the settings now:` +
+		"\n" + strings.TrimSuffix(shown.String(), "\n")
+	if err == nil || err.Error() != want {
+		t.Errorf("changeReadSettings() from a stale read = %v, want %q", err, want)
+	}
 }

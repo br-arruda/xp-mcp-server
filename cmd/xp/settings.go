@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -68,8 +70,8 @@ func editSettings(args []string, stdout io.Writer) error {
 	if flags.Arg(0) != "language" {
 		change.Artifact = flags.Arg(0)
 	}
-	change.Project, change.Version = *project, read.Version
-	settings, err := workspace.ChangeSettings(*change)
+	change.Project = *project
+	settings, err := changeReadSettings(workspace, read, *change)
 	if err != nil {
 		return err
 	}
@@ -79,6 +81,21 @@ func editSettings(args []string, stdout io.Writer) error {
 		}
 		return printf(stdout, "\n%s\n", settings.Moved)()
 	})
+}
+
+func changeReadSettings(workspace core.Workspace, read core.Settings, change core.SettingsChange) (core.Settings, error) {
+	change.Version = read.Version
+	settings, err := workspace.ChangeSettings(change)
+	var stale core.StaleSettings
+	if !errors.As(err, &stale) {
+		return settings, err
+	}
+	var shown strings.Builder
+	if err := writeSettings(&shown, stale.Current); err != nil {
+		return core.Settings{}, err
+	}
+	return core.Settings{}, fmt.Errorf("the settings of project %q changed since they were read, and nothing was changed; "+
+		"these are the settings now:\n%s", stale.Current.Project, strings.TrimSuffix(shown.String(), "\n"))
 }
 
 // A flag of a story or a spike given to "settings" alone is someone reaching a story or a spike with that label.
