@@ -1,5 +1,7 @@
 [tools]
 golangci-lint = "2.16.0"
+goreleaser = "2.20.6"
+svu = "3.4.4"
 
 [env]
 # SONAR_TOKEN and SONAR_HOST_URL for `mise run sonar`. Git ignores the file.
