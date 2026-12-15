@@ -80,10 +80,15 @@ list of iterations in the database, with date, motivation and status.
 - A decision born from a spike kept outside the repository must carry the conclusion written in
   it.
 - Deleting the text file of an item breaks nothing: the item is left without text.
-- A write does not protect a text from an editor that saves in place while it is being read: the
-  write then sees a file cut short. In a test with about 430 such saves a second against three
-  agents, 4 writes in 10 seconds were accepted over an empty text; the whole text was in the
-  previous copy until the next write. An editor that saves by rename lost nothing in 4050 saves.
+- A write does not protect a text from a program that saves in place while the write runs. An
+  editor that truncates and writes the same file can be read cut short; a program that appends
+  to the file, creating it when it is not there, can create a short file while the text is moved
+  aside, and that file is then taken as a save that replaced the text. In both the whole text
+  goes to the previous copy, with a refusal that says so when a file took the place, and is gone
+  at the next accepted write. In tests with more than 400 such saves or appends a second against
+  three agents for 10 seconds, a few writes in thousands ended that way; at the pace of a person
+  it needs a coincidence of microseconds. An editor that saves by rename lost nothing in more
+  than 4000 saves.
 - Where the filesystem has no rename that does not replace (other systems than Linux; 9p, NFS),
   the place is checked and then the file is renamed, and a save that lands between the two is
   replaced; it stays in no copy.
