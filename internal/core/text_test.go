@@ -148,7 +148,7 @@ func TestTheTextOfARecordThatIsNotThereOrOfAnotherTypeIsRefusedWithTheWordsOfThe
 	}
 }
 
-func TestTheTextOfADoneItemAndOfAClosedIterationIsStillRead(t *testing.T) {
+func TestTheTextOfADoneItemOfADiscardedItemAndOfAClosedIterationIsStillRead(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	createProject(t, workspace, "feature-a")
@@ -160,18 +160,32 @@ func TestTheTextOfADoneItemAndOfAClosedIterationIsStillRead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1"}); err != nil {
+	discarded := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Discarded", Document: criteria()})
+	_, err := workspace.ChangeItemStatus(core.StatusChange{Label: "2", Version: discarded.Version, Status: "discarded", Reason: "Replaced"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Story 2 was replaced"}); err != nil {
 		t.Fatal(err)
 	}
 	texts := textsOf(home, "feature-a")
 	writeText(t, filepath.Join(texts, "1.md"), "Lessons.\n")
 	writeText(t, filepath.Join(texts, "1", "1.md"), "Results.\n")
+	writeText(t, filepath.Join(texts, "1", "2.md"), "Why it was dropped.\n")
 
-	iteration, iterationErr := workspace.ReadText(core.ItemLabels{Label: "1", Type: "iteration"})
-	item, itemErr := workspace.ReadText(core.ItemLabels{Label: "1", Type: "story"})
+	for _, read := range []struct {
+		labels core.ItemLabels
+		text   string
+	}{
+		{core.ItemLabels{Label: "1", Type: "iteration"}, "Lessons.\n"},
+		{core.ItemLabels{Label: "1", Type: "story"}, "Results.\n"},
+		{core.ItemLabels{Label: "2"}, "Why it was dropped.\n"},
+	} {
+		text, err := workspace.ReadText(read.labels)
 
-	if iterationErr != nil || itemErr != nil || iteration.Text != "Lessons.\n" || item.Text != "Results.\n" {
-		t.Errorf("ReadText() = %+v and %+v, errors %v and %v; want the lessons and the results", iteration, item, iterationErr, itemErr)
+		if err != nil || text.Text != read.text {
+			t.Errorf("ReadText(%+v) = %+v, error %v; want the text %q", read.labels, text, err, read.text)
+		}
 	}
 }
 
