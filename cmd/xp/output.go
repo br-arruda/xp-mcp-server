@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"slices"
 
@@ -24,8 +25,15 @@ func (f *outputFormat) Set(value string) error {
 
 func outputFlag(flags *flag.FlagSet) *outputFormat {
 	format := outputFormat("text")
-	flags.Var(&format, "output", "what to print: text, json or yaml")
+	flags.Var(&format, "output", "`format` to print in: text, json or yaml")
 	return &format
+}
+
+func printf(w io.Writer, format string, args ...any) func() error {
+	return func() error {
+		_, err := fmt.Fprintf(w, format, args...)
+		return err
+	}
 }
 
 // The record goes through JSON first so that json and yaml carry the same fields, named as the

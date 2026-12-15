@@ -180,6 +180,7 @@ func showItem(args []string, stdout io.Writer) error {
 
 func moveItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("move", flag.ContinueOnError)
+	output := outputFlag(flags)
 	project := flags.String("project", "", "label of the project")
 	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
 	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
@@ -204,12 +205,13 @@ func moveItem(args []string, stdout io.Writer) error {
 	if *before != "" {
 		place = fmt.Sprintf("before %q in", *before)
 	}
-	_, err = fmt.Fprintf(stdout, "%s %q is now %s iteration %q.\n", capitalized(item.Type), item.Label, place, item.Iteration)
-	return err
+	return writeRecord(stdout, *output, item,
+		printf(stdout, "%s %q is now %s iteration %q.\n", capitalized(item.Type), item.Label, place, item.Iteration))
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
+	output := outputFlag(flags)
 	project := flags.String("project", "", "label of the project")
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
 	discovery := flags.String("discovery", "", "what the spike found out; needed to conclude a spike")
@@ -232,13 +234,13 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "%s %q of iteration %q is now %s.\n",
-		capitalized(item.Type), item.Label, item.Iteration, item.Status)
-	return err
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %q of iteration %q is now %s.\n",
+		capitalized(item.Type), item.Label, item.Iteration, item.Status))
 }
 
 func closeIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("close", flag.ContinueOnError)
+	output := outputFlag(flags)
 	project := flags.String("project", "", "label of the project")
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
 	if err := parse(flags, args, "<iteration label>"); err != nil {
@@ -252,8 +254,8 @@ func closeIteration(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Iteration %q is now closed, %s.\n", iteration.Label, iteration.Ending)
-	return err
+	return writeRecord(stdout, *output, iteration,
+		printf(stdout, "Iteration %q is now closed, %s.\n", iteration.Label, iteration.Ending))
 }
 
 func parse(flags *flag.FlagSet, args []string, arguments ...string) error {

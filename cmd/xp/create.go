@@ -32,6 +32,7 @@ func create(args []string, stdout io.Writer) error {
 
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
+	output := outputFlag(flags)
 	if err := parse(flags, args, "<label>"); err != nil {
 		return err
 	}
@@ -43,12 +44,12 @@ func createProject(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Project %q created.\n", project.Label)
-	return err
+	return writeRecord(stdout, *output, project, printf(stdout, "Project %q created.\n", project.Label))
 }
 
 func createIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create iteration", flag.ContinueOnError)
+	output := outputFlag(flags)
 	project := flags.String("project", "", "label of the project")
 	if err := parse(flags, args, "<label>", "<title>"); err != nil {
 		return err
@@ -61,8 +62,7 @@ func createIteration(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Iteration %q created.\n", iteration.Label)
-	return err
+	return writeRecord(stdout, *output, iteration, printf(stdout, "Iteration %q created.\n", iteration.Label))
 }
 
 func createStory(args []string, stdout io.Writer) error {
@@ -83,6 +83,7 @@ func createItem(flags *flag.FlagSet, args []string, document map[string]any, std
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
 	project := flags.String("project", "", "label of the project")
 	iteration := flags.String("iteration", "", "label of the iteration it goes to, at its end")
+	output := outputFlag(flags)
 	if err := parse(flags, args, "<label>", "<title>"); err != nil {
 		return err
 	}
@@ -96,8 +97,8 @@ func createItem(flags *flag.FlagSet, args []string, document map[string]any, std
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "%s %q created in iteration %q.\n", capitalized(item.Type), item.Label, item.Iteration)
-	return err
+	return writeRecord(stdout, *output, item,
+		printf(stdout, "%s %q created in iteration %q.\n", capitalized(item.Type), item.Label, item.Iteration))
 }
 
 func storyFlags(flags *flag.FlagSet, document map[string]any) {

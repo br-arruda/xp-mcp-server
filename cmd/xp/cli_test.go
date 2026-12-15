@@ -535,7 +535,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
 		{[]string{"show", "--help"}, "usage: xp show [flags] <label>\n", []string{"-project", "-output"}},
 		{[]string{"create", "--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
-		{[]string{"create", "project", "--help"}, "usage: xp create project <label>\n", nil},
+		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <label> <title>\n", []string{"-project"}},
 		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <label> <title>\n",
 			[]string{"-project", "-iteration", "-criterion", "-points", "-theme", "-origin"}},

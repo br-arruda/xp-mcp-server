@@ -22,6 +22,7 @@ func editItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
 	title := flags.String("title", "", "the new title")
+	output := outputFlag(flags)
 	document := map[string]any{}
 	storyFlags(flags, document)
 	spikeFlags(flags, document)
@@ -45,13 +46,13 @@ func editItem(args []string, stdout io.Writer) error {
 	}
 	change := core.ItemChange{Project: *project, Label: flags.Arg(0), Title: *title, Document: document}
 	if *title == "" && len(document) == 0 {
-		return editInEditor(workspace, read, change, stdout)
+		return editInEditor(workspace, read, change, *output, stdout)
 	}
 	item, err := changeItem(workspace, read, change)
 	if err != nil {
 		return err
 	}
-	return writeItem(stdout, item)
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
 }
 
 type editable struct {
@@ -59,7 +60,7 @@ type editable struct {
 	Document map[string]any `json:"document"`
 }
 
-func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChange, stdout io.Writer) error {
+func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChange, output outputFormat, stdout io.Writer) error {
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
 		return errors.New("there is no editor to open; set EDITOR, or give the fields to change as flags")
@@ -89,7 +90,7 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	return writeItem(stdout, item)
+	return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
 }
 
 func keptText(refusal error, path string) error {

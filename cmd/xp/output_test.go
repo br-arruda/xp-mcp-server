@@ -63,3 +63,46 @@ func decodeOutput(t *testing.T, format, printed string) map[string]any {
 	}
 	return decode(t, string(asJSON))
 }
+
+func TestACommandThatWritesPrintsTheResultingRecordWithOutputJSONOrYAMLInsteadOfItsSentence(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	runXP(t, checkout, "create", "project", "feature-a")
+
+	iteration, _, _ := runXP(t, checkout, "create", "iteration", "--output", "yaml", "1", "First")
+	created, stderr, status := runXP(t, checkout, "create", "story", "--output", "json", "--iteration", "1",
+		"--criterion", "It works.", "1", "Story one")
+	shownCreated, _, _ := runXP(t, checkout, "show", "--output", "json", "1")
+	started, _, _ := runXP(t, checkout, "status", "--output", "yaml", "1", "in_progress")
+	shownStarted, _, _ := runXP(t, checkout, "show", "--output", "json", "1")
+
+	if got := decodeOutput(t, "yaml", iteration); got["label"] != "1" || got["title"] != "First" || got["status"] != "open" {
+		t.Errorf("xp create iteration --output yaml printed %q, want the iteration record", iteration)
+	}
+	if !reflect.DeepEqual(decode(t, created), decode(t, shownCreated)) || stderr != "" || status != 0 {
+		t.Errorf("xp create story --output json printed %q, error output %q, exit status %d; want %q, nothing and 0",
+			created, stderr, status, shownCreated)
+	}
+	if !reflect.DeepEqual(decodeOutput(t, "yaml", started), decode(t, shownStarted)) {
+		t.Errorf("xp status --output yaml printed %q, want the story as xp show --output json prints it: %q", started, shownStarted)
+	}
+	if text, _, _ := runXP(t, checkout, "status", "--output", "text", "1", "pending"); text != `Story "1" of iteration "1" is now pending.`+"\n" {
+		t.Errorf("xp status --output text printed %q, want the sentence", text)
+	}
+}
+
+func TestEveryCommandThatPrintsARecordOffersTheOutputFlagInItsHelp(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+
+	for _, command := range [][]string{
+		{"create", "project"}, {"create", "iteration"}, {"create", "story"}, {"create", "spike"},
+		{"edit"}, {"move"}, {"status"}, {"close"},
+	} {
+		help, _, _ := runXP(t, checkout, append(command, "--help")...)
+
+		if !strings.Contains(help, "  -output ") {
+			t.Errorf("xp %v --help printed %q, want the flag -output described", command, help)
+		}
+	}
+}
