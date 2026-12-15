@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -364,6 +365,42 @@ func TestEditChangesOnlyTheGivenFieldsAndAListFlagReplacesTheWholeList(t *testin
 	}
 }
 
+func TestMoveReordersAnItemOrTakesAPendingOneToAnotherIterationWithTheRefusalsOfTheTool(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "2", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "3", "Story three")
+	runXP(t, checkout, "create", "iteration", "2", "Second")
+	runXP(t, checkout, "status", "1", "in_progress")
+
+	for _, run := range []struct {
+		args, stdout, stderr []string
+	}{
+		{[]string{"move", "--before", "1", "3"}, []string{`Story "3" is now before "1" in iteration "1".`}, nil},
+		{[]string{"move", "--iteration", "2", "2"}, []string{`Story "2" is now at the end of iteration "2".`}, nil},
+		{[]string{"move", "--before", "3", "3"}, nil, []string{`xp move: story "3" cannot go before itself`}},
+		{[]string{"move", "--iteration", "2", "1"}, nil, []string{`xp move: story "1" is in_progress since `}},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		wantStdout, wantStderr, wantStatus := lines(run.stdout), lines(run.stderr), min(len(run.stderr), 1)
+		if stdout != wantStdout || !strings.HasPrefix(stderr, strings.TrimSuffix(wantStderr, "\n")) || status != wantStatus {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, %q and %d",
+				run.args, stdout, stderr, status, wantStdout, wantStderr, wantStatus)
+		}
+	}
+	backlog, _, _ := runXP(t, checkout, "backlog")
+	order := regexp.MustCompile(`(?m)^  (\d) +story`).FindAllStringSubmatch(backlog, -1)
+	var labels []string
+	for _, match := range order {
+		labels = append(labels, match[1])
+	}
+	if strings.Join(labels, " ") != "3 1 2" {
+		t.Errorf("xp backlog after the moves printed %q, want 3 and 1 in iteration 1 and 2 in iteration 2", backlog)
+	}
+}
+
 func lines(texts []string) string {
 	if len(texts) == 0 {
 		return ""
@@ -475,6 +512,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			[]string{"-project", "-iteration", "-uncertainty", "-time-box"}},
 		{[]string{"edit", "--help"}, "usage: xp edit [flags] <label>\nWithout field flags", []string{"-project", "-title", "-criterion",
 			"-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
+		{[]string{"move", "--help"}, "usage: xp move [flags] <label>\n", []string{"-project", "-before", "-iteration"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
 	} {

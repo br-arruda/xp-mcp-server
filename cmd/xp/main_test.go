@@ -53,7 +53,7 @@ func TestWithoutACommandTheUsageListsTheCommandsWithOneLineEach(t *testing.T) {
 	for _, line := range strings.Split(blocks[1], "\n") {
 		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	want := "mcp|backlog|show|create project|create iteration|create story|create spike|edit|status"
+	want := "mcp|backlog|show|create project|create iteration|create story|create spike|edit|move|status"
 	if len(blocks) != 3 || !strings.HasPrefix(blocks[0], "usage: xp ") || strings.Join(commands, "|") != want ||
 		!strings.Contains(blocks[2], "xp <command> --help") {
 		t.Errorf("xp printed %q, want the usage, one line for each of %s, and how to see the flags of one", stderr.String(), want)

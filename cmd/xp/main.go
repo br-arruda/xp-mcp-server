@@ -26,6 +26,7 @@ const usage = `usage: %[1]s <command> [flags] [arguments]
   create story      create a pending story at the end of an iteration
   create spike      create a pending spike at the end of an iteration
   edit              change the title or the fields of a story or a spike, with flags or in $EDITOR
+  move              reorder a story or a spike, or move a pending one to another iteration
   status            change the status of a story or a spike
 
 Run "%[1]s <command> --help" to see the flags and arguments of a command.`
@@ -52,6 +53,7 @@ var subcommands = map[string]subcommand{
 	"show":    showItem,
 	"create":  create,
 	"edit":    editItem,
+	"move":    moveItem,
 	"status":  changeStatus,
 }
 
@@ -170,6 +172,36 @@ func showItem(args []string, stdout io.Writer) error {
 		return err
 	}
 	return writeItem(stdout, item)
+}
+
+func moveItem(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("move", flag.ContinueOnError)
+	project := flags.String("project", "", "label of the project")
+	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
+	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
+	if err := parse(flags, args, "<label>"); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	if err != nil {
+		return err
+	}
+	item, err := workspace.ChangeItemPosition(core.ItemMove{
+		Project: *project, Label: flags.Arg(0), Version: read.Version, Before: *before, Iteration: *iteration,
+	})
+	if err != nil {
+		return err
+	}
+	place := "at the end of"
+	if *before != "" {
+		place = fmt.Sprintf("before %q in", *before)
+	}
+	_, err = fmt.Fprintf(stdout, "%s %q is now %s iteration %q.\n", capitalized(item.Type), item.Label, place, item.Iteration)
+	return err
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
