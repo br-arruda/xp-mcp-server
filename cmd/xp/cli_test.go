@@ -401,6 +401,34 @@ func TestMoveReordersAnItemOrTakesAPendingOneToAnotherIterationWithTheRefusalsOf
 	}
 }
 
+func TestCloseClosesAnIterationAndAskingForAReasonNamesTheFlag(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	runXP(t, checkout, "create", "iteration", "2", "Second")
+
+	for _, run := range []struct {
+		args   []string
+		stdout string
+		stderr string
+	}{
+		{[]string{"close", "1"}, "", `xp close: iteration "1" still has open items: story "1" (pending); ` +
+			"it closes only when each is done or discarded\n"},
+		{[]string{"status", "--reason", "Replaced", "1", "discarded"}, `Story "1" of iteration "1" is now discarded.` + "\n", ""},
+		{[]string{"close", "1"}, "", "xp close: closing an iteration with a discarded item needs --reason: " +
+			"what was not delivered and why, or that the discarded item was replaced by another\n"},
+		{[]string{"close", "--reason", "Story 1 was replaced", "1"}, `Iteration "1" is now closed, ended.` + "\n", ""},
+		{[]string{"close", "--project", "feature-a", "2"}, `Iteration "2" is now closed, finished.` + "\n", ""},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if stdout != run.stdout || stderr != run.stderr || status != min(len(run.stderr), 1) {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q and %q",
+				run.args, stdout, stderr, status, run.stdout, run.stderr)
+		}
+	}
+}
+
 func lines(texts []string) string {
 	if len(texts) == 0 {
 		return ""
@@ -513,6 +541,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"edit", "--help"}, "usage: xp edit [flags] <label>\nWithout field flags", []string{"-project", "-title", "-criterion",
 			"-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
 		{[]string{"move", "--help"}, "usage: xp move [flags] <label>\n", []string{"-project", "-before", "-iteration"}},
+		{[]string{"close", "--help"}, "usage: xp close [flags] <iteration label>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
 	} {

@@ -28,6 +28,7 @@ const usage = `usage: %[1]s <command> [flags] [arguments]
   edit              change the title or the fields of a story or a spike, with flags or in $EDITOR
   move              reorder a story or a spike, or move a pending one to another iteration
   status            change the status of a story or a spike
+  close             close an iteration whose stories and spikes are all done or discarded
 
 Run "%[1]s <command> --help" to see the flags and arguments of a command.`
 
@@ -55,6 +56,7 @@ var subcommands = map[string]subcommand{
 	"edit":    editItem,
 	"move":    moveItem,
 	"status":  changeStatus,
+	"close":   closeIteration,
 }
 
 func main() {
@@ -230,6 +232,25 @@ func changeStatus(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "%s %q of iteration %q is now %s.\n",
 		capitalized(item.Type), item.Label, item.Iteration, item.Status)
+	return err
+}
+
+func closeIteration(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("close", flag.ContinueOnError)
+	project := flags.String("project", "", "label of the project")
+	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
+	if err := parse(flags, args, "<iteration label>"); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Label: flags.Arg(0), Reason: *reason})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Iteration %q is now closed, %s.\n", iteration.Label, iteration.Ending)
 	return err
 }
 
