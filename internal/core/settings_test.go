@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -112,4 +113,40 @@ func readSettings(t *testing.T, workspace core.Workspace) core.Settings {
 		t.Fatal(err)
 	}
 	return settings
+}
+
+func TestAChangeIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	read := readSettings(t, workspace)
+	outside := `the path %q leaves its root; give a path relative to the root of the repository, or to the folder of the ` +
+		`project when the storage is local, that stays inside it`
+
+	for _, refused := range []struct {
+		change core.SettingsChange
+		want   string
+	}{
+		{core.SettingsChange{Artifact: "backlog", Storage: "local", Path: "backlog/"},
+			`the artifact "backlog" is not one of project_document, decisions, contracts, spikes, item_texts`},
+		{core.SettingsChange{Artifact: "decisions", Storage: "github", Path: "docs/"},
+			`the storage "github" is neither repository nor local`},
+		{core.SettingsChange{Artifact: "decisions", Storage: "local", Path: ""},
+			`the path of artifact "decisions" is empty; give a path relative to the root of the repository, or to the ` +
+				`folder of the project when the storage is local`},
+		{core.SettingsChange{Artifact: "decisions", Storage: "repository", Path: "/tmp/decisions/"},
+			fmt.Sprintf(outside, "/tmp/decisions/")},
+		{core.SettingsChange{Artifact: "item_texts", Storage: "local", Path: "../other/iterations/"},
+			fmt.Sprintf(outside, "../other/iterations/")},
+	} {
+		refused.change.Version = read.Version
+		_, err := workspace.ChangeSettings(refused.change)
+
+		if err == nil || err.Error() != refused.want {
+			t.Errorf("ChangeSettings(%+v) error = %v, want %q", refused.change, err, refused.want)
+		}
+	}
+	if after := readSettings(t, workspace); !reflect.DeepEqual(after, read) {
+		t.Errorf("ReadSettings() after the refusals = %+v, want %+v", after, read)
+	}
 }

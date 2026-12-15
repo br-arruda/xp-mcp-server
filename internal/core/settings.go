@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 type Settings struct {
@@ -66,6 +68,9 @@ const nothingMoved = "No file was moved: what is at the old destination stays th
 	"already written there is still read and written there."
 
 func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
+	if err := change.refuseUnaccepted(); err != nil {
+		return Settings{}, err
+	}
 	project, err := w.chooseProject(change.Project)
 	if err != nil {
 		return Settings{}, err
@@ -96,6 +101,29 @@ func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
 	}
 	settings.Moved = nothingMoved
 	return settings, nil
+}
+
+// Whether the file or the folder exists is not checked, because the server never reads or writes them.
+func (change SettingsChange) refuseUnaccepted() error {
+	var artifacts []string
+	for _, destination := range defaultStorage {
+		artifacts = append(artifacts, destination.Artifact)
+	}
+	if !slices.Contains(artifacts, change.Artifact) {
+		return fmt.Errorf("the artifact %q is not one of %s", change.Artifact, strings.Join(artifacts, ", "))
+	}
+	if change.Storage != storageRepository && change.Storage != storageLocal {
+		return fmt.Errorf("the storage %q is neither repository nor local", change.Storage)
+	}
+	if change.Path == "" {
+		return fmt.Errorf("the path of artifact %q is empty; give a path relative to the root of the repository, or to the "+
+			"folder of the project when the storage is local", change.Artifact)
+	}
+	if !filepath.IsLocal(filepath.FromSlash(change.Path)) {
+		return fmt.Errorf("the path %q leaves its root; give a path relative to the root of the repository, or to the "+
+			"folder of the project when the storage is local, that stays inside it", change.Path)
+	}
+	return nil
 }
 
 // The current settings go whole into the refusal so that the caller merges its change into them and
