@@ -175,3 +175,4 @@ flowchart LR
 | [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, and staying out of its files |
 | [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
 | [ADR-008](decisions/ADR-008-opening-the-project-database.md) | Opening the project database |
+| [ADR-009](decisions/ADR-009-grammar-of-the-command-line.md) | The grammar of the command line |
