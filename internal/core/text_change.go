@@ -192,10 +192,16 @@ func staleText(current Text, content []byte, read string) error {
 		"into the text as it is now, below, and try again with its version:\n%s", current.Type, current.Label, read, answer)
 }
 
+// The new file takes the mode of the one it replaces, so that a write never changes who may read the text.
 func writeBeside(path string, content []byte) (string, error) {
 	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return "", err
+	}
+	if replaced, err := os.Stat(path); err == nil {
+		if err := file.Chmod(replaced.Mode().Perm()); err != nil {
+			return "", errors.Join(err, file.Close(), os.Remove(file.Name()))
+		}
 	}
 	if _, err := file.Write(content); err != nil {
 		return "", errors.Join(err, file.Close(), os.Remove(file.Name()))

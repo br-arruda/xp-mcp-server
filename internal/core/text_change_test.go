@@ -324,3 +324,36 @@ func TestARefusedWriteLeavesThePreviousCopyAsItWas(t *testing.T) {
 
 	assertFiles(t, filepath.Dir(path), map[string]string{"14a.md": "Saved in an editor.\n", "14a.md.previous": "First.\n"})
 }
+
+func TestAReplacedTextKeepsTheModeOfItsFileAndAFirstWriteHasTheDefault(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Kept mode", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14b", Title: "First write", Document: criteria()})
+	kept := filepath.Join(textsOf(home, "feature-a"), "1", "14a.md")
+	writeText(t, kept, "Read.\n")
+	if err := os.Chmod(kept, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, change := range []core.TextChange{
+		{Label: "14a", Text: "Written.\n", Version: versionOf("Read.\n")},
+		{Label: "14b", Text: "Written.\n", Version: versionOf("")},
+	} {
+		if _, err := workspace.ChangeText(change); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for path, want := range map[string]os.FileMode{kept: 0o644, filepath.Join(filepath.Dir(kept), "14b.md"): 0o600} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("%s has the mode %v, want %v", path, info.Mode().Perm(), want)
+		}
+	}
+}
