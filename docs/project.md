@@ -82,7 +82,8 @@ assistant how to use the server.
 - **Technology:** Go, with the official MCP SDK.
 - **Runs on:** a process started by the assistant on the user's machine.
 - **Responsibility:** expose the core operations as typed tools, except deleting and recovering
-  a record, which only the command line offers.
+  a record, and listing the projects of the repository or the items across iterations, which
+  only the command line offers.
 - **Talks to:** the assistant, over standard input and output; the core.
 
 ### Command line

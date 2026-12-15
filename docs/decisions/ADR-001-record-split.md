@@ -47,6 +47,9 @@ order to change the code without breaking a decision; the progress of the work s
     the place meanwhile, since it is what that save replaced. No lock file, which an editor
     would ignore, and no hard link. Among agents the write queues on the write transaction of
     the database.
+  - **Adding to the end.** A caller may add to the end of a text without giving a version,
+    whatever the file holds then: it is the one write of a text that takes none, for what only
+    accumulates (a result, a lesson, the point a review reached).
   - **Moving an item** to another iteration moves the file of its text and the previous copy,
     and refuses the move when the destination is taken.
   - **Through the tools** a text whose file is not valid UTF-8 is neither read nor written; the
