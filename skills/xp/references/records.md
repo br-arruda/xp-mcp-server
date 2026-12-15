@@ -57,7 +57,8 @@ yourself.
   item changed since that read, the server refuses and answers the item as it is now, with its
   version: merge your change into that content and call again with the new version.
 - **Changing a status.** `change_item_status`, with the label and the new status, is the one
-  tool for every change below.
+  tool for every change below. It takes the `version` of your last read of the item, and every
+  answer brings the next one.
 - **Starting.** Set a pending item to `in_progress`, with `by` saying who you are (a session
   name or an id).
 - **Resuming.** An item already in progress is not started again: the server refuses the
