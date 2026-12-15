@@ -75,13 +75,17 @@ func freePosition(tx *sql.Tx, item Item, iteration int64, target, before string)
 			WHERE type IN `+itemTypes+` AND parent = ? AND id != ?`, iteration, item.ID).Scan(&position)
 		return position, err
 	}
-	err = tx.QueryRow(`SELECT position FROM records WHERE type IN `+itemTypes+` AND parent = ? AND label = ?`,
-		iteration, before).Scan(&position)
+	var status string
+	err = tx.QueryRow(`SELECT position, status FROM records WHERE type IN `+itemTypes+` AND parent = ? AND label = ?`,
+		iteration, before).Scan(&position, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("story or spike %q is not in iteration %q", before, target)
 	}
 	if err != nil {
 		return 0, err
+	}
+	if status == statusDeleted {
+		return 0, deletedLabel(before)
 	}
 	_, err = tx.Exec(`UPDATE records SET position = position + 1
 		WHERE type IN `+itemTypes+` AND parent = ? AND position >= ? AND id != ?`, iteration, position, item.ID)

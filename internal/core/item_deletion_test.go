@@ -70,3 +70,39 @@ func TestAnItemInAnyStatusIsDeletedInAnOpenOrAClosedIterationButNotTwice(t *test
 		t.Errorf("DeleteItem() of a deleted spike error = %v, want one saying it is already deleted", err)
 	}
 }
+
+func TestADeletedItemIsNeitherChangedNorMovedNorAPlaceToMoveAnotherBefore(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Deleted", Document: criteria()})
+	other := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "4", Title: "Kept", Document: criteria()})
+	read := readItem(t, workspace, "3")
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, act := range map[string]func() error{
+		"ChangeItem": func() error {
+			_, err := workspace.ChangeItem(core.ItemChange{Label: "3", Version: read.Version, Title: "Renamed"})
+			return err
+		},
+		"ChangeItemStatus": func() error {
+			_, err := workspace.ChangeItemStatus(core.StatusChange{Label: "3", Version: read.Version, Status: "done"})
+			return err
+		},
+		"ChangeItemPosition of the deleted item": func() error {
+			_, err := workspace.ChangeItemPosition(core.ItemMove{Label: "3", Version: read.Version})
+			return err
+		},
+		"ChangeItemPosition before the deleted item": func() error {
+			_, err := workspace.ChangeItemPosition(core.ItemMove{Label: "4", Version: other.Version, Before: "3"})
+			return err
+		},
+	} {
+		if err := act(); err == nil || err.Error() != lockedRefusal {
+			t.Errorf("%s error = %v, want %q", name, err, lockedRefusal)
+		}
+	}
+}
