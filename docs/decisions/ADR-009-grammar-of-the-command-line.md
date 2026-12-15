@@ -31,8 +31,9 @@ become commands too, and a second way of closing (a project) is planned.
   created with a label equal to one of them, through a tool or through the command line. They
   are the verbs, the type words in the singular and in the plural, the status values and the
   names of the artifacts of the settings; the refusal lists them. The comparison is exact, so
-  `Story` or `settings-2` is an ordinary label. So a type word is always a type, and nothing
-  tells a type from a label by counting arguments. Decided by the owner on 2026-12-15, after a
+  `Story` or `settings-2` is an ordinary label. So a type word is always a type, nothing tells
+  a type from a label by counting arguments, and a reserved word where a label is expected,
+  with no type right before it, is a wrong use. Decided by the owner on 2026-12-15, after a
   review found `settings` meaning the settings in one verb and a story of that label in another.
 - `xp backlog` stays as a named view, the open work in order; it is not a type.
 - The verbs match the tools of the MCP server, which already put the verb first
@@ -49,8 +50,8 @@ become commands too, and a second way of closing (a project) is planned.
 - `xp close <label>` becomes `xp close iteration <label>`; the listing of deleted items moves
   from `xp backlog` to `xp list`.
 - A record that an earlier build labelled with a reserved word is not migrated: the tools still
-  read and change it by its label, and the command line reaches it only where a type word
-  before it leaves no doubt (`xp show story story`).
+  read and change it by its label, and the command line reaches it only right after its type,
+  where the next word is the label whatever it is (`xp show story story`).
 - A verb, a type, a status or an artifact added later takes a word away from the labels; a test
   fails when the command line gains a word that is not reserved.
 - A verb that serves only one kind (`move`, `status`, `recover`) still reads as the others.
