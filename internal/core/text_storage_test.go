@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -135,4 +136,35 @@ func TestAnItemMovedToAnotherIterationKeepsItsTextInTheStorageWhereItIs(t *testi
 	}
 	assertFiles(t, filepath.Join(checkout, "docs", "iterations", "1"), map[string]string{})
 	assertFiles(t, filepath.Join(checkout, "docs", "iterations", "2"), map[string]string{"14a.md": "Second.\n", "14a.md.previous": "First.\n"})
+}
+
+func TestTheLabelRuleAndTheDeletionLockHoldForTextsInTheRepository(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "../../x", Title: "Odd label", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Deleted", Document: criteria()})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "3"}); err != nil {
+		t.Fatal(err)
+	}
+	changeItemTexts(t, workspace, "repository", "docs/iterations/")
+
+	for label, want := range map[string]string{
+		"../../x": `the label "../../x" cannot be the name of a file, so no text can be kept for a record with it`,
+		"3":       `"3" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`,
+	} {
+		_, readErr := workspace.ReadText(core.ItemLabels{Label: label})
+		_, writeErr := workspace.ChangeText(core.TextChange{Label: label, Text: "Refused.\n", Append: true})
+
+		for _, err := range []error{readErr, writeErr} {
+			if err == nil || err.Error() != want {
+				t.Errorf("reading or writing the text of %q error = %v, want %q", label, err, want)
+			}
+		}
+	}
+	if entries, err := os.ReadDir(checkout); err != nil || len(entries) != 1 {
+		t.Errorf("the checkout holds %v, error %v; want only its .git", entries, err)
+	}
 }
