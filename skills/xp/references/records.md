@@ -124,9 +124,9 @@ that folder and never next to the code.
 
 ## Not possible yet
 
-- **Closing an iteration.** When nothing is left open in it, follow
-  [closing.md](closing.md): the iteration stays listed, with no open item, until the server
-  can close it.
+- **Closing an iteration** is possible now: `close_iteration` closes it, and refuses while a
+  story or spike of it is pending or in progress. It needs `reason` when one of them was
+  discarded.
 - **Links between items** (depends on, replaces, extends). Say it in the text of the items
   involved, in the iteration file.
 
