@@ -139,6 +139,18 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool:     "create_spike", args: map[string]any{"iteration": "1", "label": "S1", "title": "Known", "document": spikeDocument("discovery", "It works.")},
 			want: `the spike field "discovery" is written by the server`,
 		},
+		"a story carrying the status it had before a deletion": {
+			projects: []string{"feature-a"},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "label": "2", "title": "Hidden", "document": map[string]any{
+				"acceptance_criteria": []any{"It works."}, "status_before_deletion": "pending",
+			}},
+			want: `the story field "status_before_deletion" is written by the server`,
+		},
+		"a spike carrying the date of a deletion": {
+			projects: []string{"feature-a"},
+			tool:     "create_spike", args: map[string]any{"iteration": "1", "label": "S1", "title": "Hidden", "document": spikeDocument("deleted_at", "2026-01-01")},
+			want: `the spike field "deleted_at" is written by the server`,
+		},
 		"a spike with the label of a story": {
 			projects: []string{"feature-a"},
 			tool:     "create_spike", args: map[string]any{"iteration": "1", "label": "1", "title": "Again", "document": spikeDocument()},

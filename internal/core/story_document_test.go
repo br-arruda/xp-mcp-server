@@ -76,6 +76,16 @@ func TestAStoryDocumentCarryingWhoStartedItIsRefusedBecauseOnlyTheServerWritesIt
 	}
 }
 
+func TestAStoryDocumentCarryingAFieldTheDeletionWritesIsRefused(t *testing.T) {
+	for _, field := range []string{"status_before_deletion", "deleted_at"} {
+		err := core.ValidateStoryDocument(map[string]any{"acceptance_criteria": []any{"It works."}, field: "given"})
+
+		if err == nil || !strings.Contains(err.Error(), `the story field "`+field+`" is written by the server`) {
+			t.Errorf("ValidateStoryDocument() with %q = %v, want a refusal saying the server writes it", field, err)
+		}
+	}
+}
+
 func TestAStoryWithPointsAsTextIsRefusedSayingThatATimeBoxBelongsToASpike(t *testing.T) {
 	for _, points := range []any{"Spike 2h", "3"} {
 		err := core.ValidateStoryDocument(map[string]any{"acceptance_criteria": []any{"It works."}, "points": points})

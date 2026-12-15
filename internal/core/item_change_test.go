@@ -32,6 +32,8 @@ func TestAnEditThatBreaksARuleOfTheCreationIsRefusedSayingWhyAndChangesNothing(t
 		{"S1", map[string]any{"time_box": ""}, `the spike field "time_box" must be a text that is not empty`},
 		{"S1", map[string]any{"started_by": "agent 8"}, `the spike field "started_by" is written by the server`},
 		{"S1", map[string]any{"discovery": "It works."}, `the spike field "discovery" is written by the server`},
+		{"1", map[string]any{"deleted_at": "2026-01-01"}, `the story field "deleted_at" is written by the server`},
+		{"S1", map[string]any{"status_before_deletion": "pending"}, `the spike field "status_before_deletion" is written by the server`},
 	} {
 		before := readItem(t, workspace, refused.label)
 

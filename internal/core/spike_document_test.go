@@ -44,7 +44,7 @@ func TestASpikeDocumentWithoutItsUncertaintiesOrItsTimeBoxIsRefusedNamingTheMiss
 }
 
 func TestASpikeDocumentCarryingAFieldTheServerWritesIsRefused(t *testing.T) {
-	for _, field := range []string{"discovery", "started_at", "started_by", "discard_reason"} {
+	for _, field := range []string{"discovery", "started_at", "started_by", "discard_reason", "status_before_deletion", "deleted_at"} {
 		err := core.ValidateSpikeDocument(map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "2h", field: "given"})
 
 		if err == nil || !strings.Contains(err.Error(), `the spike field "`+field+`" is written by the server`) {
