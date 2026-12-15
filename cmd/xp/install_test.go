@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
@@ -251,5 +253,41 @@ func TestTheHelpOfInstallSkillSaysWhereItInstallsAndExplainsTheFlags(t *testing.
 	if !strings.HasPrefix(stdout, "usage: xp install skill [flags]\n") || !strings.Contains(stdout, "-name") ||
 		!strings.Contains(stdout, ".agents/skills") || status != 0 {
 		t.Errorf("xp install skill --help printed %q with exit status %d; want its usage, where it installs, the flag --name and 0", stdout, status)
+	}
+}
+
+func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucceeds(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	installed := filepath.Join(home, ".agents", "skills", "xp")
+	mustInstall(t, "install", "skill")
+	before := snapshot(t, home)
+	saved := *xp.CopySkill
+	t.Cleanup(func() { *xp.CopySkill = saved })
+	*xp.CopySkill = func(dir string, skill fs.FS) error {
+		return errors.Join(saved(dir, skill), errors.New("no space left on device"))
+	}
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+	if stdout != "" || status != 1 || !strings.Contains(stderr, "no space left on device") {
+		t.Errorf("xp install skill failing half way: printed %q, error output %q, exit status %d; want nothing, the failure and 1", stdout, stderr, status)
+	}
+	assertUnchanged(t, before, snapshot(t, home))
+	*xp.CopySkill = saved
+	mustInstall(t, "install", "skill")
+	assertTheSkillIsInstalled(t, installed, "xp")
+}
+
+func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	skillsFolder := filepath.Join(home, ".agents", "skills")
+	mustWrite(t, filepath.Join(skillsFolder, ".xp.installing-by-xp", "SKILL.md"), "half of a skill\n")
+	mustWrite(t, filepath.Join(skillsFolder, ".xp.replaced-by-xp", "SKILL.md"), "an earlier install\n")
+
+	mustInstall(t, "install", "skill")
+
+	assertTheSkillIsInstalled(t, filepath.Join(skillsFolder, "xp"), "xp")
+	if entries, err := os.ReadDir(skillsFolder); err != nil || len(entries) != 1 {
+		t.Errorf("%s holds %v (%v), want only the installed skill", skillsFolder, entries, err)
 	}
 }

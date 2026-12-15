@@ -50,10 +50,7 @@ func install(args []string, stdout io.Writer) error {
 	if err := refuseWhatXPDidNotInstall(installed, link); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(installed); err != nil {
-		return err
-	}
-	if err := writeSkill(installed, *name); err != nil {
+	if err := replaceSkill(installed, *name); err != nil {
 		return err
 	}
 	if err := linkSkill(installed, link); err != nil {
@@ -91,12 +88,37 @@ func notInstalledByXP(path string) error {
 		"--name <name> installs the skill under another name", path, what)
 }
 
+// The skill is written whole beside the destination and only then takes its place, so that a failure
+// half way leaves the earlier install as it was. The folders beside it start with a dot, which no
+// skill name does, so they are this command's own and a leftover of an interrupted run is removed.
+func replaceSkill(installed, name string) error {
+	written := filepath.Join(filepath.Dir(installed), "."+name+".installing-by-xp")
+	replaced := filepath.Join(filepath.Dir(installed), "."+name+".replaced-by-xp")
+	if err := errors.Join(os.RemoveAll(written), os.RemoveAll(replaced)); err != nil {
+		return err
+	}
+	if err := writeSkill(written, name); err != nil {
+		return errors.Join(err, os.RemoveAll(written))
+	}
+	if err := os.Rename(installed, replaced); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(err, os.RemoveAll(written))
+	}
+	if err := os.Rename(written, installed); err != nil {
+		// Best effort: with no earlier install there is nothing to put back.
+		_ = os.Rename(replaced, installed)
+		return errors.Join(err, os.RemoveAll(written))
+	}
+	return os.RemoveAll(replaced)
+}
+
+var copySkill = os.CopyFS
+
 func writeSkill(installed, name string) error {
 	carried, err := fs.Sub(skills.XP, "xp")
 	if err != nil {
 		return err
 	}
-	if err := os.CopyFS(installed, carried); err != nil {
+	if err := copySkill(installed, carried); err != nil {
 		return err
 	}
 	skill, err := fs.ReadFile(carried, "SKILL.md")
