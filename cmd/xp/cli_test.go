@@ -181,6 +181,8 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
 		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
 		{[]string{"backlog", "--deleted"}, "xp backlog: flag provided but not defined: -deleted"},
+		{[]string{"close", "1"}, `xp close: name the type of what to close, as in "close iteration <label>"`},
+		{[]string{"close"}, `xp close: name the type of what to close, as in "close iteration <label>"`},
 		{[]string{"list"}, "xp list: needs projects, iterations, items, stories or spikes"},
 		{[]string{"list", "tasks"}, `xp list: unknown kind "tasks"; use projects, iterations, items, stories or spikes`},
 		{[]string{"list", "projects", "--project", "feature-a"}, "xp list: flag provided but not defined: -project"},
@@ -416,7 +418,7 @@ func TestMoveReordersAnItemOrTakesAPendingOneToAnotherIterationWithTheRefusalsOf
 	}
 }
 
-func TestCloseClosesAnIterationAndAskingForAReasonNamesTheFlag(t *testing.T) {
+func TestCloseIterationClosesAnIterationAndAskingForAReasonNamesTheFlag(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
@@ -427,13 +429,13 @@ func TestCloseClosesAnIterationAndAskingForAReasonNamesTheFlag(t *testing.T) {
 		stdout string
 		stderr string
 	}{
-		{[]string{"close", "1"}, "", `xp close: iteration "1" still has open items: story "1" (pending); ` +
+		{[]string{"close", "iteration", "1"}, "", `xp close: iteration "1" still has open items: story "1" (pending); ` +
 			"it closes only when each is done or discarded\n"},
 		{[]string{"status", "--reason", "Replaced", "1", "discarded"}, `Story "1" of iteration "1" is now discarded.` + "\n", ""},
-		{[]string{"close", "1"}, "", "xp close: closing an iteration with a discarded item needs --reason: " +
+		{[]string{"close", "iteration", "1"}, "", "xp close: closing an iteration with a discarded item needs --reason: " +
 			"what was not delivered and why, or that the discarded item was replaced by another\n"},
-		{[]string{"close", "--reason", "Story 1 was replaced", "1"}, `Iteration "1" is now closed, ended.` + "\n", ""},
-		{[]string{"close", "--project", "feature-a", "2"}, `Iteration "2" is now closed, finished.` + "\n", ""},
+		{[]string{"close", "iteration", "--reason", "Story 1 was replaced", "1"}, `Iteration "1" is now closed, ended.` + "\n", ""},
+		{[]string{"close", "iteration", "--project", "feature-a", "2"}, `Iteration "2" is now closed, finished.` + "\n", ""},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -565,7 +567,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"edit", "--help"}, "usage: xp edit [flags] <label>\nWithout field flags it opens $EDITOR on the title and the document as YAML.\n",
 			[]string{"-project", "-title", "-criterion", "-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
 		{[]string{"move", "--help"}, "usage: xp move [flags] <label>\n", []string{"-project", "-before", "-iteration"}},
-		{[]string{"close", "--help"}, "usage: xp close [flags] <iteration label>\n", []string{"-project", "-reason"}},
+		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <label>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
 		{[]string{"delete", "--help"}, "usage: xp delete [flags] <label>\n", []string{"-project", "-output"}},

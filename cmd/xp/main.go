@@ -59,7 +59,7 @@ var subcommands = map[string]subcommand{
 	"edit":    editItem,
 	"move":    moveItem,
 	"status":  changeStatus,
-	"close":   closeIteration,
+	"close":   closeRecord,
 	"delete":  deleteItem,
 	"recover": recoverItem,
 }
@@ -262,12 +262,22 @@ func changeItemStatus(workspace core.Workspace, read core.Item, change core.Stat
 	return item, shownIfStale(workspace, read, change.Project, err)
 }
 
+func closeRecord(args []string, stdout io.Writer) error {
+	if len(args) > 0 && slices.Contains(helpFlags, args[0]) {
+		return flag.ErrHelp
+	}
+	if len(args) == 0 || args[0] != "iteration" {
+		return misuse{`name the type of what to close, as in "close iteration <label>"`}
+	}
+	return closeIteration(args[1:], stdout)
+}
+
 func closeIteration(args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("close", flag.ContinueOnError)
+	flags := flag.NewFlagSet("close iteration", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
-	if err := parse(flags, args, "<iteration label>"); err != nil {
+	if err := parse(flags, args, labelArgument); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
