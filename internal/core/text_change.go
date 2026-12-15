@@ -166,6 +166,10 @@ func appendText(path string, content []byte) ([]byte, error) {
 // in place, because a save can land between comparing a file and replacing it. It is moved under a
 // name of its own, so that a refused write leaves the previous copy as it was.
 func replaceText(text Text, content []byte, version string, onlyUTF8 bool) error {
+	_, err := os.Stat(filepath.Dir(text.Path))
+	if errors.Is(err, fs.ErrNotExist) && version != versionOf(nil) {
+		return staleText(text, nil, version)
+	}
 	if err := os.MkdirAll(filepath.Dir(text.Path), 0o700); err != nil {
 		return err
 	}

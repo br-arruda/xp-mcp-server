@@ -420,3 +420,20 @@ func TestAWriteThatFailsAfterTheTextWasMovedAsidePutsItBackAndNamesThePathAndWha
 		})
 	}
 }
+
+func TestARefusedWriteOfATextThatHasNoFileCreatesNoFolder(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+
+	_, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "Mine.\n", Version: versionOf("Never read.\n")})
+
+	if err == nil {
+		t.Error("ChangeText() with a version the text never had error = nil, want it refused")
+	}
+	if _, err := os.Stat(textsOf(home, "feature-a")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the folder of the texts after the refusal: %v, want it not to exist", err)
+	}
+}
