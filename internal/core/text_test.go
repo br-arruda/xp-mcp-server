@@ -33,6 +33,28 @@ func TestTheTextOfAStoryIsReadWholeFromItsFileUnderTheFolderOfItsIteration(t *te
 	}
 }
 
+func TestTheTextOfAnIterationIsReadFromTheFileNamedByItsLabelEvenWhenAStoryHasTheSameLabel(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Same label", Document: criteria()})
+	path := filepath.Join(textsOf(home, "feature-a"), "1.md")
+	content := "# Review\n\nWhat went well.\n"
+	writeText(t, path, content)
+	writeText(t, filepath.Join(textsOf(home, "feature-a"), "1", "1.md"), "The story.\n")
+
+	text, err := workspace.ReadText(core.ItemLabels{Label: "1", Type: "iteration"})
+	if err != nil {
+		t.Fatalf("ReadText() error = %v", err)
+	}
+
+	want := core.Text{Project: "feature-a", Type: "iteration", Label: "1", Path: path, Text: content, Version: versionOf(content)}
+	if !reflect.DeepEqual(text, want) {
+		t.Errorf("ReadText() = %+v, want %+v", text, want)
+	}
+}
+
 func textsOf(home, project string) string {
 	return filepath.Join(filepath.Dir(databaseOf(home, project)), "iterations")
 }
