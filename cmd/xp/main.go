@@ -76,6 +76,7 @@ var subcommands = map[string]subcommand{
 	"close":   closeRecord,
 	"delete":  deleteItem,
 	"recover": recoverItem,
+	"install": install,
 }
 
 func main() {
