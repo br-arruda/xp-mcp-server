@@ -6,7 +6,7 @@ import (
 )
 
 func (w Workspace) DeleteItem(labels ItemLabels) (Item, error) {
-	return w.writeItem(labels, findItemEvenDeleted, func(tx *sql.Tx, _ string, item Item) error {
+	return w.writeItem(labels, findItemEvenDeleted, func(tx *sql.Tx, _ projectEntry, item Item) error {
 		if item.Status == statusDeleted {
 			return fmt.Errorf("%s %q is already deleted since %s", item.Type, item.Label, item.DeletedAt)
 		}
@@ -26,8 +26,8 @@ type ItemRecovery struct {
 
 func (w Workspace) RecoverItem(recovery ItemRecovery) (Item, error) {
 	labels := ItemLabels{Project: recovery.Project, Label: recovery.Label, Type: recovery.Type}
-	return w.writeItem(labels, findItemEvenDeleted, func(tx *sql.Tx, project string, item Item) error {
-		if err := checkRecovery(tx, project, item, recovery.Status); err != nil {
+	return w.writeItem(labels, findItemEvenDeleted, func(tx *sql.Tx, project projectEntry, item Item) error {
+		if err := checkRecovery(tx, project.label, item, recovery.Status); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`UPDATE records SET status = document ->> '$.status_before_deletion',

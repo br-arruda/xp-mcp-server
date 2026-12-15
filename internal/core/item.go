@@ -185,7 +185,7 @@ func findItem(tx *sql.Tx, project, label string) (Item, error) {
 
 // The item is read back even when deleted, because deleting it is one of the writes.
 func (w Workspace) writeItem(labels ItemLabels, find func(tx *sql.Tx, project, label string) (Item, error),
-	write func(tx *sql.Tx, project string, item Item) error) (Item, error) {
+	write func(tx *sql.Tx, project projectEntry, item Item) error) (Item, error) {
 	project, err := w.chooseProject(labels.Project)
 	if err != nil {
 		return Item{}, err
@@ -199,7 +199,7 @@ func (w Workspace) writeItem(labels ItemLabels, find func(tx *sql.Tx, project, l
 		if err := item.refuseOtherType(labels.Type); err != nil {
 			return err
 		}
-		if err := write(tx, project.label, item); err != nil {
+		if err := write(tx, project, item); err != nil {
 			return err
 		}
 		item, err = findItemEvenDeleted(tx, project.label, labels.Label)

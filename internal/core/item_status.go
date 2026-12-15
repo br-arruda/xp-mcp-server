@@ -18,7 +18,7 @@ type StatusChange struct {
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	labels := ItemLabels{Project: change.Project, Label: change.Label}
-	return w.writeItem(labels, findItem, func(tx *sql.Tx, _ string, item Item) error {
+	return w.writeItem(labels, findItem, func(tx *sql.Tx, _ projectEntry, item Item) error {
 		if err := checkStatusChange(item, change); err != nil {
 			return err
 		}
