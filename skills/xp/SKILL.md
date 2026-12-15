@@ -74,6 +74,18 @@ Product choices, technical decisions and approvals are still needed when they ar
 missing. Changing procedure neither creates a new approval step nor revokes one already
 given. Do not reopen what was confirmed and do not widen the scope on your own.
 
+## What needs the client
+
+Whatever needs the client's decision, answer or action is asked, never only mentioned. When
+the environment has a tool that asks a question with options, use it: one question for each
+thing that waits, each complete by itself, with the options that exist and yours first.
+Without such a tool, end the message with the question in a paragraph of its own.
+
+A sentence inside a report saying that something still waits for the client does not count:
+the client must never find out later that something was waiting. Before ending a message, go
+through what is open and waits for the client (a validation, a refinement, a choice, an
+approval) and ask about each, or say that nothing waits.
+
 ## Rules of the records
 
 - One source of truth for each record. The backlog is in the server; what governs the code is
