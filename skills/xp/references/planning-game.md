@@ -45,16 +45,16 @@ depend on its discovery.
 
 ## 5. Record and go on
 
-Show the final plan and confirm it. Only then write it, in the agreed order of execution,
-because items enter at the end of their iteration and nothing edits or reorders them yet:
+Show the final plan and confirm it. Only then write it, in the agreed order of execution:
+an item enters at the end of its iteration.
 
 1. `create_iteration`, with a label and a title that says its purpose.
 2. `create_story` and `create_spike` for each item, with a label never used in the project.
    The acceptance criteria, the points, the theme, the breakdown by layer (`layers`) and the
    test strategy (`test_strategy`) go in the document of the story.
 3. A story that waits for a spike is not created now, because its acceptance and its points
-   depend on the discovery. Create the spike; when it is concluded, create the story, which
-   enters at the end of the iteration.
+   depend on the discovery. Create the spike; when it is concluded, create the story and put
+   it where it belongs in the order with `change_item_position`.
 4. The context of the iteration (its goal, the decisions it is linked to, the stories that
    wait for a spike, what was left out and why) goes in the file of the iteration; see
    [records.md](records.md).
