@@ -29,6 +29,8 @@ const usage = `usage: %[1]s <command> [flags] [arguments]
   move              reorder a story or a spike, or move a pending one to another iteration
   status            change the status of a story or a spike
   close             close an iteration whose stories and spikes are all done or discarded
+  delete            take a story or a spike out of sight, removing nothing
+  recover           bring a deleted story or spike back with the status it had
 
 Run "%[1]s <command> --help" to see the flags and arguments of a command.`
 
@@ -57,6 +59,8 @@ var subcommands = map[string]subcommand{
 	"move":    moveItem,
 	"status":  changeStatus,
 	"close":   closeIteration,
+	"delete":  deleteItem,
+	"recover": recoverItem,
 }
 
 func main() {

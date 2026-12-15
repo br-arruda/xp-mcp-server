@@ -547,6 +547,8 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"close", "--help"}, "usage: xp close [flags] <iteration label>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
+		{[]string{"delete", "--help"}, "usage: xp delete [flags] <label>\n", []string{"-project", "-output"}},
+		{[]string{"recover", "--help"}, "usage: xp recover [flags] <label> <status>\n", []string{"-project", "-output"}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, help.args...)
 

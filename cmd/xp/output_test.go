@@ -97,7 +97,7 @@ func TestEveryCommandThatPrintsARecordOffersTheOutputFlagInItsHelp(t *testing.T)
 
 	for _, command := range [][]string{
 		{"create", "project"}, {"create", "iteration"}, {"create", "story"}, {"create", "spike"},
-		{"edit"}, {"move"}, {"status"}, {"close"},
+		{"edit"}, {"move"}, {"status"}, {"close"}, {"delete"}, {"recover"},
 	} {
 		help, _, _ := runXP(t, checkout, append(command, "--help")...)
 
