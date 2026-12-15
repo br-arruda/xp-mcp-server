@@ -51,5 +51,5 @@ with a life cycle, and asked for the projects of a repository to be kept apart. 
   read-only open per folder, about 0.27 ms each in the spike.
 - The authorization is a barrier against accidents, not against bad faith: the server cannot tell
   a call of the user from one of the assistant, and the assistant can run the command line.
-- The busy timeout covers the database only; concurrent writes to the text files are still to be
-  refined.
+- The busy timeout covers the database only; how a text file is replaced without dropping a
+  concurrent save is in ADR-001.
