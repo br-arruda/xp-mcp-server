@@ -65,25 +65,12 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 		return err
 	}
 	opened = append(opened, '\n')
-	file, err := os.CreateTemp("", "xp-edit-*.json")
+	path, saved, err := openInEditor(editor, opened, stdout)
+	if path == "" {
+		return err
+	}
 	if err != nil {
-		return err
-	}
-	path := file.Name()
-	if _, err := file.Write(opened); err != nil {
-		return errors.Join(err, file.Close())
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	run := exec.Command("sh", "-c", editor+` "$1"`, "sh", path)
-	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
-	if err := run.Run(); err != nil {
-		return err
-	}
-	saved, err := os.ReadFile(path)
-	if err != nil {
-		return err
+		return keptText(err, path)
 	}
 	if bytes.Equal(saved, opened) {
 		if err := os.Remove(path); err != nil {
@@ -92,19 +79,47 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 		_, err = fmt.Fprintf(stdout, "Nothing changed in %s %q; nothing was written.\n", read.Type, read.Label)
 		return err
 	}
-	var edited editable
-	if err := json.Unmarshal(saved, &edited); err != nil {
-		return err
-	}
-	change.Title, change.Document = edited.Title, edited.Document
-	item, err := changeItem(workspace, read, change)
+	item, err := writeEdited(workspace, read, change, saved)
 	if err != nil {
-		return err
+		return keptText(err, path)
 	}
 	if err := os.Remove(path); err != nil {
 		return err
 	}
 	return writeItem(stdout, item)
+}
+
+func keptText(refusal error, path string) error {
+	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
+}
+
+func openInEditor(editor string, text []byte, stdout io.Writer) (path string, saved []byte, err error) {
+	file, err := os.CreateTemp("", "xp-edit-*.json")
+	if err != nil {
+		return "", nil, err
+	}
+	if _, err := file.Write(text); err != nil {
+		return "", nil, errors.Join(err, file.Close())
+	}
+	if err := file.Close(); err != nil {
+		return "", nil, err
+	}
+	run := exec.Command("sh", "-c", editor+` "$1"`, "sh", file.Name())
+	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
+	if err := run.Run(); err != nil {
+		return file.Name(), nil, fmt.Errorf("the editor failed: %w", err)
+	}
+	saved, err = os.ReadFile(file.Name())
+	return file.Name(), saved, err
+}
+
+func writeEdited(workspace core.Workspace, read core.Item, change core.ItemChange, saved []byte) (core.Item, error) {
+	var edited editable
+	if err := json.Unmarshal(saved, &edited); err != nil {
+		return core.Item{}, fmt.Errorf("the text is not valid JSON: %w", err)
+	}
+	change.Title, change.Document = edited.Title, edited.Document
+	return changeItem(workspace, read, change)
 }
 
 // The core refuses a stale version with the item as JSON; a person reads it as xp show prints it.

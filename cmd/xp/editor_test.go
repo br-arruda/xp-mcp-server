@@ -3,6 +3,7 @@ package main_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -79,5 +80,44 @@ func TestEditWithoutFieldFlagsAndWithoutAnEditorRefusesSayingToSetItOrToUseTheFl
 	want := "xp edit: there is no editor to open; set EDITOR, or give the fields to change as flags\n"
 	if stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp edit without EDITOR: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
+	}
+}
+
+func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWhosePathItPrints(t *testing.T) {
+	for _, refusal := range []struct {
+		name, script, reason, kept string
+	}{
+		{"not JSON", `printf '{"title": ' > "$1"`, "xp edit: the text is not valid JSON: unexpected end of JSON input\n",
+			`{"title": `},
+		{"a broken rule", `sed -i 's/"It works\."/""/' "$1"`,
+			`xp edit: the story field "acceptance_criteria" must be a list of texts that are not empty` + "\n",
+			`""`},
+		{"a stale version", binary + ` edit --title Elsewhere 1 > /dev/null; sed -i 's/Story one/Mine/' "$1"`,
+			`xp edit: story "1" changed since it was read, and nothing was changed; this is the story now:` + "\n" +
+				"Story 1: Elsewhere\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It works.\n",
+			`"title": "Mine"`},
+	} {
+		t.Run(refusal.name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+			projectWithAStory(t, checkout, "feature-a")
+			standInEditor(t, refusal.script)
+
+			stdout, stderr, status := runXP(t, checkout, "edit", "1")
+
+			rest, found := strings.CutPrefix(stderr, refusal.reason)
+			path := strings.TrimSuffix(strings.TrimPrefix(rest, "Nothing was written; your text is kept in "), "\n")
+			if !found || path == rest || stdout != "" || status != 1 {
+				t.Fatalf("xp edit refused for %s: printed %q, error output %q, exit status %d; want nothing, %q "+
+					"with where the text is kept, and 1", refusal.name, stdout, stderr, status, refusal.reason)
+			}
+			kept, err := os.ReadFile(path)
+			if err != nil || !strings.Contains(string(kept), refusal.kept) {
+				t.Errorf("the kept text in %s is %q (%v), want it to hold %q", path, kept, err, refusal.kept)
+			}
+			if shown, _, _ := runXP(t, checkout, "show", "1"); strings.Contains(shown, "Mine") {
+				t.Errorf("xp show after a refused edit printed %q, want the edit not written", shown)
+			}
+		})
 	}
 }
