@@ -181,13 +181,13 @@ func printBacklog(args []string, stdout io.Writer) error {
 }
 
 func showItem(args []string, stdout io.Writer) error {
-	if rest, named := withoutType(args, "iteration", 1, func(flags *flag.FlagSet) { showFlags(flags) }); named {
+	if rest, named := withoutType(args, "iteration", func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return showIteration(rest, stdout)
 	}
-	if rest, named := withoutType(args, textType, 1, func(flags *flag.FlagSet) { textFlags(flags) }); named {
+	if rest, named := withoutType(args, textType, func(flags *flag.FlagSet) { textFlags(flags) }); named {
 		return showText(rest, stdout)
 	}
-	if rest, named := namesSettings(args, func(flags *flag.FlagSet) { settingsFlags(flags) }, func(flags *flag.FlagSet) { showFlags(flags) }); named {
+	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
 		return showSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
@@ -235,10 +235,10 @@ func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path
 
 // The words "iteration", "text" and "settings" are the type of what is shown or edited, so like any type
 // they may come before or after the flags.
-func withoutType(args []string, word string, arguments int, define func(*flag.FlagSet)) (rest []string, named bool) {
+func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
 	define(flags)
-	recordType, positional, _ := typed(flags, args, []string{word}, make([]string, arguments))
+	recordType, positional, _ := typed(flags, args, []string{word}, nil)
 	switch {
 	case recordType == "":
 		return nil, false
@@ -246,15 +246,6 @@ func withoutType(args []string, word string, arguments int, define func(*flag.Fl
 		return args[1:], true
 	}
 	return append(slices.Clone(args[:len(args)-len(positional)-1]), positional...), true
-}
-
-// Settings have no label, so "settings" alone where the label would be names them, after the flags of the
-// settings or of an item alike; a story or a spike with that label is reached with its type.
-func namesSettings(args []string, settingsFlags, itemFlags func(*flag.FlagSet)) (rest []string, named bool) {
-	if rest, named := withoutType(args, settingsType, 0, settingsFlags); named {
-		return rest, true
-	}
-	return withoutType(args, settingsType, 0, itemFlags)
 }
 
 func showText(args []string, stdout io.Writer) error {
@@ -455,20 +446,17 @@ func parseTyped(flags *flag.FlagSet, args, typeWords []string, arguments ...stri
 	return recordType, positional, checkCount(positional, arguments)
 }
 
-// The type word comes first or after the flags, right before the arguments. A label may equal a type
-// word, so the number of arguments, not the word, tells a type from a label.
+// The type word comes first or after the flags, right before the arguments.
 func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType string, positional []string, err error) {
 	if len(args) > 0 && slices.Contains(typeWords, args[0]) {
-		if err := parseFlags(flags, args[1:], arguments); err != nil || flags.NArg() >= len(arguments) {
-			return args[0], flags.Args(), err
-		}
-		return "", append([]string{args[0]}, flags.Args()...), nil
+		err := parseFlags(flags, args[1:], arguments)
+		return args[0], flags.Args(), err
 	}
 	if err := parseFlags(flags, args, arguments); err != nil {
 		return "", nil, err
 	}
 	positional = flags.Args()
-	if len(positional) > len(arguments) && slices.Contains(typeWords, positional[0]) {
+	if len(positional) > 0 && slices.Contains(typeWords, positional[0]) {
 		return positional[0], positional[1:], nil
 	}
 	return "", positional, nil

@@ -80,6 +80,34 @@ func TestALabelThatIsAWordOfTheCommandLineIsRefusedAtCreationAndNothingIsCreated
 	}
 }
 
+func TestATypeWordIsAlwaysATypeSoATypeWithoutItsLabelIsAWrongUse(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	for _, run := range []struct {
+		args   []string
+		stderr string
+	}{
+		{[]string{"show", "story"}, "xp show: needs <label>\n"},
+		{[]string{"show", "--project", "feature-a", "spike"}, "xp show: needs <label>\n"},
+		{[]string{"show", "iteration"}, "xp show: needs <label>\n"},
+		{[]string{"show", "text"}, "xp show: needs <label>\n"},
+		{[]string{"show", "text", "iteration"}, "xp show: needs <label>\n"},
+		{[]string{"edit", "text", "--from", "-", "story"}, "xp edit: needs <label>\n"},
+		{[]string{"status", "story", "in_progress"}, "xp status: needs <label> <status>\n"},
+		{[]string{"recover", "--project", "feature-a", "spike", "pending"}, "xp recover: needs <label> <status>\n"},
+		{[]string{"close", "iteration"}, "xp close: needs <label>\n"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if stdout != "" || !strings.HasPrefix(stderr, run.stderr+"usage: xp <verb>") || status != 2 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2",
+				run.args, stdout, stderr, status, run.stderr)
+		}
+	}
+}
+
 func TestTheTypeOfAnIterationMayComeAfterTheFlagsAsTheTypeOfAStoryOrASpikeMay(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")

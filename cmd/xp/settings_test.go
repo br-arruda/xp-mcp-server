@@ -112,12 +112,10 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 	}
 }
 
-func TestSettingsAloneWhereTheLabelWouldBeNamesTheSettingsWhereverTheFlagsAreAndAnItemWithThatLabelTakesItsType(t *testing.T) {
+func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
-	asItem := "xp edit: \"settings\" alone edits the settings of the project, which take no flag of a story or a spike; " +
-		"a story or a spike labeled settings is edited with its type, as in \"xp edit story --title <title> settings\"\n"
 	nothingToChange := "xp edit: needs <artifact> with --storage and --path, or language with --mode\n"
 
 	for _, run := range []struct {
@@ -125,11 +123,11 @@ func TestSettingsAloneWhereTheLabelWouldBeNamesTheSettingsWhereverTheFlagsAreAnd
 		stdout, stderr string
 		status         int
 	}{
-		{[]string{"edit", "--title", "Renamed", "settings"}, "", asItem, 2},
-		{[]string{"edit", "settings", "--title", "Renamed"}, "", asItem, 2},
+		{[]string{"edit", "settings", "--title", "Renamed"}, "", "xp edit: flag provided but not defined: -title\n", 2},
+		{[]string{"show", "settings", "--deleted"}, "", "xp show: flag provided but not defined: -deleted\n", 2},
 		{[]string{"edit", "settings"}, "", nothingToChange, 2},
 		{[]string{"edit", "--project", "feature-a", "settings"}, "", nothingToChange, 2},
-		{[]string{"show", "--deleted", "settings"}, "", "xp show: flag provided but not defined: -deleted\n", 2},
+		{[]string{"show", "--output", "yaml", "settings"}, "language:\n  mode: repository\n", "", 0},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 

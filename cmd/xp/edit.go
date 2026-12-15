@@ -19,10 +19,10 @@ import (
 )
 
 func editItem(args []string, stdout io.Writer) error {
-	if rest, named := withoutType(args, textType, 1, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
+	if rest, named := withoutType(args, textType, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
 		return editText(rest, stdout)
 	}
-	if rest, named := namesSettings(args, func(flags *flag.FlagSet) { editSettingsFlags(flags) }, func(flags *flag.FlagSet) { editFlags(flags) }); named {
+	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { editSettingsFlags(flags) }); named {
 		return editSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
