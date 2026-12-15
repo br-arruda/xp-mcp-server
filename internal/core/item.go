@@ -72,6 +72,9 @@ func (w Workspace) createItem(itemType string, request NewItem) (Item, error) {
 	if err := checkLabelAndTitle(itemType, request.Label, request.Title); err != nil {
 		return Item{}, err
 	}
+	if err := refuseLabelOrTypeInDocument(itemType, request.Document); err != nil {
+		return Item{}, err
+	}
 	if err := validateDocument[itemType](request.Document); err != nil {
 		return Item{}, err
 	}
@@ -107,6 +110,20 @@ func (w Workspace) createItem(itemType string, request NewItem) (Item, error) {
 		return Item{}, err
 	}
 	return item.withVersion()
+}
+
+// The edit refuses a document carrying either field, so an item created with one could never be
+// edited.
+func refuseLabelOrTypeInDocument(itemType string, document map[string]any) error {
+	if _, given := document["label"]; given {
+		return fmt.Errorf(`the %s field "label" is not part of its document; the label of a %s is given apart and never changes`,
+			itemType, itemType)
+	}
+	if _, given := document["type"]; given {
+		return fmt.Errorf(`the %s field "type" is not part of its document; a %s is created as a %s and never changes type`,
+			itemType, itemType, itemType)
+	}
+	return nil
 }
 
 func refuseTakenItemLabel(tx *sql.Tx, label string) error {
