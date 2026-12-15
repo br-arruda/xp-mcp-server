@@ -13,9 +13,10 @@ import (
 )
 
 type Settings struct {
-	Project string        `json:"project"`
-	Storage []Destination `json:"storage"`
-	Version string        `json:"version"`
+	Project  string        `json:"project"`
+	Storage  []Destination `json:"storage"`
+	Language Language      `json:"language"`
+	Version  string        `json:"version"`
 	// Only a change sets it, so that a caller who changes a destination cannot miss that the files stayed.
 	Moved string `json:"moved,omitempty"`
 }
@@ -27,6 +28,11 @@ type Destination struct {
 	Resolved string `json:"resolved"`
 }
 
+type Language struct {
+	Mode     string `json:"mode"`
+	Language string `json:"language,omitempty"`
+}
+
 type storedDestination struct {
 	Storage string `json:"storage"`
 	Path    string `json:"path"`
@@ -36,6 +42,8 @@ const (
 	storageRepository = "repository"
 	storageLocal      = "local"
 	itemTexts         = "item_texts"
+
+	languageRepository = "repository"
 )
 
 var defaultStorage = []Destination{
@@ -197,7 +205,7 @@ func readStorage(tx *sql.Tx, project projectEntry) (Settings, map[string]storedD
 			return Settings{}, nil, err
 		}
 	}
-	settings := Settings{Project: project.label}
+	settings := Settings{Project: project.label, Language: Language{Mode: languageRepository}}
 	held := map[string]storedDestination{}
 	for _, destination := range defaultStorage {
 		if set, found := stored[destination.Artifact]; found {

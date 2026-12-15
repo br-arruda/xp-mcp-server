@@ -41,6 +41,9 @@ func TestAProjectWithNothingSetAnswersTheDefaultStorageWritingNothing(t *testing
 			if settings.Project != "feature-a" || !reflect.DeepEqual(settings.Storage, want) || len(settings.Version) != 16 {
 				t.Errorf("ReadSettings() = %+v, want the defaults %+v of project feature-a with a version", settings, want)
 			}
+			if settings.Language != (core.Language{Mode: "repository"}) {
+				t.Errorf("ReadSettings() language = %+v, want the mode repository", settings.Language)
+			}
 			if after := everyRecord(t, database); !reflect.DeepEqual(after, before) {
 				t.Errorf("the records after reading the settings are %v, want them untouched: %v", after, before)
 			}
