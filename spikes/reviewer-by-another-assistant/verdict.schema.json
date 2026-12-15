@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "defects", "notes", "ran", "not_evaluated"],
+  "properties": {
+    "verdict": {"type": "string", "enum": ["APPROVED", "FAILED"]},
+    "defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["summary", "file", "line", "met_in_a_real_run", "prevents_delivery", "claim_or_rule_broken"],
+        "properties": {
+          "summary": {"type": "string"},
+          "file": {"type": "string"},
+          "line": {"type": "integer"},
+          "met_in_a_real_run": {"type": "boolean"},
+          "prevents_delivery": {"type": "boolean"},
+          "claim_or_rule_broken": {"type": "string"}
+        }
+      }
+    },
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "ran": {"type": "array", "items": {"type": "string"}},
+    "not_evaluated": {"type": "array", "items": {"type": "string"}}
+  }
+}
