@@ -42,7 +42,7 @@ yourself.
 ## Writing
 
 - **Creating.** `create_iteration`, then `create_story` and `create_spike` in the order the
-  work will be done: an item enters at the end of its iteration and nothing reorders it yet.
+  work will be done: an item enters at the end of its iteration.
   A story needs acceptance criteria; points are a number; `theme` and `origin` are text. A
   spike needs its uncertainties and a time box, such as `2h`. Short fields the server does not
   know are kept as given: use `layers` and `test_strategy` in the document of a story.
@@ -56,6 +56,10 @@ yourself.
   and only the title or the document fields that change; what is not given stays. When the
   item changed since that read, the server refuses and answers the item as it is now, with its
   version: merge your change into that content and call again with the new version.
+- **Reordering or moving an item.** `change_item_position`, with the label, the `version` of
+  your last read of the item, `before` with the label of the item it goes before (without it,
+  it goes to the end), and `iteration` to send a pending item to another open iteration. The
+  versions of the other items stay valid.
 - **Changing a status.** `change_item_status`, with the label and the new status, is the one
   tool for every change below. It takes the `version` of your last read of the item, and every
   answer brings the next one.

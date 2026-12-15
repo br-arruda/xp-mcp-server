@@ -74,6 +74,16 @@ func New(workingDir string) *mcp.Server {
 			"the change is refused and the refusal carries the item as it is now, with its version. The label, " +
 			"the type and the fields the server writes never change, and a done or discarded item is never edited.",
 	}, withWorkspace(opened, changeItem))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "change_item_position",
+		Description: "Place one story or spike of a project of this repository, named by its label, unique in the " +
+			"project, before another item of its iteration, or at the end of the iteration when no other item is " +
+			"named, and return it as it is after the move. Given an iteration, a pending item goes to that open " +
+			"iteration instead; an item in progress stays in its iteration, and a done or discarded item never " +
+			"moves. It needs the version answered by the last read or change of the item; when the item changed " +
+			"since, the move is refused and the refusal carries the item as it is now, with its version. Moving " +
+			"an item leaves the versions of the other items as they were.",
+	}, withWorkspace(opened, changeItemPosition))
 	return server
 }
 
@@ -233,5 +243,19 @@ type changeItemArguments struct {
 func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, error) {
 	return workspace.ChangeItem(core.ItemChange{
 		Project: in.Project, Label: in.Label, Version: in.Version, Title: in.Title, Document: in.Document,
+	})
+}
+
+type changeItemPositionArguments struct {
+	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label     string `json:"label" jsonschema:"label of the story or spike to move, unique in its project"`
+	Version   string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
+	Before    string `json:"before,omitempty" jsonschema:"label of the item it goes before, in the iteration it goes to; without it, it goes to the end of that iteration"`
+	Iteration string `json:"iteration,omitempty" jsonschema:"label of the open iteration a pending item goes to; without it, it stays in its own"`
+}
+
+func changeItemPosition(workspace core.Workspace, in changeItemPositionArguments) (core.Item, error) {
+	return workspace.ChangeItemPosition(core.ItemMove{
+		Project: in.Project, Label: in.Label, Version: in.Version, Before: in.Before, Iteration: in.Iteration,
 	})
 }
