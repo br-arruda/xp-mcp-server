@@ -2,9 +2,11 @@ package main_test
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -82,4 +84,82 @@ func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeft
 	if target, err := os.Readlink(link); err != nil || target != installed {
 		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
 	}
+}
+
+func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereAndHowToUseAnotherName(t *testing.T) {
+	for _, foreign := range []struct {
+		name  string
+		place func(t *testing.T, installed, link string)
+		says  string
+	}{
+		{"a skill folder without the marker", func(t *testing.T, installed, _ string) {
+			mustWrite(t, filepath.Join(installed, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+		}, "%[1]s is a folder that xp did not install"},
+		{"a link to another folder", func(t *testing.T, _, link string) {
+			elsewhere := filepath.Join(filepath.Dir(filepath.Dir(link)), "elsewhere")
+			mustWrite(t, filepath.Join(elsewhere, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(elsewhere, link); err != nil {
+				t.Fatal(err)
+			}
+		}, "%[2]s is a link to " + "%[3]s that xp did not install"},
+		{"a regular file at the path of the link", func(t *testing.T, _, link string) {
+			mustWrite(t, link, "not a skill\n")
+		}, "%[2]s is a file that xp did not install"},
+	} {
+		t.Run(foreign.name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+			foreign.place(t, installed, link)
+			before := snapshot(t, home)
+
+			stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+			says := fmt.Sprintf(foreign.says, installed, link, filepath.Join(home, ".claude", "elsewhere"))
+			if stdout != "" || status != 1 || !strings.Contains(stderr, says) || !strings.Contains(stderr, "--name <name>") {
+				t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want nothing, an error saying %q and --name <name>, and 1",
+					stdout, stderr, status, says)
+			}
+			if after := snapshot(t, home); !reflect.DeepEqual(after, before) {
+				t.Errorf("the refusal changed the home:\nbefore %v\nafter  %v", before, after)
+			}
+		})
+	}
+}
+
+func mustWrite(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	entries := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			entries[path] = "link to " + target
+			return err
+		case entry.IsDir():
+			entries[path] = "folder"
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		entries[path] = string(content)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
 }
