@@ -237,8 +237,8 @@ func TestTheFirstWriteRecordsThePlaceOfTheTextInTheDocumentOfItsRecord(t *testin
 		if err := json.Unmarshal([]byte(record.Document), &document); err != nil {
 			t.Fatal(err)
 		}
-		if string(document["text"]) != want[record.Label] {
-			t.Errorf("the document of %s holds the text %s, want %s", record.Label, document["text"], want[record.Label])
+		if string(document["text_place"]) != want[record.Label] {
+			t.Errorf("the document of %s holds the text place %s, want %s", record.Label, document["text_place"], want[record.Label])
 		}
 	}
 }
@@ -250,7 +250,7 @@ func TestTheRecordedPlaceOfATextIsWhereItIsReadAndWritten(t *testing.T) {
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
 	database := databaseOf(home, "feature-a")
-	if err := execBypassingTheProduct(t, database, `UPDATE records SET document = json_set(document, '$.text',
+	if err := execBypassingTheProduct(t, database, `UPDATE records SET document = json_set(document, '$.text_place',
 		json('{"storage":"local","path":"elsewhere/14a.md"}')) WHERE label = '14a'`); err != nil {
 		t.Fatal(err)
 	}
@@ -280,24 +280,24 @@ func TestThePlaceOfATextIsAnsweredWithTheItemOutOfItsVersionAndWrittenOnlyByTheS
 	changed, err := workspace.ChangeItem(core.ItemChange{Label: "14a", Version: read.Version, Title: "Edited"})
 
 	place := &core.TextPlace{Storage: "local", Path: "iterations/1/14a.md"}
-	if err != nil || !reflect.DeepEqual(changed.Text, place) || changed.Document["text"] != nil {
+	if err != nil || !reflect.DeepEqual(changed.TextPlace, place) || changed.Document["text_place"] != nil {
 		t.Errorf("ChangeItem() with the version read before the text was written = %+v, error %v; want it changed with the text at %+v",
 			changed, err, place)
 	}
-	if again := readItem(t, workspace, "14a"); !reflect.DeepEqual(again.Text, place) {
+	if again := readItem(t, workspace, "14a"); !reflect.DeepEqual(again.TextPlace, place) {
 		t.Errorf("ReadItem() after the change = %+v, want the text at %+v", again, place)
 	}
 	whole, err := workspace.ReadIteration("", "1")
-	if err != nil || len(whole.Items) != 1 || !reflect.DeepEqual(whole.Items[0].Text, place) {
+	if err != nil || len(whole.Items) != 1 || !reflect.DeepEqual(whole.Items[0].TextPlace, place) {
 		t.Errorf("ReadIteration() = %+v, error %v; want its item with the text at %+v", whole, err, place)
 	}
-	want := `the story field "text" is written by the server when the story has its text written; leave it out`
-	document := map[string]any{"acceptance_criteria": []any{"It works."}, "text": map[string]any{"storage": "local", "path": "x.md"}}
+	want := `the story field "text_place" is written by the server when the story has its text written; leave it out`
+	document := map[string]any{"acceptance_criteria": []any{"It works."}, "text_place": map[string]any{"storage": "local", "path": "x.md"}}
 	if _, err := workspace.ChangeItem(core.ItemChange{Label: "14a", Version: changed.Version, Document: document}); err == nil || err.Error() != want {
-		t.Errorf("ChangeItem() with the field text error = %v, want %q", err, want)
+		t.Errorf("ChangeItem() with the field text_place error = %v, want %q", err, want)
 	}
 	if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "15", Title: "With text", Document: document}); err == nil || err.Error() != want {
-		t.Errorf("CreateStory() with the field text error = %v, want %q", err, want)
+		t.Errorf("CreateStory() with the field text_place error = %v, want %q", err, want)
 	}
 }
 
@@ -372,10 +372,10 @@ func TestAnIterationAnswersThePlaceOfItsTextOnceItIsWritten(t *testing.T) {
 	all, allErr := workspace.ReadIterations("", "")
 
 	place := &core.TextPlace{Storage: "local", Path: "iterations/1.md"}
-	if wholeErr != nil || !reflect.DeepEqual(whole.Text, place) {
+	if wholeErr != nil || !reflect.DeepEqual(whole.TextPlace, place) {
 		t.Errorf("ReadIteration() = %+v, error %v; want the text at %+v", whole, wholeErr, place)
 	}
-	if allErr != nil || len(all.Iterations) != 2 || !reflect.DeepEqual(all.Iterations[0].Text, place) || all.Iterations[1].Text != nil {
+	if allErr != nil || len(all.Iterations) != 2 || !reflect.DeepEqual(all.Iterations[0].TextPlace, place) || all.Iterations[1].TextPlace != nil {
 		t.Errorf("ReadIterations() = %+v, error %v; want the first with the text at %+v and the second without", all, allErr, place)
 	}
 }

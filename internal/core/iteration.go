@@ -21,7 +21,7 @@ type Iteration struct {
 	ClosedAt  string     `json:"closed_at,omitempty"`
 	Ending    string     `json:"ending,omitempty"`
 	Reason    string     `json:"reason,omitempty"`
-	Text      *TextPlace `json:"text,omitempty"`
+	TextPlace *TextPlace `json:"text_place,omitempty"`
 }
 
 func (w Workspace) CreateIteration(request NewIteration) (Iteration, error) {

@@ -13,17 +13,18 @@ import (
 // A recorded place follows the item even without its file, so that the next write is not under the
 // old iteration.
 func moveText(tx *sql.Tx, project projectEntry, item Item, iteration string) error {
-	record := textRecord{recordType: item.Type, iteration: item.Iteration, label: item.Label}
-	if item.Text != nil {
-		record.place = item.Text.Path
+	place, err := recordedPlace(tx, item.ID, item.Type, item.Label)
+	if err != nil {
+		return err
 	}
+	record := textRecord{recordType: item.Type, iteration: item.Iteration, label: item.Label, place: place}
 	from, err := textPath(project, record)
 	if err != nil {
 		return nil
 	}
 	_, err = os.Lstat(from)
 	missing := errors.Is(err, fs.ErrNotExist)
-	if missing && item.Text == nil {
+	if missing && place == "" {
 		return nil
 	}
 	if err != nil && !missing {

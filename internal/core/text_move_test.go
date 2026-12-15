@@ -31,7 +31,7 @@ func TestAnItemMovedToAnotherIterationTakesTheFileOfItsTextAndItsPreviousCopyAlo
 		moved, err := workspace.ChangeItemPosition(core.ItemMove{Label: read.Label, Version: read.Version, Iteration: "2"})
 
 		place := &core.TextPlace{Storage: "local", Path: "iterations/2/" + read.Label + ".md"}
-		if err != nil || moved.Iteration != "2" || !reflect.DeepEqual(moved.Text, place) {
+		if err != nil || moved.Iteration != "2" || !reflect.DeepEqual(moved.TextPlace, place) {
 			t.Errorf("ChangeItemPosition(%s) = %+v, error %v; want it in iteration 2 with its text at %+v", read.Label, moved, err, place)
 		}
 	}
@@ -65,7 +65,7 @@ func TestAnItemWhoseTextCannotGoToTheOtherIterationIsNotMovedAndNothingChanges(t
 			if err == nil || err.Error() != want {
 				t.Errorf("ChangeItemPosition() error = %v, want %q", err, want)
 			}
-			if item := readItem(t, workspace, "14a"); item.Iteration != "1" || item.Text != nil {
+			if item := readItem(t, workspace, "14a"); item.Iteration != "1" || item.TextPlace != nil {
 				t.Errorf("the story after the refused move = %+v, want it in iteration 1 with no place recorded", item)
 			}
 			assertFiles(t, filepath.Join(texts, "1"), map[string]string{"14a.md": "Mine.\n", "14a.md.previous": "Mine before.\n"})
@@ -92,7 +92,7 @@ func TestAnItemMovedWithARecordedPlaceAndNoFileGetsThePlaceItHasInTheNewIteratio
 	moved, err := workspace.ChangeItemPosition(core.ItemMove{Label: "14a", Version: read.Version, Iteration: "2"})
 
 	place := &core.TextPlace{Storage: "local", Path: "iterations/2/14a.md"}
-	if err != nil || !reflect.DeepEqual(moved.Text, place) {
+	if err != nil || !reflect.DeepEqual(moved.TextPlace, place) {
 		t.Errorf("ChangeItemPosition() = %+v, error %v; want the text at %+v", moved, err, place)
 	}
 }

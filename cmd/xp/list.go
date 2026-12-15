@@ -193,8 +193,8 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 	if iteration.Reason != "" {
 		out.printf("Reason: %s\n", iteration.Reason)
 	}
-	if iteration.Text != nil {
-		out.printf("Text: %s\n", iteration.Text.Path)
+	if iteration.TextPlace != nil {
+		out.printf("Text: %s\n", iteration.TextPlace.Path)
 	}
 	out.printf("\n")
 	if len(iteration.Items) == 0 {

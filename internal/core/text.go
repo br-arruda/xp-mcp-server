@@ -60,11 +60,9 @@ func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (text Text,
 	if err != nil {
 		return Text{}, 0, err
 	}
-	var place sql.NullString
-	if err := tx.QueryRow(`SELECT document ->> '$.text.path' FROM records WHERE id = ?`, record.id).Scan(&place); err != nil {
+	if record.place, err = recordedPlace(tx, record.id, record.recordType, record.label); err != nil {
 		return Text{}, 0, err
 	}
-	record.place = place.String
 	path, err := textPath(project, record)
 	if err != nil {
 		return Text{}, 0, err

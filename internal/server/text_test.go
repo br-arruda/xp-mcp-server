@@ -96,8 +96,8 @@ func TestChangeTextReplacesTheTextGivenTheVersionReadOrAppendsToItAndAnswersWhat
 	}
 	var item map[string]any
 	callTool(t, session, "read_item", map[string]any{"label": "1"}, &item)
-	if want := map[string]any{"storage": "local", "path": "iterations/1/1.md"}; !reflect.DeepEqual(item["text"], want) {
-		t.Errorf("read_item answered the text %v, want %v", item["text"], want)
+	if want := map[string]any{"storage": "local", "path": "iterations/1/1.md"}; !reflect.DeepEqual(item["text_place"], want) {
+		t.Errorf("read_item answered the text %v, want %v", item["text_place"], want)
 	}
 }
 

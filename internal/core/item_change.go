@@ -52,8 +52,8 @@ func (item Item) stored() map[string]any {
 	if item.StartedBy != "" {
 		document["started_by"] = item.StartedBy
 	}
-	if item.Text != nil {
-		document["text"] = item.Text
+	if item.TextPlace != nil {
+		document["text_place"] = item.TextPlace
 	}
 	return document
 }

@@ -62,12 +62,46 @@ type TextPlace struct {
 	Path    string `json:"path"`
 }
 
-func textPlace(recorded sql.NullString) (*TextPlace, error) {
+// A place is used only when it is one the server writes, so that a document changed by other means
+// never sends a read or a write outside the folder of the project.
+func parsePlace(recorded sql.NullString) (*TextPlace, error) {
 	if !recorded.Valid {
 		return nil, nil
 	}
 	var place TextPlace
-	return &place, json.Unmarshal([]byte(recorded.String), &place)
+	if err := json.Unmarshal([]byte(recorded.String), &place); err != nil {
+		return nil, err
+	}
+	if place.Storage != "local" || !filepath.IsLocal(filepath.FromSlash(place.Path)) {
+		return nil, errors.New("its storage is not local or its path is not inside the folder of the project")
+	}
+	return &place, nil
+}
+
+// A place that cannot be used is left out of what is answered, so that it breaks no read of the
+// record and no list; reading or writing the text says what is wrong.
+func answeredPlace(recorded sql.NullString) *TextPlace {
+	place, err := parsePlace(recorded)
+	if err != nil {
+		return nil
+	}
+	return place
+}
+
+func recordedPlace(tx *sql.Tx, id int64, recordType, label string) (string, error) {
+	var recorded sql.NullString
+	if err := tx.QueryRow(`SELECT document -> '$.text_place' FROM records WHERE id = ?`, id).Scan(&recorded); err != nil {
+		return "", err
+	}
+	place, err := parsePlace(recorded)
+	if err != nil {
+		return "", fmt.Errorf("the place recorded for the text of %s %q is not one the server writes, so its text is neither "+
+			"read nor written: %s: %w", recordType, label, recorded.String, err)
+	}
+	if place == nil {
+		return "", nil
+	}
+	return place.Path, nil
 }
 
 // The storage is recorded although local is the only one, because nothing migrates a database later.
@@ -81,7 +115,7 @@ func recordTextPlace(tx *sql.Tx, project projectEntry, id int64, path string) er
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(`UPDATE records SET document = json_set(document, '$.text', json(?)) WHERE id = ?`, string(place), id)
+	_, err = tx.Exec(`UPDATE records SET document = json_set(document, '$.text_place', json(?)) WHERE id = ?`, string(place), id)
 	return err
 }
 

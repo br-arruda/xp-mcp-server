@@ -70,10 +70,10 @@ func listIterations(tx *sql.Tx, condition string, args ...any) ([]ListedIteratio
 			return listed, err
 		}
 		listed.ClosedAt, listed.Ending, listed.Reason = closedAt.String, ending.String, reason.String
-		listed.Text, err = textPlace(text)
-		return listed, err
+		listed.TextPlace = answeredPlace(text)
+		return listed, nil
 	}, `SELECT iteration.id, iteration.label, iteration.title, iteration.status, iteration.created_at, iteration.closed_at,
-			iteration.document ->> '$.ending', iteration.document ->> '$.reason', iteration.document -> '$.text',
+			iteration.document ->> '$.ending', iteration.document ->> '$.reason', iteration.document -> '$.text_place',
 			`+itemsIn(statusPending)+`, `+itemsIn(statusInProgress)+`, `+itemsIn(statusDone)+`, `+itemsIn(statusDiscarded)+`
 		FROM records AS iteration
 		WHERE iteration.type = 'iteration' AND (`+condition+`) ORDER BY iteration.id`, args...)
@@ -106,7 +106,7 @@ type Items struct {
 type ListedItem struct {
 	Iteration string `json:"iteration"`
 	BacklogItem
-	Text *TextPlace `json:"text,omitempty"`
+	TextPlace *TextPlace `json:"text_place,omitempty"`
 }
 
 func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
@@ -136,9 +136,9 @@ func listItems(tx *sql.Tx, filter ItemFilter) ([]ListedItem, error) {
 		if listed.BacklogItem, err = scanItem(rows, &listed.Iteration, &text); err != nil {
 			return listed, err
 		}
-		listed.Text, err = textPlace(text)
-		return listed, err
-	}, `SELECT iteration.label, item.document -> '$.text', `+itemColumns+`
+		listed.TextPlace = answeredPlace(text)
+		return listed, nil
+	}, `SELECT iteration.label, item.document -> '$.text_place', `+itemColumns+`
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
 		WHERE item.type IN `+itemTypes+` AND item.status != :deleted
 			AND (:type = '' OR item.type = :type)

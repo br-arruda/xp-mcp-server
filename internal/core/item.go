@@ -31,7 +31,7 @@ type Item struct {
 	StartedBy string         `json:"started_by,omitempty"`
 	ClosedAt  string         `json:"closed_at,omitempty"`
 	Document  map[string]any `json:"document"`
-	Text      *TextPlace     `json:"text,omitempty"`
+	TextPlace *TextPlace     `json:"text_place,omitempty"`
 	Version   string         `json:"version"`
 
 	StatusBeforeDeletion string `json:"status_before_deletion,omitempty"`
@@ -45,7 +45,7 @@ type Item struct {
 // text never makes a read of the item stale.
 func (item Item) withVersion() (Item, error) {
 	held := item
-	held.Version, held.Position, held.Text = "", 0, nil
+	held.Version, held.Position, held.TextPlace = "", 0, nil
 	content, err := json.Marshal(held)
 	if err != nil {
 		return Item{}, err
@@ -226,8 +226,8 @@ func findItemEvenDeleted(tx *sql.Tx, project, label string) (Item, error) {
 	err := tx.QueryRow(`SELECT item.id, item.type, iteration.label, item.title, item.status, item.position,
 			item.created_at, item.updated_at, item.closed_at,
 			item.document ->> '$.started_at', item.document ->> '$.started_by',
-			item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at', item.document -> '$.text',
-			json_remove(item.document, '$.started_at', '$.started_by', '$.status_before_deletion', '$.deleted_at', '$.text')
+			item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at', item.document -> '$.text_place',
+			json_remove(item.document, '$.started_at', '$.started_by', '$.status_before_deletion', '$.deleted_at', '$.text_place')
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
 		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).
 		Scan(&item.ID, &item.Type, &item.Iteration, &item.Title, &item.Status, &item.Position,
@@ -243,8 +243,6 @@ func findItemEvenDeleted(tx *sql.Tx, project, label string) (Item, error) {
 	if err := json.Unmarshal([]byte(document), &item.Document); err != nil {
 		return Item{}, err
 	}
-	if item.Text, err = textPlace(text); err != nil {
-		return Item{}, err
-	}
+	item.TextPlace = answeredPlace(text)
 	return item.withVersion()
 }
