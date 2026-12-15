@@ -320,3 +320,63 @@ func TestMoverProcess(t *testing.T) {
 		}
 	}
 }
+
+func TestTwoProcessesClosingAnIterationAndCreatingAStoryInItAtOnceNeverLeaveAClosedIterationWithAPendingItem(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	for _, label := range raced {
+		createIteration(t, workspace, core.NewIteration{Label: label, Title: "Iteration " + label})
+	}
+
+	printed := runTwoProcessesAtOnce(t, "TestCloserOrCreatorProcess", checkout)
+
+	closer, creator := strings.Split(printed[0], "\n"), strings.Split(printed[1], "\n")
+	for i, label := range raced {
+		closedFirst := closer[i] == closedOutcome &&
+			strings.HasPrefix(creator[i], refusedOutcome+`iteration "`+label+`" is closed since `)
+		createdFirst := creator[i] == createdOutcome &&
+			strings.HasPrefix(closer[i], refusedOutcome+`iteration "`+label+`" still has open items: story "`+label+`" (pending)`)
+		if closedFirst == createdFirst {
+			t.Errorf("for iteration %s the closer printed %q and the creator %q, want one of them refused because of the other",
+				label, closer[i], creator[i])
+		}
+	}
+	database := databaseOf(home, "feature-a")
+	pending := map[int64]bool{}
+	for _, story := range storedRecords(t, database, "story") {
+		pending[story.Parent] = true
+	}
+	for _, iteration := range storedRecords(t, database, "iteration") {
+		if iteration.Status == "closed" && pending[iteration.ID] {
+			t.Errorf("iteration %s closed with a pending story", iteration.Label)
+		}
+	}
+}
+
+var raced = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+
+const (
+	closedOutcome  = "outcome: closed"
+	createdOutcome = "outcome: created"
+)
+
+func TestCloserOrCreatorProcess(t *testing.T) {
+	workspace := openWorkspaceAtStart(t, "a closer or a creator")
+	closes := os.Getenv(processIndex) == "0"
+	for _, label := range raced {
+		var err error
+		outcome := closedOutcome
+		if closes {
+			_, err = workspace.CloseIteration(core.IterationClosing{Label: label})
+		} else {
+			outcome = createdOutcome
+			_, err = workspace.CreateStory(core.NewItem{Iteration: label, Label: label, Title: "Late", Document: criteria()})
+		}
+		if err != nil {
+			outcome = refusedOutcome + err.Error()
+		}
+		fmt.Println(outcome)
+	}
+}
