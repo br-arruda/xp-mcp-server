@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -79,19 +78,9 @@ func replaceText(workspace core.Workspace, labels core.ItemLabels, change core.T
 	return changeReadText(workspace, read, change)
 }
 
-// The core refuses a stale version with the text as JSON; a person reads the text as it is.
 func changeReadText(workspace core.Workspace, read core.Text, change core.TextChange) (core.Text, error) {
 	change.Version = read.Version
-	text, err := workspace.ChangeText(change)
-	if err == nil {
-		return text, nil
-	}
-	current, readErr := workspace.ReadText(core.ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
-	if readErr != nil || current.Version == read.Version {
-		return core.Text{}, err
-	}
-	return core.Text{}, fmt.Errorf("the text of %s %q changed since it was read, and nothing was changed; this is the text now:\n%s",
-		current.Type, current.Label, strings.TrimSuffix(current.Text, "\n"))
+	return workspace.ChangeText(change)
 }
 
 func writeText(stdout io.Writer, output outputFormat, text core.Text) error {
