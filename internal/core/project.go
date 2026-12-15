@@ -60,7 +60,7 @@ func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Proje
 		return Project{}, err
 	}
 	if !host.Valid || !path.Valid {
-		return Project{}, fmt.Errorf("the project record in the folder %q is incomplete: it lacks the host or the path of its repository", label)
+		return Project{}, incompleteRecord(label)
 	}
 	recorded := repositoryIdentity{Host: host.String, Path: path.String}
 	if project.Label != label {
@@ -70,6 +70,10 @@ func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Proje
 		return Project{}, err
 	}
 	return project, nil
+}
+
+func incompleteRecord(folder string) error {
+	return fmt.Errorf("the project record in the folder %q is incomplete: it lacks the host or the path of its repository", folder)
 }
 
 func (w Workspace) identity() repositoryIdentity {
