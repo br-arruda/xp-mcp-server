@@ -16,15 +16,24 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `usage: %s <subcommand> [flags] [arguments]
+const usage = `usage: %[1]s <command> [flags] [arguments]
 
-  mcp                                                                                             start the MCP server over standard input and output
-  backlog [--project <label>]                                                                     print the open backlog of the project
-  status [--project <label>] [--reason <text>] [--discovery <text>] [--by <who>] <label> <status>  change the status of a story or spike; a discard needs --reason, concluding a spike needs --discovery`
+  mcp      start the MCP server over standard input and output
+  backlog  print the open backlog of the project
+  status   change the status of a story or a spike
+
+Run "%[1]s <command> --help" to see the flags and arguments of a command.`
 
 type misuse struct{ reason string }
 
 func (m misuse) Error() string { return m.reason }
+
+type help struct {
+	flags     *flag.FlagSet
+	arguments []string
+}
+
+func (help) Error() string { return "help requested" }
 
 type subcommand func(args []string, stdout io.Writer) error
 
@@ -46,17 +55,22 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 		return printHelp(name, stdout)
 	}
 	if subcommands[args[0]] == nil {
-		_, _ = fmt.Fprintf(stderr, "%s: unknown subcommand %q\n", name, args[0])
+		_, _ = fmt.Fprintf(stderr, "%s: unknown command %q\n", name, args[0])
 		return printUsage(name, stderr)
 	}
 	err := subcommands[args[0]](args[1:], stdout)
-	if errors.Is(err, flag.ErrHelp) {
-		return printHelp(name, stdout)
+	var asked help
+	if errors.As(err, &asked) {
+		return printCommandHelp(name, asked, stdout)
 	}
 	var wrongUse misuse
 	if errors.As(err, &wrongUse) {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongUse.reason)
 		return printUsage(name, stderr)
+	}
+	var refused core.ArgumentError
+	if errors.As(err, &refused) {
+		err = errors.New(refused.Before + "--" + refused.Argument + refused.After)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %v\n", name, args[0], err)
@@ -74,6 +88,22 @@ func printHelp(name string, stdout io.Writer) int {
 	if _, err := fmt.Fprintf(stdout, usage+"\n", name); err != nil {
 		return 1
 	}
+	return 0
+}
+
+func printCommandHelp(name string, asked help, stdout io.Writer) int {
+	line := []string{"usage:", name, asked.flags.Name()}
+	hasFlags := false
+	asked.flags.VisitAll(func(*flag.Flag) { hasFlags = true })
+	if hasFlags {
+		line = append(line, "[flags]")
+	}
+	line = append(line, asked.arguments...)
+	asked.flags.SetOutput(stdout)
+	if _, err := fmt.Fprintln(stdout, strings.Join(line, " ")); err != nil {
+		return 1
+	}
+	asked.flags.PrintDefaults()
 	return 0
 }
 
@@ -108,8 +138,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 func changeStatus(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
-	reason := flags.String("reason", "", "why the item is discarded")
-	discovery := flags.String("discovery", "", "what the spike found out")
+	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
+	discovery := flags.String("discovery", "", "what the spike found out; needed to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
 	if err := parse(flags, args, "<label>", "<status>"); err != nil {
 		return err
@@ -126,10 +156,6 @@ func changeStatus(args []string, stdout io.Writer) error {
 		Project: *project, Label: flags.Arg(0), Version: read.Version, Status: flags.Arg(1),
 		Reason: *reason, Discovery: *discovery, By: *by,
 	})
-	var refused core.ArgumentError
-	if errors.As(err, &refused) {
-		return errors.New(refused.Before + "--" + refused.Argument + refused.After)
-	}
 	if err != nil {
 		return err
 	}
@@ -142,7 +168,7 @@ func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
 	flags.SetOutput(io.Discard)
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		return err
+		return help{flags: flags, arguments: arguments}
 	}
 	if err != nil {
 		return misuse{err.Error()}

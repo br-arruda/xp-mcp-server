@@ -173,7 +173,7 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		args   []string
 		reason string
 	}{
-		{[]string{"serve"}, `xp: unknown subcommand "serve"`},
+		{[]string{"serve"}, `xp: unknown command "serve"`},
 		{[]string{"mcp", "extra"}, "xp mcp: unexpected argument extra"},
 		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
 		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
@@ -324,13 +324,29 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 
-	for _, args := range [][]string{
-		{"--help"}, {"-h"}, {"mcp", "--help"}, {"backlog", "--help"}, {"backlog", "-h"}, {"status", "--help"},
+	for _, help := range []struct {
+		args  []string
+		usage string
+		flags []string
+	}{
+		{[]string{"--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
+		{[]string{"-h"}, "usage: xp <command> [flags] [arguments]\n", nil},
+		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
+		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project"}},
+		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project"}},
+		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
+			[]string{"-project", "-reason", "-discovery", "-by"}},
 	} {
-		stdout, stderr, status := runXP(t, checkout, args...)
+		stdout, stderr, status := runXP(t, checkout, help.args...)
 
-		if !strings.HasPrefix(stdout, "usage: xp ") || stderr != "" || status != 0 {
-			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the usage, nothing and 0", args, stdout, stderr, status)
+		if !strings.HasPrefix(stdout, help.usage) || stderr != "" || status != 0 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0",
+				help.args, stdout, stderr, status, help.usage)
+		}
+		for _, flag := range help.flags {
+			if !strings.Contains(stdout, "  "+flag+" ") {
+				t.Errorf("xp %v printed %q, want the flag %s described", help.args, stdout, flag)
+			}
 		}
 	}
 }
@@ -353,8 +369,8 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 		withUsage  bool
 		exitStatus int
 	}{
-		{nil, "usage: xp-dev <subcommand>", true, 2},
-		{[]string{"serve"}, `xp-dev: unknown subcommand "serve"` + "\n", true, 2},
+		{nil, "usage: xp-dev <command>", true, 2},
+		{[]string{"serve"}, `xp-dev: unknown command "serve"` + "\n", true, 2},
 		{[]string{"status", "1"}, "xp-dev status: needs <label> <status>\n", true, 2},
 		{[]string{"backlog"}, "xp-dev backlog: ", false, 1},
 	} {
@@ -367,7 +383,7 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 		var exitError *exec.ExitError
 		if !errors.As(err, &exitError) || exitError.ExitCode() != run.exitStatus || stdout.Len() != 0 ||
 			!strings.HasPrefix(stderr.String(), run.stderr) ||
-			strings.Contains(stderr.String(), "usage: xp-dev <subcommand>") != run.withUsage ||
+			strings.Contains(stderr.String(), "usage: xp-dev <command>") != run.withUsage ||
 			strings.Contains(stderr.String(), "usage: xp <") {
 			t.Errorf("xp-dev %v: error = %v, printed %q, error output %q; want exit status %d and an error output starting with %q",
 				run.args, err, stdout.String(), stderr.String(), run.exitStatus, run.stderr)

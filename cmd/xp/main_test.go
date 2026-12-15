@@ -37,7 +37,7 @@ func runWithBuiltBinary(m *testing.M) int {
 	return m.Run()
 }
 
-func TestWithoutASubcommandTheUsageListsTheThreeSubcommandsWithOneLineEach(t *testing.T) {
+func TestWithoutACommandTheUsageListsTheCommandsWithOneLineEach(t *testing.T) {
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -48,15 +48,15 @@ func TestWithoutASubcommandTheUsageListsTheThreeSubcommandsWithOneLineEach(t *te
 	if !errors.As(err, &exitError) || exitError.ExitCode() != 2 || stdout.Len() != 0 {
 		t.Errorf("xp: error = %v, printed %q; want exit status 2 and nothing on the standard output", err, stdout.String())
 	}
-	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
-	var subcommands []string
-	for _, line := range lines[1:] {
-		if fields := strings.Fields(line); len(fields) > 0 {
-			subcommands = append(subcommands, fields[0])
-		}
+	blocks := strings.Split(strings.TrimSpace(stderr.String()), "\n\n")
+	var commands []string
+	for _, line := range strings.Split(blocks[1], "\n") {
+		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	if !strings.HasPrefix(lines[0], "usage: xp ") || strings.Join(subcommands, " ") != "mcp backlog status" {
-		t.Errorf("xp printed %q, want the usage with one line for each of mcp, backlog and status", stderr.String())
+	want := "mcp|backlog|status"
+	if len(blocks) != 3 || !strings.HasPrefix(blocks[0], "usage: xp ") || strings.Join(commands, "|") != want ||
+		!strings.Contains(blocks[2], "xp <command> --help") {
+		t.Errorf("xp printed %q, want the usage, one line for each of %s, and how to see the flags of one", stderr.String(), want)
 	}
 }
 
