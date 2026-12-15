@@ -23,6 +23,10 @@ var reservedLabels = func() []string {
 	return words
 }()
 
+func ReservedLabels() []string {
+	return slices.Clone(reservedLabels)
+}
+
 func refuseReservedLabel(recordType, label string) error {
 	if slices.Contains(reservedLabels, label) {
 		return fmt.Errorf("the %s label %q is a word of the command line; a label cannot be any of: %s",

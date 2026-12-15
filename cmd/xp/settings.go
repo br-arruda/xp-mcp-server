@@ -42,6 +42,8 @@ func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputForm
 	return project, output, change
 }
 
+const languageArgument = "language"
+
 func editSettings(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit settings", flag.ContinueOnError)
 	project, output, change := editSettingsFlags(flags)
@@ -55,7 +57,7 @@ func editSettings(args []string, stdout io.Writer) error {
 	if err := checkCount(flags.Args(), arguments); err != nil {
 		return err
 	}
-	if flags.Arg(0) == "language" && (change.Storage != "" || change.Path != "") {
+	if flags.Arg(0) == languageArgument && (change.Storage != "" || change.Path != "") {
 		return misuse{"language takes --mode, and --language when the mode is fixed, not --storage or --path"}
 	}
 	workspace, err := openWorkspace()
@@ -66,7 +68,7 @@ func editSettings(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if flags.Arg(0) != "language" {
+	if flags.Arg(0) != languageArgument {
 		change.Artifact = flags.Arg(0)
 	}
 	change.Project = *project

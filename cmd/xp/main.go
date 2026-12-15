@@ -184,7 +184,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, "iteration", 1, func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return showIteration(rest, stdout)
 	}
-	if rest, named := withoutType(args, "text", 1, func(flags *flag.FlagSet) { textFlags(flags) }); named {
+	if rest, named := withoutType(args, textType, 1, func(flags *flag.FlagSet) { textFlags(flags) }); named {
 		return showText(rest, stdout)
 	}
 	if rest, named := namesSettings(args, func(flags *flag.FlagSet) { settingsFlags(flags) }, func(flags *flag.FlagSet) { showFlags(flags) }); named {
@@ -224,6 +224,11 @@ func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, dele
 
 var textTypeWords = []string{"story", "spike", "iteration"}
 
+const (
+	textType     = "text"
+	settingsType = "settings"
+)
+
 func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
 	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file of the text")
 }
@@ -246,10 +251,10 @@ func withoutType(args []string, word string, arguments int, define func(*flag.Fl
 // Settings have no label, so "settings" alone where the label would be names them, after the flags of the
 // settings or of an item alike; a story or a spike with that label is reached with its type.
 func namesSettings(args []string, settingsFlags, itemFlags func(*flag.FlagSet)) (rest []string, named bool) {
-	if rest, named := withoutType(args, "settings", 0, settingsFlags); named {
+	if rest, named := withoutType(args, settingsType, 0, settingsFlags); named {
 		return rest, true
 	}
-	return withoutType(args, "settings", 0, itemFlags)
+	return withoutType(args, settingsType, 0, itemFlags)
 }
 
 func showText(args []string, stdout io.Writer) error {
