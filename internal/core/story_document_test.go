@@ -11,8 +11,7 @@ func TestAStoryDocumentWithAcceptanceCriteriaIsAcceptedWithOrWithoutTheOptionalF
 	criteria := []any{"The project is created."}
 	for name, document := range map[string]map[string]any{
 		"criteria only":         {"acceptance_criteria": criteria},
-		"points as a fraction":  {"acceptance_criteria": criteria, "points": 0.5},
-		"points as a number":    {"acceptance_criteria": criteria, "points": float64(5)},
+		"points of the scale":   {"acceptance_criteria": criteria, "points": float64(5)},
 		"theme and origin":      {"acceptance_criteria": criteria, "theme": "Storage", "origin": "Planning game"},
 		"a field never defined": {"acceptance_criteria": criteria, "risk": map[string]any{"level": "high"}},
 	} {
@@ -93,6 +92,21 @@ func TestAStoryWithPointsAsTextIsRefusedSayingThatATimeBoxBelongsToASpike(t *tes
 		if err == nil || !strings.Contains(err.Error(), `the story field "points" must be a number`) ||
 			!strings.Contains(err.Error(), "a time box belongs to a spike") {
 			t.Errorf("ValidateStoryDocument() with the points %q = %v, want a refusal saying points are a number and a time box belongs to a spike", points, err)
+		}
+	}
+}
+
+func TestTheEstimateOfAStoryFollowsTheFibonacciScaleUpTo21(t *testing.T) {
+	for _, points := range []float64{1, 2, 3, 5, 8, 13, 21} {
+		if err := core.ValidateStoryDocument(map[string]any{"acceptance_criteria": []any{"It works."}, "points": points}); err != nil {
+			t.Errorf("ValidateStoryDocument() with %v points = %v, want nil", points, err)
+		}
+	}
+	for _, points := range []float64{0, 0.5, 4, 34, -1} {
+		err := core.ValidateStoryDocument(map[string]any{"acceptance_criteria": []any{"It works."}, "points": points})
+
+		if err == nil || !strings.Contains(err.Error(), `the story field "points"`) || !strings.Contains(err.Error(), "1, 2, 3, 5, 8, 13 or 21") {
+			t.Errorf("ValidateStoryDocument() with %v points = %v, want a refusal listing 1, 2, 3, 5, 8, 13 or 21", points, err)
 		}
 	}
 }

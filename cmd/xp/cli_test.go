@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -308,10 +309,12 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 		args, stdout, stderr []string
 	}{
 		{[]string{"create", "story", "--iteration", "1", "--criterion", "It shows.", "--criterion", "It edits.",
-			"--points", "2.5", "--theme", "CLI", "--origin", "review", "7", "Command line"},
+			"--points", "13", "--theme", "CLI", "--origin", "review", "7", "Command line"},
 			[]string{`Story "7" created in iteration "1".`}, nil},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainty", "Does it work?", "--time-box", "2h", "S1", "Worktrees"},
 			[]string{`Spike "S1" created in iteration "1".`}, nil},
+		{[]string{"create", "story", "--iteration", "1", "--criterion", "It works.", "--points", "4", "8", "Four"}, nil,
+			[]string{`xp create: the story field "points" is 4 and must be one of 1, 2, 3, 5, 8, 13 or 21`}},
 		{[]string{"create", "story", "--iteration", "1", "8", "No criteria"}, nil,
 			[]string{`xp create: the story document is missing the field "acceptance_criteria"`}},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainty", "Why?", "S2", "No time box"}, nil,
@@ -330,7 +333,7 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 		}
 	}
 	story, _, _ := runXP(t, checkout, "show", "7")
-	want := "Story 7: Command line\nIteration: 1\nStatus: pending\nPoints: 2.5\nTheme: CLI\nOrigin: review\n" +
+	want := "Story 7: Command line\nIteration: 1\nStatus: pending\nPoints: 13\nTheme: CLI\nOrigin: review\n" +
 		"Acceptance criteria:\n  - It shows.\n  - It edits.\n"
 	if story != want {
 		t.Errorf("xp show 7 printed %q, want %q", story, want)
@@ -358,6 +361,10 @@ func TestEditChangesOnlyTheGivenFieldsAndAListFlagReplacesTheWholeList(t *testin
 	}
 	if shown, _, _ := runXP(t, checkout, "show", "7"); shown != want {
 		t.Errorf("xp show after xp edit printed %q, want %q", shown, want)
+	}
+	refused := `xp edit: the story field "points" is 4 and must be one of 1, 2, 3, 5, 8, 13 or 21` + "\n"
+	if stdout, stderr, status := runXP(t, checkout, "edit", "--points", "4", "7"); stdout != "" || stderr != refused || status != 1 {
+		t.Errorf("xp edit --points 4: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, refused)
 	}
 	runXP(t, checkout, "status", "7", "in_progress")
 	runXP(t, checkout, "status", "7", "done")
@@ -555,6 +562,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		if !strings.HasPrefix(stdout, help.usage) || stderr != "" || status != 0 {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 				help.args, stdout, stderr, status, help.usage)
+		}
+		if slices.Contains(help.flags, "-points") && !strings.Contains(stdout, "1, 2, 3, 5, 8, 13 or 21") {
+			t.Errorf("xp %v printed %q, want the points described with their scale", help.args, stdout)
 		}
 		for _, flag := range help.flags {
 			if !strings.Contains(stdout, "  "+flag+" ") && !strings.Contains(stdout, "  "+flag+"\n") {

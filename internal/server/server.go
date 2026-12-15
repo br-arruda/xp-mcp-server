@@ -156,7 +156,7 @@ func createStorySchema() *jsonschema.Schema {
 			Type: "array", Items: &jsonschema.Schema{Type: "string"},
 			Description: "required: the acceptance criteria, one text each",
 		},
-		"points": {Description: "estimate, as a number; a time box belongs to a spike"},
+		"points": {Description: "estimate, one of the numbers " + core.StoryPointScale + "; a time box belongs to a spike"},
 		"theme":  {Type: "string", Description: "theme the story belongs to"},
 		"origin": {Type: "string", Description: "where the story came from"},
 	})

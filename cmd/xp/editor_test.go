@@ -123,6 +123,8 @@ func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWh
 		{"not YAML", `printf 'title: [' > "$1"`, "xp edit: the text is not valid YAML: ", "title: ["},
 		{"a broken rule", `sed -i 's/- It works\./- ""/' "$1"`,
 			`xp edit: the story field "acceptance_criteria" must be a list of texts that are not empty`, `- ""`},
+		{"points out of the scale", `sed -i 's/points: 2/points: 4/' "$1"`,
+			`xp edit: the story field "points" is 4 and must be one of 1, 2, 3, 5, 8, 13 or 21`, "points: 4"},
 		{"a stale version", binary + ` edit --title Elsewhere 1 > /dev/null; sed -i 's/Story one/Mine/' "$1"`,
 			`xp edit: story "1" changed since it was read, and nothing was changed; this is the story now:` + "\n" +
 				"Story 1: Elsewhere\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It works.",

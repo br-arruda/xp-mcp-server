@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"database/sql"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -94,5 +96,39 @@ func TestAnEditOfTheLabelOrTheTypeIsRefusedSayingThatTheyNeverChange(t *testing.
 	}
 	if after := readItem(t, workspace, "1"); after.Version != story.Version {
 		t.Errorf("ChangeItem() changed the story to %+v", after)
+	}
+}
+
+func TestAStoryWithPointsFromBeforeTheScaleIsReadListedAndStartedButEditedOnlyWithPointsOfTheScale(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Story", Document: criteria()})
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: databaseOf(home, "feature-a")}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeOrFail(t, db)
+	if _, err := db.Exec(`UPDATE records SET document = json_set(document, '$.points', 0.5) WHERE label = '1'`); err != nil {
+		t.Fatal(err)
+	}
+
+	if read := readItem(t, workspace, "1"); read.Document["points"] != 0.5 {
+		t.Errorf("ReadItem(1) = %+v, want its points 0.5", read)
+	}
+	if listed := readBacklog(t, workspace, "").Iterations[0].Items[0]; listed.Points != 0.5 {
+		t.Errorf("backlog item = %+v, want its points 0.5", listed)
+	}
+	started := changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "in_progress"})
+	_, err = workspace.ChangeItem(core.ItemChange{Label: "1", Version: started.Version, Title: "Renamed"})
+	if err == nil || !strings.Contains(err.Error(), `the story field "points" is 0.5`) || !strings.Contains(err.Error(), "1, 2, 3, 5, 8, 13 or 21") {
+		t.Errorf("ChangeItem(1) of the title only error = %v, want one saying the points are 0.5 and listing the scale", err)
+	}
+	edited, err := workspace.ChangeItem(core.ItemChange{
+		Label: "1", Version: started.Version, Title: "Renamed", Document: map[string]any{"points": float64(3)},
+	})
+	if err != nil || edited.Title != "Renamed" || edited.Document["points"] != float64(3) {
+		t.Errorf("ChangeItem(1) with 3 points = %+v, %v; want it renamed with 3 points", edited, err)
 	}
 }

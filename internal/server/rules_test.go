@@ -52,6 +52,13 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			}},
 			want: "a time box belongs to a spike",
 		},
+		"a story with points out of the scale": {
+			projects: []string{"feature-a"},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "label": "2", "title": "Four", "document": map[string]any{
+				"acceptance_criteria": []any{"It works."}, "points": 4,
+			}},
+			want: "1, 2, 3, 5, 8, 13 or 21",
+		},
 		"a story for an iteration that does not exist": {
 			projects: []string{"feature-a"},
 			tool:     "create_story", args: map[string]any{"iteration": "9", "label": "1", "title": "Lost", "document": criteria},

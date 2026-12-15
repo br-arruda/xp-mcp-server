@@ -103,7 +103,7 @@ func createItem(flags *flag.FlagSet, args []string, document map[string]any, std
 
 func storyFlags(flags *flag.FlagSet, document map[string]any) {
 	listFlag(flags, document, "criterion", "acceptance_criteria", "an acceptance criterion; repeat the flag for each")
-	flags.Func("points", "estimate of the story, as a number", func(value string) error {
+	flags.Func("points", "estimate of the story, one of "+core.StoryPointScale, func(value string) error {
 		points, err := strconv.ParseFloat(value, 64)
 		if err != nil {
 			return err
