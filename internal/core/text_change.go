@@ -180,7 +180,7 @@ func replaceText(text Text, content []byte, version string, onlyUTF8 bool) error
 }
 
 func placeText(text Text, written, version string, onlyUTF8 bool) error {
-	aside, moved, err := moveAside(text.Path)
+	aside, moved, err := moveAside(text, version)
 	if err != nil {
 		return err
 	}
@@ -190,8 +190,7 @@ func placeText(text Text, written, version string, onlyUTF8 bool) error {
 	}
 	err = renameNoReplace(written, text.Path)
 	if errors.Is(err, fs.ErrExist) {
-		saved, readErr := os.ReadFile(text.Path)
-		return errors.Join(staleText(text, saved, version), readErr, keepAsPrevious(aside, text.Path))
+		return tookThePlace(text, aside, version)
 	}
 	if err != nil {
 		return putBack(text, aside, version, notWritten(text.Path, err))
@@ -209,17 +208,30 @@ func putBack(text Text, aside, version string, refusal error) error {
 	}
 	err := renameNoReplace(aside, text.Path)
 	if errors.Is(err, fs.ErrExist) {
-		saved, err := os.ReadFile(text.Path)
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("the text that was in place of %s when the write began is left in %s, because another file took its "+
-			"place meanwhile; %w", text.Path, aside, staleText(text, saved, version))
+		return tookThePlace(text, aside, version)
 	}
 	if err != nil {
 		return fmt.Errorf("the text at %s was not written, and it is left in %s, because it could not go back: %w", text.Path, aside, err)
 	}
 	return refusal
+}
+
+// What was moved aside is exactly what the file that took its place replaced, so it is the previous
+// copy whether the write would have been refused or not.
+func tookThePlace(text Text, aside, version string) error {
+	saved, err := os.ReadFile(text.Path)
+	if err != nil {
+		return errors.Join(err, keepAsPrevious(aside, text.Path))
+	}
+	refusal := staleText(text, saved, version)
+	if aside == "" {
+		return refusal
+	}
+	if err := keepAsPrevious(aside, text.Path); err != nil {
+		return errors.Join(refusal, err)
+	}
+	return fmt.Errorf("another file took the place of %s while the text was being written, and the text it replaced is "+
+		"kept in %s.previous; %w", text.Path, text.Path, refusal)
 }
 
 func keepAsPrevious(aside, path string) error {
@@ -234,15 +246,15 @@ var textMovedAside = func() {}
 
 // A text that has no file is moved aside as the empty text, and its name aside is empty. A text that
 // cannot be read once aside goes back to its place.
-func moveAside(path string) (aside string, moved []byte, err error) {
-	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".aside.*")
+func moveAside(text Text, version string) (aside string, moved []byte, err error) {
+	file, err := os.CreateTemp(filepath.Dir(text.Path), "."+filepath.Base(text.Path)+".aside.*")
 	if err != nil {
 		return "", nil, err
 	}
 	if err := file.Close(); err != nil {
 		return "", nil, errors.Join(err, os.Remove(file.Name()))
 	}
-	err = os.Rename(path, file.Name())
+	err = os.Rename(text.Path, file.Name())
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil, os.Remove(file.Name())
 	}
@@ -251,7 +263,7 @@ func moveAside(path string) (aside string, moved []byte, err error) {
 	}
 	moved, err = os.ReadFile(file.Name())
 	if err != nil {
-		return "", nil, putBack(Text{Path: path}, file.Name(), "", notWritten(path, err))
+		return "", nil, putBack(text, file.Name(), version, notWritten(text.Path, err))
 	}
 	return file.Name(), moved, nil
 }

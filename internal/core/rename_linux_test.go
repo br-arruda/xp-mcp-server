@@ -74,20 +74,3 @@ func TestATextIsReplacedOrRefusedAsUsualWhereTheFilesystemHasNoRenameThatDoesNot
 		t.Errorf("the files after the write are %q, want %q", got, want)
 	}
 }
-
-func filesIn(t *testing.T, folder string) string {
-	t.Helper()
-	entries, err := os.ReadDir(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var files []string
-	for _, entry := range entries {
-		content, err := os.ReadFile(filepath.Join(folder, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, entry.Name()+"="+string(content))
-	}
-	return strings.Join(files, "|")
-}
