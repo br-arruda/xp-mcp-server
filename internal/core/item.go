@@ -48,20 +48,25 @@ func (item Item) withVersion() (Item, error) {
 }
 
 func (w Workspace) CreateStory(request NewItem) (Item, error) {
-	return w.createItem("story", ValidateStoryDocument, request)
+	return w.createItem("story", request)
 }
 
 func (w Workspace) CreateSpike(request NewItem) (Item, error) {
-	return w.createItem("spike", ValidateSpikeDocument, request)
+	return w.createItem("spike", request)
+}
+
+var validateDocument = map[string]func(map[string]any) error{
+	"story": ValidateStoryDocument,
+	"spike": ValidateSpikeDocument,
 }
 
 const itemTypes = `('story', 'spike')`
 
-func (w Workspace) createItem(itemType string, validate func(map[string]any) error, request NewItem) (Item, error) {
+func (w Workspace) createItem(itemType string, request NewItem) (Item, error) {
 	if err := checkLabelAndTitle(itemType, request.Label, request.Title); err != nil {
 		return Item{}, err
 	}
-	if err := validate(request.Document); err != nil {
+	if err := validateDocument[itemType](request.Document); err != nil {
 		return Item{}, err
 	}
 	document, err := json.Marshal(request.Document)

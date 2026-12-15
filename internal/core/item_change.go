@@ -34,6 +34,9 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 			item.Title = change.Title
 		}
 		maps.Copy(item.Document, change.Document)
+		if err := validateDocument[item.Type](item.Document); err != nil {
+			return err
+		}
 		document, err := json.Marshal(item.stored())
 		if err != nil {
 			return err
