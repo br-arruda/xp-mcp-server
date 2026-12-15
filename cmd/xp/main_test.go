@@ -99,20 +99,34 @@ func startServer(t *testing.T, workingDir string) *mcp.ClientSession {
 
 func callTool(t *testing.T, session *mcp.ClientSession, name string, arguments map[string]any) string {
 	t.Helper()
+	text, isError := answerOf(t, session, name, arguments)
+	if isError {
+		t.Fatalf("%s answered a tool error: %s", name, text)
+	}
+	return text
+}
+
+func callToolError(t *testing.T, session *mcp.ClientSession, name string, arguments map[string]any) string {
+	t.Helper()
+	text, isError := answerOf(t, session, name, arguments)
+	if !isError {
+		t.Fatalf("%s succeeded with %s, want a tool error", name, text)
+	}
+	return text
+}
+
+func answerOf(t *testing.T, session *mcp.ClientSession, name string, arguments map[string]any) (text string, isError bool) {
+	t.Helper()
 	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: arguments})
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	var text string
 	for _, content := range res.Content {
 		if part, ok := content.(*mcp.TextContent); ok {
 			text += part.Text
 		}
 	}
-	if res.IsError {
-		t.Fatalf("%s answered a tool error: %s", name, text)
-	}
-	return text
+	return text, res.IsError
 }
 
 func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBacklog(t *testing.T) {
@@ -159,6 +173,58 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	}
 	if want := "Project feature-a\n\nIteration 1: First\n  1 done, 0 discarded\n\nClosed iterations: 0\n"; printed != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, want)
+	}
+}
+
+func TestAToolThatReadAnItemBeforeAPersonEditedItIsRefusedWithTheCurrentItemAndKeepsBothChangesWithItsVersion(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	session := startServer(t, checkout)
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Before",
+		"document": map[string]any{"acceptance_criteria": []any{"It works."}, "points": 2},
+	})
+	read := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
+	if _, stderr, status := runXP(t, checkout, "edit", "--points", "5", "1"); status != 0 {
+		t.Fatalf("xp edit: error output %q, exit status %d", stderr, status)
+	}
+
+	refusal := callToolError(t, session, "change_item", map[string]any{"label": "1", "version": read["version"], "title": "After"})
+	_, carried, found := strings.Cut(refusal, ":\n")
+	if !found {
+		t.Fatalf("change_item with the version read before the edit error = %q, want it to carry the current story", refusal)
+	}
+	current := decode(t, carried)
+	changed := decode(t, callTool(t, session, "change_item", map[string]any{"label": "1", "version": current["version"], "title": "After"}))
+
+	if current["version"] == read["version"] || current["title"] != "Before" || current["document"].(map[string]any)["points"] != float64(5) {
+		t.Errorf("change_item refused carrying %v, want the story with the points the person gave", current)
+	}
+	if changed["title"] != "After" || changed["document"].(map[string]any)["points"] != float64(5) {
+		t.Errorf("change_item with the version the refusal carried returned %v, want the new title and the points the person gave", changed)
+	}
+}
+
+func TestAToolReadingAnItemDeletedAtTheCommandLineAnswersOnlyThatItsLabelIsOfADeletedItem(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	session := startServer(t, checkout)
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Unwanted", "document": map[string]any{"acceptance_criteria": []any{"It works."}},
+	})
+	if _, stderr, status := runXP(t, checkout, "delete", "1"); status != 0 {
+		t.Fatalf("xp delete: error output %q, exit status %d", stderr, status)
+	}
+
+	refusal := callToolError(t, session, "read_item", map[string]any{"label": "1"})
+
+	want := `"1" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`
+	if refusal != want {
+		t.Errorf("read_item of a story deleted at the command line error = %q, want only %q", refusal, want)
 	}
 }
 
