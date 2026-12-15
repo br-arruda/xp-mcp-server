@@ -67,7 +67,10 @@ func New(workingDir string) *mcp.Server {
 		Name: "change_item",
 		Description: "Change the title and the fields of the document of one story or spike of a project of this " +
 			"repository, named by its label, unique in the project, and return it as it is after the change, " +
-			"with its new version. Only what is given changes.",
+			"with its new version. Only what is given changes, and the result follows the rules of the creation. " +
+			"It needs the version answered by the read the change is based on; when the item changed since, " +
+			"the change is refused and the refusal carries the item as it is now, with its version. The label, " +
+			"the type and the fields the server writes never change, and a done or discarded item is never edited.",
 	}, withWorkspace(opened, changeItem))
 	return server
 }

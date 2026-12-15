@@ -69,3 +69,28 @@ func TestADoneOrDiscardedItemIsNeverEditedSayingSinceWhenItIsClosed(t *testing.T
 		}
 	}
 }
+
+func TestAnEditOfTheLabelOrTheTypeIsRefusedSayingThatTheyNeverChange(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	story := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Story", Document: criteria()})
+
+	for _, refused := range []struct {
+		document map[string]any
+		want     string
+	}{
+		{map[string]any{"label": "2"}, `the label of story "1" never changes; create another story with the new label and discard this one`},
+		{map[string]any{"type": "spike"}, `the type of story "1" never changes; create a spike and discard this story`},
+	} {
+		_, err := workspace.ChangeItem(core.ItemChange{Label: "1", Version: story.Version, Document: refused.document})
+
+		if err == nil || !strings.Contains(err.Error(), refused.want) {
+			t.Errorf("ChangeItem(%v) error = %v, want one containing %q", refused.document, err, refused.want)
+		}
+	}
+	if after := readItem(t, workspace, "1"); after.Version != story.Version {
+		t.Errorf("ChangeItem() changed the story to %+v", after)
+	}
+}
