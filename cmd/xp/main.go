@@ -180,8 +180,8 @@ func showItem(args []string, stdout io.Writer) error {
 	if len(args) > 1 && args[0] == "iteration" {
 		return showIteration(args[1:], stdout)
 	}
-	if len(args) > 1 && args[0] == "text" {
-		return showText(args[1:], stdout)
+	if rest, named := withoutTextType(args); named {
+		return showText(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project := projectFlag(flags)
@@ -216,9 +216,23 @@ func showItem(args []string, stdout io.Writer) error {
 
 var textTypeWords = []string{"story", "spike", "iteration"}
 
+func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
+	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file of the text")
+}
+
+// The word "text" is the type of what is shown, so like any type it may come before or after the flags.
+func withoutTextType(args []string) (rest []string, named bool) {
+	flags := flag.NewFlagSet("show", flag.ContinueOnError)
+	textFlags(flags)
+	if parseFlags(flags, args, nil) != nil || flags.NArg() < 2 || flags.Arg(0) != "text" {
+		return nil, false
+	}
+	return append(slices.Clone(args[:len(args)-flags.NArg()]), flags.Args()[1:]...), true
+}
+
 func showText(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show text", flag.ContinueOnError)
-	project := projectFlag(flags)
+	project, output, path := textFlags(flags)
 	recordType, positional, err := parseTyped(flags, args, textTypeWords, labelArgument)
 	if err != nil {
 		return err
@@ -231,8 +245,14 @@ func showText(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(stdout, text.Text)
-	return err
+	if *path {
+		_, err = fmt.Fprintln(stdout, text.Path)
+		return err
+	}
+	return writeRecord(stdout, *output, text, func() error {
+		_, err := io.WriteString(stdout, text.Text)
+		return err
+	})
 }
 
 func moveItem(args []string, stdout io.Writer) error {

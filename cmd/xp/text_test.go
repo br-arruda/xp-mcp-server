@@ -3,6 +3,7 @@ package main_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -44,5 +45,47 @@ func writeText(t *testing.T, path, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestShowTextPrintsOnlyThePathOrWhatTheToolAnswersAndTakesTheTypeAfterTheFlags(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "text", "Named text")
+	story := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
+	iteration := filepath.Join(textsOf(home, "feature-a"), "1.md")
+	writeText(t, story, "Results.\n")
+	answer := `{
+  "project": "feature-a",
+  "type": "iteration",
+  "label": "1",
+  "path": "` + iteration + `",
+  "text": "",
+  "version": "e3b0c44298fc1c14"
+}
+`
+
+	for _, run := range []struct {
+		args           []string
+		stdout, stderr string
+		status         int
+	}{
+		{[]string{"show", "text", "--path", "1"}, story + "\n", "", 0},
+		{[]string{"show", "text", "--project", "feature-a", "--path", "iteration", "1"}, iteration + "\n", "", 0},
+		{[]string{"show", "--path", "text", "story", "1"}, story + "\n", "", 0},
+		{[]string{"show", "text", "--output", "json", "iteration", "1"}, answer, "", 0},
+		{[]string{"show", "--output", "json", "text", "iteration", "1"}, answer, "", 0},
+		{[]string{"show", "text", "--output", "yaml", "1"}, "label: '1'\npath: " + story +
+			"\nproject: feature-a\ntext: |\n  Results.\ntype: story\nversion: f612a1379caaadc0\n", "", 0},
+		{[]string{"show", "text", "spike", "1"}, "", `xp show: "1" is a story, not a spike` + "\n", 1},
+		{[]string{"show", "text"}, "Story text: Named text\n", "", 0},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if !strings.HasPrefix(stdout, run.stdout) || (run.stdout == "") != (stdout == "") || stderr != run.stderr || status != run.status {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, %q and %d",
+				run.args, stdout, stderr, status, run.stdout, run.stderr, run.status)
+		}
 	}
 }
