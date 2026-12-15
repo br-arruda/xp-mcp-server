@@ -198,3 +198,25 @@ func TestInstallSkillWithANameThatIsNotASingleFolderNameIsAWrongUseThatWritesNot
 		}
 	}
 }
+
+func TestInstallWithoutTheTypeSkillIsAWrongUse(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	for _, args := range [][]string{{"install"}, {"install", "story"}, {"install", "--name", "xp-dev"}, {"install", "skill", "extra"}} {
+		stdout, stderr, status := runXP(t, t.TempDir(), args...)
+
+		if stdout != "" || status != 2 || !strings.HasPrefix(stderr, "xp install: ") || !strings.Contains(stderr, "usage:") {
+			t.Errorf("xp %s: printed %q, error output %q, exit status %d; want nothing, a wrong use with the usage and 2",
+				strings.Join(args, " "), stdout, stderr, status)
+		}
+	}
+}
+
+func TestTheHelpOfInstallSkillSaysWhereItInstallsAndExplainsTheFlags(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+
+	stdout, _, status := runXP(t, t.TempDir(), "install", "skill", "--help")
+	if !strings.HasPrefix(stdout, "usage: xp install skill [flags]\n") || !strings.Contains(stdout, "-name") ||
+		!strings.Contains(stdout, ".agents/skills") || status != 0 {
+		t.Errorf("xp install skill --help printed %q with exit status %d; want its usage, where it installs, the flag --name and 0", stdout, status)
+	}
+}

@@ -43,6 +43,7 @@ A label cannot be a word of the command line: a verb, a type, a status or an art
   close iteration                    close an iteration whose stories and spikes are all done or discarded
   delete [story|spike]               take a story or a spike out of sight, removing nothing
   recover [story|spike]              bring a deleted story or spike back with the status it had
+  install skill                      install the skill this build carries, which tells the assistant how to use the server
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
 Run "%[1]s --version" to see which build of %[1]s this is.`

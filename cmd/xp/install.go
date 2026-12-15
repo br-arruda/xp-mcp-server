@@ -2,23 +2,41 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
 
-const skillMarker = ".installed-by-xp"
+const (
+	skillType   = "skill"
+	skillMarker = ".installed-by-xp"
+)
 
 func install(args []string, stdout io.Writer) error {
+	if len(args) > 0 && slices.Contains(helpFlags, args[0]) {
+		return flag.ErrHelp
+	}
+	if len(args) == 0 || args[0] != skillType {
+		return misuse{`name what to install, as in "install skill"`}
+	}
 	flags := flag.NewFlagSet("install skill", flag.ContinueOnError)
 	name := flags.String("name", "xp", "the name of the skill and of its folder in both places")
-	if err := parse(flags, args[1:]); err != nil {
+	err := parse(flags, args[1:])
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "Writes the skill this build carries to ~/.agents/skills/<name> and links it from ~/.claude/skills/<name>. " +
+			"Run again, it replaces what xp installed there before; a folder or a link that xp did not install is never replaced."
+		return asked
+	}
+	if err != nil {
 		return err
 	}
 	if *name == "" || *name == "." || *name == ".." || strings.ContainsAny(*name, `/`+string(filepath.Separator)) {
