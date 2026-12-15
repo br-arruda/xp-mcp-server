@@ -20,6 +20,7 @@ const usage = `usage: %[1]s <command> [flags] [arguments]
 
   mcp      start the MCP server over standard input and output
   backlog  print the open backlog of the project
+  show     print a story or a spike whole
   status   change the status of a story or a spike
 
 Run "%[1]s <command> --help" to see the flags and arguments of a command.`
@@ -40,6 +41,7 @@ type subcommand func(args []string, stdout io.Writer) error
 var subcommands = map[string]subcommand{
 	"mcp":     serveMCP,
 	"backlog": printBacklog,
+	"show":    showItem,
 	"status":  changeStatus,
 }
 
@@ -135,6 +137,23 @@ func printBacklog(args []string, stdout io.Writer) error {
 	return writeBacklog(stdout, backlog)
 }
 
+func showItem(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("show", flag.ContinueOnError)
+	project := flags.String("project", "", "label of the project")
+	if err := parse(flags, args, "<label>"); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	item, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	if err != nil {
+		return err
+	}
+	return writeItem(stdout, item)
+}
+
 func changeStatus(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
@@ -160,7 +179,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "%s %q of iteration %q is now %s.\n",
-		strings.ToUpper(item.Type[:1])+item.Type[1:], item.Label, item.Iteration, item.Status)
+		capitalized(item.Type), item.Label, item.Iteration, item.Status)
 	return err
 }
 

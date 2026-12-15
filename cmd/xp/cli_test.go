@@ -182,6 +182,7 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"status", "1", "done", "extra"}, "xp status: needs <label> <status>"},
 		{[]string{"status", "--discovery"}, "xp status: flag needs an argument: -discovery"},
 		{[]string{"status", "--reason"}, "xp status: flag needs an argument: -reason"},
+		{[]string{"show"}, "xp show: needs <label>"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, misuse.args...)
 
@@ -236,6 +237,26 @@ func TestOutsideAGitRepositoryOrWithoutAnOriginTheErrorSaysWhatIsMissing(t *test
 			t.Errorf("xp %v in %s: printed %q, error output %q, exit status %d; want an error saying it %s, and 1",
 				run.args, run.dir, stdout, stderr, status, run.missing)
 		}
+	}
+}
+
+func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	addSpike(t, projectWithAStory(t, checkout, "feature-a"), "feature-a")
+	projectWithAStory(t, checkout, "feature-b")
+
+	story, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "1")
+	if want := "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It works.\n"; story != want || stderr != "" || status != 0 {
+		t.Errorf("xp show 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", story, stderr, status, want)
+	}
+	spike, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "S1")
+	if !strings.HasPrefix(spike, "Spike S1: Spike one\n") || !strings.Contains(spike, "Time box: 30min\n") || stderr != "" || status != 0 {
+		t.Errorf("xp show S1: printed %q, error output %q, exit status %d; want the spike", spike, stderr, status)
+	}
+	_, stderr, status = runXP(t, checkout, "show", "--project", "feature-a", "9")
+	if want := `xp show: story or spike "9" does not exist in project "feature-a"` + "\n"; stderr != want || status != 1 {
+		t.Errorf("xp show 9: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 }
 
