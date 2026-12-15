@@ -17,8 +17,8 @@ in a folder the request names.
    is already in progress ([records.md](records.md)).
 3. Note the current commit (`git rev-parse HEAD`) and check that the working tree is clean. A
    pending change that does not belong to the story: settle it with the client first.
-4. Delegate one whole story at a time, not one cycle at a time. A story of 8 points: break it
-   first. One writer at a time in the same working tree.
+4. Delegate one whole story at a time, not one cycle at a time. A story of 13 points or more: break
+   it first. One writer at a time in the same working tree.
 
 ## The request to the writer
 
