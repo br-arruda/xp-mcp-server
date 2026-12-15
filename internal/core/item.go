@@ -110,15 +110,18 @@ func (w Workspace) createItem(itemType string, request NewItem) (Item, error) {
 }
 
 func refuseTakenItemLabel(tx *sql.Tx, label string) error {
-	var holder, iteration string
-	err := tx.QueryRow(`SELECT item.type, iteration.label
+	var holder, status, iteration string
+	err := tx.QueryRow(`SELECT item.type, item.status, iteration.label
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
-		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).Scan(&holder, &iteration)
+		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).Scan(&holder, &status, &iteration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if status == statusDeleted {
+		return deletedLabel(label)
 	}
 	return fmt.Errorf("%s %q already exists in iteration %q", holder, label, iteration)
 }

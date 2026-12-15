@@ -106,3 +106,52 @@ func TestADeletedItemIsNeitherChangedNorMovedNorAPlaceToMoveAnotherBefore(t *tes
 		}
 	}
 }
+
+func TestADeletedItemIsLeftOutOfTheBacklogItsCountsAndWhatAClosingWaitsFor(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Pending", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Done", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Discarded", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Started", Document: timeBoxed()})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "discarded", Reason: "Obsolete"})
+	changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "in_progress"})
+	for _, label := range []string{"1", "2", "3", "S1"} {
+		if _, err := workspace.DeleteItem(core.ItemLabels{Label: label}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	backlog := readBacklog(t, workspace, "")
+	closed, err := workspace.CloseIteration(core.IterationClosing{Label: "1"})
+
+	if iteration := backlog.Iterations[0]; len(iteration.Items) != 0 || iteration.DoneItems != 0 || iteration.DiscardedItems != 0 {
+		t.Errorf("ReadBacklog() iteration = %+v, want no item and nothing counted", iteration)
+	}
+	if err != nil || closed.Ending != "finished" {
+		t.Errorf("CloseIteration() = %+v, %v; want it finished, with no open item stopping it and no reason needed", closed, err)
+	}
+}
+
+func TestTheLabelOfADeletedItemStaysTaken(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Deleted", Document: criteria()})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, storyErr := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "3", Title: "Again", Document: criteria()})
+	_, spikeErr := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "3", Title: "Again", Document: timeBoxed()})
+
+	for _, err := range []error{storyErr, spikeErr} {
+		if err == nil || err.Error() != lockedRefusal {
+			t.Errorf("creating an item with the label of a deleted one: error = %v, want %q", err, lockedRefusal)
+		}
+	}
+}
