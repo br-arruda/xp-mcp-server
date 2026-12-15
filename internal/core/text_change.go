@@ -16,11 +16,18 @@ type TextChange struct {
 	Type    string
 	Text    string
 	Version string
+	Append  bool
 }
 
 // The file is written inside the write transaction of the database, so that agents writing the
 // same text take turns; a person saving in an editor does not take part in that turn.
 func (w Workspace) ChangeText(change TextChange) (Text, error) {
+	if change.Append && change.Version != "" {
+		return Text{}, errors.New("give either the version of the text that was read, to replace it, or append, to add to its end, not both")
+	}
+	if !change.Append && change.Version == "" {
+		return Text{}, errors.New("give the version of the text that was read, to replace it, or append, to add to its end")
+	}
 	project, err := w.chooseProject(change.Project)
 	if err != nil {
 		return Text{}, err
@@ -31,13 +38,37 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 		if err != nil {
 			return err
 		}
-		return replaceText(text, []byte(change.Text), change.Version)
+		content := []byte(change.Text)
+		if change.Append {
+			content, err = appendText(text.Path, content)
+			text.Text, text.Version = string(content), versionOf(content)
+			return err
+		}
+		text.Text, text.Version = change.Text, versionOf(content)
+		return replaceText(text, content, change.Version)
 	})
 	if err != nil {
 		return Text{}, err
 	}
-	text.Text, text.Version = change.Text, versionOf([]byte(change.Text))
 	return text, nil
+}
+
+// The whole text is answered from the file, because other appends may have come before this one.
+func appendText(path string, content []byte) ([]byte, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := file.Write(content); err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
 }
 
 // The new text is put in place only where no file is, so that a file saved by an editor after the

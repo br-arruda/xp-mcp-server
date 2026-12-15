@@ -97,3 +97,50 @@ func TestATextChangedOrCreatedSinceItWasReadIsNotWrittenAndTheRefusalCarriesItAs
 }
 
 func ptr(text string) *string { return &text }
+
+func TestAppendingAddsTheTextToTheEndExactlyAsGivenWithoutAVersionCreatingTheFileWhenThereIsNone(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+	path := filepath.Join(textsOf(home, "feature-a"), "1", "14a.md")
+
+	first, firstErr := workspace.ChangeText(core.TextChange{Label: "14a", Text: "No final newline", Append: true})
+	second, secondErr := workspace.ChangeText(core.TextChange{Label: "14a", Text: "\r\nSecond.", Append: true})
+
+	whole := "No final newline\r\nSecond."
+	want := core.Text{Project: "feature-a", Type: "story", Label: "14a", Path: path, Text: whole, Version: versionOf(whole)}
+	if firstErr != nil || secondErr != nil || first.Text != "No final newline" || !reflect.DeepEqual(second, want) {
+		t.Errorf("ChangeText() appending = %+v and %+v, errors %v and %v; want the first text and then %+v",
+			first, second, firstErr, secondErr, want)
+	}
+	assertFiles(t, filepath.Dir(path), map[string]string{"14a.md": whole})
+}
+
+func TestATextChangeGivesEitherTheVersionReadOrAppendNeitherBothNorNone(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+
+	for _, refused := range []struct {
+		change core.TextChange
+		want   string
+	}{
+		{core.TextChange{Label: "14a", Text: "x", Version: versionOf(""), Append: true},
+			"give either the version of the text that was read, to replace it, or append, to add to its end, not both"},
+		{core.TextChange{Label: "14a", Text: "x"},
+			"give the version of the text that was read, to replace it, or append, to add to its end"},
+	} {
+		text, err := workspace.ChangeText(refused.change)
+
+		if err == nil || err.Error() != refused.want || text != (core.Text{}) {
+			t.Errorf("ChangeText(%+v) = %+v, error %v; want nothing and %q", refused.change, text, err, refused.want)
+		}
+	}
+	if read := readText(t, workspace, core.ItemLabels{Label: "14a"}); read.Text != "" {
+		t.Errorf("the text after the refusals is %q, want it not written", read.Text)
+	}
+}
