@@ -50,7 +50,7 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 }
 
 func checkMove(item Item, move ItemMove) (target string, err error) {
-	if err := item.refuseIfClosed(); err != nil {
+	if err := item.RefuseIfClosed(); err != nil {
 		return "", err
 	}
 	if move.Before == item.Label {

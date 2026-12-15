@@ -3,6 +3,7 @@ package main_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -85,6 +86,33 @@ func TestEditWithoutFieldFlagsAndWithoutAnEditorRefusesSayingToSetItOrToUseTheFl
 	want := "xp edit: there is no editor to open; set EDITOR, or give the fields to change as flags\n"
 	if stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp edit without EDITOR: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
+	}
+}
+
+func TestEditOfADoneOrDiscardedItemIsRefusedBeforeTheEditorOpens(t *testing.T) {
+	for status, flags := range map[string][]string{"done": nil, "discarded": {"--reason", "Obsolete"}} {
+		t.Run(status, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+			projectWithAStory(t, checkout, "feature-a")
+			if _, stderr, exit := runXP(t, checkout, slices.Concat([]string{"status"}, flags, []string{"1", status})...); exit != 0 {
+				t.Fatalf("xp status %s: error output %q, exit status %d", status, stderr, exit)
+			}
+			opened := filepath.Join(t.TempDir(), "opened")
+			standInEditor(t, "touch "+opened)
+
+			stdout, stderr, exit := runXP(t, checkout, "edit", "1")
+
+			reason := `story "1" is ` + status + " since "
+			if stdout != "" || !strings.HasPrefix(stderr, "xp edit: "+reason) ||
+				!strings.HasSuffix(stderr, "; a done or discarded story never changes again\n") || exit != 1 {
+				t.Errorf("xp edit of a %s story: printed %q, error output %q, exit status %d; want nothing, a refusal starting with %q and 1",
+					status, stdout, stderr, exit, reason)
+			}
+			if _, err := os.Stat(opened); err == nil {
+				t.Errorf("xp edit of a %s story opened the editor, want it refused before", status)
+			}
+		})
 	}
 }
 

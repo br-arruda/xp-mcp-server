@@ -27,7 +27,7 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		if err != nil {
 			return err
 		}
-		if err := item.refuseIfClosed(); err != nil {
+		if err := item.RefuseIfClosed(); err != nil {
 			return err
 		}
 		if err := refuseLabelOrType(item, change.Document); err != nil {

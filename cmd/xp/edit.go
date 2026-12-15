@@ -46,6 +46,9 @@ func editItem(args []string, stdout io.Writer) error {
 	}
 	change := core.ItemChange{Project: *project, Label: flags.Arg(0), Title: *title, Document: document}
 	if *title == "" && len(document) == 0 {
+		if err := read.RefuseIfClosed(); err != nil {
+			return err
+		}
 		return editInEditor(workspace, read, change, *output, stdout)
 	}
 	item, err := changeItem(workspace, read, change)
