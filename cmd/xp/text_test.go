@@ -118,3 +118,21 @@ func TestShowTextPathPrintsThePathWithoutReadingTheFile(t *testing.T) {
 		}
 	}
 }
+
+func TestShowTextRefusesThePathTogetherWithAnOutputFormat(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	for _, args := range [][]string{
+		{"show", "text", "--path", "--output", "json", "1"},
+		{"show", "--output", "text", "text", "--path", "1"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, args...)
+
+		want := "xp show: --path prints only the path, so it takes no --output\n"
+		if stdout != "" || !strings.HasPrefix(stderr, want) || status != 2 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 2", args, stdout, stderr, status, want)
+		}
+	}
+}

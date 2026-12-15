@@ -239,6 +239,11 @@ func showText(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	outputGiven := false
+	flags.Visit(func(given *flag.Flag) { outputGiven = outputGiven || given.Name == "output" })
+	if *path && outputGiven {
+		return misuse{"--path prints only the path, so it takes no --output"}
+	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
