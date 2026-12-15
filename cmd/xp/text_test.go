@@ -220,3 +220,17 @@ func TestShowPrintsThePlaceOfTheTextOfAnItemOnceItIsWritten(t *testing.T) {
 		t.Errorf("xp show: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 }
+
+func TestShowIterationPrintsThePlaceOfItsTextOnceItIsWritten(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	standardInput(t, "Lessons.\n")
+	runXP(t, checkout, "edit", "text", "--append", "--from", "-", "iteration", "1")
+
+	stdout, stderr, status := runXP(t, checkout, "show", "iteration", "1")
+
+	if !strings.Contains(stdout, "\nStatus: open\nCreated: ") || !strings.Contains(stdout, "\nText: iterations/1.md\n\n") || stderr != "" || status != 0 {
+		t.Errorf("xp show iteration: printed %q, error output %q, exit status %d; want the line Text: iterations/1.md after the dates", stdout, stderr, status)
+	}
+}
