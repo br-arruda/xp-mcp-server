@@ -17,11 +17,11 @@ Treat a refusal as information about the state of the work, not as an obstacle t
 
 const labelNotAWord = " A label cannot be a word of the command line; the refusal lists them."
 
-func New(workingDir string) *mcp.Server {
+func New(workingDir, build string) *mcp.Server {
 	workspace, err := core.OpenWorkspace(workingDir)
 	opened := openedWorkspace{workspace: workspace, err: err}
 	answeredItem := answeredItemSchema()
-	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: "0.0.0"}, &mcp.ServerOptions{Instructions: instructions})
+	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_project",
 		Description: "Create a project of this repository, open, with the given label, and return it." + labelNotAWord,

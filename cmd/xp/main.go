@@ -165,7 +165,7 @@ func serveMCP(args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return server.New(workingDir).Run(context.Background(), &mcp.StdioTransport{})
+	return server.New(workingDir, buildDescription()).Run(context.Background(), &mcp.StdioTransport{})
 }
 
 func printBacklog(args []string, stdout io.Writer) error {

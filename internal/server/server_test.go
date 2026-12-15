@@ -200,11 +200,27 @@ func TestWhenTheRepositoryCannotBeFoundTheToolsSayWhatIsMissing(t *testing.T) {
 	}
 }
 
+func TestTheServerAnnouncesTheBuildItWasGiven(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connectToBuild(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"),
+		"0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)")
+
+	info := session.InitializeResult().ServerInfo
+	if info.Name != "xp" || info.Version != "0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)" {
+		t.Errorf("the server announced %+v, want xp with the build it was given", info)
+	}
+}
+
 func connect(t *testing.T, workingDir string) *mcp.ClientSession {
+	t.Helper()
+	return connectToBuild(t, workingDir, "development build")
+}
+
+func connectToBuild(t *testing.T, workingDir, build string) *mcp.ClientSession {
 	t.Helper()
 	ctx := context.Background()
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	if _, err := server.New(workingDir).Connect(ctx, serverTransport, nil); err != nil {
+	if _, err := server.New(workingDir, build).Connect(ctx, serverTransport, nil); err != nil {
 		t.Fatal(err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0.0.0"}, nil)
