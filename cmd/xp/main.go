@@ -184,6 +184,9 @@ func showItem(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	output := outputFlag(flags)
 	deleted := flags.Bool("deleted", false, "print a deleted story or spike")
+	if parseFlags(flags, args, nil) == nil && flags.NArg() == 2 && flags.Arg(0) == "iteration" {
+		return showIteration(append(slices.Clone(args[:len(args)-2]), flags.Arg(1)), stdout)
+	}
 	itemType, positional, err := parseItem(flags, args, labelArgument)
 	var asked help
 	if errors.As(err, &asked) {
@@ -285,25 +288,36 @@ func closeRecord(args []string, stdout io.Writer) error {
 	if len(args) > 0 && slices.Contains(helpFlags, args[0]) {
 		return flag.ErrHelp
 	}
-	if len(args) == 0 || args[0] != "iteration" {
-		return misuse{`name the type of what to close, as in "close iteration <label>"`}
+	typed := len(args) > 0 && args[0] == "iteration"
+	if typed {
+		args = args[1:]
 	}
-	return closeIteration(args[1:], stdout)
+	return closeIteration(args, typed, stdout)
 }
 
-func closeIteration(args []string, stdout io.Writer) error {
+func closeIteration(args []string, typed bool, stdout io.Writer) error {
 	flags := flag.NewFlagSet("close iteration", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
-	if err := parse(flags, args, labelArgument); err != nil {
+	if err := parseFlags(flags, args, []string{labelArgument}); err != nil {
+		return err
+	}
+	positional := flags.Args()
+	if !typed && (len(positional) != 2 || positional[0] != "iteration") {
+		return misuse{`name the type of what to close, as in "close iteration <label>"`}
+	}
+	if !typed {
+		positional = positional[1:]
+	}
+	if err := checkCount(positional, []string{labelArgument}); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Label: flags.Arg(0), Reason: *reason})
+	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Label: positional[0], Reason: *reason})
 	if err != nil {
 		return err
 	}
@@ -348,9 +362,7 @@ func checkCount(positional, arguments []string) error {
 
 var itemTypeWords = []string{"story", "spike"}
 
-// The type of a story or a spike may come before the flags, as ADR-009 writes the grammar, or after
-// them. One argument more than the command needs is a type; one fewer after a type word means that
-// word was the label itself.
+// A label may equal a type word, so the number of arguments, not the word, tells a type from a label.
 func parseItem(flags *flag.FlagSet, args []string, arguments ...string) (itemType string, positional []string, err error) {
 	if len(args) > 0 && slices.Contains(itemTypeWords, args[0]) {
 		itemType, args = args[0], args[1:]

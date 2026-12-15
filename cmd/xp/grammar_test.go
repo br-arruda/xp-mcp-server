@@ -68,3 +68,29 @@ func TestALabelEqualToATypeWordStillNamesItsItemAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestTheTypeOfAnIterationMayComeAfterTheFlagsAsTheTypeOfAStoryOrASpikeMay(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	runXP(t, checkout, "create", "iteration", "2", "Second")
+
+	for _, run := range []struct {
+		args           []string
+		stdout, stderr string
+		status         int
+	}{
+		{[]string{"show", "--output", "yaml", "iteration", "1"}, "title: First\n", "", 0},
+		{[]string{"show", "--deleted", "iteration", "1"}, "", "xp show: flag provided but not defined: -deleted\n", 2},
+		{[]string{"close", "--project", "feature-a", "iteration", "2"}, `Iteration "2" is now closed, finished.` + "\n", "", 0},
+		{[]string{"close", "--project", "feature-a", "2"}, "", `xp close: name the type of what to close, as in "close iteration <label>"` + "\n", 2},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if !strings.Contains(stdout, run.stdout) || (run.stdout == "") != (stdout == "") || !strings.HasPrefix(stderr, run.stderr) ||
+			(run.stderr == "") != (stderr == "") || status != run.status {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, %q and %d",
+				run.args, stdout, stderr, status, run.stdout, run.stderr, run.status)
+		}
+	}
+}
