@@ -220,6 +220,53 @@ func TestRecoveringIsRefusedWithAnotherStatusIntoAClosedIterationWhileOpenOrWhen
 	}
 }
 
+func TestADiscardedItemComesBackOnlyIntoAnIterationThatEndedAndADoneOneIntoAnyClosedIteration(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "Finished"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Ended"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Discarded", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Done", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "3", Title: "Discarded", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "discarded", Reason: "Obsolete"})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "discarded", Reason: "Obsolete"})
+	for _, label := range []string{"1", "2", "3"} {
+		if _, err := workspace.DeleteItem(core.ItemLabels{Label: label}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finished, err := workspace.CloseIteration(core.IterationClosing{Label: "1"})
+	if err != nil || finished.Ending != "finished" {
+		t.Fatalf("CloseIteration(1) = %+v, %v; want it finished", finished, err)
+	}
+	if _, err := workspace.RecoverItem(core.ItemRecovery{Label: "3", Status: "discarded"}); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := workspace.CloseIteration(core.IterationClosing{Label: "2", Reason: "Story 3 was obsolete"}); err != nil || ended.Ending != "ended" {
+		t.Fatalf("CloseIteration(2) = %+v, %v; want it ended", ended, err)
+	}
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, discardedIntoFinished := workspace.RecoverItem(core.ItemRecovery{Label: "1", Status: "discarded"})
+	done, doneIntoFinished := workspace.RecoverItem(core.ItemRecovery{Label: "2", Status: "done"})
+	discarded, discardedIntoEnded := workspace.RecoverItem(core.ItemRecovery{Label: "3", Status: "discarded"})
+
+	want := `iteration "1" closed as finished on ` + finished.ClosedAt + `; a discarded item would contradict it`
+	if discardedIntoFinished == nil || discardedIntoFinished.Error() != want {
+		t.Errorf("RecoverItem() of a discarded story into a finished iteration error = %v, want %q", discardedIntoFinished, want)
+	}
+	if doneIntoFinished != nil || done.Status != "done" {
+		t.Errorf("RecoverItem() of a done story into a finished iteration = %+v, %v; want it done", done, doneIntoFinished)
+	}
+	if discardedIntoEnded != nil || discarded.Status != "discarded" {
+		t.Errorf("RecoverItem() of a discarded story into an ended iteration = %+v, %v; want it discarded", discarded, discardedIntoEnded)
+	}
+}
+
 func TestTheDeletedItemsOfAProjectAreListedAndEachIsReadWhole(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))

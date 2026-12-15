@@ -73,11 +73,24 @@ func checkRecovery(tx *sql.Tx, project string, item Item, status string) error {
 			`"xp status" changes its status after the recovery, under the usual rules`,
 			item.Type, item.Label, item.StatusBeforeDeletion, item.StatusBeforeDeletion)
 	}
+	if status == statusDiscarded {
+		return refuseIfFinished(tx, item.Iteration)
+	}
 	if status != statusPending && status != statusInProgress {
 		return nil
 	}
 	_, err := findOpenIteration(tx, project, item.Iteration, "a closed iteration never holds an open item")
 	return err
+}
+
+func refuseIfFinished(tx *sql.Tx, iteration string) error {
+	var ending, closedAt sql.NullString
+	err := tx.QueryRow(`SELECT document ->> '$.ending', closed_at FROM records WHERE type = 'iteration' AND label = ?`,
+		iteration).Scan(&ending, &closedAt)
+	if err != nil || ending.String != endingFinished {
+		return err
+	}
+	return fmt.Errorf("iteration %q closed as finished on %s; a discarded item would contradict it", iteration, closedAt.String)
 }
 
 type DeletedItems struct {
