@@ -1,7 +1,8 @@
 package core
 
 const (
-	statusOpen = "open"
+	statusOpen   = "open"
+	statusClosed = "closed"
 
 	statusPending    = "pending"
 	statusInProgress = "in_progress"
