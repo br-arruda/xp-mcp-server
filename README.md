@@ -44,9 +44,9 @@ backlog, every iteration, open and closed, one iteration whole or one story or s
 the title and the document of a story or spike, to reorder it or move it to another iteration, to
 change its status, and to close an iteration.
 
-A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <label>`.
-For a story or a spike the type may be left out, because one label names one item in the whole
-project; given, it is checked against the record. The same binary is the command line:
+The same binary is the command line. A command puts the verb first and the type of record after
+it: `xp <verb> [type] [flags] <label>`. For a story or a spike the type may be left out, because
+one label names one item in the whole project; given, it is checked against the record.
 
 ```sh
 xp create project <label>

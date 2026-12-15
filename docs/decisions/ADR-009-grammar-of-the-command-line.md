@@ -17,6 +17,8 @@ become commands too, and a second way of closing (a project) is planned.
 - For a story or a spike the type may be left out, because one label names one story or spike
   in the whole project: `xp show 12`, `xp edit 12`, `xp status 12 done`. Given, it is checked
   against the record.
+- The type may also come after the flags, right before the label (`xp show --output yaml story
+  12`): flags come before what is not a flag, and a person adds the type where the label is.
 - `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`.
 - New kinds of record enter as types, not as verbs: the text of an item and the settings of a
   project are read with `show` and changed with `edit`.
