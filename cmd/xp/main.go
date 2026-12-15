@@ -151,20 +151,12 @@ func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	deleted := flags.Bool("deleted", false, "print the deleted stories and spikes instead of the open backlog")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
-	}
-	if *deleted {
-		items, err := workspace.ReadDeletedItems(*project, "")
-		if err != nil {
-			return err
-		}
-		return writeRecord(stdout, *output, items, func() error { return writeDeletedItems(stdout, items) })
 	}
 	backlog, err := workspace.ReadBacklog(*project)
 	if err != nil {

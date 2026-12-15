@@ -44,26 +44,31 @@ func TestDeleteMarksAnItemDeletedAndRecoverBringsItBackWithTheStatusItHad(t *tes
 	}
 }
 
-func TestBacklogAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommandsRefuseThem(t *testing.T) {
+func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommandsRefuseThem(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
-	empty, _, _ := runXP(t, checkout, "backlog", "--deleted")
+	empty, _, _ := runXP(t, checkout, "list", "items", "--deleted")
 	if want := "Project feature-a\n\nThere is no deleted story or spike in this project.\n"; empty != want {
-		t.Errorf("xp backlog --deleted with nothing deleted printed %q, want %q", empty, want)
+		t.Errorf("xp list items --deleted with nothing deleted printed %q, want %q", empty, want)
 	}
 	deleted, err := workspace.DeleteItem(core.ItemLabels{Label: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	listed, stderr, status := runXP(t, checkout, "backlog", "--deleted")
-	want := "Project feature-a\n\nDeleted stories and spikes, with the status each had:\n" +
-		"  LABEL  TYPE   ITERATION  STATUS   DELETED" + strings.Repeat(" ", len(deleted.DeletedAt)-len("DELETED")) + "  TITLE\n" +
-		"  1      story  1          pending  " + deleted.DeletedAt + "  Story one\n"
-	if listed != want || stderr != "" || status != 0 {
-		t.Errorf("xp backlog --deleted: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
+	listed, stderr, status := runXP(t, checkout, "list", "items", "--deleted")
+	table := "LABEL  TYPE   ITERATION  STATUS BEFORE  DELETED" + strings.Repeat(" ", len(deleted.DeletedAt)-len("DELETED")) + "  TITLE\n" +
+		"1      story  1          pending        " + deleted.DeletedAt + "  Story one\n"
+	if want := "Project feature-a\n\n" + table; listed != want || stderr != "" || status != 0 {
+		t.Errorf("xp list items --deleted: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
+	}
+	if stories, _, _ := runXP(t, checkout, "list", "stories", "--deleted"); stories != listed {
+		t.Errorf("xp list stories --deleted printed %q, want %q", stories, listed)
+	}
+	if want := "Project feature-a\n\nThere is no deleted spike in this project.\n"; !strings.HasSuffix(mustRun(t, checkout, "list", "spikes", "--deleted"), want) {
+		t.Errorf("xp list spikes --deleted with no spike deleted, want %q", want)
 	}
 	shown, stderr, status := runXP(t, checkout, "show", "--deleted", "1")
 	if wantStart := "Story 1: Story one\nIteration: 1\nStatus: deleted\nDeleted: " + deleted.DeletedAt + ", was pending\n"; !strings.HasPrefix(shown, wantStart) ||
@@ -71,12 +76,15 @@ func TestBacklogAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommandsRefuseT
 		t.Errorf("xp show --deleted: printed %q, error output %q, exit status %d; want it starting with %q, nothing and 0",
 			shown, stderr, status, wantStart)
 	}
-	for _, run := range []struct{ args []string }{
-		{[]string{"backlog", "--deleted", "--output", "json"}},
-		{[]string{"show", "--deleted", "--output", "yaml", "1"}},
+	for _, run := range []struct {
+		format string
+		args   []string
+	}{
+		{"json", []string{"list", "items", "--deleted", "--output", "json"}},
+		{"yaml", []string{"show", "--deleted", "--output", "yaml", "1"}},
 	} {
 		printed, stderr, status := runXP(t, checkout, run.args...)
-		if record := decodeOutput(t, run.args[3], printed); !strings.Contains(printed, deleted.DeletedAt) || record == nil || stderr != "" || status != 0 {
+		if record := decodeOutput(t, run.format, printed); !strings.Contains(printed, deleted.DeletedAt) || record == nil || stderr != "" || status != 0 {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the record with its date of deletion", run.args, printed, stderr, status)
 		}
 	}
@@ -91,4 +99,13 @@ func TestBacklogAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommandsRefuseT
 	if want := `xp show: spike "S1" is not deleted` + "\n"; stderr != want || status != 1 {
 		t.Errorf("xp show --deleted of a spike not deleted: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
+}
+
+func mustRun(t *testing.T, workingDir string, args ...string) string {
+	t.Helper()
+	stdout, stderr, status := runXP(t, workingDir, args...)
+	if stderr != "" || status != 0 {
+		t.Fatalf("xp %v: error output %q, exit status %d", args, stderr, status)
+	}
+	return stdout
 }
