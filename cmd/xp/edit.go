@@ -66,15 +66,27 @@ type editable struct {
 }
 
 func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChange, output outputFormat, stdout io.Writer) error {
-	editor := os.Getenv("EDITOR")
-	if editor == "" {
-		return errors.New("there is no editor to open; set EDITOR, or give the fields to change as flags")
-	}
 	opened, err := editableText(read)
 	if err != nil {
 		return err
 	}
-	path, saved, err := openInEditor(editor, opened, stdout)
+	named := fmt.Sprintf("%s %q", read.Type, read.Label)
+	return inEditor(opened, "xp-edit-*.yaml", named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
+		item, err := writeEdited(workspace, read, change, saved)
+		return func() error {
+			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+		}, err
+	})
+}
+
+// The text the person saved is kept in its file whenever it is not written, so that it is never lost.
+func inEditor(opened []byte, pattern, named, otherwise string, stdout io.Writer,
+	write func(saved []byte) (printed func() error, err error)) error {
+	editor := os.Getenv("EDITOR")
+	if editor == "" {
+		return errors.New("there is no editor to open; set EDITOR, or " + otherwise)
+	}
+	path, saved, err := openInEditor(editor, opened, pattern, stdout)
 	if path == "" {
 		return err
 	}
@@ -85,25 +97,25 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 		if err := os.Remove(path); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(stdout, "Nothing changed in %s %q; nothing was written.\n", read.Type, read.Label)
+		_, err = fmt.Fprintf(stdout, "Nothing changed in %s; nothing was written.\n", named)
 		return err
 	}
-	item, err := writeEdited(workspace, read, change, saved)
+	printed, err := write(saved)
 	if err != nil {
 		return keptText(err, path)
 	}
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+	return printed()
 }
 
 func keptText(refusal error, path string) error {
 	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
 }
 
-func openInEditor(editor string, text []byte, stdout io.Writer) (path string, saved []byte, err error) {
-	file, err := os.CreateTemp("", "xp-edit-*.yaml")
+func openInEditor(editor string, text []byte, pattern string, stdout io.Writer) (path string, saved []byte, err error) {
+	file, err := os.CreateTemp("", pattern)
 	if err != nil {
 		return "", nil, err
 	}

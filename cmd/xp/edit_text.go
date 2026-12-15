@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -29,23 +30,66 @@ func editText(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	labels := core.ItemLabels{Project: *project, Label: positional[0], Type: recordType}
+	change := core.TextChange{Project: *project, Label: positional[0], Type: recordType, Append: *appended}
+	if *from == "" {
+		return editTextInEditor(workspace, labels, change, *output, stdout)
+	}
 	content, err := readFrom(*from)
 	if err != nil {
 		return err
 	}
-	change := core.TextChange{Project: *project, Label: positional[0], Type: recordType, Text: string(content), Append: *appended}
-	if !*appended {
-		read, err := workspace.ReadText(core.ItemLabels{Project: *project, Label: positional[0], Type: recordType})
-		if err != nil {
-			return err
-		}
-		change.Version = read.Version
+	change.Text = string(content)
+	var text core.Text
+	if *appended {
+		text, err = workspace.ChangeText(change)
+	} else {
+		text, err = replaceText(workspace, labels, change)
 	}
-	text, err := workspace.ChangeText(change)
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, text, printf(stdout, "The text of %s %q is written in %s.\n", text.Type, text.Label, text.Path))
+	return writeText(stdout, *output, text)
+}
+
+func editTextInEditor(workspace core.Workspace, labels core.ItemLabels, change core.TextChange, output outputFormat, stdout io.Writer) error {
+	read, err := workspace.ReadText(labels)
+	if err != nil {
+		return err
+	}
+	named := fmt.Sprintf("the text of %s %q", read.Type, read.Label)
+	return inEditor([]byte(read.Text), "xp-edit-*.md", named, "give the text with --from", stdout, func(saved []byte) (func() error, error) {
+		change.Text = string(saved)
+		text, err := changeReadText(workspace, read, change)
+		return func() error { return writeText(stdout, output, text) }, err
+	})
+}
+
+func replaceText(workspace core.Workspace, labels core.ItemLabels, change core.TextChange) (core.Text, error) {
+	read, err := workspace.ReadText(labels)
+	if err != nil {
+		return core.Text{}, err
+	}
+	return changeReadText(workspace, read, change)
+}
+
+// The core refuses a stale version with the text as JSON; a person reads the text as it is.
+func changeReadText(workspace core.Workspace, read core.Text, change core.TextChange) (core.Text, error) {
+	change.Version = read.Version
+	text, err := workspace.ChangeText(change)
+	if err == nil {
+		return text, nil
+	}
+	current, readErr := workspace.ReadText(core.ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
+	if readErr != nil || current.Version == read.Version {
+		return core.Text{}, err
+	}
+	return core.Text{}, fmt.Errorf("the text of %s %q changed since it was read, and nothing was changed; this is the text now:\n%s",
+		current.Type, current.Label, strings.TrimSuffix(current.Text, "\n"))
+}
+
+func writeText(stdout io.Writer, output outputFormat, text core.Text) error {
+	return writeRecord(stdout, output, text, printf(stdout, "The text of %s %q is written in %s.\n", text.Type, text.Label, text.Path))
 }
 
 func readFrom(path string) ([]byte, error) {
