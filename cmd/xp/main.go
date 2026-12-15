@@ -20,6 +20,7 @@ const usage = `usage: %[1]s <verb> [type] [flags] <label>
 
 The verb comes first, then the type of record. For a story or a spike the type may be left out,
 because one label names one story or spike in the whole project.
+A label cannot be a word of the command line: a verb, a type, a status or an artifact of the settings.
 
   mcp                                start the MCP server over standard input and output
   backlog                            print the open backlog of the project

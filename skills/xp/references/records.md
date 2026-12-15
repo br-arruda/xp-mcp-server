@@ -21,7 +21,8 @@ repository.
   whole project, whatever its iteration. A label is text: use a running number written as text
   (`"7"`) and never reuse one. The next number is one more than the items of every iteration,
   open and closed, which `read_iterations` counts by status. A deleted item is not counted and
-  keeps its label, so when the server refuses the label as taken, take the next number.
+  keeps its label, so when the server refuses the label as taken, take the next number. A label
+  cannot be a word of the command line; when the server refuses one, it answers the list.
 
 ## A new project
 

@@ -60,7 +60,8 @@ another agent or in an editor; the copy it replaced stays beside the file as `<n
 
 The same binary is the command line. A command puts the verb first and the type of record after
 it: `xp <verb> [type] [flags] <label>`. For a story or a spike the type may be left out, because
-one label names one item in the whole project; given, it is checked against the record.
+one label names one item in the whole project; given, it is checked against the record. No record
+may be labeled with a word of the command line.
 
 ```sh
 xp create project <label>
