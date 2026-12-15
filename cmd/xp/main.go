@@ -23,6 +23,8 @@ const usage = `usage: %[1]s <command> [flags] [arguments]
   show              print a story or a spike whole
   create project    create a project in this repository
   create iteration  create an open iteration in the project
+  create story      create a pending story at the end of an iteration
+  create spike      create a pending spike at the end of an iteration
   status            change the status of a story or a spike
 
 Run "%[1]s <command> --help" to see the flags and arguments of a command.`

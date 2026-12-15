@@ -186,6 +186,8 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"create"}, "xp create: needs project, iteration, story or spike"},
 		{[]string{"create", "task"}, `xp create: unknown kind "task"; use project, iteration, story or spike`},
 		{[]string{"create", "iteration", "1"}, "xp create: needs <label> <title>"},
+		{[]string{"create", "story", "--points", "two", "1", "Story"},
+			`xp create: invalid value "two" for flag -points: strconv.ParseFloat: parsing "two": invalid syntax`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, misuse.args...)
 
@@ -290,6 +292,50 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 	backlog, _, _ := runXP(t, checkout, "backlog", "--project", "feature-b")
 	if !strings.Contains(backlog, "Iteration 2: Second\n") {
 		t.Errorf("xp backlog --project feature-b printed %q, want the iteration created by xp create iteration", backlog)
+	}
+}
+
+func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusalsOfTheTools(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	runXP(t, checkout, "create", "project", "feature-a")
+	runXP(t, checkout, "create", "iteration", "1", "First")
+
+	for _, run := range []struct {
+		args, stdout, stderr []string
+	}{
+		{[]string{"create", "story", "--iteration", "1", "--criterion", "It shows.", "--criterion", "It edits.",
+			"--points", "2.5", "--theme", "CLI", "--origin", "review", "7", "Command line"},
+			[]string{`Story "7" created in iteration "1".`}, nil},
+		{[]string{"create", "spike", "--iteration", "1", "--uncertainty", "Does it work?", "--time-box", "2h", "S1", "Worktrees"},
+			[]string{`Spike "S1" created in iteration "1".`}, nil},
+		{[]string{"create", "story", "--iteration", "1", "8", "No criteria"}, nil,
+			[]string{`xp create: the story document is missing the field "acceptance_criteria"`}},
+		{[]string{"create", "spike", "--iteration", "1", "--uncertainty", "Why?", "S2", "No time box"}, nil,
+			[]string{`xp create: the spike document is missing the field "time_box"`}},
+		{[]string{"create", "story", "--iteration", "2", "--criterion", "It works.", "9", "Elsewhere"}, nil,
+			[]string{`xp create: iteration "2" does not exist in project "feature-a"`}},
+		{[]string{"create", "story", "--iteration", "1", "--criterion", "It works.", "S1", "Taken"}, nil,
+			[]string{`xp create: spike "S1" already exists in iteration "1"`}},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		wantStdout, wantStderr, wantStatus := lines(run.stdout), lines(run.stderr), min(len(run.stderr), 1)
+		if stdout != wantStdout || stderr != wantStderr || status != wantStatus {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, %q and %d",
+				run.args, stdout, stderr, status, wantStdout, wantStderr, wantStatus)
+		}
+	}
+	story, _, _ := runXP(t, checkout, "show", "7")
+	want := "Story 7: Command line\nIteration: 1\nStatus: pending\nPoints: 2.5\nTheme: CLI\nOrigin: review\n" +
+		"Acceptance criteria:\n  - It shows.\n  - It edits.\n"
+	if story != want {
+		t.Errorf("xp show 7 printed %q, want %q", story, want)
+	}
+	spike, _, _ := runXP(t, checkout, "show", "S1")
+	want = "Spike S1: Worktrees\nIteration: 1\nStatus: pending\nTime box: 2h\nUncertainties:\n  - Does it work?\n"
+	if spike != want {
+		t.Errorf("xp show S1 printed %q, want %q", spike, want)
 	}
 }
 
@@ -398,6 +444,10 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"create", "--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
 		{[]string{"create", "project", "--help"}, "usage: xp create project <label>\n", nil},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <label> <title>\n", []string{"-project"}},
+		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <label> <title>\n",
+			[]string{"-project", "-iteration", "-criterion", "-points", "-theme", "-origin"}},
+		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <label> <title>\n",
+			[]string{"-project", "-iteration", "-uncertainty", "-time-box"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
 	} {
