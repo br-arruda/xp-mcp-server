@@ -56,17 +56,26 @@ func replaceText(text Text, content []byte, version string) error {
 	if err != nil {
 		return errors.Join(err, os.Remove(written))
 	}
+	textMovedAside()
 	if versionOf(moved) != version {
 		if existed {
 			err = renameNoReplace(previous, text.Path)
 		}
 		return errors.Join(staleText(text, moved, version), err, os.Remove(written))
 	}
-	if err := renameNoReplace(written, text.Path); err != nil {
+	err = renameNoReplace(written, text.Path)
+	if errors.Is(err, fs.ErrExist) {
+		saved, readErr := os.ReadFile(text.Path)
+		err = errors.Join(staleText(text, saved, version), readErr)
+	}
+	if err != nil {
 		return errors.Join(err, os.Remove(written))
 	}
 	return nil
 }
+
+// The tests set it to save a file in place of the text at the one moment no other event reaches.
+var textMovedAside = func() {}
 
 // A text that has no file is moved aside as the empty text.
 func moveAside(path, previous string) (moved []byte, existed bool, err error) {
