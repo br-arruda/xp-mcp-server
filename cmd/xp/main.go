@@ -180,6 +180,9 @@ func showItem(args []string, stdout io.Writer) error {
 	if len(args) > 1 && args[0] == "iteration" {
 		return showIteration(args[1:], stdout)
 	}
+	if len(args) > 1 && args[0] == "text" {
+		return showText(args[1:], stdout)
+	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
@@ -209,6 +212,27 @@ func showItem(args []string, stdout io.Writer) error {
 		return err
 	}
 	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+}
+
+var textTypeWords = []string{"story", "spike", "iteration"}
+
+func showText(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("show text", flag.ContinueOnError)
+	project := projectFlag(flags)
+	recordType, positional, err := parseTyped(flags, args, textTypeWords, labelArgument)
+	if err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	text, err := workspace.ReadText(core.ItemLabels{Project: *project, Label: positional[0], Type: recordType})
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(stdout, text.Text)
+	return err
 }
 
 func moveItem(args []string, stdout io.Writer) error {
@@ -362,27 +386,31 @@ func checkCount(positional, arguments []string) error {
 
 var itemTypeWords = []string{"story", "spike"}
 
-// A label may equal a type word, so the number of arguments, not the word, tells a type from a label.
 func parseItem(flags *flag.FlagSet, args []string, arguments ...string) (itemType string, positional []string, err error) {
-	if len(args) > 0 && slices.Contains(itemTypeWords, args[0]) {
-		itemType, args = args[0], args[1:]
+	return parseTyped(flags, args, itemTypeWords, arguments...)
+}
+
+// A label may equal a type word, so the number of arguments, not the word, tells a type from a label.
+func parseTyped(flags *flag.FlagSet, args, typeWords []string, arguments ...string) (recordType string, positional []string, err error) {
+	if len(args) > 0 && slices.Contains(typeWords, args[0]) {
+		recordType, args = args[0], args[1:]
 	}
 	if err := parseFlags(flags, args, arguments); err != nil {
 		var asked help
 		if errors.As(err, &asked) {
-			asked.types = "[" + strings.Join(itemTypeWords, "|") + "]"
+			asked.types = "[" + strings.Join(typeWords, "|") + "]"
 			return "", nil, asked
 		}
 		return "", nil, err
 	}
 	positional = flags.Args()
 	switch {
-	case itemType != "" && len(positional) == len(arguments)-1:
-		itemType, positional = "", append([]string{itemType}, positional...)
-	case itemType == "" && len(positional) == len(arguments)+1 && slices.Contains(itemTypeWords, positional[0]):
-		itemType, positional = positional[0], positional[1:]
+	case recordType != "" && len(positional) == len(arguments)-1:
+		recordType, positional = "", append([]string{recordType}, positional...)
+	case recordType == "" && len(positional) == len(arguments)+1 && slices.Contains(typeWords, positional[0]):
+		recordType, positional = positional[0], positional[1:]
 	}
-	return itemType, positional, checkCount(positional, arguments)
+	return recordType, positional, checkCount(positional, arguments)
 }
 
 func openWorkspace() (core.Workspace, error) {
