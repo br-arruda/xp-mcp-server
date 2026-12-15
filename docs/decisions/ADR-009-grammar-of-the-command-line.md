@@ -1,8 +1,9 @@
 # ADR-009 — The grammar of the command line
 
 **Date:** 2026-12-15
-**Status:** Accepted — revised in place on 2026-12-15: the type after the flags, and the words of
-the command line reserved, so that no label can be one
+**Status:** Accepted — revised in place on 2026-12-15: the type after the flags; the words of
+the command line reserved, so that no label can be one; the flags of the program itself and the
+verb that installs the skill
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -36,6 +37,10 @@ become commands too, and a second way of closing (a project) is planned.
   with no type right before it, is a wrong use. Decided by the owner on 2026-12-15, after a
   review found `settings` meaning the settings in one verb and a story of that label in another.
 - `xp backlog` stays as a named view, the open work in order; it is not a type.
+- The program has flags of its own, read only as its first word: `--help` and `--version`.
+  They are not verbs and reserve no word.
+- `xp install skill` follows the grammar with a type that takes no label, as `settings` does.
+  It is the one command that needs no project and no repository (ADR-010).
 - The verbs match the tools of the MCP server, which already put the verb first
   (`create_story`, `read_item`, `close_iteration`).
 

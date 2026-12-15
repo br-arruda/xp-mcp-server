@@ -17,6 +17,9 @@
   _Source: owner's decision 2026-12-14; ADR-004-sqlite-per-project-with-json-document_
 
 ## Infra
+- **Never create a version tag by hand: the release job creates it on `master` from the commits
+  since the last one, and publishes the release.**
+  _Source: owner's decision 2026-12-15; ADR-010-checks-releases-and-installation_
 
 ## Integrations
 - **The server never opens a network connection; the projection in issues is published by the
@@ -50,6 +53,9 @@
   branch lands on `master` as it is_
 
 ## Quality
+- **A change reaches `master` only through a pull request whose check passed in GitHub Actions:
+  `mise run check` and the Quality Gate of Sonar.**
+  _Source: owner's decision 2026-12-15; ADR-010-checks-releases-and-installation_
 
 ## Security
 - **Never cite the name, a link or a path of a private project in anything that goes to git or
@@ -58,6 +64,17 @@
 - **Never write the address of the Sonar server or a token in a versioned file; they come from
   `SONAR_HOST_URL` and `SONAR_TOKEN`, in the environment or in the local `.env`.**
   _Source: owner's decision 2026-12-14: the repository is public and the server is his own_
+
+- **In a workflow, pin every action by the full commit of a released version, give each job only
+  the permission it needs, and hand a secret to the one step that uses it. Never run the code of
+  a pull request with secrets or with permission to write.**
+  _Source: ADR-010-checks-releases-and-installation: the workflows hold the Sonar token and write
+  releases, in a public repository_
+
+- **`xp install skill` replaces only a real folder that holds its own mark; anything else at the
+  destination or at the link is refused, and nothing is written.**
+  _Source: owner's decision 2026-12-15: it must never conflict with a skill the person already
+  has; ADR-010-checks-releases-and-installation_
 
 - **No tool of the MCP server deletes or recovers a record, nor answers the content of a deleted
   one; only the command line does.**
