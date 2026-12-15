@@ -23,13 +23,29 @@ func TestMain(m *testing.M) {
 	os.Exit(runWithBuiltBinary(m))
 }
 
+// A test that reaches the editor without setting its own fails at once instead of opening the
+// person's, and whatever any test leaves in the temporary directory goes with the run.
 func runWithBuiltBinary(m *testing.M) int {
-	dir, err := os.MkdirTemp("", "xp-binary")
+	dir, err := os.MkdirTemp("", "xp-test-run")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
+	editor := filepath.Join(dir, "editor")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho 'a test reached the editor without setting its own' >&2\nexit 97\n"), 0o700); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	temporary := filepath.Join(dir, "tmp")
+	if err := os.Mkdir(temporary, 0o700); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if err := errors.Join(os.Setenv("EDITOR", editor), os.Setenv("TMPDIR", temporary)); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	binary = filepath.Join(dir, "xp")
 	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "building xp: %v\n%s", err, output)

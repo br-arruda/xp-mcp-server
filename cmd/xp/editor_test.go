@@ -229,3 +229,22 @@ func TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingShowsTheTextNow
 		t.Errorf("%s holds %q (%v), want the text saved meanwhile", story, content, err)
 	}
 }
+
+var systemTempDir = os.TempDir()
+
+func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingInTheSystemTemporaryDirectory(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "1")
+
+	reason, kept, found := strings.Cut(strings.TrimSuffix(stderr, "\n"), "\nNothing was written; your text is kept in ")
+	if want := "xp edit: the editor failed: exit status 97"; reason != want || !found || stdout != "" || status != 1 {
+		t.Errorf("xp edit with no editor set by the test: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+			stdout, stderr, status, want)
+	}
+	if filepath.Dir(kept) == systemTempDir {
+		t.Errorf("xp edit kept the text in %s, directly in the temporary directory of the system", kept)
+	}
+}
