@@ -22,7 +22,7 @@ func (w Workspace) CloseIteration(closing IterationClosing) (Iteration, error) {
 	if err != nil {
 		return Iteration{}, err
 	}
-	iteration := Iteration{Label: closing.Label, Status: statusClosed, Reason: closing.Reason}
+	var iteration Iteration
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
 		id, err := findOpenIteration(tx, project.label, closing.Label, "a closed iteration never reopens")
 		if err != nil {
@@ -31,18 +31,23 @@ func (w Workspace) CloseIteration(closing IterationClosing) (Iteration, error) {
 		if err := refuseOpenItems(tx, id, closing.Label); err != nil {
 			return err
 		}
-		if iteration.Ending, err = ending(tx, id, closing.Reason); err != nil {
+		ended, err := ending(tx, id, closing.Reason)
+		if err != nil {
 			return err
 		}
-		return tx.QueryRow(`UPDATE records SET status = :closed, closed_at = `+now+`, updated_at = `+now+`,
+		_, err = tx.Exec(`UPDATE records SET status = :closed, closed_at = `+now+`, updated_at = `+now+`,
 				document = CASE :reason
 					WHEN '' THEN json_set(document, '$.ending', :ending)
 					ELSE json_set(document, '$.ending', :ending, '$.reason', :reason)
 				END
-			WHERE id = :id RETURNING id, title, created_at, closed_at`,
-			sql.Named("closed", iteration.Status), sql.Named("ending", iteration.Ending),
-			sql.Named("reason", iteration.Reason), sql.Named("id", id)).
-			Scan(&iteration.ID, &iteration.Title, &iteration.CreatedAt, &iteration.ClosedAt)
+			WHERE id = :id`,
+			sql.Named("closed", statusClosed), sql.Named("ending", ended), sql.Named("reason", closing.Reason), sql.Named("id", id))
+		if err != nil {
+			return err
+		}
+		closed, err := findIteration(tx, project.label, closing.Label)
+		iteration = closed.Iteration
+		return err
 	})
 	return iteration, err
 }
