@@ -49,25 +49,26 @@ func (w Workspace) placeText(labels ItemLabels) (Text, error) {
 	}
 	var text Text
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		text, err = locateText(tx, project, labels)
+		text, _, err = locateText(tx, project, labels)
 		return err
 	})
 	return text, err
 }
 
-func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (Text, error) {
+func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (text Text, id int64, err error) {
 	record, err := findTextRecord(tx, project.label, labels)
 	if err != nil {
-		return Text{}, err
+		return Text{}, 0, err
 	}
 	path, err := textPath(project, record)
 	if err != nil {
-		return Text{}, err
+		return Text{}, 0, err
 	}
-	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}, nil
+	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}, record.id, nil
 }
 
 type textRecord struct {
+	id         int64
 	recordType string
 	iteration  string
 	label      string
@@ -76,13 +77,13 @@ type textRecord struct {
 func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, error) {
 	if labels.Type == iterationType {
 		iteration, err := findIteration(tx, project, labels.Label)
-		return textRecord{recordType: iterationType, label: iteration.Label}, err
+		return textRecord{id: iteration.ID, recordType: iterationType, label: iteration.Label}, err
 	}
 	item, err := findItem(tx, project, labels.Label)
 	if err != nil {
 		return textRecord{}, err
 	}
-	return textRecord{recordType: item.Type, iteration: item.Iteration, label: item.Label}, item.refuseOtherType(labels.Type)
+	return textRecord{id: item.ID, recordType: item.Type, iteration: item.Iteration, label: item.Label}, item.refuseOtherType(labels.Type)
 }
 
 // The place of a text is decided here alone, so that it can later come from the record or from the

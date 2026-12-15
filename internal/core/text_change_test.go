@@ -206,3 +206,39 @@ func TestNoLabelMakesATextBeWrittenOutsideTheFolderOfTheTexts(t *testing.T) {
 		t.Error("the folder of the texts exists after the refused writes, want nothing written")
 	}
 }
+
+func TestTheFirstWriteRecordsThePlaceOfTheTextInTheDocumentOfItsRecord(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Replaced", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14b", Title: "Appended", Document: criteria()})
+
+	for _, change := range []core.TextChange{
+		{Label: "14a", Text: "First.\n", Version: versionOf("")},
+		{Label: "14a", Text: "Second.\n", Version: versionOf("First.\n")},
+		{Label: "14b", Text: "Appended.\n", Append: true},
+		{Label: "1", Type: "iteration", Text: "Lessons.\n", Version: versionOf("")},
+	} {
+		if _, err := workspace.ChangeText(change); err != nil {
+			t.Fatalf("ChangeText(%+v) error = %v", change, err)
+		}
+	}
+
+	database := databaseOf(home, "feature-a")
+	want := map[string]string{
+		"14a": `{"storage":"local","path":"iterations/1/14a.md"}`,
+		"14b": `{"storage":"local","path":"iterations/1/14b.md"}`,
+		"1":   `{"storage":"local","path":"iterations/1.md"}`,
+	}
+	for _, record := range append(storedRecords(t, database, "story"), storedRecords(t, database, "iteration")...) {
+		var document map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(record.Document), &document); err != nil {
+			t.Fatal(err)
+		}
+		if string(document["text"]) != want[record.Label] {
+			t.Errorf("the document of %s holds the text %s, want %s", record.Label, document["text"], want[record.Label])
+		}
+	}
+}

@@ -34,8 +34,12 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 	}
 	var text Text
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		text, err = locateText(tx, project, ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
+		var id int64
+		text, id, err = locateText(tx, project, ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
 		if err != nil {
+			return err
+		}
+		if err := recordTextPlace(tx, project, id, text.Path); err != nil {
 			return err
 		}
 		content := []byte(change.Text)
@@ -51,6 +55,26 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 		return Text{}, err
 	}
 	return text, nil
+}
+
+type TextPlace struct {
+	Storage string `json:"storage"`
+	Path    string `json:"path"`
+}
+
+// The storage is recorded although local is the only one, because nothing migrates a database later.
+// The path is relative to the folder of the project, so that a copied folder still finds its texts.
+func recordTextPlace(tx *sql.Tx, project projectEntry, id int64, path string) error {
+	relative, err := filepath.Rel(filepath.Dir(project.database), path)
+	if err != nil {
+		return err
+	}
+	place, err := json.Marshal(TextPlace{Storage: "local", Path: filepath.ToSlash(relative)})
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE records SET document = json_set(document, '$.text', json(?)) WHERE id = ?`, string(place), id)
+	return err
 }
 
 // The whole text is answered from the file, because other appends may have come before this one.
