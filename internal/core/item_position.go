@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -29,11 +30,11 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 		if err != nil {
 			return err
 		}
-		iteration, err := findIteration(tx, project.label, target)
+		iteration, err := findOpenIteration(tx, project.label, target)
 		if err != nil {
 			return err
 		}
-		position, err := freePosition(tx, item, iteration, move.Before)
+		position, err := freePosition(tx, item, iteration, target, move.Before)
 		if err != nil {
 			return err
 		}
@@ -52,6 +53,9 @@ func checkMove(item Item, move ItemMove) (target string, err error) {
 	if err := item.refuseIfClosed(); err != nil {
 		return "", err
 	}
+	if move.Before == item.Label {
+		return "", fmt.Errorf("%s %q cannot go before itself", item.Type, item.Label)
+	}
 	if move.Version != item.Version {
 		return "", staleVersion(item, move.Version)
 	}
@@ -65,7 +69,22 @@ func checkMove(item Item, move ItemMove) (target string, err error) {
 	return move.Iteration, nil
 }
 
-func freePosition(tx *sql.Tx, item Item, iteration int64, before string) (position int64, err error) {
+func findOpenIteration(tx *sql.Tx, project, label string) (int64, error) {
+	iteration, err := findIteration(tx, project, label)
+	if err != nil {
+		return 0, err
+	}
+	var status string
+	if err := tx.QueryRow(`SELECT status FROM records WHERE id = ?`, iteration).Scan(&status); err != nil {
+		return 0, err
+	}
+	if status != statusOpen {
+		return 0, fmt.Errorf("iteration %q is %s; a story or spike goes only to an open iteration", label, status)
+	}
+	return iteration, nil
+}
+
+func freePosition(tx *sql.Tx, item Item, iteration int64, target, before string) (position int64, err error) {
 	if before == "" {
 		err = tx.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1 FROM records
 			WHERE type IN `+itemTypes+` AND parent = ? AND id != ?`, iteration, item.ID).Scan(&position)
@@ -73,6 +92,9 @@ func freePosition(tx *sql.Tx, item Item, iteration int64, before string) (positi
 	}
 	err = tx.QueryRow(`SELECT position FROM records WHERE type IN `+itemTypes+` AND parent = ? AND label = ?`,
 		iteration, before).Scan(&position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("story or spike %q is not in iteration %q", before, target)
+	}
 	if err != nil {
 		return 0, err
 	}

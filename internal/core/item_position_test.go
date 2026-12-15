@@ -104,6 +104,44 @@ func TestOnlyAPendingItemChangesIterationAndADoneOrDiscardedOneNeverMoves(t *tes
 	}
 }
 
+func TestAMoveBeforeAnItemOutsideTheTargetIterationOrToAnIterationThatIsNotOpenIsRefusedSayingWhy(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	closed := createIteration(t, workspace, core.NewIteration{Label: "3", Title: "Closed"})
+	closeIterationBypassingTheProduct(t, databaseOf(home, "feature-a"), closed.ID)
+	for _, label := range []string{"1", "2"} {
+		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
+	}
+	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "3", Title: "Story 3", Document: criteria()})
+	read := readItem(t, workspace, "1")
+	before := openLabels(t, workspace)
+
+	for _, refused := range []struct {
+		move core.ItemMove
+		want string
+	}{
+		{core.ItemMove{Before: "1"}, `story "1" cannot go before itself`},
+		{core.ItemMove{Before: "3"}, `story or spike "3" is not in iteration "1"`},
+		{core.ItemMove{Before: "2", Iteration: "2"}, `story or spike "2" is not in iteration "2"`},
+		{core.ItemMove{Before: "9"}, `story or spike "9" is not in iteration "1"`},
+		{core.ItemMove{Iteration: "7"}, `iteration "7" does not exist in project "feature-a"`},
+		{core.ItemMove{Iteration: "3"}, `iteration "3" is closed; a story or spike goes only to an open iteration`},
+	} {
+		refused.move.Label, refused.move.Version = "1", read.Version
+		_, err := workspace.ChangeItemPosition(refused.move)
+
+		if err == nil || !strings.Contains(err.Error(), refused.want) {
+			t.Errorf("ChangeItemPosition(%+v) error = %v, want one containing %q", refused.move, err, refused.want)
+		}
+	}
+	if after := openLabels(t, workspace); !reflect.DeepEqual(after, before) {
+		t.Errorf("backlog after the refused moves = %v, want the one of before, %v", after, before)
+	}
+}
+
 func TestAMoveFromAStaleVersionIsRefusedWithTheCurrentItemAndChangesNoOrder(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
