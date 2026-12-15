@@ -32,7 +32,8 @@ func editItem(args []string, stdout io.Writer) error {
 	itemType, positional, err := parseItem(flags, args, labelArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML."
+		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML. " +
+			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <label>".`
 		return asked
 	}
 	if err != nil {

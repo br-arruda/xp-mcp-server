@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -20,6 +21,11 @@ func editText(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit text", flag.ContinueOnError)
 	project, output, from, appended := editTextFlags(flags)
 	recordType, positional, err := parseTyped(flags, args, textTypeWords, labelArgument)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "Without --from it opens $EDITOR on the text and writes what was saved."
+		return asked
+	}
 	if err != nil {
 		return err
 	}
