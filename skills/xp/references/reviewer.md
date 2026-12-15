@@ -32,6 +32,14 @@ that the change works.
 4. Then go through the rest of the list of [review.md](review.md): tests, design, leftovers,
    records.
 
+## The reading of the set
+
+When the request is the reading at the end of an iteration, steps 1 to 3 do not apply. Read
+the whole range for what the request lists, which only shows with the stories side by side,
+and run the commands for tests, lint and types once. Give no verdict: report findings, each
+with `file:line` for every place it lives in, and what you would join, rename or correct. A
+defect of behaviour you meet on the way goes first, shown as any defect.
+
 ## Report
 
 In the language of the project, which is the language the request came in. At most 30 lines:
