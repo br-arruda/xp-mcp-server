@@ -18,10 +18,12 @@ import (
 
 const usage = `usage: %[1]s <command> [flags] [arguments]
 
-  mcp      start the MCP server over standard input and output
-  backlog  print the open backlog of the project
-  show     print a story or a spike whole
-  status   change the status of a story or a spike
+  mcp               start the MCP server over standard input and output
+  backlog           print the open backlog of the project
+  show              print a story or a spike whole
+  create project    create a project in this repository
+  create iteration  create an open iteration in the project
+  status            change the status of a story or a spike
 
 Run "%[1]s <command> --help" to see the flags and arguments of a command.`
 
@@ -36,12 +38,15 @@ type help struct {
 
 func (help) Error() string { return "help requested" }
 
+var helpFlags = []string{"-h", "-help", "--help"}
+
 type subcommand func(args []string, stdout io.Writer) error
 
 var subcommands = map[string]subcommand{
 	"mcp":     serveMCP,
 	"backlog": printBacklog,
 	"show":    showItem,
+	"create":  create,
 	"status":  changeStatus,
 }
 
@@ -53,7 +58,7 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return printUsage(name, stderr)
 	}
-	if slices.Contains([]string{"-h", "-help", "--help"}, args[0]) {
+	if slices.Contains(helpFlags, args[0]) {
 		return printHelp(name, stdout)
 	}
 	if subcommands[args[0]] == nil {
@@ -61,6 +66,9 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 		return printUsage(name, stderr)
 	}
 	err := subcommands[args[0]](args[1:], stdout)
+	if errors.Is(err, flag.ErrHelp) {
+		return printHelp(name, stdout)
+	}
 	var asked help
 	if errors.As(err, &asked) {
 		return printCommandHelp(name, asked, stdout)

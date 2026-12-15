@@ -183,6 +183,9 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"status", "--discovery"}, "xp status: flag needs an argument: -discovery"},
 		{[]string{"status", "--reason"}, "xp status: flag needs an argument: -reason"},
 		{[]string{"show"}, "xp show: needs <label>"},
+		{[]string{"create"}, "xp create: needs project, iteration, story or spike"},
+		{[]string{"create", "task"}, `xp create: unknown kind "task"; use project, iteration, story or spike`},
+		{[]string{"create", "iteration", "1"}, "xp create: needs <label> <title>"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, misuse.args...)
 
@@ -258,6 +261,43 @@ func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
 	if want := `xp show: story or spike "9" does not exist in project "feature-a"` + "\n"; stderr != want || status != 1 {
 		t.Errorf("xp show 9: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
+}
+
+func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTools(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+
+	for _, run := range []struct {
+		args, stdout, stderr []string
+	}{
+		{[]string{"create", "project", "feature-a"}, []string{`Project "feature-a" created.`}, nil},
+		{[]string{"create", "iteration", "1", "First"}, []string{`Iteration "1" created.`}, nil},
+		{[]string{"create", "iteration", "1", "Again"}, nil,
+			[]string{`xp create: iteration "1" already exists in project "feature-a"`}},
+		{[]string{"create", "project", "feature-b"}, []string{`Project "feature-b" created.`}, nil},
+		{[]string{"create", "iteration", "--project", "feature-b", "2", "Second"}, []string{`Iteration "2" created.`}, nil},
+		{[]string{"create", "iteration", "3", "Third"}, nil, []string{`xp create: there is more than one open project ` +
+			`in this repository; give the label of one of "feature-a", "feature-b"`}},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		wantStdout, wantStderr, wantStatus := lines(run.stdout), lines(run.stderr), min(len(run.stderr), 1)
+		if stdout != wantStdout || stderr != wantStderr || status != wantStatus {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, %q and %d",
+				run.args, stdout, stderr, status, wantStdout, wantStderr, wantStatus)
+		}
+	}
+	backlog, _, _ := runXP(t, checkout, "backlog", "--project", "feature-b")
+	if !strings.Contains(backlog, "Iteration 2: Second\n") {
+		t.Errorf("xp backlog --project feature-b printed %q, want the iteration created by xp create iteration", backlog)
+	}
+}
+
+func lines(texts []string) string {
+	if len(texts) == 0 {
+		return ""
+	}
+	return strings.Join(texts, "\n") + "\n"
 }
 
 func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
@@ -355,6 +395,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
 		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project"}},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project"}},
+		{[]string{"create", "--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
+		{[]string{"create", "project", "--help"}, "usage: xp create project <label>\n", nil},
+		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <label> <title>\n", []string{"-project"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
 	} {
