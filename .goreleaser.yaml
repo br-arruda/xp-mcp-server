@@ -10,6 +10,8 @@ builds:
 
 changelog:
   use: github
+  # One person writes this project, and the author's e-mail stays off the public release page.
+  format: "{{ .SHA }}: {{ .Message }}"
   groups:
     - title: Features
       regexp: '^feat(\([^)]+\))?!?:'
