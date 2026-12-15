@@ -2,7 +2,9 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,7 +31,7 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 		if err != nil {
 			return err
 		}
-		return replaceText(text.Path, []byte(change.Text))
+		return replaceText(text, []byte(change.Text), change.Version)
 	})
 	if err != nil {
 		return Text{}, err
@@ -39,23 +41,56 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 }
 
 // The new text is put in place only where no file is, so that a file saved by an editor after the
-// current one was moved aside is never overwritten.
-func replaceText(path string, content []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+// current one was moved aside is never overwritten. What was moved is compared rather than the file
+// in place, because a save can land between comparing a file and replacing it.
+func replaceText(text Text, content []byte, version string) error {
+	if err := os.MkdirAll(filepath.Dir(text.Path), 0o700); err != nil {
 		return err
 	}
-	written, err := writeBeside(path, content)
+	written, err := writeBeside(text.Path, content)
 	if err != nil {
 		return err
 	}
-	err = os.Rename(path, path+".previous")
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	previous := text.Path + ".previous"
+	moved, existed, err := moveAside(text.Path, previous)
+	if err != nil {
 		return errors.Join(err, os.Remove(written))
 	}
-	if err := renameNoReplace(written, path); err != nil {
+	if versionOf(moved) != version {
+		if existed {
+			err = renameNoReplace(previous, text.Path)
+		}
+		return errors.Join(staleText(text, moved, version), err, os.Remove(written))
+	}
+	if err := renameNoReplace(written, text.Path); err != nil {
 		return errors.Join(err, os.Remove(written))
 	}
 	return nil
+}
+
+// A text that has no file is moved aside as the empty text.
+func moveAside(path, previous string) (moved []byte, existed bool, err error) {
+	err = os.Rename(path, previous)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	moved, err = os.ReadFile(previous)
+	return moved, true, err
+}
+
+// The current text goes whole into the refusal so that the caller merges its text into it and tries
+// again without another read.
+func staleText(current Text, content []byte, read string) error {
+	current.Text, current.Version = string(content), versionOf(content)
+	answer, err := json.Marshal(current)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("the text of %s %q changed since version %s was read, and nothing was written; merge your text "+
+		"into the text as it is now, below, and try again with its version:\n%s", current.Type, current.Label, read, answer)
 }
 
 func writeBeside(path string, content []byte) (string, error) {

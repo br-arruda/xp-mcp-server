@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -65,3 +66,34 @@ func assertFiles(t *testing.T, folder string, want map[string]string) {
 		t.Errorf("the files in %s are %q, want %q", folder, got, want)
 	}
 }
+
+func TestATextChangedOrCreatedSinceItWasReadIsNotWrittenAndTheRefusalCarriesItAsItIsNow(t *testing.T) {
+	for name, before := range map[string]*string{"changed": ptr("Read.\n"), "created": nil} {
+		t.Run(name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+			createProject(t, workspace, "feature-a")
+			createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+			createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+			path := filepath.Join(textsOf(home, "feature-a"), "1", "14a.md")
+			if before != nil {
+				writeText(t, path, *before)
+			}
+			read := readText(t, workspace, core.ItemLabels{Label: "14a"})
+			writeText(t, path, "Saved in an editor.\n")
+
+			text, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "Mine.\n", Version: read.Version})
+
+			current, _ := json.Marshal(core.Text{Project: "feature-a", Type: "story", Label: "14a", Path: path,
+				Text: "Saved in an editor.\n", Version: versionOf("Saved in an editor.\n")})
+			want := `the text of story "14a" changed since version ` + read.Version + ` was read, and nothing was written; ` +
+				"merge your text into the text as it is now, below, and try again with its version:\n" + string(current)
+			if err == nil || err.Error() != want || text != (core.Text{}) {
+				t.Errorf("ChangeText() = %+v, error %v; want nothing and %q", text, err, want)
+			}
+			assertFiles(t, filepath.Dir(path), map[string]string{"14a.md": "Saved in an editor.\n"})
+		})
+	}
+}
+
+func ptr(text string) *string { return &text }
