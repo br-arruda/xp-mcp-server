@@ -62,3 +62,67 @@ func unknownStatus(recordType, status string, known []string) error {
 	}
 	return fmt.Errorf("unknown %s status %q; use one of %s", recordType, status, strings.Join(quoted, ", "))
 }
+
+type ItemFilter struct {
+	Project   string
+	Type      string
+	Iteration string
+	Status    string
+}
+
+type Items struct {
+	Project string       `json:"project"`
+	Items   []ListedItem `json:"items"`
+}
+
+type ListedItem struct {
+	Iteration string `json:"iteration"`
+	BacklogItem
+}
+
+func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
+	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
+		return Items{}, unknownStatus("item", filter.Status, itemStatuses)
+	}
+	chosen, err := w.chooseProject(filter.Project)
+	if err != nil {
+		return Items{}, err
+	}
+	items := Items{Project: chosen.label}
+	err = readFrom(chosen.database, func(tx *sql.Tx) (err error) {
+		if filter.Iteration != "" {
+			if _, err := findIteration(tx, chosen.label, filter.Iteration); err != nil {
+				return err
+			}
+		}
+		items.Items, err = listItems(tx, filter)
+		return err
+	})
+	return items, err
+}
+
+func listItems(tx *sql.Tx, filter ItemFilter) ([]ListedItem, error) {
+	return queryAll(tx, func(rows *sql.Rows) (listed ListedItem, err error) {
+		listed.BacklogItem, err = scanItem(rows, &listed.Iteration)
+		return listed, err
+	}, `SELECT iteration.label, `+itemColumns+`
+		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
+		WHERE item.type IN `+itemTypes+` AND item.status != :deleted
+			AND (:type = '' OR item.type = :type)
+			AND (:iteration = '' OR iteration.label = :iteration)
+			AND (:status = '' OR item.status = :status)
+		ORDER BY iteration.id, item.position`,
+		sql.Named("deleted", statusDeleted), sql.Named("type", filter.Type),
+		sql.Named("iteration", filter.Iteration), sql.Named("status", filter.Status))
+}
+
+func findIteration(tx *sql.Tx, project, label string) (ListedIteration, error) {
+	found, err := listIterations(tx, `iteration.label = :label`, sql.Named("label", label))
+	if err != nil {
+		return ListedIteration{}, err
+	}
+	if len(found) == 0 {
+		return ListedIteration{}, fmt.Errorf("iteration %q does not exist in project %q", label, project)
+	}
+	return found[0], nil
+}

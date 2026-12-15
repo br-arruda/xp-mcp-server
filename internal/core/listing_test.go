@@ -56,3 +56,81 @@ func readIterations(t *testing.T, workspace core.Workspace, status string) core.
 	}
 	return iterations
 }
+
+func TestTheStoriesAndSpikesOfAProjectAreListedInTheOrderOfTheBacklogWithoutTheDeletedOnesAndNarrowedByTheFilters(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	estimated := map[string]any{"acceptance_criteria": []any{"It works."}, "points": float64(3)}
+	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "5", Title: "Later", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: estimated})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Deleted", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Discarded", Document: timeBoxed()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Moved first", Document: criteria()})
+	moveItem(t, workspace, core.ItemMove{Label: "3", Before: "1"})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "discarded", Reason: "Obsolete"})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	all := readItems(t, workspace, core.ItemFilter{})
+
+	want := core.Items{Project: "feature-a", Items: []core.ListedItem{
+		{Iteration: "1", BacklogItem: core.BacklogItem{Type: "story", Label: "3", Title: "Moved first", Status: "pending"}},
+		{Iteration: "1", BacklogItem: core.BacklogItem{Type: "story", Label: "1", Title: "Done", Status: "done", Points: float64(3)}},
+		{Iteration: "1", BacklogItem: core.BacklogItem{Type: "spike", Label: "S1", Title: "Discarded", Status: "discarded", TimeBox: "2h"}},
+		{Iteration: "2", BacklogItem: core.BacklogItem{Type: "story", Label: "5", Title: "Later", Status: "pending"}},
+	}}
+	if !reflect.DeepEqual(all, want) {
+		t.Errorf("ReadItems() = %+v, want %+v", all, want)
+	}
+	for _, narrowed := range []struct {
+		filter core.ItemFilter
+		labels []string
+	}{
+		{core.ItemFilter{Type: "story"}, []string{"3", "1", "5"}},
+		{core.ItemFilter{Type: "spike"}, []string{"S1"}},
+		{core.ItemFilter{Iteration: "2"}, []string{"5"}},
+		{core.ItemFilter{Status: "pending"}, []string{"3", "5"}},
+		{core.ItemFilter{Iteration: "1", Status: "pending"}, []string{"3"}},
+		{core.ItemFilter{Type: "spike", Status: "in_progress"}, []string{}},
+	} {
+		labels := []string{}
+		for _, item := range readItems(t, workspace, narrowed.filter).Items {
+			labels = append(labels, item.Label)
+		}
+		if !reflect.DeepEqual(labels, narrowed.labels) {
+			t.Errorf("ReadItems(%+v) labels = %q, want %q", narrowed.filter, labels, narrowed.labels)
+		}
+	}
+}
+
+func TestListingItemsByAStatusOrAnIterationThatDoesNotExistIsRefusedSayingSo(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+
+	for _, refused := range []struct {
+		filter core.ItemFilter
+		want   string
+	}{
+		{core.ItemFilter{Status: "deleted"}, `unknown item status "deleted"; use one of "pending", "in_progress", "done", "discarded"`},
+		{core.ItemFilter{Iteration: "9"}, `iteration "9" does not exist in project "feature-a"`},
+	} {
+		if _, err := workspace.ReadItems(refused.filter); err == nil || err.Error() != refused.want {
+			t.Errorf("ReadItems(%+v) error = %v, want %q", refused.filter, err, refused.want)
+		}
+	}
+}
+
+func readItems(t *testing.T, workspace core.Workspace, filter core.ItemFilter) core.Items {
+	t.Helper()
+	items, err := workspace.ReadItems(filter)
+	if err != nil {
+		t.Fatalf("ReadItems() error = %v", err)
+	}
+	return items
+}
