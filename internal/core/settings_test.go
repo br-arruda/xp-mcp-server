@@ -131,6 +131,9 @@ func TestAChangeIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 			`the artifact "backlog" is not one of project_document, decisions, contracts, spikes, item_texts`},
 		{core.SettingsChange{Artifact: "decisions", Storage: "github", Path: "docs/"},
 			`the storage "github" is neither repository nor local`},
+		{core.SettingsChange{Artifact: "item_texts", Storage: "repository", Path: "docs/iterations/"},
+			`the texts of the items are kept only in the local folder of the project, because the server never reads or ` +
+				`writes files of the repository; give the storage local for item_texts`},
 		{core.SettingsChange{Artifact: "decisions", Storage: "local", Path: ""},
 			`the path of artifact "decisions" is empty; give a path relative to the root of the repository, or to the ` +
 				`folder of the project when the storage is local`},

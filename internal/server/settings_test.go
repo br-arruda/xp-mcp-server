@@ -30,7 +30,7 @@ func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSay
 	var read, changed, again settings
 	callTool(t, session, "read_settings", map[string]any{"project": "feature-a"}, &read)
 	callTool(t, session, "change_settings", map[string]any{
-		"artifact": "item_texts", "storage": "repository", "path": "docs/iterations/", "version": read.Version,
+		"artifact": "item_texts", "storage": "local", "path": "texts/", "version": read.Version,
 	}, &changed)
 	callTool(t, session, "read_settings", map[string]any{}, &again)
 
@@ -39,9 +39,9 @@ func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSay
 		last.Path != "iterations/" || last.Resolved != filepath.Join(folder, "iterations") || read.Version == "" {
 		t.Errorf("read_settings returned %+v, want the five artifacts, item_texts local in the folder of the project", read)
 	}
-	if last := changed.Storage[4]; last.Storage != "repository" || last.Resolved != "docs/iterations/" ||
+	if last := changed.Storage[4]; last.Path != "texts/" || last.Resolved != filepath.Join(folder, "texts") ||
 		!strings.HasPrefix(changed.Moved, "No file was moved") {
-		t.Errorf("change_settings returned %+v, want item_texts in the repository and the sentence that no file was moved", changed)
+		t.Errorf("change_settings returned %+v, want item_texts under texts/ and the sentence that no file was moved", changed)
 	}
 	if again.Moved != "" || !reflect.DeepEqual(again.Storage, changed.Storage) || again.Version != changed.Version {
 		t.Errorf("read_settings after the change returned %+v, want the settings that change_settings answered", again)

@@ -129,6 +129,10 @@ func (change SettingsChange) refuseUnaccepted() error {
 	if change.Storage != storageRepository && change.Storage != storageLocal {
 		return fmt.Errorf("the storage %q is neither repository nor local", change.Storage)
 	}
+	if change.Artifact == itemTexts && change.Storage != storageLocal {
+		return fmt.Errorf("the texts of the items are kept only in the local folder of the project, because the server " +
+			"never reads or writes files of the repository; give the storage local for item_texts")
+	}
 	if change.Path == "" {
 		return fmt.Errorf("the path of artifact %q is empty; give a path relative to the root of the repository, or to the "+
 			"folder of the project when the storage is local", change.Artifact)

@@ -56,9 +56,9 @@ func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
 
-	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--storage", "repository", "--path", "docs/iterations/", "item_texts")
+	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--storage", "repository", "--path", "docs/adr/", "decisions")
 
-	changed := "item_texts        repository  docs/iterations/  docs/iterations/\n"
+	changed := "decisions         repository  docs/adr/        docs/adr/\n"
 	moved := "No file was moved: what is at the old destination stays there, and a text of an item already written there " +
 		"is still read and written there.\n"
 	if !strings.Contains(stdout, changed) || !strings.HasSuffix(stdout, "\n"+moved) || stderr != "" || status != 0 {
@@ -71,6 +71,12 @@ func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved
 	stdout, stderr, status = runXP(t, checkout, "edit", "--project", "feature-a", "settings", "--storage", "github", "--path", "docs/", "decisions")
 	if want := `xp edit: the storage "github" is neither repository nor local` + "\n"; stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp edit settings with another storage: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+			stdout, stderr, status, want)
+	}
+	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--storage", "repository", "--path", "docs/iterations/", "item_texts")
+	if want := "xp edit: the texts of the items are kept only in the local folder of the project, because the server never " +
+		"reads or writes files of the repository; give the storage local for item_texts\n"; stdout != "" || stderr != want || status != 1 {
+		t.Errorf("xp edit settings of item_texts in the repository: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
 	}
 }
