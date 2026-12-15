@@ -29,6 +29,10 @@ func writeBacklog(w io.Writer, backlog core.Backlog) error {
 		}
 		out.printf("  %d done, %d discarded\n", iteration.DoneItems, iteration.DiscardedItems)
 	}
+	if len(backlog.Iterations) > 0 {
+		out.printf("\n")
+	}
+	out.printf("Closed iterations: %d\n", backlog.ClosedIterations)
 	return errors.Join(out.err, table.Flush())
 }
 

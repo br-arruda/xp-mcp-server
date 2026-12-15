@@ -157,7 +157,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	if !reflect.DeepEqual(read, done) {
 		t.Errorf("read_item returned %v, want %v", read, done)
 	}
-	if want := "Iteration 1: First\n  1 done, 0 discarded\n"; printed != want || stderr != "" || status != 0 {
+	if want := "Iteration 1: First\n  1 done, 0 discarded\n\nClosed iterations: 0\n"; printed != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, want)
 	}
 }

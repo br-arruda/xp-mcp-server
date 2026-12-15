@@ -7,8 +7,8 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-func TestTheBacklogPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndTheCountOfTheClosedOnes(t *testing.T) {
-	backlog := core.Backlog{Iterations: []core.BacklogIteration{
+func TestTheBacklogPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndTheCountsOfTheClosedOnes(t *testing.T) {
+	backlog := core.Backlog{ClosedIterations: 3, Iterations: []core.BacklogIteration{
 		{Label: "1", Title: "Walking skeleton", DoneItems: 2, DiscardedItems: 1, Items: []core.BacklogItem{
 			{Type: "story", Label: "7", Title: "Command line", Status: "in_progress", Points: float64(2)},
 			{Type: "spike", Label: "14a", Title: "Worktrees", Status: "pending", TimeBox: "2h"},
@@ -33,6 +33,8 @@ func TestTheBacklogPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndThe
 
 Iteration 2: Nothing open
   0 done, 0 discarded
+
+Closed iterations: 3
 `
 	if out.String() != want {
 		t.Errorf("writeBacklog() printed\n%s\nwant\n%s", out.String(), want)
@@ -42,11 +44,11 @@ Iteration 2: Nothing open
 func TestABacklogWithoutOpenIterationsPrintsALineSayingSo(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, core.Backlog{Iterations: []core.BacklogIteration{}}); err != nil {
+	if err := writeBacklog(&out, core.Backlog{Iterations: []core.BacklogIteration{}, ClosedIterations: 1}); err != nil {
 		t.Fatal(err)
 	}
 
-	if want := "There is no open iteration in this project.\n"; out.String() != want {
+	if want := "There is no open iteration in this project.\nClosed iterations: 1\n"; out.String() != want {
 		t.Errorf("writeBacklog() printed %q, want %q", out.String(), want)
 	}
 }

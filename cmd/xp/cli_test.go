@@ -22,14 +22,15 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyOpenProject(t *testing.T) {
 	want := "Iteration 1: First\n" +
 		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
 		"  1      story  pending  2         Story one\n" +
-		"  0 done, 0 discarded\n"
+		"  0 done, 0 discarded\n\n" +
+		"Closed iterations: 0\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout, stderr, status, want)
 	}
 }
 
-func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testing.T) {
+func TestBacklogOfAProjectWithoutOpenIterationsSaysSoAndCountsTheClosedOnesWithExitStatusZero(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	workspace, err := core.OpenWorkspace(checkout)
@@ -39,10 +40,16 @@ func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testi
 	if _, err := workspace.CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1"}); err != nil {
+		t.Fatal(err)
+	}
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	if want := "There is no open iteration in this project.\n"; stdout != want || stderr != "" || status != 0 {
+	if want := "There is no open iteration in this project.\nClosed iterations: 1\n"; stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 }
@@ -276,7 +283,8 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
 		"  1      story  pending  2         Story one\n" +
 		"  S1     spike  pending  30min     Spike one\n" +
-		"  0 done, 0 discarded\n"
+		"  0 done, 0 discarded\n\n" +
+		"Closed iterations: 0\n"
 	if backlog != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}
