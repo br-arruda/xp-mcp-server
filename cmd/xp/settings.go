@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -111,13 +110,13 @@ func refusedAsItem(err error, args []string) error {
 }
 
 func writeSettings(w io.Writer, settings core.Settings) error {
-	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	out := printer{w: table}
-	out.printf("Project %s\n\nARTIFACT\tSTORAGE\tPATH\tRESOLVED\n", settings.Project)
-	for _, destination := range settings.Storage {
-		out.printf("%s\t%s\t%s\t%s\n", destination.Artifact, destination.Storage, destination.Path, destination.Resolved)
-	}
-	if err := errors.Join(out.err, table.Flush()); err != nil {
+	err := writeTable(w, func(out *printer) {
+		out.printf("Project %s\n\nARTIFACT\tSTORAGE\tPATH\tRESOLVED\n", settings.Project)
+		for _, destination := range settings.Storage {
+			out.printf("%s\t%s\t%s\t%s\n", destination.Artifact, destination.Storage, destination.Path, destination.Resolved)
+		}
+	})
+	if err != nil {
 		return err
 	}
 	language := settings.Language.Mode
