@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -171,5 +172,33 @@ func TestTheTextOfADoneItemAndOfAClosedIterationIsStillRead(t *testing.T) {
 
 	if iterationErr != nil || itemErr != nil || iteration.Text != "Lessons.\n" || item.Text != "Results.\n" {
 		t.Errorf("ReadText() = %+v and %+v, errors %v and %v; want the lessons and the results", iteration, item, iterationErr, itemErr)
+	}
+}
+
+func TestNoLabelMakesTheTextBeReadOutsideTheFolderOfTheTexts(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	outside := filepath.Join(home, "outside")
+	writeText(t, outside+".md", "Not a text of the project.\n")
+	writeText(t, filepath.Join(textsOf(home, "feature-a"), "x.md"), "Not the text of story ../x.\n")
+	labels := []string{"../x", "a/b", "..", ".", outside}
+
+	for i, label := range labels {
+		createIteration(t, workspace, core.NewIteration{Label: label, Title: "Odd iteration " + label})
+		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Odd story " + label, Document: criteria()})
+		createStory(t, workspace, core.NewItem{Iteration: label, Label: fmt.Sprint("in-", i), Title: "Story of an odd iteration", Document: criteria()})
+	}
+
+	for i, label := range labels {
+		want := `the label "` + label + `" cannot be the name of a file, so no text can be kept for a record with it`
+		for _, labels := range []core.ItemLabels{{Label: label, Type: "iteration"}, {Label: label}, {Label: fmt.Sprint("in-", i)}} {
+			text, err := workspace.ReadText(labels)
+
+			if err == nil || err.Error() != want || text != (core.Text{}) {
+				t.Errorf("ReadText(%+v) = %+v, error %v; want nothing and %q", labels, text, err, want)
+			}
+		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -36,7 +37,11 @@ func (w Workspace) ReadText(labels ItemLabels) (Text, error) {
 	if err != nil {
 		return Text{}, err
 	}
-	text := Text{Project: project.label, Type: record.recordType, Label: record.label, Path: textPath(project, record)}
+	path, err := textPath(project, record)
+	if err != nil {
+		return Text{}, err
+	}
+	text := Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}
 	content, err := os.ReadFile(text.Path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Text{}, err
@@ -66,10 +71,16 @@ func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, 
 
 // The place of a text is decided here alone, so that it can later come from the record or from the
 // settings of the project without touching the reads and writes.
-func textPath(project projectEntry, record textRecord) string {
-	texts := filepath.Join(filepath.Dir(project.database), "iterations")
+func textPath(project projectEntry, record textRecord) (string, error) {
+	labels := []string{record.iteration, record.label}
 	if record.recordType == iterationType {
-		return filepath.Join(texts, record.label+".md")
+		labels = labels[1:]
 	}
-	return filepath.Join(texts, record.iteration, record.label+".md")
+	for _, label := range labels {
+		if label == "." || label == ".." || filepath.Base(label) != label {
+			return "", fmt.Errorf("the label %q cannot be the name of a file, so no text can be kept for a record with it", label)
+		}
+	}
+	labels[len(labels)-1] += ".md"
+	return filepath.Join(append([]string{filepath.Dir(project.database), "iterations"}, labels...)...), nil
 }
