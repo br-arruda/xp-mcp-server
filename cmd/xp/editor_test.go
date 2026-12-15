@@ -19,16 +19,20 @@ func standInEditor(t *testing.T, script string) {
 	t.Setenv("TMPDIR", t.TempDir())
 }
 
-func TestEditWithoutFieldFlagsOpensTheEditorOnTheTitleAndTheDocumentAsJSONAndWritesTheChange(t *testing.T) {
+func TestEditWithoutFieldFlagsOpensTheEditorOnTheTitleAndTheDocumentAsYAMLAndWritesTheChange(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
-	projectWithAStory(t, checkout, "feature-a")
-	seen := filepath.Join(t.TempDir(), "seen.json")
+	runXP(t, checkout, "create", "project", "feature-a")
+	runXP(t, checkout, "create", "iteration", "1", "First")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--theme", "CLI", "--origin", "review", "--points", "2",
+		"--criterion", "It works.", "--criterion", "Line one\nline two", "1", "Story one")
+	seen := filepath.Join(t.TempDir(), "seen.yaml")
 	standInEditor(t, `cp "$1" `+seen+`; sed -i 's/Story one/Edited/; s/It works\./It is edited./' "$1"`)
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
-	want := "Story 1: Edited\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It is edited.\n"
+	want := "Story 1: Edited\nIteration: 1\nStatus: pending\nPoints: 2\nTheme: CLI\nOrigin: review\n" +
+		"Acceptance criteria:\n  - It is edited.\n  - Line one\nline two\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			edited, stderr, status, want)
@@ -37,18 +41,19 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheTitleAndTheDocumentAsJSONAndWri
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantOpened := `{
-  "title": "Story one",
-  "document": {
-    "acceptance_criteria": [
-      "It works."
-    ],
-    "points": 2
-  }
-}
+	wantOpened := `title: Story one
+document:
+  acceptance_criteria:
+  - It works.
+  - |-
+    Line one
+    line two
+  points: 2
+  origin: review
+  theme: CLI
 `
 	if string(opened) != wantOpened {
-		t.Errorf("the editor opened %q, want %q", opened, wantOpened)
+		t.Errorf("the editor opened\n%s\nwant\n%s", opened, wantOpened)
 	}
 }
 
@@ -87,15 +92,13 @@ func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWh
 	for _, refusal := range []struct {
 		name, script, reason, kept string
 	}{
-		{"not JSON", `printf '{"title": ' > "$1"`, "xp edit: the text is not valid JSON: unexpected end of JSON input\n",
-			`{"title": `},
-		{"a broken rule", `sed -i 's/"It works\."/""/' "$1"`,
-			`xp edit: the story field "acceptance_criteria" must be a list of texts that are not empty` + "\n",
-			`""`},
+		{"not YAML", `printf 'title: [' > "$1"`, "xp edit: the text is not valid YAML: ", "title: ["},
+		{"a broken rule", `sed -i 's/- It works\./- ""/' "$1"`,
+			`xp edit: the story field "acceptance_criteria" must be a list of texts that are not empty`, `- ""`},
 		{"a stale version", binary + ` edit --title Elsewhere 1 > /dev/null; sed -i 's/Story one/Mine/' "$1"`,
 			`xp edit: story "1" changed since it was read, and nothing was changed; this is the story now:` + "\n" +
-				"Story 1: Elsewhere\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It works.\n",
-			`"title": "Mine"`},
+				"Story 1: Elsewhere\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It works.",
+			"title: Mine"},
 	} {
 		t.Run(refusal.name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
@@ -105,9 +108,8 @@ func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWh
 
 			stdout, stderr, status := runXP(t, checkout, "edit", "1")
 
-			rest, found := strings.CutPrefix(stderr, refusal.reason)
-			path := strings.TrimSuffix(strings.TrimPrefix(rest, "Nothing was written; your text is kept in "), "\n")
-			if !found || path == rest || stdout != "" || status != 1 {
+			reason, path, found := strings.Cut(strings.TrimSuffix(stderr, "\n"), "\nNothing was written; your text is kept in ")
+			if !found || !strings.HasPrefix(reason, refusal.reason) || !strings.HasSuffix(path, ".yaml") || stdout != "" || status != 1 {
 				t.Fatalf("xp edit refused for %s: printed %q, error output %q, exit status %d; want nothing, %q "+
 					"with where the text is kept, and 1", refusal.name, stdout, stderr, status, refusal.reason)
 			}

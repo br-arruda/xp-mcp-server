@@ -2,16 +2,20 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"go.yaml.in/yaml/v4"
 )
 
 func editItem(args []string, stdout io.Writer) error {
@@ -24,8 +28,8 @@ func editItem(args []string, stdout io.Writer) error {
 	err := parse(flags, args, "<label>")
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without field flags it opens $EDITOR on the title and the document as JSON, which the standard " +
-			"library reads and writes exactly; a terminal interface for comfortable editing is later work."
+		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML; " +
+			"a terminal interface for comfortable editing is later work."
 		return asked
 	}
 	if err != nil {
@@ -60,11 +64,10 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 	if editor == "" {
 		return errors.New("there is no editor to open; set EDITOR, or give the fields to change as flags")
 	}
-	opened, err := json.MarshalIndent(editable{Title: read.Title, Document: read.Document}, "", "  ")
+	opened, err := editableText(read)
 	if err != nil {
 		return err
 	}
-	opened = append(opened, '\n')
 	path, saved, err := openInEditor(editor, opened, stdout)
 	if path == "" {
 		return err
@@ -94,7 +97,7 @@ func keptText(refusal error, path string) error {
 }
 
 func openInEditor(editor string, text []byte, stdout io.Writer) (path string, saved []byte, err error) {
-	file, err := os.CreateTemp("", "xp-edit-*.json")
+	file, err := os.CreateTemp("", "xp-edit-*.yaml")
 	if err != nil {
 		return "", nil, err
 	}
@@ -113,10 +116,57 @@ func openInEditor(editor string, text []byte, stdout io.Writer) (path string, sa
 	return file.Name(), saved, err
 }
 
+var editedFirst = []string{"acceptance_criteria", "uncertainties", "points", "time_box"}
+
+func editableText(item core.Item) ([]byte, error) {
+	document := &yaml.Node{Kind: yaml.MappingNode}
+	fields := slices.Sorted(maps.Keys(item.Document))
+	slices.SortStableFunc(fields, func(a, b string) int {
+		return cmp.Compare(firstness(a), firstness(b))
+	})
+	for _, field := range fields {
+		if err := addEntry(document, field, item.Document[field]); err != nil {
+			return nil, err
+		}
+	}
+	root := &yaml.Node{Kind: yaml.MappingNode}
+	if err := addEntry(root, "title", item.Title); err != nil {
+		return nil, err
+	}
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "document"}, document)
+	return yaml.Dump(root)
+}
+
+func firstness(field string) int {
+	if index := slices.Index(editedFirst, field); index >= 0 {
+		return index
+	}
+	return len(editedFirst)
+}
+
+func addEntry(mapping *yaml.Node, key string, value any) error {
+	var encoded yaml.Node
+	if err := encoded.Encode(value); err != nil {
+		return err
+	}
+	mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, &encoded)
+	return nil
+}
+
+// Passing the loaded text through JSON gives the document the types the core validates, the same
+// as a tool call: a number as float64 rather than the int YAML loads.
 func writeEdited(workspace core.Workspace, read core.Item, change core.ItemChange, saved []byte) (core.Item, error) {
+	var loaded any
+	if err := yaml.Load(saved, &loaded); err != nil {
+		return core.Item{}, fmt.Errorf("the text is not valid YAML: %w", err)
+	}
+	asJSON, err := json.Marshal(loaded)
+	if err != nil {
+		return core.Item{}, err
+	}
 	var edited editable
-	if err := json.Unmarshal(saved, &edited); err != nil {
-		return core.Item{}, fmt.Errorf("the text is not valid JSON: %w", err)
+	if err := json.Unmarshal(asJSON, &edited); err != nil {
+		return core.Item{}, err
 	}
 	change.Title, change.Document = edited.Title, edited.Document
 	return changeItem(workspace, read, change)

@@ -63,7 +63,7 @@ xp close --reason "<text>" <iteration label>
 ```
 
 `--criterion` and `--uncertainty` repeat, one value each; given to `xp edit`, they replace the
-whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as JSON.
+whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML.
 The commands that act inside a project accept `--project <label>` before the arguments, for a
 repository with more than one open project, and `xp <command> --help` shows its flags.
 
