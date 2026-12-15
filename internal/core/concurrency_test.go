@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -277,4 +278,45 @@ func TestStatusChangerProcess(t *testing.T) {
 		return
 	}
 	fmt.Println(changedOutcome + status)
+}
+
+func TestTwoProcessesMovingItemsOfTheSameIterationAtOnceLeaveEveryItemOnceInItsOwnPosition(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	labels := []string{"1", "2", "3", "4", "5"}
+	for _, label := range labels {
+		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
+	}
+
+	runTwoProcessesAtOnce(t, "TestMoverProcess", checkout)
+
+	order := openLabels(t, workspace)["1"]
+	if sorted := slices.Sorted(slices.Values(order)); !slices.Equal(sorted, labels) {
+		t.Errorf("backlog of iteration 1 after the moves = %v, want each of %v once", order, labels)
+	}
+	positions := map[int64]string{}
+	for _, story := range storedRecords(t, databaseOf(home, "feature-a"), "story") {
+		if other, taken := positions[story.Position]; taken {
+			t.Errorf("stories %s and %s share the position %d", other, story.Label, story.Position)
+		}
+		positions[story.Position] = story.Label
+	}
+}
+
+func TestMoverProcess(t *testing.T) {
+	workspace := openWorkspaceAtStart(t, "a mover")
+	label := []string{"1", "2"}[slices.Index([]string{"0", "1"}, os.Getenv(processIndex))]
+	for round, before := range []string{"3", "", "4", "5", "", "3", "4", "", "5", "3"} {
+		read, err := workspace.ReadItem(core.ItemLabels{Label: label})
+		if err == nil {
+			_, err = workspace.ChangeItemPosition(core.ItemMove{Label: label, Version: read.Version, Before: before})
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "round %d: %v\n", round, err)
+			t.FailNow()
+		}
+	}
 }
