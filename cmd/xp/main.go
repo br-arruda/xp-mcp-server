@@ -145,6 +145,7 @@ func serveMCP(args []string, _ io.Writer) error {
 func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
+	output := outputFlag(flags)
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -156,12 +157,13 @@ func printBacklog(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeBacklog(stdout, backlog)
+	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog) })
 }
 
 func showItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
+	output := outputFlag(flags)
 	if err := parse(flags, args, "<label>"); err != nil {
 		return err
 	}
@@ -173,7 +175,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeItem(stdout, item)
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
 }
 
 func moveItem(args []string, stdout io.Writer) error {
