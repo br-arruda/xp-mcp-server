@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -44,4 +45,71 @@ func TestAProjectWithNothingSetAnswersTheDefaultStorageWritingNothing(t *testing
 			}
 		})
 	}
+}
+
+func TestAChangeSetsOneArtifactAndAnswersTheSettingsSayingNoFileMoved(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	read := readSettings(t, workspace)
+
+	changed, err := workspace.ChangeSettings(core.SettingsChange{
+		Artifact: "decisions", Storage: "local", Path: "records/decisions/", Version: read.Version,
+	})
+	if err != nil {
+		t.Fatalf("ChangeSettings() error = %v", err)
+	}
+
+	again := readSettings(t, workspace)
+	want := core.Destination{Artifact: "decisions", Storage: "local", Path: "records/decisions/",
+		Resolved: filepath.Join(filepath.Dir(databaseOf(home, "feature-a")), "records", "decisions")}
+	if again.Storage[1] != want || again.Version == read.Version {
+		t.Errorf("ReadSettings() after the change = %+v, want decisions at %+v and a new version", again, want)
+	}
+	if !reflect.DeepEqual(again.Storage, changed.Storage) || changed.Version != again.Version {
+		t.Errorf("ChangeSettings() = %+v, want the settings as read after it, %+v", changed, again)
+	}
+	if changed.Moved == "" || again.Moved != "" {
+		t.Errorf("the answer of the change says %q and that of the read %q, want only the change to say no file was moved",
+			changed.Moved, again.Moved)
+	}
+}
+
+func TestAChangeFromAStaleVersionChangesNothingAndTheRefusalCarriesTheCurrentSettings(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	read := readSettings(t, workspace)
+	if _, err := workspace.ChangeSettings(core.SettingsChange{
+		Artifact: "spikes", Storage: "local", Path: "spikes/", Version: read.Version,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	current := readSettings(t, workspace)
+
+	_, err := workspace.ChangeSettings(core.SettingsChange{
+		Artifact: "contracts", Storage: "local", Path: "contracts/", Version: read.Version,
+	})
+
+	answer, marshalErr := json.Marshal(current)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	want := `the settings of project "feature-a" changed since version ` + read.Version + ` was read, and nothing was changed; ` +
+		"merge your change into the settings as they are now, below, and try again with their version:\n" + string(answer)
+	if err == nil || err.Error() != want {
+		t.Errorf("ChangeSettings() error = %v, want %q", err, want)
+	}
+	if after := readSettings(t, workspace); !reflect.DeepEqual(after, current) {
+		t.Errorf("ReadSettings() after the refusal = %+v, want %+v", after, current)
+	}
+}
+
+func readSettings(t *testing.T, workspace core.Workspace) core.Settings {
+	t.Helper()
+	settings, err := workspace.ReadSettings("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return settings
 }
