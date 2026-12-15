@@ -114,3 +114,33 @@ func TestClosingAClosedIterationIsRefusedSayingSinceWhenAndKeepsItAsItWas(t *tes
 		t.Errorf("stored iteration after the refusal = %+v, want it as before, %+v", after, before)
 	}
 }
+
+func TestNoStoryOrSpikeIsCreatedInAClosedIterationAndItsItemsAreStillRead(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	done := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
+	done = changeStatus(t, workspace, core.StatusChange{Label: "1", Version: done.Version, Status: "done"})
+	closed, err := workspace.CloseIteration(core.IterationClosing{Label: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, story := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "2", Title: "Late", Document: criteria()})
+	_, spike := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "S1", Title: "Late", Document: timeBoxed()})
+
+	want := `iteration "1" is closed since ` + closed.ClosedAt + "; a story or spike goes only to an open iteration"
+	for _, err := range []error{story, spike} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("creation in the closed iteration error = %v, want one containing %q", err, want)
+		}
+	}
+	database := databaseOf(home, "feature-a")
+	if stories, spikes := storedRecords(t, database, "story"), storedRecords(t, database, "spike"); len(stories) != 1 || len(spikes) != 0 {
+		t.Errorf("stored stories %+v and spikes %+v, want only the done story", stories, spikes)
+	}
+	if read := readItem(t, workspace, "1"); !reflect.DeepEqual(read, done) {
+		t.Errorf("ReadItem() of the item of the closed iteration = %+v, want %+v", read, done)
+	}
+}

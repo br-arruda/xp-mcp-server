@@ -85,7 +85,7 @@ func (w Workspace) createItem(itemType string, request NewItem) (Item, error) {
 		Status: statusPending, Document: request.Document,
 	}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
-		iteration, err := findIteration(tx, project.label, item.Iteration)
+		iteration, err := findOpenIteration(tx, project.label, item.Iteration, onlyToAnOpenIteration)
 		if err != nil {
 			return err
 		}
@@ -161,13 +161,4 @@ func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
 		return Item{}, err
 	}
 	return item.withVersion()
-}
-
-func findIteration(tx *sql.Tx, project, label string) (int64, error) {
-	var iteration int64
-	err := tx.QueryRow(`SELECT id FROM records WHERE type = 'iteration' AND label = ?`, label).Scan(&iteration)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("iteration %q does not exist in project %q", label, project)
-	}
-	return iteration, err
 }

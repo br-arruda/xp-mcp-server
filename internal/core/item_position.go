@@ -49,8 +49,6 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 	return item, err
 }
 
-const onlyToAnOpenIteration = "a story or spike goes only to an open iteration"
-
 func checkMove(item Item, move ItemMove) (target string, err error) {
 	if err := item.refuseIfClosed(); err != nil {
 		return "", err
@@ -69,22 +67,6 @@ func checkMove(item Item, move ItemMove) (target string, err error) {
 			"started on it belongs to the iteration it was started in", item.Type, item.Label, item.Status, item.since(), item.Type)
 	}
 	return move.Iteration, nil
-}
-
-func findOpenIteration(tx *sql.Tx, project, label, refusal string) (int64, error) {
-	iteration, err := findIteration(tx, project, label)
-	if err != nil {
-		return 0, err
-	}
-	var status string
-	var closedAt sql.NullString
-	if err := tx.QueryRow(`SELECT status, closed_at FROM records WHERE id = ?`, iteration).Scan(&status, &closedAt); err != nil {
-		return 0, err
-	}
-	if status != statusOpen {
-		return 0, fmt.Errorf("iteration %q is %s since %s; %s", label, status, closedAt.String, refusal)
-	}
-	return iteration, nil
 }
 
 func freePosition(tx *sql.Tx, item Item, iteration int64, target, before string) (position int64, err error) {
