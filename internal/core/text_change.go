@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 )
 
 type TextChange struct {
@@ -17,6 +19,9 @@ type TextChange struct {
 	Text    string
 	Version string
 	Append  bool
+	// The tools set it: a text that is not UTF-8 reaches them damaged, so they neither write it nor
+	// answer it, while the command line writes bytes.
+	OnlyUTF8 bool
 }
 
 // The file is written inside the write transaction of the database, so that agents writing the
@@ -44,17 +49,36 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 		}
 		content := []byte(change.Text)
 		if change.Append {
+			if current, err := os.ReadFile(text.Path); err == nil && change.OnlyUTF8 && !utf8.Valid(current) {
+				return text.RefuseUnlessUTF8(current)
+			}
 			content, err = appendText(text.Path, content)
 			text.Text, text.Version = string(content), versionOf(content)
 			return err
 		}
 		text.Text, text.Version = change.Text, versionOf(content)
-		return replaceText(text, content, change.Version)
+		return replaceText(text, content, change.Version, change.OnlyUTF8)
 	})
+	var stale staleTextError
+	if change.OnlyUTF8 && errors.As(err, &stale) {
+		err = cmp.Or(stale.current.RefuseUnlessUTF8([]byte(stale.current.Text)), err)
+	}
+	if err == nil && change.OnlyUTF8 {
+		err = text.RefuseUnlessUTF8([]byte(text.Text))
+	}
 	if err != nil {
 		return Text{}, err
 	}
 	return text, nil
+}
+
+// RefuseUnlessUTF8 refuses a content that is not UTF-8 in words that never carry it.
+func (t Text) RefuseUnlessUTF8(content []byte) error {
+	if utf8.Valid(content) {
+		return nil
+	}
+	return fmt.Errorf("the text of %s %q is in a file that is not UTF-8 text, so it cannot be answered here without damage; "+
+		`a person reads it at the command line, with "xp show text %s %s"`, t.Type, t.Label, t.Type, t.Label)
 }
 
 type TextPlace struct {
@@ -141,7 +165,7 @@ func appendText(path string, content []byte) ([]byte, error) {
 // current one was moved aside is never overwritten. What was moved is compared rather than the file
 // in place, because a save can land between comparing a file and replacing it. It is moved under a
 // name of its own, so that a refused write leaves the previous copy as it was.
-func replaceText(text Text, content []byte, version string) error {
+func replaceText(text Text, content []byte, version string, onlyUTF8 bool) error {
 	if err := os.MkdirAll(filepath.Dir(text.Path), 0o700); err != nil {
 		return err
 	}
@@ -154,7 +178,7 @@ func replaceText(text Text, content []byte, version string) error {
 		return errors.Join(err, os.Remove(written))
 	}
 	textMovedAside()
-	if versionOf(moved) != version {
+	if versionOf(moved) != version || (onlyUTF8 && !utf8.Valid(moved)) {
 		return errors.Join(putBack(text, aside, moved, version), os.Remove(written))
 	}
 	err = renameNoReplace(written, text.Path)
@@ -218,12 +242,21 @@ func moveAside(path string) (aside string, moved []byte, err error) {
 // again without another read.
 func staleText(current Text, content []byte, read string) error {
 	current.Text, current.Version = string(content), versionOf(content)
-	answer, err := json.Marshal(current)
+	return staleTextError{current: current, read: read}
+}
+
+type staleTextError struct {
+	current Text
+	read    string
+}
+
+func (e staleTextError) Error() string {
+	answer, err := json.Marshal(e.current)
 	if err != nil {
-		return err
+		return err.Error()
 	}
-	return fmt.Errorf("the text of %s %q changed since version %s was read, and nothing was written; merge your text "+
-		"into the text as it is now, below, and try again with its version:\n%s", current.Type, current.Label, read, answer)
+	return fmt.Sprintf("the text of %s %q changed since version %s was read, and nothing was written; merge your text "+
+		"into the text as it is now, below, and try again with its version:\n%s", e.current.Type, e.current.Label, e.read, answer)
 }
 
 // The new file takes the mode of the one it replaces, so that a write never changes who may read the text.

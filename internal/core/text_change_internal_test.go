@@ -21,7 +21,7 @@ func TestAFileSavedAfterTheTextWasMovedAsideIsNeverOverwrittenAndTheRefusalCarri
 	}
 	text := Text{Project: "feature-a", Type: "story", Label: "14a", Path: path}
 
-	err := replaceText(text, []byte("Mine.\n"), versionOf([]byte("Read.\n")))
+	err := replaceText(text, []byte("Mine.\n"), versionOf([]byte("Read.\n")), false)
 
 	want := staleText(text, []byte("Saved in an editor.\n"), versionOf([]byte("Read.\n")))
 	if err == nil || err.Error() != want.Error() {
@@ -57,7 +57,7 @@ func TestAStaleTextThatCannotGoBackBecauseAFileTookItsPlaceIsLeftAsideAndTheRefu
 	}
 	text := Text{Project: "feature-a", Type: "story", Label: "14a", Path: path}
 
-	err := replaceText(text, []byte("Mine.\n"), versionOf([]byte("Read.\n")))
+	err := replaceText(text, []byte("Mine.\n"), versionOf([]byte("Read.\n")), false)
 
 	stale := staleText(text, []byte("Saved in an editor.\n"), versionOf([]byte("Read.\n")))
 	prefix := "the text that was in place of " + path + " when the write began is left in "

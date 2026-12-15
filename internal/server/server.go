@@ -2,9 +2,7 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"reflect"
-	"unicode/utf8"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -93,7 +91,8 @@ func New(workingDir string) *mcp.Server {
 			"version, to merge into and try again. Given append instead, the text given is added to the end of the " +
 			"text exactly as given, with no version. A text not yet written is written with the version of the empty " +
 			"text. The copy replaced is kept beside the file, with the suffix .previous, until the next write. A " +
-			"done or discarded item and a closed iteration still have their text written.",
+			"done or discarded item and a closed iteration still have their text written. A text whose file is not " +
+			"UTF-8 is neither replaced nor appended to, and is never answered; a person edits it at the command line.",
 	}, withWorkspace(opened, changeText))
 	mcp.AddTool(server, &mcp.Tool{
 		Name:         "change_item_status",
@@ -300,11 +299,13 @@ type readTextArguments struct {
 // the real bytes, so a write of it back would damage the file without any refusal.
 func readText(workspace core.Workspace, in readTextArguments) (core.Text, error) {
 	text, err := workspace.ReadText(core.ItemLabels{Project: in.Project, Label: in.Label, Type: in.Type})
-	if err == nil && !utf8.ValidString(text.Text) {
-		return core.Text{}, fmt.Errorf("the text of %s %q is in a file that is not UTF-8 text, so it cannot be answered here "+
-			"without damage; a person reads it at the command line, with \"xp show text %s %s\"", text.Type, text.Label, text.Type, text.Label)
+	if err == nil {
+		err = text.RefuseUnlessUTF8([]byte(text.Text))
 	}
-	return text, err
+	if err != nil {
+		return core.Text{}, err
+	}
+	return text, nil
 }
 
 type changeTextArguments struct {
@@ -319,6 +320,7 @@ type changeTextArguments struct {
 func changeText(workspace core.Workspace, in changeTextArguments) (core.Text, error) {
 	return workspace.ChangeText(core.TextChange{
 		Project: in.Project, Label: in.Label, Type: in.Type, Text: in.Text, Version: in.Version, Append: in.Append,
+		OnlyUTF8: true,
 	})
 }
 

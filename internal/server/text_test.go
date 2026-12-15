@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -135,5 +137,37 @@ func TestReadTextRefusesATextThatIsNotUTF8SayingThatAPersonReadsItAtTheCommandLi
 		`a person reads it at the command line, with "xp show text iteration 1"`
 	if message != want {
 		t.Errorf("read_text of a text that is not UTF-8 error = %q, want %q", message, want)
+	}
+}
+
+func TestChangeTextNeitherReplacesNorAppendsToATextThatIsNotUTF8AndNeverAnswersIt(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	startIterationWithAStory(t, session)
+	path := filepath.Join(filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a")), "iterations", "1", "1.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("caf\xe9 latin1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("caf\xe9 latin1"))
+
+	for _, arguments := range []map[string]any{
+		{"label": "1", "text": "Mine.\n", "version": "e3b0c44298fc1c14"},
+		{"label": "1", "text": "Mine.\n", "version": hex.EncodeToString(sum[:8])},
+		{"label": "1", "text": "Mine.\n", "append": true},
+	} {
+		message := callToolError(t, session, "change_text", arguments)
+
+		want := `the text of story "1" is in a file that is not UTF-8 text, so it cannot be answered here without damage; ` +
+			`a person reads it at the command line, with "xp show text story 1"`
+		if message != want {
+			t.Errorf("change_text %v error = %q, want %q", arguments, message, want)
+		}
+	}
+	if content, err := os.ReadFile(path); err != nil || string(content) != "caf\xe9 latin1" {
+		t.Errorf("%s holds %q (%v), want it untouched", path, content, err)
 	}
 }
