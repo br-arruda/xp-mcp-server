@@ -40,12 +40,14 @@ git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
 
 The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
-backlog, every iteration, open and closed, one iteration whole or one story or spike, to read the
-text of a story, a spike or an iteration, to change the title and the document of a story or
-spike, to reorder it or move it to another iteration, to change its status, and to close an
-iteration. The text is the prose kept apart from the record, in
+backlog, every iteration, open and closed, one iteration whole or one story or spike, to read and
+write the text of a story, a spike or an iteration, to change the title and the document of a
+story or spike, to reorder it or move it to another iteration, to change its status, and to close
+an iteration. The text is the prose kept apart from the record, in
 `iterations/<iteration>.md` and `iterations/<iteration>/<item>.md` in the folder of the project;
-a text not yet written is read empty, with the path where it will be.
+a text not yet written is read empty, with the path where it will be. A write gives the version
+of the text it read and is refused, with the text as it is now, when the file changed since, by
+another agent or in an editor; the copy it replaced stays beside the file as `<name>.previous`.
 
 The same binary is the command line. A command puts the verb first and the type of record after
 it: `xp <verb> [type] [flags] <label>`. For a story or a spike the type may be left out, because
@@ -72,6 +74,9 @@ xp show text iteration <label>
 xp show text --path <label>
 xp edit --title "<title>" --criterion "<text>" <label>
 xp edit <label>
+xp edit text <label>
+xp edit text iteration --from <file> <label>
+xp edit text --append --from - <label>
 xp move --before <other label> <label>
 xp move --iteration <iteration label> <label>
 xp status <label> <status>
@@ -86,7 +91,8 @@ xp recover <label> <status it had>
 ```
 
 `--criterion` and `--uncertainty` repeat, one value each; given to `xp edit`, they replace the
-whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML.
+whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML,
+and `xp edit text` without `--from` opens it on the text; `--from -` reads the standard input.
 The commands that act inside a project accept `--project <label>` before the arguments, for a
 repository with more than one open project, and `xp <verb> [type] --help` shows its flags.
 `--output json` or `--output yaml` prints the record a command reads or writes, as the tools
