@@ -45,7 +45,7 @@ func writeProjects(w io.Writer, projects core.Projects) error {
 		out.printf("LABEL\tSTATUS\n")
 	}
 	for _, project := range projects.Projects {
-		out.printf("%s\t%s\n", project.Label, project.Status)
+		out.printf("%s\t%s\n", project.Label, project.Status+project.Problem)
 	}
 	return errors.Join(out.err, table.Flush())
 }

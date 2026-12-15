@@ -1,6 +1,9 @@
 package main_test
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -96,6 +99,39 @@ func TestListProjectsPrintsTheProjectsOfThisRepositoryWithTheirStatus(t *testing
 	}
 	if want := "LABEL      STATUS\nfeature-a  open\nfeature-b  open\n"; listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list projects: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
+	}
+}
+
+func TestListProjectsListsAFolderThatIsNotAProjectOfThisRepositoryWithItsProblem(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	runXP(t, checkout, "create", "project", "feature-a")
+	database := core.DatabasePath(home, "acme", "sample", "feature-a")
+	content, err := os.ReadFile(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := core.DatabasePath(home, "acme", "sample", "feature-a-copy")
+	if err := os.MkdirAll(filepath.Dir(copied), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(copied, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	listed, stderr, status := runXP(t, checkout, "list", "projects")
+	asJSON, _, _ := runXP(t, checkout, "list", "projects", "--output", "json")
+
+	problem := `the folder "feature-a-copy" holds the record of project "feature-a" and is not a project of this repository`
+	if want := "LABEL           STATUS\nfeature-a       open\nfeature-a-copy  " + problem + "\n"; listed != want || stderr != "" || status != 0 {
+		t.Errorf("xp list projects: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
+	}
+	want := map[string]any{"projects": []any{
+		map[string]any{"label": "feature-a", "status": "open"},
+		map[string]any{"label": "feature-a-copy", "problem": problem},
+	}}
+	if printed := decodeOutput(t, "json", asJSON); !reflect.DeepEqual(printed, want) {
+		t.Errorf("xp list projects --output json printed %q, want %v", asJSON, want)
 	}
 }
 
