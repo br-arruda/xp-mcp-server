@@ -9,7 +9,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-func TestChangeStoryStatusReturnsTheStoryAsItIsAfterTheChangeAndReadStoryShowsTheSame(t *testing.T) {
+func TestChangeItemStatusReturnsTheStoryAsItIsAfterTheChangeAndReadItemShowsTheSame(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
@@ -90,7 +90,7 @@ func TestAChangeToTheStatusTheStoryHasOrOfAClosedStoryIsRefusedSayingSinceWhen(t
 	}
 }
 
-func TestWhoStartsAStoryIsShownByReadStoryReadBacklogAndTheRefusalToStartItAgain(t *testing.T) {
+func TestWhoStartsAStoryIsShownByReadItemReadBacklogAndTheRefusalToStartItAgain(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
