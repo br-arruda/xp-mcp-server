@@ -58,7 +58,7 @@ func (w Workspace) RecoverItem(recovery ItemRecovery) (Item, error) {
 		if err != nil {
 			return err
 		}
-		item, err = findItem(tx, project.label, labels)
+		item, err = findItem(tx, project.label, labels.Label)
 		return err
 	})
 	return item, err

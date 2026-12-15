@@ -26,7 +26,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	labels := ItemLabels{Project: change.Project, Label: change.Label}
 	var item Item
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		item, err = findItem(tx, project.label, labels)
+		item, err = findItem(tx, project.label, labels.Label)
 		if err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		if err != nil {
 			return err
 		}
-		item, err = findItem(tx, project.label, labels)
+		item, err = findItem(tx, project.label, labels.Label)
 		return err
 	})
 	return item, err

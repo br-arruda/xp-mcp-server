@@ -155,14 +155,14 @@ func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
 	}
 	var item Item
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		item, err = findItem(tx, project.label, labels)
+		item, err = findItem(tx, project.label, labels.Label)
 		return err
 	})
 	return item, err
 }
 
-func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
-	item, err := findItemEvenDeleted(tx, project, labels.Label)
+func findItem(tx *sql.Tx, project, label string) (Item, error) {
+	item, err := findItemEvenDeleted(tx, project, label)
 	if err != nil {
 		return Item{}, err
 	}
