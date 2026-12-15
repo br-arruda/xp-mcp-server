@@ -118,3 +118,58 @@ func versionOf(content string) string {
 	sum := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(sum[:])[:16]
 }
+
+func TestTheTextOfARecordThatIsNotThereOrOfAnotherTypeIsRefusedWithTheWordsOfTheOtherReads(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Kept", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Deleted", Document: criteria()})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, refused := range []struct {
+		labels core.ItemLabels
+		want   string
+	}{
+		{core.ItemLabels{Label: "7"}, `story or spike "7" does not exist in project "feature-a"`},
+		{core.ItemLabels{Label: "7", Type: "iteration"}, `iteration "7" does not exist in project "feature-a"`},
+		{core.ItemLabels{Label: "1", Type: "spike"}, `"1" is a story, not a spike`},
+		{core.ItemLabels{Label: "2"}, `"2" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`},
+	} {
+		text, err := workspace.ReadText(refused.labels)
+
+		if err == nil || err.Error() != refused.want || text != (core.Text{}) {
+			t.Errorf("ReadText(%+v) = %+v, error %v; want nothing and %q", refused.labels, text, err, refused.want)
+		}
+	}
+}
+
+func TestTheTextOfADoneItemAndOfAClosedIterationIsStillRead(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	story := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
+	for _, status := range []string{"in_progress", "done"} {
+		var err error
+		if story, err = workspace.ChangeItemStatus(core.StatusChange{Label: "1", Version: story.Version, Status: status}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	texts := textsOf(home, "feature-a")
+	writeText(t, filepath.Join(texts, "1.md"), "Lessons.\n")
+	writeText(t, filepath.Join(texts, "1", "1.md"), "Results.\n")
+
+	iteration, iterationErr := workspace.ReadText(core.ItemLabels{Label: "1", Type: "iteration"})
+	item, itemErr := workspace.ReadText(core.ItemLabels{Label: "1", Type: "story"})
+
+	if iterationErr != nil || itemErr != nil || iteration.Text != "Lessons.\n" || item.Text != "Results.\n" {
+		t.Errorf("ReadText() = %+v and %+v, errors %v and %v; want the lessons and the results", iteration, item, iterationErr, itemErr)
+	}
+}
