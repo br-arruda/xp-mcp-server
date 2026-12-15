@@ -22,8 +22,8 @@ from `master` with a changelog, and for the installation with mise from the rele
 - **A release is cut at every push to `master` that brings a `feat` or a `fix`,** with no manual
   step, once the checks of that push pass. The version follows the commits since the last tag
   (`svu`): a `fix` raises the patch, a `feat` the minor, and while the project is at 0.x a
-  breaking change also raises only the minor. A push with neither releases nothing. The job
-  creates the tag and GoReleaser publishes the release. Nobody tags by hand.
+  breaking change also raises only the minor. A push that raises no version releases nothing.
+  The job creates the tag and GoReleaser publishes the release. Nobody tags by hand.
 - **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, and
   the file of their checksums. Its notes list the `feat` and `fix` commits since the release
   before, under two titles, with no author on the line; below them come the pull requests the
@@ -60,6 +60,10 @@ from `master` with a changelog, and for the installation with mise from the rele
 - The tag is pushed before the release is published: when a release fails after that, the tag
   is deleted on GitHub and the job run again.
 - The first release, `v0.1.0`, lists the `feat` and `fix` commits of the whole history.
+- The version and the notes read the commits by two rules: `svu` also counts a breaking mark on
+  any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
+  that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
+  only its pull requests. No commit of the history does it; kept as a limit.
 - Windows is compiled by nobody and released for nobody; the binaries for macOS are built on
   Linux and were never run by the project.
 - `xp install skill` writes outside the folder of the project, in the home of whoever runs it,
