@@ -138,6 +138,9 @@ mise run check
 It runs `go vet`, the linter and the tests. The linter also fails on a file that is not formatted,
 without rewriting it. Its version is pinned in `mise.toml`, and mise installs it on the first run.
 
+GitHub Actions runs the same `mise run check` on every pull request and on every push to `master`
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and a failing check fails the run.
+
 `mise run build` builds the binary into `bin/xp`, which git ignores.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types
