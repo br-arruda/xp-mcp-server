@@ -89,3 +89,32 @@ func TestShowTextPrintsOnlyThePathOrWhatTheToolAnswersAndTakesTheTypeAfterTheFla
 		}
 	}
 }
+
+func TestShowTextPathPrintsThePathWithoutReadingTheFile(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	directory := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := filepath.Join(textsOf(home, "feature-a"), "1.md")
+	writeText(t, unreadable, "Lessons.\n")
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, run := range []struct {
+		args []string
+		path string
+	}{
+		{[]string{"show", "text", "--path", "1"}, directory},
+		{[]string{"show", "text", "--path", "iteration", "1"}, unreadable},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if stdout != run.path+"\n" || stderr != "" || status != 0 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.path+"\n")
+		}
+	}
+}

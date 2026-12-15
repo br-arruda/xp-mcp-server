@@ -243,12 +243,17 @@ func showText(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	text, err := workspace.ReadText(core.ItemLabels{Project: *project, Label: positional[0], Type: recordType})
-	if err != nil {
+	labels := core.ItemLabels{Project: *project, Label: positional[0], Type: recordType}
+	if *path {
+		textPath, err := workspace.TextPath(labels)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, textPath)
 		return err
 	}
-	if *path {
-		_, err = fmt.Fprintln(stdout, text.Path)
+	text, err := workspace.ReadText(labels)
+	if err != nil {
 		return err
 	}
 	return writeRecord(stdout, *output, text, func() error {

@@ -26,6 +26,26 @@ const iterationType = "iteration"
 // The type is that of the record whose text is read: an iteration, or else a story or a spike,
 // whose label alone names it in the whole project.
 func (w Workspace) ReadText(labels ItemLabels) (Text, error) {
+	text, err := w.placeText(labels)
+	if err != nil {
+		return Text{}, err
+	}
+	content, err := os.ReadFile(text.Path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Text{}, err
+	}
+	sum := sha256.Sum256(content)
+	text.Text, text.Version = string(content), hex.EncodeToString(sum[:8])
+	return text, nil
+}
+
+// The path is answered without reading the file, so that it is known even when the file cannot be read.
+func (w Workspace) TextPath(labels ItemLabels) (string, error) {
+	text, err := w.placeText(labels)
+	return text.Path, err
+}
+
+func (w Workspace) placeText(labels ItemLabels) (Text, error) {
 	project, err := w.chooseProject(labels.Project)
 	if err != nil {
 		return Text{}, err
@@ -42,14 +62,7 @@ func (w Workspace) ReadText(labels ItemLabels) (Text, error) {
 	if err != nil {
 		return Text{}, err
 	}
-	text := Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}
-	content, err := os.ReadFile(text.Path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return Text{}, err
-	}
-	sum := sha256.Sum256(content)
-	text.Text, text.Version = string(content), hex.EncodeToString(sum[:8])
-	return text, nil
+	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}, nil
 }
 
 type textRecord struct {
