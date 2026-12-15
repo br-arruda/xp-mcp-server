@@ -134,3 +134,41 @@ func readItems(t *testing.T, workspace core.Workspace, filter core.ItemFilter) c
 	}
 	return items
 }
+
+func TestAnIterationIsReadWholeWithItsRecordAndAllItsItemsInOrderExceptTheDeletedOnes(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Deleted", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Discarded", Document: timeBoxed()})
+	createStory(t, workspace, core.NewItem{Iteration: "2", Label: "3", Title: "Elsewhere", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "discarded", Reason: "Obsolete"})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "2"}); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Spike S1 was obsolete"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	read, err := workspace.ReadIteration("", "1")
+	if err != nil {
+		t.Fatalf("ReadIteration() error = %v", err)
+	}
+	_, unknown := workspace.ReadIteration("", "9")
+
+	want := core.WholeIteration{Project: "feature-a", Iteration: closed, Items: []core.ListedItem{
+		{Iteration: "1", BacklogItem: core.BacklogItem{Type: "story", Label: "1", Title: "Done", Status: "done"}},
+		{Iteration: "1", BacklogItem: core.BacklogItem{Type: "spike", Label: "S1", Title: "Discarded", Status: "discarded", TimeBox: "2h"}},
+	}}
+	if !reflect.DeepEqual(read, want) {
+		t.Errorf("ReadIteration() = %+v, want %+v", read, want)
+	}
+	if want := `iteration "9" does not exist in project "feature-a"`; unknown == nil || unknown.Error() != want {
+		t.Errorf("ReadIteration() of an unknown label error = %v, want %q", unknown, want)
+	}
+}

@@ -37,6 +37,30 @@ func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
 	return iterations, err
 }
 
+type WholeIteration struct {
+	Project string `json:"project"`
+	Iteration
+	Items []ListedItem `json:"items"`
+}
+
+func (w Workspace) ReadIteration(project, label string) (WholeIteration, error) {
+	chosen, err := w.chooseProject(project)
+	if err != nil {
+		return WholeIteration{}, err
+	}
+	whole := WholeIteration{Project: chosen.label}
+	err = readFrom(chosen.database, func(tx *sql.Tx) error {
+		found, err := findIteration(tx, chosen.label, label)
+		if err != nil {
+			return err
+		}
+		whole.Iteration = found.Iteration
+		whole.Items, err = listItems(tx, ItemFilter{Iteration: label})
+		return err
+	})
+	return whole, err
+}
+
 func listIterations(tx *sql.Tx, condition string, args ...any) ([]ListedIteration, error) {
 	return queryAll(tx, func(rows *sql.Rows) (listed ListedIteration, err error) {
 		var closedAt, ending, reason sql.NullString
