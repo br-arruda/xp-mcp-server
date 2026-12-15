@@ -163,7 +163,7 @@ func TestEditTextWithoutFromOpensTheEditorOnTheTextAndWritesWhatWasSaved(t *test
 	seen := filepath.Join(t.TempDir(), "seen.md")
 	standInEditor(t, `cp "$1" `+seen+`; printf 'Results.\n' >> "$1"`)
 
-	stdout, stderr, status := runXP(t, checkout, "edit", "text", "1")
+	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "text", "1")
 
 	if want := `The text of story "1" is written in ` + story + ".\n"; stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit text in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
@@ -213,7 +213,7 @@ func TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingShowsTheTextNow
 	writeText(t, story, "Read.\n")
 	standInEditor(t, `printf 'Theirs.\n' > `+story+`; printf 'Mine.\n' > "$1"`)
 
-	stdout, stderr, status := runXP(t, checkout, "edit", "text", "1")
+	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "text", "1")
 
 	reason, path, found := strings.Cut(strings.TrimSuffix(stderr, "\n"), "\nNothing was written; your text is kept in ")
 	want := `xp edit: the text of story "1" changed since it was read, and nothing was changed; this is the text now:` + "\nTheirs."
