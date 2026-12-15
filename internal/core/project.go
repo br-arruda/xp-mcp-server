@@ -31,6 +31,9 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 	if err := ValidateProjectLabel(label); err != nil {
 		return Project{}, err
 	}
+	if err := refuseReservedLabel("project", label); err != nil {
+		return Project{}, err
+	}
 	if _, err := w.projectsFolder(); err != nil {
 		return Project{}, err
 	}

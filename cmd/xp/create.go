@@ -18,24 +18,37 @@ var creations = map[string]subcommand{
 	"spike":     createSpike,
 }
 
-func create(args []string, stdout io.Writer) error {
-	if len(args) == 0 {
-		return misuse{"needs project, iteration, story or spike"}
+var create = byType(creations, "project, iteration, story or spike")
+
+func byType(types map[string]subcommand, names string) subcommand {
+	return func(args []string, stdout io.Writer) error {
+		if len(args) == 0 {
+			return misuse{"needs " + names}
+		}
+		if slices.Contains(helpFlags, args[0]) {
+			return flag.ErrHelp
+		}
+		if types[args[0]] == nil {
+			return misuse{fmt.Sprintf("unknown kind %q; use %s", args[0], names)}
+		}
+		return types[args[0]](args[1:], stdout)
 	}
-	if slices.Contains(helpFlags, args[0]) {
-		return flag.ErrHelp
+}
+
+func withLabelNote(err error) error {
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "A label cannot be a word of the command line; the refusal lists them."
+		return asked
 	}
-	if creations[args[0]] == nil {
-		return misuse{fmt.Sprintf("unknown kind %q; use project, iteration, story or spike", args[0])}
-	}
-	return creations[args[0]](args[1:], stdout)
+	return err
 }
 
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
 	output := outputFlag(flags)
 	if err := parse(flags, args, labelArgument); err != nil {
-		return err
+		return withLabelNote(err)
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
@@ -53,7 +66,7 @@ func createIteration(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
-		return err
+		return withLabelNote(err)
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
@@ -86,7 +99,7 @@ func createItem(flags *flag.FlagSet, args []string, document map[string]any, std
 	iteration := flags.String("iteration", "", "label of the iteration it goes to, at its end")
 	output := outputFlag(flags)
 	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
-		return err
+		return withLabelNote(err)
 	}
 	workspace, err := openWorkspace()
 	if err != nil {

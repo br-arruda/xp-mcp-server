@@ -12,3 +12,5 @@ const (
 )
 
 var itemStatuses = []string{statusPending, statusInProgress, statusDone, statusDiscarded}
+
+var iterationStatuses = []string{statusOpen, statusClosed}

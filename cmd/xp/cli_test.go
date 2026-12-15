@@ -180,6 +180,16 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"mcp", "extra"}, "xp mcp: unexpected argument extra"},
 		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
 		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
+		{[]string{"backlog", "--deleted"}, "xp backlog: flag provided but not defined: -deleted"},
+		{[]string{"show", "task", "1"}, "xp show: needs <label>"},
+		{[]string{"edit", "iteration", "1"}, `xp edit: "iteration" is a word of the command line, not a label`},
+		{[]string{"status", "story", "1", "done", "extra"}, "xp status: needs <label> <status>"},
+		{[]string{"close", "1"}, `xp close: name the type of what to close, as in "close iteration <label>"`},
+		{[]string{"close"}, `xp close: name the type of what to close, as in "close iteration <label>"`},
+		{[]string{"list"}, "xp list: needs projects, iterations, items, stories or spikes"},
+		{[]string{"list", "tasks"}, `xp list: unknown kind "tasks"; use projects, iterations, items, stories or spikes`},
+		{[]string{"list", "projects", "--project", "feature-a"}, "xp list: flag provided but not defined: -project"},
+		{[]string{"list", "items", "--deleted", "--status", "done"}, "xp list: --deleted lists every deleted one; it takes neither --iteration nor --status"},
 		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
 		{[]string{"status", "1"}, "xp status: needs <label> <status>"},
 		{[]string{"status", "1", "done", "extra"}, "xp status: needs <label> <status>"},
@@ -411,7 +421,7 @@ func TestMoveReordersAnItemOrTakesAPendingOneToAnotherIterationWithTheRefusalsOf
 	}
 }
 
-func TestCloseClosesAnIterationAndAskingForAReasonNamesTheFlag(t *testing.T) {
+func TestCloseIterationClosesAnIterationAndAskingForAReasonNamesTheFlag(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 	projectWithAStory(t, checkout, "feature-a")
@@ -422,13 +432,13 @@ func TestCloseClosesAnIterationAndAskingForAReasonNamesTheFlag(t *testing.T) {
 		stdout string
 		stderr string
 	}{
-		{[]string{"close", "1"}, "", `xp close: iteration "1" still has open items: story "1" (pending); ` +
+		{[]string{"close", "iteration", "1"}, "", `xp close: iteration "1" still has open items: story "1" (pending); ` +
 			"it closes only when each is done or discarded\n"},
 		{[]string{"status", "--reason", "Replaced", "1", "discarded"}, `Story "1" of iteration "1" is now discarded.` + "\n", ""},
-		{[]string{"close", "1"}, "", "xp close: closing an iteration with a discarded item needs --reason: " +
+		{[]string{"close", "iteration", "1"}, "", "xp close: closing an iteration with a discarded item needs --reason: " +
 			"what was not delivered and why, or that the discarded item was replaced by another\n"},
-		{[]string{"close", "--reason", "Story 1 was replaced", "1"}, `Iteration "1" is now closed, ended.` + "\n", ""},
-		{[]string{"close", "--project", "feature-a", "2"}, `Iteration "2" is now closed, finished.` + "\n", ""},
+		{[]string{"close", "iteration", "--reason", "Story 1 was replaced", "1"}, `Iteration "1" is now closed, ended.` + "\n", ""},
+		{[]string{"close", "iteration", "--project", "feature-a", "2"}, `Iteration "2" is now closed, finished.` + "\n", ""},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -544,27 +554,48 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		usage string
 		flags []string
 	}{
-		{[]string{"--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
-		{[]string{"-h"}, "usage: xp <command> [flags] [arguments]\n", nil},
+		{[]string{"--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"-h"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
-		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-deleted"}},
+		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
-		{[]string{"show", "--help"}, "usage: xp show [flags] <label>\n", []string{"-project", "-output", "-deleted"}},
-		{[]string{"create", "--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
+		{[]string{"show", "--help"}, "usage: xp show [story|spike] [flags] <label>\nAn iteration is shown with \"xp show iteration <label>\", " +
+			"the text of a story, a spike or an iteration with \"xp show text [story|spike|iteration] <label>\", " +
+			"and where each artifact of the project lives and the language of the records with \"xp show settings\".\n",
+			[]string{"-project", "-output", "-deleted"}},
+		{[]string{"show", "settings", "--help"}, "usage: xp show settings [flags]\n", []string{"-project", "-output"}},
+		{[]string{"show", "text", "--help"}, "usage: xp show text [story|spike|iteration] [flags] <label>\n", []string{"-project", "-output", "-path"}},
+		{[]string{"create", "--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"list", "--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"close", "--help"}, "usage: xp <verb> [type] [flags] <label>\n", nil},
+		{[]string{"list", "projects", "--help"}, "usage: xp list projects [flags]\n", []string{"-output"}},
+		{[]string{"list", "iterations", "--help"}, "usage: xp list iterations [flags]\n", []string{"-project", "-output", "-status"}},
+		{[]string{"list", "items", "--help"}, "usage: xp list items [flags]\n", []string{"-project", "-output", "-iteration", "-status", "-deleted"}},
+		{[]string{"list", "stories", "--help"}, "usage: xp list stories [flags]\n", []string{"-iteration", "-status", "-deleted"}},
+		{[]string{"list", "spikes", "--help"}, "usage: xp list spikes [flags]\n", []string{"-iteration", "-status", "-deleted"}},
+		{[]string{"show", "iteration", "--help"}, "usage: xp show iteration [flags] <label>\n", []string{"-project", "-output"}},
 		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <label> <title>\n", []string{"-project"}},
 		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <label> <title>\n",
 			[]string{"-project", "-iteration", "-criterion", "-points", "-theme", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <label> <title>\n",
 			[]string{"-project", "-iteration", "-uncertainty", "-time-box"}},
-		{[]string{"edit", "--help"}, "usage: xp edit [flags] <label>\nWithout field flags it opens $EDITOR on the title and the document as YAML.\n",
+		{[]string{"edit", "--help"}, "usage: xp edit [story|spike] [flags] <label>\nWithout field flags it opens $EDITOR on the title and the document as YAML. " +
+			"The text of a story, a spike or an iteration is edited with \"xp edit text [story|spike|iteration] <label>\", " +
+			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
+			"and the language of the records with \"xp edit settings --mode <repository|user|fixed> [--language <name>] language\".\n",
 			[]string{"-project", "-title", "-criterion", "-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
-		{[]string{"move", "--help"}, "usage: xp move [flags] <label>\n", []string{"-project", "-before", "-iteration"}},
-		{[]string{"close", "--help"}, "usage: xp close [flags] <iteration label>\n", []string{"-project", "-reason"}},
-		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
+		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|iteration] [flags] <label>\n" +
+			"Without --from it opens $EDITOR on the text and writes what was saved.\n", []string{"-project", "-output", "-from", "-append"}},
+		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language\n",
+			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language"}},
+		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <label>\nWith --iteration its text goes along to the folder of that " +
+			"iteration; when the place there already holds a file, the move is refused and nothing moves.\n", []string{"-project", "-before", "-iteration"}},
+		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <label>\n", []string{"-project", "-reason"}},
+		{[]string{"status", "--help"}, "usage: xp status [story|spike] [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},
-		{[]string{"delete", "--help"}, "usage: xp delete [flags] <label>\n", []string{"-project", "-output"}},
-		{[]string{"recover", "--help"}, "usage: xp recover [flags] <label> <status>\n", []string{"-project", "-output"}},
+		{[]string{"delete", "--help"}, "usage: xp delete [story|spike] [flags] <label>\n", []string{"-project", "-output"}},
+		{[]string{"recover", "--help"}, "usage: xp recover [story|spike] [flags] <label> <status>\n", []string{"-project", "-output"}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, help.args...)
 
@@ -601,7 +632,7 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 		withUsage  bool
 		exitStatus int
 	}{
-		{nil, "usage: xp-dev <command>", true, 2},
+		{nil, "usage: xp-dev <verb>", true, 2},
 		{[]string{"serve"}, `xp-dev: unknown command "serve"` + "\n", true, 2},
 		{[]string{"status", "1"}, "xp-dev status: needs <label> <status>\n", true, 2},
 		{[]string{"backlog"}, "xp-dev backlog: ", false, 1},
@@ -615,7 +646,7 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 		var exitError *exec.ExitError
 		if !errors.As(err, &exitError) || exitError.ExitCode() != run.exitStatus || stdout.Len() != 0 ||
 			!strings.HasPrefix(stderr.String(), run.stderr) ||
-			strings.Contains(stderr.String(), "usage: xp-dev <command>") != run.withUsage ||
+			strings.Contains(stderr.String(), "usage: xp-dev <verb>") != run.withUsage ||
 			strings.Contains(stderr.String(), "usage: xp <") {
 			t.Errorf("xp-dev %v: error = %v, printed %q, error output %q; want exit status %d and an error output starting with %q",
 				run.args, err, stdout.String(), stderr.String(), run.exitStatus, run.stderr)

@@ -15,6 +15,8 @@ Start by calling read_backlog.
 The server only stores and serves records and refuses what breaks a rule of the methodology.
 Treat a refusal as information about the state of the work, not as an obstacle to get around.`
 
+const labelNotAWord = " A label cannot be a word of the command line; the refusal lists them."
+
 func New(workingDir string) *mcp.Server {
 	workspace, err := core.OpenWorkspace(workingDir)
 	opened := openedWorkspace{workspace: workspace, err: err}
@@ -22,17 +24,17 @@ func New(workingDir string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: "0.0.0"}, &mcp.ServerOptions{Instructions: instructions})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_project",
-		Description: "Create a project of this repository, open, with the given label, and return it.",
+		Description: "Create a project of this repository, open, with the given label, and return it." + labelNotAWord,
 	}, withWorkspace(opened, createProject))
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_iteration",
-		Description: "Create an iteration, open, in a project of this repository, and return it.",
+		Description: "Create an iteration, open, in a project of this repository, and return it." + labelNotAWord,
 	}, withWorkspace(opened, createIteration))
 	mcp.AddTool(server, &mcp.Tool{
 		Name:         "create_story",
 		OutputSchema: answeredItem,
 		Description: "Create a story, pending, at the end of an iteration of a project of this repository, " +
-			"after its stories and spikes, and return it.",
+			"after its stories and spikes, and return it." + labelNotAWord,
 		InputSchema: createStorySchema(),
 	}, withWorkspace(opened, createStory))
 	mcp.AddTool(server, &mcp.Tool{
@@ -40,7 +42,7 @@ func New(workingDir string) *mcp.Server {
 		OutputSchema: answeredItem,
 		Description: "Create a spike, pending, at the end of an iteration of a project of this repository, " +
 			"after its stories and spikes, and return it. A spike is a time-boxed experiment that answers " +
-			"stated uncertainties and ends with a discovery, given when it is concluded.",
+			"stated uncertainties and ends with a discovery, given when it is concluded." + labelNotAWord,
 		InputSchema: createSpikeSchema(),
 	}, withWorkspace(opened, createSpike))
 	mcp.AddTool(server, &mcp.Tool{
@@ -52,12 +54,51 @@ func New(workingDir string) *mcp.Server {
 			"done and discarded items, and the number of its closed iterations, which are not listed. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_iterations",
+		Description: "Read the label of a project of this repository, the one given or else the only open one, " +
+			"and every iteration of it, open and closed, in the order they were created, each with its label, title, " +
+			"status, dates, how it ended and the reason when closed, how many of its stories and spikes are " +
+			"pending, in progress, done and discarded, and text_place, where the file of its text is, relative to " +
+			"the folder of the project, once the text is written. Changes nothing.",
+	}, withWorkspace(opened, readIterations))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_iteration",
+		Description: "Read one iteration of a project of this repository, open or closed, named by its label: its " +
+			"title, status, dates, how it ended and the reason when closed, and all its stories and spikes in their " +
+			"one order, done and discarded included (type, label, title, status, the points of a story or the time " +
+			"box of a spike, and who started it). The iteration and each item whose text is written have text_place, " +
+			"where the file of the text is, relative to the folder of the project. Changes nothing.",
+	}, withWorkspace(opened, readIteration))
+	mcp.AddTool(server, &mcp.Tool{
 		Name:         "read_item",
 		OutputSchema: answeredItem,
 		Description: "Read one story or spike of a project of this repository, whole, with its type, its iteration, " +
-			"its dates and its document, whatever its status, named by its label, unique in the project. " +
-			"Changes nothing.",
+			"its dates and its document, whatever its status, named by its label, unique in the project, and " +
+			"text_place, where the file of its text is, relative to the folder of the project, once the text is " +
+			"written. Changes nothing.",
 	}, withWorkspace(opened, readItem))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_text",
+		Description: "Read the text of one story, spike or iteration of a project of this repository: the prose kept " +
+			"in a file apart from the record, such as the context, the refinement and the results of an item, or the " +
+			"review and the lessons of an iteration. It answers the project, the type and the label of the record, " +
+			"the absolute path of the file, the text whole, as it is in the file, and its version. A text not yet " +
+			"written is answered empty, with the path where it will be and the version of the empty text. A done or " +
+			"discarded item and a closed iteration are still read. A text whose file is not UTF-8 is refused; a person " +
+			"reads it at the command line. Changes nothing.",
+	}, withWorkspace(opened, readText))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "change_text",
+		Description: "Write the text of one story, spike or iteration of a project of this repository, the prose that " +
+			"read_text reads, and answer what read_text answers for the new text. Given the version answered by " +
+			"read_text, the text given replaces the whole text; when the file changed since, by another agent or by " +
+			"a person in an editor, nothing is written and the refusal carries the text as it is now, with its " +
+			"version, to merge into and try again. Given append instead, the text given is added to the end of the " +
+			"text exactly as given, with no version. A text not yet written is written with the version of the empty " +
+			"text. The copy replaced is kept beside the file, with the suffix .previous, until the next write. A " +
+			"done or discarded item and a closed iteration still have their text written. A text whose file is not " +
+			"UTF-8 is neither replaced nor appended to, and is never answered; a person edits it at the command line.",
+	}, withWorkspace(opened, changeText))
 	mcp.AddTool(server, &mcp.Tool{
 		Name:         "change_item_status",
 		OutputSchema: answeredItem,
@@ -89,17 +130,46 @@ func New(workingDir string) *mcp.Server {
 			"iteration instead; an item in progress stays in its iteration, and a done or discarded item never " +
 			"moves. It needs the version answered by the last read or change of the item; when the item changed " +
 			"since, the move is refused and the refusal carries the item as it is now, with its version. Moving " +
-			"an item leaves the versions of the other items as they were.",
+			"an item leaves the versions of the other items as they were. When the item goes to another iteration, " +
+			"its text goes along to the folder of that iteration, and text_place with it; when the place there " +
+			"already holds a file, the move is refused and nothing moves.",
 	}, withWorkspace(opened, changeItemPosition))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "close_iteration",
-		Description: "Close an iteration of a project of this repository, named by its label, and return it with the " +
-			"date of the closing and how it ended: finished when every story and spike of it is done, ended when " +
+		Description: "Close an iteration of a project of this repository, named by its label, and return it as " +
+			"read_iteration answers it, without its items: with the date of the closing, the text_place of its text " +
+			"once written, and how it ended: finished when every story and spike of it is done, ended when " +
 			"at least one was discarded, which needs the reason; a reason with nothing discarded is refused. It " +
 			"is refused while a story or spike of it is " +
 			"pending or in progress, naming each. A closed iteration is no longer listed by read_backlog, " +
 			"receives no story or spike and never reopens; its items are still read with read_item.",
 	}, withWorkspace(opened, closeIteration))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_settings",
+		Description: "Read where each artifact of a project of this repository lives: the project document, the " +
+			"decisions, the contracts, the spikes and the texts of the items. Each comes with its key, its storage, " +
+			"repository or local, its path as set, of a file for the project document and of a folder for the others, " +
+			"and the path resolved: relative to the root of the repository when the storage is repository, absolute " +
+			"in the local folder of the project when it is local. It also answers the language in which the records " +
+			"are written: its mode, repository for the predominant language of the repository, user for the language " +
+			"of the user, or fixed with the language named as it was written. The server only keeps the language: it " +
+			"never detects one and never translates. It also answers the version of the settings, which " +
+			"change_settings needs. A project with nothing set answers the defaults, and the language mode repository. " +
+			"The texts of the items are always local. Changes nothing.",
+	}, withWorkspace(opened, readSettings))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "change_settings",
+		Description: "Change either where one artifact of a project of this repository lives, its storage and its " +
+			"path, or the language in which its records are written, its mode and, for the mode fixed, the language; " +
+			"one change, not both. It answers the settings as read_settings does. A change of a destination moves " +
+			"no file: what is at the old destination stays there, and the answer says so. Texts of items already written keep their place, and only texts written " +
+			"afterwards go under the new path of the item texts. The texts of the items are kept only in the local " +
+			"folder of the project, because the server never reads or writes files of the repository, so the storage " +
+			"repository is refused for them. The server never reads or writes the project " +
+			"document, the decisions, the contracts or the spikes: it only keeps and answers where they are. It needs " +
+			"the version answered by read_settings; when the settings changed since, nothing changes and the refusal " +
+			"carries the settings as they are now, with their version.",
+	}, withWorkspace(opened, changeSettings))
 	return server
 }
 
@@ -231,6 +301,19 @@ func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlo
 	return workspace.ReadBacklog(in.Project)
 }
 
+func readIterations(workspace core.Workspace, in readBacklogArguments) (core.Iterations, error) {
+	return workspace.ReadIterations(in.Project, "")
+}
+
+type readIterationArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label   string `json:"label" jsonschema:"label of the iteration, unique in its project"`
+}
+
+func readIteration(workspace core.Workspace, in readIterationArguments) (core.WholeIteration, error) {
+	return workspace.ReadIteration(in.Project, in.Label)
+}
+
 type readItemArguments struct {
 	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Label   string `json:"label" jsonschema:"label of the story or spike, unique in its project"`
@@ -238,6 +321,41 @@ type readItemArguments struct {
 
 func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error) {
 	return workspace.ReadItem(core.ItemLabels{Project: in.Project, Label: in.Label})
+}
+
+type readTextArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label   string `json:"label" jsonschema:"label of the story, spike or iteration"`
+	Type    string `json:"type,omitempty" jsonschema:"story, spike or iteration; without it, the label is of a story or spike, and a story or spike given is checked against the record"`
+}
+
+// A text that is not UTF-8 would reach the assistant with replacement characters and the version of
+// the real bytes, so a write of it back would damage the file without any refusal.
+func readText(workspace core.Workspace, in readTextArguments) (core.Text, error) {
+	text, err := workspace.ReadText(core.ItemLabels{Project: in.Project, Label: in.Label, Type: in.Type})
+	if err == nil {
+		err = text.RefuseUnlessUTF8([]byte(text.Text))
+	}
+	if err != nil {
+		return core.Text{}, err
+	}
+	return text, nil
+}
+
+type changeTextArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label   string `json:"label" jsonschema:"label of the story, spike or iteration"`
+	Type    string `json:"type,omitempty" jsonschema:"story, spike or iteration; without it, the label is of a story or spike, and a story or spike given is checked against the record"`
+	Text    string `json:"text" jsonschema:"the whole new text, or what is added to its end with append"`
+	Version string `json:"version,omitempty" jsonschema:"the version of the text answered by read_text or by the last change_text; required unless append is given"`
+	Append  bool   `json:"append,omitempty" jsonschema:"add the text to the end of the text instead of replacing it, with no version"`
+}
+
+func changeText(workspace core.Workspace, in changeTextArguments) (core.Text, error) {
+	return workspace.ChangeText(core.TextChange{
+		Project: in.Project, Label: in.Label, Type: in.Type, Text: in.Text, Version: in.Version, Append: in.Append,
+		OnlyUTF8: true,
+	})
 }
 
 // The status is free text rather than an enumeration so that an unknown one is refused by the core,
@@ -295,4 +413,28 @@ type closeIterationArguments struct {
 
 func closeIteration(workspace core.Workspace, in closeIterationArguments) (core.Iteration, error) {
 	return workspace.CloseIteration(core.IterationClosing{Project: in.Project, Label: in.Label, Reason: in.Reason})
+}
+
+func readSettings(workspace core.Workspace, in readBacklogArguments) (core.Settings, error) {
+	return workspace.ReadSettings(in.Project)
+}
+
+// The artifact, the storage and the language mode are free text rather than enumerations, and none of
+// them is required by the schema, so that an unknown value or a missing one is refused by the core, whose
+// message says what is accepted, rather than by the schema validation of the SDK.
+type changeSettingsArguments struct {
+	Project      string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Artifact     string `json:"artifact,omitempty" jsonschema:"the artifact whose destination changes: project_document, decisions, contracts, spikes or item_texts"`
+	Storage      string `json:"storage,omitempty" jsonschema:"repository or local; only local for item_texts"`
+	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the local folder of the project when the storage is local, and staying inside it; of a file for project_document, of a folder for the others"`
+	LanguageMode string `json:"language_mode,omitempty" jsonschema:"the language in which the records are written: repository for the predominant language of the repository, user for the language of the user, fixed for the language named in language"`
+	Language     string `json:"language,omitempty" jsonschema:"the name of the language, only with the mode fixed; kept as written"`
+	Version      string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
+}
+
+func changeSettings(workspace core.Workspace, in changeSettingsArguments) (core.Settings, error) {
+	return workspace.ChangeSettings(core.SettingsChange{
+		Project: in.Project, Artifact: in.Artifact, Storage: in.Storage, Path: in.Path,
+		LanguageMode: in.LanguageMode, Language: in.Language, Version: in.Version,
+	})
 }

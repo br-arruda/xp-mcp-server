@@ -4,8 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 )
 
 type StatusChange struct {
@@ -19,21 +17,12 @@ type StatusChange struct {
 }
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
-	project, err := w.chooseProject(change.Project)
-	if err != nil {
-		return Item{}, err
-	}
 	labels := ItemLabels{Project: change.Project, Label: change.Label}
-	var item Item
-	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		item, err = findItem(tx, project.label, labels)
-		if err != nil {
-			return err
-		}
+	return w.writeItem(labels, findItem, func(tx *sql.Tx, _ projectEntry, item Item) error {
 		if err := checkStatusChange(item, change); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE records SET status = :to, updated_at = `+now+`,
+		_, err := tx.Exec(`UPDATE records SET status = :to, updated_at = `+now+`,
 				closed_at = CASE WHEN :to IN (:done, :discarded) THEN `+now+` END,
 				document = CASE :to
 					WHEN :in_progress THEN CASE :by
@@ -53,13 +42,8 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 			sql.Named("discovery", change.Discovery),
 			sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress),
 			sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded))
-		if err != nil {
-			return err
-		}
-		item, err = findItem(tx, project.label, labels)
 		return err
 	})
-	return item, err
 }
 
 // ArgumentError keeps the name of an argument apart from the rest of its message, so that the
@@ -72,11 +56,7 @@ func (e ArgumentError) Error() string {
 
 func checkStatusChange(item Item, change StatusChange) error {
 	if !slices.Contains(itemStatuses, change.Status) {
-		quoted := make([]string, len(itemStatuses))
-		for i, status := range itemStatuses {
-			quoted[i] = strconv.Quote(status)
-		}
-		return fmt.Errorf("unknown %s status %q; use one of %s", item.Type, change.Status, strings.Join(quoted, ", "))
+		return unknownStatus(item.Type, change.Status, itemStatuses)
 	}
 	if err := item.RefuseIfClosed(); err != nil {
 		return err

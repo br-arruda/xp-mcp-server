@@ -15,17 +15,8 @@ type ItemMove struct {
 }
 
 func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
-	project, err := w.chooseProject(move.Project)
-	if err != nil {
-		return Item{}, err
-	}
 	labels := ItemLabels{Project: move.Project, Label: move.Label}
-	var item Item
-	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		item, err = findItem(tx, project.label, labels)
-		if err != nil {
-			return err
-		}
+	return w.writeItem(labels, findItem, func(tx *sql.Tx, project projectEntry, item Item) error {
 		target, err := checkMove(item, move)
 		if err != nil {
 			return err
@@ -38,15 +29,15 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 		if err != nil {
 			return err
 		}
+		if target != item.Iteration {
+			if err := moveText(tx, project, item, target); err != nil {
+				return err
+			}
+		}
 		_, err = tx.Exec(`UPDATE records SET parent = ?, position = ?, updated_at = `+now+` WHERE id = ?`,
 			iteration, position, item.ID)
-		if err != nil {
-			return err
-		}
-		item, err = findItem(tx, project.label, labels)
 		return err
 	})
-	return item, err
 }
 
 func checkMove(item Item, move ItemMove) (target string, err error) {

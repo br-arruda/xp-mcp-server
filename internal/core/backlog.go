@@ -62,31 +62,36 @@ func openIterations(tx *sql.Tx) ([]BacklogIteration, error) {
 		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title,
 			&iteration.DoneItems, &iteration.DiscardedItems)
 	}, `SELECT iteration.id, iteration.label, iteration.title,
-			(SELECT COUNT(*) FROM records WHERE type IN `+itemTypes+` AND parent = iteration.id AND status = :done),
-			(SELECT COUNT(*) FROM records WHERE type IN `+itemTypes+` AND parent = iteration.id AND status = :discarded)
+			`+itemsIn(statusDone)+`, `+itemsIn(statusDiscarded)+`
 		FROM records AS iteration
 		WHERE iteration.type = 'iteration' AND iteration.status = :open ORDER BY iteration.id`,
-		sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded), sql.Named("open", statusOpen))
+		sql.Named("open", statusOpen))
 }
 
 func openItems(tx *sql.Tx, iteration int64) ([]BacklogItem, error) {
-	return queryAll(tx, func(rows *sql.Rows) (item BacklogItem, err error) {
-		var points, timeBox, startedBy sql.NullString
-		if err := rows.Scan(&item.Type, &item.Label, &item.Title, &item.Status, &points, &timeBox, &startedBy); err != nil {
-			return item, err
-		}
-		item.TimeBox, item.StartedBy = timeBox.String, startedBy.String
-		if !points.Valid {
-			return item, nil
-		}
-		return item, json.Unmarshal([]byte(points.String), &item.Points)
-	}, `SELECT type, label, title, status,
-			CASE type WHEN 'story' THEN document -> '$.points' END,
-			CASE type WHEN 'spike' THEN document ->> '$.time_box' END,
-			document ->> '$.started_by'
-		FROM records
-		WHERE type IN `+itemTypes+` AND parent = :iteration AND status IN (:pending, :in_progress) ORDER BY position`,
+	return queryAll(tx, func(rows *sql.Rows) (BacklogItem, error) { return scanItem(rows) },
+		`SELECT `+itemColumns+` FROM records AS item
+		WHERE item.type IN `+itemTypes+` AND item.parent = :iteration AND item.status IN (:pending, :in_progress)
+		ORDER BY item.position`,
 		sql.Named("iteration", iteration), sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress))
+}
+
+const itemColumns = `item.type, item.label, item.title, item.status,
+	CASE item.type WHEN 'story' THEN item.document -> '$.points' END,
+	CASE item.type WHEN 'spike' THEN item.document ->> '$.time_box' END,
+	item.document ->> '$.started_by'`
+
+func scanItem(rows *sql.Rows, before ...any) (item BacklogItem, err error) {
+	var points, timeBox, startedBy sql.NullString
+	columns := append(before, &item.Type, &item.Label, &item.Title, &item.Status, &points, &timeBox, &startedBy)
+	if err := rows.Scan(columns...); err != nil {
+		return item, err
+	}
+	item.TimeBox, item.StartedBy = timeBox.String, startedBy.String
+	if !points.Valid {
+		return item, nil
+	}
+	return item, json.Unmarshal([]byte(points.String), &item.Points)
 }
 
 func queryAll[T any](tx *sql.Tx, scan func(*sql.Rows) (T, error), query string, args ...any) (_ []T, err error) {

@@ -172,3 +172,37 @@ func TestReadingAnItemThatDoesNotExistIsRefusedNamingItAndItsProject(t *testing.
 		t.Errorf("ReadItem() of a missing item error = %v, want one naming item \"7\" and project \"feature-a\"", missing)
 	}
 }
+
+func TestAnItemNamedWithATypeThatIsNotItsOwnIsRefusedSayingWhatItIsAndNothingChanges(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Story", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike", Document: timeBoxed()})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "S1", Type: "spike"}); err != nil {
+		t.Fatalf("DeleteItem() of a spike named as a spike error = %v", err)
+	}
+
+	for _, refused := range []struct {
+		call string
+		err  error
+		want string
+	}{
+		{"ReadItem", errorOf(workspace.ReadItem(core.ItemLabels{Label: "1", Type: "spike"})), `"1" is a story, not a spike`},
+		{"DeleteItem", errorOf(workspace.DeleteItem(core.ItemLabels{Label: "1", Type: "spike"})), `"1" is a story, not a spike`},
+		{"ReadDeletedItem", errorOf(workspace.ReadDeletedItem(core.ItemLabels{Label: "S1", Type: "story"})), `"S1" is a spike, not a story`},
+		{"RecoverItem", errorOf(workspace.RecoverItem(core.ItemRecovery{Label: "S1", Type: "story", Status: "pending"})), `"S1" is a spike, not a story`},
+	} {
+		if refused.err == nil || refused.err.Error() != refused.want {
+			t.Errorf("%s() error = %v, want %q", refused.call, refused.err, refused.want)
+		}
+	}
+	if story := readItem(t, workspace, "1"); story.Status != "pending" {
+		t.Errorf("story after the refusals = %+v, want it pending", story)
+	}
+}
+
+func errorOf[T any](_ T, err error) error {
+	return err
+}

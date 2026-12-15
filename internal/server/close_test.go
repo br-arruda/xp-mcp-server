@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -50,5 +51,22 @@ func TestCloseIterationEndsAnIterationWithADiscardedItemGivenTheReasonAndReadBac
 	}
 	if want := `iteration "1" is closed since ` + closed.ClosedAt; !strings.Contains(late, want) {
 		t.Errorf("create_story in the closed iteration answered %q, want it to say %s", late, want)
+	}
+}
+
+func TestCloseIterationAnswersThePlaceOfItsTextAsReadIterationDoes(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"}, &struct{}{})
+	callTool(t, session, "change_text", map[string]any{"label": "1", "type": "iteration", "text": "Lessons.\n", "append": true}, &struct{}{})
+	var closed, read map[string]any
+
+	callTool(t, session, "close_iteration", map[string]any{"label": "1"}, &closed)
+
+	callTool(t, session, "read_iteration", map[string]any{"label": "1"}, &read)
+	if want := map[string]any{"storage": "local", "path": "iterations/1.md"}; !reflect.DeepEqual(closed["text_place"], want) ||
+		!reflect.DeepEqual(read["text_place"], want) {
+		t.Errorf("close_iteration answered the text %v and read_iteration %v, want both %v", closed["text_place"], read["text_place"], want)
 	}
 }

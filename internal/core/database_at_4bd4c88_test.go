@@ -103,7 +103,7 @@ func TestADatabaseWrittenAt4bd4c88DeletesAndRecoversItsItemsWithoutAMigration(t 
 		}
 	}
 
-	if deleted, err := workspace.ReadDeletedItems(""); err != nil || len(deleted.Items) != 6 {
+	if deleted, err := workspace.ReadDeletedItems("", ""); err != nil || len(deleted.Items) != 6 {
 		t.Errorf("ReadDeletedItems() = %+v, %v; want the 6 items", deleted, err)
 	}
 	for label, item := range read {

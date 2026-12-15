@@ -15,7 +15,7 @@ with a life cycle, and asked for the projects of a repository to be kept apart. 
   have several, at the same time or in sequence.
 - The `origin` identifies the repository. Inside it each project has its own label and its own
   database file, `~/.local/share/xp/<organization>/<repository>/<project>/xp.db`, with its item
-  texts next to it, in `iterations/`.
+  texts next to it, in `iterations/` by default (ADR-002).
 - The list of projects of a repository comes from the folders. Each project keeps in its own file
   whether it is open or closed and which other projects it may read.
 - Every tool accepts the label of the project. Without it, the only open project of the repository
@@ -51,5 +51,5 @@ with a life cycle, and asked for the projects of a repository to be kept apart. 
   read-only open per folder, about 0.27 ms each in the spike.
 - The authorization is a barrier against accidents, not against bad faith: the server cannot tell
   a call of the user from one of the assistant, and the assistant can run the command line.
-- The busy timeout covers the database only; concurrent writes to the text files are still to be
-  refined.
+- The busy timeout covers the database only; how a text file is replaced without dropping a
+  concurrent save is in ADR-001.

@@ -40,9 +40,28 @@ git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
 
 The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
-backlog or one story or spike, to change the title and the document of a story or spike, to
-reorder it or move it to another iteration, to change its status, and to close an iteration. The
-same binary is the command line:
+backlog, every iteration, open and closed, one iteration whole or one story or spike, to read and
+write the text of a story, a spike or an iteration, to change the title and the document of a
+story or spike, to reorder it or move it to another iteration, to change its status, to close
+an iteration, and to read and change the settings of the project: where each artifact lives (the
+project document, the decisions, the contracts, the spikes and the texts of the items), in the
+repository or in the folder of the project, and the language in which the records are written:
+the predominant language of the repository (the default), the language of the user, or a fixed
+language named in the setting. The server only keeps and answers the language; the assistant
+works out which one it is, and nothing is translated. The texts of the items live only in the
+folder of the project, because the server never reads or writes files of the repository. The
+text is the prose kept apart from the record, by default in `iterations/<iteration>.md` and
+`iterations/<iteration>/<item>.md` in the folder of the project, or under the path the settings
+give the texts of the items; a text not yet written is read empty, with the path where it will be.
+Changing a destination moves no file: a text already written stays where it is, and only texts
+written afterwards go under the new path. A write gives the version
+of the text it read and is refused, with the text as it is now, when the file changed since, by
+another agent or in an editor; the copy it replaced stays beside the file as `<name>.previous`.
+
+The same binary is the command line. A command puts the verb first and the type of record after
+it: `xp <verb> [type] [flags] <label>`. For a story or a spike the type may be left out, because
+one label names one item in the whole project; given, it is checked against the record. No record
+may be labeled with a word of the command line.
 
 ```sh
 xp create project <label>
@@ -50,27 +69,45 @@ xp create iteration <label> "<title>"
 xp create story --iteration <label> --criterion "<text>" --points 2 <label> "<title>"
 xp create spike --iteration <label> --uncertainty "<text>" --time-box 2h <label> "<title>"
 xp backlog
+xp list projects
+xp list iterations
+xp list iterations --status closed
+xp list items
+xp list stories --iteration <label> --status done
+xp list spikes
 xp show <label>
+xp show story <label>
 xp show --output json <label>
+xp show iteration <label>
+xp show text <label>
+xp show text iteration <label>
+xp show text --path <label>
 xp edit --title "<title>" --criterion "<text>" <label>
 xp edit <label>
+xp edit text <label>
+xp edit text iteration --from <file> <label>
+xp edit text --append --from - <label>
+xp show settings
+xp edit settings --storage local --path notes/ item_texts
+xp edit settings --mode fixed --language English language
 xp move --before <other label> <label>
 xp move --iteration <iteration label> <label>
 xp status <label> <status>
 xp status --reason "<text>" <label> discarded
 xp status --discovery "<text>" <spike> done
 xp status --by "<who>" <label> in_progress
-xp close --reason "<text>" <iteration label>
+xp close iteration --reason "<text>" <label>
 xp delete <label>
-xp backlog --deleted
+xp list items --deleted
 xp show --deleted <label>
 xp recover <label> <status it had>
 ```
 
 `--criterion` and `--uncertainty` repeat, one value each; given to `xp edit`, they replace the
-whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML.
+whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML,
+and `xp edit text` without `--from` opens it on the text; `--from -` reads the standard input.
 The commands that act inside a project accept `--project <label>` before the arguments, for a
-repository with more than one open project, and `xp <command> --help` shows its flags.
+repository with more than one open project, and `xp <verb> [type] --help` shows its flags.
 `--output json` or `--output yaml` prints the record a command reads or writes, as the tools
 answer it, for a script to read.
 

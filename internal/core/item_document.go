@@ -12,6 +12,7 @@ var serverWrittenFields = []serverWrittenField{
 	{"discard_reason", "is discarded"},
 	{"status_before_deletion", "is deleted"},
 	{"deleted_at", "is deleted"},
+	{"text_place", "has its text written"},
 }
 
 func refuseServerWrittenFields(recordType string, document map[string]any, fields []serverWrittenField) error {

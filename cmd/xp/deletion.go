@@ -11,14 +11,15 @@ func deleteItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("delete", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
-	if err := parse(flags, args, labelArgument); err != nil {
+	itemType, positional, err := parseItem(flags, args, labelArgument)
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	item, err := workspace.DeleteItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	item, err := workspace.DeleteItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
@@ -30,14 +31,15 @@ func recoverItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("recover", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
-	if err := parse(flags, args, labelArgument, "<status>"); err != nil {
+	itemType, positional, err := parseItem(flags, args, labelArgument, "<status>")
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	item, err := workspace.RecoverItem(core.ItemRecovery{Project: *project, Label: flags.Arg(0), Status: flags.Arg(1)})
+	item, err := workspace.RecoverItem(core.ItemRecovery{Project: *project, Label: positional[0], Type: itemType, Status: positional[1]})
 	if err != nil {
 		return err
 	}

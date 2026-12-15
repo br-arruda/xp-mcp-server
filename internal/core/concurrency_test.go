@@ -23,6 +23,7 @@ const (
 	starterVersion = "XP_TEST_STARTER_VERSION"
 	editorVersion  = "XP_TEST_EDITOR_VERSION"
 	changerVersion = "XP_TEST_CHANGER_VERSION"
+	textVersion    = "XP_TEST_TEXT_VERSION"
 	processIndex   = "XP_TEST_PROCESS_INDEX"
 )
 
@@ -379,4 +380,48 @@ func TestCloserOrCreatorProcess(t *testing.T) {
 		}
 		fmt.Println(outcome)
 	}
+}
+
+func TestTwoProcessesWritingTheSameTextFromTheSameVersionAtOnceLeaveOneWriteAndOneRefusal(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
+	path := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
+	writeText(t, path, "Read by both.\n")
+
+	printed := runTwoProcessesAtOnce(t, "TestTextWriterProcess", checkout, textVersion+"="+versionOf("Read by both.\n"))
+
+	current := readText(t, workspace, core.ItemLabels{Label: "1"})
+	var written, refused int
+	for _, output := range printed {
+		switch {
+		case strings.Contains(output, writtenOutcome+current.Text):
+			written++
+		case strings.Contains(output, refusedOutcome+`the text of story "1" changed since version `+versionOf("Read by both.\n")) &&
+			strings.Contains(output, `"version":"`+current.Version+`"`):
+			refused++
+		default:
+			t.Errorf("a writer printed %q, want it wrote %q or was refused with that text", output, current.Text)
+		}
+	}
+	if written != 1 || refused != 1 {
+		t.Errorf("written %d and refused %d, want exactly one of each", written, refused)
+	}
+	assertFiles(t, filepath.Dir(path), map[string]string{"1.md": current.Text, "1.md.previous": "Read by both.\n"})
+}
+
+const writtenOutcome = "outcome: wrote "
+
+func TestTextWriterProcess(t *testing.T) {
+	workspace := openWorkspaceAtStart(t, "a text writer")
+	text := "Written by process " + strconv.Itoa(os.Getpid())
+	_, err := workspace.ChangeText(core.TextChange{Label: "1", Text: text, Version: os.Getenv(textVersion)})
+	if err != nil {
+		fmt.Println(refusedOutcome + err.Error())
+		return
+	}
+	fmt.Println(writtenOutcome + text)
 }

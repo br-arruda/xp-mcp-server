@@ -18,7 +18,7 @@ func TestAStoryIsPrintedWholeWithItsKnownFieldsFirstAndTheOtherFieldsOfItsDocume
 	}
 	var out strings.Builder
 
-	if err := writeItem(&out, story); err != nil {
+	if err := writeItem(&out, core.Workspace{}, "", story); err != nil {
 		t.Fatal(err)
 	}
 
@@ -50,7 +50,7 @@ func TestASpikeIsPrintedWithItsTimeBoxItsUncertaintiesAndItsDiscovery(t *testing
 	}
 	var out strings.Builder
 
-	if err := writeItem(&out, spike); err != nil {
+	if err := writeItem(&out, core.Workspace{}, "", spike); err != nil {
 		t.Fatal(err)
 	}
 
@@ -76,7 +76,7 @@ func TestAPendingStoryHasNoStartAndNoClosingLine(t *testing.T) {
 	}
 	var out strings.Builder
 
-	if err := writeItem(&out, story); err != nil {
+	if err := writeItem(&out, core.Workspace{}, "", story); err != nil {
 		t.Fatal(err)
 	}
 

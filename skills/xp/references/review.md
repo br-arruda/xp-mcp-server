@@ -9,8 +9,10 @@ two parts, read by two different readers:
   the request checks what it imagined and shares the blind spots of the request; the reviewer
   did not write it.
 
-No larger review is kept for the end of the iteration. A defect found at its story costs one
-correction; found at the end, it costs a second pass over everything.
+The behaviour is not attacked a second time at the end of the iteration. A defect found at
+its story costs one correction; found at the end, it costs a second pass over everything. What
+the end keeps is one reading of the set, for what no single story shows ("The end of the
+iteration", below).
 
 ## When
 
@@ -79,15 +81,33 @@ Delegating the review is part of this procedure, like delegating the writing.
    reasoning of the reviewer, your own reading of it, and the alternatives (one more
    correction, accepting it as a note or as a debt, changing the acceptance, discarding the
    story). Do not start a third round on your own.
-4. **Approved:** record the point reviewed in the file of the iteration (`Reviewed up to
+4. **Approved:** add the point reviewed to the text of the iteration (`Reviewed up to
    <short hash> on YYYY-MM-DD`), set the item to `done` and notify the client
    ([navigator.md](navigator.md)).
 
 ## The end of the iteration
 
-When the last item is done there is no further review. Run the whole suite, the lint and the
-types once more over the set, deliver the report below and go on to [closing.md](closing.md)
-and to the pull request.
+When the last item is done, run the whole suite, the lint and the types once more over the
+set. Then have the set read once, for what only shows with the stories side by side:
+
+- the same thing written in more than one place by different stories (a lookup, a way of
+  reading the arguments, the opening of a table);
+- an abstraction one story created and another went around, and two names for one concept;
+- a description of a tool, a line of help, a decision or a sentence of the documentation that
+  a later story left behind;
+- leftovers no story owns.
+
+It is a reading, not a second attack: the reader does not look for a sequence of steps that
+breaks a rule, and gives no verdict. Delegate it to a reviewer with a clean context, as in
+"Who reviews", with the range of the whole iteration, the stories one line each, and this list
+in place of "What the reviewer attacks". Label it with the iteration and "reading of the set".
+
+Check each finding as you check a defect. One that stands becomes a correction, delegated to
+a writer and checked by you, or a note; none of them fails the delivery or reopens a story. A
+defect of behaviour met on the way is a fix like any other and goes through the review of a
+story. Without subagents, do the reading yourself and say so to the client.
+
+Then deliver the report below and go on to [closing.md](closing.md) and to the pull request.
 
 ## Delivery report
 

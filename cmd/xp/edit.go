@@ -19,17 +19,21 @@ import (
 )
 
 func editItem(args []string, stdout io.Writer) error {
+	if rest, named := withoutType(args, textType, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
+		return editText(rest, stdout)
+	}
+	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { editSettingsFlags(flags) }); named {
+		return editSettings(rest, stdout)
+	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
-	project := projectFlag(flags)
-	title := flags.String("title", "", "the new title")
-	output := outputFlag(flags)
-	document := map[string]any{}
-	storyFlags(flags, document)
-	spikeFlags(flags, document)
-	err := parse(flags, args, labelArgument)
+	project, title, output, document := editFlags(flags)
+	itemType, positional, err := parseItem(flags, args, labelArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML."
+		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML. " +
+			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <label>", ` +
+			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
+			`and the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language".`
 		return asked
 	}
 	if err != nil {
@@ -39,11 +43,11 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
-	change := core.ItemChange{Project: *project, Label: flags.Arg(0), Title: *title, Document: document}
+	change := core.ItemChange{Project: *project, Label: positional[0], Title: *title, Document: document}
 	if *title == "" && len(document) == 0 {
 		if err := read.RefuseIfClosed(); err != nil {
 			return err
@@ -54,7 +58,14 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, workspace, *project, item) })
+}
+
+func editFlags(flags *flag.FlagSet) (project, title *string, output *outputFormat, document map[string]any) {
+	project, title, output, document = projectFlag(flags), flags.String("title", "", "the new title"), outputFlag(flags), map[string]any{}
+	storyFlags(flags, document)
+	spikeFlags(flags, document)
+	return project, title, output, document
 }
 
 type editable struct {
@@ -63,15 +74,27 @@ type editable struct {
 }
 
 func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChange, output outputFormat, stdout io.Writer) error {
-	editor := os.Getenv("EDITOR")
-	if editor == "" {
-		return errors.New("there is no editor to open; set EDITOR, or give the fields to change as flags")
-	}
 	opened, err := editableText(read)
 	if err != nil {
 		return err
 	}
-	path, saved, err := openInEditor(editor, opened, stdout)
+	named := fmt.Sprintf("%s %q", read.Type, read.Label)
+	return inEditor(opened, "xp-edit-*.yaml", named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
+		item, err := writeEdited(workspace, read, change, saved)
+		return func() error {
+			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, workspace, change.Project, item) })
+		}, err
+	})
+}
+
+// The text the person saved is kept in its file whenever it is not written, so that it is never lost.
+func inEditor(opened []byte, pattern, named, otherwise string, stdout io.Writer,
+	write func(saved []byte) (printed func() error, err error)) error {
+	editor := os.Getenv("EDITOR")
+	if editor == "" {
+		return errors.New("there is no editor to open; set EDITOR, or " + otherwise)
+	}
+	path, saved, err := openInEditor(editor, opened, pattern, stdout)
 	if path == "" {
 		return err
 	}
@@ -82,25 +105,25 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 		if err := os.Remove(path); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(stdout, "Nothing changed in %s %q; nothing was written.\n", read.Type, read.Label)
+		_, err = fmt.Fprintf(stdout, "Nothing changed in %s; nothing was written.\n", named)
 		return err
 	}
-	item, err := writeEdited(workspace, read, change, saved)
+	printed, err := write(saved)
 	if err != nil {
 		return keptText(err, path)
 	}
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+	return printed()
 }
 
 func keptText(refusal error, path string) error {
 	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
 }
 
-func openInEditor(editor string, text []byte, stdout io.Writer) (path string, saved []byte, err error) {
-	file, err := os.CreateTemp("", "xp-edit-*.yaml")
+func openInEditor(editor string, text []byte, pattern string, stdout io.Writer) (path string, saved []byte, err error) {
+	file, err := os.CreateTemp("", pattern)
 	if err != nil {
 		return "", nil, err
 	}
@@ -191,7 +214,7 @@ func shownIfStale(workspace core.Workspace, read core.Item, project string, err 
 		return err
 	}
 	var shown strings.Builder
-	if err := writeItem(&shown, current); err != nil {
+	if err := writeItem(&shown, workspace, project, current); err != nil {
 		return err
 	}
 	return fmt.Errorf("%s %q changed since it was read, and nothing was changed; this is the %s now:\n%s",

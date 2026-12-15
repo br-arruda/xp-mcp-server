@@ -1,9 +1,10 @@
 # Records — what lives where, and how to use the server
 
 The xp MCP server keeps the structure of the work in progress in a local database, one per
-project, outside the checkout. You read and change one item at a time through its tools. The
-server only stores and serves records and refuses what breaks a rule. Nothing about the
-progress of the work goes into the repository.
+project, outside the checkout, and the long text of each item and iteration in files beside it.
+You read and change one record at a time through its tools. The server only stores and serves
+records and refuses what breaks a rule. Nothing about the progress of the work goes into the
+repository.
 
 ## Vocabulary
 
@@ -18,10 +19,10 @@ progress of the work goes into the repository.
   discovery. It is an item of the iteration, next to the stories, not a kind of story.
 - **Label:** the identifier the user sees and says. One label names one story or spike in the
   whole project, whatever its iteration. A label is text: use a running number written as text
-  (`"7"`) and never reuse one. `read_backlog` does not list what is done or discarded, so count
-  them in: the next number is one more than the items listed plus the done and discarded counts
-  of every iteration. Closed iterations and deleted items are not listed and keep their labels,
-  so when the server refuses the label as taken, take the next number.
+  (`"7"`) and never reuse one. The next number is one more than the items of every iteration,
+  open and closed, which `read_iterations` counts by status. A deleted item is not counted and
+  keeps its label, so when the server refuses the label as taken, take the next number. A label
+  cannot be a word of the command line; when the server refuses one, it answers the list.
 
 ## A new project
 
@@ -38,7 +39,14 @@ yourself.
 2. `read_item` brings one whole item: acceptance criteria or uncertainties, dates, who
    started it, and its `version`. Read the item you will work on, not the ones you will not
    touch.
-3. The user, or another session, may change records without telling you. Read an item again
+3. `read_iterations` lists every iteration, open and closed, with how many items each has in
+   each status: use it to see what is closed and to count the labels already used.
+4. `read_iteration` brings one iteration whole, closed or open, with all its items, done and
+   discarded included: use it to see what was done in it.
+5. `read_text` brings the long text of a story, a spike or an iteration; see "The texts".
+6. `read_settings` answers where each artifact of the project lives and in which language its
+   records are written; see "What stays in files" and "The language of the records".
+7. The user, or another session, may change records without telling you. Read an item again
    before relying on what you read earlier in the session.
 
 ## The version of an item
@@ -54,6 +62,46 @@ session. Read what changed, merge your change into that content, and call again 
 version. Never send the new version with your old content unread: that erases the other
 change, which is what the version exists to prevent. When the two changes contradict each
 other, ask the user.
+
+## The texts
+
+What does not fit in short fields is prose, and the server keeps it in one file for each story,
+each spike and each iteration: the context, the refinement and the results of an item; for an
+iteration, its goal, the lessons learned, the technical debts found on the way, the point
+reached by the last review and its closing. The server keeps each text whole and never reads
+what is in it. Headings such as `Context`, `Refinement`, `Result` and `Learned` help the next
+reader; nothing checks them.
+
+- **Reading.** `read_text`, with the label, and `type: iteration` for the text of an
+  iteration. It answers the whole text, its `version` and the `path` of the file; a text not
+  yet written comes empty, with the path where it will be. `read_item` and `read_iteration`
+  answer `text_place` for a record whose text was written through the server.
+- **An item with no text.** Look in the text of its iteration. A project that used this skill
+  before the server kept the texts has one file per iteration, with a heading per item; it is
+  served as the text of that iteration. Do not split it: write the new text of an item in the
+  item, and leave the old sections where they are.
+- **Replacing.** `change_text`, with the whole new text and the `version` that `read_text`
+  answered. When the file changed since, nothing is written and the answer carries the text
+  as it is now and its version: the user saved it in an editor, or another session wrote.
+  Merge your change into that text and call again, exactly as for an item.
+- **Adding to the end.** `change_text` with `append: true` and no version adds your text after
+  what is there, whatever it is. Use it for what only accumulates: a result, a lesson, a debt,
+  `Reviewed up to <short hash> on YYYY-MM-DD`. Start what you add with a line break and its
+  own heading or date.
+- **Always through the tools.** Never write the file of a text with your own file tools, even
+  though you know its path: the user may have it open in an editor, and only the tool notices.
+  The path is for telling the user where to read or edit it; the user also has `xp show text`
+  and `xp edit text`.
+- **After the work is over.** The text of a done or discarded item, and of a closed iteration,
+  can still be written: results and lessons arrive late.
+- **When the answer says that another file took the place** of the text while it was written,
+  the user saved at that instant: the text their save replaced is in `<file>.previous`. Tell
+  them, and merge into the text as it is now.
+- **A text that is not UTF-8** is refused by the tools. Tell the user, who reads and fixes it
+  at the terminal.
+
+Moving an item to another iteration takes its text along. The server keeps one previous copy of
+each text, beside it, as `<file>.previous`.
 
 ## Writing
 
@@ -101,7 +149,8 @@ Treat a refusal as information about the state of the work, not as an obstacle t
 - Concluding a spike without its discovery; discarding without a reason.
 - Any change to an item that is done or discarded.
 - The status the item already has. The answer says since when, and by whom when known.
-- A change from a stale version. The answer carries the current item.
+- A change from a stale version. The answer carries the current item, text or settings.
+- A text for a record whose label cannot be the name of a file, such as one with a `/`.
 - An item in progress sent to another iteration; anything created in, or sent to, a closed
   iteration.
 - Closing an iteration with an open item; one with a discarded item without `reason`; one
@@ -123,48 +172,65 @@ item, in so many words.
 
 ## What stays in files
 
-**In the repository, written by you,** because someone with only the clone needs them to
-change the code without breaking a decision:
+Some records are files you write yourself, because someone with only the clone needs them to
+change the code without breaking a decision. `read_settings` answers where each one lives, in
+`storage`:
 
-| Record | Default path |
-|---|---|
-| Project document: vision and architecture | `docs/project.md` |
-| Frontend conventions | `docs/frontend.md` |
-| Decisions | `docs/decisions/ADR-NNN-short-title.md` |
-| Project contract | `docs/contract.md` |
-| Spikes: code and a `README` | `spikes/<short-name>/` |
+| Artifact | What it is | Default |
+|---|---|---|
+| `project_document` | The project document: vision and architecture | `docs/project.md` |
+| `decisions` | The folder of the decisions, `ADR-NNN-short-title.md` each | `docs/decisions/` |
+| `contracts` | The folder of the project contract, `contract.md` | `docs/` |
+| `spikes` | The folder of the spikes, `<short-name>/` each, with code and a `README` | `spikes/` |
+| `item_texts` | The texts of the items and iterations, which the server keeps | local |
 
-A path set by the project's instructions wins over the default. Some repositories accept no
-methodology file: when the user says so, or the instructions do, keep these files in the
-project's local folder instead, under `docs/` and `spikes/`. Ask once when it is not evident;
-a repository that already has these files accepts them.
+Use the place the server answers, never the default by heart. With the storage `repository`,
+`resolved` is relative to the root of the checkout you are working in; with `local`, it is an
+absolute path in the project's folder outside the checkout. The frontend conventions live
+beside the project document, as `frontend.md`. A path the project's instructions set for one
+of these is a reason to change the setting, with the user's agreement, not to ignore it.
 
-**In the project's local folder, until the server keeps them:**
-`~/.local/share/xp/<organization>/<repository>/<project>/iterations/<iteration label>.md`, one
-file per iteration, with a heading per item. It holds what does not fit in short fields:
+Some repositories accept no methodology file. When the user says so, or the instructions do,
+set `project_document`, `decisions`, `contracts` and `spikes` to `local` with
+`change_settings`, one call each, with the `version` of the last answer. Ask once when it is
+not evident; a repository that already has these files accepts them. Changing a setting moves
+no file: move what exists yourself, and say so to the user.
 
-- the context, the refinement and the results of an item;
-- the lessons learned;
-- the technical debts found on the way;
-- the point reached by the last review (`Reviewed up to <short hash> on YYYY-MM-DD`).
+The texts of the items are the server's own files and stay local: it refuses `repository` for
+`item_texts`, and you never write there by hand.
 
-`<organization>` and `<repository>` come from the `origin`; `<project>` is the label
-`read_backlog` returns in `project`. In the name of the file, replace every character of the
-iteration label that is not a letter, a digit, `-` or `_` with `-`. Write these files only in
-that folder and never next to the code.
+## The language of the records
+
+`read_settings` answers `language`, the language in which the records of the project are
+written: titles, acceptance criteria, texts, decisions, the project document, the contract,
+and the requests and reports of the subagents.
+
+- `repository`, the default: the predominant language of the repository. It is the one its
+  instructions or its contract set; without that, the predominant one in the READMEs and the
+  documentation, then in the code comments, and English when it is still unclear.
+- `user`: the language the user writes to you in.
+- `fixed`: the language named in `language`.
+
+The server only keeps the setting: it does not check what you write. Change it with
+`change_settings` (`language_mode`, and `language` for `fixed`) only when the user asks. It
+governs what is written from then on; do not translate what exists. With the user, always
+speak the user's language, and leave the program's own words (tool names, status values,
+messages of the server) as they are.
 
 ## Not possible yet
 
 - **Links between items** (depends on, replaces, extends). Say it in the text of the items
-  involved, in the iteration file.
+  involved.
+- **Texts versioned in the repository.** The texts of the items live only in the local folder.
 - **Removing a field** from the document of an item. An edit changes or adds fields; it does
   not take one away.
-- **Reading a closed iteration** as a list. Its items are still read one by one, by label.
 
 ## For the person at the terminal
 
-The same binary is a command line over the same records and under the same rules: `xp backlog`,
-`xp show`, `xp create`, `xp edit` (with flags, or in the person's editor), `xp move`,
-`xp status`, `xp close`, and the two only the person has, `xp delete` and `xp recover`.
-`xp --help` lists them, and `--output json` or `--output yaml` prints a record instead of
-text. A development build answers as `xp-dev`.
+The same binary is a command line over the same records and under the same rules. A command
+puts the verb first and the type of record after it: `xp backlog`, `xp list items`, `xp show 7`,
+`xp show iteration 2`, `xp show text 7`, `xp show settings`, `xp create story`, `xp edit 7`
+(with flags, or in the person's editor), `xp edit text 7`, `xp edit settings`, `xp move`,
+`xp status`, `xp close iteration`, and the two only the person has, `xp delete` and
+`xp recover`. `xp --help` lists them, and `--output json` or `--output yaml` prints a record
+instead of text. A development build answers as `xp-dev`.

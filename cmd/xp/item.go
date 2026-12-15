@@ -22,7 +22,7 @@ var knownFields = []struct{ field, name string }{
 	{"discard_reason", "Discard reason"},
 }
 
-func writeItem(w io.Writer, item core.Item) error {
+func writeItem(w io.Writer, workspace core.Workspace, project string, item core.Item) error {
 	out := printer{w: w}
 	out.printf("%s %s: %s\n", capitalized(item.Type), item.Label, item.Title)
 	out.printf("Iteration: %s\nStatus: %s\n", item.Iteration, item.Status)
@@ -39,6 +39,7 @@ func writeItem(w io.Writer, item core.Item) error {
 	if item.DeletedAt != "" {
 		out.printf("Deleted: %s, was %s\n", item.DeletedAt, item.StatusBeforeDeletion)
 	}
+	writeTextPlace(&out, workspace, project, item.TextPlace)
 	others := maps.Clone(item.Document)
 	for _, known := range knownFields {
 		if value, given := others[known.field]; given {
@@ -50,6 +51,15 @@ func writeItem(w io.Writer, item core.Item) error {
 		writeField(&out, field, others[field])
 	}
 	return out.err
+}
+
+func writeTextPlace(out *printer, workspace core.Workspace, project string, place *core.TextPlace) {
+	if place == nil {
+		return
+	}
+	path, err := workspace.PathOfPlace(project, *place)
+	out.err = errors.Join(out.err, err)
+	out.printf("Text: %s\n", path)
 }
 
 func writeField(out *printer, name string, value any) {

@@ -6,62 +6,35 @@ import (
 )
 
 func (w Workspace) DeleteItem(labels ItemLabels) (Item, error) {
-	project, err := w.chooseProject(labels.Project)
-	if err != nil {
-		return Item{}, err
-	}
-	var item Item
-	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		item, err = findItemEvenDeleted(tx, project.label, labels.Label)
-		if err != nil {
-			return err
-		}
+	return w.writeItem(labels, findItemEvenDeleted, func(tx *sql.Tx, _ projectEntry, item Item) error {
 		if item.Status == statusDeleted {
 			return fmt.Errorf("%s %q is already deleted since %s", item.Type, item.Label, item.DeletedAt)
 		}
-		_, err = tx.Exec(`UPDATE records SET status = ?,
+		_, err := tx.Exec(`UPDATE records SET status = ?,
 				document = json_set(document, '$.status_before_deletion', status, '$.deleted_at', `+now+`)
 			WHERE id = ?`, statusDeleted, item.ID)
-		if err != nil {
-			return err
-		}
-		item, err = findItemEvenDeleted(tx, project.label, labels.Label)
 		return err
 	})
-	return item, err
 }
 
 type ItemRecovery struct {
 	Project string
 	Label   string
+	Type    string
 	Status  string
 }
 
 func (w Workspace) RecoverItem(recovery ItemRecovery) (Item, error) {
-	project, err := w.chooseProject(recovery.Project)
-	if err != nil {
-		return Item{}, err
-	}
-	labels := ItemLabels{Project: recovery.Project, Label: recovery.Label}
-	var item Item
-	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		item, err = findItemEvenDeleted(tx, project.label, recovery.Label)
-		if err != nil {
-			return err
-		}
+	labels := ItemLabels{Project: recovery.Project, Label: recovery.Label, Type: recovery.Type}
+	return w.writeItem(labels, findItemEvenDeleted, func(tx *sql.Tx, project projectEntry, item Item) error {
 		if err := checkRecovery(tx, project.label, item, recovery.Status); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE records SET status = document ->> '$.status_before_deletion',
+		_, err := tx.Exec(`UPDATE records SET status = document ->> '$.status_before_deletion',
 				document = json_remove(document, '$.status_before_deletion', '$.deleted_at')
 			WHERE id = ?`, item.ID)
-		if err != nil {
-			return err
-		}
-		item, err = findItem(tx, project.label, labels)
 		return err
 	})
-	return item, err
 }
 
 func checkRecovery(tx *sql.Tx, project string, item Item, status string) error {
@@ -107,7 +80,7 @@ type DeletedItem struct {
 	DeletedAt            string `json:"deleted_at"`
 }
 
-func (w Workspace) ReadDeletedItems(project string) (DeletedItems, error) {
+func (w Workspace) ReadDeletedItems(project, itemType string) (DeletedItems, error) {
 	chosen, err := w.chooseProject(project)
 	if err != nil {
 		return DeletedItems{}, err
@@ -120,8 +93,9 @@ func (w Workspace) ReadDeletedItems(project string) (DeletedItems, error) {
 		}, `SELECT item.type, item.label, iteration.label, item.title,
 				item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at'
 			FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
-			WHERE item.type IN `+itemTypes+` AND item.status = ? ORDER BY item.document ->> '$.deleted_at', item.id`,
-			statusDeleted)
+			WHERE item.type IN `+itemTypes+` AND item.status = :deleted AND (:type = '' OR item.type = :type)
+			ORDER BY item.document ->> '$.deleted_at', item.id`,
+			sql.Named("deleted", statusDeleted), sql.Named("type", itemType))
 		return err
 	})
 	return deleted, err
@@ -136,6 +110,9 @@ func (w Workspace) ReadDeletedItem(labels ItemLabels) (Item, error) {
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
 		item, err = findItemEvenDeleted(tx, project.label, labels.Label)
 		if err != nil {
+			return err
+		}
+		if err := item.refuseOtherType(labels.Type); err != nil {
 			return err
 		}
 		return item.refuseUnlessDeleted()
