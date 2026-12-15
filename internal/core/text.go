@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -36,7 +38,7 @@ func (w Workspace) ReadText(labels ItemLabels) (Text, error) {
 	}
 	text := Text{Project: project.label, Type: record.recordType, Label: record.label, Path: textPath(project, record)}
 	content, err := os.ReadFile(text.Path)
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Text{}, err
 	}
 	sum := sha256.Sum256(content)

@@ -3,6 +3,7 @@ package core_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -52,6 +53,50 @@ func TestTheTextOfAnIterationIsReadFromTheFileNamedByItsLabelEvenWhenAStoryHasTh
 	want := core.Text{Project: "feature-a", Type: "iteration", Label: "1", Path: path, Text: content, Version: versionOf(content)}
 	if !reflect.DeepEqual(text, want) {
 		t.Errorf("ReadText() = %+v, want %+v", text, want)
+	}
+}
+
+func TestATextNotYetWrittenIsReadEmptyWithItsPathAndTheVersionOfTheEmptyTextCreatingNothing(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Unwritten", Document: map[string]any{"uncertainties": []any{"Why?"}, "time_box": "1h"}})
+
+	spike, spikeErr := workspace.ReadText(core.ItemLabels{Label: "S1"})
+	iteration, iterationErr := workspace.ReadText(core.ItemLabels{Label: "1", Type: "iteration"})
+
+	texts := textsOf(home, "feature-a")
+	want := []core.Text{
+		{Project: "feature-a", Type: "spike", Label: "S1", Path: filepath.Join(texts, "1", "S1.md"), Version: versionOf("")},
+		{Project: "feature-a", Type: "iteration", Label: "1", Path: filepath.Join(texts, "1.md"), Version: versionOf("")},
+	}
+	if got := []core.Text{spike, iteration}; spikeErr != nil || iterationErr != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("ReadText() = %+v, errors %v and %v; want %+v", got, spikeErr, iterationErr, want)
+	}
+	if _, err := os.Stat(texts); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the folder of the texts after reading: %v, want it not to exist", err)
+	}
+}
+
+func TestATextIsAnsweredByteForByteWhateverItHolds(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Empty file", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Not UTF-8", Document: criteria()})
+	texts := textsOf(home, "feature-a")
+	notUTF8 := "---\ntitle: x\n---\n\xff\xfe\x00 latin-1 \xe9\r\nno final newline"
+	writeText(t, filepath.Join(texts, "1", "1.md"), "")
+	writeText(t, filepath.Join(texts, "1", "2.md"), notUTF8)
+
+	for label, content := range map[string]string{"1": "", "2": notUTF8} {
+		text, err := workspace.ReadText(core.ItemLabels{Label: label})
+
+		if err != nil || text.Text != content || text.Version != versionOf(content) {
+			t.Errorf("ReadText(%q) = %+v, error %v; want the text %q with version %s", label, text, err, content, versionOf(content))
+		}
 	}
 }
 
