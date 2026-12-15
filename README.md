@@ -158,5 +158,9 @@ tests and sends the analysis of the current branch to Sonar, and fails when a te
 Gate fails; `SKIP=sonar git push` skips it.
 
 `mise run sonar` needs `sonar-scanner` on the `PATH`, and `SONAR_TOKEN=<token>` and
-`SONAR_HOST_URL=<server address>` in a `.env` at the root of the clone, which git ignores. After
-each merge, run it on `master` to analyse `master`.
+`SONAR_HOST_URL=<server address>` in a `.env` at the root of the clone, which git ignores.
+
+The same analysis runs in GitHub Actions after `mise run check`, as the analysis of the pull request
+on every pull request and as the analysis of `master` on every push to `master`, and a failing
+Quality Gate fails the run. GitHub gives no secrets to a pull request from a fork, so the analysis
+of such a pull request cannot run there.
