@@ -48,9 +48,9 @@ project document, the decisions, the contracts, the spikes and the texts of the 
 repository or in the folder of the project, and the language in which the records are written:
 the predominant language of the repository (the default), the language of the user, or a fixed
 language named in the setting. The server only keeps and answers the language; the assistant
-works out which one it is, and nothing is translated. The texts of the items live only in the folder of the
-project, because the server never reads or writes files of the repository. The text is the prose
-kept apart from the record, by default in `iterations/<iteration>.md` and
+works out which one it is, and nothing is translated. The texts of the items live only in the
+folder of the project, because the server never reads or writes files of the repository. The
+text is the prose kept apart from the record, by default in `iterations/<iteration>.md` and
 `iterations/<iteration>/<item>.md` in the folder of the project, or under the path the settings
 give the texts of the items; a text not yet written is read empty, with the path where it will be.
 Changing a destination moves no file: a text already written stays where it is, and only texts
