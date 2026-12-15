@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -170,5 +171,34 @@ func TestAnIterationIsReadWholeWithItsRecordAndAllItsItemsInOrderExceptTheDelete
 	}
 	if want := `iteration "9" does not exist in project "feature-a"`; unknown == nil || unknown.Error() != want {
 		t.Errorf("ReadIteration() of an unknown label error = %v, want %q", unknown, want)
+	}
+}
+
+func TestTheProjectsOfTheRepositoryAreListedWithTheirStatus(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	none, err := workspace.ReadProjects()
+	if err != nil {
+		t.Fatalf("ReadProjects() without projects error = %v", err)
+	}
+	createProject(t, workspace, "feature-b")
+	createProject(t, workspace, "feature-a")
+
+	listed, err := workspace.ReadProjects()
+	if err != nil {
+		t.Fatalf("ReadProjects() error = %v", err)
+	}
+
+	if want := (core.Projects{Projects: []core.ListedProject{}}); !reflect.DeepEqual(none, want) {
+		t.Errorf("ReadProjects() without projects = %+v, want %+v", none, want)
+	}
+	want := core.Projects{Projects: []core.ListedProject{{Label: "feature-a", Status: "open"}, {Label: "feature-b", Status: "open"}}}
+	if !reflect.DeepEqual(listed, want) {
+		t.Errorf("ReadProjects() = %+v, want %+v", listed, want)
+	}
+	leaveNotADatabase(t, databaseOf(home, "not-a-database"))
+	prefix := `project "not-a-database" cannot be read: `
+	if _, err := workspace.ReadProjects(); err == nil || !strings.HasPrefix(err.Error(), prefix) {
+		t.Errorf("ReadProjects() with a folder that cannot be read error = %v, want one starting with %q", err, prefix)
 	}
 }

@@ -150,3 +150,27 @@ func findIteration(tx *sql.Tx, project, label string) (ListedIteration, error) {
 	}
 	return found[0], nil
 }
+
+type Projects struct {
+	Projects []ListedProject `json:"projects"`
+}
+
+type ListedProject struct {
+	Label  string `json:"label"`
+	Status string `json:"status"`
+}
+
+func (w Workspace) ReadProjects() (Projects, error) {
+	entries, err := w.listProjects()
+	if err != nil {
+		return Projects{}, err
+	}
+	projects := Projects{Projects: []ListedProject{}}
+	for _, entry := range entries {
+		if entry.problem != nil {
+			return Projects{}, entry.problem
+		}
+		projects.Projects = append(projects.Projects, ListedProject{Label: entry.label, Status: entry.status})
+	}
+	return projects, nil
+}
