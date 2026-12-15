@@ -11,6 +11,7 @@ import (
 type StatusChange struct {
 	Project   string
 	Label     string
+	Version   string
 	Status    string
 	Reason    string
 	Discovery string
@@ -83,7 +84,13 @@ func checkStatusChange(item Item, change StatusChange) error {
 	if item.Status == change.Status {
 		return fmt.Errorf("%s %q is already %s since %s", item.Type, item.Label, item.Status, item.since())
 	}
-	return checkArguments(item, change)
+	if err := checkArguments(item, change); err != nil {
+		return err
+	}
+	if change.Version != item.Version {
+		return staleVersion(item, change.Version)
+	}
+	return nil
 }
 
 func checkArguments(item Item, change StatusChange) error {

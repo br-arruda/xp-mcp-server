@@ -17,6 +17,7 @@ func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 		to        string
 		reason    string
 		discovery string
+		read      string
 		want      []string
 	}{
 		"pending to in_progress":               {story: pending, to: "in_progress"},
@@ -71,12 +72,25 @@ func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 			story: spike, to: "pending", discovery: "It works.",
 			want: []string{`the argument "discovery" applies only to concluding a spike`},
 		},
+		"a stale version": {
+			story: at(pending, "b"), to: "in_progress", read: "a",
+			want: []string{`story "3" changed since version a was read`, `"version":"b"`},
+		},
+		"a done story read at a stale version": {
+			story: at(done, "b"), to: "pending", read: "a", want: []string{`story "3" is done since 2026-01-04`},
+		},
+		"the status the story already has, read at a stale version": {
+			story: at(taken, "b"), to: "in_progress", read: "a",
+			want: []string{`story "3" is already in_progress since 2026-01-03 by "agent 7"`},
+		},
 		"the status the story already has, pending": {
 			story: pending, to: "pending", want: []string{`story "3" is already pending since 2026-01-02`},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := checkStatusChange(change.story, StatusChange{Status: change.to, Reason: change.reason, Discovery: change.discovery})
+			err := checkStatusChange(change.story, StatusChange{
+				Version: change.read, Status: change.to, Reason: change.reason, Discovery: change.discovery,
+			})
 
 			if change.want == nil {
 				if err != nil {
@@ -91,4 +105,9 @@ func TestWhichStatusChangesOfAStoryAreAllowed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func at(item Item, version string) Item {
+	item.Version = version
+	return item
 }

@@ -49,9 +49,9 @@ func TestASpikeIsConcludedWithItsDiscoveryThroughChangeItemStatusAndReadWithRead
 	var started, done, read item
 	var backlog map[string]any
 	callTool(t, session, "change_item_status",
-		map[string]any{"label": "S1", "status": "in_progress", "by": "agent 7"}, &started)
+		map[string]any{"label": "S1", "version": versionOf(t, session, "S1"), "status": "in_progress", "by": "agent 7"}, &started)
 	callTool(t, session, "change_item_status",
-		map[string]any{"label": "S1", "status": "done", "discovery": "It works."}, &done)
+		map[string]any{"label": "S1", "version": started.Version, "status": "done", "discovery": "It works."}, &done)
 	callTool(t, session, "read_item", map[string]any{"label": "S1"}, &read)
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 

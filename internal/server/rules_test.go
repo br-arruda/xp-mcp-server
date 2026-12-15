@@ -91,37 +91,37 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			want: `story or spike "7" does not exist in project "feature-a"`,
 		},
 		"change_item_status with no project": {
-			tool: "change_item_status", args: map[string]any{"label": "1", "status": "done"},
+			tool: "change_item_status", args: map[string]any{"version": "v0", "label": "1", "status": "done"},
 			want: "create one",
 		},
 		"change_item_status with more than one open project and no label": {
 			projects: []string{"feature-a", "feature-b"},
-			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"version": "v0", "label": "1", "status": "done"},
 			want: `"feature-a", "feature-b"`,
 		},
 		"change_item_status of a project that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"project": "feature-z", "label": "1", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"version": "v0", "project": "feature-z", "label": "1", "status": "done"},
 			want: `project "feature-z" does not exist`,
 		},
 		"change_item_status of an item that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"label": "7", "status": "done"},
+			tool:     "change_item_status", args: map[string]any{"version": "v0", "label": "7", "status": "done"},
 			want: `story or spike "7" does not exist in project "feature-a"`,
 		},
 		"change_item_status to an unknown status": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "closed"},
+			tool:     "change_item_status", args: map[string]any{"version": "v0", "label": "1", "status": "closed"},
 			want: `"pending", "in_progress", "done", "discarded"`,
 		},
 		"change_item_status with a reason for a status other than discarded": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "done", "reason": "Shipped"},
+			tool:     "change_item_status", args: map[string]any{"version": "v0", "label": "1", "status": "done", "reason": "Shipped"},
 			want: `the argument "reason" applies only to a discard`,
 		},
 		"change_item_status to discarded without a reason": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "discarded"},
+			tool:     "change_item_status", args: map[string]any{"version": "v0", "label": "1", "status": "discarded"},
 			want: `"reason"`,
 		},
 		"a spike without uncertainties": {
@@ -149,9 +149,14 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			tool:     "create_spike", args: map[string]any{"iteration": "9", "label": "S1", "title": "Lost", "document": spikeDocument()},
 			want: `iteration "9" does not exist`,
 		},
+		"change_item_status without a version": {
+			projects: []string{"feature-a"},
+			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "done"},
+			want: `missing properties: ["version"]`,
+		},
 		"change_item_status with a discovery for a story": {
 			projects: []string{"feature-a"},
-			tool:     "change_item_status", args: map[string]any{"label": "1", "status": "done", "discovery": "It works."},
+			tool:     "change_item_status", args: map[string]any{"version": "v0", "label": "1", "status": "done", "discovery": "It works."},
 			want: `the argument "discovery" applies only to concluding a spike`,
 		},
 	} {
@@ -181,6 +186,13 @@ func startIterationWithAStory(t *testing.T, session *mcp.ClientSession) {
 		"iteration": "1", "label": "1", "title": "Only",
 		"document": map[string]any{"acceptance_criteria": []any{"It works."}},
 	}, &struct{}{})
+}
+
+func versionOf(t *testing.T, session *mcp.ClientSession, label string) string {
+	t.Helper()
+	var read item
+	callTool(t, session, "read_item", map[string]any{"label": label}, &read)
+	return read.Version
 }
 
 func spikeDocument(extra ...string) map[string]any {

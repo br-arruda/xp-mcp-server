@@ -121,14 +121,16 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	session := startServer(t, checkout)
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
 	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
-	callTool(t, session, "create_story", map[string]any{
+	created := decode(t, callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "label": "1", "title": "Journey",
 		"document": map[string]any{"acceptance_criteria": []any{"It works."}, "points": 2},
-	})
+	}))
 
 	pending := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
-	started := decode(t, callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "in_progress"}))
-	done := decode(t, callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "done"}))
+	started := decode(t, callTool(t, session, "change_item_status",
+		map[string]any{"label": "1", "version": created["version"], "status": "in_progress"}))
+	done := decode(t, callTool(t, session, "change_item_status",
+		map[string]any{"label": "1", "version": started["version"], "status": "done"}))
 	closed := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
 	printed, stderr, status := runXP(t, checkout, "backlog")

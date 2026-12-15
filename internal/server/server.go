@@ -61,7 +61,9 @@ func New(workingDir string) *mcp.Server {
 			"or close, an item in progress may go back to pending or close, and a done or discarded item never " +
 			"changes again. Concluding a spike, the change to done, needs its discovery. Asking for the status the " +
 			"item already has is refused, saying since when it has it and, for an item in progress, who started " +
-			"it when known.",
+			"it when known. It needs the version answered by the last read or change of the item, and answers " +
+			"the next one; when the item changed since, the change is refused and the refusal carries the item " +
+			"as it is now, with its version.",
 	}, withWorkspace(opened, changeItemStatus))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "change_item",
@@ -206,6 +208,7 @@ func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error)
 type changeItemStatusArguments struct {
 	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Label     string `json:"label" jsonschema:"label of the story or spike, unique in its project"`
+	Version   string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
 	Status    string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
 	Reason    string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
 	Discovery string `json:"discovery,omitempty" jsonschema:"what the spike found out; required to conclude a spike, the change to done, and refused for a story or with any other status"`
@@ -214,7 +217,7 @@ type changeItemStatusArguments struct {
 
 func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
 	return workspace.ChangeItemStatus(core.StatusChange{
-		Project: in.Project, Label: in.Label, Status: in.Status, Reason: in.Reason,
+		Project: in.Project, Label: in.Label, Version: in.Version, Status: in.Status, Reason: in.Reason,
 		Discovery: in.Discovery, By: in.By,
 	})
 }

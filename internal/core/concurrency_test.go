@@ -19,6 +19,7 @@ const (
 	writerStartAt  = "XP_TEST_WRITER_START_AT"
 	writerRounds   = "XP_TEST_WRITER_ROUNDS"
 	starterLabel   = "XP_TEST_STARTER_LABEL"
+	starterVersion = "XP_TEST_STARTER_VERSION"
 	editorVersion  = "XP_TEST_EDITOR_VERSION"
 )
 
@@ -97,9 +98,9 @@ func TestTwoProcessesStartingTheSameStoryAtOnceOnlyOneSucceeds(t *testing.T) {
 	workspace := openWorkspace(t, checkout)
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
+	read := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
 
-	assertOnlyOneStarts(t, checkout, "story", "1")
+	assertOnlyOneStarts(t, checkout, read)
 }
 
 func TestTwoProcessesStartingTheSameSpikeAtOnceOnlyOneSucceeds(t *testing.T) {
@@ -108,14 +109,15 @@ func TestTwoProcessesStartingTheSameSpikeAtOnceOnlyOneSucceeds(t *testing.T) {
 	workspace := openWorkspace(t, checkout)
 	createProject(t, workspace, "feature-a")
 	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Wanted by both", Document: timeBoxed()})
+	read := createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Wanted by both", Document: timeBoxed()})
 
-	assertOnlyOneStarts(t, checkout, "spike", "S1")
+	assertOnlyOneStarts(t, checkout, read)
 }
 
-func assertOnlyOneStarts(t *testing.T, checkout, itemType, label string) {
+func assertOnlyOneStarts(t *testing.T, checkout string, read core.Item) {
 	t.Helper()
-	printed := runTwoProcessesAtOnce(t, "TestStarterProcess", checkout, starterLabel+"="+label)
+	itemType, label := read.Type, read.Label
+	printed := runTwoProcessesAtOnce(t, "TestStarterProcess", checkout, starterLabel+"="+label, starterVersion+"="+read.Version)
 
 	var started, refused int
 	for _, output := range printed {
@@ -140,7 +142,9 @@ const (
 
 func TestStarterProcess(t *testing.T) {
 	workspace := openWorkspaceAtStart(t, "a starter")
-	_, err := workspace.ChangeItemStatus(core.StatusChange{Label: os.Getenv(starterLabel), Status: "in_progress"})
+	_, err := workspace.ChangeItemStatus(core.StatusChange{
+		Label: os.Getenv(starterLabel), Version: os.Getenv(starterVersion), Status: "in_progress",
+	})
 	if err != nil {
 		fmt.Println(refusedOutcome + err.Error())
 		return

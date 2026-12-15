@@ -23,7 +23,7 @@ func TestChangeItemChangesOnlyTheTitleAndTheFieldsGivenAndAnswersTheItemWithItsN
 	}, &struct{}{})
 	var started, changed, read item
 	callTool(t, session, "change_item_status",
-		map[string]any{"label": "1", "status": "in_progress", "by": "agent 7"}, &started)
+		map[string]any{"label": "1", "version": versionOf(t, session, "1"), "status": "in_progress", "by": "agent 7"}, &started)
 
 	callTool(t, session, "change_item", map[string]any{
 		"label": "1", "version": started.Version, "title": "After",

@@ -118,8 +118,12 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	if err != nil {
+		return err
+	}
 	item, err := workspace.ChangeItemStatus(core.StatusChange{
-		Project: *project, Label: flags.Arg(0), Status: flags.Arg(1),
+		Project: *project, Label: flags.Arg(0), Version: read.Version, Status: flags.Arg(1),
 		Reason: *reason, Discovery: *discovery, By: *by,
 	})
 	var refused core.ArgumentError

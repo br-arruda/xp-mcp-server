@@ -73,7 +73,7 @@ func TestEveryAnswerOfAnItemCarriesTheVersionOfWhatItHoldsAndTheVersionChangesWi
 
 	callTool(t, session, "read_item", map[string]any{"label": "1"}, &read)
 	callTool(t, session, "read_item", map[string]any{"label": "1"}, &readAgain)
-	callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "in_progress"}, &started)
+	callTool(t, session, "change_item_status", map[string]any{"label": "1", "version": read.Version, "status": "in_progress"}, &started)
 	callTool(t, session, "read_item", map[string]any{"label": "1"}, &readAfterStart)
 
 	if created.Version == "" || read.Version != created.Version || readAgain.Version != created.Version {
