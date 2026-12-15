@@ -175,7 +175,7 @@ func TestAnIterationIsReadWholeWithItsRecordAndAllItsItemsInOrderExceptTheDelete
 }
 
 func TestTheProjectsOfTheRepositoryAreListedWithTheirStatus(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	none, err := workspace.ReadProjects()
 	if err != nil {
@@ -196,9 +196,35 @@ func TestTheProjectsOfTheRepositoryAreListedWithTheirStatus(t *testing.T) {
 	if !reflect.DeepEqual(listed, want) {
 		t.Errorf("ReadProjects() = %+v, want %+v", listed, want)
 	}
+}
+
+func TestAFolderThatIsNotAProjectOfThisRepositoryIsListedWithItsProblemAndTheOthersAsUsual(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	elsewhere := gittest.NewCheckout(t, "git@other.example:acme/sample.git")
+	createProject(t, openWorkspace(t, elsewhere), "feature-c")
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	copyFile(t, databaseOf(home, "feature-a"), databaseOf(home, "feature-a-copy"))
 	leaveNotADatabase(t, databaseOf(home, "not-a-database"))
-	prefix := `project "not-a-database" cannot be read: `
-	if _, err := workspace.ReadProjects(); err == nil || !strings.HasPrefix(err.Error(), prefix) {
-		t.Errorf("ReadProjects() with a folder that cannot be read error = %v, want one starting with %q", err, prefix)
+
+	listed, err := workspace.ReadProjects()
+	if err != nil {
+		t.Fatalf("ReadProjects() error = %v", err)
+	}
+
+	problems := map[string]string{}
+	for _, project := range listed.Projects {
+		problems[project.Label] = project.Status + "|" + project.Problem
+	}
+	want := map[string]string{
+		"feature-a":      "open|",
+		"feature-a-copy": `|the folder "feature-a-copy" holds the record of project "feature-a" and is not a project of this repository`,
+		"feature-c":      `|project "feature-c" belongs to the repository other.example/acme/sample, not to example.com/acme/sample`,
+	}
+	unreadable := problems["not-a-database"]
+	delete(problems, "not-a-database")
+	if !reflect.DeepEqual(problems, want) || !strings.HasPrefix(unreadable, `|project "not-a-database" cannot be read: `) {
+		t.Errorf("ReadProjects() status|problem by label = %q and %q for not-a-database, want %q and a problem saying it cannot be read",
+			problems, unreadable, want)
 	}
 }

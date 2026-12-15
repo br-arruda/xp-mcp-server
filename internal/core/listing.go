@@ -156,10 +156,13 @@ type Projects struct {
 }
 
 type ListedProject struct {
-	Label  string `json:"label"`
-	Status string `json:"status"`
+	Label   string `json:"label"`
+	Status  string `json:"status,omitempty"`
+	Problem string `json:"problem,omitempty"`
 }
 
+// A folder that is not a project of this repository is listed with its problem rather than
+// refusing the whole list, because the person needs the labels most when one of them is wrong.
 func (w Workspace) ReadProjects() (Projects, error) {
 	entries, err := w.listProjects()
 	if err != nil {
@@ -167,10 +170,18 @@ func (w Workspace) ReadProjects() (Projects, error) {
 	}
 	projects := Projects{Projects: []ListedProject{}}
 	for _, entry := range entries {
-		if entry.problem != nil {
-			return Projects{}, entry.problem
+		listed := ListedProject{Label: entry.label, Status: entry.status}
+		problem := entry.problem
+		if problem == nil && entry.incomplete {
+			problem = incompleteRecord(entry.label)
 		}
-		projects.Projects = append(projects.Projects, ListedProject{Label: entry.label, Status: entry.status})
+		if problem == nil {
+			problem = checkBelongs(entry.label, entry.repository, w.identity())
+		}
+		if problem != nil {
+			listed = ListedProject{Label: entry.label, Problem: problem.Error()}
+		}
+		projects.Projects = append(projects.Projects, listed)
 	}
 	return projects, nil
 }
