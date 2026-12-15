@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -31,6 +32,30 @@ func TestAnItemGoesBeforeAnotherOfItsIterationOrToItsEndAndTheBacklogShowsTheNew
 	}
 	if want := map[string][]string{"1": {"S1", "2", "3", "1"}}; !reflect.DeepEqual(backlogAfterEnd, want) {
 		t.Errorf("backlog after 1 goes to the end = %v, want %v", backlogAfterEnd, want)
+	}
+}
+
+func TestAMoveFromAStaleVersionIsRefusedWithTheCurrentItemAndChangesNoOrder(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	seen := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Story 1", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Story 2", Document: criteria()})
+	current, err := workspace.ChangeItem(core.ItemChange{Label: "1", Version: seen.Version, Title: "Renamed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = workspace.ChangeItemPosition(core.ItemMove{Label: "1", Version: seen.Version})
+
+	for _, part := range []string{`story "1" changed since version ` + seen.Version + " was read", `"version":"` + current.Version + `"`} {
+		if err == nil || !strings.Contains(err.Error(), part) {
+			t.Errorf("ChangeItemPosition() from a stale version error = %v, want one containing %q", err, part)
+		}
+	}
+	if order := openLabels(t, workspace); !reflect.DeepEqual(order, map[string][]string{"1": {"1", "2"}}) {
+		t.Errorf("backlog after a refused move = %v, want the order of before", order)
 	}
 }
 

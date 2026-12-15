@@ -23,6 +23,9 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 		if err != nil {
 			return err
 		}
+		if move.Version != item.Version {
+			return staleVersion(item, move.Version)
+		}
 		iteration, err := findIteration(tx, project.label, item.Iteration)
 		if err != nil {
 			return err
