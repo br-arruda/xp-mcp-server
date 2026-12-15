@@ -150,12 +150,20 @@ func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
 	output := outputFlag(flags)
+	deleted := flags.Bool("deleted", false, "print the deleted stories and spikes instead of the open backlog")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
+	}
+	if *deleted {
+		items, err := workspace.ReadDeletedItems(*project)
+		if err != nil {
+			return err
+		}
+		return writeRecord(stdout, *output, items, func() error { return writeDeletedItems(stdout, items) })
 	}
 	backlog, err := workspace.ReadBacklog(*project)
 	if err != nil {
@@ -168,6 +176,7 @@ func showItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project := flags.String("project", "", "label of the project")
 	output := outputFlag(flags)
+	deleted := flags.Bool("deleted", false, "print a deleted story or spike")
 	if err := parse(flags, args, "<label>"); err != nil {
 		return err
 	}
@@ -175,7 +184,11 @@ func showItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	item, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	read := workspace.ReadItem
+	if *deleted {
+		read = workspace.ReadDeletedItem
+	}
+	item, err := read(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
 	if err != nil {
 		return err
 	}

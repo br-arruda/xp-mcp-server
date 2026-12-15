@@ -37,6 +37,22 @@ func writeBacklog(w io.Writer, backlog core.Backlog) error {
 	return errors.Join(out.err, table.Flush())
 }
 
+func writeDeletedItems(w io.Writer, deleted core.DeletedItems) error {
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	out := printer{w: table}
+	out.printf("Project %s\n\n", deleted.Project)
+	if len(deleted.Items) == 0 {
+		out.printf("There is no deleted story or spike in this project.\n")
+	} else {
+		out.printf("Deleted stories and spikes, with the status each had:\n")
+		out.printf("  LABEL\tTYPE\tITERATION\tSTATUS\tDELETED\tTITLE\n")
+	}
+	for _, item := range deleted.Items {
+		out.printf("  %s\t%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Iteration, item.StatusBeforeDeletion, item.DeletedAt, item.Title)
+	}
+	return errors.Join(out.err, table.Flush())
+}
+
 func estimate(item core.BacklogItem) string {
 	if item.TimeBox != "" {
 		return item.TimeBox

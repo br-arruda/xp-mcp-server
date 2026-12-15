@@ -43,3 +43,52 @@ func TestDeleteMarksAnItemDeletedAndRecoverBringsItBackWithTheStatusItHad(t *tes
 		t.Errorf("story after deleting and recovering it = %+v, %v; want it as before: %+v", after, err, before)
 	}
 }
+
+func TestBacklogAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommandsRefuseThem(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, workspace, "feature-a")
+	empty, _, _ := runXP(t, checkout, "backlog", "--deleted")
+	if want := "Project feature-a\n\nThere is no deleted story or spike in this project.\n"; empty != want {
+		t.Errorf("xp backlog --deleted with nothing deleted printed %q, want %q", empty, want)
+	}
+	deleted, err := workspace.DeleteItem(core.ItemLabels{Label: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listed, stderr, status := runXP(t, checkout, "backlog", "--deleted")
+	want := "Project feature-a\n\nDeleted stories and spikes, with the status each had:\n" +
+		"  LABEL  TYPE   ITERATION  STATUS   DELETED" + strings.Repeat(" ", len(deleted.DeletedAt)-len("DELETED")) + "  TITLE\n" +
+		"  1      story  1          pending  " + deleted.DeletedAt + "  Story one\n"
+	if listed != want || stderr != "" || status != 0 {
+		t.Errorf("xp backlog --deleted: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
+	}
+	shown, stderr, status := runXP(t, checkout, "show", "--deleted", "1")
+	if wantStart := "Story 1: Story one\nIteration: 1\nStatus: deleted\nDeleted: " + deleted.DeletedAt + ", was pending\n"; !strings.HasPrefix(shown, wantStart) ||
+		!strings.Contains(shown, "  - It works.\n") || stderr != "" || status != 0 {
+		t.Errorf("xp show --deleted: printed %q, error output %q, exit status %d; want it starting with %q, nothing and 0",
+			shown, stderr, status, wantStart)
+	}
+	for _, run := range []struct{ args []string }{
+		{[]string{"backlog", "--deleted", "--output", "json"}},
+		{[]string{"show", "--deleted", "--output", "yaml", "1"}},
+	} {
+		printed, stderr, status := runXP(t, checkout, run.args...)
+		if record := decodeOutput(t, run.args[3], printed); !strings.Contains(printed, deleted.DeletedAt) || record == nil || stderr != "" || status != 0 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the record with its date of deletion", run.args, printed, stderr, status)
+		}
+	}
+	locked := `"1" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"` + "\n"
+	for _, run := range [][]string{{"show", "1"}, {"edit", "--title", "Renamed", "1"}, {"move", "1"}, {"move", "--before", "1", "S1"}, {"status", "1", "done"}} {
+		stdout, stderr, status := runXP(t, checkout, run...)
+		if want := "xp " + run[0] + ": " + locked; stdout != "" || stderr != want || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 1", run, stdout, stderr, status, want)
+		}
+	}
+	_, stderr, status = runXP(t, checkout, "show", "--deleted", "S1")
+	if want := `xp show: spike "S1" is not deleted` + "\n"; stderr != want || status != 1 {
+		t.Errorf("xp show --deleted of a spike not deleted: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+}

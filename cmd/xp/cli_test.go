@@ -531,9 +531,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
 		{[]string{"-h"}, "usage: xp <command> [flags] [arguments]\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
-		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
+		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-deleted"}},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
-		{[]string{"show", "--help"}, "usage: xp show [flags] <label>\n", []string{"-project", "-output"}},
+		{[]string{"show", "--help"}, "usage: xp show [flags] <label>\n", []string{"-project", "-output", "-deleted"}},
 		{[]string{"create", "--help"}, "usage: xp <command> [flags] [arguments]\n", nil},
 		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <label> <title>\n", []string{"-project"}},
@@ -557,7 +557,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 				help.args, stdout, stderr, status, help.usage)
 		}
 		for _, flag := range help.flags {
-			if !strings.Contains(stdout, "  "+flag+" ") {
+			if !strings.Contains(stdout, "  "+flag+" ") && !strings.Contains(stdout, "  "+flag+"\n") {
 				t.Errorf("xp %v printed %q, want the flag %s described", help.args, stdout, flag)
 			}
 		}
