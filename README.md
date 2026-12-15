@@ -40,13 +40,13 @@ git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
 
 The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
-backlog, every iteration, open and closed, one iteration whole or one story or spike, to change the title and the document of a story or spike, to
-reorder it or move it to another iteration, to change its status, and to close an iteration. The
-same binary is the command line:
+backlog, every iteration, open and closed, one iteration whole or one story or spike, to change
+the title and the document of a story or spike, to reorder it or move it to another iteration, to
+change its status, and to close an iteration.
 
 A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <label>`.
 For a story or a spike the type may be left out, because one label names one item in the whole
-project; given, it is checked against the record.
+project; given, it is checked against the record. The same binary is the command line:
 
 ```sh
 xp create project <label>
