@@ -53,6 +53,7 @@ type subcommand func(args []string, stdout io.Writer) error
 var subcommands = map[string]subcommand{
 	"mcp":     serveMCP,
 	"backlog": printBacklog,
+	"list":    list,
 	"show":    showItem,
 	"create":  create,
 	"edit":    editItem,

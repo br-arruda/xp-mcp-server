@@ -1,0 +1,62 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"io"
+	"text/tabwriter"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+)
+
+var listings = map[string]subcommand{
+	"iterations": listIterations,
+}
+
+var list = byType(listings, "iterations")
+
+func listIterations(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("list iterations", flag.ContinueOnError)
+	project := projectFlag(flags)
+	output := outputFlag(flags)
+	status := flags.String("status", "", "only the iterations in this status: open or closed")
+	if err := parse(flags, args); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	iterations, err := workspace.ReadIterations(*project, *status)
+	if err != nil {
+		return err
+	}
+	return writeRecord(stdout, *output, iterations, func() error { return writeIterations(stdout, iterations, *status) })
+}
+
+func writeIterations(w io.Writer, iterations core.Iterations, status string) error {
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	out := printer{w: table}
+	out.printf("Project %s\n\n", iterations.Project)
+	if len(iterations.Iterations) == 0 {
+		if status != "" {
+			status += " "
+		}
+		out.printf("There is no %siteration in this project.\n", status)
+	} else {
+		out.printf("LABEL\tSTATUS\tENDING\tCLOSED\tPENDING\tIN PROGRESS\tDONE\tDISCARDED\tTITLE\n")
+	}
+	for _, iteration := range iterations.Iterations {
+		out.printf("%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%s\n", iteration.Label, iteration.Status,
+			orDash(iteration.Ending), orDash(iteration.ClosedAt), iteration.PendingItems, iteration.InProgressItems,
+			iteration.DoneItems, iteration.DiscardedItems, iteration.Title)
+	}
+	return errors.Join(out.err, table.Flush())
+}
+
+func orDash(text string) string {
+	if text == "" {
+		return "-"
+	}
+	return text
+}
