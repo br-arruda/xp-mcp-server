@@ -84,6 +84,11 @@ func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
 		if change.Version != current.Version {
 			return staleSettings(current, change.Version)
 		}
+		if change.Artifact == itemTexts {
+			if err := w.keepTextsWhereTheyAre(tx, project, current.destination(itemTexts)); err != nil {
+				return err
+			}
+		}
 		stored[change.Artifact] = storedDestination{Storage: change.Storage, Path: change.Path}
 		content, err := json.Marshal(stored)
 		if err != nil {

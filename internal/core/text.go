@@ -150,3 +150,55 @@ func (w Workspace) pathOf(project projectEntry, record textRecord, place TextPla
 	}
 	return filepath.Join(w.root, filepath.FromSlash(place.Path)), nil
 }
+
+// A text at the default place of a record with no place would be looked for at the new destination
+// once item_texts changes, so the place it has is recorded first. A deleted record keeps its text too,
+// for when it is recovered.
+func (w Workspace) keepTextsWhereTheyAre(tx *sql.Tx, project projectEntry, texts Destination) error {
+	records, err := recordsWithoutPlace(tx)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		place, err := defaultPlace(texts, record)
+		if errors.As(err, &unnamedFile{}) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		path, err := w.pathOf(project, record, place)
+		if err != nil {
+			return err
+		}
+		_, err = os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := recordTextPlace(tx, record.id, place); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func recordsWithoutPlace(tx *sql.Tx) (records []textRecord, err error) {
+	rows, err := tx.Query(`SELECT record.id, record.type, record.label, COALESCE(iteration.label, '')
+		FROM records AS record LEFT JOIN records AS iteration ON iteration.id = record.parent AND record.type IN ` + itemTypes + `
+		WHERE record.type IN ('iteration', 'story', 'spike') AND record.document -> '$.text_place' IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var record textRecord
+		if err := rows.Scan(&record.id, &record.recordType, &record.label, &record.iteration); err != nil {
+			return nil, err
+		}
+		records = append(records, record)
+	}
+	return records, rows.Err()
+}

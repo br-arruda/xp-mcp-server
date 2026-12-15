@@ -59,3 +59,53 @@ func changeItemTexts(t *testing.T, workspace core.Workspace, storage, path strin
 		t.Fatal(err)
 	}
 }
+
+func TestAChangeOfItemTextsRecordsThePlaceOfEveryTextAtItsDefaultPlaceSoThatNoneGoesOutOfSight(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Written by hand", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14b", Title: "Without a text", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14c", Title: "Written by the server", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Deleted", Document: timeBoxed()})
+	texts := textsOf(home, "feature-a")
+	for path, content := range map[string]string{
+		filepath.Join(texts, "1.md"):        "The iteration, by hand.\n",
+		filepath.Join(texts, "1", "14a.md"): "The story, by hand.\n",
+		filepath.Join(texts, "1", "S1.md"):  "The spike, by hand.\n",
+	} {
+		writeText(t, path, content)
+	}
+	if _, err := workspace.ChangeText(core.TextChange{Label: "14c", Text: "Through the server.\n", Append: true}); err != nil {
+		t.Fatal(err)
+	}
+	changeItemTexts(t, workspace, "local", "texts/")
+	if _, err := workspace.ChangeText(core.TextChange{Label: "14c", Text: "Still where it was.\n", Append: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "S1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	changeItemTexts(t, workspace, "repository", "docs/iterations/")
+
+	for labels, want := range map[core.ItemLabels]string{
+		{Label: "1", Type: "iteration"}: filepath.Join(texts, "1.md"),
+		{Label: "14a"}:                  filepath.Join(texts, "1", "14a.md"),
+		{Label: "14b"}:                  filepath.Join(checkout, "docs", "iterations", "1", "14b.md"),
+		{Label: "14c"}:                  filepath.Join(texts, "1", "14c.md"),
+	} {
+		if read := readText(t, workspace, labels); read.Path != want {
+			t.Errorf("ReadText(%+v) after the change is at %s, want %s", labels, read.Path, want)
+		}
+	}
+	if text := readText(t, workspace, core.ItemLabels{Label: "14a"}).Text; text != "The story, by hand.\n" {
+		t.Errorf("ReadText(14a) after the change = %q, want the text written by hand", text)
+	}
+	deleted, err := workspace.ReadDeletedItem(core.ItemLabels{Label: "S1"})
+	if want := (core.TextPlace{Storage: "local", Path: "iterations/1/S1.md"}); err != nil || deleted.TextPlace == nil || *deleted.TextPlace != want {
+		t.Errorf("ReadDeletedItem(S1) = %+v, error %v; want its text at %+v", deleted, err, want)
+	}
+}
