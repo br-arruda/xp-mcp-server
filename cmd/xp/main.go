@@ -202,7 +202,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if errors.As(err, &asked) {
 		asked.note = `An iteration is shown with "xp show iteration <label>", ` +
 			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <label>", ` +
-			`and where each artifact of the project lives with "xp show settings".`
+			`and where each artifact of the project lives and the language of the records with "xp show settings".`
 		return asked
 	}
 	if err != nil {
