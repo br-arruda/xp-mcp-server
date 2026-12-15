@@ -18,7 +18,8 @@ stories. For each one, agree on:
 
 - **Acceptance criteria** that can be verified. A vague story gets questions of clarity
   before any estimate.
-- **Points:** 1 trivial, 2 simple, 3 medium, 5 complex, 8 very complex (propose breaking it).
+- **Points:** 1 trivial, 2 simple, 3 medium, 5 complex, 8 very complex, 13 too large
+  (propose breaking it), 21 the most the server takes.
   With no ground to estimate because the story depends on something nobody has done or
   checked (an integration, a platform limit, performance, feasibility), do not guess. Propose
   a spike, with its uncertainties and a time box ([spike.md](spike.md)), and estimate with

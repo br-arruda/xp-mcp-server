@@ -59,7 +59,7 @@ other, ask the user.
 
 - **Creating.** `create_iteration`, then `create_story` and `create_spike` in the order the
   work will be done: an item enters at the end of its iteration.
-  A story needs acceptance criteria; points are a number; `theme` and `origin` are text. A
+  A story needs acceptance criteria; points are one of 1, 2, 3, 5, 8, 13 or 21; `theme` and `origin` are text. A
   spike needs its uncertainties and a time box, such as `2h`. Short fields the server does not
   know are kept as given: use `layers` and `test_strategy` in the document of a story.
 - **A spike needs an iteration.** In a planning game it goes into the iteration being planned.
