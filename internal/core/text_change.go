@@ -121,10 +121,7 @@ func replaceText(text Text, content []byte, version string) error {
 	}
 	textMovedAside()
 	if versionOf(moved) != version {
-		if aside != "" {
-			err = renameNoReplace(aside, text.Path)
-		}
-		return errors.Join(staleText(text, moved, version), err, os.Remove(written))
+		return errors.Join(putBack(text, aside, moved, version), os.Remove(written))
 	}
 	err = renameNoReplace(written, text.Path)
 	if errors.Is(err, fs.ErrExist) {
@@ -135,6 +132,22 @@ func replaceText(text Text, content []byte, version string) error {
 		return errors.Join(err, keepAsPrevious(aside, text.Path), os.Remove(written))
 	}
 	return keepAsPrevious(aside, text.Path)
+}
+
+func putBack(text Text, aside string, moved []byte, version string) error {
+	if aside == "" {
+		return staleText(text, moved, version)
+	}
+	err := renameNoReplace(aside, text.Path)
+	if !errors.Is(err, fs.ErrExist) {
+		return errors.Join(staleText(text, moved, version), err)
+	}
+	saved, err := os.ReadFile(text.Path)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("the text that was in place of %s when the write began is left in %s, because another file took its "+
+		"place meanwhile; %w", text.Path, aside, staleText(text, saved, version))
 }
 
 func keepAsPrevious(aside, path string) error {
