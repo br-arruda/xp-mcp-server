@@ -1,0 +1,67 @@
+package core_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestTheFirstWriteOfATextCreatesItsFolderAndFileAndTheNextReplacesItKeepingThePreviousCopy(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+	path := filepath.Join(textsOf(home, "feature-a"), "1", "14a.md")
+	unwritten := readText(t, workspace, core.ItemLabels{Label: "14a"})
+
+	first, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "First.\n", Version: unwritten.Version})
+	if err != nil {
+		t.Fatalf("ChangeText() of an unwritten text error = %v", err)
+	}
+	second, err := workspace.ChangeText(core.TextChange{Label: "14a", Type: "story", Text: "Second.\n", Version: first.Version})
+	if err != nil {
+		t.Fatalf("ChangeText() of a written text error = %v", err)
+	}
+
+	want := core.Text{Project: "feature-a", Type: "story", Label: "14a", Path: path, Text: "Second.\n", Version: versionOf("Second.\n")}
+	if !reflect.DeepEqual(second, want) || first.Text != "First.\n" || first.Version != versionOf("First.\n") {
+		t.Errorf("ChangeText() answered %+v and %+v, want the first text and then %+v", first, second, want)
+	}
+	if read := readText(t, workspace, core.ItemLabels{Label: "14a"}); !reflect.DeepEqual(read, want) {
+		t.Errorf("ReadText() after the writes = %+v, want %+v", read, want)
+	}
+	assertFiles(t, filepath.Dir(path), map[string]string{"14a.md": "Second.\n", "14a.md.previous": "First.\n"})
+}
+
+func readText(t *testing.T, workspace core.Workspace, labels core.ItemLabels) core.Text {
+	t.Helper()
+	text, err := workspace.ReadText(labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
+}
+
+func assertFiles(t *testing.T, folder string, want map[string]string) {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, entry := range entries {
+		content, err := os.ReadFile(filepath.Join(folder, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[entry.Name()] = string(content)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the files in %s are %q, want %q", folder, got, want)
+	}
+}

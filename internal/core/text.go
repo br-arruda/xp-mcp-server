@@ -47,11 +47,16 @@ func (w Workspace) placeText(labels ItemLabels) (Text, error) {
 	if err != nil {
 		return Text{}, err
 	}
-	var record textRecord
+	var text Text
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		record, err = findTextRecord(tx, project.label, labels)
+		text, err = locateText(tx, project, labels)
 		return err
 	})
+	return text, err
+}
+
+func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (Text, error) {
+	record, err := findTextRecord(tx, project.label, labels)
 	if err != nil {
 		return Text{}, err
 	}
