@@ -106,32 +106,41 @@ func TestAChangeSetsTheLanguageInEachModeAndTheVersionCoversIt(t *testing.T) {
 }
 
 func TestAChangeFromAStaleVersionChangesNothingAndTheRefusalCarriesTheCurrentSettings(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	read := readSettings(t, workspace)
-	if _, err := workspace.ChangeSettings(core.SettingsChange{
-		Artifact: "spikes", Storage: "local", Path: "spikes/", Version: read.Version,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	current := readSettings(t, workspace)
+	storage := core.SettingsChange{Artifact: "spikes", Storage: "local", Path: "spikes/"}
+	language := core.SettingsChange{LanguageMode: "fixed", Language: "English"}
+	for name, changes := range map[string][2]core.SettingsChange{
+		"storage after storage":   {storage, {Artifact: "contracts", Storage: "local", Path: "contracts/"}},
+		"language after storage":  {storage, language},
+		"storage after language":  {language, storage},
+		"language after language": {language, {LanguageMode: "user"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+			createProject(t, workspace, "feature-a")
+			read := readSettings(t, workspace)
+			earlier, stale := changes[0], changes[1]
+			earlier.Version, stale.Version = read.Version, read.Version
+			if _, err := workspace.ChangeSettings(earlier); err != nil {
+				t.Fatal(err)
+			}
+			current := readSettings(t, workspace)
 
-	_, err := workspace.ChangeSettings(core.SettingsChange{
-		Artifact: "contracts", Storage: "local", Path: "contracts/", Version: read.Version,
-	})
+			_, err := workspace.ChangeSettings(stale)
 
-	answer, marshalErr := json.Marshal(current)
-	if marshalErr != nil {
-		t.Fatal(marshalErr)
-	}
-	want := `the settings of project "feature-a" changed since version ` + read.Version + ` was read, and nothing was changed; ` +
-		"merge your change into the settings as they are now, below, and try again with their version:\n" + string(answer)
-	if err == nil || err.Error() != want {
-		t.Errorf("ChangeSettings() error = %v, want %q", err, want)
-	}
-	if after := readSettings(t, workspace); !reflect.DeepEqual(after, current) {
-		t.Errorf("ReadSettings() after the refusal = %+v, want %+v", after, current)
+			answer, marshalErr := json.Marshal(current)
+			if marshalErr != nil {
+				t.Fatal(marshalErr)
+			}
+			want := `the settings of project "feature-a" changed since version ` + read.Version + ` was read, and nothing was changed; ` +
+				"merge your change into the settings as they are now, below, and try again with their version:\n" + string(answer)
+			if err == nil || err.Error() != want {
+				t.Errorf("ChangeSettings() error = %v, want %q", err, want)
+			}
+			if after := readSettings(t, workspace); !reflect.DeepEqual(after, current) {
+				t.Errorf("ReadSettings() after the refusal = %+v, want %+v", after, current)
+			}
+		})
 	}
 }
 
