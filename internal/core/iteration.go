@@ -13,14 +13,15 @@ type NewIteration struct {
 }
 
 type Iteration struct {
-	ID        int64  `json:"id"`
-	Label     string `json:"label"`
-	Title     string `json:"title"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
-	ClosedAt  string `json:"closed_at,omitempty"`
-	Ending    string `json:"ending,omitempty"`
-	Reason    string `json:"reason,omitempty"`
+	ID        int64      `json:"id"`
+	Label     string     `json:"label"`
+	Title     string     `json:"title"`
+	Status    string     `json:"status"`
+	CreatedAt string     `json:"created_at"`
+	ClosedAt  string     `json:"closed_at,omitempty"`
+	Ending    string     `json:"ending,omitempty"`
+	Reason    string     `json:"reason,omitempty"`
+	Text      *TextPlace `json:"text,omitempty"`
 }
 
 func (w Workspace) CreateIteration(request NewIteration) (Iteration, error) {

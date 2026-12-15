@@ -357,3 +357,25 @@ func TestAReplacedTextKeepsTheModeOfItsFileAndAFirstWriteHasTheDefault(t *testin
 		}
 	}
 }
+
+func TestAnIterationAnswersThePlaceOfItsTextOnceItIsWritten(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Without text"})
+	if _, err := workspace.ChangeText(core.TextChange{Label: "1", Type: "iteration", Text: "Lessons.\n", Append: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	whole, wholeErr := workspace.ReadIteration("", "1")
+	all, allErr := workspace.ReadIterations("", "")
+
+	place := &core.TextPlace{Storage: "local", Path: "iterations/1.md"}
+	if wholeErr != nil || !reflect.DeepEqual(whole.Text, place) {
+		t.Errorf("ReadIteration() = %+v, error %v; want the text at %+v", whole, wholeErr, place)
+	}
+	if allErr != nil || len(all.Iterations) != 2 || !reflect.DeepEqual(all.Iterations[0].Text, place) || all.Iterations[1].Text != nil {
+		t.Errorf("ReadIterations() = %+v, error %v; want the first with the text at %+v and the second without", all, allErr, place)
+	}
+}

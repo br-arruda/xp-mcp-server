@@ -63,13 +63,17 @@ func (w Workspace) ReadIteration(project, label string) (WholeIteration, error) 
 
 func listIterations(tx *sql.Tx, condition string, args ...any) ([]ListedIteration, error) {
 	return queryAll(tx, func(rows *sql.Rows) (listed ListedIteration, err error) {
-		var closedAt, ending, reason sql.NullString
+		var closedAt, ending, reason, text sql.NullString
 		err = rows.Scan(&listed.ID, &listed.Label, &listed.Title, &listed.Status, &listed.CreatedAt, &closedAt,
-			&ending, &reason, &listed.PendingItems, &listed.InProgressItems, &listed.DoneItems, &listed.DiscardedItems)
+			&ending, &reason, &text, &listed.PendingItems, &listed.InProgressItems, &listed.DoneItems, &listed.DiscardedItems)
+		if err != nil {
+			return listed, err
+		}
 		listed.ClosedAt, listed.Ending, listed.Reason = closedAt.String, ending.String, reason.String
+		listed.Text, err = textPlace(text)
 		return listed, err
 	}, `SELECT iteration.id, iteration.label, iteration.title, iteration.status, iteration.created_at, iteration.closed_at,
-			iteration.document ->> '$.ending', iteration.document ->> '$.reason',
+			iteration.document ->> '$.ending', iteration.document ->> '$.reason', iteration.document -> '$.text',
 			`+itemsIn(statusPending)+`, `+itemsIn(statusInProgress)+`, `+itemsIn(statusDone)+`, `+itemsIn(statusDiscarded)+`
 		FROM records AS iteration
 		WHERE iteration.type = 'iteration' AND (`+condition+`) ORDER BY iteration.id`, args...)
