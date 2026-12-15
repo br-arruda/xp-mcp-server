@@ -40,9 +40,13 @@ git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
 
 The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
-backlog or one story or spike, to change the title and the document of a story or spike, to
+backlog, every iteration, open and closed, one iteration whole or one story or spike, to change the title and the document of a story or spike, to
 reorder it or move it to another iteration, to change its status, and to close an iteration. The
 same binary is the command line:
+
+A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <label>`.
+For a story or a spike the type may be left out, because one label names one item in the whole
+project; given, it is checked against the record.
 
 ```sh
 xp create project <label>
@@ -50,8 +54,16 @@ xp create iteration <label> "<title>"
 xp create story --iteration <label> --criterion "<text>" --points 2 <label> "<title>"
 xp create spike --iteration <label> --uncertainty "<text>" --time-box 2h <label> "<title>"
 xp backlog
+xp list projects
+xp list iterations
+xp list iterations --status closed
+xp list items
+xp list stories --iteration <label> --status done
+xp list spikes
 xp show <label>
+xp show story <label>
 xp show --output json <label>
+xp show iteration <label>
 xp edit --title "<title>" --criterion "<text>" <label>
 xp edit <label>
 xp move --before <other label> <label>
@@ -60,9 +72,9 @@ xp status <label> <status>
 xp status --reason "<text>" <label> discarded
 xp status --discovery "<text>" <spike> done
 xp status --by "<who>" <label> in_progress
-xp close --reason "<text>" <iteration label>
+xp close iteration --reason "<text>" <label>
 xp delete <label>
-xp backlog --deleted
+xp list items --deleted
 xp show --deleted <label>
 xp recover <label> <status it had>
 ```
@@ -70,7 +82,7 @@ xp recover <label> <status it had>
 `--criterion` and `--uncertainty` repeat, one value each; given to `xp edit`, they replace the
 whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML.
 The commands that act inside a project accept `--project <label>` before the arguments, for a
-repository with more than one open project, and `xp <command> --help` shows its flags.
+repository with more than one open project, and `xp <verb> [type] --help` shows its flags.
 `--output json` or `--output yaml` prints the record a command reads or writes, as the tools
 answer it, for a script to read.
 
