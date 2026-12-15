@@ -41,6 +41,10 @@ bring back the problem of the huge file.
   left out of every listing and count, and a tool that names it answers only that the label
   belongs to a deleted item. Only the command line deletes, lists the deleted and recovers, and a
   recovery returns the item to the status it had.
+- The database itself refuses a repeated label: a unique index for the stories and spikes of the
+  project and one for its iterations. Every write creates the table and the indexes when they are
+  missing, so a database written before an index existed gains it at its first write. That is as
+  far as the schema changes by itself: there is no mechanism to alter a column.
 - Links (implements, supersedes, extends, inherits from, origin of) live in their own table,
   because they are queried in both directions.
 - The server enforces the methodology's invariants: an identifier is never reused, a discard
@@ -56,7 +60,7 @@ bring back the problem of the huge file.
 - Invariants only in the skills, with the server merely storing — rejected because it repeats the
   risk of the files: nothing prevents marking an abandoned story as done.
 - A version counter in a column — rejected because the table of an existing database would have
-  to be altered, and there is no migration mechanism; the hash needs none.
+  to be altered, and nothing alters a column; the hash needs none.
 - Deletion as a tool of the MCP server — rejected by the owner because of the risk: an assistant
   must not be able to take a record out of sight, nor to bring one back.
 - A recovery to any status — rejected because changing the status alone would leave a done item

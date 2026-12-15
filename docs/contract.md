@@ -11,8 +11,9 @@
   _Source: owner's decision 2026-12-13_
 
 - **Every tool that changes a story or a spike requires the version the caller read, and with a
-  stale one changes nothing and answers the current item; the command line follows the same
-  rule.**
+  stale one changes nothing and answers the current item; a command that edits, reorders or
+  changes the status follows the same rule, reading the version itself. Deleting and recovering
+  take no version.**
   _Source: owner's decision 2026-12-14; ADR-004-sqlite-per-project-with-json-document_
 
 ## Infra
