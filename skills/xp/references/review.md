@@ -37,8 +37,9 @@ The request carries: the repository, the range of commits, the stories and spike
 range with their acceptance criteria, the paths of the contract and of the pertinent
 decisions, the commands for tests, lint and types, the list above, and the absolute path of
 `references/reviewer.md` of this skill, with the instruction to read it first. Write the
-request in the language of the project and ask for the report in it. Without subagents, do
-the review in the main conversation.
+request in the language of the project and ask for the report in it. Label the delegation
+with the iteration and the range of stories reviewed, as [navigator.md](navigator.md) says for
+the writer. Without subagents, do the review in the main conversation.
 
 Delegating the review is part of this procedure, like delegating the writing.
 

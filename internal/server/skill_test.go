@@ -58,7 +58,7 @@ func TestTheSkillCitesEveryToolOfTheServerAndNoOther(t *testing.T) {
 
 var (
 	inlineCode = regexp.MustCompile("`([^`\n]+)`")
-	toolName   = regexp.MustCompile(`\b(?:create|read|change)_[a-z0-9_]*[a-z0-9]\b`)
+	toolName   = regexp.MustCompile(`\b(?:create|read|change|close)_[a-z0-9_]*[a-z0-9]\b`)
 )
 
 func citedTools(t *testing.T, folder string) map[string][]string {

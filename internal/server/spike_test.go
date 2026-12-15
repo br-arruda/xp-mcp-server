@@ -27,7 +27,7 @@ func TestCreateSpikeCreatesAPendingSpikeInTheOneOrderOfItsIterationKeepingItsDoc
 
 	want := item{
 		ID: created.ID, Type: "spike", Iteration: "1", Label: "S1", Title: "Driver", Status: "pending",
-		Position: 2, CreatedAt: created.CreatedAt, UpdatedAt: created.CreatedAt, Document: document,
+		Position: 2, CreatedAt: created.CreatedAt, UpdatedAt: created.CreatedAt, Document: document, Version: created.Version,
 	}
 	if created.ID == 0 || created.CreatedAt == "" || !reflect.DeepEqual(created, want) {
 		t.Errorf("create_spike returned %+v, want %+v with an id and a creation date", created, want)
@@ -49,14 +49,14 @@ func TestASpikeIsConcludedWithItsDiscoveryThroughChangeItemStatusAndReadWithRead
 	var started, done, read item
 	var backlog map[string]any
 	callTool(t, session, "change_item_status",
-		map[string]any{"label": "S1", "status": "in_progress", "by": "agent 7"}, &started)
+		map[string]any{"label": "S1", "version": versionOf(t, session, "S1"), "status": "in_progress", "by": "agent 7"}, &started)
 	callTool(t, session, "change_item_status",
-		map[string]any{"label": "S1", "status": "done", "discovery": "It works."}, &done)
+		map[string]any{"label": "S1", "version": started.Version, "status": "done", "discovery": "It works."}, &done)
 	callTool(t, session, "read_item", map[string]any{"label": "S1"}, &read)
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 
 	want := started
-	want.Status, want.UpdatedAt, want.ClosedAt = "done", done.ClosedAt, done.ClosedAt
+	want.Status, want.UpdatedAt, want.ClosedAt, want.Version = "done", done.ClosedAt, done.ClosedAt, done.Version
 	want.Document = map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "30min", "discovery": "It works."}
 	if started.Type != "spike" || started.StartedBy != "agent 7" || done.ClosedAt == "" || !reflect.DeepEqual(done, want) {
 		t.Errorf("change_item_status returned %+v when started and %+v when done, want %+v", started, done, want)
@@ -64,7 +64,7 @@ func TestASpikeIsConcludedWithItsDiscoveryThroughChangeItemStatusAndReadWithRead
 	if !reflect.DeepEqual(read, done) {
 		t.Errorf("read_item returned %+v, want %+v", read, done)
 	}
-	wantBacklog := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
+	wantBacklog := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(1), "discarded_items": float64(0),
 		"items": []any{
 			map[string]any{"type": "story", "label": "1", "title": "Only", "status": "pending"},

@@ -7,8 +7,8 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-func TestTheBacklogPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndTheCountOfTheClosedOnes(t *testing.T) {
-	backlog := core.Backlog{Iterations: []core.BacklogIteration{
+func TestTheBacklogNamesItsProjectAndPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndTheCountsOfTheClosedOnes(t *testing.T) {
+	backlog := core.Backlog{Project: "feature-a", ClosedIterations: 3, Iterations: []core.BacklogIteration{
 		{Label: "1", Title: "Walking skeleton", DoneItems: 2, DiscardedItems: 1, Items: []core.BacklogItem{
 			{Type: "story", Label: "7", Title: "Command line", Status: "in_progress", Points: float64(2)},
 			{Type: "spike", Label: "14a", Title: "Worktrees", Status: "pending", TimeBox: "2h"},
@@ -23,7 +23,9 @@ func TestTheBacklogPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndThe
 		t.Fatal(err)
 	}
 
-	want := `Iteration 1: Walking skeleton
+	want := `Project feature-a
+
+Iteration 1: Walking skeleton
   LABEL  TYPE   STATUS       ESTIMATE  TITLE
   7      story  in_progress  2         Command line
   14a    spike  pending      2h        Worktrees
@@ -33,20 +35,22 @@ func TestTheBacklogPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndThe
 
 Iteration 2: Nothing open
   0 done, 0 discarded
+
+Closed iterations: 3
 `
 	if out.String() != want {
 		t.Errorf("writeBacklog() printed\n%s\nwant\n%s", out.String(), want)
 	}
 }
 
-func TestABacklogWithoutOpenIterationsPrintsALineSayingSo(t *testing.T) {
+func TestABacklogWithoutOpenIterationsNamesItsProjectAndPrintsALineSayingSo(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, core.Backlog{Iterations: []core.BacklogIteration{}}); err != nil {
+	if err := writeBacklog(&out, core.Backlog{Project: "feature-a", Iterations: []core.BacklogIteration{}, ClosedIterations: 1}); err != nil {
 		t.Fatal(err)
 	}
 
-	if want := "There is no open iteration in this project.\n"; out.String() != want {
+	if want := "Project feature-a\n\nThere is no open iteration in this project.\nClosed iterations: 1\n"; out.String() != want {
 		t.Errorf("writeBacklog() printed %q, want %q", out.String(), want)
 	}
 }

@@ -7,8 +7,9 @@ import (
 )
 
 type Backlog struct {
-	Project    string             `json:"project"`
-	Iterations []BacklogIteration `json:"iterations"`
+	Project          string             `json:"project"`
+	Iterations       []BacklogIteration `json:"iterations"`
+	ClosedIterations int                `json:"closed_iterations"`
 }
 
 type BacklogIteration struct {
@@ -38,6 +39,11 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 	backlog := Backlog{Project: chosen.label}
 	err = readFrom(chosen.database, func(tx *sql.Tx) (err error) {
 		backlog.Iterations, err = openIterations(tx)
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRow(`SELECT COUNT(*) FROM records WHERE type = 'iteration' AND status = ?`, statusClosed).
+			Scan(&backlog.ClosedIterations)
 		if err != nil {
 			return err
 		}

@@ -15,6 +15,7 @@ type projectEntry struct {
 	repository repositoryIdentity
 	database   string
 	problem    error
+	incomplete bool
 }
 
 func (w Workspace) chooseProject(label string) (projectEntry, error) {
@@ -35,6 +36,9 @@ func findProject(projects []projectEntry, label string, identity repositoryIdent
 		}
 		if project.problem != nil {
 			return projectEntry{}, project.problem
+		}
+		if project.incomplete {
+			return projectEntry{}, incompleteRecord(label)
 		}
 		return project, checkBelongs(label, project.repository, identity)
 	}
@@ -125,12 +129,14 @@ func queryProject(tx *sql.Tx) (project projectEntry, found bool, err error) {
 	if err != nil || !hasRecords {
 		return projectEntry{}, false, err
 	}
+	var host, path sql.NullString
 	err = tx.QueryRow(`SELECT label, status, document ->> '$.repository.host', document ->> '$.repository.path'
-		FROM records WHERE type = 'project'
-			AND document ->> '$.repository.host' IS NOT NULL AND document ->> '$.repository.path' IS NOT NULL`).
-		Scan(&project.label, &project.status, &project.repository.Host, &project.repository.Path)
+		FROM records WHERE type = 'project'`).
+		Scan(&project.label, &project.status, &host, &path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return projectEntry{}, false, nil
 	}
+	project.repository = repositoryIdentity{Host: host.String, Path: path.String}
+	project.incomplete = !host.Valid || !path.Valid
 	return project, err == nil, err
 }

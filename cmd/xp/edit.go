@@ -1,0 +1,199 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"go.yaml.in/yaml/v4"
+)
+
+func editItem(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
+	project := projectFlag(flags)
+	title := flags.String("title", "", "the new title")
+	output := outputFlag(flags)
+	document := map[string]any{}
+	storyFlags(flags, document)
+	spikeFlags(flags, document)
+	err := parse(flags, args, labelArgument)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML."
+		return asked
+	}
+	if err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	if err != nil {
+		return err
+	}
+	change := core.ItemChange{Project: *project, Label: flags.Arg(0), Title: *title, Document: document}
+	if *title == "" && len(document) == 0 {
+		if err := read.RefuseIfClosed(); err != nil {
+			return err
+		}
+		return editInEditor(workspace, read, change, *output, stdout)
+	}
+	item, err := changeItem(workspace, read, change)
+	if err != nil {
+		return err
+	}
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+}
+
+type editable struct {
+	Title    string         `json:"title"`
+	Document map[string]any `json:"document"`
+}
+
+func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChange, output outputFormat, stdout io.Writer) error {
+	editor := os.Getenv("EDITOR")
+	if editor == "" {
+		return errors.New("there is no editor to open; set EDITOR, or give the fields to change as flags")
+	}
+	opened, err := editableText(read)
+	if err != nil {
+		return err
+	}
+	path, saved, err := openInEditor(editor, opened, stdout)
+	if path == "" {
+		return err
+	}
+	if err != nil {
+		return keptText(err, path)
+	}
+	if bytes.Equal(saved, opened) {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "Nothing changed in %s %q; nothing was written.\n", read.Type, read.Label)
+		return err
+	}
+	item, err := writeEdited(workspace, read, change, saved)
+	if err != nil {
+		return keptText(err, path)
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+}
+
+func keptText(refusal error, path string) error {
+	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
+}
+
+func openInEditor(editor string, text []byte, stdout io.Writer) (path string, saved []byte, err error) {
+	file, err := os.CreateTemp("", "xp-edit-*.yaml")
+	if err != nil {
+		return "", nil, err
+	}
+	if _, err := file.Write(text); err != nil {
+		return "", nil, errors.Join(err, file.Close())
+	}
+	if err := file.Close(); err != nil {
+		return "", nil, err
+	}
+	run := exec.Command("sh", "-c", editor+` "$1"`, "sh", file.Name())
+	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
+	if err := run.Run(); err != nil {
+		return file.Name(), nil, fmt.Errorf("the editor failed: %w", err)
+	}
+	saved, err = os.ReadFile(file.Name())
+	return file.Name(), saved, err
+}
+
+var editedFirst = []string{"acceptance_criteria", "uncertainties", "points", "time_box"}
+
+func editableText(item core.Item) ([]byte, error) {
+	document := &yaml.Node{Kind: yaml.MappingNode}
+	fields := slices.Sorted(maps.Keys(item.Document))
+	slices.SortStableFunc(fields, func(a, b string) int {
+		return cmp.Compare(firstness(a), firstness(b))
+	})
+	for _, field := range fields {
+		if err := addEntry(document, field, item.Document[field]); err != nil {
+			return nil, err
+		}
+	}
+	root := &yaml.Node{Kind: yaml.MappingNode}
+	if err := addEntry(root, "title", item.Title); err != nil {
+		return nil, err
+	}
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "document"}, document)
+	return yaml.Dump(root)
+}
+
+func firstness(field string) int {
+	if index := slices.Index(editedFirst, field); index >= 0 {
+		return index
+	}
+	return len(editedFirst)
+}
+
+func addEntry(mapping *yaml.Node, key string, value any) error {
+	var encoded yaml.Node
+	if err := encoded.Encode(value); err != nil {
+		return err
+	}
+	mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, &encoded)
+	return nil
+}
+
+// Passing the loaded text through JSON gives the document the types the core validates, the same
+// as a tool call: a number as float64 rather than the int YAML loads.
+func writeEdited(workspace core.Workspace, read core.Item, change core.ItemChange, saved []byte) (core.Item, error) {
+	var loaded any
+	if err := yaml.Load(saved, &loaded); err != nil {
+		return core.Item{}, fmt.Errorf("the text is not valid YAML: %w", err)
+	}
+	asJSON, err := json.Marshal(loaded)
+	if err != nil {
+		return core.Item{}, err
+	}
+	var edited editable
+	if err := json.Unmarshal(asJSON, &edited); err != nil {
+		return core.Item{}, err
+	}
+	change.Title, change.Document = edited.Title, edited.Document
+	return changeItem(workspace, read, change)
+}
+
+func changeItem(workspace core.Workspace, read core.Item, change core.ItemChange) (core.Item, error) {
+	change.Version = read.Version
+	item, err := workspace.ChangeItem(change)
+	return item, shownIfStale(workspace, read, change.Project, err)
+}
+
+// The core refuses a stale version with the item as JSON; a person reads it as xp show prints it.
+func shownIfStale(workspace core.Workspace, read core.Item, project string, err error) error {
+	if err == nil {
+		return nil
+	}
+	current, readErr := workspace.ReadItem(core.ItemLabels{Project: project, Label: read.Label})
+	if readErr != nil || current.Version == read.Version {
+		return err
+	}
+	var shown strings.Builder
+	if err := writeItem(&shown, current); err != nil {
+		return err
+	}
+	return fmt.Errorf("%s %q changed since it was read, and nothing was changed; this is the %s now:\n%s",
+		current.Type, current.Label, current.Type, strings.TrimSuffix(shown.String(), "\n"))
+}

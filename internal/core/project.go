@@ -11,21 +11,6 @@ import (
 
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ')`
 
-const schema = `
-CREATE TABLE IF NOT EXISTS records (
-	id INTEGER PRIMARY KEY,
-	type TEXT NOT NULL,
-	label TEXT NOT NULL,
-	title TEXT,
-	status TEXT NOT NULL,
-	parent INTEGER REFERENCES records (id),
-	position INTEGER,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL,
-	closed_at TEXT,
-	document TEXT NOT NULL
-)`
-
 type projectDocument struct {
 	Repository repositoryIdentity `json:"repository"`
 }
@@ -62,9 +47,6 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 }
 
 func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Project, error) {
-	if _, err := tx.Exec(schema); err != nil {
-		return Project{}, err
-	}
 	var project Project
 	var host, path sql.NullString
 	err := tx.QueryRow(`SELECT id, label, status, created_at,
@@ -78,7 +60,7 @@ func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Proje
 		return Project{}, err
 	}
 	if !host.Valid || !path.Valid {
-		return Project{}, fmt.Errorf("the project record in the folder %q is incomplete: it lacks the host or the path of its repository", label)
+		return Project{}, incompleteRecord(label)
 	}
 	recorded := repositoryIdentity{Host: host.String, Path: path.String}
 	if project.Label != label {
@@ -88,6 +70,10 @@ func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Proje
 		return Project{}, err
 	}
 	return project, nil
+}
+
+func incompleteRecord(folder string) error {
+	return fmt.Errorf("the project record in the folder %q is incomplete: it lacks the host or the path of its repository", folder)
 }
 
 func (w Workspace) identity() repositoryIdentity {

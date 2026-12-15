@@ -81,15 +81,18 @@ assistant how to use the server.
 ### MCP server
 - **Technology:** Go, with the official MCP SDK.
 - **Runs on:** a process started by the assistant on the user's machine.
-- **Responsibility:** expose the core operations as typed tools.
+- **Responsibility:** expose the core operations as typed tools, except deleting and recovering
+  a record, which only the command line offers.
 - **Talks to:** the assistant, over standard input and output; the core.
 
 ### Command line
 - **Technology:** Go, in the same binary.
 - **Runs on:** the user's terminal.
-- **Responsibility:** list the backlog, change status, change the project settings and authorize
-  one project to read another. The binary is named `xp`, and one of its subcommands starts the MCP
-  server.
+- **Responsibility:** give the person at the terminal what the tools give the assistant, over the
+  same records and under the same rules (list, show, create, edit, reorder, change status and
+  close), in text made for reading, JSON or YAML; delete and recover a record, which the MCP
+  server does not; change the project settings and authorize one project to read another. The
+  binary is named `xp`, and one of its subcommands starts the MCP server.
 - **Talks to:** the core.
 
 ### Skill

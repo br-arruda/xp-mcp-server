@@ -18,6 +18,7 @@ Treat a refusal as information about the state of the work, not as an obstacle t
 func New(workingDir string) *mcp.Server {
 	workspace, err := core.OpenWorkspace(workingDir)
 	opened := openedWorkspace{workspace: workspace, err: err}
+	answeredItem := answeredItemSchema()
 	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: "0.0.0"}, &mcp.ServerOptions{Instructions: instructions})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_project",
@@ -28,13 +29,15 @@ func New(workingDir string) *mcp.Server {
 		Description: "Create an iteration, open, in a project of this repository, and return it.",
 	}, withWorkspace(opened, createIteration))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "create_story",
+		Name:         "create_story",
+		OutputSchema: answeredItem,
 		Description: "Create a story, pending, at the end of an iteration of a project of this repository, " +
 			"after its stories and spikes, and return it.",
 		InputSchema: createStorySchema(),
 	}, withWorkspace(opened, createStory))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "create_spike",
+		Name:         "create_spike",
+		OutputSchema: answeredItem,
 		Description: "Create a spike, pending, at the end of an iteration of a project of this repository, " +
 			"after its stories and spikes, and return it. A spike is a time-boxed experiment that answers " +
 			"stated uncertainties and ends with a discovery, given when it is concluded.",
@@ -46,23 +49,57 @@ func New(workingDir string) *mcp.Server {
 			"and its open iterations, in the order they were created, " +
 			"each with its pending and in-progress stories and spikes in their one order (type, label, title, " +
 			"status, the points of a story or the time box of a spike, and who started it) and the number of its " +
-			"done and discarded items. Changes nothing.",
+			"done and discarded items, and the number of its closed iterations, which are not listed. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "read_item",
+		Name:         "read_item",
+		OutputSchema: answeredItem,
 		Description: "Read one story or spike of a project of this repository, whole, with its type, its iteration, " +
 			"its dates and its document, whatever its status, named by its label, unique in the project. " +
 			"Changes nothing.",
 	}, withWorkspace(opened, readItem))
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "change_item_status",
+		Name:         "change_item_status",
+		OutputSchema: answeredItem,
 		Description: "Change the status of one story or spike of a project of this repository, named by its label, " +
 			"unique in the project, and return it as it is after the change. A pending item may start " +
 			"or close, an item in progress may go back to pending or close, and a done or discarded item never " +
 			"changes again. Concluding a spike, the change to done, needs its discovery. Asking for the status the " +
 			"item already has is refused, saying since when it has it and, for an item in progress, who started " +
-			"it when known.",
+			"it when known. It needs the version answered by the last read or change of the item, and answers " +
+			"the next one; when the item changed since, the change is refused and the refusal carries the item " +
+			"as it is now, with its version.",
 	}, withWorkspace(opened, changeItemStatus))
+	mcp.AddTool(server, &mcp.Tool{
+		Name:         "change_item",
+		OutputSchema: answeredItem,
+		Description: "Change the title and the fields of the document of one story or spike of a project of this " +
+			"repository, named by its label, unique in the project, and return it as it is after the change, " +
+			"with its new version. Only what is given changes, and the result follows the rules of the creation. " +
+			"It needs the version answered by the read the change is based on; when the item changed since, " +
+			"the change is refused and the refusal carries the item as it is now, with its version. The label, " +
+			"the type and the fields the server writes never change, and a done or discarded item is never edited.",
+	}, withWorkspace(opened, changeItem))
+	mcp.AddTool(server, &mcp.Tool{
+		Name:         "change_item_position",
+		OutputSchema: answeredItem,
+		Description: "Place one story or spike of a project of this repository, named by its label, unique in the " +
+			"project, before another item of its iteration, or at the end of the iteration when no other item is " +
+			"named, and return it as it is after the move. Given an iteration, a pending item goes to that open " +
+			"iteration instead; an item in progress stays in its iteration, and a done or discarded item never " +
+			"moves. It needs the version answered by the last read or change of the item; when the item changed " +
+			"since, the move is refused and the refusal carries the item as it is now, with its version. Moving " +
+			"an item leaves the versions of the other items as they were.",
+	}, withWorkspace(opened, changeItemPosition))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "close_iteration",
+		Description: "Close an iteration of a project of this repository, named by its label, and return it with the " +
+			"date of the closing and how it ended: finished when every story and spike of it is done, ended when " +
+			"at least one was discarded, which needs the reason; a reason with nothing discarded is refused. It " +
+			"is refused while a story or spike of it is " +
+			"pending or in progress, naming each. A closed iteration is no longer listed by read_backlog, " +
+			"receives no story or spike and never reopens; its items are still read with read_item.",
+	}, withWorkspace(opened, closeIteration))
 	return server
 }
 
@@ -119,7 +156,7 @@ func createStorySchema() *jsonschema.Schema {
 			Type: "array", Items: &jsonschema.Schema{Type: "string"},
 			Description: "required: the acceptance criteria, one text each",
 		},
-		"points": {Description: "estimate, as a number; a time box belongs to a spike"},
+		"points": {Description: "estimate, one of the numbers " + core.StoryPointScale + "; a time box belongs to a spike"},
 		"theme":  {Type: "string", Description: "theme the story belongs to"},
 		"origin": {Type: "string", Description: "where the story came from"},
 	})
@@ -175,6 +212,17 @@ func itemSchema[Arguments, Document any](content string, known map[string]*jsons
 	return schema
 }
 
+// No tool answers a deleted item, so the fields of a deletion are left out of what the tools advertise.
+func answeredItemSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[core.Item](nil)
+	if err != nil {
+		panic(err)
+	}
+	delete(schema.Properties, "status_before_deletion")
+	delete(schema.Properties, "deleted_at")
+	return schema
+}
+
 type readBacklogArguments struct {
 	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 }
@@ -197,6 +245,7 @@ func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error)
 type changeItemStatusArguments struct {
 	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Label     string `json:"label" jsonschema:"label of the story or spike, unique in its project"`
+	Version   string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
 	Status    string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
 	Reason    string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
 	Discovery string `json:"discovery,omitempty" jsonschema:"what the spike found out; required to conclude a spike, the change to done, and refused for a story or with any other status"`
@@ -205,7 +254,45 @@ type changeItemStatusArguments struct {
 
 func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
 	return workspace.ChangeItemStatus(core.StatusChange{
-		Project: in.Project, Label: in.Label, Status: in.Status, Reason: in.Reason,
+		Project: in.Project, Label: in.Label, Version: in.Version, Status: in.Status, Reason: in.Reason,
 		Discovery: in.Discovery, By: in.By,
 	})
+}
+
+type changeItemArguments struct {
+	Project  string         `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label    string         `json:"label" jsonschema:"label of the story or spike, unique in its project"`
+	Version  string         `json:"version" jsonschema:"the version of the item as it was read"`
+	Title    string         `json:"title,omitempty" jsonschema:"the new title; without it, the title stays"`
+	Document map[string]any `json:"document,omitempty" jsonschema:"the fields of the document to change, each with its new value; the fields not given stay"`
+}
+
+func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, error) {
+	return workspace.ChangeItem(core.ItemChange{
+		Project: in.Project, Label: in.Label, Version: in.Version, Title: in.Title, Document: in.Document,
+	})
+}
+
+type changeItemPositionArguments struct {
+	Project   string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label     string `json:"label" jsonschema:"label of the story or spike to move, unique in its project"`
+	Version   string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
+	Before    string `json:"before,omitempty" jsonschema:"label of the item it goes before, in the iteration it goes to; without it, it goes to the end of that iteration"`
+	Iteration string `json:"iteration,omitempty" jsonschema:"label of the open iteration a pending item goes to; without it, it stays in its own"`
+}
+
+func changeItemPosition(workspace core.Workspace, in changeItemPositionArguments) (core.Item, error) {
+	return workspace.ChangeItemPosition(core.ItemMove{
+		Project: in.Project, Label: in.Label, Version: in.Version, Before: in.Before, Iteration: in.Iteration,
+	})
+}
+
+type closeIterationArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label   string `json:"label" jsonschema:"label of the iteration to close"`
+	Reason  string `json:"reason,omitempty" jsonschema:"required when a story or spike of the iteration was discarded, and refused otherwise: what was not delivered and why, or that the discarded item was replaced by another"`
+}
+
+func closeIteration(workspace core.Workspace, in closeIterationArguments) (core.Iteration, error) {
+	return workspace.CloseIteration(core.IterationClosing{Project: in.Project, Label: in.Label, Reason: in.Reason})
 }

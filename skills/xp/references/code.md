@@ -104,10 +104,10 @@ to the writer.
 
 Rewrite it as "As a [user], I want [action] so that [benefit]", agree on the acceptance
 criteria and check that it is aligned with the vision (point out a contradiction; the user
-decides). Estimate 1, 2, 3, 5 or 8 and judge the impact (code affected, risk, schema, API,
+decides). Estimate 1, 2, 3, 5, 8 or 13 and judge the impact (code affected, risk, schema, API,
 contract):
 
 - **1 or 2 and low impact:** create the story and run a TDD cycle now.
-- **3 to 5 or moderate impact:** create the story at the end of the iteration and treat it as
+- **3 to 8 or moderate impact:** create the story at the end of the iteration and treat it as
   an item of the backlog.
-- **8 or high impact:** break it into smaller stories before anything else.
+- **13 or high impact:** break it into smaller stories before anything else.

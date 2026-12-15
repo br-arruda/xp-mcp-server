@@ -40,19 +40,45 @@ git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
 
 The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
-backlog or one story or spike, and to change the status of a story or spike. The same binary is the
-command line:
+backlog or one story or spike, to change the title and the document of a story or spike, to
+reorder it or move it to another iteration, to change its status, and to close an iteration. The
+same binary is the command line:
 
 ```sh
+xp create project <label>
+xp create iteration <label> "<title>"
+xp create story --iteration <label> --criterion "<text>" --points 2 <label> "<title>"
+xp create spike --iteration <label> --uncertainty "<text>" --time-box 2h <label> "<title>"
 xp backlog
+xp show <label>
+xp show --output json <label>
+xp edit --title "<title>" --criterion "<text>" <label>
+xp edit <label>
+xp move --before <other label> <label>
+xp move --iteration <iteration label> <label>
 xp status <label> <status>
 xp status --reason "<text>" <label> discarded
 xp status --discovery "<text>" <spike> done
 xp status --by "<who>" <label> in_progress
+xp close --reason "<text>" <iteration label>
+xp delete <label>
+xp backlog --deleted
+xp show --deleted <label>
+xp recover <label> <status it had>
 ```
 
-Both accept `--project <label>` before the arguments, for a repository with more than one open
-project.
+`--criterion` and `--uncertainty` repeat, one value each; given to `xp edit`, they replace the
+whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML.
+The commands that act inside a project accept `--project <label>` before the arguments, for a
+repository with more than one open project, and `xp <command> --help` shows its flags.
+`--output json` or `--output yaml` prints the record a command reads or writes, as the tools
+answer it, for a script to read.
+
+Deleting and recovering are for a person at the terminal: the MCP server offers neither, and its
+tools answer only that the label belongs to a deleted story or spike. `xp delete` removes nothing
+from the database; `xp recover` brings the item back with the status it had when it was deleted.
+A closed iteration takes back only what agrees with its record: no pending or in-progress item,
+and a discarded one only when the iteration ended, not when it closed as finished.
 
 ## Checking the code
 

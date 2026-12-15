@@ -121,7 +121,7 @@ func TestAProjectRecordedForAnotherHostIsNotChosen(t *testing.T) {
 	}
 }
 
-func TestAProjectRecordWithoutTheHostOrThePathOfItsRepositoryIsSkippedByTheListing(t *testing.T) {
+func TestAProjectRecordWithoutTheHostOrThePathOfItsRepositoryIsLeftOutWithoutALabelAndNamedAsIncompleteWithIt(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
 	for folder, document := range map[string]string{
@@ -141,6 +141,13 @@ func TestAProjectRecordWithoutTheHostOrThePathOfItsRepositoryIsSkippedByTheListi
 
 	if _, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"}); err != nil {
 		t.Errorf("CreateIteration() error = %v, want the only complete project to be used", err)
+	}
+	for _, folder := range []string{"no-host", "no-path", "empty"} {
+		_, err := workspace.CreateIteration(core.NewIteration{Project: folder, Label: "1", Title: "First"})
+		want := `the project record in the folder "` + folder + `" is incomplete: it lacks the host or the path of its repository`
+		if err == nil || err.Error() != want {
+			t.Errorf("CreateIteration() in %s error = %v, want %q", folder, err, want)
+		}
 	}
 }
 

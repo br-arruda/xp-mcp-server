@@ -64,7 +64,7 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesAndSpikesIn
 		return map[string]any{"acceptance_criteria": []any{"It works."}, "points": points, "theme": "Storage"}
 	}
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Pending", Document: withPoints(float64(3))})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Started", Document: withPoints(0.5)})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Started", Document: withPoints(float64(21))})
 	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Spike pending", Document: timeBoxed()})
 	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S2", Title: "Spike done", Document: timeBoxed()})
 	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Done", Document: withPoints(float64(1))})
@@ -85,7 +85,7 @@ func TestEachIterationOfTheBacklogHoldsItsPendingAndInProgressStoriesAndSpikesIn
 
 	want := []core.BacklogItem{
 		{Type: "story", Label: "1", Title: "Pending", Status: "pending", Points: float64(3)},
-		{Type: "story", Label: "2", Title: "Started", Status: "in_progress", Points: 0.5},
+		{Type: "story", Label: "2", Title: "Started", Status: "in_progress", Points: float64(21)},
 		{Type: "spike", Label: "S1", Title: "Spike pending", Status: "pending", TimeBox: "2h"},
 		{Type: "story", Label: "14a", Title: "Unestimated", Status: "pending"},
 		{Type: "story", Label: "5", Title: "Taken", Status: "in_progress", StartedBy: "agent 7"},

@@ -37,7 +37,7 @@ func runWithBuiltBinary(m *testing.M) int {
 	return m.Run()
 }
 
-func TestWithoutASubcommandTheUsageListsTheThreeSubcommandsWithOneLineEach(t *testing.T) {
+func TestWithoutACommandTheUsageListsTheCommandsWithOneLineEach(t *testing.T) {
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -48,15 +48,15 @@ func TestWithoutASubcommandTheUsageListsTheThreeSubcommandsWithOneLineEach(t *te
 	if !errors.As(err, &exitError) || exitError.ExitCode() != 2 || stdout.Len() != 0 {
 		t.Errorf("xp: error = %v, printed %q; want exit status 2 and nothing on the standard output", err, stdout.String())
 	}
-	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
-	var subcommands []string
-	for _, line := range lines[1:] {
-		if fields := strings.Fields(line); len(fields) > 0 {
-			subcommands = append(subcommands, fields[0])
-		}
+	blocks := strings.Split(strings.TrimSpace(stderr.String()), "\n\n")
+	var commands []string
+	for _, line := range strings.Split(blocks[1], "\n") {
+		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	if !strings.HasPrefix(lines[0], "usage: xp ") || strings.Join(subcommands, " ") != "mcp backlog status" {
-		t.Errorf("xp printed %q, want the usage with one line for each of mcp, backlog and status", stderr.String())
+	want := "mcp|backlog|show|create project|create iteration|create story|create spike|edit|move|status|close|delete|recover"
+	if len(blocks) != 3 || !strings.HasPrefix(blocks[0], "usage: xp ") || strings.Join(commands, "|") != want ||
+		!strings.Contains(blocks[2], "xp <command> --help") {
+		t.Errorf("xp printed %q, want the usage, one line for each of %s, and how to see the flags of one", stderr.String(), want)
 	}
 }
 
@@ -99,20 +99,34 @@ func startServer(t *testing.T, workingDir string) *mcp.ClientSession {
 
 func callTool(t *testing.T, session *mcp.ClientSession, name string, arguments map[string]any) string {
 	t.Helper()
+	text, isError := answerOf(t, session, name, arguments)
+	if isError {
+		t.Fatalf("%s answered a tool error: %s", name, text)
+	}
+	return text
+}
+
+func callToolError(t *testing.T, session *mcp.ClientSession, name string, arguments map[string]any) string {
+	t.Helper()
+	text, isError := answerOf(t, session, name, arguments)
+	if !isError {
+		t.Fatalf("%s succeeded with %s, want a tool error", name, text)
+	}
+	return text
+}
+
+func answerOf(t *testing.T, session *mcp.ClientSession, name string, arguments map[string]any) (text string, isError bool) {
+	t.Helper()
 	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: arguments})
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	var text string
 	for _, content := range res.Content {
 		if part, ok := content.(*mcp.TextContent); ok {
 			text += part.Text
 		}
 	}
-	if res.IsError {
-		t.Fatalf("%s answered a tool error: %s", name, text)
-	}
-	return text
+	return text, res.IsError
 }
 
 func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBacklog(t *testing.T) {
@@ -121,19 +135,21 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	session := startServer(t, checkout)
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
 	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
-	callTool(t, session, "create_story", map[string]any{
+	created := decode(t, callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "label": "1", "title": "Journey",
 		"document": map[string]any{"acceptance_criteria": []any{"It works."}, "points": 2},
-	})
+	}))
 
 	pending := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
-	started := decode(t, callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "in_progress"}))
-	done := decode(t, callTool(t, session, "change_item_status", map[string]any{"label": "1", "status": "done"}))
+	started := decode(t, callTool(t, session, "change_item_status",
+		map[string]any{"label": "1", "version": created["version"], "status": "in_progress"}))
+	done := decode(t, callTool(t, session, "change_item_status",
+		map[string]any{"label": "1", "version": started["version"], "status": "done"}))
 	closed := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
-	printed, stderr, status := runXP(t, checkout, "backlog")
+	printed, stderr, status := runBuiltXP(t, checkout, "backlog")
 
-	wantPending := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
+	wantPending := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(0), "discarded_items": float64(0),
 		"items": []any{map[string]any{"type": "story", "label": "1", "title": "Journey", "status": "pending", "points": float64(2)}},
 	}}}
@@ -146,7 +162,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	if done["status"] != "done" || done["started_at"] != started["started_at"] || done["closed_at"] == nil {
 		t.Errorf("change_item_status to done returned %v, want it done, keeping its start date", done)
 	}
-	wantClosed := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
+	wantClosed := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(1), "discarded_items": float64(0), "items": []any{},
 	}}}
 	if !reflect.DeepEqual(closed, wantClosed) {
@@ -155,8 +171,60 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	if !reflect.DeepEqual(read, done) {
 		t.Errorf("read_item returned %v, want %v", read, done)
 	}
-	if want := "Iteration 1: First\n  1 done, 0 discarded\n"; printed != want || stderr != "" || status != 0 {
+	if want := "Project feature-a\n\nIteration 1: First\n  1 done, 0 discarded\n\nClosed iterations: 0\n"; printed != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, want)
+	}
+}
+
+func TestAToolThatReadAnItemBeforeAPersonEditedItIsRefusedWithTheCurrentItemAndKeepsBothChangesWithItsVersion(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	session := startServer(t, checkout)
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Before",
+		"document": map[string]any{"acceptance_criteria": []any{"It works."}, "points": 2},
+	})
+	read := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
+	if _, stderr, status := runXP(t, checkout, "edit", "--points", "5", "1"); status != 0 {
+		t.Fatalf("xp edit: error output %q, exit status %d", stderr, status)
+	}
+
+	refusal := callToolError(t, session, "change_item", map[string]any{"label": "1", "version": read["version"], "title": "After"})
+	_, carried, found := strings.Cut(refusal, ":\n")
+	if !found {
+		t.Fatalf("change_item with the version read before the edit error = %q, want it to carry the current story", refusal)
+	}
+	current := decode(t, carried)
+	changed := decode(t, callTool(t, session, "change_item", map[string]any{"label": "1", "version": current["version"], "title": "After"}))
+
+	if current["version"] == read["version"] || current["title"] != "Before" || current["document"].(map[string]any)["points"] != float64(5) {
+		t.Errorf("change_item refused carrying %v, want the story with the points the person gave", current)
+	}
+	if changed["title"] != "After" || changed["document"].(map[string]any)["points"] != float64(5) {
+		t.Errorf("change_item with the version the refusal carried returned %v, want the new title and the points the person gave", changed)
+	}
+}
+
+func TestAToolReadingAnItemDeletedAtTheCommandLineAnswersOnlyThatItsLabelIsOfADeletedItem(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	session := startServer(t, checkout)
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
+	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
+	callTool(t, session, "create_story", map[string]any{
+		"iteration": "1", "label": "1", "title": "Unwanted", "document": map[string]any{"acceptance_criteria": []any{"It works."}},
+	})
+	if _, stderr, status := runXP(t, checkout, "delete", "1"); status != 0 {
+		t.Fatalf("xp delete: error output %q, exit status %d", stderr, status)
+	}
+
+	refusal := callToolError(t, session, "read_item", map[string]any{"label": "1"})
+
+	want := `"1" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`
+	if refusal != want {
+		t.Errorf("read_item of a story deleted at the command line error = %q, want only %q", refusal, want)
 	}
 }
 

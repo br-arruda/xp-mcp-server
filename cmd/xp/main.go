@@ -16,22 +16,51 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `usage: %s <subcommand> [flags] [arguments]
+const usage = `usage: %[1]s <command> [flags] [arguments]
 
-  mcp                                                                                             start the MCP server over standard input and output
-  backlog [--project <label>]                                                                     print the open backlog of the project
-  status [--project <label>] [--reason <text>] [--discovery <text>] [--by <who>] <label> <status>  change the status of a story or spike; a discard needs --reason, concluding a spike needs --discovery`
+  mcp               start the MCP server over standard input and output
+  backlog           print the open backlog of the project
+  show              print a story or a spike whole
+  create project    create a project in this repository
+  create iteration  create an open iteration in the project
+  create story      create a pending story at the end of an iteration
+  create spike      create a pending spike at the end of an iteration
+  edit              change the title or the fields of a story or a spike, with flags or in $EDITOR
+  move              reorder a story or a spike, or move a pending one to another iteration
+  status            change the status of a story or a spike
+  close             close an iteration whose stories and spikes are all done or discarded
+  delete            take a story or a spike out of sight, removing nothing
+  recover           bring a deleted story or spike back with the status it had
+
+Run "%[1]s <command> --help" to see the flags and arguments of a command.`
 
 type misuse struct{ reason string }
 
 func (m misuse) Error() string { return m.reason }
+
+type help struct {
+	flags     *flag.FlagSet
+	arguments []string
+	note      string
+}
+
+func (help) Error() string { return "help requested" }
+
+var helpFlags = []string{"-h", "-help", "--help"}
 
 type subcommand func(args []string, stdout io.Writer) error
 
 var subcommands = map[string]subcommand{
 	"mcp":     serveMCP,
 	"backlog": printBacklog,
+	"show":    showItem,
+	"create":  create,
+	"edit":    editItem,
+	"move":    moveItem,
 	"status":  changeStatus,
+	"close":   closeIteration,
+	"delete":  deleteItem,
+	"recover": recoverItem,
 }
 
 func main() {
@@ -42,21 +71,29 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return printUsage(name, stderr)
 	}
-	if slices.Contains([]string{"-h", "-help", "--help"}, args[0]) {
+	if slices.Contains(helpFlags, args[0]) {
 		return printHelp(name, stdout)
 	}
 	if subcommands[args[0]] == nil {
-		_, _ = fmt.Fprintf(stderr, "%s: unknown subcommand %q\n", name, args[0])
+		_, _ = fmt.Fprintf(stderr, "%s: unknown command %q\n", name, args[0])
 		return printUsage(name, stderr)
 	}
 	err := subcommands[args[0]](args[1:], stdout)
 	if errors.Is(err, flag.ErrHelp) {
 		return printHelp(name, stdout)
 	}
+	var asked help
+	if errors.As(err, &asked) {
+		return printCommandHelp(name, asked, stdout)
+	}
 	var wrongUse misuse
 	if errors.As(err, &wrongUse) {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongUse.reason)
 		return printUsage(name, stderr)
+	}
+	var refused core.ArgumentError
+	if errors.As(err, &refused) {
+		err = errors.New(refused.Before + "--" + refused.Argument + refused.After)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %v\n", name, args[0], err)
@@ -77,6 +114,27 @@ func printHelp(name string, stdout io.Writer) int {
 	return 0
 }
 
+func printCommandHelp(name string, asked help, stdout io.Writer) int {
+	line := []string{"usage:", name, asked.flags.Name()}
+	hasFlags := false
+	asked.flags.VisitAll(func(*flag.Flag) { hasFlags = true })
+	if hasFlags {
+		line = append(line, "[flags]")
+	}
+	line = append(line, asked.arguments...)
+	asked.flags.SetOutput(stdout)
+	if _, err := fmt.Fprintln(stdout, strings.Join(line, " ")); err != nil {
+		return 1
+	}
+	if asked.note != "" {
+		if _, err := fmt.Fprintln(stdout, asked.note); err != nil {
+			return 1
+		}
+	}
+	asked.flags.PrintDefaults()
+	return 0
+}
+
 func serveMCP(args []string, _ io.Writer) error {
 	if err := parse(flag.NewFlagSet("mcp", flag.ContinueOnError), args); err != nil {
 		return err
@@ -90,7 +148,9 @@ func serveMCP(args []string, _ io.Writer) error {
 
 func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
-	project := flags.String("project", "", "label of the project")
+	project := projectFlag(flags)
+	output := outputFlag(flags)
+	deleted := flags.Bool("deleted", false, "print the deleted stories and spikes instead of the open backlog")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -98,47 +158,145 @@ func printBacklog(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if *deleted {
+		items, err := workspace.ReadDeletedItems(*project)
+		if err != nil {
+			return err
+		}
+		return writeRecord(stdout, *output, items, func() error { return writeDeletedItems(stdout, items) })
+	}
 	backlog, err := workspace.ReadBacklog(*project)
 	if err != nil {
 		return err
 	}
-	return writeBacklog(stdout, backlog)
+	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog) })
 }
 
-func changeStatus(args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("status", flag.ContinueOnError)
-	project := flags.String("project", "", "label of the project")
-	reason := flags.String("reason", "", "why the item is discarded")
-	discovery := flags.String("discovery", "", "what the spike found out")
-	by := flags.String("by", "", "who makes the change")
-	if err := parse(flags, args, "<label>", "<status>"); err != nil {
+func showItem(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("show", flag.ContinueOnError)
+	project := projectFlag(flags)
+	output := outputFlag(flags)
+	deleted := flags.Bool("deleted", false, "print a deleted story or spike")
+	if err := parse(flags, args, labelArgument); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	item, err := workspace.ChangeItemStatus(core.StatusChange{
-		Project: *project, Label: flags.Arg(0), Status: flags.Arg(1),
-		Reason: *reason, Discovery: *discovery, By: *by,
-	})
-	var refused core.ArgumentError
-	if errors.As(err, &refused) {
-		return errors.New(refused.Before + "--" + refused.Argument + refused.After)
+	read := workspace.ReadItem
+	if *deleted {
+		read = workspace.ReadDeletedItem
 	}
+	item, err := read(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "%s %q of iteration %q is now %s.\n",
-		strings.ToUpper(item.Type[:1])+item.Type[1:], item.Label, item.Iteration, item.Status)
-	return err
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+}
+
+func moveItem(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("move", flag.ContinueOnError)
+	output := outputFlag(flags)
+	project := projectFlag(flags)
+	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
+	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
+	if err := parse(flags, args, labelArgument); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	if err != nil {
+		return err
+	}
+	item, err := changePosition(workspace, read, core.ItemMove{
+		Project: *project, Label: flags.Arg(0), Before: *before, Iteration: *iteration,
+	})
+	if err != nil {
+		return err
+	}
+	place := "at the end of"
+	if *before != "" {
+		place = fmt.Sprintf("before %q in", *before)
+	}
+	return writeRecord(stdout, *output, item,
+		printf(stdout, "%s %q is now %s iteration %q.\n", capitalized(item.Type), item.Label, place, item.Iteration))
+}
+
+func changeStatus(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("status", flag.ContinueOnError)
+	output := outputFlag(flags)
+	project := projectFlag(flags)
+	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
+	discovery := flags.String("discovery", "", "what the spike found out; needed to conclude a spike")
+	by := flags.String("by", "", "who makes the change")
+	if err := parse(flags, args, labelArgument, "<status>"); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: flags.Arg(0)})
+	if err != nil {
+		return err
+	}
+	item, err := changeItemStatus(workspace, read, core.StatusChange{
+		Project: *project, Label: flags.Arg(0), Status: flags.Arg(1), Reason: *reason, Discovery: *discovery, By: *by,
+	})
+	if err != nil {
+		return err
+	}
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %q of iteration %q is now %s.\n",
+		capitalized(item.Type), item.Label, item.Iteration, item.Status))
+}
+
+func changePosition(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
+	move.Version = read.Version
+	item, err := workspace.ChangeItemPosition(move)
+	return item, shownIfStale(workspace, read, move.Project, err)
+}
+
+func changeItemStatus(workspace core.Workspace, read core.Item, change core.StatusChange) (core.Item, error) {
+	change.Version = read.Version
+	item, err := workspace.ChangeItemStatus(change)
+	return item, shownIfStale(workspace, read, change.Project, err)
+}
+
+func closeIteration(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("close", flag.ContinueOnError)
+	output := outputFlag(flags)
+	project := projectFlag(flags)
+	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
+	if err := parse(flags, args, "<iteration label>"); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Label: flags.Arg(0), Reason: *reason})
+	if err != nil {
+		return err
+	}
+	return writeRecord(stdout, *output, iteration,
+		printf(stdout, "Iteration %q is now closed, %s.\n", iteration.Label, iteration.Ending))
+}
+
+const labelArgument = "<label>"
+
+func projectFlag(flags *flag.FlagSet) *string {
+	return flags.String("project", "", "label of the project")
 }
 
 func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
 	flags.SetOutput(io.Discard)
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		return err
+		return help{flags: flags, arguments: arguments}
 	}
 	if err != nil {
 		return misuse{err.Error()}

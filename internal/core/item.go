@@ -1,7 +1,9 @@
 package core
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,23 +31,51 @@ type Item struct {
 	StartedBy string         `json:"started_by,omitempty"`
 	ClosedAt  string         `json:"closed_at,omitempty"`
 	Document  map[string]any `json:"document"`
+	Version   string         `json:"version"`
+
+	StatusBeforeDeletion string `json:"status_before_deletion,omitempty"`
+	DeletedAt            string `json:"deleted_at,omitempty"`
+}
+
+// The version comes from what the item holds, rather than from a column, so that a database written
+// before versions existed answers one without a migration. The position is left out because it is
+// where the item sits, not what it holds: moving one item renumbers the others, and what other
+// callers read of those must stay valid.
+func (item Item) withVersion() (Item, error) {
+	held := item
+	held.Version, held.Position = "", 0
+	content, err := json.Marshal(held)
+	if err != nil {
+		return Item{}, err
+	}
+	sum := sha256.Sum256(content)
+	item.Version = hex.EncodeToString(sum[:8])
+	return item, nil
 }
 
 func (w Workspace) CreateStory(request NewItem) (Item, error) {
-	return w.createItem("story", ValidateStoryDocument, request)
+	return w.createItem("story", request)
 }
 
 func (w Workspace) CreateSpike(request NewItem) (Item, error) {
-	return w.createItem("spike", ValidateSpikeDocument, request)
+	return w.createItem("spike", request)
+}
+
+var validateDocument = map[string]func(map[string]any) error{
+	"story": ValidateStoryDocument,
+	"spike": ValidateSpikeDocument,
 }
 
 const itemTypes = `('story', 'spike')`
 
-func (w Workspace) createItem(itemType string, validate func(map[string]any) error, request NewItem) (Item, error) {
+func (w Workspace) createItem(itemType string, request NewItem) (Item, error) {
 	if err := checkLabelAndTitle(itemType, request.Label, request.Title); err != nil {
 		return Item{}, err
 	}
-	if err := validate(request.Document); err != nil {
+	if err := refuseLabelOrTypeInDocument(itemType, request.Document); err != nil {
+		return Item{}, err
+	}
+	if err := validateDocument[itemType](request.Document); err != nil {
 		return Item{}, err
 	}
 	document, err := json.Marshal(request.Document)
@@ -61,7 +91,7 @@ func (w Workspace) createItem(itemType string, validate func(map[string]any) err
 		Status: statusPending, Document: request.Document,
 	}
 	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
-		iteration, err := findIteration(tx, project.label, item.Iteration)
+		iteration, err := findOpenIteration(tx, project.label, item.Iteration, onlyToAnOpenIteration)
 		if err != nil {
 			return err
 		}
@@ -76,19 +106,39 @@ func (w Workspace) createItem(itemType string, validate func(map[string]any) err
 			item.Type, item.Label, item.Title, item.Status, iteration, iteration, string(document)).
 			Scan(&item.ID, &item.Position, &item.CreatedAt, &item.UpdatedAt)
 	})
-	return item, err
+	if err != nil {
+		return Item{}, err
+	}
+	return item.withVersion()
+}
+
+// The edit refuses a document carrying either field, so an item created with one could never be
+// edited in the editor, which sends the whole document back.
+func refuseLabelOrTypeInDocument(itemType string, document map[string]any) error {
+	if _, given := document["label"]; given {
+		return fmt.Errorf(`the %s field "label" is not part of its document; the label of a %s is given apart and never changes`,
+			itemType, itemType)
+	}
+	if _, given := document["type"]; given {
+		return fmt.Errorf(`the %s field "type" is not part of its document; a %s is created as a %s and never changes type`,
+			itemType, itemType, itemType)
+	}
+	return nil
 }
 
 func refuseTakenItemLabel(tx *sql.Tx, label string) error {
-	var holder, iteration string
-	err := tx.QueryRow(`SELECT item.type, iteration.label
+	var holder, status, iteration string
+	err := tx.QueryRow(`SELECT item.type, item.status, iteration.label
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
-		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).Scan(&holder, &iteration)
+		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).Scan(&holder, &status, &iteration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if status == statusDeleted {
+		return deletedLabel(label)
 	}
 	return fmt.Errorf("%s %q already exists in iteration %q", holder, label, iteration)
 }
@@ -112,32 +162,43 @@ func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
 }
 
 func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
-	item := Item{Label: labels.Label}
-	var startedAt, startedBy, closedAt sql.NullString
+	item, err := findItemEvenDeleted(tx, project, labels.Label)
+	if err != nil {
+		return Item{}, err
+	}
+	if item.Status == statusDeleted {
+		return Item{}, deletedLabel(item.Label)
+	}
+	return item, nil
+}
+
+func deletedLabel(label string) error {
+	return fmt.Errorf(`%q is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`, label)
+}
+
+func findItemEvenDeleted(tx *sql.Tx, project, label string) (Item, error) {
+	item := Item{Label: label}
+	var startedAt, startedBy, closedAt, statusBeforeDeletion, deletedAt sql.NullString
 	var document string
 	err := tx.QueryRow(`SELECT item.id, item.type, iteration.label, item.title, item.status, item.position,
 			item.created_at, item.updated_at, item.closed_at,
 			item.document ->> '$.started_at', item.document ->> '$.started_by',
-			json_remove(item.document, '$.started_at', '$.started_by')
+			item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at',
+			json_remove(item.document, '$.started_at', '$.started_by', '$.status_before_deletion', '$.deleted_at')
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
-		WHERE item.type IN `+itemTypes+` AND item.label = ?`, labels.Label).
+		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).
 		Scan(&item.ID, &item.Type, &item.Iteration, &item.Title, &item.Status, &item.Position,
-			&item.CreatedAt, &item.UpdatedAt, &closedAt, &startedAt, &startedBy, &document)
+			&item.CreatedAt, &item.UpdatedAt, &closedAt, &startedAt, &startedBy, &statusBeforeDeletion, &deletedAt, &document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Item{}, fmt.Errorf("story or spike %q does not exist in project %q", labels.Label, project)
+		return Item{}, fmt.Errorf("story or spike %q does not exist in project %q", label, project)
 	}
 	if err != nil {
 		return Item{}, err
 	}
 	item.StartedAt, item.StartedBy, item.ClosedAt = startedAt.String, startedBy.String, closedAt.String
-	return item, json.Unmarshal([]byte(document), &item.Document)
-}
-
-func findIteration(tx *sql.Tx, project, label string) (int64, error) {
-	var iteration int64
-	err := tx.QueryRow(`SELECT id FROM records WHERE type = 'iteration' AND label = ?`, label).Scan(&iteration)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("iteration %q does not exist in project %q", label, project)
+	item.StatusBeforeDeletion, item.DeletedAt = statusBeforeDeletion.String, deletedAt.String
+	if err := json.Unmarshal([]byte(document), &item.Document); err != nil {
+		return Item{}, err
 	}
-	return iteration, err
+	return item.withVersion()
 }

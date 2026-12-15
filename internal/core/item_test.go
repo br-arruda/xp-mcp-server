@@ -35,7 +35,7 @@ func TestAStoryIsCreatedPendingAfterTheStoriesAlreadyInItsIteration(t *testing.T
 	last := stored[1]
 	want := core.Item{
 		ID: last.ID, Type: "story", Iteration: "1", Label: "B1", Title: "Later", Status: "pending",
-		Position: 2, CreatedAt: last.CreatedAt, UpdatedAt: last.CreatedAt, Document: document,
+		Position: 2, CreatedAt: last.CreatedAt, UpdatedAt: last.CreatedAt, Document: document, Version: story.Version,
 	}
 	if !reflect.DeepEqual(story, want) {
 		t.Errorf("CreateStory() = %+v, want %+v", story, want)
@@ -90,6 +90,36 @@ func TestAStoryLabelIsRefusedAgainInAnyIterationOfTheProjectSayingWhichIteration
 	database := databaseOf(home, "feature-a")
 	if stored := storedRecords(t, database, "story"); len(stored) != 2 || stored[0].Title != "Original" || stored[1].Title != "Named like an iteration" {
 		t.Errorf("stored stories = %+v, want the original and the one named like an iteration", stored)
+	}
+}
+
+func TestACreationWhoseDocumentCarriesALabelOrATypeIsRefusedSoThatTheItemCanBeEdited(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	withLabel := criteria()
+	withLabel["label"] = "2"
+	withType := timeBoxed()
+	withType["type"] = "story"
+
+	_, story := workspace.CreateStory(core.NewItem{Iteration: "1", Label: "1", Title: "Story", Document: withLabel})
+	_, spike := workspace.CreateSpike(core.NewItem{Iteration: "1", Label: "S1", Title: "Spike", Document: withType})
+
+	for _, refusal := range []struct {
+		err  error
+		want string
+	}{
+		{story, `the story field "label" is not part of its document; the label of a story is given apart and never changes`},
+		{spike, `the spike field "type" is not part of its document; a spike is created as a spike and never changes type`},
+	} {
+		if refusal.err == nil || refusal.err.Error() != refusal.want {
+			t.Errorf("creation error = %v, want %q", refusal.err, refusal.want)
+		}
+	}
+	database := databaseOf(home, "feature-a")
+	if stored := append(storedRecords(t, database, "story"), storedRecords(t, database, "spike")...); len(stored) != 0 {
+		t.Errorf("stored items = %+v, want none", stored)
 	}
 }
 

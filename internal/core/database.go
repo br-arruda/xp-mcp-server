@@ -13,6 +13,25 @@ import (
 
 const busyTimeout = 5 * time.Second
 
+// Every write creates what the schema lacks, so that a database written before an index existed gains
+// it without a migration. Readers cannot, because they open the database read-only.
+const schema = `
+CREATE TABLE IF NOT EXISTS records (
+	id INTEGER PRIMARY KEY,
+	type TEXT NOT NULL,
+	label TEXT NOT NULL,
+	title TEXT,
+	status TEXT NOT NULL,
+	parent INTEGER REFERENCES records (id),
+	position INTEGER,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	closed_at TEXT,
+	document TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS item_label ON records (label) WHERE type IN ('story', 'spike');
+CREATE UNIQUE INDEX IF NOT EXISTS iteration_label ON records (parent, label) WHERE type = 'iteration'`
+
 func writeInTransaction(path string, write func(*sql.Tx) error) (err error) {
 	db, err := openForWriting(path, busyTimeout)
 	if err != nil {
@@ -25,6 +44,9 @@ func writeInTransaction(path string, write func(*sql.Tx) error) (err error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
+	}
+	if _, err := tx.Exec(schema); err != nil {
+		return errors.Join(err, tx.Rollback())
 	}
 	if err := write(tx); err != nil {
 		return errors.Join(err, tx.Rollback())

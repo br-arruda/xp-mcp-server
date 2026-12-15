@@ -70,6 +70,7 @@ type item struct {
 	StartedBy string         `json:"started_by"`
 	ClosedAt  string         `json:"closed_at"`
 	Document  map[string]any `json:"document"`
+	Version   string         `json:"version"`
 }
 
 func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *testing.T) {
@@ -96,7 +97,7 @@ func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *test
 
 	want := item{
 		ID: created.ID, Type: "story", Iteration: "1", Label: "14a", Title: "Later", Status: "pending",
-		Position: 2, CreatedAt: created.CreatedAt, UpdatedAt: created.CreatedAt, Document: document,
+		Position: 2, CreatedAt: created.CreatedAt, UpdatedAt: created.CreatedAt, Document: document, Version: created.Version,
 	}
 	if created.ID == 0 || created.CreatedAt == "" || !reflect.DeepEqual(created, want) {
 		t.Errorf("create_story returned %+v, want %+v with an id and a creation date", created, want)
