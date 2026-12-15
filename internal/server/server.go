@@ -82,6 +82,17 @@ func New(workingDir string) *mcp.Server {
 			"discarded item and a closed iteration are still read. Changes nothing.",
 	}, withWorkspace(opened, readText))
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "change_text",
+		Description: "Write the text of one story, spike or iteration of a project of this repository, the prose that " +
+			"read_text reads, and answer what read_text answers for the new text. Given the version answered by " +
+			"read_text, the text given replaces the whole text; when the file changed since, by another agent or by " +
+			"a person in an editor, nothing is written and the refusal carries the text as it is now, with its " +
+			"version, to merge into and try again. Given append instead, the text given is added to the end of the " +
+			"text exactly as given, with no version. A text not yet written is written with the version of the empty " +
+			"text. The copy replaced is kept beside the file, with the suffix .previous, until the next write. A " +
+			"done or discarded item and a closed iteration still have their text written.",
+	}, withWorkspace(opened, changeText))
+	mcp.AddTool(server, &mcp.Tool{
 		Name:         "change_item_status",
 		OutputSchema: answeredItem,
 		Description: "Change the status of one story or spike of a project of this repository, named by its label, " +
@@ -284,6 +295,21 @@ type readTextArguments struct {
 
 func readText(workspace core.Workspace, in readTextArguments) (core.Text, error) {
 	return workspace.ReadText(core.ItemLabels{Project: in.Project, Label: in.Label, Type: in.Type})
+}
+
+type changeTextArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label   string `json:"label" jsonschema:"label of the story, spike or iteration"`
+	Type    string `json:"type,omitempty" jsonschema:"story, spike or iteration; without it, the label is of a story or spike, and a story or spike given is checked against the record"`
+	Text    string `json:"text" jsonschema:"the whole new text, or what is added to its end with append"`
+	Version string `json:"version,omitempty" jsonschema:"the version of the text answered by read_text or by the last change_text; required unless append is given"`
+	Append  bool   `json:"append,omitempty" jsonschema:"add the text to the end of the text instead of replacing it, with no version"`
+}
+
+func changeText(workspace core.Workspace, in changeTextArguments) (core.Text, error) {
+	return workspace.ChangeText(core.TextChange{
+		Project: in.Project, Label: in.Label, Type: in.Type, Text: in.Text, Version: in.Version, Append: in.Append,
+	})
 }
 
 // The status is free text rather than an enumeration so that an unknown one is refused by the core,

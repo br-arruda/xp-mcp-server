@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -69,5 +70,48 @@ func TestReadTextChecksTheGivenTypeAndAnswersOnlyThatTheLabelBelongsToADeletedIt
 		if message := callToolError(t, session, "read_text", call.arguments); message != call.want {
 			t.Errorf("read_text %v error = %q, want %q", call.arguments, message, call.want)
 		}
+	}
+}
+
+func TestChangeTextReplacesTheTextGivenTheVersionReadOrAppendsToItAndAnswersWhatReadTextAnswers(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	startIterationWithAStory(t, session)
+	var read, replaced, appended, again map[string]any
+	callTool(t, session, "read_text", map[string]any{"label": "1"}, &read)
+
+	callTool(t, session, "change_text", map[string]any{"label": "1", "text": "# Context\n", "version": read["version"]}, &replaced)
+	callTool(t, session, "change_text", map[string]any{"label": "1", "type": "story", "text": "More.\n", "append": true}, &appended)
+	callTool(t, session, "read_text", map[string]any{"label": "1"}, &again)
+
+	path := filepath.Join(filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a")), "iterations", "1", "1.md")
+	if want := map[string]any{
+		"project": "feature-a", "type": "story", "label": "1", "path": path, "text": "# Context\n", "version": "f1065d27e2505b53",
+	}; !reflect.DeepEqual(replaced, want) {
+		t.Errorf("change_text returned %v, want %v", replaced, want)
+	}
+	if !reflect.DeepEqual(appended, again) || again["text"] != "# Context\nMore.\n" {
+		t.Errorf("change_text appending returned %v and read_text then %v, want both the whole text", appended, again)
+	}
+	var item map[string]any
+	callTool(t, session, "read_item", map[string]any{"label": "1"}, &item)
+	if want := map[string]any{"storage": "local", "path": "iterations/1/1.md"}; !reflect.DeepEqual(item["text"], want) {
+		t.Errorf("read_item answered the text %v, want %v", item["text"], want)
+	}
+}
+
+func TestChangeTextWithAStaleVersionIsRefusedAnsweringTheCurrentTextWithItsVersion(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	startIterationWithAStory(t, session)
+	callTool(t, session, "change_text", map[string]any{"label": "1", "text": "Theirs.\n", "append": true}, &struct{}{})
+
+	message := callToolError(t, session, "change_text", map[string]any{"label": "1", "text": "Mine.\n", "version": "e3b0c44298fc1c14"})
+
+	if !strings.HasPrefix(message, `the text of story "1" changed since version e3b0c44298fc1c14 was read, and nothing was written;`) ||
+		!strings.Contains(message, `"text":"Theirs.\n","version":"`) {
+		t.Errorf("change_text with a stale version error = %q, want the refusal with the current text", message)
 	}
 }

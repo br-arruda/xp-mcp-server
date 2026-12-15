@@ -66,6 +66,9 @@ func TestEveryToolAnswersOnlyThatTheLabelBelongsToADeletedItem(t *testing.T) {
 		arguments map[string]any
 	}{
 		{"read_item", map[string]any{"label": "1"}},
+		{"read_text", map[string]any{"label": "1"}},
+		{"change_text", map[string]any{"label": "1", "text": "Lost.", "version": "e3b0c44298fc1c14"}},
+		{"change_text", map[string]any{"label": "1", "text": "Lost.", "append": true}},
 		{"change_item", map[string]any{"label": "1", "version": version, "title": "Renamed"}},
 		{"change_item_status", map[string]any{"label": "1", "version": version, "status": "done"}},
 		{"change_item_position", map[string]any{"label": "1", "version": version}},

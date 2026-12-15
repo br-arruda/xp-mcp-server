@@ -44,7 +44,8 @@ yourself.
    discarded included: use it to see what was done in it.
 5. `read_text` brings the text of a story, a spike or an iteration (with `type: iteration`),
    whole, with the absolute `path` of its file and its `version`; a text not yet written comes
-   empty, with the path where it will be.
+   empty, with the path where it will be. `change_text` writes it: the whole text with the
+   `version` that `read_text` answered, or `append: true` to add to its end.
 6. The user, or another session, may change records without telling you. Read an item again
    before relying on what you read earlier in the session.
 
