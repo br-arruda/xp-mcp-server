@@ -17,7 +17,7 @@ type Settings struct {
 	Storage  []Destination `json:"storage"`
 	Language Language      `json:"language"`
 	Version  string        `json:"version"`
-	// Only a change sets it, so that a caller who changes a destination cannot miss that the files stayed.
+	// Only a change of destination sets it, so that its caller cannot miss that the files stayed.
 	Moved string `json:"moved,omitempty"`
 }
 
