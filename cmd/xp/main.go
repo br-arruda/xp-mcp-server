@@ -25,7 +25,7 @@ const usage = `usage: %[1]s <command> [flags] [arguments]
   create iteration  create an open iteration in the project
   create story      create a pending story at the end of an iteration
   create spike      create a pending spike at the end of an iteration
-  edit              change the title or the fields of a story or a spike
+  edit              change the title or the fields of a story or a spike, with flags or in $EDITOR
   status            change the status of a story or a spike
 
 Run "%[1]s <command> --help" to see the flags and arguments of a command.`
@@ -37,6 +37,7 @@ func (m misuse) Error() string { return m.reason }
 type help struct {
 	flags     *flag.FlagSet
 	arguments []string
+	note      string
 }
 
 func (help) Error() string { return "help requested" }
@@ -116,6 +117,11 @@ func printCommandHelp(name string, asked help, stdout io.Writer) int {
 	asked.flags.SetOutput(stdout)
 	if _, err := fmt.Fprintln(stdout, strings.Join(line, " ")); err != nil {
 		return 1
+	}
+	if asked.note != "" {
+		if _, err := fmt.Fprintln(stdout, asked.note); err != nil {
+			return 1
+		}
 	}
 	asked.flags.PrintDefaults()
 	return 0

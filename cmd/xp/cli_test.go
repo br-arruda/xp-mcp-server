@@ -473,7 +473,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			[]string{"-project", "-iteration", "-criterion", "-points", "-theme", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <label> <title>\n",
 			[]string{"-project", "-iteration", "-uncertainty", "-time-box"}},
-		{[]string{"edit", "--help"}, "usage: xp edit [flags] <label>\n", []string{"-project", "-title", "-criterion",
+		{[]string{"edit", "--help"}, "usage: xp edit [flags] <label>\nWithout field flags", []string{"-project", "-title", "-criterion",
 			"-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
 		{[]string{"status", "--help"}, "usage: xp status [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},

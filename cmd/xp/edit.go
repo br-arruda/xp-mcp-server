@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -16,7 +21,14 @@ func editItem(args []string, stdout io.Writer) error {
 	document := map[string]any{}
 	storyFlags(flags, document)
 	spikeFlags(flags, document)
-	if err := parse(flags, args, "<label>"); err != nil {
+	err := parse(flags, args, "<label>")
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "Without field flags it opens $EDITOR on the title and the document as JSON, which the standard " +
+			"library reads and writes exactly; a terminal interface for comfortable editing is later work."
+		return asked
+	}
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -27,10 +39,69 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	item, err := changeItem(workspace, read, core.ItemChange{
-		Project: *project, Label: flags.Arg(0), Title: *title, Document: document,
-	})
+	change := core.ItemChange{Project: *project, Label: flags.Arg(0), Title: *title, Document: document}
+	if *title == "" && len(document) == 0 {
+		return editInEditor(workspace, read, change, stdout)
+	}
+	item, err := changeItem(workspace, read, change)
 	if err != nil {
+		return err
+	}
+	return writeItem(stdout, item)
+}
+
+type editable struct {
+	Title    string         `json:"title"`
+	Document map[string]any `json:"document"`
+}
+
+func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChange, stdout io.Writer) error {
+	editor := os.Getenv("EDITOR")
+	if editor == "" {
+		return errors.New("there is no editor to open; set EDITOR, or give the fields to change as flags")
+	}
+	opened, err := json.MarshalIndent(editable{Title: read.Title, Document: read.Document}, "", "  ")
+	if err != nil {
+		return err
+	}
+	opened = append(opened, '\n')
+	file, err := os.CreateTemp("", "xp-edit-*.json")
+	if err != nil {
+		return err
+	}
+	path := file.Name()
+	if _, err := file.Write(opened); err != nil {
+		return errors.Join(err, file.Close())
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	run := exec.Command("sh", "-c", editor+` "$1"`, "sh", path)
+	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
+	if err := run.Run(); err != nil {
+		return err
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(saved, opened) {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "Nothing changed in %s %q; nothing was written.\n", read.Type, read.Label)
+		return err
+	}
+	var edited editable
+	if err := json.Unmarshal(saved, &edited); err != nil {
+		return err
+	}
+	change.Title, change.Document = edited.Title, edited.Document
+	item, err := changeItem(workspace, read, change)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
 		return err
 	}
 	return writeItem(stdout, item)
