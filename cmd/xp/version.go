@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"runtime/debug"
 )
 
 const versionFlag = "--version"
@@ -19,5 +20,28 @@ func printVersion(name string) subcommand {
 }
 
 func buildDescription() string {
+	if version == "" {
+		info, _ := debug.ReadBuildInfo()
+		return developmentDescription(info)
+	}
 	return fmt.Sprintf("%s (commit %s, built %s)", version, commit, date)
+}
+
+// Go embeds the commit and the state of the tree in what go build and go install make inside a checkout,
+// and leaves them out with -buildvcs=false and in a test binary.
+func developmentDescription(info *debug.BuildInfo) string {
+	settings := map[string]string{}
+	if info != nil {
+		for _, setting := range info.Settings {
+			settings[setting.Key] = setting.Value
+		}
+	}
+	if settings["vcs.revision"] == "" {
+		return "development build"
+	}
+	tree := "tree clean"
+	if settings["vcs.modified"] == "true" {
+		tree = "tree modified"
+	}
+	return fmt.Sprintf("development build (commit %s, %s)", settings["vcs.revision"], tree)
 }
