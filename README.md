@@ -35,7 +35,9 @@ it did not install: when you already have a skill named `xp` there, it refuses a
 nothing, and `xp install skill --name <name>` installs this one under another name: up to 64
 lower-case letters, digits and hyphens, starting with a letter or a digit.
 `mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
-beside any `xp` skill you already have.
+beside any `xp` skill you already have. A `~/.agents/skills/xp-dev/` folder left by an earlier
+`install-dev`, which copied the skill without the mark of `xp install skill`, is refused: remove
+it once by hand.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that
 one off in the project where you use this one, so that only one of them reaches the assistant.

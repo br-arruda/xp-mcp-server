@@ -47,7 +47,7 @@ depends = ["test"]
 run = 'sonar-scanner -Dsonar.branch.name="$(git branch --show-current)"'
 
 [tasks.install-dev]
-description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, then install with it the skill it carries as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"
+description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, then install with it the skill it carries as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build; a ~/.agents/skills/xp-dev folder left by an earlier install-dev is refused and is removed once by hand"
 run = [
   'mkdir -p "$HOME/.local/bin"',
   'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
