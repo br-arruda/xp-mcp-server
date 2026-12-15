@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -240,4 +241,113 @@ func decode(t *testing.T, text string) map[string]any {
 		t.Fatalf("decoding %s: %v", text, err)
 	}
 	return decoded
+}
+
+func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWritesTheMergeThatXPShowTextPrints(t *testing.T) {
+	for _, journey := range []struct {
+		name     string
+		record   []string
+		file     func(texts string) string
+		byPerson func(t *testing.T, record []string) []string
+	}{
+		{"a story edited in the editor", []string{"story", "1"}, func(texts string) string { return filepath.Join(texts, "1", "1.md") },
+			func(t *testing.T, record []string) []string {
+				standInEditor(t, `printf 'Person.\n' >> "$1"`)
+				return append([]string{"edit", "text"}, record...)
+			}},
+		{"an iteration edited from a file", []string{"iteration", "1"}, func(texts string) string { return filepath.Join(texts, "1.md") },
+			func(t *testing.T, record []string) []string {
+				source := filepath.Join(t.TempDir(), "source.md")
+				writeText(t, source, "# Context\nPerson.\n")
+				return append([]string{"edit", "text", "--from", source}, record...)
+			}},
+	} {
+		t.Run(journey.name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+			projectWithAStory(t, checkout, "feature-a")
+			file := journey.file(textsOf(home, "feature-a"))
+			writeText(t, file, "# Context\n")
+			session := startServer(t, checkout)
+			record := map[string]any{"type": journey.record[0], "label": journey.record[1]}
+			read := decode(t, callTool(t, session, "read_text", record))
+			if _, stderr, status := runBuiltXP(t, checkout, journey.byPerson(t, journey.record)...); status != 0 {
+				t.Fatalf("xp edit text: error output %q, exit status %d", stderr, status)
+			}
+
+			refusal := callToolError(t, session, "change_text", withText(record, "# Context\nAssistant.\n", read["version"]))
+			_, carried, found := strings.Cut(refusal, ":\n")
+			if !found {
+				t.Fatalf("change_text with the version read before the edit error = %q, want it to carry the text now", refusal)
+			}
+			current := decode(t, carried)
+			if current["text"] != "# Context\nPerson.\n" || current["version"] == read["version"] {
+				t.Errorf("change_text refused carrying %v, want the person's text with its own version", current)
+			}
+			if content, err := os.ReadFile(file); err != nil || string(content) != "# Context\nPerson.\n" {
+				t.Errorf("%s after the refusal holds %q (%v), want the person's text", file, content, err)
+			}
+			merged := "# Context\nPerson.\nAssistant.\n"
+			callTool(t, session, "change_text", withText(record, merged, current["version"]))
+			printed, stderr, status := runBuiltXP(t, checkout, append([]string{"show", "text"}, journey.record...)...)
+
+			for path, want := range map[string]string{file: merged, file + ".previous": "# Context\nPerson.\n"} {
+				if content, err := os.ReadFile(path); err != nil || string(content) != want {
+					t.Errorf("%s holds %q (%v), want %q", path, content, err, want)
+				}
+			}
+			if printed != merged || stderr != "" || status != 0 {
+				t.Errorf("xp show text: printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, merged)
+			}
+		})
+	}
+}
+
+func withText(record map[string]any, text string, version any) map[string]any {
+	return map[string]any{"type": record["type"], "label": record["label"], "text": text, "version": version}
+}
+
+func TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeepsWhatWasTyped(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	story := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
+	writeText(t, story, "# Context\n")
+	session := startServer(t, checkout)
+	opened, saving := filepath.Join(t.TempDir(), "opened"), filepath.Join(t.TempDir(), "saving")
+	for _, fifo := range []string{opened, saving} {
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	standInEditor(t, `echo > `+opened+`; cat `+saving+` > /dev/null; printf 'Person.\n' >> "$1"`)
+	var stdout, stderr strings.Builder
+	cmd := exec.Command(binary, "edit", "text", "1")
+	cmd.Dir, cmd.Stdout, cmd.Stderr = checkout, &stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(opened); err != nil {
+		t.Fatal(err)
+	}
+	read := decode(t, callTool(t, session, "read_text", map[string]any{"label": "1"}))
+	callTool(t, session, "change_text", map[string]any{"label": "1", "text": "# Context\nAssistant.\n", "version": read["version"]})
+	if err := os.WriteFile(saving, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	err := cmd.Wait()
+
+	reason, path, found := strings.Cut(strings.TrimSuffix(stderr.String(), "\n"), "\nNothing was written; your text is kept in ")
+	want := fmt.Sprintf("xp edit: the text of story \"1\" changed since version %s was read, and nothing was written.\n"+
+		"The text is now in %s.", read["version"], story)
+	if !found || reason != want || err == nil || stdout.String() != "" {
+		t.Fatalf("xp edit text refused: printed %q, error output %q, %v; want nothing, %q with where the text is kept, and a failure",
+			stdout.String(), stderr.String(), err, want)
+	}
+	for file, want := range map[string]string{path: "# Context\nPerson.\n", story: "# Context\nAssistant.\n"} {
+		if content, err := os.ReadFile(file); err != nil || string(content) != want {
+			t.Errorf("%s holds %q (%v), want %q", file, content, err, want)
+		}
+	}
 }
