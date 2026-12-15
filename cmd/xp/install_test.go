@@ -163,3 +163,38 @@ func snapshot(t *testing.T, root string) map[string]string {
 	}
 	return entries
 }
+
+func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMatter(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp-dev"), filepath.Join(home, ".claude", "skills", "xp-dev")
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "xp-dev")
+
+	want := "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp install skill --name xp-dev: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+	if skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md")); err != nil || !strings.HasPrefix(string(skill), "---\nname: xp-dev\n") {
+		t.Errorf("the installed SKILL.md starts %.30q (%v), want the name xp-dev in its front matter", skill, err)
+	}
+	assertTheSkillIsInstalled(t, installed, "xp-dev")
+	if target, err := os.Readlink(link); err != nil || target != installed {
+		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	}
+}
+
+func TestInstallSkillWithANameThatIsNotASingleFolderNameIsAWrongUseThatWritesNothing(t *testing.T) {
+	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp"} {
+		home := gittest.IsolateFromTheUser(t)
+
+		stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", name)
+
+		if stdout != "" || status != 2 || !strings.Contains(stderr, "a single folder name") {
+			t.Errorf("xp install skill --name %q: printed %q, error output %q, exit status %d; want nothing, a wrong use and 2",
+				name, stdout, stderr, status)
+		}
+		if written := snapshot(t, home); len(written) != 1 {
+			t.Errorf("xp install skill --name %q wrote %v", name, written)
+		}
+	}
+}
