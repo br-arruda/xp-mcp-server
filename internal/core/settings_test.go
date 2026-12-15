@@ -79,6 +79,32 @@ func TestAChangeSetsOneArtifactAndAnswersTheSettingsSayingNoFileMoved(t *testing
 	}
 }
 
+func TestAChangeSetsTheLanguageInEachModeAndTheVersionCoversIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	read := readSettings(t, workspace)
+
+	for _, want := range []core.Language{{Mode: "fixed", Language: "Português do Brasil"}, {Mode: "user"}, {Mode: "repository"}} {
+		changed, err := workspace.ChangeSettings(core.SettingsChange{
+			LanguageMode: want.Mode, Language: want.Language, Version: read.Version,
+		})
+		if err != nil {
+			t.Fatalf("ChangeSettings(%+v) error = %v", want, err)
+		}
+
+		again := readSettings(t, workspace)
+		if again.Language != want || again.Version == read.Version || !reflect.DeepEqual(again.Storage, read.Storage) {
+			t.Errorf("ReadSettings() after changing the language to %+v = %+v, want that language, a new version and the "+
+				"storage untouched %+v", want, again, read.Storage)
+		}
+		if !reflect.DeepEqual(changed, again) {
+			t.Errorf("ChangeSettings(%+v) = %+v, want the settings as read after it, %+v, saying nothing about files", want, changed, again)
+		}
+		read = again
+	}
+}
+
 func TestAChangeFromAStaleVersionChangesNothingAndTheRefusalCarriesTheCurrentSettings(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))

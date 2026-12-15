@@ -61,18 +61,20 @@ func (w Workspace) ReadSettings(label string) (Settings, error) {
 	}
 	var settings Settings
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		settings, _, err = readStorage(tx, project)
+		settings, _, err = readSettings(tx, project)
 		return err
 	})
 	return settings, err
 }
 
 type SettingsChange struct {
-	Project  string
-	Artifact string
-	Storage  string
-	Path     string
-	Version  string
+	Project      string
+	Artifact     string
+	Storage      string
+	Path         string
+	LanguageMode string
+	Language     string
+	Version      string
 }
 
 const nothingMoved = "No file was moved: what is at the old destination stays there, and a text of an item " +
@@ -93,35 +95,55 @@ func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
 	}
 	var settings Settings
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		current, stored, err := readStorage(tx, project)
+		current, stored, err := readSettings(tx, project)
 		if err != nil {
 			return err
 		}
 		if change.Version != current.Version {
 			return staleSettings(current, change.Version)
 		}
-		if change.Artifact == itemTexts {
-			if err := keepTextsWhereTheyAre(tx, project, current.destination(itemTexts).Path); err != nil {
-				return err
-			}
+		if change.changesLanguage() {
+			err = setInProject(tx, "$.language", Language{Mode: change.LanguageMode, Language: change.Language})
+		} else {
+			err = changeStorage(tx, project, current, stored, change)
 		}
-		stored[change.Artifact] = storedDestination{Storage: change.Storage, Path: change.Path}
-		content, err := json.Marshal(stored)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE records SET updated_at = `+now+`, document = json_set(document, '$.storage', json(?))
-			WHERE type = 'project'`, string(content)); err != nil {
-			return err
-		}
-		settings, _, err = readStorage(tx, project)
+		settings, _, err = readSettings(tx, project)
 		return err
 	})
 	if err != nil {
 		return Settings{}, err
 	}
-	settings.Moved = nothingMoved
+	if !change.changesLanguage() {
+		settings.Moved = nothingMoved
+	}
 	return settings, nil
+}
+
+func (change SettingsChange) changesLanguage() bool {
+	return change.LanguageMode != "" || change.Language != ""
+}
+
+func changeStorage(tx *sql.Tx, project projectEntry, current Settings, stored map[string]storedDestination, change SettingsChange) error {
+	if change.Artifact == itemTexts {
+		if err := keepTextsWhereTheyAre(tx, project, current.destination(itemTexts).Path); err != nil {
+			return err
+		}
+	}
+	stored[change.Artifact] = storedDestination{Storage: change.Storage, Path: change.Path}
+	return setInProject(tx, "$.storage", stored)
+}
+
+func setInProject(tx *sql.Tx, at string, value any) error {
+	content, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE records SET updated_at = `+now+`, document = json_set(document, ?, json(?))
+		WHERE type = 'project'`, at, string(content))
+	return err
 }
 
 func (s Settings) destination(artifact string) Destination {
@@ -136,6 +158,9 @@ func (s Settings) destination(artifact string) Destination {
 // Whether the file or the folder exists is not checked, because the server never reads or writes them;
 // the path of the texts of the items, which the server does write, is checked apart.
 func (change SettingsChange) refuseUnaccepted() error {
+	if change.changesLanguage() {
+		return nil
+	}
 	var artifacts []string
 	for _, destination := range defaultStorage {
 		artifacts = append(artifacts, destination.Artifact)
@@ -194,9 +219,10 @@ func staleSettings(current Settings, read string) error {
 
 // Only what was changed is kept, so that a project with nothing set, or written before settings
 // existed, answers the defaults with no write.
-func readStorage(tx *sql.Tx, project projectEntry) (Settings, map[string]storedDestination, error) {
-	var recorded sql.NullString
-	if err := tx.QueryRow(`SELECT document -> '$.storage' FROM records WHERE type = 'project'`).Scan(&recorded); err != nil {
+func readSettings(tx *sql.Tx, project projectEntry) (Settings, map[string]storedDestination, error) {
+	var recorded, language sql.NullString
+	if err := tx.QueryRow(`SELECT document -> '$.storage', document -> '$.language' FROM records WHERE type = 'project'`).
+		Scan(&recorded, &language); err != nil {
 		return Settings{}, nil, err
 	}
 	stored := map[string]storedDestination{}
@@ -206,6 +232,11 @@ func readStorage(tx *sql.Tx, project projectEntry) (Settings, map[string]storedD
 		}
 	}
 	settings := Settings{Project: project.label, Language: Language{Mode: languageRepository}}
+	if language.Valid {
+		if err := json.Unmarshal([]byte(language.String), &settings.Language); err != nil {
+			return Settings{}, nil, err
+		}
+	}
 	held := map[string]storedDestination{}
 	for _, destination := range defaultStorage {
 		if set, found := stored[destination.Artifact]; found {
@@ -218,7 +249,10 @@ func readStorage(tx *sql.Tx, project projectEntry) (Settings, map[string]storedD
 		held[destination.Artifact] = storedDestination{Storage: destination.Storage, Path: destination.Path}
 		settings.Storage = append(settings.Storage, destination)
 	}
-	content, err := json.Marshal(held)
+	content, err := json.Marshal(struct {
+		Storage  map[string]storedDestination `json:"storage"`
+		Language Language                     `json:"language"`
+	}{held, settings.Language})
 	if err != nil {
 		return Settings{}, nil, err
 	}

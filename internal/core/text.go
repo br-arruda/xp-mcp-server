@@ -104,7 +104,7 @@ func placeOf(tx *sql.Tx, project projectEntry, record textRecord) (place TextPla
 	if recordedPlace != nil {
 		return *recordedPlace, true, nil
 	}
-	settings, _, err := readStorage(tx, project)
+	settings, _, err := readSettings(tx, project)
 	if err != nil {
 		return TextPlace{}, false, err
 	}
