@@ -50,3 +50,27 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 		t.Errorf("xp show story settings printed %q, error output %q; want the story labeled settings", stdout, stderr)
 	}
 }
+
+func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--storage", "repository", "--path", "docs/iterations/", "item_texts")
+
+	changed := "item_texts        repository  docs/iterations/  docs/iterations/\n"
+	moved := "No file was moved: what is at the old destination stays there, and a text of an item already written there " +
+		"is still read and written there.\n"
+	if !strings.Contains(stdout, changed) || !strings.HasSuffix(stdout, "\n"+moved) || stderr != "" || status != 0 {
+		t.Errorf("xp edit settings: printed %q, error output %q, exit status %d; want the settings with %q and then %q",
+			stdout, stderr, status, changed, moved)
+	}
+	if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.Contains(shown, changed) {
+		t.Errorf("xp show settings after the edit printed %q, want %q", shown, changed)
+	}
+	stdout, stderr, status = runXP(t, checkout, "edit", "--project", "feature-a", "settings", "--storage", "github", "--path", "docs/", "decisions")
+	if want := `xp edit: the storage "github" is neither repository nor local` + "\n"; stdout != "" || stderr != want || status != 1 {
+		t.Errorf("xp edit settings with another storage: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+			stdout, stderr, status, want)
+	}
+}

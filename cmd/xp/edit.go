@@ -22,6 +22,9 @@ func editItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, "text", 1, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
 		return editText(rest, stdout)
 	}
+	if rest, named := withoutType(args, "settings", 1, func(flags *flag.FlagSet) { editSettingsFlags(flags) }); named {
+		return editSettings(rest, stdout)
+	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project := projectFlag(flags)
 	title := flags.String("title", "", "the new title")
@@ -33,7 +36,8 @@ func editItem(args []string, stdout io.Writer) error {
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML. " +
-			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <label>".`
+			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <label>", ` +
+			`and where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>".`
 		return asked
 	}
 	if err != nil {

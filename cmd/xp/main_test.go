@@ -57,7 +57,7 @@ func TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneL
 		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
 	want := "mcp|backlog|list projects|list iterations|list items|stories|spikes|show [story|spike]|show iteration|show text [story|spike|iteration]|show settings|" +
-		"create project|create iteration|create story|create spike|edit [story|spike]|edit text [story|spike|iteration]|move [story|spike]|" +
+		"create project|create iteration|create story|create spike|edit [story|spike]|edit text [story|spike|iteration]|edit settings|move [story|spike]|" +
 		"status [story|spike]|close iteration|delete [story|spike]|recover [story|spike]"
 	if blocks[0] != "usage: xp <verb> [type] [flags] <label>" || !strings.Contains(blocks[1], "type may be left out") ||
 		strings.Join(commands, "|") != want || !strings.Contains(blocks[3], "xp <verb> [type] --help") {

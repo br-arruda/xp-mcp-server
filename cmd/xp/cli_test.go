@@ -581,10 +581,12 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <label> <title>\n",
 			[]string{"-project", "-iteration", "-uncertainty", "-time-box"}},
 		{[]string{"edit", "--help"}, "usage: xp edit [story|spike] [flags] <label>\nWithout field flags it opens $EDITOR on the title and the document as YAML. " +
-			"The text of a story, a spike or an iteration is edited with \"xp edit text [story|spike|iteration] <label>\".\n",
+			"The text of a story, a spike or an iteration is edited with \"xp edit text [story|spike|iteration] <label>\", " +
+			"and where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\".\n",
 			[]string{"-project", "-title", "-criterion", "-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|iteration] [flags] <label>\n" +
 			"Without --from it opens $EDITOR on the text and writes what was saved.\n", []string{"-project", "-output", "-from", "-append"}},
+		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>\n", []string{"-project", "-output", "-storage", "-path"}},
 		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <label>\n", []string{"-project", "-before", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <label>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [story|spike] [flags] <label> <status>\n",

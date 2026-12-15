@@ -36,6 +36,7 @@ because one label names one story or spike in the whole project.
   create spike                       create a pending spike at the end of an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
+  edit settings                      change where one artifact of the project lives, moving no file
   move [story|spike]                 reorder a story or a spike, or move a pending one to another iteration
   status [story|spike]               change the status of a story or a spike
   close iteration                    close an iteration whose stories and spikes are all done or discarded
