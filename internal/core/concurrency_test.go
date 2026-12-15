@@ -19,6 +19,7 @@ const (
 	writerStartAt  = "XP_TEST_WRITER_START_AT"
 	writerRounds   = "XP_TEST_WRITER_ROUNDS"
 	starterLabel   = "XP_TEST_STARTER_LABEL"
+	editorVersion  = "XP_TEST_EDITOR_VERSION"
 )
 
 func TestTwoProcessesCreatingTheSameProjectAtOnceBothSucceed(t *testing.T) {
@@ -174,4 +175,45 @@ func TestWriterProcess(t *testing.T) {
 			t.FailNow()
 		}
 	}
+}
+
+func TestTwoProcessesEditingTheSameStoryFromTheSameVersionAtOnceOnlyOneSucceedsAndTheOtherGetsItsContent(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	read := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Wanted by both", Document: criteria()})
+
+	printed := runTwoProcessesAtOnce(t, "TestEditorProcess", checkout, editorVersion+"="+read.Version)
+
+	current := readItem(t, workspace, "1")
+	var edited, refused int
+	for _, output := range printed {
+		switch {
+		case strings.Contains(output, editedOutcome+current.Title):
+			edited++
+		case strings.Contains(output, refusedOutcome+`story "1" changed since version `+read.Version) &&
+			strings.Contains(output, `"title":"`+current.Title+`"`) && strings.Contains(output, `"version":"`+current.Version+`"`):
+			refused++
+		default:
+			t.Errorf("an editor printed %q, want it edited the story to %q or refused with that content", output, current.Title)
+		}
+	}
+	if edited != 1 || refused != 1 {
+		t.Errorf("edited %d and refused %d, want exactly one of each", edited, refused)
+	}
+}
+
+const editedOutcome = "outcome: edited to "
+
+func TestEditorProcess(t *testing.T) {
+	workspace := openWorkspaceAtStart(t, "an editor")
+	title := "Edited by process " + strconv.Itoa(os.Getpid())
+	_, err := workspace.ChangeItem(core.ItemChange{Label: "1", Version: os.Getenv(editorVersion), Title: title})
+	if err != nil {
+		fmt.Println(refusedOutcome + err.Error())
+		return
+	}
+	fmt.Println(editedOutcome + title)
 }
