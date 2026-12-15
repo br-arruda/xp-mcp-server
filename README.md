@@ -40,8 +40,9 @@ git remote named `origin`. Records live outside the checkout, in
 `~/.local/share/xp/<organization>/<repository>/<project>/`.
 
 The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
-backlog or one story or spike, to change the title and the document of a story or spike, and to
-change its status. The same binary is the command line:
+backlog or one story or spike, to change the title and the document of a story or spike, to
+reorder it or move it to another iteration, and to change its status. The same binary is the
+command line:
 
 ```sh
 xp backlog
