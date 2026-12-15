@@ -109,3 +109,30 @@ func TestAChangeOfItemTextsRecordsThePlaceOfEveryTextAtItsDefaultPlaceSoThatNone
 		t.Errorf("ReadDeletedItem(S1) = %+v, error %v; want its text at %+v", deleted, err, want)
 	}
 }
+
+func TestAnItemMovedToAnotherIterationKeepsItsTextInTheStorageWhereItIs(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	read := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+	changeItemTexts(t, workspace, "repository", "docs/iterations/")
+	if _, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "First.\n", Version: versionOf("")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "Second.\n", Version: versionOf("First.\n")}); err != nil {
+		t.Fatal(err)
+	}
+	changeItemTexts(t, workspace, "local", "iterations/")
+
+	moved, err := workspace.ChangeItemPosition(core.ItemMove{Label: "14a", Version: read.Version, Iteration: "2"})
+
+	place := &core.TextPlace{Storage: "repository", Path: "docs/iterations/2/14a.md"}
+	if err != nil || !reflect.DeepEqual(moved.TextPlace, place) {
+		t.Errorf("ChangeItemPosition() = %+v, error %v; want the text at %+v", moved, err, place)
+	}
+	assertFiles(t, filepath.Join(checkout, "docs", "iterations", "1"), map[string]string{})
+	assertFiles(t, filepath.Join(checkout, "docs", "iterations", "2"), map[string]string{"14a.md": "Second.\n", "14a.md.previous": "First.\n"})
+}
