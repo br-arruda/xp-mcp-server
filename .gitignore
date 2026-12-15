@@ -6,7 +6,7 @@
 /xp
 # GoReleaser writes the archives and the checksums here.
 /dist/
-# `mise run sonar` writes the test coverage here for the scanner.
+# `mise run test` writes the test coverage here for the scanner.
 /coverage/
 # The scanner keeps its working files here.
 /.scannerwork/
