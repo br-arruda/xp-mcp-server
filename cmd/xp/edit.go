@@ -173,21 +173,25 @@ func writeEdited(workspace core.Workspace, read core.Item, change core.ItemChang
 	return changeItem(workspace, read, change)
 }
 
-// The core refuses a stale version with the item as JSON; a person reads it as xp show prints it.
 func changeItem(workspace core.Workspace, read core.Item, change core.ItemChange) (core.Item, error) {
 	change.Version = read.Version
 	item, err := workspace.ChangeItem(change)
+	return item, shownIfStale(workspace, read, change.Project, err)
+}
+
+// The core refuses a stale version with the item as JSON; a person reads it as xp show prints it.
+func shownIfStale(workspace core.Workspace, read core.Item, project string, err error) error {
 	if err == nil {
-		return item, nil
+		return nil
 	}
-	current, readErr := workspace.ReadItem(core.ItemLabels{Project: change.Project, Label: change.Label})
+	current, readErr := workspace.ReadItem(core.ItemLabels{Project: project, Label: read.Label})
 	if readErr != nil || current.Version == read.Version {
-		return core.Item{}, err
+		return err
 	}
 	var shown strings.Builder
 	if err := writeItem(&shown, current); err != nil {
-		return core.Item{}, err
+		return err
 	}
-	return core.Item{}, fmt.Errorf("%s %q changed since it was read, and nothing was changed; this is the %s now:\n%s",
+	return fmt.Errorf("%s %q changed since it was read, and nothing was changed; this is the %s now:\n%s",
 		current.Type, current.Label, current.Type, strings.TrimSuffix(shown.String(), "\n"))
 }

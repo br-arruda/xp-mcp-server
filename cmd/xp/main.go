@@ -212,8 +212,8 @@ func moveItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	item, err := workspace.ChangeItemPosition(core.ItemMove{
-		Project: *project, Label: flags.Arg(0), Version: read.Version, Before: *before, Iteration: *iteration,
+	item, err := changePosition(workspace, read, core.ItemMove{
+		Project: *project, Label: flags.Arg(0), Before: *before, Iteration: *iteration,
 	})
 	if err != nil {
 		return err
@@ -244,15 +244,26 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	item, err := workspace.ChangeItemStatus(core.StatusChange{
-		Project: *project, Label: flags.Arg(0), Version: read.Version, Status: flags.Arg(1),
-		Reason: *reason, Discovery: *discovery, By: *by,
+	item, err := changeItemStatus(workspace, read, core.StatusChange{
+		Project: *project, Label: flags.Arg(0), Status: flags.Arg(1), Reason: *reason, Discovery: *discovery, By: *by,
 	})
 	if err != nil {
 		return err
 	}
 	return writeRecord(stdout, *output, item, printf(stdout, "%s %q of iteration %q is now %s.\n",
 		capitalized(item.Type), item.Label, item.Iteration, item.Status))
+}
+
+func changePosition(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
+	move.Version = read.Version
+	item, err := workspace.ChangeItemPosition(move)
+	return item, shownIfStale(workspace, read, move.Project, err)
+}
+
+func changeItemStatus(workspace core.Workspace, read core.Item, change core.StatusChange) (core.Item, error) {
+	change.Version = read.Version
+	item, err := workspace.ChangeItemStatus(change)
+	return item, shownIfStale(workspace, read, change.Project, err)
 }
 
 func closeIteration(args []string, stdout io.Writer) error {
