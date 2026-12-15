@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"fmt"
 )
 
 type ItemMove struct {
@@ -24,12 +25,9 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 		if err != nil {
 			return err
 		}
-		if move.Version != item.Version {
-			return staleVersion(item, move.Version)
-		}
-		target := move.Iteration
-		if target == "" {
-			target = item.Iteration
+		target, err := checkMove(item, move)
+		if err != nil {
+			return err
 		}
 		iteration, err := findIteration(tx, project.label, target)
 		if err != nil {
@@ -48,6 +46,23 @@ func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
 		return err
 	})
 	return item, err
+}
+
+func checkMove(item Item, move ItemMove) (target string, err error) {
+	if err := item.refuseIfClosed(); err != nil {
+		return "", err
+	}
+	if move.Version != item.Version {
+		return "", staleVersion(item, move.Version)
+	}
+	if move.Iteration == "" || move.Iteration == item.Iteration {
+		return item.Iteration, nil
+	}
+	if item.Status != statusPending {
+		return "", fmt.Errorf("%s %q is %s since %s; only a pending %s changes iteration, because the work "+
+			"started on it belongs to the iteration it was started in", item.Type, item.Label, item.Status, item.since(), item.Type)
+	}
+	return move.Iteration, nil
 }
 
 func freePosition(tx *sql.Tx, item Item, iteration int64, before string) (position int64, err error) {

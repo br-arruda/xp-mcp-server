@@ -59,6 +59,51 @@ func TestAPendingItemGoesToAnotherIterationBeforeOneOfItsItemsOrToItsEnd(t *test
 	}
 }
 
+func TestOnlyAPendingItemChangesIterationAndADoneOrDiscardedOneNeverMoves(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	for _, label := range []string{"1", "2", "3", "4"} {
+		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Story " + label, Document: criteria()})
+	}
+	started := changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "in_progress", By: "agent 7"})
+	done := changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "done"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "discarded", Reason: "Obsolete"})
+	before := openLabels(t, workspace)
+
+	for _, refused := range []struct {
+		move core.ItemMove
+		want string
+	}{
+		{
+			core.ItemMove{Label: "1", Version: started.Version, Iteration: "2"},
+			`story "1" is in_progress since ` + started.StartedAt + ` by "agent 7"; only a pending story changes iteration`,
+		},
+		{
+			core.ItemMove{Label: "2", Version: done.Version, Before: "1"},
+			`story "2" is done since ` + done.ClosedAt + "; a done or discarded story never changes again",
+		},
+		{
+			core.ItemMove{Label: "3", Version: discarded.Version, Iteration: "2"},
+			`story "3" is discarded since ` + discarded.ClosedAt + "; a done or discarded story never changes again",
+		},
+	} {
+		_, err := workspace.ChangeItemPosition(refused.move)
+
+		if err == nil || !strings.Contains(err.Error(), refused.want) {
+			t.Errorf("ChangeItemPosition(%+v) error = %v, want one containing %q", refused.move, err, refused.want)
+		}
+	}
+	if after := openLabels(t, workspace); !reflect.DeepEqual(after, before) {
+		t.Errorf("backlog after the refused moves = %v, want the one of before, %v", after, before)
+	}
+	if after := readItem(t, workspace, "2"); after.Iteration != "1" || after.Position != done.Position {
+		t.Errorf("done story after the refused move = %+v, want it where it was", after)
+	}
+}
+
 func TestAMoveFromAStaleVersionIsRefusedWithTheCurrentItemAndChangesNoOrder(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
