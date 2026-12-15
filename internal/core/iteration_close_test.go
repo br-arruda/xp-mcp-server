@@ -144,3 +144,26 @@ func TestNoStoryOrSpikeIsCreatedInAClosedIterationAndItsItemsAreStillRead(t *tes
 		t.Errorf("ReadItem() of the item of the closed iteration = %+v, want %+v", read, done)
 	}
 }
+
+func TestTheBacklogLeavesOutAClosedIterationAndCountsTheClosedOnes(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	for _, label := range []string{"1", "2", "3"} {
+		createIteration(t, workspace, core.NewIteration{Label: label, Title: "Iteration " + label})
+	}
+	opened := readBacklog(t, workspace, "")
+	for _, label := range []string{"1", "3"} {
+		if _, err := workspace.CloseIteration(core.IterationClosing{Label: label}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	backlog := readBacklog(t, workspace, "")
+
+	if opened.ClosedIterations != 0 || backlog.ClosedIterations != 2 ||
+		len(backlog.Iterations) != 1 || backlog.Iterations[0].Label != "2" {
+		t.Errorf("backlog before the closings = %+v and after = %+v, want 0 closed and then only iteration 2 with 2 closed",
+			opened, backlog)
+	}
+}

@@ -46,7 +46,7 @@ func New(workingDir string) *mcp.Server {
 			"and its open iterations, in the order they were created, " +
 			"each with its pending and in-progress stories and spikes in their one order (type, label, title, " +
 			"status, the points of a story or the time box of a spike, and who started it) and the number of its " +
-			"done and discarded items. Changes nothing.",
+			"done and discarded items, and the number of its closed iterations, which are not listed. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_item",

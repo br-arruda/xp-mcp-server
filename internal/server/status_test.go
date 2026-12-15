@@ -58,7 +58,7 @@ func TestAStoryDoneOrDiscardedLeavesTheBacklogAndEntersTheCountOfItsIteration(t 
 	var backlog map[string]any
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 
-	want := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
+	want := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{map[string]any{
 		"label": "1", "title": "First", "done_items": float64(1), "discarded_items": float64(1),
 		"items": []any{map[string]any{"type": "story", "label": "3", "title": "Story 3", "status": "in_progress"}},
 	}}}
