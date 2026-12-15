@@ -172,6 +172,28 @@ func findItem(tx *sql.Tx, project, label string) (Item, error) {
 	return item, nil
 }
 
+// The item is read back even when deleted, because deleting it is one of the writes.
+func (w Workspace) writeItem(labels ItemLabels, find func(tx *sql.Tx, project, label string) (Item, error),
+	write func(tx *sql.Tx, project string, item Item) error) (Item, error) {
+	project, err := w.chooseProject(labels.Project)
+	if err != nil {
+		return Item{}, err
+	}
+	var item Item
+	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
+		item, err = find(tx, project.label, labels.Label)
+		if err != nil {
+			return err
+		}
+		if err := write(tx, project.label, item); err != nil {
+			return err
+		}
+		item, err = findItemEvenDeleted(tx, project.label, labels.Label)
+		return err
+	})
+	return item, err
+}
+
 func deletedLabel(label string) error {
 	return fmt.Errorf(`%q is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`, label)
 }

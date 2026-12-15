@@ -16,17 +16,8 @@ type ItemChange struct {
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
-	project, err := w.chooseProject(change.Project)
-	if err != nil {
-		return Item{}, err
-	}
 	labels := ItemLabels{Project: change.Project, Label: change.Label}
-	var item Item
-	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
-		item, err = findItem(tx, project.label, labels.Label)
-		if err != nil {
-			return err
-		}
+	return w.writeItem(labels, findItem, func(tx *sql.Tx, _ string, item Item) error {
 		if err := item.RefuseIfClosed(); err != nil {
 			return err
 		}
@@ -49,13 +40,8 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		}
 		_, err = tx.Exec(`UPDATE records SET title = ?, updated_at = `+now+`, document = ? WHERE id = ?`,
 			item.Title, string(document), item.ID)
-		if err != nil {
-			return err
-		}
-		item, err = findItem(tx, project.label, labels.Label)
 		return err
 	})
-	return item, err
 }
 
 func (item Item) stored() map[string]any {
