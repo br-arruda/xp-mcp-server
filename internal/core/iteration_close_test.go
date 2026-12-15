@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,5 +40,28 @@ func TestAnIterationWhoseItemsAreAllDoneOrThatHasNoneClosesFinished(t *testing.T
 		if stored.Status != "closed" || stored.Document != `{"ending":"finished"}` {
 			t.Errorf("stored iteration %+v, want it closed and finished", stored)
 		}
+	}
+}
+
+func TestAnIterationWithAPendingOrInProgressItemIsNotClosedAndTheRefusalNamesEachWithItsStatus(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Pending", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Started", Document: timeBoxed()})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "S1", Status: "in_progress"})
+	before := storedRecords(t, databaseOf(home, "feature-a"), "iteration")
+
+	_, err := workspace.CloseIteration(core.IterationClosing{Label: "1"})
+
+	want := `iteration "1" still has open items: story "2" (pending), spike "S1" (in_progress)`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("CloseIteration() error = %v, want one containing %q", err, want)
+	}
+	if after := storedRecords(t, databaseOf(home, "feature-a"), "iteration"); !reflect.DeepEqual(after, before) {
+		t.Errorf("stored iteration after the refusal = %+v, want it as before, %+v", after, before)
 	}
 }
