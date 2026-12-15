@@ -1,8 +1,10 @@
 package main_test
 
 import (
+	"database/sql"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -142,5 +144,79 @@ func TestTheHelpOfCreateSaysThatALabelCannotBeAWordOfTheCommandLine(t *testing.T
 
 	if want := "A label cannot be a word of the command line"; !strings.Contains(stdout, want) || status != 0 {
 		t.Errorf("xp create --help printed %q, exit status %d; want a line containing %q and 0", stdout, status, want)
+	}
+}
+
+func TestAWordOfTheCommandLineWhereALabelIsExpectedWithoutATypeBeforeItIsAWrongUseThatReadsNothing(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	labelBypassingTheProduct(t, core.DatabasePath(home, "acme", "sample", "feature-a"), "settings")
+
+	for _, run := range []struct {
+		args   []string
+		stderr string
+	}{
+		{[]string{"edit", "--title", "Renamed", "settings"}, `xp edit: "settings" is a word of the command line, not a label`},
+		{[]string{"edit", "--title", "Renamed", "text"}, `xp edit: "text" is a word of the command line, not a label`},
+		{[]string{"edit", "--title", "Renamed", "iteration"}, `xp edit: "iteration" is a word of the command line, not a label`},
+		{[]string{"show", "--deleted", "settings"}, `xp show: "settings" is a word of the command line, not a label`},
+		{[]string{"show", "--deleted", "text"}, `xp show: "text" is a word of the command line, not a label`},
+		{[]string{"show", "done"}, `xp show: "done" is a word of the command line, not a label`},
+		{[]string{"show", "list"}, `xp show: "list" is a word of the command line, not a label`},
+		{[]string{"status", "settings", "done"}, `xp status: "settings" is a word of the command line, not a label`},
+		{[]string{"move", "--before", "1", "settings"}, `xp move: "settings" is a word of the command line, not a label`},
+		{[]string{"delete", "settings"}, `xp delete: "settings" is a word of the command line, not a label`},
+		{[]string{"close", "--project", "feature-a", "closed"}, `xp close: "closed" is a word of the command line, not a label`},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if stdout != "" || !strings.HasPrefix(stderr, run.stderr+"\nusage: xp <verb>") || status != 2 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2",
+				run.args, stdout, stderr, status, run.stderr)
+		}
+	}
+	if shown, _, _ := runXP(t, checkout, "show", "story", "settings"); !strings.HasPrefix(shown, "Story settings: Story one\n") {
+		t.Errorf("xp show story settings printed %q, want the story an earlier build labeled settings, unchanged", shown)
+	}
+}
+
+func TestRightAfterItsTypeAWordOfTheCommandLineIsTheLabelOfARecordAnEarlierBuildWrote(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	labelBypassingTheProduct(t, core.DatabasePath(home, "acme", "sample", "feature-a"), "story")
+
+	for _, run := range []struct {
+		args   []string
+		stdout string
+	}{
+		{[]string{"show", "story", "story"}, "Story story: Story one\n"},
+		{[]string{"edit", "story", "--title", "Renamed", "story"}, "Story story: Renamed\n"},
+		{[]string{"edit", "--title", "Renamed again", "story", "story"}, "Story story: Renamed again\n"},
+		{[]string{"status", "story", "story", "done"}, `Story "story" of iteration "1" is now done.` + "\n"},
+		{[]string{"show", "text", "--path", "story", "story"}, "/1/story.md\n"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if !strings.Contains(stdout, run.stdout) || stderr != "" || status != 0 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.stdout)
+		}
+	}
+}
+
+func labelBypassingTheProduct(t *testing.T, database, label string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database, RawQuery: "_pragma=busy_timeout(5000)"}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := db.Exec(`UPDATE records SET label = ? WHERE type = 'story'`, label); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -447,7 +447,9 @@ func parseTyped(flags *flag.FlagSet, args, typeWords []string, arguments ...stri
 	return recordType, positional, checkCount(positional, arguments)
 }
 
-// The type word comes first or after the flags, right before the arguments.
+// The type word comes first or after the flags, right before the arguments. Without it, a word of the
+// command line is not a label; right after it, any word is, so that a record an earlier build labeled with
+// such a word is still reached.
 func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType string, positional []string, err error) {
 	if len(args) > 0 && slices.Contains(typeWords, args[0]) {
 		err := parseFlags(flags, args[1:], arguments)
@@ -459,6 +461,9 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 	positional = flags.Args()
 	if len(positional) > 0 && slices.Contains(typeWords, positional[0]) {
 		return positional[0], positional[1:], nil
+	}
+	if len(positional) > 0 && slices.Contains(core.ReservedLabels(), positional[0]) {
+		return "", nil, misuse{fmt.Sprintf("%q is a word of the command line, not a label", positional[0])}
 	}
 	return "", positional, nil
 }

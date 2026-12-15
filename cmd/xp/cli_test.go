@@ -182,7 +182,7 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
 		{[]string{"backlog", "--deleted"}, "xp backlog: flag provided but not defined: -deleted"},
 		{[]string{"show", "task", "1"}, "xp show: needs <label>"},
-		{[]string{"edit", "iteration", "1"}, "xp edit: needs <label>"},
+		{[]string{"edit", "iteration", "1"}, `xp edit: "iteration" is a word of the command line, not a label`},
 		{[]string{"status", "story", "1", "done", "extra"}, "xp status: needs <label> <status>"},
 		{[]string{"close", "1"}, `xp close: name the type of what to close, as in "close iteration <label>"`},
 		{[]string{"close"}, `xp close: name the type of what to close, as in "close iteration <label>"`},
