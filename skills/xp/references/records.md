@@ -42,7 +42,10 @@ yourself.
    each status: use it to see what is closed and to count the labels already used.
 4. `read_iteration` brings one iteration whole, closed or open, with all its items, done and
    discarded included: use it to see what was done in it.
-5. The user, or another session, may change records without telling you. Read an item again
+5. `read_text` brings the text of a story, a spike or an iteration (with `type: iteration`),
+   whole, with the absolute `path` of its file and its `version`; a text not yet written comes
+   empty, with the path where it will be.
+6. The user, or another session, may change records without telling you. Read an item again
    before relying on what you read earlier in the session.
 
 ## The version of an item

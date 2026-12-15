@@ -73,6 +73,15 @@ func New(workingDir string) *mcp.Server {
 			"Changes nothing.",
 	}, withWorkspace(opened, readItem))
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_text",
+		Description: "Read the text of one story, spike or iteration of a project of this repository: the prose kept " +
+			"in a file apart from the record, such as the context, the refinement and the results of an item, or the " +
+			"review and the lessons of an iteration. It answers the project, the type and the label of the record, " +
+			"the absolute path of the file, the text whole, as it is in the file, and its version. A text not yet " +
+			"written is answered empty, with the path where it will be and the version of the empty text. A done or " +
+			"discarded item and a closed iteration are still read. Changes nothing.",
+	}, withWorkspace(opened, readText))
+	mcp.AddTool(server, &mcp.Tool{
 		Name:         "change_item_status",
 		OutputSchema: answeredItem,
 		Description: "Change the status of one story or spike of a project of this repository, named by its label, " +
@@ -265,6 +274,16 @@ type readItemArguments struct {
 
 func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error) {
 	return workspace.ReadItem(core.ItemLabels{Project: in.Project, Label: in.Label})
+}
+
+type readTextArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label   string `json:"label" jsonschema:"label of the story, spike or iteration"`
+	Type    string `json:"type,omitempty" jsonschema:"story, spike or iteration; without it, the label is of a story or spike, and a story or spike given is checked against the record"`
+}
+
+func readText(workspace core.Workspace, in readTextArguments) (core.Text, error) {
+	return workspace.ReadText(core.ItemLabels{Project: in.Project, Label: in.Label, Type: in.Type})
 }
 
 // The status is free text rather than an enumeration so that an unknown one is refused by the core,
