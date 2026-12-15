@@ -143,9 +143,11 @@ func refuseTakenItemLabel(tx *sql.Tx, label string) error {
 	return fmt.Errorf("%s %q already exists in iteration %q", holder, label, iteration)
 }
 
+// The type may be left out, because one label names one story or spike in the whole project.
 type ItemLabels struct {
 	Project string
 	Label   string
+	Type    string
 }
 
 func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
@@ -156,7 +158,10 @@ func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
 	var item Item
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
 		item, err = findItem(tx, project.label, labels.Label)
-		return err
+		if err != nil {
+			return err
+		}
+		return item.refuseOtherType(labels.Type)
 	})
 	return item, err
 }
@@ -185,6 +190,9 @@ func (w Workspace) writeItem(labels ItemLabels, find func(tx *sql.Tx, project, l
 		if err != nil {
 			return err
 		}
+		if err := item.refuseOtherType(labels.Type); err != nil {
+			return err
+		}
 		if err := write(tx, project.label, item); err != nil {
 			return err
 		}
@@ -192,6 +200,13 @@ func (w Workspace) writeItem(labels ItemLabels, find func(tx *sql.Tx, project, l
 		return err
 	})
 	return item, err
+}
+
+func (item Item) refuseOtherType(given string) error {
+	if given != "" && given != item.Type {
+		return fmt.Errorf("%q is a %s, not a %s", item.Label, item.Type, given)
+	}
+	return nil
 }
 
 func deletedLabel(label string) error {

@@ -20,11 +20,12 @@ func (w Workspace) DeleteItem(labels ItemLabels) (Item, error) {
 type ItemRecovery struct {
 	Project string
 	Label   string
+	Type    string
 	Status  string
 }
 
 func (w Workspace) RecoverItem(recovery ItemRecovery) (Item, error) {
-	labels := ItemLabels{Project: recovery.Project, Label: recovery.Label}
+	labels := ItemLabels{Project: recovery.Project, Label: recovery.Label, Type: recovery.Type}
 	return w.writeItem(labels, findItemEvenDeleted, func(tx *sql.Tx, project string, item Item) error {
 		if err := checkRecovery(tx, project, item, recovery.Status); err != nil {
 			return err
@@ -109,6 +110,9 @@ func (w Workspace) ReadDeletedItem(labels ItemLabels) (Item, error) {
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
 		item, err = findItemEvenDeleted(tx, project.label, labels.Label)
 		if err != nil {
+			return err
+		}
+		if err := item.refuseOtherType(labels.Type); err != nil {
 			return err
 		}
 		return item.refuseUnlessDeleted()
