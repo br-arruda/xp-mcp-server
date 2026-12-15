@@ -50,6 +50,12 @@ the client's language.
 Use a subagent that can edit files and run commands. When the environment lets you choose,
 give the writer a cheaper model than the one that plans.
 
+**Label the delegation.** When the environment lets a delegation carry a name or a short
+description, write there the iteration and the label of the story, in the client's language,
+with a few words of what it does: the client watches the subagents by that label and cannot
+tell one writer from another without it. Start a new writer for each story; resume a writer
+only for corrections of the story it wrote, so that its label stays true.
+
 ## On the way back
 
 The report of the writer is a statement of the writer about its own work. Before talking to
