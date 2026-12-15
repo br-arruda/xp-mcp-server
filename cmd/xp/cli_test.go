@@ -19,7 +19,7 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyOpenProject(t *testing.T) {
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	want := "Iteration 1: First\n" +
+	want := "Project feature-a\n\nIteration 1: First\n" +
 		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
 		"  1      story  pending  2         Story one\n" +
 		"  0 done, 0 discarded\n\n" +
@@ -49,7 +49,7 @@ func TestBacklogOfAProjectWithoutOpenIterationsSaysSoAndCountsTheClosedOnesWithE
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	if want := "There is no open iteration in this project.\nClosed iterations: 1\n"; stdout != want || stderr != "" || status != 0 {
+	if want := "Project feature-a\n\nThere is no open iteration in this project.\nClosed iterations: 1\n"; stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 }
@@ -279,7 +279,7 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 	addSpike(t, workspace, "feature-a")
 
 	backlog, stderr, status := runXP(t, checkout, "backlog")
-	want := "Iteration 1: First\n" +
+	want := "Project feature-a\n\nIteration 1: First\n" +
 		"  LABEL  TYPE   STATUS   ESTIMATE  TITLE\n" +
 		"  1      story  pending  2         Story one\n" +
 		"  S1     spike  pending  30min     Spike one\n" +

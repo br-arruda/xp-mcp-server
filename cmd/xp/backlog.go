@@ -13,6 +13,7 @@ import (
 func writeBacklog(w io.Writer, backlog core.Backlog) error {
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	out := printer{w: table}
+	out.printf("Project %s\n\n", backlog.Project)
 	if len(backlog.Iterations) == 0 {
 		out.printf("There is no open iteration in this project.\n")
 	}
