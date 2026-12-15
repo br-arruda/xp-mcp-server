@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -142,5 +143,66 @@ func TestATextChangeGivesEitherTheVersionReadOrAppendNeitherBothNorNone(t *testi
 	}
 	if read := readText(t, workspace, core.ItemLabels{Label: "14a"}); read.Text != "" {
 		t.Errorf("the text after the refusals is %q, want it not written", read.Text)
+	}
+}
+
+func TestTheTextOfADoneOrDiscardedItemAndOfAClosedIterationIsWrittenAndThatOfADeletedItemIsNot(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Discarded", Document: criteria()})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "discarded", Reason: "Replaced"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Deleted", Document: criteria()})
+	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "3"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Story 2 was replaced"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, labels := range []core.ItemLabels{{Label: "1"}, {Label: "2"}, {Label: "1", Type: "iteration"}} {
+		change := core.TextChange{Label: labels.Label, Type: labels.Type, Text: "Lessons.\n", Version: versionOf("")}
+		if _, err := workspace.ChangeText(change); err != nil {
+			t.Errorf("ChangeText(%+v) error = %v, want it written", change, err)
+		}
+	}
+	for _, change := range []core.TextChange{
+		{Label: "3", Text: "Lost.\n", Version: versionOf("")},
+		{Label: "3", Text: "Lost.\n", Append: true},
+	} {
+		text, err := workspace.ChangeText(change)
+
+		want := `"3" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`
+		if err == nil || err.Error() != want || text != (core.Text{}) {
+			t.Errorf("ChangeText(%+v) = %+v, error %v; want nothing and %q", change, text, err, want)
+		}
+	}
+	assertFiles(t, filepath.Join(textsOf(home, "feature-a"), "1"), map[string]string{"1.md": "Lessons.\n", "2.md": "Lessons.\n"})
+}
+
+func TestNoLabelMakesATextBeWrittenOutsideTheFolderOfTheTexts(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "../x", Title: "Odd"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "a/b", Title: "Odd", Document: criteria()})
+
+	for _, change := range []core.TextChange{
+		{Label: "../x", Type: "iteration", Text: "Out.\n", Version: versionOf("")},
+		{Label: "a/b", Text: "Out.\n", Append: true},
+	} {
+		text, err := workspace.ChangeText(change)
+
+		want := fmt.Sprintf("the label %q cannot be the name of a file, so no text can be kept for a record with it", change.Label)
+		if err == nil || err.Error() != want || text != (core.Text{}) {
+			t.Errorf("ChangeText(%+v) = %+v, error %v; want nothing and %q", change, text, err, want)
+		}
+	}
+	if _, err := os.Stat(textsOf(home, "feature-a")); err == nil {
+		t.Error("the folder of the texts exists after the refused writes, want nothing written")
 	}
 }
