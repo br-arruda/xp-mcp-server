@@ -3,7 +3,10 @@ package core
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,6 +78,11 @@ func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	if change.Artifact == itemTexts {
+		if err := refuseThroughAFile(project, change.Path); err != nil {
+			return Settings{}, err
+		}
+	}
 	var settings Settings
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
 		current, stored, err := readStorage(tx, project)
@@ -117,7 +125,8 @@ func (s Settings) destination(artifact string) Destination {
 	return Destination{}
 }
 
-// Whether the file or the folder exists is not checked, because the server never reads or writes them.
+// Whether the file or the folder exists is not checked, because the server never reads or writes them;
+// the path of the texts of the items, which the server does write, is checked apart.
 func (change SettingsChange) refuseUnaccepted() error {
 	var artifacts []string
 	for _, destination := range defaultStorage {
@@ -140,6 +149,26 @@ func (change SettingsChange) refuseUnaccepted() error {
 	if !filepath.IsLocal(filepath.FromSlash(change.Path)) {
 		return fmt.Errorf("the path %q leaves its root; give a path relative to the root of the repository, or to the "+
 			"folder of the project when the storage is local, that stays inside it", change.Path)
+	}
+	return nil
+}
+
+// A path through a file would leave no text readable or writable under it.
+func refuseThroughAFile(project projectEntry, texts string) error {
+	walked := ""
+	for _, part := range strings.Split(filepath.Clean(filepath.FromSlash(texts)), string(filepath.Separator)) {
+		walked = filepath.Join(walked, part)
+		info, err := os.Stat(filepath.Join(filepath.Dir(project.database), walked))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("the path %q of item_texts passes through %s, which is not a folder; the texts of the items need a folder",
+				texts, filepath.ToSlash(walked))
+		}
 	}
 	return nil
 }

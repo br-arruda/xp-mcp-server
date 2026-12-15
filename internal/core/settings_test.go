@@ -153,3 +153,22 @@ func TestAChangeIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 		t.Errorf("ReadSettings() after the refusals = %+v, want %+v", after, read)
 	}
 }
+
+func TestAPathOfItemTextsThroughSomethingThatIsNotAFolderIsRefused(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	read := readSettings(t, workspace)
+
+	for _, path := range []string{"xp.db", "xp.db/texts/"} {
+		_, err := workspace.ChangeSettings(core.SettingsChange{Artifact: "item_texts", Storage: "local", Path: path, Version: read.Version})
+
+		want := fmt.Sprintf(`the path %q of item_texts passes through xp.db, which is not a folder; the texts of the items need a folder`, path)
+		if err == nil || err.Error() != want {
+			t.Errorf("ChangeSettings(%q) error = %v, want %q", path, err, want)
+		}
+	}
+	if after := readSettings(t, workspace); !reflect.DeepEqual(after, read) {
+		t.Errorf("ReadSettings() after the refusals = %+v, want %+v", after, read)
+	}
+}
