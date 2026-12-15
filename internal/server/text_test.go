@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -169,5 +170,30 @@ func TestChangeTextNeitherReplacesNorAppendsToATextThatIsNotUTF8AndNeverAnswersI
 	}
 	if content, err := os.ReadFile(path); err != nil || string(content) != "caf\xe9 latin1" {
 		t.Errorf("%s holds %q (%v), want it untouched", path, content, err)
+	}
+}
+
+func TestTheToolsThatAnswerOrMoveTheTextOfARecordSaySo(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	said := map[string][]string{
+		"read_iterations":      {"text_place"},
+		"read_iteration":       {"text_place"},
+		"read_item":            {"text_place"},
+		"close_iteration":      {"text_place"},
+		"change_item_position": {"its text goes along", "already holds a file"},
+	}
+	for _, tool := range listed.Tools {
+		for _, want := range said[tool.Name] {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("the description of %s is %q, want it to say %q", tool.Name, tool.Description, want)
+			}
+		}
 	}
 }

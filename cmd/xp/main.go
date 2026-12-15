@@ -294,6 +294,12 @@ func moveItem(args []string, stdout io.Writer) error {
 	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
 	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
 	itemType, positional, err := parseItem(flags, args, labelArgument)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "With --iteration its text goes along to the folder of that iteration; " +
+			"when the place there already holds a file, the move is refused and nothing moves."
+		return asked
+	}
 	if err != nil {
 		return err
 	}

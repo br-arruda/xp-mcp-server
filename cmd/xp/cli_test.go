@@ -589,7 +589,8 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"Without --from it opens $EDITOR on the text and writes what was saved.\n", []string{"-project", "-output", "-from", "-append"}},
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language"}},
-		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <label>\n", []string{"-project", "-before", "-iteration"}},
+		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <label>\nWith --iteration its text goes along to the folder of that " +
+			"iteration; when the place there already holds a file, the move is refused and nothing moves.\n", []string{"-project", "-before", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <label>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [story|spike] [flags] <label> <status>\n",
 			[]string{"-project", "-reason", "-discovery", "-by"}},

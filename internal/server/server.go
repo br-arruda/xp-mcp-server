@@ -55,22 +55,25 @@ func New(workingDir string) *mcp.Server {
 		Name: "read_iterations",
 		Description: "Read the label of a project of this repository, the one given or else the only open one, " +
 			"and every iteration of it, open and closed, in the order they were created, each with its label, title, " +
-			"status, dates, how it ended and the reason when closed, and how many of its stories and spikes are " +
-			"pending, in progress, done and discarded. Changes nothing.",
+			"status, dates, how it ended and the reason when closed, how many of its stories and spikes are " +
+			"pending, in progress, done and discarded, and text_place, where the file of its text is, relative to " +
+			"the folder of the project, once the text is written. Changes nothing.",
 	}, withWorkspace(opened, readIterations))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_iteration",
 		Description: "Read one iteration of a project of this repository, open or closed, named by its label: its " +
 			"title, status, dates, how it ended and the reason when closed, and all its stories and spikes in their " +
 			"one order, done and discarded included (type, label, title, status, the points of a story or the time " +
-			"box of a spike, and who started it). Changes nothing.",
+			"box of a spike, and who started it). The iteration and each item whose text is written have text_place, " +
+			"where the file of the text is, relative to the folder of the project. Changes nothing.",
 	}, withWorkspace(opened, readIteration))
 	mcp.AddTool(server, &mcp.Tool{
 		Name:         "read_item",
 		OutputSchema: answeredItem,
 		Description: "Read one story or spike of a project of this repository, whole, with its type, its iteration, " +
-			"its dates and its document, whatever its status, named by its label, unique in the project. " +
-			"Changes nothing.",
+			"its dates and its document, whatever its status, named by its label, unique in the project, and " +
+			"text_place, where the file of its text is, relative to the folder of the project, once the text is " +
+			"written. Changes nothing.",
 	}, withWorkspace(opened, readItem))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "read_text",
@@ -125,12 +128,15 @@ func New(workingDir string) *mcp.Server {
 			"iteration instead; an item in progress stays in its iteration, and a done or discarded item never " +
 			"moves. It needs the version answered by the last read or change of the item; when the item changed " +
 			"since, the move is refused and the refusal carries the item as it is now, with its version. Moving " +
-			"an item leaves the versions of the other items as they were.",
+			"an item leaves the versions of the other items as they were. When the item goes to another iteration, " +
+			"its text goes along to the folder of that iteration, and text_place with it; when the place there " +
+			"already holds a file, the move is refused and nothing moves.",
 	}, withWorkspace(opened, changeItemPosition))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "close_iteration",
-		Description: "Close an iteration of a project of this repository, named by its label, and return it with the " +
-			"date of the closing and how it ended: finished when every story and spike of it is done, ended when " +
+		Description: "Close an iteration of a project of this repository, named by its label, and return it as " +
+			"read_iteration answers it, without its items: with the date of the closing, the text_place of its text " +
+			"once written, and how it ended: finished when every story and spike of it is done, ended when " +
 			"at least one was discarded, which needs the reason; a reason with nothing discarded is refused. It " +
 			"is refused while a story or spike of it is " +
 			"pending or in progress, naming each. A closed iteration is no longer listed by read_backlog, " +
