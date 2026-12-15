@@ -205,3 +205,18 @@ func TestEditTextRefusesAppendWithoutAFileToAppend(t *testing.T) {
 		t.Errorf("xp edit text --append: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2", stdout, stderr, status, want)
 	}
 }
+
+func TestShowPrintsThePlaceOfTheTextOfAnItemOnceItIsWritten(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	standardInput(t, "Context.\n")
+	runXP(t, checkout, "edit", "text", "--append", "--from", "-", "1")
+
+	stdout, stderr, status := runXP(t, checkout, "show", "1")
+
+	want := "Story 1: Story one\nIteration: 1\nStatus: pending\nText: iterations/1/1.md\nPoints: 2\nAcceptance criteria:\n  - It works.\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp show: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+}

@@ -39,6 +39,9 @@ func writeItem(w io.Writer, item core.Item) error {
 	if item.DeletedAt != "" {
 		out.printf("Deleted: %s, was %s\n", item.DeletedAt, item.StatusBeforeDeletion)
 	}
+	if item.Text != nil {
+		out.printf("Text: %s\n", item.Text.Path)
+	}
 	others := maps.Clone(item.Document)
 	for _, known := range knownFields {
 		if value, given := others[known.field]; given {
