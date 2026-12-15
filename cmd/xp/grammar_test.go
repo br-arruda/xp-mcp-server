@@ -136,14 +136,19 @@ func TestTheTypeOfAnIterationMayComeAfterTheFlagsAsTheTypeOfAStoryOrASpikeMay(t 
 	}
 }
 
-func TestTheHelpOfCreateSaysThatALabelCannotBeAWordOfTheCommandLine(t *testing.T) {
+func TestTheHelpOfCreateAndOfEachKindItCreatesSaysThatALabelCannotBeAWordOfTheCommandLine(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
 
-	stdout, _, status := runXP(t, checkout, "create", "--help")
+	for _, args := range [][]string{
+		{"create", "--help"}, {"create", "project", "--help"}, {"create", "iteration", "--help"},
+		{"create", "story", "--help"}, {"create", "spike", "--help"},
+	} {
+		stdout, _, status := runXP(t, checkout, args...)
 
-	if want := "A label cannot be a word of the command line"; !strings.Contains(stdout, want) || status != 0 {
-		t.Errorf("xp create --help printed %q, exit status %d; want a line containing %q and 0", stdout, status, want)
+		if want := "A label cannot be a word of the command line"; !strings.Contains(stdout, want) || status != 0 {
+			t.Errorf("xp %v printed %q, exit status %d; want a line containing %q and 0", args, stdout, status, want)
+		}
 	}
 }
 

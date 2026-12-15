@@ -56,6 +56,29 @@ func TestTheCreateToolsRefuseALabelThatIsAWordOfTheCommandLineListingTheWords(t 
 	}
 }
 
+func TestTheCreateToolsSayThatALabelCannotBeAWordOfTheCommandLine(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	described := 0
+	for _, tool := range listed.Tools {
+		if !strings.HasPrefix(tool.Name, "create_") {
+			continue
+		}
+		described++
+		if want := "A label cannot be a word of the command line"; !strings.Contains(tool.Description, want) {
+			t.Errorf("the description of %s is %q, want it to say %q", tool.Name, tool.Description, want)
+		}
+	}
+	if described != 4 {
+		t.Errorf("found %d create tools, want 4", described)
+	}
+}
+
 type iteration struct {
 	ID        int64  `json:"id"`
 	Label     string `json:"label"`

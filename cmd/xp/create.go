@@ -35,11 +35,20 @@ func byType(types map[string]subcommand, names string) subcommand {
 	}
 }
 
+func withLabelNote(err error) error {
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "A label cannot be a word of the command line; the refusal lists them."
+		return asked
+	}
+	return err
+}
+
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
 	output := outputFlag(flags)
 	if err := parse(flags, args, labelArgument); err != nil {
-		return err
+		return withLabelNote(err)
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
@@ -57,7 +66,7 @@ func createIteration(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
-		return err
+		return withLabelNote(err)
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
@@ -90,7 +99,7 @@ func createItem(flags *flag.FlagSet, args []string, document map[string]any, std
 	iteration := flags.String("iteration", "", "label of the iteration it goes to, at its end")
 	output := outputFlag(flags)
 	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
-		return err
+		return withLabelNote(err)
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
