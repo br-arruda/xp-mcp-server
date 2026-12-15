@@ -44,7 +44,7 @@ func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputForm
 func editSettings(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit settings", flag.ContinueOnError)
 	project, output, change := editSettingsFlags(flags)
-	if err := parse(flags, args, "<artifact|language>"); err != nil {
+	if err := parse(flags, args, "<artifact>|language"); err != nil {
 		return err
 	}
 	if flags.Arg(0) == "language" && (change.Storage != "" || change.Path != "") {

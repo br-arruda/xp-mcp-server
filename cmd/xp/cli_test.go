@@ -587,7 +587,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			[]string{"-project", "-title", "-criterion", "-points", "-theme", "-origin", "-uncertainty", "-time-box"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|iteration] [flags] <label>\n" +
 			"Without --from it opens $EDITOR on the text and writes what was saved.\n", []string{"-project", "-output", "-from", "-append"}},
-		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact|language>\n",
+		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language"}},
 		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <label>\n", []string{"-project", "-before", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <label>\n", []string{"-project", "-reason"}},
