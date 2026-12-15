@@ -103,6 +103,15 @@ func (w Workspace) ChangeSettings(change SettingsChange) (Settings, error) {
 	return settings, nil
 }
 
+func (s Settings) destination(artifact string) Destination {
+	for _, destination := range s.Storage {
+		if destination.Artifact == artifact {
+			return destination
+		}
+	}
+	return Destination{}
+}
+
 // Whether the file or the folder exists is not checked, because the server never reads or writes them.
 func (change SettingsChange) refuseUnaccepted() error {
 	var artifacts []string

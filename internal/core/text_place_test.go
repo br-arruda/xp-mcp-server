@@ -35,10 +35,11 @@ func TestAFieldNamedTextIsAnOrdinaryFieldOfTheDocument(t *testing.T) {
 
 func TestARecordedPlaceThatIsNotOneTheServerWritesRefusesItsTextAndBreaksNothingElse(t *testing.T) {
 	for name, place := range map[string]string{
-		"not an object":       `'"a description"'`,
-		"another storage":     `json('{"storage":"repository","path":"iterations/1/14a.md"}')`,
-		"outside the project": `json('{"storage":"local","path":"../../../../../../outside.md"}')`,
-		"absolute":            `json('{"storage":"local","path":"/tmp/outside.md"}')`,
+		"not an object":          `'"a description"'`,
+		"another storage":        `json('{"storage":"github","path":"iterations/1/14a.md"}')`,
+		"outside the project":    `json('{"storage":"local","path":"../../../../../../outside.md"}')`,
+		"outside the repository": `json('{"storage":"repository","path":"../../outside.md"}')`,
+		"absolute":               `json('{"storage":"local","path":"/tmp/outside.md"}')`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := gittest.IsolateFromTheUser(t)

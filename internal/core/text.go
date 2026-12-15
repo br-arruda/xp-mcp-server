@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -49,25 +50,26 @@ func (w Workspace) placeText(labels ItemLabels) (Text, error) {
 	}
 	var text Text
 	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		text, _, err = locateText(tx, project, labels)
+		text, _, _, err = w.locateText(tx, project, labels)
 		return err
 	})
 	return text, err
 }
 
-func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (text Text, id int64, err error) {
+func (w Workspace) locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (Text, TextPlace, int64, error) {
 	record, err := findTextRecord(tx, project.label, labels)
 	if err != nil {
-		return Text{}, 0, err
+		return Text{}, TextPlace{}, 0, err
 	}
-	if record.place, err = recordedPlace(tx, record.id, record.recordType, record.label); err != nil {
-		return Text{}, 0, err
-	}
-	path, err := textPath(project, record)
+	place, _, err := placeOf(tx, project, record)
 	if err != nil {
-		return Text{}, 0, err
+		return Text{}, TextPlace{}, 0, err
 	}
-	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}, record.id, nil
+	path, err := w.pathOf(project, record, place)
+	if err != nil {
+		return Text{}, TextPlace{}, 0, err
+	}
+	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: path}, place, record.id, nil
 }
 
 type textRecord struct {
@@ -75,7 +77,6 @@ type textRecord struct {
 	recordType string
 	iteration  string
 	label      string
-	place      string
 }
 
 func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, error) {
@@ -90,21 +91,62 @@ func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, 
 	return textRecord{id: item.ID, recordType: item.Type, iteration: item.Iteration, label: item.Label}, item.refuseOtherType(labels.Type)
 }
 
-// A record with no place has its text at the default one, so that a file written before places were
-// recorded is served with no step of the person.
-func textPath(project projectEntry, record textRecord) (string, error) {
-	if record.place != "" {
-		return filepath.Join(filepath.Dir(project.database), filepath.FromSlash(record.place)), nil
+// A record with no place has its text at the default one of the destination of the item texts, so
+// that a file written before places were recorded is served with no step of the person.
+func placeOf(tx *sql.Tx, project projectEntry, record textRecord) (place TextPlace, recorded bool, err error) {
+	recordedPlace, err := recordedPlace(tx, record.id, record.recordType, record.label)
+	if err != nil || recordedPlace != nil {
+		return deref(recordedPlace), true, err
 	}
+	settings, _, err := readStorage(tx, project)
+	if err != nil {
+		return TextPlace{}, false, err
+	}
+	place, err = defaultPlace(settings.destination(itemTexts), record)
+	return place, false, err
+}
+
+func deref(place *TextPlace) TextPlace {
+	if place == nil {
+		return TextPlace{}
+	}
+	return *place
+}
+
+func defaultPlace(texts Destination, record textRecord) (TextPlace, error) {
 	labels := []string{record.iteration, record.label}
 	if record.recordType == iterationType {
 		labels = labels[1:]
 	}
 	for _, label := range labels {
-		if label == "." || label == ".." || strings.ContainsAny(label, "/\x00"+string(filepath.Separator)) {
-			return "", fmt.Errorf("the label %q cannot be the name of a file, so no text can be kept for a record with it", label)
+		if err := refuseUnnamedFile(label); err != nil {
+			return TextPlace{}, err
 		}
 	}
 	labels[len(labels)-1] += ".md"
-	return filepath.Join(append([]string{filepath.Dir(project.database), "iterations"}, labels...)...), nil
+	return TextPlace{Storage: texts.Storage, Path: path.Join(append([]string{filepath.ToSlash(texts.Path)}, labels...)...)}, nil
+}
+
+type unnamedFile struct{ label string }
+
+func (e unnamedFile) Error() string {
+	return fmt.Sprintf("the label %q cannot be the name of a file, so no text can be kept for a record with it", e.label)
+}
+
+func refuseUnnamedFile(label string) error {
+	if label == "." || label == ".." || strings.ContainsAny(label, "/\x00"+string(filepath.Separator)) {
+		return unnamedFile{label: label}
+	}
+	return nil
+}
+
+func (w Workspace) pathOf(project projectEntry, record textRecord, place TextPlace) (string, error) {
+	if place.Storage != storageRepository {
+		return filepath.Join(filepath.Dir(project.database), filepath.FromSlash(place.Path)), nil
+	}
+	if w.root == "" {
+		return "", fmt.Errorf("the text of %s %q is kept in the repository, at %s, and the server was not started inside "+
+			"a checkout that can hold it, so it is neither read nor written", record.recordType, record.label, place.Path)
+	}
+	return filepath.Join(w.root, filepath.FromSlash(place.Path)), nil
 }

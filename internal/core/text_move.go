@@ -6,37 +6,45 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 )
 
 // A label that cannot name a file has no text, so an item with one moves with nothing to take along.
 // A recorded place follows the item even without its file, so that the next write is not under the
-// old iteration.
-func moveText(tx *sql.Tx, project projectEntry, item Item, iteration string) error {
-	place, err := recordedPlace(tx, item.ID, item.Type, item.Label)
+// old iteration. The text stays in its storage, moving to the folder of the new iteration beside the
+// one it is in.
+func (w Workspace) moveText(tx *sql.Tx, project projectEntry, item Item, iteration string) error {
+	record := textRecord{id: item.ID, recordType: item.Type, iteration: item.Iteration, label: item.Label}
+	place, recorded, err := placeOf(tx, project, record)
+	if errors.As(err, &unnamedFile{}) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	record := textRecord{recordType: item.Type, iteration: item.Iteration, label: item.Label, place: place}
-	from, err := textPath(project, record)
+	from, err := w.pathOf(project, record, place)
 	if err != nil {
-		return nil
+		return err
 	}
 	_, err = os.Lstat(from)
 	missing := errors.Is(err, fs.ErrNotExist)
-	if missing && place == "" {
+	if missing && !recorded {
 		return nil
 	}
 	if err != nil && !missing {
 		return err
 	}
-	record.iteration, record.place = iteration, ""
-	to, err := textPath(project, record)
-	if err != nil {
+	if err := refuseUnnamedFile(iteration); err != nil {
 		return err
 	}
+	place.Path = path.Join(path.Dir(path.Dir(place.Path)), iteration, path.Base(place.Path))
 	if missing {
-		return recordTextPlace(tx, project, item.ID, to)
+		return recordTextPlace(tx, item.ID, place)
+	}
+	to, err := w.pathOf(project, record, place)
+	if err != nil {
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
@@ -47,7 +55,7 @@ func moveText(tx *sql.Tx, project projectEntry, item Item, iteration string) err
 	if err := moveTextFile(item, iteration, from+".previous", to+".previous"); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return errors.Join(err, os.Rename(to, from))
 	}
-	return recordTextPlace(tx, project, item.ID, to)
+	return recordTextPlace(tx, item.ID, place)
 }
 
 func moveTextFile(item Item, iteration, from, to string) error {

@@ -39,12 +39,13 @@ func (w Workspace) ChangeText(change TextChange) (Text, error) {
 	}
 	var text Text
 	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
+		var place TextPlace
 		var id int64
-		text, id, err = locateText(tx, project, ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
+		text, place, id, err = w.locateText(tx, project, ItemLabels{Project: change.Project, Label: change.Label, Type: change.Type})
 		if err != nil {
 			return err
 		}
-		if err := recordTextPlace(tx, project, id, text.Path); err != nil {
+		if err := recordTextPlace(tx, id, place); err != nil {
 			return err
 		}
 		content := []byte(change.Text)
@@ -87,7 +88,7 @@ type TextPlace struct {
 }
 
 // A place is used only when it is one the server writes, so that a document changed by other means
-// never sends a read or a write outside the folder of the project.
+// never sends a read or a write outside the folder of the project or the root of the repository.
 func parsePlace(recorded sql.NullString) (*TextPlace, error) {
 	if !recorded.Valid {
 		return nil, nil
@@ -96,8 +97,8 @@ func parsePlace(recorded sql.NullString) (*TextPlace, error) {
 	if err := json.Unmarshal([]byte(recorded.String), &place); err != nil {
 		return nil, err
 	}
-	if place.Storage != "local" || !filepath.IsLocal(filepath.FromSlash(place.Path)) {
-		return nil, errors.New("its storage is not local or its path is not inside the folder of the project")
+	if (place.Storage != storageLocal && place.Storage != storageRepository) || !filepath.IsLocal(filepath.FromSlash(place.Path)) {
+		return nil, errors.New("its storage is neither local nor repository, or its path leaves its root")
 	}
 	return &place, nil
 }
@@ -112,34 +113,27 @@ func answeredPlace(recorded sql.NullString) *TextPlace {
 	return place
 }
 
-func recordedPlace(tx *sql.Tx, id int64, recordType, label string) (string, error) {
+func recordedPlace(tx *sql.Tx, id int64, recordType, label string) (*TextPlace, error) {
 	var recorded sql.NullString
 	if err := tx.QueryRow(`SELECT document -> '$.text_place' FROM records WHERE id = ?`, id).Scan(&recorded); err != nil {
-		return "", err
+		return nil, err
 	}
 	place, err := parsePlace(recorded)
 	if err != nil {
-		return "", fmt.Errorf("the place recorded for the text of %s %q is not one the server writes, so its text is neither "+
+		return nil, fmt.Errorf("the place recorded for the text of %s %q is not one the server writes, so its text is neither "+
 			"read nor written: %s: %w", recordType, label, recorded.String, err)
 	}
-	if place == nil {
-		return "", nil
-	}
-	return place.Path, nil
+	return place, nil
 }
 
-// The storage is recorded although local is the only one, because nothing migrates a database later.
-// The path is relative to the folder of the project, so that a copied folder still finds its texts.
-func recordTextPlace(tx *sql.Tx, project projectEntry, id int64, path string) error {
-	relative, err := filepath.Rel(filepath.Dir(project.database), path)
+// The path is relative to the root of its storage, so that a copied folder or another checkout still
+// finds its texts.
+func recordTextPlace(tx *sql.Tx, id int64, place TextPlace) error {
+	recorded, err := json.Marshal(place)
 	if err != nil {
 		return err
 	}
-	place, err := json.Marshal(TextPlace{Storage: "local", Path: filepath.ToSlash(relative)})
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec(`UPDATE records SET document = json_set(document, '$.text_place', json(?)) WHERE id = ?`, string(place), id)
+	_, err = tx.Exec(`UPDATE records SET document = json_set(document, '$.text_place', json(?)) WHERE id = ?`, string(recorded), id)
 	return err
 }
 
