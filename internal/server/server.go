@@ -63,6 +63,12 @@ func New(workingDir string) *mcp.Server {
 			"item already has is refused, saying since when it has it and, for an item in progress, who started " +
 			"it when known.",
 	}, withWorkspace(opened, changeItemStatus))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "change_item",
+		Description: "Change the title and the fields of the document of one story or spike of a project of this " +
+			"repository, named by its label, unique in the project, and return it as it is after the change, " +
+			"with its new version. Only what is given changes.",
+	}, withWorkspace(opened, changeItem))
 	return server
 }
 
@@ -207,5 +213,19 @@ func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (c
 	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Label: in.Label, Status: in.Status, Reason: in.Reason,
 		Discovery: in.Discovery, By: in.By,
+	})
+}
+
+type changeItemArguments struct {
+	Project  string         `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label    string         `json:"label" jsonschema:"label of the story or spike, unique in its project"`
+	Version  string         `json:"version" jsonschema:"the version of the item as it was read"`
+	Title    string         `json:"title,omitempty" jsonschema:"the new title; without it, the title stays"`
+	Document map[string]any `json:"document,omitempty" jsonschema:"the fields of the document to change, each with its new value; the fields not given stay"`
+}
+
+func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, error) {
+	return workspace.ChangeItem(core.ItemChange{
+		Project: in.Project, Label: in.Label, Version: in.Version, Title: in.Title, Document: in.Document,
 	})
 }

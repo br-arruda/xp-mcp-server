@@ -1,0 +1,57 @@
+package core
+
+import (
+	"database/sql"
+	"encoding/json"
+	"maps"
+)
+
+type ItemChange struct {
+	Project  string
+	Label    string
+	Version  string
+	Title    string
+	Document map[string]any
+}
+
+func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
+	project, err := w.chooseProject(change.Project)
+	if err != nil {
+		return Item{}, err
+	}
+	labels := ItemLabels{Project: change.Project, Label: change.Label}
+	var item Item
+	err = writeInTransaction(project.database, func(tx *sql.Tx) (err error) {
+		item, err = findItem(tx, project.label, labels)
+		if err != nil {
+			return err
+		}
+		if change.Title != "" {
+			item.Title = change.Title
+		}
+		maps.Copy(item.Document, change.Document)
+		document, err := json.Marshal(item.stored())
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE records SET title = ?, updated_at = `+now+`, document = ? WHERE id = ?`,
+			item.Title, string(document), item.ID)
+		if err != nil {
+			return err
+		}
+		item, err = findItem(tx, project.label, labels)
+		return err
+	})
+	return item, err
+}
+
+func (item Item) stored() map[string]any {
+	document := maps.Clone(item.Document)
+	if item.StartedAt != "" {
+		document["started_at"] = item.StartedAt
+	}
+	if item.StartedBy != "" {
+		document["started_by"] = item.StartedBy
+	}
+	return document
+}

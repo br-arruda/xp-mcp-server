@@ -52,9 +52,8 @@ yourself.
   for that work first, with the label `discovery`, and put there every spike of that kind.
   It is a standing place for discovery, not a planned delivery: [closing.md](closing.md) does
   not apply to it.
-- **Nothing edits an item after it is created yet,** except its status. Create an item once
-  its content is settled. To change one that is not started, create another with a new label
-  and discard the first, with a reason that names the label that replaces it.
+- **Editing an item.** `change_item`, with the label, the `version` that `read_item` answered,
+  and only the title or the document fields that change; what is not given stays.
 - **Changing a status.** `change_item_status`, with the label and the new status, is the one
   tool for every change below.
 - **Starting.** Set a pending item to `in_progress`, with `by` saying who you are (a session
