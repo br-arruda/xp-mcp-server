@@ -52,6 +52,20 @@ func New(workingDir string) *mcp.Server {
 			"done and discarded items, and the number of its closed iterations, which are not listed. Changes nothing.",
 	}, withWorkspace(opened, readBacklog))
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_iterations",
+		Description: "Read the label of a project of this repository, the one given or else the only open one, " +
+			"and every iteration of it, open and closed, in the order they were created, each with its label, title, " +
+			"status, dates, how it ended and the reason when closed, and how many of its stories and spikes are " +
+			"pending, in progress, done and discarded. Changes nothing.",
+	}, withWorkspace(opened, readIterations))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "read_iteration",
+		Description: "Read one iteration of a project of this repository, open or closed, named by its label: its " +
+			"title, status, dates, how it ended and the reason when closed, and all its stories and spikes in their " +
+			"one order, done and discarded included (type, label, title, status, the points of a story or the time " +
+			"box of a spike, and who started it). Changes nothing.",
+	}, withWorkspace(opened, readIteration))
+	mcp.AddTool(server, &mcp.Tool{
 		Name:         "read_item",
 		OutputSchema: answeredItem,
 		Description: "Read one story or spike of a project of this repository, whole, with its type, its iteration, " +
@@ -229,6 +243,19 @@ type readBacklogArguments struct {
 
 func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlog, error) {
 	return workspace.ReadBacklog(in.Project)
+}
+
+func readIterations(workspace core.Workspace, in readBacklogArguments) (core.Iterations, error) {
+	return workspace.ReadIterations(in.Project, "")
+}
+
+type readIterationArguments struct {
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
+	Label   string `json:"label" jsonschema:"label of the iteration, unique in its project"`
+}
+
+func readIteration(workspace core.Workspace, in readIterationArguments) (core.WholeIteration, error) {
+	return workspace.ReadIteration(in.Project, in.Label)
 }
 
 type readItemArguments struct {

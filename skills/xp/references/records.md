@@ -38,7 +38,11 @@ yourself.
 2. `read_item` brings one whole item: acceptance criteria or uncertainties, dates, who
    started it, and its `version`. Read the item you will work on, not the ones you will not
    touch.
-3. The user, or another session, may change records without telling you. Read an item again
+3. `read_iterations` lists every iteration, open and closed, with how many items each has in
+   each status: use it to see what is closed and to count the labels already used.
+4. `read_iteration` brings one iteration whole, closed or open, with all its items, done and
+   discarded included: use it to see what was done in it.
+5. The user, or another session, may change records without telling you. Read an item again
    before relying on what you read earlier in the session.
 
 ## The version of an item
@@ -159,12 +163,11 @@ that folder and never next to the code.
   involved, in the iteration file.
 - **Removing a field** from the document of an item. An edit changes or adds fields; it does
   not take one away.
-- **Reading a closed iteration** as a list. Its items are still read one by one, by label.
 
 ## For the person at the terminal
 
 The same binary is a command line over the same records and under the same rules: `xp backlog`,
-`xp show`, `xp create`, `xp edit` (with flags, or in the person's editor), `xp move`,
+`xp list`, `xp show`, `xp create`, `xp edit` (with flags, or in the person's editor), `xp move`,
 `xp status`, `xp close`, and the two only the person has, `xp delete` and `xp recover`.
 `xp --help` lists them, and `--output json` or `--output yaml` prints a record instead of
 text. A development build answers as `xp-dev`.
