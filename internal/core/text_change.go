@@ -85,7 +85,7 @@ func recordTextPlace(tx *sql.Tx, project projectEntry, id int64, path string) er
 	return err
 }
 
-// The whole text is answered from the file, because other appends may have come before this one.
+// The whole text is answered from the file, because it may hold more than the caller last read.
 func appendText(path string, content []byte) ([]byte, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
