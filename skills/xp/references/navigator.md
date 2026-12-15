@@ -59,7 +59,7 @@ only for corrections of the story it wrote, so that its label stays true.
 ## On the way back
 
 The report of the writer is a statement of the writer about its own work. Before talking to
-the client:
+the client, check the acceptance yourself:
 
 1. Run the whole suite, the lint and the types yourself, and read the result.
 2. Read the change (`git diff <noted commit>..HEAD`, plus what is not committed) and check:
@@ -72,26 +72,20 @@ the client:
    again. After three rounds without approval, stop and take the impasse to the client.
 5. A writer stopped by a gap: solve the gap (a question to the client, a decision or a spike)
    and delegate again from the point of resumption.
-6. Approved: set the item to `done`, write what was learned in the file of the iteration, and
-   notify the client as below. If it was the last item open in the iteration, go on to
-   [review.md](review.md) before [closing.md](closing.md).
+6. Acceptance met: hand the change to the reviewer, who attacks it ([review.md](review.md)).
+   A change of text only skips this step.
+7. Approved by the reviewer: set the item to `done`, write what was learned in the file of the
+   iteration, and notify the client as below. If it was the last item open in the iteration,
+   go on to "The end of the iteration" in [review.md](review.md) and then to
+   [closing.md](closing.md).
 
 ## The notice per story
 
-This review is continuous: it happens at each story and does not pile up. Once the story is
+The review is continuous: it happens at each story and does not pile up. Once the story is
 approved, notify the client in two lines: what went in, in the client's language, and that
-the review approved it (or what is left pending). The complete delivery report comes out of
-[review.md](review.md).
+the review approved it (or what is left pending). The complete delivery report comes out at
+the end of the iteration ([review.md](review.md)).
 
 After the notice, go on inside what the client authorized. If they asked for several stories
 or for the iteration, start the next one. If they asked for a single one, propose the next
 step and wait.
-
-## Signs to review before the end of the iteration
-
-- The story needed two or more rounds of defects.
-- The change touched a file outside the starting point of the request, or a shared module.
-- The change came out much larger than the points suggested.
-- The writer took a design decision that affects other stories.
-
-With a sign, say which in the notice and propose the review; do not postpone it on your own.

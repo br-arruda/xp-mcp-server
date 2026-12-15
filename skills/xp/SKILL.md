@@ -1,6 +1,6 @@
 ---
 name: xp
-description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review an iteration, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's local database instead of backlog files.
+description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review a story, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's local database instead of backlog files.
 ---
 
 # XP — coordinating the work
@@ -42,7 +42,7 @@ general audit. Without enough context, ask the smallest question that lets you c
 | Stories without acceptance, breakdown or priority | [references/planning-game.md](references/planning-game.md) |
 | A decision or an estimate depends on something nobody checked | [references/spike.md](references/spike.md) |
 | Story ready, a fix, or an authorized technical change | [references/code.md](references/code.md) |
-| Last item of the iteration done, a push or a pull request ahead, or the user asked for a review | [references/review.md](references/review.md) |
+| A story met its acceptance, the last item of the iteration is done, or the user asked for a review | [references/review.md](references/review.md) |
 | A decision or a rule confirmed without a record | [references/decisions.md](references/decisions.md), [references/contract.md](references/contract.md) |
 | A story that will not be done, or an iteration with nothing left open | [references/closing.md](references/closing.md) |
 
@@ -104,7 +104,7 @@ Where each record lives, and how to use the server, is in
 | Unit, integration or end to end; mocks | [references/test-levels.md](references/test-levels.md) |
 | CI, containers, clusters, infrastructure as code, deploy scripts | [references/infra.md](references/infra.md) |
 | Something nobody checked stands before a decision | [references/spike.md](references/spike.md) |
-| Reviewing the accumulated work of an iteration | [references/review.md](references/review.md) |
+| Reviewing a story, and the end of an iteration | [references/review.md](references/review.md) |
 | You received a review request | [references/reviewer.md](references/reviewer.md) |
 | Recording a decision | [references/decisions.md](references/decisions.md) |
 | Rules every agent must follow | [references/contract.md](references/contract.md) |

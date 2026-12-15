@@ -13,7 +13,7 @@ An item whose content is wrong is not discarded: correct it with `change_item`
 ## An iteration with nothing left open
 
 Only when **no** item is still pending or in progress: all are done or discarded. An
-iteration with code goes through its review first ([review.md](review.md)). The iteration
+iteration with code delivers its report first ([review.md](review.md)). The iteration
 `discovery` ([records.md](records.md)) is never closed: it receives the next spike.
 
 1. Set the last item to `done` or `discarded`.
