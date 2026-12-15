@@ -40,7 +40,9 @@ bring back the problem of the huge file.
   document keeps the status the item had and the date. The label stays taken. A deleted item is
   left out of every listing and count, and a tool that names it answers only that the label
   belongs to a deleted item. Only the command line deletes, lists the deleted and recovers, and a
-  recovery returns the item to the status it had.
+  recovery returns the item to the status it had. A closed iteration takes back only what agrees
+  with its record: no open item, and a discarded one only when it ended. So a discarded item
+  deleted before its iteration closed as finished stays deleted, readable at the command line.
 - The database itself refuses a repeated label: a unique index for the stories and spikes of the
   project and one for its iterations. Every write creates the table and the indexes when they are
   missing, so a database written before an index existed gains it at its first write. That is as

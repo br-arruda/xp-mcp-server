@@ -95,7 +95,8 @@ func New(workingDir string) *mcp.Server {
 		Name: "close_iteration",
 		Description: "Close an iteration of a project of this repository, named by its label, and return it with the " +
 			"date of the closing and how it ended: finished when every story and spike of it is done, ended when " +
-			"at least one was discarded, which needs the reason. It is refused while a story or spike of it is " +
+			"at least one was discarded, which needs the reason; a reason with nothing discarded is refused. It " +
+			"is refused while a story or spike of it is " +
 			"pending or in progress, naming each. A closed iteration is no longer listed by read_backlog, " +
 			"receives no story or spike and never reopens; its items are still read with read_item.",
 	}, withWorkspace(opened, closeIteration))
@@ -289,7 +290,7 @@ func changeItemPosition(workspace core.Workspace, in changeItemPositionArguments
 type closeIterationArguments struct {
 	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only open project of this repository"`
 	Label   string `json:"label" jsonschema:"label of the iteration to close"`
-	Reason  string `json:"reason,omitempty" jsonschema:"required when a story or spike of the iteration was discarded: what was not delivered and why, or that the discarded item was replaced by another"`
+	Reason  string `json:"reason,omitempty" jsonschema:"required when a story or spike of the iteration was discarded, and refused otherwise: what was not delivered and why, or that the discarded item was replaced by another"`
 }
 
 func closeIteration(workspace core.Workspace, in closeIterationArguments) (core.Iteration, error) {

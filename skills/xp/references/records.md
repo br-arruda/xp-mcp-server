@@ -104,7 +104,8 @@ Treat a refusal as information about the state of the work, not as an obstacle t
 - A change from a stale version. The answer carries the current item.
 - An item in progress sent to another iteration; anything created in, or sent to, a closed
   iteration.
-- Closing an iteration with an open item, or one with a discarded item without `reason`.
+- Closing an iteration with an open item; one with a discarded item without `reason`; one
+  with nothing discarded with a `reason`.
 - A call without a project when the choice is not certain.
 
 Never open or edit the database files yourself, and never recreate a refused record under

@@ -113,7 +113,7 @@ func (w Workspace) createItem(itemType string, request NewItem) (Item, error) {
 }
 
 // The edit refuses a document carrying either field, so an item created with one could never be
-// edited.
+// edited in the editor, which sends the whole document back.
 func refuseLabelOrTypeInDocument(itemType string, document map[string]any) error {
 	if _, given := document["label"]; given {
 		return fmt.Errorf(`the %s field "label" is not part of its document; the label of a %s is given apart and never changes`,

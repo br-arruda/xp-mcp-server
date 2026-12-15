@@ -77,6 +77,8 @@ answer it, for a script to read.
 Deleting and recovering are for a person at the terminal: the MCP server offers neither, and its
 tools answer only that the label belongs to a deleted story or spike. `xp delete` removes nothing
 from the database; `xp recover` brings the item back with the status it had when it was deleted.
+A closed iteration takes back only what agrees with its record: no pending or in-progress item,
+and a discarded one only when the iteration ended, not when it closed as finished.
 
 ## Checking the code
 
