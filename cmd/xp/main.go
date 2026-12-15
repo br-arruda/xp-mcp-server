@@ -29,6 +29,7 @@ because one label names one story or spike in the whole project.
   show [story|spike]                 print a story or a spike whole
   show iteration                     print an iteration whole, with all its stories and spikes
   show text [story|spike|iteration]  print the text of a story, a spike or an iteration exactly as it is
+  show settings                      print where each artifact of the project lives
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
   create story                       create a pending story at the end of an iteration
@@ -182,8 +183,11 @@ func showItem(args []string, stdout io.Writer) error {
 	if len(args) > 1 && args[0] == "iteration" {
 		return showIteration(args[1:], stdout)
 	}
-	if rest, named := withoutTextType(args, func(flags *flag.FlagSet) { textFlags(flags) }); named {
+	if rest, named := withoutType(args, "text", 1, func(flags *flag.FlagSet) { textFlags(flags) }); named {
 		return showText(rest, stdout)
+	}
+	if rest, named := withoutType(args, "settings", 0, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
+		return showSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project := projectFlag(flags)
@@ -196,7 +200,8 @@ func showItem(args []string, stdout io.Writer) error {
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = `An iteration is shown with "xp show iteration <label>", ` +
-			`and the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <label>".`
+			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <label>", ` +
+			`and where each artifact of the project lives with "xp show settings".`
 		return asked
 	}
 	if err != nil {
@@ -223,11 +228,13 @@ func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path
 	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file of the text")
 }
 
-// The word "text" is the type of what is shown, so like any type it may come before or after the flags.
-func withoutTextType(args []string, define func(*flag.FlagSet)) (rest []string, named bool) {
-	flags := flag.NewFlagSet("text", flag.ContinueOnError)
+// The words "text" and "settings" are the type of what is shown or edited, so like any type they may
+// come before or after the flags. Settings have no label, so "settings" alone names them rather than
+// a story or a spike with that label, which is still reached with its type.
+func withoutType(args []string, word string, arguments int, define func(*flag.FlagSet)) (rest []string, named bool) {
+	flags := flag.NewFlagSet(word, flag.ContinueOnError)
 	define(flags)
-	if parseFlags(flags, args, nil) != nil || flags.NArg() < 2 || flags.Arg(0) != "text" {
+	if parseFlags(flags, args, nil) != nil || flags.NArg() < arguments+1 || flags.Arg(0) != word {
 		return nil, false
 	}
 	return append(slices.Clone(args[:len(args)-flags.NArg()]), flags.Args()[1:]...), true

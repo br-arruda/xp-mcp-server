@@ -19,7 +19,7 @@ import (
 )
 
 func editItem(args []string, stdout io.Writer) error {
-	if rest, named := withoutTextType(args, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
+	if rest, named := withoutType(args, "text", 1, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
 		return editText(rest, stdout)
 	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)

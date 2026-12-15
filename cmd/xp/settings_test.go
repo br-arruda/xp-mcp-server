@@ -1,0 +1,52 @@
+package main_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	texts := filepath.Join(filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a")), "iterations")
+
+	stdout, stderr, status := runXP(t, checkout, "show", "settings")
+
+	want := "Project feature-a\n\n" +
+		"ARTIFACT          STORAGE     PATH             RESOLVED\n" +
+		"project_document  repository  docs/project.md  docs/project.md\n" +
+		"decisions         repository  docs/decisions/  docs/decisions/\n" +
+		"contracts         repository  docs/            docs/\n" +
+		"spikes            repository  spikes/          spikes/\n" +
+		"item_texts        local       iterations/      " + texts + "\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+
+	for _, args := range [][]string{
+		{"show", "settings", "--output", "json", "--project", "feature-a"},
+		{"show", "--output", "json", "settings"},
+	} {
+		stdout, stderr, status = runXP(t, checkout, args...)
+
+		var answered core.Settings
+		if err := json.Unmarshal([]byte(stdout), &answered); err != nil || stderr != "" || status != 0 ||
+			answered.Project != "feature-a" || len(answered.Storage) != 5 || answered.Storage[4].Resolved != texts || answered.Version == "" {
+			t.Errorf("xp %v: printed %q (%v), error output %q, exit status %d; want the settings as the tool answers them",
+				args, stdout, err, stderr, status)
+		}
+	}
+	if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "artifact: item_texts\n") {
+		t.Errorf("xp show settings --output yaml printed %q, want the settings as YAML", stdout)
+	}
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--criterion", "It works.", "settings", "Named settings")
+	if stdout, stderr, _ := runXP(t, checkout, "show", "story", "settings"); !strings.HasPrefix(stdout, "Story settings: Named settings\n") {
+		t.Errorf("xp show story settings printed %q, error output %q; want the story labeled settings", stdout, stderr)
+	}
+}
