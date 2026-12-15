@@ -62,11 +62,10 @@ func openIterations(tx *sql.Tx) ([]BacklogIteration, error) {
 		return iteration, rows.Scan(&iteration.id, &iteration.Label, &iteration.Title,
 			&iteration.DoneItems, &iteration.DiscardedItems)
 	}, `SELECT iteration.id, iteration.label, iteration.title,
-			(SELECT COUNT(*) FROM records WHERE type IN `+itemTypes+` AND parent = iteration.id AND status = :done),
-			(SELECT COUNT(*) FROM records WHERE type IN `+itemTypes+` AND parent = iteration.id AND status = :discarded)
+			`+itemsIn(statusDone)+`, `+itemsIn(statusDiscarded)+`
 		FROM records AS iteration
 		WHERE iteration.type = 'iteration' AND iteration.status = :open ORDER BY iteration.id`,
-		sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded), sql.Named("open", statusOpen))
+		sql.Named("open", statusOpen))
 }
 
 func openItems(tx *sql.Tx, iteration int64) ([]BacklogItem, error) {
