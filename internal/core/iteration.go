@@ -2,7 +2,6 @@ package core
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 )
 
@@ -56,19 +55,12 @@ func (w Workspace) CreateIteration(request NewIteration) (Iteration, error) {
 const onlyToAnOpenIteration = "a story or spike goes only to an open iteration"
 
 func findOpenIteration(tx *sql.Tx, project, label, refusal string) (int64, error) {
-	var iteration int64
-	var status string
-	var closedAt sql.NullString
-	err := tx.QueryRow(`SELECT id, status, closed_at FROM records WHERE type = 'iteration' AND label = ?`, label).
-		Scan(&iteration, &status, &closedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("iteration %q does not exist in project %q", label, project)
-	}
+	iteration, err := findIteration(tx, project, label)
 	if err != nil {
 		return 0, err
 	}
-	if status != statusOpen {
-		return 0, fmt.Errorf("iteration %q is %s since %s; %s", label, status, closedAt.String, refusal)
+	if iteration.Status != statusOpen {
+		return 0, fmt.Errorf("iteration %q is %s since %s; %s", label, iteration.Status, iteration.ClosedAt, refusal)
 	}
-	return iteration, nil
+	return iteration.ID, nil
 }
