@@ -3,6 +3,7 @@ package core_test
 import (
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -134,4 +135,33 @@ func TestAnItemMovedToAnotherIterationKeepsItsTextUnderThePathWhereItIs(t *testi
 	folder := filepath.Dir(databaseOf(home, "feature-a"))
 	assertFiles(t, filepath.Join(folder, "texts", "1"), map[string]string{})
 	assertFiles(t, filepath.Join(folder, "texts", "2"), map[string]string{"14a.md": "Second.\n", "14a.md.previous": "First.\n"})
+}
+
+func TestAPlaceThroughAFileHoldsNoTextSoThatTheProjectIsNotLocked(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	read := createStory(t, workspace, core.NewItem{Iteration: "2", Label: "s8", Title: "No text", Document: criteria()})
+	database := databaseOf(home, "feature-a")
+	if err := execBypassingTheProduct(t, database,
+		`UPDATE records SET document = json_set(document, '$.storage', json('{"item_texts":{"storage":"local","path":"xp.db"}}')) WHERE type = 'project'`); err != nil {
+		t.Fatal(err)
+	}
+
+	text, readErr := workspace.ReadText(core.ItemLabels{Label: "s8"})
+	_, writeErr := workspace.ChangeText(core.TextChange{Label: "s8", Text: "Refused.\n", Append: true})
+	changeItemTexts(t, workspace, "iterations/")
+	moved, moveErr := workspace.ChangeItemPosition(core.ItemMove{Label: "s8", Version: read.Version, Iteration: "1"})
+
+	if readErr != nil || text.Text != "" || text.Version != versionOf("") {
+		t.Errorf("ReadText() under a file = %+v, error %v; want it read empty", text, readErr)
+	}
+	if writeErr == nil || !strings.Contains(writeErr.Error(), database) {
+		t.Errorf("ChangeText() under a file error = %v, want one naming %s", writeErr, database)
+	}
+	if moveErr != nil || moved.Iteration != "1" {
+		t.Errorf("ChangeItemPosition() = %+v, error %v; want the story in iteration 1", moved, moveErr)
+	}
 }

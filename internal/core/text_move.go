@@ -25,7 +25,7 @@ func moveText(tx *sql.Tx, project projectEntry, item Item, iteration string) err
 	}
 	from := pathOf(project, place)
 	_, err = os.Lstat(from)
-	missing := errors.Is(err, fs.ErrNotExist)
+	missing := holdsNoText(err)
 	if missing && !recorded {
 		return nil
 	}

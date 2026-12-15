@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 type Text struct {
@@ -30,11 +31,17 @@ func (w Workspace) ReadText(labels ItemLabels) (Text, error) {
 		return Text{}, err
 	}
 	content, err := os.ReadFile(text.Path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !holdsNoText(err) {
 		return Text{}, err
 	}
 	text.Text, text.Version = string(content), versionOf(content)
 	return text, nil
+}
+
+// A place that passes through a file holds no text, as one that does not exist, so that a file put in
+// the way never keeps a project from reading its texts, moving its items or changing item_texts.
+func holdsNoText(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // The path is answered without reading the file, so that it is known even when the file cannot be read.
@@ -153,7 +160,7 @@ func keepTextsWhereTheyAre(tx *sql.Tx, project projectEntry, texts string) error
 			return err
 		}
 		_, err = os.Lstat(pathOf(project, place))
-		if errors.Is(err, fs.ErrNotExist) {
+		if holdsNoText(err) {
 			continue
 		}
 		if err != nil {
