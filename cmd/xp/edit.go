@@ -19,6 +19,9 @@ import (
 )
 
 func editItem(args []string, stdout io.Writer) error {
+	if rest, named := withoutTextType(args, func(flags *flag.FlagSet) { editTextFlags(flags) }); named {
+		return editText(rest, stdout)
+	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project := projectFlag(flags)
 	title := flags.String("title", "", "the new title")

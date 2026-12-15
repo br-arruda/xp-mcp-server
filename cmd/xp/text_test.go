@@ -136,3 +136,72 @@ func TestShowTextRefusesThePathTogetherWithAnOutputFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestEditTextFromAFileOrTheStandardInputReplacesTheTextOrAppendsToIt(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+	story := filepath.Join(textsOf(home, "feature-a"), "1", "1.md")
+	iteration := filepath.Join(textsOf(home, "feature-a"), "1.md")
+	source := filepath.Join(t.TempDir(), "source.md")
+	writeText(t, source, "From a file.\n")
+	standardInput(t, "From the standard input.\n")
+
+	for _, run := range []struct {
+		args   []string
+		stdout string
+	}{
+		{[]string{"edit", "text", "--from", source, "1"}, `The text of story "1" is written in ` + story + ".\n"},
+		{[]string{"edit", "text", "--append", "--from", source, "story", "1"}, `The text of story "1" is written in ` + story + ".\n"},
+		{[]string{"edit", "--from", "-", "text", "iteration", "1"}, `The text of iteration "1" is written in ` + iteration + ".\n"},
+		{[]string{"edit", "text", "--append", "--from", source, "--output", "json", "iteration", "1"}, `{
+  "project": "feature-a",
+  "type": "iteration",
+  "label": "1",
+  "path": "` + iteration + `",
+  "text": "From the standard input.\nFrom a file.\n",
+  "version": "` + "4ede9306d29378cf" + `"
+}
+`},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if stdout != run.stdout || stderr != "" || status != 0 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.stdout)
+		}
+	}
+	for path, want := range map[string]string{story: "From a file.\nFrom a file.\n", iteration: "From the standard input.\nFrom a file.\n"} {
+		if content, err := os.ReadFile(path); err != nil || string(content) != want {
+			t.Errorf("%s holds %q (%v), want %q", path, content, err, want)
+		}
+	}
+}
+
+func standardInput(t *testing.T, content string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "stdin")
+	writeText(t, path, content)
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stdin
+	os.Stdin = file
+	t.Cleanup(func() {
+		os.Stdin = original
+		_ = file.Close()
+	})
+}
+
+func TestEditTextRefusesAppendWithoutAFileToAppend(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	projectWithAStory(t, checkout, "feature-a")
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "text", "--append", "1")
+
+	want := "xp edit: --append adds the content of --from to the end of the text, so it needs --from\n"
+	if stdout != "" || !strings.HasPrefix(stderr, want) || status != 2 {
+		t.Errorf("xp edit text --append: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2", stdout, stderr, status, want)
+	}
+}

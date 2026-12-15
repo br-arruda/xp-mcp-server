@@ -181,7 +181,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if len(args) > 1 && args[0] == "iteration" {
 		return showIteration(args[1:], stdout)
 	}
-	if rest, named := withoutTextType(args); named {
+	if rest, named := withoutTextType(args, func(flags *flag.FlagSet) { textFlags(flags) }); named {
 		return showText(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
@@ -223,9 +223,9 @@ func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path
 }
 
 // The word "text" is the type of what is shown, so like any type it may come before or after the flags.
-func withoutTextType(args []string) (rest []string, named bool) {
-	flags := flag.NewFlagSet("show", flag.ContinueOnError)
-	textFlags(flags)
+func withoutTextType(args []string, define func(*flag.FlagSet)) (rest []string, named bool) {
+	flags := flag.NewFlagSet("text", flag.ContinueOnError)
+	define(flags)
 	if parseFlags(flags, args, nil) != nil || flags.NArg() < 2 || flags.Arg(0) != "text" {
 		return nil, false
 	}
