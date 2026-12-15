@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -70,5 +71,28 @@ func TestAnItemWhoseTextCannotGoToTheOtherIterationIsNotMovedAndNothingChanges(t
 			assertFiles(t, filepath.Join(texts, "1"), map[string]string{"14a.md": "Mine.\n", "14a.md.previous": "Mine before.\n"})
 			assertFiles(t, filepath.Join(texts, "2"), map[string]string{taken: "Already there.\n"})
 		})
+	}
+}
+
+func TestAnItemMovedWithARecordedPlaceAndNoFileGetsThePlaceItHasInTheNewIteration(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	read := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+	if _, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "Removed by the person.\n", Append: true}); err != nil {
+		t.Fatal(err)
+	}
+	texts := textsOf(home, "feature-a")
+	if err := os.Remove(filepath.Join(texts, "1", "14a.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	moved, err := workspace.ChangeItemPosition(core.ItemMove{Label: "14a", Version: read.Version, Iteration: "2"})
+
+	place := &core.TextPlace{Storage: "local", Path: "iterations/2/14a.md"}
+	if err != nil || !reflect.DeepEqual(moved.Text, place) {
+		t.Errorf("ChangeItemPosition() = %+v, error %v; want the text at %+v", moved, err, place)
 	}
 }
