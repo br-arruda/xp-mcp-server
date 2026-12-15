@@ -27,3 +27,5 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      # A broken release configuration shows on the pull request, not after the merge.
+      - run: mise run release-check
