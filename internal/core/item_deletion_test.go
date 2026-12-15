@@ -1,0 +1,72 @@
+package core_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+const lockedRefusal = `"3" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`
+
+func TestDeletingAnItemMarksItDeletedKeepingItsStatusAndWhenItWasDeletedAndRemovesNothing(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "3", Title: "Unwanted", Document: criteria()})
+	started := changeStatus(t, workspace, core.StatusChange{Label: "3", Status: "in_progress"})
+	database := databaseOf(home, "feature-a")
+	before := storedRecords(t, database, "story")[0]
+
+	deleted, err := workspace.DeleteItem(core.ItemLabels{Label: "3"})
+	if err != nil {
+		t.Fatalf("DeleteItem() error = %v", err)
+	}
+
+	if deleted.Status != "deleted" || deleted.StatusBeforeDeletion != "in_progress" || deleted.DeletedAt == "" ||
+		deleted.Title != "Unwanted" || deleted.StartedAt != started.StartedAt {
+		t.Errorf("DeleteItem() = %+v, want it deleted, in progress before, with its date of deletion", deleted)
+	}
+	stored := storedRecords(t, database, "story")
+	var document map[string]any
+	if err := json.Unmarshal([]byte(stored[0].Document), &document); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) != 1 || stored[0].Status != "deleted" || stored[0].Title != before.Title || stored[0].Position != before.Position ||
+		document["status_before_deletion"] != "in_progress" || document["deleted_at"] != deleted.DeletedAt {
+		t.Errorf("stored stories = %+v, want the story still there, deleted, keeping its status and date of deletion", stored)
+	}
+	if _, err := workspace.ReadItem(core.ItemLabels{Label: "3"}); err == nil || err.Error() != lockedRefusal {
+		t.Errorf("ReadItem() of a deleted story error = %v, want %q", err, lockedRefusal)
+	}
+}
+
+func TestAnItemInAnyStatusIsDeletedInAnOpenOrAClosedIterationButNotTwice(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createIteration(t, workspace, core.NewIteration{Label: "2", Title: "Second"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Discarded", Document: criteria()})
+	createSpike(t, workspace, core.NewItem{Iteration: "2", Label: "S1", Title: "Pending", Document: timeBoxed()})
+	changeStatus(t, workspace, core.StatusChange{Label: "1", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Label: "2", Status: "discarded", Reason: "Obsolete"})
+	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Story 2 was obsolete"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for label, status := range map[string]string{"1": "done", "2": "discarded", "S1": "pending"} {
+		deleted, err := workspace.DeleteItem(core.ItemLabels{Label: label})
+		if err != nil || deleted.StatusBeforeDeletion != status {
+			t.Errorf("DeleteItem(%s) = %+v, %v; want it deleted, %s before", label, deleted, err, status)
+		}
+	}
+	_, err := workspace.DeleteItem(core.ItemLabels{Label: "S1"})
+	if err == nil || !strings.HasPrefix(err.Error(), `spike "S1" is already deleted since `) {
+		t.Errorf("DeleteItem() of a deleted spike error = %v, want one saying it is already deleted", err)
+	}
+}

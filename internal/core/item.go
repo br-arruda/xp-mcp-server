@@ -32,6 +32,9 @@ type Item struct {
 	ClosedAt  string         `json:"closed_at,omitempty"`
 	Document  map[string]any `json:"document"`
 	Version   string         `json:"version"`
+
+	StatusBeforeDeletion string `json:"status_before_deletion,omitempty"`
+	DeletedAt            string `json:"deleted_at,omitempty"`
 }
 
 // The version comes from what the item holds, rather than from a column, so that a database written
@@ -139,24 +142,41 @@ func (w Workspace) ReadItem(labels ItemLabels) (Item, error) {
 }
 
 func findItem(tx *sql.Tx, project string, labels ItemLabels) (Item, error) {
-	item := Item{Label: labels.Label}
-	var startedAt, startedBy, closedAt sql.NullString
+	item, err := findItemEvenDeleted(tx, project, labels.Label)
+	if err != nil {
+		return Item{}, err
+	}
+	if item.Status == statusDeleted {
+		return Item{}, deletedLabel(item.Label)
+	}
+	return item, nil
+}
+
+func deletedLabel(label string) error {
+	return fmt.Errorf(`%q is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`, label)
+}
+
+func findItemEvenDeleted(tx *sql.Tx, project, label string) (Item, error) {
+	item := Item{Label: label}
+	var startedAt, startedBy, closedAt, statusBeforeDeletion, deletedAt sql.NullString
 	var document string
 	err := tx.QueryRow(`SELECT item.id, item.type, iteration.label, item.title, item.status, item.position,
 			item.created_at, item.updated_at, item.closed_at,
 			item.document ->> '$.started_at', item.document ->> '$.started_by',
-			json_remove(item.document, '$.started_at', '$.started_by')
+			item.document ->> '$.status_before_deletion', item.document ->> '$.deleted_at',
+			json_remove(item.document, '$.started_at', '$.started_by', '$.status_before_deletion', '$.deleted_at')
 		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
-		WHERE item.type IN `+itemTypes+` AND item.label = ?`, labels.Label).
+		WHERE item.type IN `+itemTypes+` AND item.label = ?`, label).
 		Scan(&item.ID, &item.Type, &item.Iteration, &item.Title, &item.Status, &item.Position,
-			&item.CreatedAt, &item.UpdatedAt, &closedAt, &startedAt, &startedBy, &document)
+			&item.CreatedAt, &item.UpdatedAt, &closedAt, &startedAt, &startedBy, &statusBeforeDeletion, &deletedAt, &document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Item{}, fmt.Errorf("story or spike %q does not exist in project %q", labels.Label, project)
+		return Item{}, fmt.Errorf("story or spike %q does not exist in project %q", label, project)
 	}
 	if err != nil {
 		return Item{}, err
 	}
 	item.StartedAt, item.StartedBy, item.ClosedAt = startedAt.String, startedBy.String, closedAt.String
+	item.StatusBeforeDeletion, item.DeletedAt = statusBeforeDeletion.String, deletedAt.String
 	if err := json.Unmarshal([]byte(document), &item.Document); err != nil {
 		return Item{}, err
 	}

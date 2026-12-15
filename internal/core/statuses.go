@@ -8,6 +8,7 @@ const (
 	statusInProgress = "in_progress"
 	statusDone       = "done"
 	statusDiscarded  = "discarded"
+	statusDeleted    = "deleted"
 )
 
 var itemStatuses = []string{statusPending, statusInProgress, statusDone, statusDiscarded}
