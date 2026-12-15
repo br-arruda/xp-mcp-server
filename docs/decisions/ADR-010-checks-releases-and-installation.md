@@ -65,4 +65,8 @@ from `master` with a changelog, and for the installation with mise from the rele
 - `xp install skill` writes outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
+- Two runs of `xp install skill` for the same name within a few milliseconds share the folder
+  the skill is assembled in, and can leave it with files missing while one of them says it was
+  installed; a run alone afterwards repairs it. Kept as a limit by the owner's decision of
+  2026-12-15: nobody runs two at once.
 - `install` and `skill` are words of the command line, reserved as labels (ADR-009).
