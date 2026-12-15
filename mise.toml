@@ -38,18 +38,10 @@ depends = ["test"]
 run = 'sonar-scanner -Dsonar.branch.name="$(git branch --show-current)"'
 
 [tasks.install-dev]
-description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, and the skill as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"
+description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, then install with it the skill it carries as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, for local use of the development build"
 run = [
   'mkdir -p "$HOME/.local/bin"',
   'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
-  'rm -rf "$HOME/.agents/skills/xp-dev"',
-  'mkdir -p "$HOME/.agents/skills"',
-  'cp -R skills/xp "$HOME/.agents/skills/xp-dev"',
-  '''sed '1,/^---$/s/^name: xp$/name: xp-dev/' skills/xp/SKILL.md > "$HOME/.agents/skills/xp-dev/SKILL.md"''',
-  'rm -rf "$HOME/.claude/skills/xp-dev"',
-  'mkdir -p "$HOME/.claude/skills"',
-  'ln -s "$HOME/.agents/skills/xp-dev" "$HOME/.claude/skills/xp-dev"',
   'echo "Installed the development build at $HOME/.local/bin/xp-dev"',
-  'echo "Installed the development skill at $HOME/.agents/skills/xp-dev"',
-  'echo "Linked it from $HOME/.claude/skills/xp-dev"',
+  '"$HOME/.local/bin/xp-dev" install skill --name xp-dev',
 ]

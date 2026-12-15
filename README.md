@@ -23,8 +23,18 @@ To try the code of a clone beside the installed release, `mise run install-dev` 
 `xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
 
 The server comes with a skill that tells the assistant how to keep its XP records through it, in
-`skills/xp/`. `mise run install-dev` also installs it as `xp-dev` in `~/.agents/skills/xp-dev/`,
-linked from `~/.claude/skills/xp-dev`, beside any `xp` skill you already have.
+`skills/xp/`, and the binary carries it. Install it with:
+
+```sh
+xp install skill
+```
+
+It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`. Run it
+again after an upgrade to replace what it installed before. It never replaces a folder or a link
+it did not install: when you already have a skill named `xp` there, it refuses and changes
+nothing, and `xp install skill --name <name>` installs this one under another name.
+`mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
+beside any `xp` skill you already have.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that
 one off in the project where you use this one, so that only one of them reaches the assistant.
