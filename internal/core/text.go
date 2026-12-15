@@ -60,6 +60,11 @@ func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (text Text,
 	if err != nil {
 		return Text{}, 0, err
 	}
+	var place sql.NullString
+	if err := tx.QueryRow(`SELECT document ->> '$.text.path' FROM records WHERE id = ?`, record.id).Scan(&place); err != nil {
+		return Text{}, 0, err
+	}
+	record.place = place.String
 	path, err := textPath(project, record)
 	if err != nil {
 		return Text{}, 0, err
@@ -72,6 +77,7 @@ type textRecord struct {
 	recordType string
 	iteration  string
 	label      string
+	place      string
 }
 
 func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, error) {
@@ -86,9 +92,12 @@ func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, 
 	return textRecord{id: item.ID, recordType: item.Type, iteration: item.Iteration, label: item.Label}, item.refuseOtherType(labels.Type)
 }
 
-// The place of a text is decided here alone, so that it can later come from the record or from the
-// settings of the project without touching the reads and writes.
+// A record with no place has its text at the default one, so that a file written before places were
+// recorded is served with no step of the person.
 func textPath(project projectEntry, record textRecord) (string, error) {
+	if record.place != "" {
+		return filepath.Join(filepath.Dir(project.database), filepath.FromSlash(record.place)), nil
+	}
 	labels := []string{record.iteration, record.label}
 	if record.recordType == iterationType {
 		labels = labels[1:]

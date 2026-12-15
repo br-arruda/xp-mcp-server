@@ -242,3 +242,27 @@ func TestTheFirstWriteRecordsThePlaceOfTheTextInTheDocumentOfItsRecord(t *testin
 		}
 	}
 }
+
+func TestTheRecordedPlaceOfATextIsWhereItIsReadAndWritten(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "feature-a")
+	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
+	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
+	database := databaseOf(home, "feature-a")
+	if err := execBypassingTheProduct(t, database, `UPDATE records SET document = json_set(document, '$.text',
+		json('{"storage":"local","path":"elsewhere/14a.md"}')) WHERE label = '14a'`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(filepath.Dir(database), "elsewhere", "14a.md")
+	writeText(t, path, "Recorded.\n")
+	writeText(t, filepath.Join(textsOf(home, "feature-a"), "1", "14a.md"), "Default.\n")
+
+	read := readText(t, workspace, core.ItemLabels{Label: "14a"})
+	written, err := workspace.ChangeText(core.TextChange{Label: "14a", Text: "Written.\n", Version: read.Version})
+
+	if read.Path != path || read.Text != "Recorded.\n" || err != nil || written.Path != path {
+		t.Errorf("ReadText() = %+v and ChangeText() = %+v, error %v; want both at %s", read, written, err, path)
+	}
+	assertFiles(t, filepath.Dir(path), map[string]string{"14a.md": "Written.\n", "14a.md.previous": "Recorded.\n"})
+}
