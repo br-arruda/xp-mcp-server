@@ -1,7 +1,8 @@
 # ADR-005 — Record language as a project setting
 
 **Date:** 2026-12-13
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-15: the server keeps and answers the setting,
+and the assistant finds the predominant language
 
 ## Context
 The skills write the records of every project in Portuguese today. This repository is public and
@@ -26,6 +27,9 @@ are written cannot be fixed by the methodology.
 ## Consequences
 - The setting governs what is written from then on; the server does not translate what already
   exists.
-- How the predominant language of a repository is determined is still open and is refined
-  together with the storage configuration.
+- The server only keeps and answers the setting (`read_settings`, `change_settings`): it never
+  detects a language, never checks what is written and never translates.
+- The predominant language of a repository is found by the assistant, as the skill says: the
+  one the project's instructions or its contract set; without that, the predominant one in the
+  READMEs and the documentation, then in the code comments, and English when it is unclear.
 - The content the user records (titles, acceptance criteria, texts) is stored as written.
