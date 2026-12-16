@@ -644,8 +644,8 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			[]string{"-project", "-iteration", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <title>\n",
 			[]string{"-project", "-iteration", "-uncertainties", "-time-box", "-priority", "-depends-on", "-theme", "-origin"}},
-		{[]string{"edit", "--help"}, "usage: xp edit [story|spike] [flags] <number>\nWithout field flags it opens $EDITOR on the title, the fields and the sections as YAML. What is in the editor is a file of .drafts, in the folder of the records, until it is written. " +
-			"The text of a story, a spike or an iteration is edited with \"xp edit text [story|spike|iteration] <number>\", " +
+		{[]string{"edit", "--help"}, "usage: xp edit [story|spike] [flags] <number>\nWithout field flags it opens $EDITOR on the whole file of the item, the fields on top and the text below, and writes what was saved. What is in the editor is a file of .drafts, in the folder of the records, until it is written. " +
+			"The text alone of a story, a spike or an iteration is edited with \"xp edit text [story|spike|iteration] <number>\", " +
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
 			"the language of the records with \"xp edit settings --mode <repository|user|fixed> [--language <name>] language\", " +
 			"the heading of a section with \"xp edit settings --heading <text> <section>\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",

@@ -291,7 +291,6 @@ func TestADoneOrDiscardedItemIsNeverChanged(t *testing.T) {
 	want := "story 1 is done since " + done.ClosedAt + "; a done or discarded story never changes again"
 	checkRefused(t, "ChangeItem()", errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: done.Version, Fields: map[string]any{"title": "b"}})), want)
 	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: done.Version})), want)
-	checkRefused(t, "RefuseIfClosed()", done.RefuseIfClosed(), want)
 }
 
 func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing.T) {

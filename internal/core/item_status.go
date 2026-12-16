@@ -126,16 +126,8 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 }
 
 func refuseIfClosed(item records.Item) error {
-	return refuseClosed(item.Type, item.Number, item.Status, item.ClosedAt)
-}
-
-func (item Item) RefuseIfClosed() error {
-	return refuseClosed(item.Type, item.Number, item.Status, item.ClosedAt)
-}
-
-func refuseClosed(itemType string, number int, status, closedAt string) error {
-	if status == statusDone || status == statusDiscarded {
-		return fmt.Errorf("%s %d is %s since %s; a done or discarded %s never changes again", itemType, number, status, closedAt, itemType)
+	if item.Status == statusDone || item.Status == statusDiscarded {
+		return fmt.Errorf("%s %d is %s since %s; a done or discarded %[1]s never changes again", item.Type, item.Number, item.Status, item.ClosedAt)
 	}
 	return nil
 }

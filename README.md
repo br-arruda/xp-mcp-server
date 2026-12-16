@@ -154,9 +154,11 @@ To correct by hand:
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
 records, and any other file you put there is yours to commit.
 
-`xp edit 1` opens the fields in your editor and checks them before it writes, and `xp edit text 1` opens the
-text. Set `EDITOR` to a command that waits until the file is closed, such as `EDITOR="codium --wait"`. What
-is refused is kept in `~/.local/share/xp/.drafts/`.
+`xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
+writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
+discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. Set `EDITOR` to a
+command that waits until the file is closed, such as `EDITOR="codium --wait"`. What is refused is kept in
+`~/.local/share/xp/.drafts/`.
 
 ### What to back up
 

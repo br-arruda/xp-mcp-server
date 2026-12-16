@@ -285,6 +285,10 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 		"a dependency": {func(w core.Workspace) error {
 			return errorOf(w.ChangeItem(core.ItemChange{Number: "3", Version: readItem(t, w, "3").Version, Fields: map[string]any{"depends_on": []any{1}}}))
 		}, true},
+		"a dependency in the file": {func(w core.Workspace) error {
+			read := readFile(t, w, "3")
+			return errorOf(w.ChangeItemFile(core.FileChange{Number: "3", Read: read.Content, Content: edited(t, read.Content, "status:", "depends_on: [1]\nstatus:")}))
+		}, true},
 		"a creation in the iteration": {func(w core.Workspace) error {
 			return errorOf(w.CreateStory(core.NewItem{Iteration: "it02", Title: "x", AcceptanceCriteria: "x"}))
 		}, true},

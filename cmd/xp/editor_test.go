@@ -22,15 +22,16 @@ func standInEditor(t *testing.T, script string) {
 	t.Setenv("TMPDIR", t.TempDir())
 }
 
-func TestEditWithoutFieldFlagsOpensTheEditorOnTheFieldsAndTheSectionsAsYAMLAndWritesTheChange(t *testing.T) {
+func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedInOneCommit(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	runXP(t, checkout, "create", "project", "feature-a")
 	runXP(t, checkout, "create", "iteration", "First")
 	runXP(t, checkout, "create", "story", "--iteration", "1", "--theme", "CLI", "--points", "2",
 		"--acceptance-criteria", "- It works.\n- It is fast.", "Story one")
-	seen := filepath.Join(t.TempDir(), "seen.yaml")
-	standInEditor(t, `cp "$1" `+seen+`; sed -i 's/Story one/Edited/; s/It works\./It is edited./; s/theme: CLI/theme:/; s/origin:/origin: review/' "$1"`)
+	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	seen := filepath.Join(t.TempDir(), "seen.md")
+	standInEditor(t, `cp "$1" `+seen+`; sed -i 's/Story one/Edited/; s/It works\./It is edited./; s/theme: CLI/origin: review/' "$1"; printf '\n## Notes\n' >> "$1"`)
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
@@ -40,23 +41,15 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheFieldsAndTheSectionsAsYAMLAndWr
 		t.Errorf("xp edit in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			edited, stderr, status, want)
 	}
-	opened, err := os.ReadFile(seen)
-	wantOpened := `title: Story one
-acceptance_criteria: |-
-  - It works.
-  - It is fast.
-points: 2
-priority:
-depends_on:
-theme: CLI
-origin:
-`
-	if err != nil || string(opened) != wantOpened {
-		t.Errorf("the editor opened\n%s(%v)\nwant\n%s", opened, err, wantOpened)
+	if opened := mustRead(t, seen); opened != before {
+		t.Errorf("the editor opened\n%s\nwant the file as it is\n%s", opened, before)
+	}
+	if written := mustRead(t, recordPath("feature-a/it01/S001.md")); !strings.HasSuffix(written, "- It is fast.\n\n## Notes\n") {
+		t.Errorf("the file is\n%s\nwant the notes at its end", written)
 	}
 	log := gittest.Git(t, filepath.Dir(recordPath("feature-a")), "log", "-1", "--format=%s")
-	if want := "feature-a it01: S001 acceptance criteria, origin, theme, title changed\n"; log != want {
-		t.Errorf("the commit says %q, want only what changed, %q", log, want)
+	if want := "feature-a it01: S001 origin, theme, title, text changed\n"; log != want {
+		t.Errorf("the commit says %q, want %q", log, want)
 	}
 }
 
@@ -91,28 +84,26 @@ func TestEditWithoutFieldFlagsAndWithoutAnEditorRefusesSayingToSetItOrToUseTheFl
 	}
 }
 
-func TestEditOfADoneOrDiscardedItemIsRefusedBeforeTheEditorOpens(t *testing.T) {
+func TestADoneOrDiscardedItemOpensAndOnlyItsProseIsWritten(t *testing.T) {
 	for status, flags := range map[string][]string{"done": nil, "discarded": {"--reason", "Obsolete"}} {
 		t.Run(status, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
 			checkout := gittest.NewCheckout(t, origin)
 			projectWithAStory(t, checkout, "feature-a")
-			if _, stderr, exit := runXP(t, checkout, slices.Concat([]string{"status"}, flags, []string{"1", status})...); exit != 0 {
-				t.Fatalf("xp status %s: error output %q, exit status %d", status, stderr, exit)
-			}
-			opened := filepath.Join(t.TempDir(), "opened")
-			standInEditor(t, "touch "+opened)
+			mustRun(t, checkout, slices.Concat([]string{"status"}, flags, []string{"1", status})...)
+			before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+			standInEditor(t, `sed -i 's/Story one/Edited/' "$1"`)
 
 			stdout, stderr, exit := runXP(t, checkout, "edit", "1")
 
-			reason := `story 1 is ` + status + " since "
-			if stdout != "" || !strings.HasPrefix(stderr, "xp edit: "+reason) ||
-				!strings.HasSuffix(stderr, "; a done or discarded story never changes again\n") || exit != 1 {
-				t.Errorf("xp edit of a %s story: printed %q, error output %q, exit status %d; want nothing, a refusal starting with %q and 1",
-					status, stdout, stderr, exit, reason)
+			if stdout != "" || !strings.HasPrefix(stderr, "xp edit: story 1 is "+status+" since ") ||
+				!strings.Contains(stderr, "; a done or discarded story never changes again; its text may still change outside its sections") || exit != 1 {
+				t.Errorf("xp edit of the title of a %s story: printed %q, error output %q, exit status %d; want a refusal and 1", status, stdout, stderr, exit)
 			}
-			if _, err := os.Stat(opened); err == nil {
-				t.Errorf("xp edit of a %s story opened the editor, want it refused before", status)
+			standInEditor(t, `printf '\n## Notes\n' >> "$1"`)
+			mustRun(t, checkout, "edit", "1")
+			if now := mustRead(t, recordPath("feature-a/it01/S001.md")); now != before+"\n## Notes\n" {
+				t.Errorf("the file is\n%s\nwant only the notes added to\n%s", now, before)
 			}
 		})
 	}
@@ -122,15 +113,15 @@ func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWh
 	for _, refusal := range []struct {
 		name, script, reason, kept string
 	}{
-		{"not YAML", `printf 'title: [' > "$1"`, "xp edit: the text is not valid YAML", "title: ["},
-		{"a broken rule", `sed -i 's/It works\.//' "$1"`, "xp edit: ", "acceptance_criteria:"},
-		{"a field of another type", `echo 'time_box: 2h' >> "$1"`, `xp edit: the field "time_box" of a story is not changed here`, "time_box: 2h"},
+		{"not YAML", `sed -i 's/^title: .*/title: [/' "$1"`, "xp edit: line 4: this line is not valid YAML", "title: [\n"},
+		{"a broken rule", `sed -i 's/It works\.//' "$1"`, `xp edit: line 9: the section "## Acceptance criteria" is empty`, "## Acceptance criteria"},
+		{"a field of another type", `sed -i 's/^points:/time_box: 2h\n&/' "$1"`, `xp edit: line 4: a story has no field "time_box"`, "time_box: 2h"},
 		{"points out of the scale", `sed -i 's/points: 2/points: 4/' "$1"`,
-			`xp edit: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`, "points: 4"},
+			`xp edit: line 4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`, "points: 4"},
+		{"a status", `sed -i 's/status: pending/status: done/' "$1"`,
+			`xp edit: line 3: the field "status" is written by xp alone; put back "pending"; "xp status 1 <status>" changes it`, "status: done"},
 		{"a stale version", binary + ` edit --title Elsewhere 1 > /dev/null; sed -i 's/Story one/Mine/' "$1"`,
-			`xp edit: story 1 changed since it was read, and nothing was changed; this is the story now:` + "\n" +
-				"Story 1: Elsewhere\nIteration: 1\nStatus: pending\nPoints: 2\nFile: ",
-			"title: Mine"},
+			`xp edit: story 1 changed since it was read, and nothing was changed; this is `, "title: Mine"},
 	} {
 		t.Run(refusal.name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
@@ -141,7 +132,7 @@ func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWh
 			stdout, stderr, status := runXP(t, checkout, "edit", "1")
 
 			reason, path, found := strings.Cut(strings.TrimSuffix(stderr, "\n"), "\nNothing was written; your text is kept in ")
-			if !found || !strings.HasPrefix(reason, refusal.reason) || !strings.HasSuffix(path, ".yaml") || stdout != "" || status != 1 {
+			if !found || !strings.HasPrefix(reason, refusal.reason) || !strings.HasSuffix(path, ".md") || stdout != "" || status != 1 {
 				t.Fatalf("xp edit refused for %s: printed %q, error output %q, exit status %d; want nothing, %q "+
 					"with where the text is kept, and 1", refusal.name, stdout, stderr, status, refusal.reason)
 			}
@@ -180,7 +171,7 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 	}
 
 	refused, status := open(`printf 'title: [' > "$1"`, "1")
-	if name := `^feature-a-story-1-\d{8}-\d{6}-\d+\.yaml$`; status != 1 || filepath.Dir(refused) != usual ||
+	if name := `^feature-a-story-1-\d{8}-\d{6}-\d+\.md$`; status != 1 || filepath.Dir(refused) != usual ||
 		!regexp.MustCompile(name).MatchString(filepath.Base(refused)) {
 		t.Errorf("the editor opened %s (exit status %d), want a draft in %s with a name as %s", refused, status, usual, name)
 	}

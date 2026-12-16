@@ -78,7 +78,7 @@ func editTextInEditor(workspace core.Workspace, name core.ItemName, change core.
 		return err
 	}
 	record := fmt.Sprintf("%s %d", read.Type, read.Number)
-	draft := func() (*os.File, error) { return workspace.NewDraft(read.Project, record, ".md") }
+	draft := func() (*os.File, error) { return workspace.NewDraft(read.Project, record) }
 	return inEditor([]byte(read.Text), draft, "the text of "+record, "give the text with --from", stdout, func(saved []byte) (func() error, error) {
 		change.Text = string(saved)
 		text, err := changeReadText(workspace, read, change)

@@ -33,6 +33,10 @@ saved after it looked. The records must be readable at every moment, and nobody'
   conversion of line ends, whatever git is set to do.
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what
   it left.
+- **An item is edited whole.** `xp edit` opens the file of the item as it is, and what is saved is checked by the
+  reader of the records, with no rules of its own. It is refused when it changes a field that xp writes, with
+  the command that does it, when it changes more than the prose of a done or discarded item, and when the file
+  is not the one that was opened any more.
 - **Drafts.** What `xp edit` opens in the editor is a file in `.drafts/`, at the root of the repository of
   the records, which git ignores. It is removed when it is written, and kept when it is refused.
 
@@ -44,6 +48,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   them.
 - A contradiction that refuses a write, as a broken file does — rejected: the person would be locked out of
   the commands that correct it, and what was changed by hand would not be committed.
+- The fields in YAML, with the sections among them, and the prose apart — replaced: the person saw the item in two
+  pieces, in a form that is not the one of the file.
 - A library of git in place of the program — not adopted: the person uses the same repository with git,
   whose locks and rules xp has to share.
 
