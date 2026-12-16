@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -96,7 +97,7 @@ func (m *manyHosts) act(name string) {
 	for _, iteration := range backlog.Iterations {
 		items = append(items, iteration.Items...)
 	}
-	action := m.random.IntN(12)
+	action := m.random.IntN(14)
 	if len(items) < 3 || action < 3 && m.items < 10+m.written/3 {
 		m.create(name, backlog, action%2 == 0)
 		return
@@ -137,6 +138,8 @@ func (m *manyHosts) act(name string) {
 			break
 		}
 		m.append(filepath.Join(filepath.Dir(item.Path), "main.go"), "// "+word+"\n")
+	case 11, 12:
+		err = m.editFromAFile(name, number, mark, word)
 	default:
 		_, err = workspace.ChangeItem(core.ItemChange{Number: number, Version: item.Version, Fields: map[string]any{"points": 5, "theme": "acme"}})
 		word = ""
@@ -144,6 +147,56 @@ func (m *manyHosts) act(name string) {
 	if err == nil && word != "" {
 		m.words[word] = mark
 	}
+}
+
+// editFromAFile does what a person does with the text in a file: it is taken from this host and worked on
+// while another host writes in the same item, and then it takes the place of what this host has.
+func (m *manyHosts) editFromAFile(name, number, mark, word string) error {
+	m.Helper()
+	asked := core.ItemName{Number: number}
+	taken, err := m.as(name).ReadText(asked)
+	if err != nil {
+		return err
+	}
+	if item, err := m.as(name).AsItIsHere().ReadItem(asked); err != nil || !strings.HasPrefix(item.Title, mark) {
+		return errors.New("what was read is another item now")
+	}
+	for _, other := range slices.Sorted(maps.Keys(m.homes)) {
+		if other != name && m.online[other] {
+			m.writeMeanwhile(other, mark)
+		}
+	}
+	// So long after the last one that any reading would fetch.
+	if err := os.Remove(filepath.Join(m.root(name), ".git/xp-exchange")); err != nil {
+		m.Fatal(err)
+	}
+	workspace := m.as(name).AsItIsHere()
+	now, err := workspace.ReadText(asked)
+	if err != nil {
+		return err
+	}
+	_, err = workspace.ChangeText(core.TextChange{Number: number, Version: now.Version, Text: taken.Text + "\nFrom a file, " + word + "\n"})
+	return err
+}
+
+func (m *manyHosts) writeMeanwhile(name, mark string) {
+	m.Helper()
+	m.meet(name)
+	items, err := m.as(name).ReadItems(core.ItemFilter{})
+	if err != nil {
+		m.Fatal(err)
+	}
+	for _, item := range items.Items {
+		if strings.HasPrefix(item.Title, mark) {
+			word := fmt.Sprintf("word-%d-", m.written)
+			m.written++
+			text := core.TextChange{Number: fmt.Sprint(item.Number), Append: true, Text: "\nMeanwhile, " + word + "\n"}
+			if _, err := m.as(name).ChangeText(text); err == nil {
+				m.words[word] = mark
+			}
+		}
+	}
+	m.meet(name)
 }
 
 func (m *manyHosts) create(name string, backlog core.Backlog, isStory bool) {

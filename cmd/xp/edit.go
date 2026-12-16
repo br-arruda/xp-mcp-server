@@ -39,7 +39,7 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}

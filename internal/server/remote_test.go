@@ -9,6 +9,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type answered struct {
@@ -17,13 +18,14 @@ type answered struct {
 	Remote *core.Remote
 }
 
-func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConflict(t *testing.T) {
+func hosts(t *testing.T) (session *mcp.ClientSession, remote, folder string, on func(name string)) {
+	t.Helper()
 	gittest.IsolateFromTheUser(t)
-	remote := filepath.Join(t.TempDir(), "records.git")
+	remote = filepath.Join(t.TempDir(), "records.git")
 	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
-	session := connect(t, gittest.NewCheckout(t, origin))
-	folder := t.TempDir()
-	on := func(name string) {
+	session = connect(t, gittest.NewCheckout(t, origin))
+	folder = t.TempDir()
+	on = func(name string) {
 		t.Setenv("HOME", filepath.Join(folder, name))
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(folder, name, "config"))
 		if err := os.MkdirAll(filepath.Join(folder, name, "config/xp"), 0o700); err != nil {
@@ -33,6 +35,11 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 			t.Fatal(err)
 		}
 	}
+	return session, remote, folder, on
+}
+
+func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConflict(t *testing.T) {
+	session, remote, _, on := hosts(t)
 	rename := func(from, to string) {
 		if err := os.Rename(from, to); err != nil {
 			t.Fatal(err)
@@ -82,7 +89,10 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 
 	on("here")
 	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
+	on("there")
+	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
 	rename(remote, remote+".away")
+	on("here")
 	edit("here")
 	on("there")
 	edit("there")
@@ -110,5 +120,28 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 	var one answered
 	if callTool(t, session, "read_item", map[string]any{"number": 1}, &one); one.Title != "here" || one.Remote != nil {
 		t.Errorf("read_item after the merge = %+v, want the title of the other host", one)
+	}
+}
+
+// The version is the one that the assistant read: what another host sent since then stays too.
+func TestAChangeOfTheTextKeepsWhatAnotherHostSentSinceItWasRead(t *testing.T) {
+	session, _, folder, on := hosts(t)
+	on("here")
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "one", "acceptance_criteria": "- It works."}, &struct{}{})
+	var text, kept core.Text
+	callTool(t, session, "read_text", map[string]any{"number": 1}, &text)
+	on("there")
+	callTool(t, session, "change_text", map[string]any{"number": 1, "append": true, "text": "\n## Decisions\n\nFrom there.\n"}, &struct{}{})
+	on("here")
+	if err := os.Remove(filepath.Join(folder, "here", ".local/share/xp/.git/xp-exchange")); err != nil {
+		t.Fatal(err)
+	}
+
+	callTool(t, session, "change_text", map[string]any{"number": 1, "version": text.Version, "text": strings.Replace(text.Text, "It works.", "It works here.", 1)}, &struct{}{})
+
+	if callTool(t, session, "read_text", map[string]any{"number": 1}, &kept); !strings.Contains(kept.Text, "It works here.") || !strings.Contains(kept.Text, "From there.") {
+		t.Errorf("after both changed it the text is %q, want what each wrote", kept.Text)
 	}
 }

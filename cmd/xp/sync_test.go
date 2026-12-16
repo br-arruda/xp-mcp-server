@@ -203,3 +203,122 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 		t.Errorf("xp show printed %q, want the story as it was solved", shown)
 	}
 }
+
+// fetchedLongAgo makes the next reading of the host go to the remote.
+func fetchedLongAgo(t *testing.T) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(os.Getenv("HOME"), ".local/share/xp/.git/xp-exchange")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *testing.T) {
+	const decisions = "\n## Decisions\n\nBy b.\n"
+	for name, test := range map[string]struct {
+		byB, byA []string
+		// Of a.
+		conflict bool
+		kept     []string
+	}{
+		"the whole text": {
+			byB: []string{"edit", "text", "--append", "--from", "theirs.md", "1"}, byA: []string{"edit", "text", "--from", "mine.md", "1"},
+			kept: []string{"By a.", "## Decisions\n\nBy b."},
+		},
+		"a section": {
+			byB: []string{"edit", "--acceptance-criteria", "by b", "1"}, byA: []string{"edit", "--acceptance-criteria", "by a", "1"},
+			conflict: true, kept: []string{"<<<<<<<", "by a", "by b"},
+		},
+		"in the editor": {
+			byB: []string{"edit", "--acceptance-criteria", "by b", "1"}, byA: []string{"edit", "1"},
+			conflict: true, kept: []string{"<<<<<<<", "by a", "by b"},
+		},
+		"the text in the editor": {
+			byB: []string{"edit", "text", "--append", "--from", "theirs.md", "1"}, byA: []string{"edit", "text", "1"},
+			kept: []string{"by a", "## Decisions\n\nBy b."},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			checkout, _, on := hosts(t)
+			on("a")
+			mustRun(t, checkout, "create", "project", "feature-a")
+			mustRun(t, checkout, "create", "iteration", "First")
+			createStory(t, checkout, "One")
+			text := mustRun(t, checkout, "show", "text", "1")
+			mustWrite(t, filepath.Join(checkout, "mine.md"), strings.Replace(text, "It works.", "It works.\n\nBy a.", 1))
+			mustWrite(t, filepath.Join(checkout, "theirs.md"), decisions)
+			on("b")
+			mustRun(t, checkout, "backlog")
+			mustRun(t, checkout, test.byB...)
+			on("a")
+			fetchedLongAgo(t)
+			standInEditor(t, `sed -i 's/It works\./by a/' "$1"`)
+
+			_, stderr, status := runBuiltXP(t, checkout, test.byA...)
+
+			if status != 0 || strings.Contains(stderr, "run xp sync") != test.conflict {
+				t.Errorf("xp %v: exit status %d, %q, want a conflict told: %v", test.byA, status, stderr, test.conflict)
+			}
+			if _, _, status := runBuiltXP(t, checkout, "sync"); status != 0 {
+				t.Errorf("xp sync: exit status %d", status)
+			}
+			content := mustRead(t, recordPath("feature-a/it01/S001.md"))
+			for _, part := range test.kept {
+				if !strings.Contains(content, part) {
+					t.Errorf("the story is\n%s\nwant %q in it", content, part)
+				}
+			}
+		})
+	}
+}
+
+func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWrite(t *testing.T) {
+	checkout, _, on := hosts(t)
+	on("a")
+	mustRun(t, checkout, "create", "project", "feature-a")
+	mustRun(t, checkout, "create", "iteration", "First")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	mustRun(t, checkout, "create", "iteration", "Third")
+	createStory(t, checkout, "One")
+	createStory(t, checkout, "Two")
+	mustWrite(t, filepath.Join(checkout, "mine.md"), "\n## Acceptance criteria\n\nMine.\n")
+	mustWrite(t, filepath.Join(checkout, "more.md"), "\nmore\n")
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, called := t.TempDir(), filepath.Join(t.TempDir(), "called")
+	mustWrite(t, filepath.Join(folder, "git"), "#!/bin/sh\ncase \" $* \" in *\" fetch \"*) echo fetch >>"+called+";; *\" commit --quiet \"*) echo commit >>"+called+";; esac\nexec "+git+" \"$@\"\n")
+	if err := os.Chmod(filepath.Join(folder, "git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	standInEditor(t, `sed -i 's/works/is edited/' "$1"`)
+	for _, command := range [][]string{
+		{"edit", "--title", "Other", "1"}, {"edit", "--points", "3", "1"}, {"edit", "1"}, {"edit", "text", "--append", "--from", "more.md", "1"},
+		{"edit", "text", "--from", "mine.md", "2"}, {"edit", "text", "iteration", "--from", "mine.md", "1"},
+		{"edit", "settings", "--mode", "user", "language"}, {"move", "--before", "1", "2"}, {"move", "--iteration", "2", "2"}, {"status", "1", "in_progress"}, {"delete", "1"}, {"recover", "1", "in_progress"},
+		{"close", "iteration", "3"}, {"create", "iteration", "Fourth"}, {"create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Three"},
+	} {
+		fetchedLongAgo(t)
+		if err := os.WriteFile(called, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, stderr, status := runBuiltXP(t, checkout, command...); status != 0 {
+			t.Errorf("xp %v: exit status %d, %s", command, status, stderr)
+		}
+
+		if got := mustRead(t, called); got != "commit\nfetch\n" {
+			t.Errorf("xp %v called %q, want one commit and then one fetch", command, got)
+		}
+	}
+}
+
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}

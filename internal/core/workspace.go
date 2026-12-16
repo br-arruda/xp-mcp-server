@@ -15,6 +15,7 @@ type Workspace struct {
 	repository Repository
 	config     config.Config
 	exchanges  *exchanges
+	asItIsHere bool
 }
 
 var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
@@ -60,12 +61,34 @@ func (w Workspace) identity() string {
 	return w.repository.Host + "/" + w.name()
 }
 
+// AsItIsHere answers the workspace for who reads only to write: with what is new on the remote brought by
+// that reading, the write would be taken for one made after it, and would go over it in silence. The
+// exchange that follows the write joins the two.
+func (w Workspace) AsItIsHere() Workspace {
+	w.asItIsHere = true
+	return w
+}
+
+// chooseHere does not wait for the network, except when the project is not here, as in the first use.
+func (w Workspace) chooseHere(label string) (string, error) {
+	chosen, err := w.chooseProject(label)
+	if err != nil {
+		w.refresh(w.placesOf(label))
+		chosen, err = w.chooseProject(label)
+	}
+	return chosen, err
+}
+
 func (w Workspace) read(label string, read func(records.Project, fs.FS) error) error {
 	if w.repository == (Repository{}) {
 		return errNotOpened
 	}
-	w.refresh(w.placesOf(label))
-	chosen, err := w.chooseProject(label)
+	choose := w.chooseHere
+	if !w.asItIsHere {
+		w.refresh(w.placesOf(label))
+		choose = w.chooseProject
+	}
+	chosen, err := choose(label)
 	if err != nil {
 		return err
 	}
@@ -78,16 +101,11 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	})
 }
 
-// write does not wait for the network before it, except when the project is not here, as in the first use.
 func (w Workspace) write(label string, plan func(*draft) error, answer func(records.Project, newNumbers) error) error {
 	if w.repository == (Repository{}) {
 		return errNotOpened
 	}
-	chosen, err := w.chooseProject(label)
-	if err != nil {
-		w.refresh(w.placesOf(label))
-		chosen, err = w.chooseProject(label)
-	}
+	chosen, err := w.chooseHere(label)
 	if err != nil {
 		return err
 	}

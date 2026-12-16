@@ -316,7 +316,7 @@ func moveItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
@@ -349,7 +349,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
@@ -495,4 +495,10 @@ func openWorkspace() (core.Workspace, error) {
 	}
 	opened, err = core.OpenWorkspace(workingDir)
 	return opened, err
+}
+
+// openToChange is for a command that reads only to make its own write.
+func openToChange() (core.Workspace, error) {
+	workspace, err := openWorkspace()
+	return workspace.AsItIsHere(), err
 }

@@ -70,7 +70,7 @@ func editSettings(args []string, stdout io.Writer) error {
 	default:
 		change.Artifact = flags.Arg(0)
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}

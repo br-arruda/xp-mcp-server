@@ -31,7 +31,7 @@ func editText(args []string, stdout io.Writer) error {
 	if *appended && *from == "" {
 		return misuse{"--append adds the content of --from to the end of the text, so it needs --from"}
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
