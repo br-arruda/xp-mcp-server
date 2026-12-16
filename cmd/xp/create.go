@@ -48,7 +48,7 @@ func createProject(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := setUp(); err != nil {
+	if err := setUp(flags.Arg(0)); err != nil {
 		return err
 	}
 	workspace, err := openToWrite()

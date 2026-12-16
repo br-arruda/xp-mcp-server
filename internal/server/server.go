@@ -41,7 +41,7 @@ func New(workingDir, build string) *Server {
 		Server:  mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
-	addToolAfter(server, found, "create_project", confirmPrograms, createProject,
+	addToolAfter(server, found, "create_project", confirmProgramsIn(workingDir), createProject,
 		"Create a project of this repository with the given label, and return it. "+
 			"A label cannot be a word of the command line; the refusal lists them. "+
 			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+
@@ -270,6 +270,15 @@ type createProjectArguments struct {
 	Label string `json:"label" jsonschema:"label of the project, used as the name of its folder"`
 	// The paths go whole, so that what is kept is what the person was shown.
 	Programs map[string]string `json:"programs,omitempty" jsonschema:"the path of each program that xp calls, by its name, as the refusal gives them or as the person corrected them; only when the person said yes to these paths"`
+}
+
+func confirmProgramsIn(workingDir string) func(createProjectArguments) error {
+	return func(in createProjectArguments) error {
+		if err := core.RefuseNewProject(workingDir, in.Label); err != nil {
+			return err
+		}
+		return confirmPrograms(in)
+	}
 }
 
 func confirmPrograms(in createProjectArguments) error {

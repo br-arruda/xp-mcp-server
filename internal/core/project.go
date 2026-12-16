@@ -18,13 +18,34 @@ type Project struct {
 	Path  string `json:"path"`
 }
 
-func (w Workspace) CreateProject(label string) (Project, error) {
+func refuseLabel(label string) error {
 	if err := ValidateProjectLabel(label); err != nil {
-		return Project{}, err
+		return err
 	}
 	if slices.Contains(reservedLabels, label) {
-		return Project{}, fmt.Errorf("the project label %q is a word of the command line; a label cannot be any of: %s",
+		return fmt.Errorf("the project label %q is a word of the command line; a label cannot be any of: %s",
 			label, strings.Join(reservedLabels, ", "))
+	}
+	return nil
+}
+
+// RefuseNewProject is for before the programs are confirmed, so that nothing is kept for a project that would be
+// refused. Without a git that can be used yet, the repository is left for later.
+func RefuseNewProject(workingDir, label string) error {
+	if err := refuseLabel(label); err != nil {
+		return err
+	}
+	git, err := FindProgram("git")
+	if err != nil || git.Err() != nil {
+		return err
+	}
+	_, err = FindRepository(workingDir)
+	return err
+}
+
+func (w Workspace) CreateProject(label string) (Project, error) {
+	if err := refuseLabel(label); err != nil {
+		return Project{}, err
 	}
 	if w.repository == (Repository{}) {
 		return Project{}, errNotOpened

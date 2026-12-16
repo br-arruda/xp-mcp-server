@@ -185,6 +185,24 @@ func TestYesUsesTheOtherGitAndNoKeepsTheConfirmedOneInAnyCase(t *testing.T) {
 	}
 }
 
+func TestAProjectThatIsRefusedAsksNothingAndKeepsNothing(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+	checkout := gittest.NewCheckout(t, origin)
+	for _, test := range []struct{ folder, label, says string }{
+		{checkout, "recover", "is a word of the command line"},
+		{checkout, "a/b", "label"},
+		{t.TempDir(), "feature-a", "not inside a git repository"},
+		{gittest.NewCheckout(t, ""), "feature-a", "no remote named"},
+	} {
+		seen, status := atATerminal(t, test.folder, "\n\n\n", "create project "+test.label)
+
+		checkSeen(t, seen, status, 1, test.says)
+		if _, err := os.Stat(os.Getenv("XDG_CONFIG_HOME")); strings.Contains(seen, "Enter confirms") || !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("xp create project %s: %q, and the configuration: %v; want no question and none", test.label, seen, err)
+		}
+	}
+}
+
 func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout, folder := gittest.NewCheckout(t, origin), t.TempDir()

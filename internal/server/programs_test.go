@@ -34,6 +34,7 @@ func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirme
 	if !strings.Contains(refused, "/none/git cannot be git") {
 		t.Errorf("create_project with a path of nothing error = %q", refused)
 	}
+	callToolError(t, session, "create_project", map[string]any{"label": "recover", "programs": map[string]any{"git": git}})
 	if _, err := os.Stat(filepath.Join(home, ".config")); err == nil {
 		t.Error("something was confirmed without the yes of the person")
 	}

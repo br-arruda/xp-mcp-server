@@ -51,7 +51,14 @@ func settle(name string) error {
 }
 
 // setUp has the programs confirmed before the first project of a host.
-func setUp() error {
+func setUp(label string) error {
+	workingDir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	if err := core.RefuseNewProject(workingDir, label); err != nil {
+		return err
+	}
 	found, err := core.UnconfirmedPrograms()
 	if err != nil || len(found) == 0 {
 		return err
