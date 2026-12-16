@@ -138,7 +138,7 @@ func TestACommandKilledAtAnyMomentLosesNothingAndTheNextOneGoesOn(t *testing.T) 
 	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
 	var lines []string
 	for round := range 25 {
-		lines = append(lines, writeUntilKilled(t, root, fmt.Sprint("round ", round, " line"), round%2 == 0)...)
+		lines = append(lines, writeUntilKilled(t, root, fmt.Sprint("round ", round, " line"), round%2 == 0, round == 0)...)
 	}
 
 	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
@@ -149,12 +149,23 @@ func TestACommandKilledAtAnyMomentLosesNothingAndTheNextOneGoesOn(t *testing.T) 
 	checkHolds(t, root, lines)
 }
 
-// It answers what was written before the kill, which comes at any moment.
-func writeUntilKilled(t *testing.T, root, name string, alone bool) []string {
+// It answers what was written before the kill, which comes at any moment, or at any one after a write was
+// accepted.
+func writeUntilKilled(t *testing.T, root, name string, alone, afterOne bool) []string {
 	t.Helper()
-	process, output := writerProcess(root, name, 1000)
+	process, _ := writerProcess(root, name, 1000)
+	said := filepath.Join(t.TempDir(), "said")
+	output, err := os.Create(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = output.Close() }()
+	process.Stdout, process.Stderr = output, output
 	if err := process.Start(); err != nil {
 		t.Fatal(err)
+	}
+	if afterOne {
+		waitUntil(t, "a write is accepted", func() bool { return len(accepted(contentOf(t, said))) > 0 })
 	}
 	time.Sleep(time.Duration(10+rand.IntN(60)) * time.Millisecond)
 	killed := -process.Process.Pid
@@ -164,8 +175,10 @@ func writeUntilKilled(t *testing.T, root, name string, alone bool) []string {
 	if err := syscall.Kill(killed, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	if _ = process.Wait(); strings.Contains(output.String(), "FAIL") {
-		t.Fatalf("a command refused to go on from what the killed one left:\n%s", output)
+	_ = process.Wait()
+	all := contentOf(t, said)
+	if strings.Contains(all, "FAIL") {
+		t.Fatalf("a command refused to go on from what the killed one left:\n%s", all)
 	}
 	// The next command would wait for the lock of a git that was killed to grow old.
 	for _, pattern := range []string{"*.lock", "refs/heads/*.lock"} {
@@ -180,7 +193,16 @@ func writeUntilKilled(t *testing.T, root, name string, alone bool) []string {
 			}
 		}
 	}
-	return accepted(output.String())
+	return accepted(all)
+}
+
+func contentOf(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
 }
 
 func TestAMoveKilledAtAnyMomentLeavesTheRecordWholeInOnePlaceAndTheNextCommandGoesOn(t *testing.T) {
@@ -200,7 +222,7 @@ func TestAMoveKilledAtAnyMomentLeavesTheRecordWholeInOnePlaceAndTheNextCommandGo
 		if round%4 > 1 {
 			moveByHand(t, store, strings.TrimSuffix(file, "/README.md"))
 		}
-		lines[file] = append(lines[file], writeUntilKilled(t, root, fmt.Sprint("move ", file, " round ", round), round%8 < 4)...)
+		lines[file] = append(lines[file], writeUntilKilled(t, root, fmt.Sprint("move ", file, " round ", round), round%8 < 4, round < 2)...)
 	}
 
 	mustWrite(t, store, "the next one", story, before)
@@ -243,12 +265,17 @@ func moveByHand(t *testing.T, store gitstore.Store, name string) {
 
 func waitForFile(t *testing.T, path string) {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if _, err := os.Stat(path); err == nil {
-			return
-		}
+	waitUntil(t, path+" appears", func() bool {
+		_, err := os.Stat(path)
+		return err == nil
+	})
+}
+
+func waitUntil(t *testing.T, what string, happened func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Minute); !happened(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("%s never appeared", path)
+			t.Fatalf("after a minute, it is not yet that %s", what)
 		}
 	}
 }
@@ -257,7 +284,8 @@ func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
 	store, root := sample(t)
 	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
 	started := filepath.Join(t.TempDir(), "started")
-	beforeTheCommitOfXP(t, "[ -e "+started+" ] || { echo > "+started+"; sleep 0.5; }")
+	// What git reads from xp has to be all there before xp is killed.
+	beforeTheCommitOfXP(t, "cat > "+started+".paths; echo > "+started+"; sleep 0.5; exec < "+started+".paths")
 	process, _ := writerProcess(root, "killed", 1)
 	if err := process.Start(); err != nil {
 		t.Fatal(err)

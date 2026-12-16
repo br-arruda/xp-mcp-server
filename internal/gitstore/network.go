@@ -49,8 +49,10 @@ func (s Store) overNetwork(ctx context.Context, args ...string) error {
 	// A connection of ssh that is kept for the next command keeps the output of git open.
 	cmd.WaitDelay = time.Second
 	_, err := runCommand(cmd, args[0])
-	if ctx.Err() != nil && cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	if ctx.Err() != nil {
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
 		return errNoAnswer
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {

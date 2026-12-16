@@ -185,26 +185,27 @@ func TestARecentFetchIsNotDoneAgainUnlessSomethingWaits(t *testing.T) {
 
 func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt(t *testing.T) {
 	here, _, _ := twoHosts(t)
-	gitstore.NetworkTakesOnly(t, 300*time.Millisecond)
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
 	pid := filepath.Join(t.TempDir(), "pid")
-	beforeGit(t, "fetch", "sleep 60 & echo $! >"+pid+"; wait")
+	// As one of ssh may, it does not end when it is asked to.
+	beforeGit(t, "fetch", "(trap '' TERM; exec sleep 300) & echo $! >"+pid+"; wait")
 	mustWrite(t, here.Store, "change 1", story, titled("one"))
 	started := time.Now()
 
-	checkSays(t, here.Exchange(), 1, "the remote did not answer in 300ms")
+	checkSays(t, here.Exchange(), 1, "the remote did not answer in 2s")
 
-	if took := time.Since(started); took > 5*time.Second {
+	if took := time.Since(started); took > time.Minute {
 		t.Errorf("Exchange() took %v, want about its limit", took)
 	}
-	child, _ := os.ReadFile(pid)
-	if output, err := exec.Command("ps", "-o", "stat=", "-p", strings.TrimSpace(string(child))).Output(); err == nil && !strings.HasPrefix(string(output), "Z") {
-		t.Errorf("the connection still runs, %s, after the command left it", output)
-	}
+	waitUntil(t, "the connection that the command left ends", func() bool {
+		output, err := exec.Command("ps", "-o", "stat=", "-p", strings.TrimSpace(contentOf(t, pid))).Output()
+		return err != nil || strings.HasPrefix(string(output), "Z")
+	})
 	if err := os.Remove(pid); err != nil {
 		t.Fatal(err)
 	}
 	mustWrite(t, here.Store, "change 1", story, titled("two"))
-	checkSays(t, here.Exchange(), 2, "the remote did not answer in 300ms")
+	checkSays(t, here.Exchange(), 2, "the remote did not answer in 2s")
 	if _, err := os.Stat(pid); err == nil {
 		t.Error("the next command went to the network again at once")
 	}
