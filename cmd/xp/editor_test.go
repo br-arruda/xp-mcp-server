@@ -294,7 +294,7 @@ func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingO
 func editorOfManyOpenings(t *testing.T, scripts ...string) (seen func(opening int) string) {
 	t.Helper()
 	folder := t.TempDir()
-	script := `n=$(($(cat ` + folder + `/count 2>/dev/null || echo 0) + 1)); echo $n > ` + folder + `/count; cp "$1" ` + folder + `/$n; case $n in` + "\n"
+	script := `n=$(($(cat ` + folder + `/count 2>/dev/null || echo 0) + 1)); echo $n > ` + folder + `/count; cp -r "$1" ` + folder + `/$n; case $n in` + "\n"
 	for n, each := range scripts {
 		script += fmt.Sprintf("%d) %s ;;\n", n+1, each)
 	}

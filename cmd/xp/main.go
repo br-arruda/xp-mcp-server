@@ -39,6 +39,8 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
   create spike                       create a pending spike in an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
+  edit iteration                     open in $EDITOR the folder of an iteration, with all its stories and spikes, and write what was saved in one commit
+  edit project                       open in $EDITOR the folder of the project, with all its iterations; a file moved to another one is the item moved
   edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
   move [story|spike]                 move a pending story or spike to another open iteration
   status [story|spike]               change the status of a story or a spike
@@ -296,6 +298,7 @@ var textTypeWords = []string{"story", "spike", iterationType}
 
 const (
 	iterationType = "iteration"
+	projectType   = "project"
 	textType      = "text"
 	settingsType  = "settings"
 )
@@ -304,7 +307,7 @@ func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path
 	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file")
 }
 
-// The words "iteration", "text" and "settings" are the type of what is shown or edited, so like any type
+// The words "iteration", "project", "text" and "settings" are the type of what is shown or edited, so like any type
 // they may come before or after the flags.
 func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)

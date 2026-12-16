@@ -1,12 +1,15 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,13 +17,31 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
-const draftNote = "What is in the editor is a file of .drafts, in the folder of the records, until it is written."
+const draftNote = "What is in the editor is in .drafts, in the folder of the records, until it is written."
+
+// texts has what is in the editor, by the path of each file from the one that was opened. A file opened alone
+// has an empty path.
+type texts map[string]string
+
+// editing is one use of the editor, of a file or of a folder.
+type editing struct {
+	opened texts
+	// What is in the editor, such as "story 3", and how to do without an editor.
+	named, otherwise string
+	draft            func() (path string, err error)
+	// Only what it keeps of what was saved counts; without it, all does.
+	keep func(saved map[string]string) map[string]string
+	// It settles with the person, before the text is compared, what only they can decide. What it answers goes to
+	// the files.
+	settle func(saved texts) (texts, error)
+	write  func(saved texts) (printed func() error, err error)
+	stdout io.Writer
+}
 
 // The text the person saved is kept in its file whenever it is not written, so that it is never lost.
-func inEditor(opened []byte, draft func() (*os.File, error), named, otherwise string, stdout io.Writer,
-	write func(saved []byte) (printed func() error, err error)) error {
+func (e editing) run() error {
 	if os.Getenv("EDITOR") == "" {
-		return errors.New("there is no editor to open; set EDITOR, or " + otherwise)
+		return errors.New("there is no editor to open; set EDITOR, or " + e.otherwise)
 	}
 	if err := settle("sh"); err != nil {
 		return err
@@ -28,83 +49,184 @@ func inEditor(opened []byte, draft func() (*os.File, error), named, otherwise st
 	if err := program.Find("sh").Err(); err != nil {
 		return fmt.Errorf("the editor cannot be opened: %w", err)
 	}
-	file, err := draft()
+	path, err := e.draft()
 	if err != nil {
 		return err
 	}
-	if err := file.Close(); err != nil {
+	if err := putTexts(path, nil, e.opened); err != nil {
 		return err
 	}
-	text, refused := opened, error(nil)
+	text, refused := e.opened, error(nil)
 	for {
-		saved, err := openInEditor(file.Name(), text, refused, named, stdout)
+		saved, err := e.open(path, text, refused)
 		switch {
-		case errors.Is(err, errFileGone) && refused == nil:
+		case errors.Is(err, errGone) && refused == nil:
 			return fmt.Errorf("%w\nNothing was written", err)
-		case errors.Is(err, errFileGone):
+		case errors.Is(err, errGone):
 			// The text that was refused has no other copy.
-			if failed := os.WriteFile(file.Name(), text, 0o600); failed != nil {
+			if failed := putTexts(path, nil, text); failed != nil {
 				return errors.Join(err, failed)
 			}
-			return keptText(err, file.Name())
+			return keptText(err, path)
 		case err != nil:
-			return keptText(err, file.Name())
-		case bytes.Equal(saved, opened):
-			if err := os.Remove(file.Name()); err != nil {
-				return err
-			}
-			_, err = fmt.Fprintf(stdout, "Nothing changed in %s; nothing was written.\n", named)
-			return err
-		case refused != nil && bytes.Equal(saved, text):
-			return keptText(refused, file.Name())
+			return keptText(err, path)
+		case maps.Equal(saved, e.opened):
+			_, err := fmt.Fprintf(e.stdout, "Nothing changed in %s; nothing was written.\n", e.named)
+			return errors.Join(err, removeDraft(path, saved))
+		case refused != nil && maps.Equal(saved, text):
+			return keptText(refused, path)
 		}
-		printed, err := write(saved)
+		printed, err := e.write(saved)
 		if err == nil {
-			if err := os.Remove(file.Name()); err != nil {
-				return err
-			}
-			return printed()
+			return errors.Join(printed(), removeDraft(path, saved))
 		}
-		if _, corrects := errors.AsType[core.NotAccepted](err); !corrects || !canAsk() {
-			return keptText(err, file.Name())
+		if !corrects(err) || !canAsk() {
+			return keptText(err, path)
 		}
 		text, refused = saved, err
 	}
 }
 
-var errFileGone = errors.New("the file was gone when the editor closed")
+func corrects(err error) bool {
+	_, ofFile := errors.AsType[core.NotAccepted](err)
+	_, ofFolder := errors.AsType[core.NotAcceptedIn](err)
+	return ofFile || ofFolder
+}
+
+// It ends with what was in the editor, a file or a folder.
+var errGone = errors.New("was gone when the editor closed")
 
 func keptText(refusal error, path string) error {
 	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
 }
 
-// openInEditor answers what was saved without the lines of the reason, which leave the file too.
-func openInEditor(path string, text []byte, refused error, named string, stdout io.Writer) ([]byte, error) {
-	reason := reasonOf(refused, named)
-	shown := append([]byte(reason), text...)
-	if err := os.WriteFile(path, shown, 0o600); err != nil {
+// open answers what was saved without the lines of the reasons, which leave the files too.
+func (e editing) open(path string, text texts, refused error) (texts, error) {
+	reasons := reasonsOf(refused, e.named)
+	shown := maps.Clone(text)
+	for file, reason := range reasons {
+		shown[file] = reason + text[file]
+	}
+	if err := putTexts(path, text, shown); err != nil {
 		return nil, err
 	}
+	if _, inFolder := reasons[""]; !inFolder && refused != nil {
+		if _, err := fmt.Fprintf(os.Stderr, "%s was not written. What to correct is at the top of: %s\n",
+			capitalized(e.named), strings.Join(slices.Sorted(maps.Keys(reasons)), ", ")); err != nil {
+			return nil, err
+		}
+	}
 	run := program.Command(context.Background(), "sh", "-c", os.Getenv("EDITOR")+` "$1"`, "sh", path)
-	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
+	run.Stdin, run.Stdout, run.Stderr = os.Stdin, e.stdout, os.Stderr
 	started := time.Now()
 	failed := run.Run()
 	if failed != nil {
 		failed = fmt.Errorf("the editor failed: %w", failed)
 	}
-	saved, err := os.ReadFile(path)
-	if failed == nil && bytes.Equal(saved, shown) && time.Since(started) < atOnce && canAsk() {
+	saved, err := e.read(path, reasons)
+	if failed == nil && maps.Equal(saved, text) && time.Since(started) < atOnce && canAsk() {
 		failed = waitForEnter(path)
-		saved, err = os.ReadFile(path)
+		saved, err = e.read(path, reasons)
 	}
-	if errors.Is(err, os.ErrNotExist) {
-		err = errFileGone
+	if err = errors.Join(failed, err); err != nil || e.settle == nil {
+		return saved, err
 	}
-	if err != nil || reason == "" {
-		return saved, errors.Join(failed, err)
+	settled, err := e.settle(saved)
+	if err != nil {
+		return nil, err
 	}
-	saved = withoutReason(saved, reason)
-	return saved, errors.Join(failed, os.WriteFile(path, saved, 0o600))
+	return settled, putTexts(path, saved, settled)
+}
+
+// read takes the reasons out of the files too.
+func (e editing) read(path string, reasons texts) (texts, error) {
+	saved := texts{}
+	err := filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		content, err := os.ReadFile(file)
+		name, _ := filepath.Rel(path, file)
+		saved[strings.TrimPrefix(filepath.ToSlash(name), ".")] = string(content)
+		return err
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("the %s %w", e.kind(), errGone)
+	}
+	if err != nil {
+		return nil, err
+	}
+	clean := withoutReasons(saved, reasons)
+	if err := putTexts(path, saved, clean); err != nil || e.keep == nil {
+		return clean, err
+	}
+	return e.keep(clean), nil
+}
+
+func (e editing) kind() string {
+	if _, alone := e.opened[""]; alone {
+		return "file"
+	}
+	return "folder"
+}
+
+// putTexts writes only what is not there as it should be, so that an editor that is still open sees no other
+// change.
+func putTexts(path string, there, wanted texts) error {
+	for file, content := range wanted {
+		target := filepath.Join(path, filepath.FromSlash(file))
+		if now, isThere := there[file]; isThere && now == content {
+			continue
+		}
+		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.WriteFile(target, []byte(content), 0o600)); err != nil {
+			return err
+		}
+	}
+	for file := range there {
+		if _, stays := wanted[file]; !stays {
+			if err := os.Remove(filepath.Join(path, filepath.FromSlash(file))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// removeDraft takes out what was read from the draft, and says what the person has there besides it.
+func removeDraft(path string, read texts) error {
+	if err := putTexts(path, read, nil); err != nil {
+		return err
+	}
+	var left, folders []string
+	err := filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
+		name, _ := filepath.Rel(path, file)
+		switch {
+		case err != nil:
+			return err
+		case entry.Name() == ".git":
+			left = append(left, name)
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+		case entry.IsDir():
+			folders = append(folders, file)
+		default:
+			left = append(left, name)
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	// What is not empty stays.
+	for _, folder := range slices.Backward(folders) {
+		_ = os.Remove(folder)
+	}
+	if len(left) == 0 {
+		return nil
+	}
+	_, err = fmt.Fprintf(os.Stderr, "Warning: left out, because they are not records, and kept in %s: %s\n", path, strings.Join(left, ", "))
+	return err
 }
 
 // Less than it takes to read an item and leave, and more than an editor with a window takes to start. One that
@@ -124,11 +246,23 @@ func waitForEnter(path string) error {
 
 const reasonMark = "# xp: "
 
-// reasonOf answers the lines that go above the text, so that they can be read also when its fields are broken.
-func reasonOf(refused error, named string) string {
+// reasonsOf answers the lines that go above each text, so that they can be read also when its fields are broken.
+func reasonsOf(refused error, named string) texts {
 	if refused == nil {
-		return ""
+		return nil
 	}
+	all, inFolder := errors.AsType[core.NotAcceptedIn](refused)
+	if !inFolder {
+		return texts{"": reasonOf(refused, named)}
+	}
+	reasons := texts{}
+	for file, wrong := range all {
+		reasons[file] = reasonOf(wrong, named)
+	}
+	return reasons
+}
+
+func reasonOf(refused error, named string) string {
 	lines := strings.Split(refused.Error(), "\n")
 	if wrong, _ := errors.AsType[core.NotAccepted](refused); wrong != nil {
 		lines = strings.Split(wrong.Below(len(lines)+1).Error(), "\n")
@@ -137,13 +271,29 @@ func reasonOf(refused error, named string) string {
 		reasonMark + strings.Join(lines, "\n"+reasonMark) + "\n"
 }
 
-// The person may have written above the reason, or on it.
-func withoutReason(saved []byte, reason string) []byte {
-	if above, below, whole := bytes.Cut(saved, []byte(reason)); whole {
-		return append(bytes.Clone(above), below...)
+// A file with its reason may have been moved or copied.
+func withoutReasons(saved, reasons texts) texts {
+	clean := maps.Clone(saved)
+	for file := range saved {
+		for other, reason := range reasons {
+			if file != other {
+				clean[file] = strings.Replace(clean[file], reason, "", 1)
+			}
+		}
+		if reason, had := reasons[file]; had {
+			clean[file] = withoutReason(clean[file], reason)
+		}
 	}
-	for bytes.HasPrefix(saved, []byte(reasonMark)) {
-		_, saved, _ = bytes.Cut(saved, []byte("\n"))
+	return clean
+}
+
+// The person may have written above the reason, or on it.
+func withoutReason(saved, reason string) string {
+	if above, below, whole := strings.Cut(saved, reason); whole {
+		return above + below
+	}
+	for strings.HasPrefix(saved, reasonMark) {
+		_, saved, _ = strings.Cut(saved, "\n")
 	}
 	return saved
 }

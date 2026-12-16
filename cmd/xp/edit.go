@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
@@ -19,12 +18,18 @@ func editItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { editSettingsFlags(flags) }); named {
 		return editSettings(rest, stdout)
 	}
+	for recordType, edit := range map[string]subcommand{iterationType: editIteration, projectType: editProject} {
+		if rest, named := withoutType(args, recordType, func(flags *flag.FlagSet) { folderFlags(flags) }); named {
+			return edit(rest, stdout)
+		}
+	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project, output, fields := editFlags(flags)
 	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = "Without field flags it opens $EDITOR on the whole file of the item, the fields on top and the text below, and writes what was saved. " + draftNote + " " +
+			`All the items of an iteration, or of the project, are opened together, as a folder, with "xp edit iteration <number>" and "xp edit project". ` +
 			`The text alone of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
 			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
@@ -73,13 +78,16 @@ func editInEditor(workspace core.Workspace, name core.ItemName, output outputFor
 		return err
 	}
 	named := fmt.Sprintf("%s %d", read.Item.Type, read.Item.Number)
-	draft := func() (*os.File, error) { return workspace.NewDraft(read.Item.Project, named) }
-	return inEditor([]byte(read.Content), draft, named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
-		item, err := workspace.ChangeItemFile(core.FileChange{Project: name.Project, Number: name.Number, Read: read.Content, Content: string(saved)})
-		return func() error {
-			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
-		}, err
-	})
+	return editing{
+		opened: texts{"": read.Content}, named: named, otherwise: "give the fields to change as flags", stdout: stdout,
+		draft: func() (string, error) { return workspace.NewDraft(read.Item.Project, named) },
+		write: func(saved texts) (func() error, error) {
+			item, err := workspace.ChangeItemFile(core.FileChange{Project: name.Project, Number: name.Number, Read: read.Content, Content: saved[""]})
+			return func() error {
+				return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+			}, err
+		},
+	}.run()
 }
 
 func changeItem(workspace core.Workspace, read core.Item, change core.ItemChange) (core.Item, error) {

@@ -80,6 +80,9 @@ func TestATypeWordIsAlwaysATypeSoATypeWithoutItsLabelIsAWrongUse(t *testing.T) {
 		{[]string{"status", "story", "in_progress"}, "xp status: needs <number> <status>\n"},
 		{[]string{"recover", "--project", "feature-a", "spike", "pending"}, "xp recover: needs <number> <status>\n"},
 		{[]string{"close", "iteration"}, "xp close: needs <number>\n"},
+		{[]string{"edit", "iteration"}, "xp edit: needs <number>\n"},
+		{[]string{"edit", "--project", "feature-a", "iteration"}, "xp edit: needs <number>\n"},
+		{[]string{"edit", "project", "feature-a"}, "xp edit: unexpected argument feature-a\n"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
