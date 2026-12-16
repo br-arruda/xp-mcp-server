@@ -195,3 +195,10 @@ func lastCommits(t *testing.T, count string) string {
 }
 
 func errorOf[T any](_ T, err error) error { return err }
+
+func renameByHand(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(pathOf(from), pathOf(to)); err != nil {
+		t.Fatal(err)
+	}
+}

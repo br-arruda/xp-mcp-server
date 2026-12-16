@@ -66,6 +66,9 @@ func (w Workspace) write(label string, plan func(*draft) error, answer func(reco
 		if err := plan(&d); err != nil {
 			return gitstore.Change{}, w.withWholePaths(err)
 		}
+		if err := d.refuseBrokenPlaces(); err != nil {
+			return gitstore.Change{}, w.withWholePaths(err)
+		}
 		return d.change, nil
 	}, func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)

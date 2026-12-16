@@ -34,6 +34,28 @@ type Change struct {
 	Files   []records.File
 }
 
+// Paths answers every one that the change writes, moves or removes.
+func (c Change) Paths() []string {
+	var paths []string
+	if c.Move != nil {
+		paths = append(paths, c.Move.From, c.Move.To)
+	}
+	for _, file := range c.Files {
+		paths = append(paths, file.Path)
+	}
+	return paths
+}
+
+// The file that holds the text now, when the change also moves it.
+func (c Change) sourceOf(file records.File) string {
+	if c.Move == nil || !inPath(file.Path, c.Move.To) {
+		return file.Path
+	}
+	return c.Move.From + strings.TrimPrefix(file.Path, c.Move.To)
+}
+
+func inPath(file, place string) bool { return strings.HasPrefix(file+"/", place+"/") }
+
 func (s Store) Path(parts ...string) string {
 	return filepath.Join(append([]string{s.root, s.folder}, parts...)...)
 }
@@ -67,7 +89,7 @@ func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer fu
 	if err != nil {
 		return err
 	}
-	w := writer{Store: s, lock: lock}
+	w := writer{Store: s, lock: lock, ignored: map[string]bool{}}
 	for range 10 {
 		if err = w.write(project, plan); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
@@ -85,6 +107,8 @@ func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer fu
 type writer struct {
 	Store
 	lock *os.File
+	// The records that the person ignores and that the write changes; the others stay ignored.
+	ignored map[string]bool
 }
 
 var errChangedMeanwhile = errors.New("the records kept changing while they were being written, and nothing was changed; try again")
@@ -115,35 +139,42 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if change.Move == nil && len(change.Files) == 0 {
 		return nil
 	}
-	if err := w.refuseOver(waiting, change, project); err != nil {
+	if err := w.refuseOver(waiting, change); err != nil {
 		return err
 	}
 	return w.apply(change, seen.contents)
 }
 
-// Whatever is the reason for a change by hand not to be committed, no write goes over it. One that
-// came after the others were committed has its commit when the write is asked again.
-func (w writer) refuseOver(waiting []string, change Change, project string) error {
-	left, err := w.notCommitted(project)
+// Whatever is the reason for a change by hand not to be committed, no write goes over it. What can
+// still be committed is, when the write is asked again.
+func (w writer) refuseOver(waiting []string, change Change) error {
+	left, err := w.status(append([]string{"--ignored", "--"}, change.Paths()...)...)
 	if err != nil {
 		return err
 	}
-	for _, file := range left {
-		if !change.touches(file) {
+	var written []string
+	for _, file := range change.Files {
+		written = append(written, change.sourceOf(file))
+	}
+	again := false
+	for _, entry := range left {
+		// Another repository keeps what is in it, and what is ignored and not written goes along in a move.
+		if strings.HasSuffix(entry.file, "/") || entry.ignored && !slices.Contains(written, entry.file) {
 			continue
 		}
-		if !slices.Contains(waiting, file) {
-			return errChangedMeanwhile
+		if records.RecordOf(entry.file) == "" || slices.Contains(waiting, entry.file) {
+			return fmt.Errorf("%s has a change by hand that xp cannot commit, so nothing was changed; "+
+				"correct the problems that the backlog shows, or commit the change with git, and try again", w.Path(entry.file))
 		}
-		return fmt.Errorf("%s was changed by hand, and the change waits for a record to be corrected, so nothing was changed; "+
-			"correct what the problems of the project say, or commit the change with git, and try again", w.Path(file))
+		if entry.ignored {
+			w.ignored[entry.file] = true
+		}
+		again = true
+	}
+	if again {
+		return errChangedMeanwhile
 	}
 	return nil
-}
-
-func (c Change) touches(file string) bool {
-	return slices.ContainsFunc(c.Files, func(changed records.File) bool { return changed.Path == file }) ||
-		c.Move != nil && (strings.HasPrefix(file+"/", c.Move.From+"/") || strings.HasPrefix(file+"/", c.Move.To+"/"))
 }
 
 // A commit would join a merge, be lost with a commit that no branch holds, or take the marks of a
@@ -282,21 +313,41 @@ func inGroups(read records.Project, paths []string) map[string]group {
 	return groups
 }
 
-func (w writer) notCommitted(project string) ([]string, error) {
-	answer, err := w.run(nil, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--", project)
+func (w writer) notCommitted(place string) ([]string, error) {
+	args := []string{"--", place}
+	if len(w.ignored) > 0 {
+		args = append([]string{"--ignored"}, args...)
+	}
+	entries, err := w.status(args...)
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
-	for entry := range strings.SplitSeq(strings.TrimSuffix(answer, "\x00"), "\x00") {
-		if len(entry) < 4 {
-			continue
-		}
-		if file := strings.TrimPrefix(entry[3:], w.folder+"/"); records.RecordOf(file) != "" && !slices.Contains(paths, file) {
-			paths = append(paths, file)
+	for _, entry := range entries {
+		if records.RecordOf(entry.file) != "" && (!entry.ignored || w.ignored[entry.file]) && !slices.Contains(paths, entry.file) {
+			paths = append(paths, entry.file)
 		}
 	}
 	return paths, nil
+}
+
+type uncommitted struct {
+	file    string
+	ignored bool
+}
+
+func (w writer) status(args ...string) ([]uncommitted, error) {
+	answer, err := w.run(nil, append([]string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	var entries []uncommitted
+	for entry := range strings.SplitSeq(strings.TrimSuffix(answer, "\x00"), "\x00") {
+		if len(entry) > 3 {
+			entries = append(entries, uncommitted{file: strings.TrimPrefix(entry[3:], w.folder+"/"), ignored: entry[:2] == "!!"})
+		}
+	}
+	return entries, nil
 }
 
 // Two commits of the same content in the same second would be the same commit, and a host could take
@@ -336,7 +387,7 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 		}
 		undo, paths = append(undo, undoMove), moved
 		for _, file := range moved {
-			if strings.HasPrefix(file+"/", change.Move.To+"/") {
+			if inPath(file, change.Move.To) {
 				added = append(added, file)
 			}
 		}
@@ -371,7 +422,7 @@ func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string
 		return nil, nil, err
 	}
 	for file, content := range maps.Clone(seen) {
-		if file == asked.From || strings.HasPrefix(file, asked.From+"/") {
+		if inPath(file, asked.From) {
 			seen[asked.To+strings.TrimPrefix(file, asked.From)] = content
 		}
 	}

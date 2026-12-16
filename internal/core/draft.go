@@ -60,6 +60,17 @@ func (d *draft) refuseBroken(file string) error {
 	return broken(d.project, func(path string) bool { return path == file })
 }
 
+// What is in a folder with almost the name of an iteration is read, but no change by hand of it is
+// committed, so nothing is written there.
+func (d *draft) refuseBrokenPlaces() error {
+	for _, file := range d.change.Paths() {
+		if err := broken(d.project, func(path string) bool { return inFolder(path)(file) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func broken(project records.Project, concerns func(path string) bool) error {
 	found := problemsOf(project, concerns)
 	if len(found) == 0 {

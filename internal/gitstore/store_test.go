@@ -278,7 +278,9 @@ func TestARecordThatThePersonIgnoresIsStillWritten(t *testing.T) {
 	}
 	mustWrite(t, store, "create story", "sample/it01/S003.md", before)
 
-	checkCommits(t, root, "create story A sample/it01/S003.md", "move A sample/S004.md", "change story A sample/it01/S002.md", "create story A "+story)
+	checkCommits(t, root, "create story A sample/it01/S003.md", "move A sample/S004.md D sample/it01/S004.md",
+		"sample it01: S004 changed by hand A sample/it01/S004.md",
+		"change story M sample/it01/S002.md", "sample it01: S002 changed by hand A sample/it01/S002.md", "create story A "+story)
 }
 
 func TestARecordTakenOutOfTheIndexByHandIsStillWritten(t *testing.T) {
@@ -807,6 +809,21 @@ func TestNoWriteGoesOverAChangeByHandThatWaits(t *testing.T) {
 			checkCommits(t, root, "create spike A "+readme)
 		})
 	}
+}
+
+func TestNoWriteGoesOverWhatXPWouldNeverCommit(t *testing.T) {
+	store, root := sample(t)
+	for _, file := range []string{"sample/it3/S010.md", "sample/notes.txt"} {
+		byHand(t, root, file, "PRECIOUS")
+
+		err := write(store, "change", file, "by xp")
+
+		if err == nil || !strings.Contains(err.Error(), store.Path(file)) {
+			t.Errorf("Write() error = %v, want it refused with %s", err, file)
+		}
+		checkContent(t, root, file, "PRECIOUS")
+	}
+	checkCommits(t, root, "create story A "+story)
 }
 
 func TestWhatAPersonSavesBeforeThePlanReadsItIsCommittedFirst(t *testing.T) {
