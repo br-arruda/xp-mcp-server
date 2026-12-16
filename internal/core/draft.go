@@ -2,7 +2,6 @@ package core
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
@@ -36,10 +35,25 @@ func (d *draft) edit(file string, edits ...records.Edit) error {
 	}
 	changed, err := d.project.Change(file, content, edits...)
 	if err != nil {
-		return err
+		return ofWhatWasGiven(err)
 	}
 	d.change.Files = append(d.change.Files, records.File{Path: file, Content: changed})
 	return nil
+}
+
+// What was given is in no file yet, so a place in one would only mislead.
+func ofWhatWasGiven(err error) error {
+	if several, joined := err.(interface{ Unwrap() []error }); joined {
+		var refusals []error
+		for _, one := range several.Unwrap() {
+			refusals = append(refusals, ofWhatWasGiven(one))
+		}
+		return errors.Join(refusals...)
+	}
+	if problem, isProblem := errors.AsType[records.Problem](err); isProblem {
+		return errors.New(problem.Text)
+	}
+	return err
 }
 
 func (d *draft) refuseBroken(file string) error {
@@ -51,11 +65,18 @@ func broken(project records.Project, concerns func(path string) bool) error {
 	if len(found) == 0 {
 		return nil
 	}
-	var refusals []error
-	for _, problem := range found {
-		refusals = append(refusals, problem)
+	return mustBeCorrected(found)
+}
+
+// mustBeCorrected refuses a write until a person corrects the records by hand.
+type mustBeCorrected []records.Problem
+
+func (m mustBeCorrected) Error() string {
+	texts := []string{"nothing was changed, because a record has to be corrected by hand first:"}
+	for _, problem := range m {
+		texts = append(texts, problem.Error())
 	}
-	return fmt.Errorf("nothing was changed, because a record has to be corrected by hand first:\n%w", errors.Join(refusals...))
+	return strings.Join(texts, "\n")
 }
 
 func problemsOf(project records.Project, concerns func(path string) bool) []records.Problem {

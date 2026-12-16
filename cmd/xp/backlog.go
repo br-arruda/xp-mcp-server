@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -20,12 +21,12 @@ func writeBacklog(w io.Writer, backlog core.Backlog) error {
 			if i > 0 {
 				out.printf("\n")
 			}
-			out.printf("Iteration %s: %s\n", iteration.Label, iteration.Title)
+			out.printf("Iteration %d: %s\n", iteration.Number, iteration.Title)
 			if len(iteration.Items) > 0 {
-				out.printf("  LABEL\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
+				out.printf("  NUMBER\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
 			}
 			for _, item := range iteration.Items {
-				out.printf("  %s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Status, estimate(item), item.Title)
+				out.printf("  %d\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Status, estimate(item), item.Title)
 			}
 			out.printf("  %d done, %d discarded\n", iteration.DoneItems, iteration.DiscardedItems)
 		}
@@ -33,6 +34,7 @@ func writeBacklog(w io.Writer, backlog core.Backlog) error {
 			out.printf("\n")
 		}
 		out.printf("Closed iterations: %d\n", backlog.ClosedIterations)
+		writeProblems(out, backlog.Problems)
 	})
 }
 
@@ -40,13 +42,15 @@ func estimate(item core.BacklogItem) string {
 	if item.TimeBox != "" {
 		return item.TimeBox
 	}
-	switch points := item.Points.(type) {
-	case nil:
+	if item.Points == 0 {
 		return "-"
-	case float64:
-		return strconv.FormatFloat(points, 'f', -1, 64)
-	default:
-		return fmt.Sprint(points)
+	}
+	return strconv.Itoa(item.Points)
+}
+
+func writeProblems(out *printer, problems []string) {
+	if len(problems) > 0 {
+		out.printf("\nTo correct by hand:\n  %s\n", strings.ReplaceAll(strings.Join(problems, "\n"), "\n", "\n  "))
 	}
 }
 

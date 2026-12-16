@@ -67,7 +67,7 @@ func (w Workspace) createItem(request NewItem, create func(records.Project, int)
 			return err
 		}
 		if created, err = create(d.project, iteration); err != nil {
-			return err
+			return ofWhatWasGiven(err)
 		}
 		d.change.Files = append(d.change.Files, created)
 		d.says(created.Path, "created")

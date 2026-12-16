@@ -1,84 +1,71 @@
 package core
 
 import (
-	"database/sql"
-	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type ItemChange struct {
-	Project  string
-	Label    string
-	Version  string
-	Title    string
-	Document map[string]any
+	Project string
+	Number  string
+	Version string
+	// Only what is given changes; an empty value takes the field away.
+	Fields map[string]any
+}
+
+var changeableFields = map[string][]string{
+	storyType: {"title", "acceptance_criteria", "points", "theme", "origin"},
+	spikeType: {"title", "uncertainties", "time_box", "theme", "origin"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
-	labels := ItemLabels{Project: change.Project, Label: change.Label}
-	return w.writeItem(labels, findItem, func(tx *sql.Tx, _ projectEntry, item Item) error {
-		if err := item.RefuseIfClosed(); err != nil {
+	name := ItemName{Project: change.Project, Number: change.Number}
+	return w.writeItem(name, findItem, func(d *draft, held records.Item) error {
+		if err := refuseIfClosed(held); err != nil {
 			return err
 		}
-		if err := refuseLabelOrType(item, change.Document); err != nil {
-			return err
-		}
-		if change.Version != item.Version {
-			return staleVersion(item, change.Version)
-		}
-		if change.Title != "" {
-			item.Title = change.Title
-		}
-		maps.Copy(item.Document, change.Document)
-		if err := validateDocument[item.Type](item.Document); err != nil {
-			return err
-		}
-		document, err := json.Marshal(item.stored())
+		edits, err := editsOf(held.Type, change.Fields)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE records SET title = ?, updated_at = `+now+`, document = ? WHERE id = ?`,
-			item.Title, string(document), item.ID)
-		return err
+		if err := w.refuseStale(d, held, change.Version); err != nil {
+			return err
+		}
+		d.says(held.Path, strings.ReplaceAll(strings.Join(slices.Sorted(maps.Keys(change.Fields)), ", "), "_", " ")+" changed")
+		return d.edit(held.Path, append(edits, records.SetField("updated_at", now()))...)
 	})
 }
 
-func (item Item) stored() map[string]any {
-	document := maps.Clone(item.Document)
-	if item.StartedAt != "" {
-		document["started_at"] = item.StartedAt
+func editsOf(itemType string, fields map[string]any) ([]records.Edit, error) {
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("give at least one field of the %s to change: %s", itemType, strings.Join(changeableFields[itemType], ", "))
 	}
-	if item.StartedBy != "" {
-		document["started_by"] = item.StartedBy
+	var edits []records.Edit
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		if !slices.Contains(changeableFields[itemType], name) {
+			return nil, fmt.Errorf("the field %q of a %s is not changed here; the fields that are: %s",
+				name, itemType, strings.Join(changeableFields[itemType], ", "))
+		}
+		text := ""
+		switch value := fields[name].(type) {
+		case nil:
+		case string, int, float64:
+			text = fmt.Sprint(value)
+		default:
+			return nil, fmt.Errorf("the field %q must be one text or number, not a list or a group", name)
+		}
+		switch {
+		case slices.Contains(sectionNames, name):
+			edits = append(edits, records.SetSection(name, text))
+		case text == "":
+			edits = append(edits, records.RemoveField(name))
+		default:
+			edits = append(edits, records.SetField(name, text))
+		}
 	}
-	if item.TextPlace != nil {
-		document["text_place"] = item.TextPlace
-	}
-	return document
-}
-
-// The current item goes whole into the refusal so that the caller merges its change into it and
-// tries again without another read.
-func staleVersion(current Item, read string) error {
-	content, err := json.Marshal(current)
-	if err != nil {
-		return err
-	}
-	return fmt.Errorf("%s %q changed since version %s was read, and nothing was changed; merge your change "+
-		"into the %s as it is now, below, and try again with its version:\n%s",
-		current.Type, current.Label, read, current.Type, content)
-}
-
-func refuseLabelOrType(item Item, document map[string]any) error {
-	if _, given := document["label"]; given {
-		return fmt.Errorf("the label of %s %q never changes; create another %s with the new label and discard this one, "+
-			"with a reason that names the new label", item.Type, item.Label, item.Type)
-	}
-	if _, given := document["type"]; given {
-		other := map[string]string{"story": "spike", "spike": "story"}[item.Type]
-		return fmt.Errorf("the type of %s %q never changes; create a %s and discard this %s",
-			item.Type, item.Label, other, item.Type)
-	}
-	return nil
+	return edits, nil
 }

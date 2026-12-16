@@ -9,13 +9,12 @@ import (
 
 func TestTheBacklogNamesItsProjectAndPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndTheCountsOfTheClosedOnes(t *testing.T) {
 	backlog := core.Backlog{Project: "feature-a", ClosedIterations: 3, Iterations: []core.BacklogIteration{
-		{Label: "1", Title: "Walking skeleton", DoneItems: 2, DiscardedItems: 1, Items: []core.BacklogItem{
-			{Type: "story", Label: "7", Title: "Command line", Status: "in_progress", Points: float64(2)},
-			{Type: "spike", Label: "14a", Title: "Worktrees", Status: "pending", TimeBox: "2h"},
-			{Type: "story", Label: "8", Title: "Unestimated", Status: "pending"},
-			{Type: "story", Label: "9", Title: "Half a point", Status: "pending", Points: 0.5},
+		{Number: 1, Title: "Walking skeleton", DoneItems: 2, DiscardedItems: 1, Items: []core.BacklogItem{
+			{Type: "story", Number: 7, Title: "Command line", Status: "in_progress", Points: 2},
+			{Type: "spike", Number: 14, Title: "Worktrees", Status: "pending", TimeBox: "2h"},
+			{Type: "story", Number: 8, Title: "Unestimated", Status: "pending"},
 		}},
-		{Label: "2", Title: "Nothing open", Items: []core.BacklogItem{}},
+		{Number: 2, Title: "Nothing open", Items: []core.BacklogItem{}},
 	}}
 	var out strings.Builder
 
@@ -26,11 +25,10 @@ func TestTheBacklogNamesItsProjectAndPrintsEachOpenIterationWithItsOpenItemsAsAn
 	want := `Project feature-a
 
 Iteration 1: Walking skeleton
-  LABEL  TYPE   STATUS       ESTIMATE  TITLE
-  7      story  in_progress  2         Command line
-  14a    spike  pending      2h        Worktrees
-  8      story  pending      -         Unestimated
-  9      story  pending      0.5       Half a point
+  NUMBER  TYPE   STATUS       ESTIMATE  TITLE
+  7       story  in_progress  2         Command line
+  14      spike  pending      2h        Worktrees
+  8       story  pending      -         Unestimated
   2 done, 1 discarded
 
 Iteration 2: Nothing open

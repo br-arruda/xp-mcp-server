@@ -16,11 +16,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `usage: %[1]s <verb> [type] [flags] <label>
+const usage = `usage: %[1]s <verb> [type] [flags] <number>
 
 The verb comes first, then the type of record. For a story or a spike the type may be left out,
-because one label names one story or spike in the whole project.
-A label cannot be a word of the command line: a verb, a type, a status or an artifact of the settings.
+because one number names one story or spike in the whole project: 66, or S066 as its file is named.
+The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 
   mcp                                start the MCP server over standard input and output
   backlog                            print the open backlog of the project
@@ -29,15 +29,15 @@ A label cannot be a word of the command line: a verb, a type, a status or an art
   list items|stories|spikes          list the stories and spikes of the project in the order of the backlog
   show [story|spike]                 print a story or a spike whole
   show iteration                     print an iteration whole, with all its stories and spikes
-  show text [story|spike|iteration]  print the text of a story, a spike or an iteration exactly as it is
-  show settings                      print where each artifact of the project lives and the language of the records
+  show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
+  show settings                      print where each artifact of the project lives, the language of the records and their sections
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
   create story                       create a pending story at the end of an iteration
   create spike                       create a pending spike at the end of an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
-  edit settings                      change where one artifact of the project lives, moving no file, or the language of the records
+  edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading
   move [story|spike]                 reorder a story or a spike, or move a pending one to another iteration
   status [story|spike]               change the status of a story or a spike
   close iteration                    close an iteration whose stories and spikes are all done or discarded
@@ -200,12 +200,12 @@ func showItem(args []string, stdout io.Writer) error {
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project, output, deleted := showFlags(flags)
-	itemType, positional, err := parseItem(flags, args, labelArgument)
+	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = `An iteration is shown with "xp show iteration <label>", ` +
-			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <label>", ` +
-			`and where each artifact of the project lives and the language of the records with "xp show settings".`
+		asked.note = `An iteration is shown with "xp show iteration <number>", ` +
+			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <number>", ` +
+			`and where each artifact of the project lives, the language of the records and their sections with "xp show settings".`
 		return asked
 	}
 	if err != nil {
@@ -219,11 +219,11 @@ func showItem(args []string, stdout io.Writer) error {
 	if *deleted {
 		read = workspace.ReadDeletedItem
 	}
-	item, err := read(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
+	item, err := read(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, workspace, *project, item) })
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
 }
 
 func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, deleted *bool) {
@@ -239,7 +239,7 @@ const (
 )
 
 func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
-	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file of the text")
+	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file")
 }
 
 // The words "iteration", "text" and "settings" are the type of what is shown or edited, so like any type
@@ -260,7 +260,7 @@ func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest [
 func showText(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show text", flag.ContinueOnError)
 	project, output, path := textFlags(flags)
-	recordType, positional, err := parseTyped(flags, args, textTypeWords, labelArgument)
+	recordType, positional, err := parseTyped(flags, args, textTypeWords, numberArgument)
 	if err != nil {
 		return err
 	}
@@ -273,16 +273,16 @@ func showText(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	labels := core.ItemLabels{Project: *project, Label: positional[0], Type: recordType}
+	name := core.ItemName{Project: *project, Number: positional[0], Type: recordType}
 	if *path {
-		textPath, err := workspace.TextPath(labels)
+		textPath, err := workspace.TextPath(name)
 		if err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(stdout, textPath)
 		return err
 	}
-	text, err := workspace.ReadText(labels)
+	text, err := workspace.ReadText(name)
 	if err != nil {
 		return err
 	}
@@ -296,15 +296,9 @@ func moveItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("move", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
-	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
-	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
-	itemType, positional, err := parseItem(flags, args, labelArgument)
-	var asked help
-	if errors.As(err, &asked) {
-		asked.note = "With --iteration its text goes along to the folder of that iteration; " +
-			"when the place there already holds a file, the move is refused and nothing moves."
-		return asked
-	}
+	before := flags.String("before", "", "number of the item it goes before; without it, it goes to the end")
+	iteration := flags.String("iteration", "", "number of the open iteration a pending item goes to")
+	itemType, positional, err := parseItem(flags, args, numberArgument)
 	if err != nil {
 		return err
 	}
@@ -312,22 +306,22 @@ func moveItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
+	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
 	item, err := changePosition(workspace, read, core.ItemMove{
-		Project: *project, Label: positional[0], Before: *before, Iteration: *iteration,
+		Project: *project, Number: positional[0], Before: *before, Iteration: *iteration,
 	})
 	if err != nil {
 		return err
 	}
 	place := "at the end of"
 	if *before != "" {
-		place = fmt.Sprintf("before %q in", *before)
+		place = "before " + *before + " in"
 	}
 	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %q is now %s iteration %q.\n", capitalized(item.Type), item.Label, place, item.Iteration))
+		printf(stdout, "%s %d is now %s iteration %d.\n", capitalized(item.Type), item.Number, place, item.Iteration))
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
@@ -335,9 +329,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
-	discovery := flags.String("discovery", "", "what the spike found out; needed to conclude a spike")
+	findings := flags.String("findings", "", "what the spike found out, one markdown text; needed to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
-	itemType, positional, err := parseItem(flags, args, labelArgument, "<status>")
+	itemType, positional, err := parseItem(flags, args, numberArgument, "<status>")
 	if err != nil {
 		return err
 	}
@@ -345,18 +339,18 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
+	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
-		Project: *project, Label: positional[0], Status: positional[1], Reason: *reason, Discovery: *discovery, By: *by,
+		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings, By: *by,
 	})
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, printf(stdout, "%s %q of iteration %q is now %s.\n",
-		capitalized(item.Type), item.Label, item.Iteration, item.Status))
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now %s.\n",
+		capitalized(item.Type), item.Number, item.Iteration, item.Status))
 }
 
 func changePosition(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
@@ -379,29 +373,29 @@ func closeRecord(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
-	recordType, positional, err := typed(flags, args, []string{iterationType}, []string{labelArgument})
+	recordType, positional, err := typed(flags, args, []string{iterationType}, []string{numberArgument})
 	if err != nil {
 		return err
 	}
 	if recordType == "" {
-		return misuse{`name the type of what to close, as in "close iteration <label>"`}
+		return misuse{`name the type of what to close, as in "close iteration <number>"`}
 	}
-	if err := checkCount(positional, []string{labelArgument}); err != nil {
+	if err := checkCount(positional, []string{numberArgument}); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Label: positional[0], Reason: *reason})
+	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Number: positional[0], Reason: *reason})
 	if err != nil {
 		return err
 	}
 	return writeRecord(stdout, *output, iteration,
-		printf(stdout, "Iteration %q is now closed, %s.\n", iteration.Label, iteration.Ending))
+		printf(stdout, "Iteration %d is now closed, %s.\n", iteration.Number, iteration.Ending))
 }
 
-const labelArgument = "<label>"
+const numberArgument = "<number>"
 
 func projectFlag(flags *flag.FlagSet) *string {
 	return flags.String("project", "", "label of the project")
@@ -455,9 +449,7 @@ func parseTyped(flags *flag.FlagSet, args, typeWords []string, arguments ...stri
 	return recordType, positional, checkCount(positional, arguments)
 }
 
-// The type word comes first or after the flags, right before the arguments. Without it, a word of the
-// command line is not a label; right after it, any word is, so that a record an earlier build labeled with
-// such a word is still reached.
+// The type word comes first or after the flags, right before the arguments.
 func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType string, positional []string, err error) {
 	if len(args) > 0 && slices.Contains(typeWords, args[0]) {
 		err := parseFlags(flags, args[1:], arguments)
@@ -471,7 +463,7 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 		return positional[0], positional[1:], nil
 	}
 	if len(positional) > 0 && slices.Contains(core.ReservedLabels(), positional[0]) {
-		return "", nil, misuse{fmt.Sprintf("%q is a word of the command line, not a label", positional[0])}
+		return "", nil, misuse{fmt.Sprintf("%q is a word of the command line, not a number", positional[0])}
 	}
 	return "", positional, nil
 }

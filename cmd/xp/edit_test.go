@@ -8,18 +8,19 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-const changedElsewhere = `story "1" changed since it was read, and nothing was changed; this is the story now:` + "\n" +
-	"Story 1: Changed elsewhere\nIteration: 1\nStatus: pending\nAcceptance criteria:\n  - It works."
+// The path of the file comes after it.
+const changedElsewhere = `story 1 changed since it was read, and nothing was changed; this is the story now:` + "\n" +
+	"Story 1: Changed elsewhere\nIteration: 1\nStatus: pending\nFile: "
 
 func TestAChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 	workspace, read := storyChangedElsewhere(t)
 
-	_, err := changeItem(workspace, read, core.ItemChange{Label: "1", Title: "Mine"})
+	_, err := changeItem(workspace, read, core.ItemChange{Number: "1", Fields: map[string]any{"title": "Mine"}})
 
-	if err == nil || err.Error() != changedElsewhere {
+	if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\nAcceptance criteria:\nIt works.") {
 		t.Errorf("changeItem() from a stale read = %v, want %q", err, changedElsewhere)
 	}
-	if story, _ := workspace.ReadItem(core.ItemLabels{Label: "1"}); story.Title != "Changed elsewhere" {
+	if story, _ := workspace.ReadItem(core.ItemName{Number: "1"}); story.Title != "Changed elsewhere" {
 		t.Errorf("story after the refused change = %+v, want the title written elsewhere", story)
 	}
 }
@@ -27,15 +28,15 @@ func TestAChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 func TestAMoveOrAStatusChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 	workspace, read := storyChangedElsewhere(t)
 
-	_, moved := changePosition(workspace, read, core.ItemMove{Label: "1"})
-	_, started := changeItemStatus(workspace, read, core.StatusChange{Label: "1", Status: "in_progress"})
+	_, moved := changePosition(workspace, read, core.ItemMove{Number: "1"})
+	_, started := changeItemStatus(workspace, read, core.StatusChange{Number: "1", Status: "in_progress"})
 
 	for name, err := range map[string]error{"changePosition()": moved, "changeItemStatus()": started} {
-		if err == nil || err.Error() != changedElsewhere {
+		if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\nAcceptance criteria:\nIt works.") {
 			t.Errorf("%s from a stale read = %v, want %q", name, err, changedElsewhere)
 		}
 	}
-	if story, _ := workspace.ReadItem(core.ItemLabels{Label: "1"}); story.Status != "pending" {
+	if story, _ := workspace.ReadItem(core.ItemName{Number: "1"}); story.Status != "pending" {
 		t.Errorf("story after the refused changes = %+v, want it still pending", story)
 	}
 }
@@ -50,16 +51,16 @@ func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 	if _, err := workspace.CreateProject("feature-a"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.CreateIteration(core.NewIteration{Label: "1", Title: "First"}); err != nil {
+	if _, err := workspace.CreateIteration(core.NewIteration{Title: "First"}); err != nil {
 		t.Fatal(err)
 	}
 	read, err := workspace.CreateStory(core.NewItem{
-		Iteration: "1", Label: "1", Title: "Story one", Document: map[string]any{"acceptance_criteria": []any{"It works."}},
+		Iteration: "1", Title: "Story one", AcceptanceCriteria: "It works.",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.ChangeItem(core.ItemChange{Label: "1", Version: read.Version, Title: "Changed elsewhere"}); err != nil {
+	if _, err := workspace.ChangeItem(core.ItemChange{Number: "1", Version: read.Version, Fields: map[string]any{"title": "Changed elsewhere"}}); err != nil {
 		t.Fatal(err)
 	}
 	return workspace, read

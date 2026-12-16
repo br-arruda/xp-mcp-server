@@ -2,147 +2,12 @@ package core_test
 
 import (
 	"encoding/json"
-	"fmt"
-	"path/filepath"
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
-	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
-
-func TestAProjectWithNothingSetAnswersTheDefaultStorageWritingNothing(t *testing.T) {
-	for name, prepare := range map[string]func(t *testing.T, workspace core.Workspace, database string){
-		"created now": func(t *testing.T, workspace core.Workspace, _ string) { createProject(t, workspace, "feature-a") },
-		"written before settings existed": func(t *testing.T, _ core.Workspace, database string) {
-			copyFile(t, databaseAt4bd4c88, database)
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			home := gittest.IsolateFromTheUser(t)
-			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-			database := databaseOf(home, "feature-a")
-			prepare(t, workspace, database)
-			before := everyRecord(t, database)
-
-			settings, err := workspace.ReadSettings("")
-			if err != nil {
-				t.Fatalf("ReadSettings() error = %v", err)
-			}
-
-			folder := filepath.Dir(database)
-			want := []core.Destination{
-				{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
-				{Artifact: "decisions", Storage: "repository", Path: "docs/decisions/", Resolved: "docs/decisions/"},
-				{Artifact: "contracts", Storage: "repository", Path: "docs/", Resolved: "docs/"},
-				{Artifact: "spikes", Storage: "repository", Path: "spikes/", Resolved: "spikes/"},
-				{Artifact: "item_texts", Storage: "local", Path: "iterations/", Resolved: filepath.Join(folder, "iterations")},
-			}
-			if settings.Project != "feature-a" || !reflect.DeepEqual(settings.Storage, want) || len(settings.Version) != 16 {
-				t.Errorf("ReadSettings() = %+v, want the defaults %+v of project feature-a with a version", settings, want)
-			}
-			if settings.Language != (core.Language{Mode: "repository"}) {
-				t.Errorf("ReadSettings() language = %+v, want the mode repository", settings.Language)
-			}
-			if after := everyRecord(t, database); !reflect.DeepEqual(after, before) {
-				t.Errorf("the records after reading the settings are %v, want them untouched: %v", after, before)
-			}
-		})
-	}
-}
-
-func TestAChangeSetsOneArtifactAndAnswersTheSettingsSayingNoFileMoved(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	read := readSettings(t, workspace)
-
-	changed, err := workspace.ChangeSettings(core.SettingsChange{
-		Artifact: "decisions", Storage: "local", Path: "records/decisions/", Version: read.Version,
-	})
-	if err != nil {
-		t.Fatalf("ChangeSettings() error = %v", err)
-	}
-
-	again := readSettings(t, workspace)
-	want := core.Destination{Artifact: "decisions", Storage: "local", Path: "records/decisions/",
-		Resolved: filepath.Join(filepath.Dir(databaseOf(home, "feature-a")), "records", "decisions")}
-	if again.Storage[1] != want || again.Version == read.Version {
-		t.Errorf("ReadSettings() after the change = %+v, want decisions at %+v and a new version", again, want)
-	}
-	if !reflect.DeepEqual(again.Storage, changed.Storage) || changed.Version != again.Version {
-		t.Errorf("ChangeSettings() = %+v, want the settings as read after it, %+v", changed, again)
-	}
-	if changed.Moved == "" || again.Moved != "" {
-		t.Errorf("the answer of the change says %q and that of the read %q, want only the change to say no file was moved",
-			changed.Moved, again.Moved)
-	}
-}
-
-func TestAChangeSetsTheLanguageInEachModeAndTheVersionCoversIt(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	read := readSettings(t, workspace)
-
-	for _, want := range []core.Language{{Mode: "fixed", Language: "Português do Brasil"}, {Mode: "user"}, {Mode: "repository"}} {
-		changed, err := workspace.ChangeSettings(core.SettingsChange{
-			LanguageMode: want.Mode, Language: want.Language, Version: read.Version,
-		})
-		if err != nil {
-			t.Fatalf("ChangeSettings(%+v) error = %v", want, err)
-		}
-
-		again := readSettings(t, workspace)
-		if again.Language != want || again.Version == read.Version || !reflect.DeepEqual(again.Storage, read.Storage) {
-			t.Errorf("ReadSettings() after changing the language to %+v = %+v, want that language, a new version and the "+
-				"storage untouched %+v", want, again, read.Storage)
-		}
-		if !reflect.DeepEqual(changed, again) {
-			t.Errorf("ChangeSettings(%+v) = %+v, want the settings as read after it, %+v, saying nothing about files", want, changed, again)
-		}
-		read = again
-	}
-}
-
-func TestAChangeFromAStaleVersionChangesNothingAndTheRefusalCarriesTheCurrentSettings(t *testing.T) {
-	storage := core.SettingsChange{Artifact: "spikes", Storage: "local", Path: "spikes/"}
-	language := core.SettingsChange{LanguageMode: "fixed", Language: "English"}
-	for name, changes := range map[string][2]core.SettingsChange{
-		"storage after storage":   {storage, {Artifact: "contracts", Storage: "local", Path: "contracts/"}},
-		"language after storage":  {storage, language},
-		"storage after language":  {language, storage},
-		"language after language": {language, {LanguageMode: "user"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			gittest.IsolateFromTheUser(t)
-			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-			createProject(t, workspace, "feature-a")
-			read := readSettings(t, workspace)
-			earlier, stale := changes[0], changes[1]
-			earlier.Version, stale.Version = read.Version, read.Version
-			if _, err := workspace.ChangeSettings(earlier); err != nil {
-				t.Fatal(err)
-			}
-			current := readSettings(t, workspace)
-
-			_, err := workspace.ChangeSettings(stale)
-
-			answer, marshalErr := json.Marshal(current)
-			if marshalErr != nil {
-				t.Fatal(marshalErr)
-			}
-			want := `the settings of project "feature-a" changed since version ` + read.Version + ` was read, and nothing was changed; ` +
-				"merge your change into the settings as they are now, below, and try again with their version:\n" + string(answer)
-			if err == nil || err.Error() != want {
-				t.Errorf("ChangeSettings() error = %v, want %q", err, want)
-			}
-			if after := readSettings(t, workspace); !reflect.DeepEqual(after, current) {
-				t.Errorf("ReadSettings() after the refusal = %+v, want %+v", after, current)
-			}
-		})
-	}
-}
 
 func readSettings(t *testing.T, workspace core.Workspace) core.Settings {
 	t.Helper()
@@ -153,72 +18,115 @@ func readSettings(t *testing.T, workspace core.Workspace) core.Settings {
 	return settings
 }
 
-func TestAChangeIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	read := readSettings(t, workspace)
-	outside := `the path %q leaves its root; give a path relative to the root of the repository, or to the folder of the ` +
-		`project when the storage is local, that stays inside it`
-	either := "give either an artifact with its storage and its path, or the language mode, with the language when the mode is fixed"
+func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testing.T) {
+	workspace := newProject(t)
+	before := files(t)
 
-	for _, refused := range []struct {
-		change core.SettingsChange
-		want   string
-	}{
-		{core.SettingsChange{Artifact: "backlog", Storage: "local", Path: "backlog/"},
-			`the artifact "backlog" is not one of project_document, decisions, contracts, spikes, item_texts`},
-		{core.SettingsChange{Artifact: "decisions", Storage: "github", Path: "docs/"},
-			`the storage "github" is neither repository nor local`},
-		{core.SettingsChange{Artifact: "item_texts", Storage: "repository", Path: "docs/iterations/"},
-			`the texts of the items are kept only in the local folder of the project, because the server never reads or ` +
-				`writes files of the repository; give the storage local for item_texts`},
-		{core.SettingsChange{Artifact: "decisions", Storage: "local", Path: ""},
-			`the path of artifact "decisions" is empty; give a path relative to the root of the repository, or to the ` +
-				`folder of the project when the storage is local`},
-		{core.SettingsChange{Artifact: "decisions", Storage: "repository", Path: "/tmp/decisions/"},
-			fmt.Sprintf(outside, "/tmp/decisions/")},
-		{core.SettingsChange{Artifact: "item_texts", Storage: "local", Path: "../other/iterations/"},
-			fmt.Sprintf(outside, "../other/iterations/")},
-		{core.SettingsChange{}, either},
-		{core.SettingsChange{Artifact: "decisions", Storage: "local", Path: "decisions/", LanguageMode: "user"},
-			either + `, not both`},
-		{core.SettingsChange{LanguageMode: "english"},
-			`the language mode "english" is not one of repository, user, fixed`},
-		{core.SettingsChange{Language: "English"},
-			`the language mode "" is not one of repository, user, fixed`},
-		{core.SettingsChange{LanguageMode: "fixed"},
-			`the language mode fixed needs the name of the language in which the records are written`},
-		{core.SettingsChange{LanguageMode: "user", Language: "English"},
-			`a language is named only with the mode fixed; the mode "user" takes none`},
-	} {
-		refused.change.Version = read.Version
-		_, err := workspace.ChangeSettings(refused.change)
+	settings := readSettings(t, workspace)
 
-		if err == nil || err.Error() != refused.want {
-			t.Errorf("ChangeSettings(%+v) error = %v, want %q", refused.change, err, refused.want)
-		}
+	want := core.Settings{
+		Project: "sample", Language: core.Language{Mode: "repository"}, Version: settings.Version,
+		Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "uncertainties": "Uncertainties", "findings": "Findings"},
+		Storage: []core.Destination{
+			{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
+			{Artifact: "decisions", Storage: "repository", Path: "docs/decisions/", Resolved: "docs/decisions/"},
+			{Artifact: "contracts", Storage: "repository", Path: "docs/", Resolved: "docs/"},
+			{Artifact: "spikes", Storage: "repository", Path: "spikes/", Resolved: "spikes/"},
+		},
 	}
-	if after := readSettings(t, workspace); !reflect.DeepEqual(after, read) {
-		t.Errorf("ReadSettings() after the refusals = %+v, want %+v", after, read)
+	if !reflect.DeepEqual(settings, want) || settings.Version == "" {
+		t.Errorf("ReadSettings() = %+v, want %+v", settings, want)
+	}
+	checkSameFiles(t, before)
+}
+
+func TestAChangeSetsOneArtifactAndAnswersTheSettingsSayingNoFileMoved(t *testing.T) {
+	workspace := newProject(t)
+	read := readSettings(t, workspace)
+
+	settings, err := workspace.ChangeSettings(core.SettingsChange{Artifact: "decisions", Storage: "local", Path: "adr/", Version: read.Version})
+
+	want := read
+	want.Storage[1] = core.Destination{Artifact: "decisions", Storage: "local", Path: "adr/", Resolved: pathOf("sample/adr")}
+	want.Version, want.Moved = settings.Version, "No file was moved: what is at the old destination stays there."
+	if err != nil || !reflect.DeepEqual(settings, want) {
+		t.Errorf("ChangeSettings() = %+v, %v, want %+v", settings, err, want)
+	}
+	if log := lastCommits(t, "1"); log != "sample: settings changed\n" {
+		t.Errorf("log = %q", log)
 	}
 }
 
-func TestAPathOfItemTextsThroughSomethingThatIsNotAFolderIsRefused(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	read := readSettings(t, workspace)
-
-	for _, path := range []string{"xp.db", "xp.db/texts/"} {
-		_, err := workspace.ChangeSettings(core.SettingsChange{Artifact: "item_texts", Storage: "local", Path: path, Version: read.Version})
-
-		want := fmt.Sprintf(`the path %q of item_texts passes through xp.db, which is not a folder; the texts of the items need a folder`, path)
-		if err == nil || err.Error() != want {
-			t.Errorf("ChangeSettings(%q) error = %v, want %q", path, err, want)
+func TestAChangeSetsTheLanguageInEachModeAndTheVersionCoversIt(t *testing.T) {
+	workspace := newProject(t)
+	versions := map[string]bool{readSettings(t, workspace).Version: true}
+	for _, language := range []core.Language{{Mode: "user"}, {Mode: "fixed", Language: "Português"}, {Mode: "fixed", Language: "English"}} {
+		settings, err := workspace.ChangeSettings(core.SettingsChange{
+			LanguageMode: language.Mode, Language: language.Language, Version: readSettings(t, workspace).Version,
+		})
+		if err != nil || settings.Language != language || settings.Moved != "" || versions[settings.Version] {
+			t.Errorf("ChangeSettings(%+v) = %+v, %v, want it under another version", language, settings, err)
 		}
+		versions[settings.Version] = true
 	}
-	if after := readSettings(t, workspace); !reflect.DeepEqual(after, read) {
-		t.Errorf("ReadSettings() after the refusals = %+v, want %+v", after, read)
+}
+
+func TestTheHeadingOfASectionIsSetBeforeTheFirstRecordThatHasIt(t *testing.T) {
+	workspace := newProject(t)
+	set := func(section, heading string) (core.Settings, error) {
+		return workspace.ChangeSettings(core.SettingsChange{Section: section, Heading: heading, Version: readSettings(t, workspace).Version})
 	}
+
+	settings, err := set("acceptance_criteria", "Critérios de aceite")
+
+	if err != nil || settings.Sections["acceptance_criteria"] != "Critérios de aceite" || settings.Sections["findings"] != "Findings" {
+		t.Errorf("ChangeSettings() = %+v, %v, want the new heading beside the others", settings, err)
+	}
+	story := createStory(t, workspace, "1", "Story")
+	if text := readText(t, workspace, core.ItemName{Number: "1"}).Text; text != "\n## Critérios de aceite\n\n- It works.\n" || story.AcceptanceCriteria != "- It works." {
+		t.Errorf("text = %q and criteria %q, want them under the heading of the project", text, story.AcceptanceCriteria)
+	}
+	checkRefused(t, "another heading", errorOf(set("acceptance_criteria", "Criteria")), `is already "## Critérios de aceite" in the records 1`)
+}
+
+func TestAChangeOfSettingsFromAStaleVersionIsRefusedWithThemAsTheyAre(t *testing.T) {
+	workspace := newProject(t)
+	stale := readSettings(t, workspace).Version
+	writeByHand(t, "sample/project.md", "---\nlanguage:\n  mode: user\n---\n")
+	current := readSettings(t, workspace)
+	before := files(t)
+
+	_, err := workspace.ChangeSettings(core.SettingsChange{LanguageMode: "repository", Version: stale})
+
+	answer, _ := json.Marshal(current)
+	want := `the settings of project "sample" changed since version ` + stale + " was read, and nothing was changed; merge your change " +
+		"into the settings as they are now, below, and try again with their version:\n" + string(answer)
+	var refusal core.StaleSettings
+	if err == nil || err.Error() != want || !errors.As(err, &refusal) || current.Language.Mode != "user" {
+		t.Errorf("ChangeSettings() error = %v, want %q", err, want)
+	}
+	checkSameFiles(t, before)
+}
+
+func TestAChangeOfSettingsIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
+	workspace := newProject(t)
+	before := files(t)
+	version := readSettings(t, workspace).Version
+	for says, change := range map[string]core.SettingsChange{
+		`the artifact "item_texts" is not one of project_document, decisions, contracts, spikes`: {Artifact: "item_texts", Storage: "local", Path: "a"},
+		`the storage "cloud" is neither repository nor local`:                                    {Artifact: "spikes", Storage: "cloud", Path: "a"},
+		`the path of artifact "spikes" is empty`:                                                 {Artifact: "spikes", Storage: "local"},
+		`the path "../a" leaves its root`:                                                        {Artifact: "spikes", Storage: "local", Path: "../a"},
+		`the language mode "any" is not one of repository, user, fixed`:                          {LanguageMode: "any"},
+		"the language mode fixed needs the name of the language":                                 {LanguageMode: "fixed"},
+		"a language is named only with the mode fixed":                                           {LanguageMode: "user", Language: "English"},
+		`the section "notes" is not one of acceptance_criteria, uncertainties, findings`:         {Section: "notes", Heading: "Notes"},
+		`the heading of the section "findings" is empty`:                                         {Section: "findings"},
+		"give one change": {},
+		"give one change: an artifact with its storage": {Section: "findings", Heading: "a", LanguageMode: "user"},
+	} {
+		change.Version = version
+		checkRefused(t, "ChangeSettings()", errorOf(workspace.ChangeSettings(change)), says)
+	}
+	checkSameFiles(t, before)
 }

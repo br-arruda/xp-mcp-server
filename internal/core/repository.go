@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 )
 
 type gitFailure struct {
@@ -53,7 +55,7 @@ func runGit(dir string, args ...string) (string, error) {
 		return "", gitFailure{args: args, exitCode: exitError.ExitCode(), message: strings.TrimSpace(stderr.String())}
 	}
 	if err != nil {
-		return "", fmt.Errorf("running git: %w", err)
+		return "", gitstore.Explain(err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }

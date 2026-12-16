@@ -1,84 +1,130 @@
 package core
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
+	"path"
+	"slices"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type ItemMove struct {
 	Project   string
-	Label     string
+	Number    string
 	Version   string
 	Before    string
 	Iteration string
 }
 
 func (w Workspace) ChangeItemPosition(move ItemMove) (Item, error) {
-	labels := ItemLabels{Project: move.Project, Label: move.Label}
-	return w.writeItem(labels, findItem, func(tx *sql.Tx, project projectEntry, item Item) error {
-		target, err := checkMove(item, move)
+	name := ItemName{Project: move.Project, Number: move.Number}
+	return w.writeItem(name, findItem, func(d *draft, held records.Item) error {
+		if err := refuseIfClosed(held); err != nil {
+			return err
+		}
+		number, err := targetOf(held, move)
 		if err != nil {
 			return err
 		}
-		iteration, err := findOpenIteration(tx, project.label, target, onlyToAnOpenIteration)
+		target, err := findOpenIteration(d.project, number, onlyToAnOpenIteration)
 		if err != nil {
 			return err
 		}
-		position, err := freePosition(tx, item, iteration, target, move.Before)
+		order, at, err := orderWith(held, target, move.Before)
 		if err != nil {
 			return err
 		}
-		if target != item.Iteration {
-			if err := moveText(tx, project, item, target); err != nil {
-				return err
-			}
+		if err := w.refuseStale(d, held, move.Version); err != nil {
+			return err
 		}
-		_, err = tx.Exec(`UPDATE records SET parent = ?, position = ?, updated_at = `+now+` WHERE id = ?`,
-			iteration, position, item.ID)
-		return err
+		where := "moved to the end"
+		if at+1 < len(order) {
+			_, next := records.Place(order[at+1].Path)
+			where = "moved before " + next
+		}
+		d.says(held.Path, where)
+		if err := d.placeInOrder(order, at); err != nil {
+			return err
+		}
+		if number == held.Iteration {
+			return nil
+		}
+		from, _ := records.Place(held.Path)
+		d.says(path.Join(path.Dir(target.Path), records.RecordOf(held.Path)), "moved from "+from)
+		return d.moveTo(held, number)
 	})
 }
 
-func checkMove(item Item, move ItemMove) (target string, err error) {
-	if err := item.RefuseIfClosed(); err != nil {
-		return "", err
-	}
-	if move.Before == item.Label {
-		return "", fmt.Errorf("%s %q cannot go before itself", item.Type, item.Label)
-	}
-	if move.Version != item.Version {
-		return "", staleVersion(item, move.Version)
-	}
-	if move.Iteration == "" || move.Iteration == item.Iteration {
+func targetOf(item records.Item, move ItemMove) (int, error) {
+	if move.Iteration == "" {
 		return item.Iteration, nil
 	}
-	if item.Status != statusPending {
-		return "", fmt.Errorf("%s %q is %s since %s; only a pending %s changes iteration, because the work "+
-			"started on it belongs to the iteration it was started in", item.Type, item.Label, item.Status, item.since(), item.Type)
+	target, err := parseIterationNumber(move.Iteration)
+	if err != nil || target == item.Iteration {
+		return target, err
 	}
-	return move.Iteration, nil
+	if item.Status != statusPending {
+		return 0, fmt.Errorf("%s %d is %s since %s; only a pending %s changes iteration, because the work "+
+			"started on it belongs to the iteration it was started in", item.Type, item.Number, item.Status, since(item), item.Type)
+	}
+	return target, nil
 }
 
-func freePosition(tx *sql.Tx, item Item, iteration int64, target, before string) (position int64, err error) {
+func orderWith(item records.Item, target records.Iteration, before string) (order []records.Item, at int, err error) {
+	order = slices.DeleteFunc(slices.Clone(target.Items), func(other records.Item) bool { return other.Number == item.Number })
 	if before == "" {
-		err = tx.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1 FROM records
-			WHERE type IN `+itemTypes+` AND parent = ? AND id != ?`, iteration, item.ID).Scan(&position)
-		return position, err
+		return append(order, item), len(order), nil
 	}
-	var status string
-	err = tx.QueryRow(`SELECT position, status FROM records WHERE type IN `+itemTypes+` AND parent = ? AND label = ?`,
-		iteration, before).Scan(&position, &status)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("story or spike %q is not in iteration %q", before, target)
-	}
+	number, _, err := parseItemNumber(before)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
-	if status == statusDeleted {
-		return 0, deletedLabel(before)
+	if number == item.Number {
+		return nil, 0, fmt.Errorf("%s %d cannot go before itself", item.Type, item.Number)
 	}
-	_, err = tx.Exec(`UPDATE records SET position = position + 1
-		WHERE type IN `+itemTypes+` AND parent = ? AND position >= ? AND id != ?`, iteration, position, item.ID)
-	return position, err
+	at = slices.IndexFunc(order, func(other records.Item) bool { return other.Number == number })
+	if at < 0 {
+		return nil, 0, fmt.Errorf("story or spike %d is not in iteration %d", number, target.Number)
+	}
+	if order[at].Status == statusDeleted {
+		return nil, 0, deletedNumber(number)
+	}
+	return slices.Insert(order, at, item), at, nil
+}
+
+// Only the items whose position has to grow for the new order are written; one without a position
+// already comes after the others, and gets one only when the item placed goes after it.
+func (d *draft) placeInOrder(order []records.Item, placed int) error {
+	last := 0
+	for n, item := range order {
+		if n != placed && (item.Position > last || item.Position == 0 && n > placed) {
+			last = max(last, item.Position)
+			continue
+		}
+		last++
+		edits := []records.Edit{records.SetField("position", last)}
+		if n == placed {
+			edits = append(edits, records.SetField("updated_at", now()))
+		}
+		if err := d.edit(item.Path, edits...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *draft) moveTo(item records.Item, iteration int) error {
+	move, err := d.project.MoveItem(item, iteration)
+	if err != nil {
+		return err
+	}
+	d.change.Move = &move
+	for n, file := range d.change.Files {
+		if file.Path == item.Path && item.Path == move.From {
+			d.change.Files[n].Path = move.To
+		} else if file.Path == item.Path {
+			d.change.Files[n].Path = path.Join(move.To, path.Base(file.Path))
+		}
+	}
+	return nil
 }

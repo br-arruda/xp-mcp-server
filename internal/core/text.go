@@ -1,201 +1,155 @@
 package core
 
 import (
-	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path"
-	"path/filepath"
-	"strings"
-	"syscall"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
+// Text is all that is below the fields in the file of a record.
 type Text struct {
 	Project string `json:"project"`
 	Type    string `json:"type"`
-	Label   string `json:"label"`
+	Number  int    `json:"number"`
 	Path    string `json:"path"`
 	Text    string `json:"text"`
 	Version string `json:"version"`
 }
 
-const iterationType = "iteration"
-
 // The type is that of the record whose text is read: an iteration, or else a story or a spike,
-// whose label alone names it in the whole project.
-func (w Workspace) ReadText(labels ItemLabels) (Text, error) {
-	text, err := w.placeText(labels)
-	if err != nil {
-		return Text{}, err
-	}
-	content, err := os.ReadFile(text.Path)
-	if err != nil && !holdsNoText(err) {
-		return Text{}, err
-	}
-	text.Text, text.Version = string(content), versionOf(content)
-	return text, nil
-}
-
-// A place that passes through a file holds no text, as one that does not exist, so that a file put in
-// the way never keeps a project from reading its texts, moving its items or changing item_texts.
-func holdsNoText(err error) bool {
-	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
-}
-
-// The path is answered without reading the file, so that it is known even when the file cannot be read.
-func (w Workspace) TextPath(labels ItemLabels) (string, error) {
-	text, err := w.placeText(labels)
-	return text.Path, err
-}
-
-// A place is recorded relative to the folder of the project, and a person is shown where the file is.
-func (w Workspace) PathOfPlace(project string, place TextPlace) (string, error) {
-	chosen, err := w.chooseProject(project)
-	if err != nil {
-		return "", err
-	}
-	return pathOf(chosen, place), nil
-}
-
-func (w Workspace) placeText(labels ItemLabels) (Text, error) {
-	project, err := w.chooseProject(labels.Project)
-	if err != nil {
-		return Text{}, err
-	}
-	var text Text
-	err = readFrom(project.database, func(tx *sql.Tx) (err error) {
-		text, _, _, err = locateText(tx, project, labels)
+// whose number alone names it in the whole project.
+func (w Workspace) ReadText(name ItemName) (text Text, err error) {
+	err = w.read(name.Project, func(project records.Project, tree fs.FS) error {
+		record, err := findTextRecord(project, name)
+		if err != nil {
+			return err
+		}
+		content, err := fs.ReadFile(tree, record.path)
+		if err != nil {
+			return err
+		}
+		text, err = w.textOf(project, record, content)
 		return err
 	})
 	return text, err
 }
 
-func locateText(tx *sql.Tx, project projectEntry, labels ItemLabels) (Text, TextPlace, int64, error) {
-	record, err := findTextRecord(tx, project.label, labels)
-	if err != nil {
-		return Text{}, TextPlace{}, 0, err
-	}
-	place, _, err := placeOf(tx, project, record)
-	if err != nil {
-		return Text{}, TextPlace{}, 0, err
-	}
-	return Text{Project: project.label, Type: record.recordType, Label: record.label, Path: pathOf(project, place)}, place, record.id, nil
+// The path is answered without reading the text, so that it is known even when the file is broken.
+func (w Workspace) TextPath(name ItemName) (path string, err error) {
+	err = w.read(name.Project, func(project records.Project, _ fs.FS) error {
+		record, err := findTextRecord(project, name)
+		path = w.store.Path(record.path)
+		return err
+	})
+	return path, err
 }
 
 type textRecord struct {
-	id         int64
 	recordType string
-	iteration  string
-	label      string
+	number     int
+	path       string
+	item       records.Item
 }
 
-func findTextRecord(tx *sql.Tx, project string, labels ItemLabels) (textRecord, error) {
-	if labels.Type == iterationType {
-		iteration, err := findIteration(tx, project, labels.Label)
-		return textRecord{id: iteration.ID, recordType: iterationType, label: iteration.Label}, err
+func findTextRecord(project records.Project, name ItemName) (textRecord, error) {
+	if name.Type != iterationType {
+		item, err := findItem(project, name)
+		return textRecord{recordType: item.Type, number: item.Number, path: item.Path, item: item}, err
 	}
-	item, err := findItem(tx, project, labels.Label)
+	number, err := parseIterationNumber(name.Number)
 	if err != nil {
 		return textRecord{}, err
 	}
-	return textRecord{id: item.ID, recordType: item.Type, iteration: item.Iteration, label: item.Label}, item.refuseOtherType(labels.Type)
+	iteration, err := findIteration(project, number)
+	return textRecord{recordType: iterationType, number: iteration.Number, path: iteration.Path}, err
 }
 
-// A record with no place has its text at the default one, under the path of item_texts, so that a
-// file written before places were recorded is served with no step of the person.
-func placeOf(tx *sql.Tx, project projectEntry, record textRecord) (place TextPlace, recorded bool, err error) {
-	recordedPlace, err := recordedPlace(tx, record.id, record.recordType, record.label)
+func (w Workspace) textOf(project records.Project, record textRecord, content []byte) (Text, error) {
+	body, err := project.Body(record.path, content)
 	if err != nil {
-		return TextPlace{}, false, err
+		return Text{}, err
 	}
-	if recordedPlace != nil {
-		return *recordedPlace, true, nil
-	}
-	settings, _, err := readSettings(tx, project)
-	if err != nil {
-		return TextPlace{}, false, err
-	}
-	place, err = defaultPlace(settings.destination(itemTexts).Path, record)
-	return place, false, err
+	return Text{
+		Project: project.Label, Type: record.recordType, Number: record.number, Path: w.store.Path(record.path),
+		Text: body, Version: versionOf([]byte(body)),
+	}, nil
 }
 
-func defaultPlace(texts string, record textRecord) (TextPlace, error) {
-	labels := []string{record.iteration, record.label}
-	if record.recordType == iterationType {
-		labels = labels[1:]
+type TextChange struct {
+	Project string
+	Number  string
+	Type    string
+	Text    string
+	Version string
+	Append  bool
+}
+
+func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
+	if change.Append && change.Version != "" {
+		return Text{}, errors.New("give either the version of the text that was read, to replace it, or append, to add to its end, not both")
 	}
-	for _, label := range labels {
-		if err := refuseUnnamedFile(label); err != nil {
-			return TextPlace{}, err
+	if !change.Append && change.Version == "" {
+		return Text{}, errors.New("give the version of the text that was read, to replace it, or append, to add to its end")
+	}
+	var record textRecord
+	err = w.write(change.Project, func(d *draft) error {
+		record, err = findTextRecord(d.project, ItemName{Number: change.Number, Type: change.Type})
+		if err != nil {
+			return err
 		}
-	}
-	labels[len(labels)-1] += ".md"
-	return TextPlace{Storage: storageLocal, Path: path.Join(append([]string{filepath.ToSlash(texts)}, labels...)...)}, nil
-}
-
-type unnamedFile struct{ label string }
-
-func (e unnamedFile) Error() string {
-	return fmt.Sprintf("the label %q cannot be the name of a file, so no text can be kept for a record with it", e.label)
-}
-
-func refuseUnnamedFile(label string) error {
-	if label == "." || label == ".." || strings.ContainsAny(label, "/\x00"+string(filepath.Separator)) {
-		return unnamedFile{label: label}
-	}
-	return nil
-}
-
-func pathOf(project projectEntry, place TextPlace) string {
-	return filepath.Join(filepath.Dir(project.database), filepath.FromSlash(place.Path))
-}
-
-// A text at the default place of a record with no place would be looked for at the new destination
-// once item_texts changes, so the place it has is recorded first. A deleted record keeps its text too,
-// for when it is recovered.
-func keepTextsWhereTheyAre(tx *sql.Tx, project projectEntry, texts string) error {
-	records, err := recordsWithoutPlace(tx)
-	if err != nil {
+		content, err := fs.ReadFile(d.tree, record.path)
+		if err != nil {
+			return err
+		}
+		if err := d.refuseBroken(record.path); err != nil {
+			return err
+		}
+		current, err := w.textOf(d.project, record, content)
+		if err != nil {
+			return err
+		}
+		body := change.Text
+		if change.Append {
+			body = current.Text + change.Text
+		} else if change.Version != current.Version {
+			return StaleText{Current: current, Read: change.Version}
+		}
+		d.says(record.path, "text changed")
+		if err := d.edit(record.path, records.SetBody(body)); err != nil {
+			return err
+		}
+		written := d.change.Files[0].Content
+		if err := refuseIfClosed(record.item); err != nil && d.project.ItemWith(record.item, written) != record.item {
+			return fmt.Errorf("%w; its text may still change outside its sections: put what you add under a heading of its own, such as ## Notes", err)
+		}
+		text, err = w.textOf(d.project, record, written)
 		return err
+	}, func(records.Project) error { return nil })
+	if err != nil {
+		return Text{}, err
 	}
-	for _, record := range records {
-		place, err := defaultPlace(texts, record)
-		if errors.As(err, &unnamedFile{}) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		_, err = os.Lstat(pathOf(project, place))
-		if holdsNoText(err) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if err := recordTextPlace(tx, record.id, place); err != nil {
-			return err
-		}
-	}
-	return nil
+	return text, nil
 }
 
-func recordsWithoutPlace(tx *sql.Tx) (records []textRecord, err error) {
-	rows, err := tx.Query(`SELECT record.id, record.type, record.label, COALESCE(iteration.label, '')
-		FROM records AS record LEFT JOIN records AS iteration ON iteration.id = record.parent AND record.type IN ` + itemTypes + `
-		WHERE record.type IN ('iteration', 'story', 'spike') AND record.document -> '$.text_place' IS NULL`)
+// StaleText keeps the current text apart, because a person at the command line is told where it is
+// rather than shown it as JSON, as the refusal does for an assistant.
+type StaleText struct {
+	Current Text
+	Read    string
+}
+
+func (e StaleText) Changed() string {
+	return fmt.Sprintf("the text of %s %d changed since version %s was read, and nothing was written",
+		e.Current.Type, e.Current.Number, e.Read)
+}
+
+func (e StaleText) Error() string {
+	answer, err := json.Marshal(e.Current)
 	if err != nil {
-		return nil, err
+		return err.Error()
 	}
-	defer func() { err = errors.Join(err, rows.Close()) }()
-	for rows.Next() {
-		var record textRecord
-		if err := rows.Scan(&record.id, &record.recordType, &record.label, &record.iteration); err != nil {
-			return nil, err
-		}
-		records = append(records, record)
-	}
-	return records, rows.Err()
+	return e.Changed() + "; merge your text into the text as it is now, below, and try again with its version:\n" + string(answer)
 }

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
-	core "github.com/br-arruda/xp-mcp-server/internal/newcore"
 )
 
 const (

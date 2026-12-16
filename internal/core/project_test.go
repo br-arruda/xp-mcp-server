@@ -1,297 +1,187 @@
 package core_test
 
 import (
-	"database/sql"
-	"io"
-	"net/url"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
-	_ "modernc.org/sqlite"
 )
 
-func TestCreatingAProjectWritesItsRecordInADatabaseUnderHome(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
-	workspace, err := core.OpenWorkspace(checkout)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestCreatingAProjectCreatesTheRepositoryUnderHomeAndItsFile(t *testing.T) {
+	workspace := newWorkspace(t)
 
-	if _, err := workspace.CreateProject("feature-a"); err != nil {
-		t.Fatalf("CreateProject() error = %v", err)
-	}
+	project, err := workspace.CreateProject("feature-a")
 
-	database := databaseOf(home, "feature-a")
-	projects := projectRecords(t, database)
-	want := projectRecord{Label: "feature-a", Status: "open", Host: "example.com", Path: "acme/sample"}
-	if len(projects) != 1 || projects[0].withoutTimes() != want {
-		t.Errorf("project records = %+v, want one %+v", projects, want)
+	if want := (core.Project{Label: "feature-a", Path: pathOf("feature-a")}); err != nil || project != want {
+		t.Errorf("CreateProject() = %+v, %v, want %+v", project, err, want)
 	}
-	if _, err := os.Stat(os.Getenv("XDG_DATA_HOME")); !os.IsNotExist(err) {
+	want := map[string]string{"acme/repo/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n"}
+	checkSameFiles(t, want)
+	if log := lastCommits(t, "9"); log != "feature-a: created\n" {
+		t.Errorf("log = %q, want the creation alone", log)
+	}
+	if _, err := os.Stat(os.Getenv("XDG_DATA_HOME")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("XDG_DATA_HOME was used: %v", err)
 	}
 }
 
-func TestCreatingTheSameProjectAgainReusesItsDatabase(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	database := databaseOf(home, "feature-a")
-	if _, err := workspace.CreateProject("feature-a"); err != nil {
-		t.Fatal(err)
-	}
-	first := projectRecords(t, database)
+func TestCreatingTheSameProjectAgainReturnsTheSameOneAndWritesNothing(t *testing.T) {
+	workspace := newWorkspace(t)
+	first, _ := workspace.CreateProject("feature-a")
+	log := lastCommits(t, "9")
 
-	if _, err := workspace.CreateProject("feature-a"); err != nil {
-		t.Fatalf("second CreateProject() error = %v", err)
-	}
-
-	if again := projectRecords(t, database); len(again) != 1 || again[0] != first[0] {
-		t.Errorf("project records after the second run = %+v, want only %+v", again, first[0])
-	}
-}
-
-func TestCreatingAProjectReturnsItsRecordAndCreatingItAgainReturnsTheSameOne(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-
-	created, err := workspace.CreateProject("feature-a")
-	if err != nil {
-		t.Fatal(err)
-	}
 	again, err := workspace.CreateProject("feature-a")
-	if err != nil {
-		t.Fatal(err)
-	}
 
-	database := databaseOf(home, "feature-a")
-	stored := projectRecords(t, database)[0]
-	want := core.Project{ID: stored.ID, Label: "feature-a", Status: "open", CreatedAt: stored.CreatedAt}
-	if created != want || again != want {
-		t.Errorf("CreateProject() = %+v, then %+v, want %+v both times", created, again, want)
+	if err != nil || again != first || lastCommits(t, "9") != log {
+		t.Errorf("CreateProject() = %+v, %v, want %+v and no commit", again, err, first)
 	}
 }
 
-func TestAProjectRecordedForAnotherHostIsNotReused(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
-	database := databaseOf(home, "feature-a")
-	if _, err := openWorkspace(t, checkout).CreateProject("feature-a"); err != nil {
-		t.Fatal(err)
+func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
+	workspace := newWorkspace(t)
+	left := map[string]string{
+		"acme/repo/old/xp.db": "a database", "acme/repo/old/iterations/3/66.md": "a text", "acme/repo/sample/xp.db": "a database",
+		"acme/repo/sample/iterations/6.md": "a text",
 	}
-	before := projectRecords(t, database)
-	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/sample.git")
-
-	_, err := openWorkspace(t, checkout).CreateProject("feature-a")
-
-	if err == nil || !strings.Contains(err.Error(), "example.com") || !strings.Contains(err.Error(), "other.example") {
-		t.Errorf("CreateProject() error = %v, want one naming both hosts", err)
+	for path, content := range left {
+		writeByHand(t, "../../"+path, content)
 	}
-	if after := projectRecords(t, database); len(after) != 1 || after[0] != before[0] {
-		t.Errorf("project records = %+v, want only %+v", after, before[0])
+	if _, err := workspace.ReadBacklog(""); err == nil || !strings.Contains(err.Error(), "create one first") {
+		t.Errorf("ReadBacklog() error = %v, want that there is no project", err)
 	}
-}
 
-func TestALabelWithAccentsSpacesOrURLCharactersNamesItsOwnFolder(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	createProject(t, workspace, "sample")
+	createIteration(t, workspace, "First")
 
-	for _, label := range []string{"migração", "two words", "what?#100%"} {
-		if _, err := workspace.CreateProject(label); err != nil {
-			t.Errorf("CreateProject(%q) error = %v", label, err)
-			continue
-		}
-		database := databaseOf(home, label)
-		if projects := projectRecords(t, database); len(projects) != 1 || projects[0].Label != label {
-			t.Errorf("project records of %q = %+v, want one with its label", label, projects)
+	now := files(t)
+	for path, content := range left {
+		if now[path] != content {
+			t.Errorf("%s = %q, want it as it was left", path, now[path])
 		}
 	}
+	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != "acme/repo/sample/it01/iteration.md\nacme/repo/sample/project.md\n" {
+		t.Errorf("files of the repository = %q, want the records alone", tracked)
+	}
+	checkRefused(t, "ReadBacklog() of a folder without its file", errorOf(workspace.ReadBacklog("old")), `project "old" does not exist`)
 }
 
-func TestADatabaseLeftWithoutItsProjectRecordIsCompleted(t *testing.T) {
-	for name, statements := range map[string][]string{
-		"an empty file":                {},
-		"a file never switched to WAL": {`CREATE TABLE unrelated (id INTEGER)`},
-		"a WAL file with the schema and no project record": {
-			`PRAGMA journal_mode = WAL`,
-			`CREATE TABLE records (id INTEGER PRIMARY KEY, type TEXT NOT NULL, label TEXT NOT NULL,
-				title TEXT, status TEXT NOT NULL, parent INTEGER, position INTEGER, created_at TEXT NOT NULL,
-				updated_at TEXT NOT NULL, closed_at TEXT, document TEXT NOT NULL)`,
-		},
+func TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder(t *testing.T) {
+	workspace := newWorkspace(t)
+	for _, label := range []string{"ação", "with space", "100%?#[a]*", ":(top)"} {
+		createProject(t, workspace, label)
+		if _, err := workspace.CreateIteration(core.NewIteration{Project: label, Title: "First"}); err != nil {
+			t.Errorf("CreateIteration() in %q error = %v", label, err)
+		}
+		if _, err := os.Stat(pathOf(label + "/it01/iteration.md")); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestALabelThatCannotNameAProjectCreatesNothing(t *testing.T) {
+	workspace := newWorkspace(t)
+	for label, says := range map[string]string{
+		"": "it is empty", "a/b": "path separator", ".git": "starts with a dot", "settings": "is a word of the command line; a label cannot be any of: mcp, backlog",
+		"deleted": "is a word of the command line", "findings": "is a word of the command line",
 	} {
-		t.Run(name, func(t *testing.T) {
-			home := gittest.IsolateFromTheUser(t)
-			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-			database := databaseOf(home, "feature-a")
-			leaveDatabase(t, database, statements)
+		checkRefused(t, "CreateProject("+label+")", errorOf(workspace.CreateProject(label)), says)
+	}
+	checkSameFiles(t, map[string]string{})
+}
 
-			if _, err := workspace.CreateProject("feature-a"); err != nil {
-				t.Fatalf("CreateProject() error = %v", err)
-			}
-
-			want := projectRecord{Label: "feature-a", Status: "open", Host: "example.com", Path: "acme/sample"}
-			if projects := projectRecords(t, database); len(projects) != 1 || projects[0].withoutTimes() != want {
-				t.Errorf("project records = %+v, want one %+v", projects, want)
-			}
-		})
+func TestALabelNearAWordOfTheCommandLineIsAnOrdinaryLabel(t *testing.T) {
+	workspace := newWorkspace(t)
+	for _, label := range []string{"Settings", "settings-2", "itens"} {
+		createProject(t, workspace, label)
 	}
 }
 
-func leaveDatabase(t *testing.T, database string, statements []string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(database), 0o700); err != nil {
-		t.Fatal(err)
+func TestWithMoreThanOneProjectAndNoLabelTheyAreListedAndOneIsUsedByItsLabel(t *testing.T) {
+	workspace := newWorkspace(t)
+	createProject(t, workspace, "feature-b")
+	createProject(t, workspace, "feature-a")
+
+	checkRefused(t, "CreateIteration()", errorOf(workspace.CreateIteration(core.NewIteration{Title: "First"})), `"feature-a", "feature-b"`)
+	checkRefused(t, "CreateIteration()", errorOf(workspace.CreateIteration(core.NewIteration{Project: "other", Title: "First"})), `project "other" does not exist`)
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-b", Title: "First"}); err != nil {
+		t.Errorf("CreateIteration() in feature-b error = %v", err)
 	}
-	if err := os.WriteFile(database, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database}).String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeOrFail(t, db)
-	for _, statement := range statements {
-		if _, err := db.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
+	if _, inB := files(t)["acme/repo/feature-b/it01/iteration.md"]; !inB || len(files(t)) != 3 {
+		t.Errorf("files = %v, want one iteration, in feature-b", files(t))
 	}
 }
 
-func TestALabelThatCannotBeAFolderNameCreatesNothing(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-
-	for _, label := range []string{"", "../escape", ".hidden"} {
-		if _, err := workspace.CreateProject(label); err == nil {
-			t.Errorf("CreateProject(%q) error = nil, want a refusal", label)
-		}
-	}
-
-	assertNothingUnder(t, home)
-}
-
-func TestWithoutARepositoryNothingIsCreated(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-
-	for _, dir := range []string{t.TempDir(), gittest.NewCheckout(t, "")} {
-		if _, err := core.OpenWorkspace(dir); err == nil {
-			t.Errorf("OpenWorkspace(%q) error = nil, want a refusal", dir)
-		}
-	}
-
-	assertNothingUnder(t, home)
-}
-
-func assertNothingUnder(t *testing.T, home string) {
-	t.Helper()
-	if _, err := os.Stat(filepath.Join(home, ".local")); !os.IsNotExist(err) {
-		t.Errorf("something was created under %s: %v", home, err)
-	}
-}
-
-func openWorkspace(t *testing.T, workingDir string) core.Workspace {
-	t.Helper()
-	workspace, err := core.OpenWorkspace(workingDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return workspace
-}
-
-type projectRecord struct {
-	ID        int64
-	Label     string
-	Status    string
-	Host      string
-	Path      string
-	CreatedAt string
-}
-
-func (r projectRecord) withoutTimes() projectRecord {
-	r.ID, r.CreatedAt = 0, ""
-	return r
-}
-
-func projectRecords(t *testing.T, database string) []projectRecord {
-	t.Helper()
-	if _, err := os.Stat(database); err != nil {
-		t.Fatalf("database file: %v", err)
-	}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: database, RawQuery: "mode=ro"}).String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { closeOrFail(t, db) })
-	rows, err := db.Query(`SELECT id, label, status, document ->> '$.repository.host',
-		document ->> '$.repository.path', created_at FROM records WHERE type = 'project'`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeOrFail(t, rows)
-	var records []projectRecord
-	for rows.Next() {
-		var r projectRecord
-		if err := rows.Scan(&r.ID, &r.Label, &r.Status, &r.Host, &r.Path, &r.CreatedAt); err != nil {
-			t.Fatal(err)
-		}
-		records = append(records, r)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return records
-}
-
-func closeOrFail(t *testing.T, closer io.Closer) {
-	t.Helper()
-	if err := closer.Close(); err != nil {
-		t.Error(err)
-	}
-}
-
-func TestWithoutHomeTheErrorSaysSo(t *testing.T) {
+func TestAProjectOfAnotherHostIsNeitherChosenNorReusedAndIsListedWithItsProblem(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
-	t.Setenv("HOME", "")
+	checkout := gittest.NewCheckout(t, origin)
+	createProject(t, openWorkspace(t, checkout), "feature-a")
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/repo.git")
+	workspace := openWorkspace(t, checkout)
+	const says = `project "feature-a" belongs to the repository example.com/acme/repo, not to other.example/acme/repo`
 
-	_, err := core.OpenWorkspace(checkout)
-
-	if err == nil || !strings.Contains(err.Error(), "HOME is not set") {
-		t.Errorf("OpenWorkspace() error = %v, want one saying HOME is not set", err)
+	checkRefused(t, "ReadBacklog()", errorOf(workspace.ReadBacklog("")), "there is no project in this repository")
+	checkRefused(t, "ReadBacklog(feature-a)", errorOf(workspace.ReadBacklog("feature-a")), says)
+	checkRefused(t, "CreateProject(feature-a)", errorOf(workspace.CreateProject("feature-a")), says)
+	want := core.Projects{Projects: []core.ListedProject{{Label: "feature-a", Problems: []string{says}}}}
+	if projects, err := workspace.ReadProjects(); err != nil || !reflect.DeepEqual(projects, want) {
+		t.Errorf("ReadProjects() = %+v, %v, want %+v", projects, err, want)
 	}
 }
 
-func databaseOf(home, project string) string {
-	return core.DatabasePath(home, "acme", "sample", project)
+func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Kept in sight")
+	createProject(t, workspace, "other")
+	writeByHand(t, "sample/project.md", "---\nlanguage: user\n---\n")
+	problem := pathOf("sample/project.md") + `:2: the field "language" needs its own fields below it`
+
+	projects, err := workspace.ReadProjects()
+	if err != nil || len(projects.Projects) != 2 || len(projects.Projects[0].Problems) != 0 || len(projects.Projects[1].Problems) != 1 ||
+		!strings.HasPrefix(projects.Projects[1].Problems[0], problem) {
+		t.Errorf("ReadProjects() = %+v, %v, want sample with the problem of its file", projects, err)
+	}
+	backlog, err := workspace.ReadBacklog("sample")
+	if err != nil || len(backlog.Iterations) != 2 || len(backlog.Iterations[0].Items) != 1 || len(backlog.Problems) != 1 {
+		t.Errorf("ReadBacklog() = %+v, %v, want its records and the problem", backlog, err)
+	}
+	settings, err := workspace.ReadSettings("sample")
+	if err != nil || len(settings.Problems) != 1 || len(settings.Storage) != 4 {
+		t.Errorf("ReadSettings() = %+v, %v, want the defaults and the problem", settings, err)
+	}
+	checkRefused(t, "ChangeSettings()", errorOf(workspace.ChangeSettings(core.SettingsChange{
+		Project: "sample", LanguageMode: "user", Version: settings.Version,
+	})), "corrected by hand first", "sample/project.md:2: ")
 }
 
-func TestCreatingAProjectWhoseFolderHoldsAnIncompleteProjectRecordSaysSo(t *testing.T) {
-	for name, document := range map[string]string{
-		"without the host": `{"repository": {"path": "acme/sample"}}`,
-		"without the path": `{"repository": {"host": "example.com"}}`,
-		"without either":   `{}`,
+func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	t.Chdir(t.TempDir())
+	var workspace core.Workspace
+	for call, err := range map[string]error{
+		"CreateProject": errorOf(workspace.CreateProject("feature-a")), "ReadProjects": errorOf(workspace.ReadProjects()),
+		"CreateIteration": errorOf(workspace.CreateIteration(core.NewIteration{Title: "First"})),
 	} {
-		t.Run(name, func(t *testing.T) {
-			home := gittest.IsolateFromTheUser(t)
-			workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-			leaveDatabase(t, databaseOf(home, "feature-a"), []string{
-				`CREATE TABLE records (id INTEGER PRIMARY KEY, type TEXT NOT NULL, label TEXT NOT NULL,
-					title TEXT, status TEXT NOT NULL, parent INTEGER, position INTEGER, created_at TEXT NOT NULL,
-					updated_at TEXT NOT NULL, closed_at TEXT, document TEXT NOT NULL)`,
-				`INSERT INTO records (type, label, status, created_at, updated_at, document)
-					VALUES ('project', 'feature-a', 'open', '', '', '` + document + `')`,
-			})
-
-			_, err := workspace.CreateProject("feature-a")
-
-			want := `the project record in the folder "feature-a" is incomplete`
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("CreateProject() error = %v, want one containing %q", err, want)
-			}
-		})
+		checkRefused(t, call, err, "not opened with OpenWorkspace")
 	}
+	checkout := gittest.NewCheckout(t, origin)
+	t.Setenv("HOME", "")
+	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "HOME is not set")
+	for _, dir := range []string{home, "."} {
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+			t.Errorf("%s holds %v (%v), want nothing", dir, entries, err)
+		}
+	}
+}
+
+func TestWithoutGitTheErrorSaysToInstallIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	t.Setenv("PATH", filepath.Join(t.TempDir(), "none"))
+
+	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "git is not installed")
 }

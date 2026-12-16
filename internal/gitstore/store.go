@@ -243,23 +243,15 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 		}
 	}()
 	if change.Move != nil {
-		from, to := w.Path(change.Move.From), w.Path(change.Move.To)
-		tracked, err := w.run(nil, "ls-files", "-z", "--", change.Move.From)
+		moved, undoMove, err := w.move(*change.Move, seen)
 		if err != nil {
 			return err
 		}
-		if err := os.Rename(from, to); err != nil {
-			return err
-		}
-		undo = append(undo, func() error { return os.Rename(to, from) })
-		for file, content := range maps.Clone(seen) {
-			if file == change.Move.From || strings.HasPrefix(file, change.Move.From+"/") {
-				seen[change.Move.To+strings.TrimPrefix(file, change.Move.From)] = content
+		undo, paths = append(undo, undoMove), moved
+		for _, file := range moved {
+			if strings.HasPrefix(file+"/", change.Move.To+"/") {
+				added = append(added, file)
 			}
-		}
-		for _, file := range strings.FieldsFunc(tracked, func(r rune) bool { return r == 0 }) {
-			moved := change.Move.To + strings.TrimPrefix(file, change.Move.From)
-			paths, added = append(paths, file, moved), append(added, moved)
 		}
 	}
 	for _, file := range change.Files {
@@ -278,6 +270,28 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 		return err
 	}
 	return w.commit(paths, change.Message)
+}
+
+// It answers where each committed file was and where it is now; what the person ignores goes along
+// and is still ignored.
+func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string, undo func() error, err error) {
+	from, to := w.Path(asked.From), w.Path(asked.To)
+	tracked, err := w.run(nil, "ls-files", "-z", "--", asked.From)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.Rename(from, to); err != nil {
+		return nil, nil, err
+	}
+	for file, content := range maps.Clone(seen) {
+		if file == asked.From || strings.HasPrefix(file, asked.From+"/") {
+			seen[asked.To+strings.TrimPrefix(file, asked.From)] = content
+		}
+	}
+	for _, file := range strings.FieldsFunc(tracked, func(r rune) bool { return r == 0 }) {
+		paths = append(paths, file, asked.To+strings.TrimPrefix(file, asked.From))
+	}
+	return paths, func() error { return os.Rename(to, from) }, nil
 }
 
 // The last look at the file is right before the rename, so that what a person saved since it was

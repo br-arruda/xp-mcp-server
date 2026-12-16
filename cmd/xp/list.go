@@ -35,15 +35,18 @@ func listProjects(args []string, stdout io.Writer) error {
 }
 
 func writeProjects(w io.Writer, projects core.Projects) error {
+	var problems []string
 	return writeTable(w, func(out *printer) {
 		if len(projects.Projects) == 0 {
 			out.printf("There is no project in this repository.\n")
 		} else {
-			out.printf("LABEL\tSTATUS\n")
+			out.printf("LABEL\n")
 		}
 		for _, project := range projects.Projects {
-			out.printf("%s\t%s\n", project.Label, project.Status+project.Problem)
+			out.printf("%s\n", project.Label)
+			problems = append(problems, project.Problems...)
 		}
+		writeProblems(out, problems)
 	})
 }
 
@@ -75,13 +78,14 @@ func writeIterations(w io.Writer, iterations core.Iterations, status string) err
 			}
 			out.printf("There is no %siteration in this project.\n", status)
 		} else {
-			out.printf("LABEL\tSTATUS\tENDING\tCLOSED\tPENDING\tIN PROGRESS\tDONE\tDISCARDED\tTITLE\n")
+			out.printf("NUMBER\tSTATUS\tENDING\tCLOSED\tPENDING\tIN PROGRESS\tDONE\tDISCARDED\tTITLE\n")
 		}
 		for _, iteration := range iterations.Iterations {
-			out.printf("%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%s\n", iteration.Label, iteration.Status,
+			out.printf("%d\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%s\n", iteration.Number, iteration.Status,
 				orDash(iteration.Ending), orDash(iteration.ClosedAt), iteration.PendingItems, iteration.InProgressItems,
 				iteration.DoneItems, iteration.DiscardedItems, iteration.Title)
 		}
+		writeProblems(out, iterations.Problems)
 	})
 }
 
@@ -126,11 +130,12 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 		if len(items.Items) == 0 {
 			out.printf("There is no %s to list in this project.\n", noun)
 		} else {
-			out.printf("LABEL\tTYPE\tITERATION\tSTATUS\tESTIMATE\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tITERATION\tSTATUS\tESTIMATE\tTITLE\n")
 		}
 		for _, item := range items.Items {
-			out.printf("%s\t%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Iteration, item.Status, estimate(item.BacklogItem), item.Title)
+			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, item.Status, estimate(item.BacklogItem), item.Title)
 		}
+		writeProblems(out, items.Problems)
 	})
 }
 
@@ -151,10 +156,10 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 		if len(deleted.Items) == 0 {
 			out.printf("There is no deleted %s in this project.\n", noun)
 		} else {
-			out.printf("LABEL\tTYPE\tITERATION\tSTATUS BEFORE\tDELETED\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tITERATION\tSTATUS BEFORE\tDELETED\tTITLE\n")
 		}
 		for _, item := range deleted.Items {
-			out.printf("%s\t%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Iteration, item.StatusBeforeDeletion, item.DeletedAt, item.Title)
+			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, item.StatusBeforeDeletion, item.DeletedAt, item.Title)
 		}
 	})
 }
@@ -163,7 +168,7 @@ func showIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show iteration", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	if err := parse(flags, args, labelArgument); err != nil {
+	if err := parse(flags, args, numberArgument); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -174,27 +179,28 @@ func showIteration(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, workspace, iteration) })
+	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, iteration) })
 }
 
-func writeIteration(w io.Writer, workspace core.Workspace, iteration core.WholeIteration) error {
+func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 	return writeTable(w, func(out *printer) {
-		out.printf("Iteration %s: %s\nStatus: %s\nCreated: %s\n", iteration.Label, iteration.Title, iteration.Status, iteration.CreatedAt)
+		out.printf("Iteration %d: %s\nStatus: %s\nCreated: %s\n", iteration.Number, iteration.Title, iteration.Status, iteration.CreatedAt)
 		if iteration.ClosedAt != "" {
 			out.printf("Closed: %s, %s\n", iteration.ClosedAt, iteration.Ending)
 		}
 		if iteration.Reason != "" {
 			out.printf("Reason: %s\n", iteration.Reason)
 		}
-		writeTextPlace(out, workspace, iteration.Project, iteration.TextPlace)
+		out.printf("File: %s\n", iteration.Path)
 		out.printf("\n")
 		if len(iteration.Items) == 0 {
 			out.printf("There is no story or spike in this iteration.\n")
 		} else {
-			out.printf("LABEL\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
 		}
 		for _, item := range iteration.Items {
-			out.printf("%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Status, estimate(item.BacklogItem), item.Title)
+			out.printf("%d\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Status, estimate(item.BacklogItem), item.Title)
 		}
+		writeProblems(out, iteration.Problems)
 	})
 }

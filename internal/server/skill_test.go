@@ -32,7 +32,7 @@ func TestTheSkillThatGoesWithTheServerIsNamedXpAndDescribed(t *testing.T) {
 
 func TestTheSkillCitesEveryToolOfTheServerAndNoOther(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	session := connect(t, gittest.NewCheckout(t, origin))
 	listed, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
