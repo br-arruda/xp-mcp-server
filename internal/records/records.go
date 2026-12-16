@@ -1,6 +1,8 @@
 // Package records reads and writes the records of a project as markdown files with YAML on top.
 package records
 
+import "fmt"
+
 type Project struct {
 	Label      string
 	Path       string
@@ -65,4 +67,11 @@ type Problem struct {
 	Path string
 	Line int
 	Text string
+}
+
+func (p Problem) Error() string {
+	if p.Line == 0 {
+		return p.Path + ": " + p.Text
+	}
+	return fmt.Sprintf("%s:%d: %s", p.Path, p.Line, p.Text)
 }

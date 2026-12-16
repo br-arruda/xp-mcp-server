@@ -2,31 +2,14 @@ package records
 
 import (
 	"cmp"
+	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
 	"slices"
 	"strconv"
-
-	"go.yaml.in/yaml/v4"
 )
-
-const (
-	acceptanceCriteria = "acceptance_criteria"
-	uncertainties      = "uncertainties"
-	findings           = "findings"
-)
-
-var englishSections = map[string]string{
-	acceptanceCriteria: "Acceptance criteria",
-	uncertainties:      "Uncertainties",
-	findings:           "Findings",
-}
-
-type contents struct {
-	fields   map[string]string
-	sections map[string]string
-}
 
 // Read returns every record the paths name, also one whose file is broken: a field that could not
 // be read is left empty, and Problems says why.
@@ -39,11 +22,22 @@ func Read(tree fs.FS, label string) (Project, error) {
 	project.Settings.Sections = maps.Clone(englishSections)
 	project.Settings = settingsIn(project.readRecord(tree, project.Path).fields)
 	for _, entry := range entries {
-		if number, isIteration := numberIn(entry.Name(), iterationName, iterationFolder); isIteration && entry.IsDir() {
-			project.Iterations = append(project.Iterations, project.readIteration(tree, path.Join(label, entry.Name()), number))
+		if !entry.IsDir() {
+			continue
+		}
+		folder := path.Join(label, entry.Name())
+		number, isIteration := numberIn(entry.Name(), iterationName, iterationFolder)
+		if !isIteration {
+			if number, isIteration = numberAlmostIn(entry.Name(), almostIteration); isIteration {
+				project.reportName(folder, iterationFolder(number))
+			}
+		}
+		if isIteration {
+			project.Iterations = append(project.Iterations, project.readIteration(tree, folder, number))
 		}
 	}
 	slices.SortStableFunc(project.Iterations, func(a, b Iteration) int { return cmp.Compare(a.Number, b.Number) })
+	project.reportRepeatedNumbers()
 	return project, nil
 }
 
@@ -62,6 +56,8 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 	for _, entry := range entries {
 		if itemType, itemNumber, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
 			iteration.Items = append(iteration.Items, p.readItem(tree, folder, itemType, itemNumber, number))
+		} else if almost := itemAlmostNamed(tree, folder, entry); almost != "" {
+			p.reportName(path.Join(folder, entry.Name()), almost)
 		}
 	}
 	slices.SortStableFunc(iteration.Items, func(a, b Item) int {
@@ -85,13 +81,6 @@ func (p *Project) readItem(tree fs.FS, folder, itemType string, number, iteratio
 	}
 }
 
-func itemPath(folder, itemType string, number int) string {
-	if itemType == spike {
-		return path.Join(folder, itemName(itemType, number), spikeFile)
-	}
-	return path.Join(folder, itemName(itemType, number))
-}
-
 func wholeNumber(text string) int {
 	number, _ := strconv.Atoi(text)
 	return number
@@ -99,39 +88,38 @@ func wholeNumber(text string) int {
 
 func (p *Project) readRecord(tree fs.FS, file string) contents {
 	content, err := fs.ReadFile(tree, file)
+	if errors.Is(err, fs.ErrNotExist) {
+		p.Problems = append(p.Problems, Problem{Path: file, Text: "the file does not exist; write it, or remove the folder if it is not of a " + schemaOf(file).record})
+		return contents{}
+	}
 	if err != nil {
 		p.Problems = append(p.Problems, Problem{Path: file, Text: err.Error()})
 		return contents{}
 	}
-	held, problems := p.inspect(file, content)
+	held, problems := inspect(file, content, p.Settings.Sections)
 	p.Problems = append(p.Problems, problems...)
 	return held
 }
 
-func (p *Project) inspect(file string, content []byte) (contents, []Problem) {
-	held := contents{fields: map[string]string{}, sections: map[string]string{}}
-	d, err := open(content)
-	if err != nil {
-		return held, []Problem{{Path: file, Text: err.Error()}}
-	}
-	collect(d.fields, "", held.fields)
-	for _, s := range d.sections() {
-		for id, name := range p.Settings.Sections {
-			if s.isNamed(name) {
-				held.sections[id] = d.read(s)
-			}
-		}
-	}
-	return held, nil
+func (p *Project) reportName(file, right string) {
+	p.Problems = append(p.Problems, Problem{Path: file, Text: fmt.Sprintf(
+		"the name is almost the one of a record; rename it to %s, or to a name that does not look like one if it is not a record", right)})
 }
 
-func collect(mapping *yaml.Node, prefix string, fields map[string]string) {
-	for n := 0; n+1 < len(mapping.Content); n += 2 {
-		name, value := prefix+mapping.Content[n].Value, mapping.Content[n+1]
-		if value.Kind == yaml.MappingNode {
-			collect(value, name+".", fields)
-			continue
+func (p *Project) reportRepeatedNumbers() {
+	iterations, items := map[int]string{}, map[int]string{}
+	for _, iteration := range p.Iterations {
+		p.reportRepeated(iterations, iteration.Number, iteration.Path)
+		for _, item := range iteration.Items {
+			p.reportRepeated(items, item.Number, item.Path)
 		}
-		fields[name] = value.Value
 	}
+}
+
+func (p *Project) reportRepeated(seen map[int]string, number int, file string) {
+	if first, repeated := seen[number]; repeated {
+		p.Problems = append(p.Problems, Problem{Path: file, Text: fmt.Sprintf("the number %d is also the number of %s; give another to one of them", number, first)})
+		return
+	}
+	seen[number] = file
 }
