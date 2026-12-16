@@ -2,18 +2,19 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"reflect"
 	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -133,7 +134,7 @@ func openInEditor(editor string, text []byte, draft func() (*os.File, error), st
 	if err := file.Close(); err != nil {
 		return "", nil, err
 	}
-	run := exec.Command("sh", "-c", editor+` "$1"`, "sh", file.Name())
+	run := program.Command(context.Background(), "sh", "-c", editor+` "$1"`, "sh", file.Name())
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
 	if err := run.Run(); err != nil {
 		return file.Name(), nil, fmt.Errorf("the editor failed: %w", err)

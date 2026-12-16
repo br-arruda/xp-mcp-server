@@ -2,16 +2,18 @@ package gitstore
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
 const (
@@ -107,7 +109,7 @@ func gitRunsIn(root string) bool {
 	}
 	names, _ := filepath.Glob("/proc/[0-9]*/comm")
 	if len(names) == 0 {
-		running, err := exec.Command("ps", "-A", "-o", "comm=").Output()
+		running, err := program.Command(context.Background(), "ps", "-A", "-o", "comm=").Output()
 		return err != nil || slices.ContainsFunc(strings.Fields(string(running)), func(name string) bool { return filepath.Base(name) == "git" })
 	}
 	return slices.ContainsFunc(names, func(name string) bool {

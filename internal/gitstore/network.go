@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
 // They would lead git to another repository, or leave it waiting for an answer.
@@ -34,10 +36,10 @@ func (s Store) overNetwork(ctx context.Context, args ...string) error {
 	})
 	variables := append(inherited, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
 		"SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never", "GIT_DIR="+s.git(), "GIT_WORK_TREE="+s.root)
-	if ssh := s.sshWithoutQuestions(variables); ssh != "" {
+	if ssh := s.sshWithoutQuestions(ctx, variables); ssh != "" {
 		variables = append(variables, "GIT_SSH_COMMAND="+ssh)
 	}
-	cmd := exec.CommandContext(ctx, "git", append([]string{
+	cmd := program.Command(ctx, "git", append([]string{
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0", "-c", "maintenance.auto=false",
 		"-c", "core.fsync=committed,reference",
 	}, args...)...)
@@ -64,10 +66,10 @@ func (s Store) overNetwork(ctx context.Context, args ...string) error {
 var errNoAnswer = errors.New("the remote did not answer in time")
 
 // The options go after the command of the person, so that what it says is kept.
-func (s Store) sshWithoutQuestions(variables []string) string {
+func (s Store) sshWithoutQuestions(ctx context.Context, variables []string) string {
 	command := strings.TrimSpace(os.Getenv("GIT_SSH_COMMAND"))
 	if command == "" {
-		cmd := exec.Command("git", "config", "--get", "core.sshCommand")
+		cmd := program.Command(ctx, "git", "config", "--get", "core.sshCommand")
 		cmd.Dir, cmd.Env = s.root, variables
 		given, _ := cmd.Output()
 		command = strings.TrimSpace(string(given))

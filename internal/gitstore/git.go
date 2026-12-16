@@ -2,6 +2,7 @@ package gitstore
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
 // What a configuration, the one of the repository included, could use to change a record or to stop a
@@ -59,7 +62,7 @@ func environment(more ...string) []string {
 func (s Store) initialize() error {
 	for _, part := range []string{"HEAD", "refs", "objects/info"} {
 		if _, err := os.Stat(s.git(part)); err != nil {
-			cmd := exec.Command("git", "init", "--quiet", "--template=", "--initial-branch=main", s.root)
+			cmd := program.Command(context.Background(), "git", "init", "--quiet", "--template=", "--initial-branch=main", s.root)
 			cmd.Env = environment()
 			_, err := runCommand(cmd, "init")
 			return err
@@ -105,7 +108,7 @@ func (w writer) run(stdin []byte, args ...string) (string, error) {
 }
 
 func (w writer) runWith(variables []string, stdin []byte, args ...string) (string, error) {
-	cmd := exec.Command("git", append(slices.Clone(withoutCleaning), args...)...)
+	cmd := program.Command(context.Background(), "git", append(slices.Clone(withoutCleaning), args...)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)
 	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)
 	cmd.Stdin = bytes.NewReader(stdin)
@@ -128,7 +131,7 @@ func (w writer) ask(args ...string) (string, error) {
 // clean lets git decide, as it does after the commits of a person, and go on by itself. It is for
 // after the lock was given back, and what fails in it is no failure of a write.
 func (s Store) clean() {
-	cmd := exec.Command("git", append(slices.Clone(neutral), "-c", "gc.autoDetach=true", "gc", "--auto", "--quiet")...)
+	cmd := program.Command(context.Background(), "git", append(slices.Clone(neutral), "-c", "gc.autoDetach=true", "gc", "--auto", "--quiet")...)
 	cmd.Dir, cmd.Env = s.root, environment("GIT_DIR="+s.git())
 	_ = cmd.Run()
 }
