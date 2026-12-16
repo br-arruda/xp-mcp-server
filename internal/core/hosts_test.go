@@ -42,7 +42,7 @@ type manyHosts struct {
 }
 
 func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
-	rounds, seed := 40, uint64(3)
+	rounds, seed := 40, uint64(5)
 	if asked, err := strconv.Atoi(os.Getenv("CORE_TEST_ROUNDS")); err == nil {
 		rounds = asked
 	}
@@ -67,9 +67,11 @@ func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
 		name := names[m.random.IntN(len(names))]
 		if m.random.IntN(4) == 0 {
 			m.online[name] = !m.online[name]
+			// The first command with network is the one that joins what was written with none.
+			m.interrupt(name, "look")
 		}
 		if m.random.IntN(2) == 0 {
-			m.interrupt(name)
+			m.interrupt(name, "start the item")
 		}
 		m.act(name)
 		if m.online[name] && m.random.IntN(5) == 0 {
@@ -87,19 +89,18 @@ func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
 }
 
 // interrupt stops a command at any moment, with the git that it runs, as Ctrl-C or the end of the machine does.
-func (m *manyHosts) interrupt(name string) {
+func (m *manyHosts) interrupt(name, role string) {
 	m.Helper()
 	m.as(name)
-	// Few items, so that the hosts start the same ones.
-	role := []string{"look", "start the item", "start the item"}[m.random.IntN(3)]
 	var said strings.Builder
 	process := exec.Command(os.Args[0], "-test.run=^TestProcessOfARole$")
 	process.Dir, process.Stdout, process.SysProcAttr = m.checkout, &said, &syscall.SysProcAttr{Setpgid: true}
+	// Few items, so that the hosts start the same ones.
 	process.Env = append(os.Environ(), processRole+"="+role, processStart+"=0", processVersion+"="+fmt.Sprint(1+m.random.IntN(2)))
 	if err := process.Start(); err != nil {
 		m.Fatal(err)
 	}
-	time.Sleep(time.Duration(m.random.IntN(250)) * time.Millisecond)
+	time.Sleep(time.Duration(m.random.IntN(400)) * time.Millisecond)
 	_ = syscall.Kill(-process.Process.Pid, []syscall.Signal{syscall.SIGINT, syscall.SIGKILL}[m.random.IntN(2)])
 	if err := process.Wait(); err != nil {
 		m.interrupted++
