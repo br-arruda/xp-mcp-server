@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,7 +54,7 @@ type AlreadyStarted struct {
 	At      string `json:"started_at,omitempty"`
 	// The status that one of the two hosts gave it since, when it is in progress no more.
 	Became     string `json:"became,omitempty"`
-	BecameHere bool   `json:"-"`
+	BecameHere bool   `json:"became_here,omitempty"`
 }
 
 // Renumbered is a record that took another number because another host created one with the same.
@@ -166,18 +167,19 @@ func (s Store) readState() state {
 	return left
 }
 
-func (s Store) writeState(left state) error {
-	content, err := json.Marshal(left)
+// leave never leaves half of a file of xp in the folder of git.
+func (s Store) leave(file string, value any) error {
+	content, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	written, err := os.CreateTemp(s.git(), stateFile+"-*")
+	written, err := os.CreateTemp(s.git(), file+"-*")
 	if err != nil {
 		return err
 	}
 	_, err = written.Write(content)
 	if err = errors.Join(err, written.Close()); err == nil {
-		err = os.Rename(written.Name(), s.git(stateFile))
+		err = os.Rename(written.Name(), s.git(file))
 	}
 	if err != nil {
 		return errors.Join(err, os.Remove(written.Name()))
@@ -240,7 +242,7 @@ func (s Store) exchange(limit time.Duration, asked bool) (out Outcome) {
 	}
 	at, lost := s.unlocked().position()
 	out.Waiting = at.ahead
-	s.addCommits(&out, at)
+	out.Renumbered = s.WithCommits(out.Renumbered)
 	if errors.Is(err, errBusy) {
 		if out.Waiting > 0 || asked {
 			out.Reason = errBusy.Error()
@@ -262,7 +264,7 @@ func (s Store) exchange(limit time.Duration, asked bool) (out Outcome) {
 			left.PausedUntil = time.Now().Add(pause)
 		}
 	}
-	if err := s.writeState(left); err != nil && out.Reason == "" {
+	if err := s.leave(stateFile, left); err != nil && out.Reason == "" {
 		out.Reason = err.Error()
 	}
 	return out
@@ -329,15 +331,22 @@ func (s Store) remember(branch, sha string) error {
 	return err
 }
 
-// The address of a commit of this host exists only after it was sent.
-func (s Store) addCommits(out *Outcome, at position) {
+// WithCommits answers the commits as they are shown: the address of one of this host exists only after it was sent.
+func (s Store) WithCommits(renumbered []Renumbered) []Renumbered {
+	if len(renumbered) == 0 {
+		return nil
+	}
 	w := s.unlocked()
-	for n := range out.Renumbered {
-		record := &out.Renumbered[n]
+	// Without the position, only the address is left out.
+	at, _ := w.position()
+	shown := slices.Clone(renumbered)
+	for n := range shown {
+		record := &shown[n]
 		sent, err := w.isInside(record.Changed.SHA, at.tip)
 		record.Created = w.commitAt(record.Created.SHA, true)
 		record.Changed = w.commitAt(record.Changed.SHA, err == nil && sent)
 	}
+	return shown
 }
 
 func (w writer) commitAt(sha string, onRemote bool) Commit {

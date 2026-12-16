@@ -60,20 +60,20 @@ func (s Store) join(asked bool, out *Outcome) error {
 }
 
 func (w writer) joinWith(at position, asked bool, out *Outcome) error {
-	joined, renumbered, err := w.computeJoin(at)
+	joined, err := w.computeJoin(at)
 	if err != nil {
 		return err
 	}
 	if len(joined.Conflicts) > 0 && !asked {
-		out.Started = append(out.Started, joined.started...)
-		return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, so nothing arrives and nothing is sent; run xp sync to solve it",
-			joined.inWords())}
+		out.Started = append(out.Started, joined.Notices.Started...)
+		return errors.Join(stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, so nothing arrives and nothing is sent; run xp sync to solve it",
+			joined.inWords())}, w.leaveToTell(Notices{Started: joined.Notices.Started}))
 	}
 	if err := w.advance(joined.advance); err != nil {
 		return err
 	}
-	out.Renumbered = append(out.Renumbered, renumbered...)
-	out.Started = append(out.Started, joined.started...)
+	out.Renumbered = append(out.Renumbered, joined.Notices.Renumbered...)
+	out.Started = append(out.Started, joined.Notices.Started...)
 	if len(joined.Conflicts) == 0 {
 		out.Arrived += at.behind
 		return nil
@@ -163,38 +163,38 @@ func (w writer) commitAllByHand() error {
 type joined struct {
 	advance
 	// The items that each side moved to another iteration.
-	inTwo   []string
-	started []AlreadyStarted
+	inTwo []string
 }
 
-func (w writer) computeJoin(at position) (joined, []Renumbered, error) {
+func (w writer) computeJoin(at position) (joined, error) {
 	if at.ahead == 0 {
 		tree, err := w.treeOf(at.tip)
-		return joined{advance: advance{From: at.head, Moved: at.head, Head: at.tip, Tree: tree}}, nil, err
+		return joined{advance: advance{From: at.head, Moved: at.head, Head: at.tip, Tree: tree}}, err
 	}
 	base, err := w.ask("merge-base", at.head, at.tip)
 	if err != nil {
-		return joined{}, nil, err
+		return joined{}, err
 	}
 	ours, r, err := w.renumber(at, base)
 	if err != nil {
-		return joined{}, nil, err
+		return joined{}, err
 	}
 	merged, err := w.merge(r.base, r.ours, r.theirs)
 	if err != nil {
-		return joined{}, nil, err
+		return joined{}, err
 	}
 	tree, err := w.changeTree(ours, r.ours.difference(merged.entries))
 	if err != nil {
-		return joined{}, nil, err
+		return joined{}, err
 	}
-	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, Conflicts: slices.Sorted(maps.Keys(merged.stages))}, inTwo: merged.inTwo, started: merged.started}
+	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, Conflicts: slices.Sorted(maps.Keys(merged.stages)),
+		Notices: Notices{Renumbered: r.records, Started: merged.started}}, inTwo: merged.inTwo}
 	if len(result.Conflicts) > 0 {
 		result.Merging, result.Stages = at.tip, merged.stages.asIndex()
-		return result, r.records, nil
+		return result, nil
 	}
 	result.Head, err = w.commitTree(tree, "Join of what another host wrote", ours, at.tip)
-	return result, r.records, err
+	return result, err
 }
 
 func (w writer) treeOf(commit string) (string, error) {

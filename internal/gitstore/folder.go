@@ -29,6 +29,7 @@ type advance struct {
 	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
 	Merging, Stages string
 	Conflicts       []string
+	Notices         Notices
 }
 
 // content is what is at a path: nothing, when it has no mode.
@@ -350,7 +351,12 @@ func (w writer) settle(a advance) error {
 			return err
 		}
 	}
-	return os.Remove(w.git(joinFile))
+	return w.forget(a)
+}
+
+// forget takes away what was kept of a join that is done, after what it has to tell is kept apart.
+func (w writer) forget(a advance) error {
+	return errors.Join(w.leaveToTell(a.Notices), os.Remove(w.git(joinFile)))
 }
 
 const mergeMessage = "Join of what another host wrote, with its conflicts solved"
@@ -377,6 +383,9 @@ func (w writer) finishJoin() error {
 	steps, err := w.steps(a)
 	if err != nil || head != a.From && head != a.Head {
 		// What was started is no more: a person went on from it, or git dropped its objects.
+		if isDone, _ := w.isInside(a.Head, head); isDone && a.Head != a.From {
+			return w.forget(a)
+		}
 		return os.Remove(w.git(joinFile))
 	}
 	started := head != a.From
