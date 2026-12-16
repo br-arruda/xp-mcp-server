@@ -55,83 +55,90 @@ func TestTheTracksFollowWhatIsWaitedForThroughOtherIterationsWithoutItsItems(t *
 	check("4 > 2", "1, 3")
 }
 
+const mostStories = 12
+
+// waiting tells, of two stories by their numbers, whether the first waits for the second.
+type waiting [mostStories + 1][mostStories + 1]bool
+
+func (w *waiting) follow() {
+	for through := range w {
+		for a := range w {
+			for b := range w {
+				w[a][b] = w[a][b] || w[a][through] && w[through][b]
+			}
+		}
+	}
+}
+
 // The drawing is read as its legend says, and compared with who waits for whom found in another way.
 func TestTheTracksSayOfEachTwoItemsWhetherOneWaitsForTheOtherAndNothingElse(t *testing.T) {
 	workspace := newProject(t)
 	random := rand.New(rand.NewPCG(84, 5))
 	for round := range 60 {
-		const most = 12
-		waits := [most + 1][most + 1]bool{}
-		here := map[int]bool{}
-		written := ""
-		for n := 1; n <= most; n++ {
-			var needs []string
-			for needed := 1; needed < n; needed++ {
-				if random.IntN(4) == 0 {
-					needs, waits[n][needed] = append(needs, strconv.Itoa(needed)), true
-				}
-			}
-			folders := []string{"it01", "it02"}
-			folder := 0
-			if random.IntN(4) == 0 {
-				folder = 1
-			}
-			here[n] = folder == 0
-			file := fmt.Sprintf("S%03d.md", n)
-			if err := os.RemoveAll(pathOf("sample/" + folders[1-folder] + "/" + file)); err != nil {
-				t.Fatal(err)
-			}
-			content := "---\ntitle: a\nstatus: pending\ndepends_on: [" + strings.Join(needs, ", ") + "]\n---\n\n## Acceptance criteria\n\na\n"
-			writeByHand(t, "sample/"+folders[folder]+"/"+file, content)
-			written += fmt.Sprintln(folders[folder], n, needs)
-		}
-		follow(&waits)
+		wanted, here := storiesAtRandom(t, random)
 
 		whole, err := workspace.ReadIteration("", "1")
 
 		if err != nil {
 			t.Fatal(err)
 		}
-		drawn, shown := [most + 1][most + 1]bool{}, map[int]bool{}
-		for _, line := range whole.Tracks {
-			var before []int
-			for step := range strings.SplitSeq(line, " > ") {
-				var now []int
-				for text := range strings.SplitSeq(step, ", ") {
-					n, err := strconv.Atoi(text)
-					if err != nil {
-						t.Fatal(err)
-					}
-					now, shown[n] = append(now, n), true
-					for _, needed := range before {
-						drawn[n][needed] = true
-					}
-				}
-				before = now
+		drawn, shown := readTracks(t, whole.Tracks)
+		for a := range wanted {
+			for b := range wanted {
+				wanted[a][b] = wanted[a][b] && here[a] && here[b]
 			}
 		}
-		follow(&drawn)
-		for a := 1; a <= most; a++ {
-			if shown[a] != here[a] {
-				t.Fatalf("round %d: %d is drawn: %v, in the iteration: %v\n%s%q", round, a, shown[a], here[a], written, whole.Tracks)
-			}
-			for b := 1; b <= most; b++ {
-				if here[a] && here[b] && waits[a][b] != drawn[a][b] {
-					t.Fatalf("round %d: %d waits for %d: %v, and the tracks say %v\n%s%q", round, a, b, waits[a][b], drawn[a][b], written, whole.Tracks)
-				}
-			}
+		if shown != here || drawn != wanted {
+			t.Fatalf("round %d: the tracks are %q, and the items %+v", round, whole.Tracks, whole.Items)
 		}
 	}
 }
 
-func follow(waits *[13][13]bool) {
-	for through := range waits {
-		for a := range waits {
-			for b := range waits {
-				waits[a][b] = waits[a][b] || waits[a][through] && waits[through][b]
+// It writes each story in one of two iterations, and answers which are in the first one.
+func storiesAtRandom(t *testing.T, random *rand.Rand) (wanted waiting, here [mostStories + 1]bool) {
+	t.Helper()
+	for n := 1; n <= mostStories; n++ {
+		var needs []string
+		for needed := 1; needed < n; needed++ {
+			if random.IntN(4) == 0 {
+				needs, wanted[n][needed] = append(needs, strconv.Itoa(needed)), true
 			}
 		}
+		here[n] = random.IntN(4) > 0
+		place, other := fmt.Sprintf("sample/it01/S%03d.md", n), fmt.Sprintf("sample/it02/S%03d.md", n)
+		if !here[n] {
+			place, other = other, place
+		}
+		if err := os.RemoveAll(pathOf(other)); err != nil {
+			t.Fatal(err)
+		}
+		writeByHand(t, place, "---\ntitle: a\nstatus: pending\ndepends_on: ["+strings.Join(needs, ", ")+"]\n---\n\n## Acceptance criteria\n\na\n")
 	}
+	wanted.follow()
+	return wanted, here
+}
+
+func readTracks(t *testing.T, tracks []string) (drawn waiting, shown [mostStories + 1]bool) {
+	t.Helper()
+	for _, line := range tracks {
+		var before []int
+		for step := range strings.SplitSeq(line, " > ") {
+			var now []int
+			for text := range strings.SplitSeq(step, ", ") {
+				n, err := strconv.Atoi(text)
+				if err != nil {
+					t.Fatal(err)
+				}
+				now, shown[n] = append(now, n), true
+				for _, needed := range before {
+					drawn[n][needed] = true
+				}
+			}
+			before = now
+		}
+	}
+	drawn.follow()
+	return drawn, shown
 }
 
 func TestANumberOfTwoFilesIsOnceInTheTracks(t *testing.T) {
