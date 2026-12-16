@@ -64,16 +64,25 @@ func (s section) isNamed(name string) bool {
 	return strings.EqualFold(s.name, name)
 }
 
-// The empty lines around the text are layout, and stay out of it.
 func (d document) textOf(s section) (first, end int) {
-	first, end = s.heading+1, s.end
-	for first < end && strings.TrimSpace(d.lines[first]) == "" {
+	return withoutEmpty(d.lines, s.heading+1, s.end)
+}
+
+// The empty lines around a text are layout, and stay out of it.
+func withoutEmpty(lines []string, first, end int) (int, int) {
+	for first < end && strings.TrimSpace(lines[first]) == "" {
 		first++
 	}
-	for end > first && strings.TrimSpace(d.lines[end-1]) == "" {
+	for end > first && strings.TrimSpace(lines[end-1]) == "" {
 		end--
 	}
 	return first, end
+}
+
+func withoutEmptyLinesAround(text string) string {
+	lines := splitLines(text)
+	first, end := withoutEmpty(lines, 0, len(lines))
+	return plainText(strings.Join(lines[first:end], ""))
 }
 
 func (d document) read(s section) string {

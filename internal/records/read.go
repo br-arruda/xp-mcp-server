@@ -55,8 +55,10 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 	}
 	for _, entry := range entries {
 		if itemType, itemNumber, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
+			p.lastItem = max(p.lastItem, itemNumber)
 			iteration.Items = append(iteration.Items, p.readItem(tree, folder, itemType, itemNumber, number))
-		} else if almost := itemAlmostNamed(tree, folder, entry); almost != "" {
+		} else if almost, almostNumber := itemAlmostNamed(tree, folder, entry); almost != "" {
+			p.lastItem = max(p.lastItem, almostNumber)
 			p.reportName(path.Join(folder, entry.Name()), almost)
 		}
 	}

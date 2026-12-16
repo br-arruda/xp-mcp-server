@@ -9,6 +9,9 @@ type Project struct {
 	Settings   Settings
 	Iterations []Iteration
 	Problems   []Problem
+
+	// It also counts the names that are almost right, whose numbers would come back when corrected.
+	lastItem int
 }
 
 type Settings struct {

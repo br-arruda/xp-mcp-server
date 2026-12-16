@@ -71,24 +71,24 @@ func numberAlmostIn(name string, pattern *regexp.Regexp) (int, bool) {
 
 // A folder is almost a record only when it holds the file of one, and a file only when it is
 // markdown: pictures and code beside a record may carry its name.
-func itemAlmostNamed(tree fs.FS, folder string, entry fs.DirEntry) string {
+func itemAlmostNamed(tree fs.FS, folder string, entry fs.DirEntry) (string, int) {
 	found := almostItem.FindStringSubmatch(entry.Name())
 	if found == nil {
-		return ""
+		return "", 0
 	}
 	if entry.IsDir() {
 		if _, err := fs.Stat(tree, path.Join(folder, entry.Name(), spikeFile)); err != nil {
-			return ""
+			return "", 0
 		}
 	} else if !strings.EqualFold(path.Ext(entry.Name()), ".md") {
-		return ""
+		return "", 0
 	}
 	number, err := strconv.Atoi(found[2] + found[4])
 	if err != nil {
-		return ""
+		return "", 0
 	}
 	if strings.EqualFold(found[1]+found[3], "K") {
-		return itemPath("", spike, number)
+		return itemPath("", spike, number), number
 	}
-	return itemPath("", story, number)
+	return itemPath("", story, number), number
 }
