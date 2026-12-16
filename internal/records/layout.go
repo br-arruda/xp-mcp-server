@@ -142,3 +142,14 @@ func itemAlmostNamed(tree fs.FS, folder string, entry fs.DirEntry) (string, int)
 	}
 	return itemPath("", story, number), number
 }
+
+// NumberInName answers the number in the name of a story or a spike, also when the name is only almost the one
+// of a record, or 0.
+func NumberInName(name string) int {
+	found := almostItem.FindStringSubmatch(name)
+	if found == nil {
+		return 0
+	}
+	number, _ := strconv.Atoi(found[2] + found[4])
+	return number
+}
