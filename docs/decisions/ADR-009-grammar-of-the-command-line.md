@@ -42,7 +42,8 @@ so a person could not find the name of a record to act on it.
 - The program has flags of its own, read only as its first word: `--help` and `--version`.
   They are not verbs and reserve no word.
 - `xp install skill` follows the grammar with a type that takes no number, as `settings` does.
-  It is the one command that needs no project and no repository (ADR-010).
+  It needs no project and no repository (ADR-010), as `xp edit settings --program`, which is of the host
+  (ADR-003).
 - What a command has to say besides its answer, as what waits to be sent or a number that changed, goes to
   the error output, and into the record with `--output json` or `--output yaml`.
 - The verbs match the tools of the MCP server, which already put the verb first

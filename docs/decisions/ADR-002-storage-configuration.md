@@ -4,7 +4,7 @@
 **Status:** Accepted — revised in place on 2026-12-15: the server answers and changes the
 configuration. Revised in place on 2026-12-16: a file of each host says where the records are and their
 remote; the settings of a project are in its `project.md`; the texts of the items left the settings,
-since they are in the records
+since they are in the records; xp keeps in the file of the host the programs that the person confirms
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions and
@@ -16,7 +16,7 @@ them to a remote.
 Two configurations, by who they belong to.
 
 **Of the host:** `~/.config/xp/config.toml`, or `xp/config.toml` in `XDG_CONFIG_HOME`, written by the
-person and only read by xp.
+person. xp writes only the table `[programs]`, and only what the person confirmed (ADR-003).
 - `folder` is the repository of the records; without it, `~/.local/share/xp`. `remote` is the address
   of its remote; without it, the records stay on this host.
 - `[projects."<organization>/<repository>/<project>"]` gives another `folder`, with its own `remote`,
@@ -24,6 +24,9 @@ person and only read by xp.
 - It is read again at each command and at each call of a tool. What is wrong in it is refused with its
   line, and xp never falls back to the default place.
 - The address of the remote becomes the `origin` of the repository of the records.
+- When xp writes its table, every other byte stays, comments and line ends included, and a link stays a link.
+  It replaces the file at once, under a lock. A broken file, or a table written in a way that xp does not
+  recognize, is refused and not written, and the message says what to write by hand.
 
 **Of the project:** `project.md`, among the records, answered and changed by `read_settings`,
 `change_settings`, `xp show settings` and `xp edit settings`, so every host has the same. What is not
@@ -48,13 +51,14 @@ server does not talk to GitHub: a skill publishes it. No projection exists yet.
 - A section in the agent instructions — rejected because it requires writing to the repository of the
   code, which is what some projects do not allow.
 - The folder and the remote in `project.md` — they say where to find that file, so they cannot be in it.
+- The programs in a file of their own — rejected: the person would have two files of this host to look at.
 - The settings of a project in the file of the host — rejected: each host would need the same copy.
 - An issue as the source of the backlog — rejected because every read would need the network and
   credentials.
 - The server publishing the issues — rejected to keep it free of the credentials of GitHub.
 
 TOML was refused for the settings of a project on 2026-12-13, because xp would have to check a text
-written by hand. It is the format of the file of the host, which is written only by hand, is small, and
+written by hand. It is the format of the file of the host, which is written mostly by hand, is small, and
 takes comments.
 
 ## Consequences

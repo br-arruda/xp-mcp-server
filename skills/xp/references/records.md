@@ -21,7 +21,8 @@ breaks a rule. Nothing about the progress of the work goes into the repository o
 ## A new project
 
 When `read_backlog` answers that there is no project, ask the user for a short label for the initiative
-and call `create_project`. When there is more than one, the refusal lists them: ask which, and pass
+and call `create_project`. On a new machine it first answers which programs it found: ask the user whether they
+are right, and give them in `programs` only with their yes. When there is more than one, the refusal lists them: ask which, and pass
 `project` in every call from then on. Never pick one yourself.
 
 ## Reading
@@ -40,6 +41,9 @@ and call `create_project`. When there is more than one, the refusal lists them: 
 
 The user, another session or another machine may change a record at any time: read it again before
 relying on what you read earlier.
+
+**`program_notices`** in an answer, or a refusal that names a program that is gone, has the command that confirms
+the path: run it only with the user's yes.
 
 **`problems`** in an answer names a file, a line and what to correct: somebody edited it by hand. Tell the
 user. These files you correct with your own file tools, when what was meant is clear or the user says

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — revised in place on 2026-12-16: the program runs the `git` of the machine, also
-for the network; no database driver
+for the network; no database driver; the person confirms the programs that it calls
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -15,10 +15,25 @@ machine, because it is a single binary.
   standard input and output, started by the assistant, and a command line over the same records.
 - The language is Go, with the official MCP SDK, distributed as a single binary.
 - The program runs the `git` of the machine, for the records and for their remote (ADR-011). It opens no
-  connection of its own.
+  connection of its own. It also runs `sh`, to open the editor, and `ps` where there is no `/proc`.
+- It calls each program by its full path, the one that the person confirmed. The first project of a host asks,
+  and the choice is kept in the file of the host (ADR-002). Any path that can be executed is valid, wherever it
+  is. A host where nothing was confirmed works with the absolute path that the `PATH` finds, except to
+  create a project; what is found through a relative entry of the `PATH` waits for the confirmation.
+- The confirmed path is compared with what the `PATH` finds. Another one is asked about, once for each path, and
+  the confirmed one stays in use meanwhile. When the confirmed one is gone, nothing runs until another is
+  confirmed.
+- Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
+  that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
+  which an assistant gives only with the yes of the person.
 - There is no web interface.
 
 ## Alternatives considered
+- The first program that the `PATH` finds at each run — rejected because whoever changes the `PATH`, or a folder in
+  it, would choose in silence what xp runs.
+- Refusing a path inside the repository of the code, or in a folder that others can write — rejected: where the
+  programs are is the choice of the person.
+- A flag that accepts whatever is found — rejected because what is kept would not be what the person was shown.
 - Python with the official SDK, run through `uv` — rejected because it needs an interpreter and
   dependencies on every machine; the program also being a command line weighed heavily.
 - TypeScript — rejected for the same installation cost and because the owner does not use it.

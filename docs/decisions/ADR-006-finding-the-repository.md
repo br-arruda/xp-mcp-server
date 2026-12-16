@@ -14,7 +14,8 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
 `origin`.
 
 ## Decision
-- The server identifies the repository once, at start: it reads the process working directory,
+- The server identifies the repository once, at start, or else at the first call where it can: it reads
+  the process working directory,
   resolves the top level with `git rev-parse --show-toplevel` and reads `origin`. It does not use
   the protocol roots or the `CLAUDE_PROJECT_DIR` variable.
 - The records are in `~/.local/share/xp/<organization>/<repository>/`, from `HOME` alone, unless the file

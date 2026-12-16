@@ -25,6 +25,9 @@
   _Source: owner's decision 2026-12-15; ADR-010-checks-releases-and-installation_
 
 ## Integrations
+- **Call a program only through `internal/program`, by the full path that the person confirmed, and never change
+  that path without their yes; in the `config.toml` of the host, write nothing but the table `[programs]`.**
+  _Source: ADR-003-single-local-program-in-go, ADR-002-storage-configuration_
 - **xp uses the network only through `git`, and only to reach the remote that the `config.toml` of the host
   gives; it talks to no other service.**
   _Source: ADR-003-single-local-program-in-go, ADR-011-exchange-between-hosts_

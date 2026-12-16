@@ -33,7 +33,8 @@ To build it from a clone of this repository instead, with Go installed:
 go install ./cmd/xp
 ```
 
-`xp` runs `git`, which has to be installed.
+`xp` runs `git`, which has to be installed, and `sh` to open your editor. Where there is no `/proc`, as on
+macOS, it also runs `ps`.
 
 Register the server in the assistant, from inside the repository whose work it will record:
 
@@ -73,10 +74,15 @@ project, which the `/skills` menu also writes:
 
 The server finds the repository of your code from the directory it is started in, so that repository needs a
 git remote named `origin`, with an organization and a name: `https://example.com/acme/sample.git` is
-`acme/sample`. Ask the assistant to start a project, or do it at the terminal:
+`acme/sample`. Ask the assistant to start a project, or do it at the terminal. The first project of a machine
+asks which programs `xp` calls: Enter confirms each path, or write another.
 
 ```console
 $ xp create project website
+xp calls these programs. Enter confirms the path that was found, or give another.
+git [/usr/bin/git]: 
+ps [/usr/bin/ps]: 
+sh [/usr/bin/sh]: 
 Project "website" created.
 $ xp create iteration "First release"
 Iteration 1 created.
@@ -159,7 +165,8 @@ the drafts and the files that you did not commit are still only here.
 
 ## Configuration
 
-`~/.config/xp/config.toml` is optional, and only you write it:
+`~/.config/xp/config.toml` is yours. `xp` writes only its table `[programs]` there, with what you confirm, and
+only when you confirm it:
 
 ```toml
 # Where the records are. Without it, ~/.local/share/xp.
@@ -171,13 +178,29 @@ remote = "git@example.com:acme/records.git"
 [projects."acme/sample/website"]
 folder = "~/other-records"
 remote = "git@example.com:acme/other-records.git"
+
+# The programs that xp calls, as you confirmed them.
+[programs]
+git = "/usr/bin/git"
+ps = "/usr/bin/ps"
+sh = "/usr/bin/sh"
+# Found later, and not wanted: xp does not ask about them again.
+declined = ["/opt/other/bin/git"]
 ```
 
 Changing `folder` moves nothing: move the old folder yourself.
 
+When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, and the next command that writes
+asks which to use. When yours is gone, it waits for you to confirm another. A script confirms with no question,
+for one program or more:
+
+```sh
+xp edit settings --program git=/usr/bin/git --program sh=/usr/bin/sh
+```
+
 The settings of a project are among the records. `xp show settings` shows where its project document, its
-decisions and its contracts live, in which language the records are written, and the headings of the
-sections; `xp edit settings` changes them. The server never reads or writes files of your repository: the
+decisions and its contracts live, in which language the records are written, the headings of the
+sections, and the programs in use; `xp edit settings` changes them. The server never reads or writes files of your repository: the
 assistant does.
 
 ### Two machines
