@@ -142,15 +142,22 @@ func (w writer) commitWhatIsNot(project string) error {
 	if paths = withoutBroken(read, paths); len(paths) == 0 {
 		return nil
 	}
-	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
+	// Git cannot add a path that is in neither the index nor the folder, as when its deletion is
+	// staged. And what was only in the index, with the file as it was committed, is no change any more.
+	if err := w.runOn(paths, "reset", "--quiet"); err != nil {
 		return err
 	}
-	// What was only in the index, with the file as it was committed, is no change any more.
 	still, err := w.notCommitted(project)
 	if err != nil {
 		return err
 	}
 	paths = slices.DeleteFunc(paths, func(file string) bool { return !slices.Contains(still, file) })
+	if len(paths) == 0 {
+		return nil
+	}
+	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
+		return err
+	}
 	groups := inGroups(read, paths)
 	for _, key := range slices.Sorted(maps.Keys(groups)) {
 		iteration, _, _ := strings.Cut(key, "/")

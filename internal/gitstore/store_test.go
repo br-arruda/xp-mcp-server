@@ -17,6 +17,8 @@ import (
 const (
 	story  = "sample/it01/S001.md"
 	before = "---\ntitle: a\nstatus: pending\n---\n\n## Acceptance criteria\n\na\n"
+
+	spikeText = "---\ntitle: a\nstatus: pending\ntime_box: 2h\n---\n\n## Uncertainties\n\na\n"
 )
 
 func newStore(t *testing.T) (gitstore.Store, string) {
@@ -151,7 +153,7 @@ func TestWhatWasChangedByHandIsCommittedApartBeforeTheWriteThatReadsIt(t *testin
 
 func TestABrokenRecordChangedByHandWaitsAndStopsNoOther(t *testing.T) {
 	store, root := sample(t)
-	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", "---\ntitle: a\nstatus: pending\ntime_box: 2h\n---\n\n## Uncertainties\n\na\n")
+	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
 	byHand(t, root, "sample/it01/K002/README.md", "broken")
 	byHand(t, root, "sample/it01/K002/main.go", "package main")
 	byHand(t, root, "sample/it01/S003.md", "---\ntitle: a\n---\n")
@@ -170,9 +172,43 @@ func TestABrokenRecordChangedByHandWaitsAndStopsNoOther(t *testing.T) {
 		"?? acme/repo/sample/it01/S003.md\n?? acme/repo/sample/it02/S001.md\n")
 }
 
+func TestWhatAPersonTookOutOrMovedWithGitIsCommittedAsWhatIsDoneWithoutIt(t *testing.T) {
+	const second, code = "acme/repo/sample/it01/S002.md", "acme/repo/sample/it01/K003/main.go"
+	for name, test := range map[string]struct {
+		command []string
+		want    string
+	}{
+		"rm": {[]string{"rm", "--quiet", second}, "sample it01: S002 changed by hand D sample/it01/S002.md"},
+		"mv": {
+			[]string{"mv", second, "acme/repo/sample/it02/S002.md"},
+			"sample it02: S002 changed by hand D sample/it01/S002.md A sample/it02/S002.md",
+		},
+		"mv of a spike": {
+			[]string{"mv", "acme/repo/sample/it01/K003", "acme/repo/sample/it02/K003"},
+			"sample it02: K003 changed by hand D sample/it01/K003/README.md D sample/it01/K003/main.go A sample/it02/K003/README.md A sample/it02/K003/main.go",
+		},
+		"rm of code": {[]string{"rm", "--quiet", code}, "sample it01: K003 changed by hand D sample/it01/K003/main.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+			mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+			byHand(t, root, "sample/it01/K003/README.md", spikeText)
+			byHand(t, root, "sample/it01/K003/main.go", "package main")
+			mustWrite(t, store, "change story", story, before+"more\n")
+			gittest.Git(t, root, test.command...)
+
+			mustWrite(t, store, "change story", story, before)
+
+			checkCommits(t, root, "change story M "+story, test.want)
+			checkStatus(t, root, "")
+		})
+	}
+}
+
 func TestTheCodeOfASpikeGoesWithItExceptWhatThePersonIgnores(t *testing.T) {
 	store, root := sample(t)
-	byHand(t, root, "sample/it01/K002/README.md", "---\ntitle: a\nstatus: pending\ntime_box: 2h\n---\n\n## Uncertainties\n\na\n")
+	byHand(t, root, "sample/it01/K002/README.md", spikeText)
 	byHand(t, root, "sample/it01/K002/lib/main.go", "package main")
 	byHand(t, root, "sample/it01/K002/out.bin", "built")
 	byHand(t, root, ".gitignore", "*.bin\n")
@@ -188,12 +224,11 @@ func TestTheCodeOfASpikeGoesWithItExceptWhatThePersonIgnores(t *testing.T) {
 
 func TestEachSpikeAndTheFileOfTheProjectChangedByHandHaveACommitOfTheirOwn(t *testing.T) {
 	store, root := sample(t)
-	const spike = "---\ntitle: a\nstatus: pending\ntime_box: 2h\n---\n\n## Uncertainties\n\na\n"
 	mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
-	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spike)
-	mustWrite(t, store, "create spike", "sample/it01/K003/README.md", spike)
+	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
+	mustWrite(t, store, "create spike", "sample/it01/K003/README.md", spikeText)
 	byHand(t, root, "sample/it01/K002/main.go", "package main")
-	byHand(t, root, "sample/it01/K003/README.md", spike+"more\n")
+	byHand(t, root, "sample/it01/K003/README.md", spikeText+"more\n")
 	byHand(t, root, story, before+"more\n")
 	byHand(t, root, "sample/project.md", "---\n---\nMore.\n")
 	if err := os.Rename(store.Path("sample/it01/K002"), store.Path("sample/it02/K002")); err != nil {
