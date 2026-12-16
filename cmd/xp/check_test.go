@@ -110,3 +110,48 @@ func TestCheckIsNotHeldBackByABrokenFileOfTheProject(t *testing.T) {
 		t.Errorf("xp check: printed %q, error output %q, exit status %d; want the file of the project to correct, nothing and 1", stdout, stderr, status)
 	}
 }
+
+func TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt(t *testing.T) {
+	move := []string{"move", "--iteration", "2", "1"}
+	finish := []string{"status", "1", "done"}
+	discard := []string{"status", "--reason", "Not wanted", "1", "discarded"}
+	for state, c := range map[string]struct {
+		says    string
+		advices map[string][][]string
+	}{
+		"pending": {
+			"finish it, discard it or move it to an open iteration, or open the iteration again in its file\n",
+			map[string][][]string{"finish": {finish}, "discard": {discard}, "move": {move}, "open again": nil},
+		},
+		"in_progress": {
+			"finish it, discard it, or put it back to pending and then move it to an open iteration, or open the iteration again in its file\n",
+			map[string][][]string{"finish": {finish}, "discard": {discard}, "move": {{"status", "1", "pending"}, move}, "open again": nil},
+		},
+	} {
+		for advice, commands := range c.advices {
+			t.Run(state+", "+advice, func(t *testing.T) {
+				gittest.IsolateFromTheUser(t)
+				checkout := gittest.NewCheckout(t, origin)
+				projectWithAStory(t, checkout, "feature-a")
+				mustRun(t, checkout, "create", "iteration", "Second")
+				if state != "pending" {
+					mustRun(t, checkout, "status", "1", state)
+				}
+				iteration := recordPath("feature-a/it01/iteration.md")
+				replaceInFile(t, iteration, "status: open", "status: closed\nending: ended\nreason: Not wanted")
+
+				if found, _, _ := runXP(t, checkout, "check"); !strings.Contains(found, "the story is "+state+", but iteration 1 is closed; "+c.says) {
+					t.Errorf("xp check printed\n%s\nwant it to say %q", found, c.says)
+				}
+				for _, command := range commands {
+					mustRun(t, checkout, command...)
+				}
+				if commands == nil {
+					replaceInFile(t, iteration, "status: closed", "status: open")
+				}
+
+				mustRun(t, checkout, "check")
+			})
+		}
+	}
+}

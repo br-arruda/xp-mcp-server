@@ -17,8 +17,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   its code in a commit of its own. A record with a problem waits for its correction and holds back no
   other.
 - **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration and a
-  done item with no date are in files that can be read whole, and moving or finishing the item through xp is
-  a way to correct the first.
+  done item with no date are in files that can be read whole, and the commands can correct
+  the first: they finish or discard the item, or move it once it is pending.
 - **Nothing done by hand is overwritten with no commit.** Right before a write, git itself is asked about
   the very paths it touches, also ignored ones, and the write is refused when one has a change that
   could not be committed. The content the write was made from is compared with the file again right
