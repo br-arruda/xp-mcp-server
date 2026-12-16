@@ -15,11 +15,13 @@ const (
 // Start is when an item was started, on which host and by whom, each as far as the file says it.
 type Start struct{ At, On, By string }
 
+const reasonField = "field discard_reason"
+
 // The fields that say where the work on a record is join as one, because a part of one side with a part of the
 // other is what nobody wrote, as an item that is pending and started.
 var (
 	startFields = []string{"field started_at", "field started_on", "field started_by"}
-	workFields  = append([]string{"field status", "field closed_at", "field discard_reason"}, startFields...)
+	workFields  = append([]string{"field status", "field closed_at", reasonField, "field status_before_deletion", "field deleted_at"}, startFields...)
 )
 
 // work is what one version of a record says of the work on it.
@@ -116,28 +118,35 @@ type joinedWork struct {
 	parts        map[string]string
 	ours, theirs string
 	isShown      bool
+	// What both sides ended in the same way may have a reason from each, and no one is lost for the other.
+	reasonIsApart bool
+}
+
+func (j *joinedWork) has(name string) bool {
+	return j != nil && slices.Contains(workFields, name) && (name != reasonField || !j.reasonIsApart)
 }
 
 func joinWork(versions [3][]part, texts [3]string) *joinedWork {
 	before, here, other := workIn(texts[0]), workIn(texts[1]), workIn(texts[2])
 	base, ours, theirs := workParts(versions[0]), workParts(versions[1]), workParts(versions[2])
+	apart := here.status == other.status
 	_, isLost := LostStart([]byte(texts[0]), []byte(texts[1]), []byte(texts[2]))
 	switch {
 	case maps.Equal(ours, theirs), maps.Equal(theirs, base):
-		return &joinedWork{parts: ours}
+		return &joinedWork{parts: ours, reasonIsApart: apart}
 	case maps.Equal(ours, base), isLost && here.status == inProgress, other.undoes(here, before),
-		here.isConcluded() && here.status == other.status,
+		here.isOver() && here.status == other.status,
 		here.status == pending && other.status == inProgress && other.isStartedSince(before):
-		return &joinedWork{parts: theirs}
+		return &joinedWork{parts: theirs, reasonIsApart: apart}
 	case isLost && other.status == inProgress:
 		for _, name := range startFields {
 			ours[name] = theirs[name]
 		}
-		return &joinedWork{parts: ours}
+		return &joinedWork{parts: ours, reasonIsApart: apart}
 	case here.undoes(other, before), here.status == inProgress && here.isStartedSince(before) && other.isOfNobody():
-		return &joinedWork{parts: ours}
+		return &joinedWork{parts: ours, reasonIsApart: apart}
 	}
-	joined := joinedWork{}
+	joined := joinedWork{reasonIsApart: apart}
 	for _, name := range workFields {
 		joined.ours += ours[name]
 		joined.theirs += theirs[name]

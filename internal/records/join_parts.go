@@ -168,7 +168,7 @@ func (d document) partsOfBody() []part {
 func joinParts(versions [3][]part, work *joinedWork, lines JoinLines) (joined string, clean bool, err error) {
 	clean = true
 	for _, name := range order(versions) {
-		if work != nil && slices.Contains(workFields, name) {
+		if work.has(name) {
 			text, isClean, err := work.take(name, lines)
 			if err != nil {
 				return "", false, err

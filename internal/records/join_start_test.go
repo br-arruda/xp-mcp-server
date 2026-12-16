@@ -84,7 +84,6 @@ func TestTheStatusGoesWithTheDatesAndTheNamesThatComeWithIt(t *testing.T) {
 		"back to pending here and taken over there":     {going + older, pending, going + other, going + other, ""},
 		"concluded here and started there":              {pending, closed, going + other, closed, ""},
 		"concluded at another time":                     {pending, closed, "status: done\nclosed_at: 2026-12-18\n", "status: done\nclosed_at: 2026-12-18\n", ""},
-		"discarded for another reason":                  {pending, discarded + "discard_reason: mine\n", discarded + "discard_reason: theirs\n", discarded + "discard_reason: theirs\n", ""},
 		"done here and discarded there":                 {going + older, closed + older, discarded + older, "", ""},
 		"each started and concluded it":                 {pending, closed + mine, closed + other, closed + other, "done"},
 		"deleted here and taken over there":             {going + older, gone, going + other, "", ""},
@@ -106,6 +105,32 @@ func TestTheStatusGoesWithTheDatesAndTheNamesThatComeWithIt(t *testing.T) {
 		}
 		if isLost != (test.lost != "") || isLost && (lost.Became != test.lost || lost.Here) {
 			t.Errorf("%s: LostStart() = %+v, %v, want it to have become %q", name, lost, isLost, test.lost)
+		}
+	}
+}
+
+func TestWhatBothSidesEndedInTheSameWayLosesNoReason(t *testing.T) {
+	ended := func(status, at, more string) string { return "status: " + status + "\n" + at + more }
+	const first, last = "closed_at: 2026-12-17\n", "closed_at: 2026-12-18\n"
+	const mine, other = "discard_reason: mine\n", "discard_reason: theirs\n"
+	const deletedFirst, deletedLast = "status_before_deletion: pending\ndeleted_at: 2026-12-17\n", "status_before_deletion: in_progress\ndeleted_at: 2026-12-18\n"
+	for name, test := range map[string]struct {
+		ours, theirs, want string
+		clean              bool
+	}{
+		"discarded for two reasons":        {ended("discarded", first, mine), ended("discarded", last, other), ended("discarded", last, "<\n"+mine+"=\n"+other+">\n"), false},
+		"discarded for the same":           {ended("discarded", first, mine), ended("discarded", last, mine), ended("discarded", last, mine), true},
+		"with a reason only here":          {ended("discarded", first, mine), ended("discarded", last, ""), ended("discarded", last, mine), true},
+		"with a reason only there":         {ended("discarded", first, ""), ended("discarded", last, other), ended("discarded", last, other), true},
+		"discarded at the same time":       {ended("discarded", first, mine), ended("discarded", first, other), ended("discarded", first, "<\n"+mine+"=\n"+other+">\n"), false},
+		"deleted":                          {ended("deleted", deletedFirst, ""), ended("deleted", deletedLast, ""), ended("deleted", deletedLast, ""), true},
+		"deleted after it was discarded":   {ended("deleted", deletedFirst, mine), ended("deleted", deletedLast, other), ended("deleted", deletedLast, "<\n"+mine+"=\n"+other+">\n"), false},
+		"deleted there and discarded here": {ended("discarded", first, mine), ended("deleted", deletedLast, ""), "<\n" + ended("discarded", first, mine) + "=\n" + ended("deleted", deletedLast, "") + ">\n", false},
+	} {
+		joined, clean, err := records.Join(item("a", pending, "x"), item("b", test.ours, "x"), item("a", test.theirs, "x"), marked)
+
+		if want := string(item("b", test.want, "x")); err != nil || clean != test.clean || !sameFields(string(joined), want) {
+			t.Errorf("%s: Join() = %v, %v\n%s\nwant\n%s", name, clean, err, joined, want)
 		}
 	}
 }
