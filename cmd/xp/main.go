@@ -13,7 +13,6 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const usage = `usage: %[1]s <verb> [type] [flags] <number>
@@ -93,21 +92,32 @@ func main() {
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
-	opened, noticesAreTold = core.Workspace{}, false
+	opened, noticesAreTold, answerIsLost = core.Workspace{}, false, false
 	status := runCommand(name, args, stdout, stderr)
-	// They go apart from what was asked for, which may be the text of a file or the input of a program.
-	if noticesAreTold {
-		return status
+	if !noticesAreTold {
+		answerIsLost = tellNotices(name, stderr) != nil || answerIsLost
 	}
+	if !answerIsLost {
+		// What could not be forgotten is told again by the next command.
+		_ = opened.Told()
+	}
+	return status
+}
+
+// They go apart from what was asked for, which may be the text of a file or the input of a program.
+func tellNotices(name string, stderr io.Writer) error {
+	var failed []error
 	for _, one := range opened.AlreadyStarted() {
-		_, _ = fmt.Fprintf(stderr, "%s: Warning: %s\n", name, one.Notice)
+		_, err := fmt.Fprintf(stderr, "%s: Warning: %s\n", name, one.Notice)
+		failed = append(failed, err)
 	}
 	if remote := opened.Remote(); remote != nil {
 		for _, sentence := range remote.Sentences(commitFor(stderr)) {
-			_, _ = fmt.Fprintf(stderr, "%s: %s\n", name, sentence)
+			_, err := fmt.Fprintf(stderr, "%s: %s\n", name, sentence)
+			failed = append(failed, err)
 		}
 	}
-	return status
+	return errors.Join(failed...)
 }
 
 func runCommand(name string, args []string, stdout, stderr io.Writer) int {
@@ -201,7 +211,8 @@ func serveMCP(args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return server.New(workingDir, buildDescription()).Run(context.Background(), &mcp.StdioTransport{})
+	serves := server.New(workingDir, buildDescription())
+	return serves.Run(context.Background(), serves.Over(os.Stdin, os.Stdout))
 }
 
 func printBacklog(args []string, stdout io.Writer) error {
@@ -524,6 +535,7 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 var (
 	opened         core.Workspace
 	noticesAreTold bool
+	answerIsLost   bool
 )
 
 func openWorkspace() (core.Workspace, error) {

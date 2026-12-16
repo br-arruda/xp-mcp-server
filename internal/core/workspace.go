@@ -37,7 +37,8 @@ func WorkspaceOf(repository Repository) (Workspace, error) {
 	}
 	read, err := config.Read(home)
 	return Workspace{
-		repository: repository, config: read, exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}},
+		repository: repository, config: read,
+		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
 	}, err
 }
 

@@ -40,14 +40,20 @@ func printf(w io.Writer, format string, args ...any) func() error {
 // The record goes through JSON first so that json and yaml carry the same fields, named as the
 // tools of the MCP server name them.
 func writeRecord(w io.Writer, format outputFormat, record any, asText func() error) error {
-	if format == "text" {
-		return asText()
+	write := asText
+	if format != "text" {
+		write = func() error { return writeForAProgram(w, format, record) }
 	}
+	err := write()
+	noticesAreTold, answerIsLost = format != "text" && err == nil, err != nil
+	return err
+}
+
+func writeForAProgram(w io.Writer, format outputFormat, record any) error {
 	asJSON, err := opened.WithNotices(record)
 	if err != nil {
 		return err
 	}
-	noticesAreTold = true
 	if format == "json" {
 		var indented bytes.Buffer
 		if err := json.Indent(&indented, asJSON, "", "  "); err != nil {

@@ -1,8 +1,14 @@
 package main_test
 
 import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Story 1 was started on desk, and laptop has not seen it.
@@ -76,8 +82,12 @@ func TestSyncWarnsOfAStartThatWasLost(t *testing.T) {
 	}
 }
 
-func TestAnotherChangeOfAnItemWhoseStartWasLostIsASuccessWithTheWarning(t *testing.T) {
-	checkout, remote, on := hosts(t)
+// This host, desk, started story 1 offline, and laptop started it on the remote.
+func startedOffline(t *testing.T) (checkout string) {
+	t.Helper()
+	var remote string
+	var on func(string)
+	checkout, remote, on = hosts(t)
 	on("laptop")
 	mustRun(t, checkout, "create", "project", "feature-a")
 	mustRun(t, checkout, "create", "iteration", "First")
@@ -92,6 +102,75 @@ func TestAnotherChangeOfAnItemWhoseStartWasLostIsASuccessWithTheWarning(t *testi
 	on("laptop")
 	mustRun(t, checkout, "status", "1", "in_progress")
 	on("desk")
+	return checkout
+}
+
+// The command stops where Ctrl-C would stop it while it sends what it joined.
+func interruptedWhileItSends(t *testing.T, stop func()) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	usual, folder := os.Getenv("PATH"), t.TempDir()
+	mustWrite(t, filepath.Join(folder, "git"), "#!/bin/sh\ncase \" $* \" in *\" push \"*) kill -INT $PPID; exit 1;; esac\nexec "+git+" \"$@\"\n")
+	if err := os.Chmod(filepath.Join(folder, "git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+":"+usual)
+	stop()
+	t.Setenv("PATH", usual)
+}
+
+func TestAStartThatWasLostIsToldByTheCommandAfterTheOneThatWasInterrupted(t *testing.T) {
+	for name, interrupted := range map[string]func(t *testing.T, checkout string){
+		"a command": func(t *testing.T, checkout string) {
+			if stdout, stderr, status := runBuiltXP(t, checkout, "backlog"); status == 0 || stdout+stderr != "" {
+				t.Fatalf("the interrupted command printed %q and %q with exit status %d", stdout, stderr, status)
+			}
+		},
+		"the server in a call": func(t *testing.T, checkout string) {
+			process := exec.Command(binary, "mcp")
+			process.Dir = checkout
+			session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0.0.0"}, nil).Connect(context.Background(), &mcp.CommandTransport{Command: process}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_backlog", Arguments: map[string]any{}}); err == nil {
+				t.Fatal("the server was not interrupted")
+			}
+			_ = session.Close()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			checkout := startedOffline(t)
+			interruptedWhileItSends(t, func() { interrupted(t, checkout) })
+
+			text := callTool(t, startServer(t, checkout), "read_item", map[string]any{"number": 1})
+			_, stderr, _ := runBuiltXP(t, checkout, "backlog")
+
+			if !strings.Contains(text, "was already started on laptop") || stderr != "" {
+				t.Errorf("read_item answered %s and then xp backlog said %q, want the start that was lost told once", text, stderr)
+			}
+		})
+	}
+}
+
+func TestANoticeThatCouldNotBeWrittenIsToldAgain(t *testing.T) {
+	checkout := startedOffline(t)
+	for _, redirected := range []string{"backlog 2>/dev/full", "backlog --output json >/dev/full 2>&1"} {
+		command := exec.Command("sh", "-c", binary+" "+redirected)
+		command.Dir = checkout
+		_ = command.Run()
+	}
+
+	if _, stderr, _ := runBuiltXP(t, checkout, "backlog"); !strings.Contains(stderr, "was already started on laptop") {
+		t.Errorf("xp backlog said %q, want the warning that the others could not write", stderr)
+	}
+}
+
+func TestAnotherChangeOfAnItemWhoseStartWasLostIsASuccessWithTheWarning(t *testing.T) {
+	checkout := startedOffline(t)
 
 	stdout, stderr, status := runBuiltXP(t, checkout, "status", "1", "done")
 

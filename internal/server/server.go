@@ -25,10 +25,18 @@ A person may change the files by hand: "problems" in an answer says what has to 
 
 const projectFound = "of a project of this repository"
 
-func New(workingDir, build string) *mcp.Server {
+type Server struct {
+	*mcp.Server
+	answers *answers
+}
+
+func New(workingDir, build string) *Server {
 	repository, err := core.FindRepository(workingDir)
 	found := foundRepository{repository: repository, err: err}
-	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions})
+	server := &Server{
+		Server:  mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions}),
+		answers: &answers{awaiting: map[string]core.Workspace{}},
+	}
 	addTool(server, found, "create_project", createProject,
 		"Create a project of this repository with the given label, and return it. "+
 			"A label cannot be a word of the command line; the refusal lists them.")
@@ -141,18 +149,20 @@ type foundRepository struct {
 	err        error
 }
 
-func addTool[In, Out any](server *mcp.Server, found foundRepository, name string, act func(core.Workspace, In) (Out, error), description string) {
-	mcp.AddTool(server, &mcp.Tool{
+func addTool[In, Out any](server *Server, found foundRepository, name string, act func(core.Workspace, In) (Out, error), description string) {
+	mcp.AddTool(server.Server, &mcp.Tool{
 		Name: name, Description: description, InputSchema: argumentsSchema[In](), OutputSchema: answerSchema[Out](),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, answer[Out], error) {
+	}, func(_ context.Context, call *mcp.CallToolRequest, in In) (*mcp.CallToolResult, answer[Out], error) {
 		var nothing answer[Out]
 		if found.err != nil {
 			return nil, nothing, found.err
 		}
+		server.answers.wait()
 		workspace, err := core.WorkspaceOf(found.repository)
 		if err != nil {
 			return nil, nothing, err
 		}
+		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
 		if err != nil {
 			return nil, nothing, withNotices(err, workspace)

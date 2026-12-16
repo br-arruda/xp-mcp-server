@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -168,12 +169,13 @@ func connect(t *testing.T, workingDir string) *mcp.ClientSession {
 func connectToBuild(t *testing.T, workingDir, build string) *mcp.ClientSession {
 	t.Helper()
 	ctx := context.Background()
-	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	if _, err := server.New(workingDir, build).Connect(ctx, serverTransport, nil); err != nil {
+	here, there := net.Pipe()
+	serves := server.New(workingDir, build)
+	if _, err := serves.Connect(ctx, serves.Over(here, here), nil); err != nil {
 		t.Fatal(err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0.0.0"}, nil)
-	session, err := client.Connect(ctx, clientTransport, nil)
+	session, err := client.Connect(ctx, &mcp.IOTransport{Reader: there, Writer: there}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

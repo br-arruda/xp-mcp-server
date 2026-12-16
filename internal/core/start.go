@@ -56,12 +56,10 @@ type AlreadyStarted struct {
 	Notice string `json:"notice"`
 }
 
-func (w Workspace) keepStarted(out gitstore.Outcome) {
-	for _, one := range out.Started {
-		one.Project = strings.TrimPrefix(one.Project, w.name()+"/")
-		w.exchanges.started = append(w.exchanges.started, AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was already started %s; %s",
-			one.Type, one.Number, one.Project, startInWords(one.On, one.By, "at", one.At), whatToDo(one))})
-	}
+func (w Workspace) say(one gitstore.AlreadyStarted) AlreadyStarted {
+	one.Project = strings.TrimPrefix(one.Project, w.name()+"/")
+	return AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was already started %s; %s",
+		one.Type, one.Number, one.Project, startInWords(one.On, one.By, "at", one.At), whatToDo(one))}
 }
 
 func whatToDo(one gitstore.AlreadyStarted) string {
@@ -74,16 +72,23 @@ func whatToDo(one gitstore.AlreadyStarted) string {
 	return "it is " + one.Became + " there, so there is nothing to take over"
 }
 
-// AlreadyStarted answers what this host started and is of another, as the commands so far found out.
+// AlreadyStarted answers what this host started and is of another, and was not told yet.
 func (w Workspace) AlreadyStarted() []AlreadyStarted {
 	if w.exchanges == nil {
 		return nil
 	}
-	return w.exchanges.started
+	var all []AlreadyStarted
+	for _, place := range slices.Concat(w.exchanges.places, w.exchanges.synced) {
+		for _, one := range w.untoldStarts(place) {
+			all = append(all, w.say(one))
+		}
+	}
+	return all
 }
 
+// LostStart tells whether the item that was just written is of another host, which started it first.
 func (w Workspace) LostStart(item Item) bool {
-	return slices.ContainsFunc(w.AlreadyStarted(), func(one AlreadyStarted) bool {
-		return one.Project == item.Project && one.Number == item.Number
+	return slices.ContainsFunc(w.exchanges.lost, func(one gitstore.AlreadyStarted) bool {
+		return one.Project == w.name()+"/"+item.Project && one.Number == item.Number
 	})
 }

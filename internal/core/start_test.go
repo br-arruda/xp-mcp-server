@@ -122,6 +122,45 @@ func checkStarted(t *testing.T, workspace core.Workspace, want ...string) {
 	}
 }
 
+func told(t *testing.T, workspace core.Workspace) {
+	t.Helper()
+	if err := workspace.Told(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWhatACommandDidNotTellIsToldByTheNextOnesUntilOneDoes(t *testing.T) {
+	h, _ := startedThere(t)
+	createStory(t, h.on(t, "there"), "1", "from there")
+	back := h.away(t)
+	here := h.on(t, "here").AsItIsHere()
+	if _, err := start(here, "1", readItem(t, here, "1").Version, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	createStory(t, here, "1", "from here")
+	back()
+	const number = "your story 2 is now 3, because another host created 2 (project sample; there: commit "
+	readBacklog(t, h.on(t, "here"))
+
+	here = h.on(t, "here")
+	readBacklog(t, here)
+	checkStarted(t, here, startedOnThere)
+	checkNotices(t, here, number)
+
+	here = h.on(t, "here")
+	synced, err := here.Sync()
+	checkStarted(t, here, startedOnThere)
+	if err != nil || len(synced.Renumbered) != 1 || !strings.HasPrefix(synced.Done[0], number) {
+		t.Errorf("Sync() = %+v (%v), want also the number that changed before", synced, err)
+	}
+
+	told(t, here)
+	here = h.on(t, "here")
+	readBacklog(t, here)
+	checkStarted(t, here)
+	checkNotices(t, here)
+}
+
 func TestTheCommandThatStartsWhatAnotherHostAlreadyStartedIsTheOneThatIsTold(t *testing.T) {
 	h, here := startedThere(t)
 
@@ -136,6 +175,7 @@ func TestTheCommandThatStartsWhatAnotherHostAlreadyStartedIsTheOneThatIsTold(t *
 		t.Errorf("WithNotices() = %s (%v), want it to start with %s", answered, err, want)
 	}
 
+	told(t, here)
 	here = h.on(t, "here")
 	taken, err := start(here, "1", readItem(t, here, "1").Version, true, "")
 	if err != nil || here.LostStart(taken) || taken.StartedOn != "here" || !strings.HasPrefix(taken.TakenFrom, "on there, ") {
