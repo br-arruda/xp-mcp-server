@@ -194,6 +194,10 @@ func (p *Project) findContradictions() {
 				p.contradicts(item, "the %s is %s, but iteration %d is closed; finish it, discard it%s move it to an open iteration, "+
 					"or open the iteration again in its file", item.Type, item.Status, iteration.Number, move)
 			}
+			if item.Status == "discarded" && iteration.Status == "closed" && iteration.Ending == "finished" {
+				p.contradicts(item, "the %s is discarded, but iteration %d ended as finished; write ending: ended, and a reason, in the file of the iteration",
+					item.Type, iteration.Number)
+			}
 			if item.Status == "done" && item.ClosedAt == "" {
 				p.contradicts(item, "the %s is done, but has no date in the field %q; write when it was done, such as 2026-01-31", item.Type, "closed_at")
 			}

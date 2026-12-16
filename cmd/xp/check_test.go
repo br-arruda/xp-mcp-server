@@ -155,3 +155,22 @@ func TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt(t *testing.T) {
 		}
 	}
 }
+
+func TestAnItemDiscardedInAFinishedIterationIsCorrectedInTheFileOfTheIteration(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	iteration := recordPath("feature-a/it01/iteration.md")
+	replaceInFile(t, iteration, "status: open", "status: closed\nending: finished")
+	mustRun(t, checkout, "status", "--reason", "Not wanted", "1", "discarded")
+
+	found, _, status := runXP(t, checkout, "check")
+
+	want := "Project feature-a\n\nTo correct by hand:\n  " + recordPath("feature-a/it01/S001.md") +
+		": the story is discarded, but iteration 1 ended as finished; write ending: ended, and a reason, in the file of the iteration\n"
+	if found != want || status != 1 {
+		t.Errorf("xp check: printed\n%s\nexit status %d; want\n%s\nand 1", found, status, want)
+	}
+	replaceInFile(t, iteration, "ending: finished", "ending: ended\nreason: Not wanted")
+	mustRun(t, checkout, "check")
+}
