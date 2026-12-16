@@ -93,6 +93,12 @@ func (p Project) ItemWith(item Item, content []byte) Item {
 	return held.item(item.Path, item.Type, item.Number, item.Iteration)
 }
 
+// ProblemsWith answers what would be wrong in a file if it had this content.
+func (p Project) ProblemsWith(file string, content []byte) []Problem {
+	_, problems := inspect(file, content, p.Settings.Sections)
+	return problems
+}
+
 func (held contents) item(file, itemType string, number, iteration int) Item {
 	return Item{
 		Path: file, Type: itemType, Number: number, Iteration: iteration,

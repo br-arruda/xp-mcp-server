@@ -260,3 +260,48 @@ func (d *document) endLastLine(newLine string) {
 		d.lines[last] += newLine
 	}
 }
+
+// FieldChange has the line of the field in the file as it is after, or none when it was taken out.
+type FieldChange struct {
+	Name   string
+	Before string
+	Line   int
+}
+
+// FieldsChanged answers nothing for a file whose fields cannot be read. How a value is written, and what is
+// beside it, are no change.
+func FieldsChanged(before, after []byte) []FieldChange {
+	was, broken := open(before, nil)
+	is, brokenAfter := open(after, nil)
+	if broken != nil || brokenAfter != nil {
+		return nil
+	}
+	var changes []FieldChange
+	for _, d := range []document{was, is} {
+		for n := 0; n < len(d.fields.Content); n += 2 {
+			name := d.fields.Content[n].Value
+			old, now := was.valueOf(name), is.valueOf(name)
+			if sameValue(old, now) || slices.ContainsFunc(changes, func(c FieldChange) bool { return c.Name == name }) {
+				continue
+			}
+			change := FieldChange{Name: name, Before: old.Value}
+			if at := is.find(name); at >= 0 {
+				change.Line = is.fields.Content[at].Line + 1
+			}
+			changes = append(changes, change)
+		}
+	}
+	return changes
+}
+
+// A field with no value is as one that is not there.
+func (d *document) valueOf(name string) yaml.Node {
+	if n := d.find(name); n >= 0 && d.fields.Content[n+1].Tag != "!!null" {
+		return *d.fields.Content[n+1]
+	}
+	return yaml.Node{}
+}
+
+func sameValue(a, b yaml.Node) bool {
+	return a.Kind == b.Kind && a.Value == b.Value && slices.EqualFunc(a.Content, b.Content, func(a, b *yaml.Node) bool { return sameValue(*a, *b) })
+}

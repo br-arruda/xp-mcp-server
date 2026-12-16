@@ -1,0 +1,176 @@
+package core
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io/fs"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+// ItemFile is a story or a spike with the file of it as it is, fields and text.
+type ItemFile struct {
+	Item    Item
+	Content string
+}
+
+// ReadItemFile refuses a file that cannot be written before a person corrects it, so that nobody edits it
+// for nothing.
+func (w Workspace) ReadItemFile(name ItemName) (file ItemFile, err error) {
+	err = w.read(name.Project, func(project records.Project, tree fs.FS) error {
+		held, err := findItem(project, name)
+		if err != nil {
+			return err
+		}
+		if err := refuseBrokenItem(project, held); err != nil {
+			return w.withWholePaths(err)
+		}
+		content, err := fs.ReadFile(tree, held.Path)
+		if err != nil {
+			return err
+		}
+		file.Content = string(content)
+		file.Item, err = w.answerItem(project, held)
+		return err
+	})
+	return file, err
+}
+
+// Without the names of the sections, what is in the file cannot be checked either.
+func refuseBrokenItem(project records.Project, held records.Item) error {
+	ofItem := ofNumber(project, held.Number)
+	return broken(project, func(path string) bool {
+		return ofItem(path) || path == project.Path && project.Settings.Sections == nil
+	})
+}
+
+type FileChange struct {
+	Project string
+	Number  string
+	// The content that was read, which is the version of the file.
+	Read    string
+	Content string
+}
+
+// ChangeItemFile refuses with NotAccepted what the person can correct in the content.
+func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
+	name := ItemName{Project: change.Project, Number: change.Number}
+	return w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
+		if err := refuseBrokenItem(d.project, held); err != nil {
+			return err
+		}
+		current, err := fs.ReadFile(d.tree, held.Path)
+		if err != nil {
+			return err
+		}
+		if string(current) != change.Read {
+			return fmt.Errorf("%s %d changed since it was read, and nothing was changed; this is %s now:\n%s",
+				held.Type, held.Number, w.pathOf(held.Path), strings.TrimSuffix(string(current), "\n"))
+		}
+		content := []byte(change.Content)
+		if err := refuseContent(d.project, held, current, content); err != nil {
+			return err
+		}
+		edited := d.project.ItemWith(held, content)
+		if !slices.Equal(edited.DependsOn, held.DependsOn) {
+			var given named
+			for _, number := range edited.DependsOn {
+				given.items = append(given.items, strconv.Itoa(number))
+			}
+			if err := w.refuseOldNumbers(d.project.Label, given); err != nil {
+				return err
+			}
+		}
+		d.says(held.Path, whatChanged(d.project, held.Path, current, content)+" changed")
+		if !reflect.DeepEqual(edited, held) {
+			if content, err = d.project.Change(held.Path, content, records.SetField("updated_at", now())); err != nil {
+				return err
+			}
+		}
+		d.change.Files = append(d.change.Files, records.File{Path: held.Path, Content: content})
+		return nil
+	})
+}
+
+func refuseContent(project records.Project, held records.Item, current, content []byte) error {
+	body, err := project.Body(held.Path, content)
+	if problem, isProblem := errors.AsType[records.Problem](err); isProblem {
+		return NotAccepted{problem}
+	}
+	closed := refuseIfClosed(held)
+	currentBody, err := project.Body(held.Path, current)
+	if err != nil {
+		return err
+	}
+	if closed != nil && strings.TrimSuffix(string(content), body) != strings.TrimSuffix(string(current), currentBody) {
+		return onlyItsProse(closed)
+	}
+	if refused := changesOfXP(held.Number, current, content); len(refused) > 0 {
+		return refused
+	}
+	if problems := project.ProblemsWith(held.Path, content); len(problems) > 0 {
+		return NotAccepted(problems)
+	}
+	if closed != nil && !reflect.DeepEqual(project.ItemWith(held, content), held) {
+		return onlyItsProse(closed)
+	}
+	return nil
+}
+
+func onlyItsProse(closed error) error {
+	return NotAccepted{{Text: closed.Error() + "; its text may still change outside its sections: put what you add under a heading of its own, such as ## Notes"}}
+}
+
+// What writes each field that no person writes; the other two dates come with any change.
+var writtenByXP = map[string]string{
+	"status":                 "xp status %d <status>",
+	"started_at":             "xp status %d in_progress",
+	"started_on":             "xp status %d in_progress",
+	"started_by":             "xp status --by <name> %d in_progress",
+	"closed_at":              "xp status %d done",
+	"discard_reason":         "xp status --reason <reason> %d discarded",
+	"deleted_at":             "xp delete %d",
+	"status_before_deletion": "xp delete %d",
+	"created_at":             "",
+	"updated_at":             "",
+}
+
+func changesOfXP(number int, current, content []byte) NotAccepted {
+	var refused NotAccepted
+	for _, change := range records.FieldsChanged(current, content) {
+		command, ofXP := writtenByXP[change.Name]
+		if !ofXP {
+			continue
+		}
+		text := fmt.Sprintf("the field %q is written by xp alone; ", change.Name)
+		if change.Before == "" {
+			text += "take it out"
+		} else {
+			text += fmt.Sprintf("put back %q", change.Before)
+		}
+		if command != "" {
+			text += fmt.Sprintf(`; "`+command+`" changes it`, number)
+		}
+		refused = append(refused, records.Problem{Line: change.Line, Text: text})
+	}
+	return refused
+}
+
+// The criteria, the uncertainties and the findings are part of the text, as they are for who changes it alone.
+func whatChanged(project records.Project, file string, current, content []byte) string {
+	var names []string
+	for _, change := range records.FieldsChanged(current, content) {
+		names = append(names, strings.ReplaceAll(change.Name, "_", " "))
+	}
+	slices.Sort(names)
+	before, _ := project.Body(file, current)
+	if after, _ := project.Body(file, content); after != before {
+		names = append(names, "text")
+	}
+	return cmp.Or(strings.Join(names, ", "), "comments")
+}

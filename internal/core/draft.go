@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
@@ -41,19 +42,36 @@ func (d *draft) edit(file string, edits ...records.Edit) error {
 	return nil
 }
 
+// NotAccepted is what is wrong in what was given, so who gave it can correct it. The line is the one in the
+// file that was given whole, and there is none when only a part of a file was.
+type NotAccepted []records.Problem
+
+func (n NotAccepted) Error() string {
+	texts := make([]string, len(n))
+	for i, problem := range n {
+		if problem.Line > 0 {
+			texts[i] = fmt.Sprintf("line %d: ", problem.Line)
+		}
+		texts[i] += problem.Text
+	}
+	return strings.Join(texts, "\n")
+}
+
 // What was given is in no file yet, so a place in one would only mislead.
 func ofWhatWasGiven(err error) error {
+	refusals := []error{err}
 	if several, joined := err.(interface{ Unwrap() []error }); joined {
-		var refusals []error
-		for _, one := range several.Unwrap() {
-			refusals = append(refusals, ofWhatWasGiven(one))
+		refusals = several.Unwrap()
+	}
+	var refused NotAccepted
+	for _, one := range refusals {
+		problem, isProblem := errors.AsType[records.Problem](one)
+		if !isProblem {
+			return err
 		}
-		return errors.Join(refusals...)
+		refused = append(refused, records.Problem{Text: problem.Text})
 	}
-	if problem, isProblem := errors.AsType[records.Problem](err); isProblem {
-		return errors.New(problem.Text)
-	}
-	return err
+	return refused
 }
 
 func (d *draft) refuseBroken(file string) error {
