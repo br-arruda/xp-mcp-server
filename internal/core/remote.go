@@ -1,0 +1,259 @@
+package core
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+type (
+	Renumbered = gitstore.Renumbered
+	Commit     = gitstore.Commit
+)
+
+// said is one sentence, or a new number, whose commits are shown as where they are read allows.
+type said struct {
+	text       string
+	renumbered *Renumbered
+	project    string
+}
+
+// PlainCommit shows a commit where nothing can be clicked.
+func PlainCommit(commit Commit) string { return strings.TrimSpace(commit.SHA + " " + commit.URL) }
+
+func inSentences(all []said, show func(Commit) string) []string {
+	sentences := make([]string, len(all))
+	for n, one := range all {
+		sentences[n] = one.text
+		if r := one.renumbered; r != nil {
+			sentences[n] = fmt.Sprintf("your %s %d is now %d, because another host created %d (project %s; there: commit %s; here: commit %s)",
+				r.Type, r.From, r.To, r.From, one.project, show(r.Created), show(r.Changed))
+		}
+	}
+	return sentences
+}
+
+// Remote is what a command has to say about the remote of the records.
+type Remote struct {
+	Notices []string `json:"notices"`
+	// How many commits are here and not there.
+	Waiting    int          `json:"waiting,omitempty"`
+	Renumbered []Renumbered `json:"renumbered,omitempty"`
+
+	said []said
+}
+
+func (r Remote) Sentences(show func(Commit) string) []string { return inSentences(r.said, show) }
+
+// exchanges gathers what each network step of one command did, by the place of the records.
+type exchanges struct {
+	places     []config.Place
+	last       map[config.Place]gitstore.Outcome
+	renumbered []Renumbered
+}
+
+func (w Workspace) exchange(place config.Place) gitstore.Outcome {
+	out := w.storeIn(place).Exchange()
+	if _, known := w.exchanges.last[place]; !known {
+		w.exchanges.places = append(w.exchanges.places, place)
+	}
+	w.exchanges.last[place] = out
+	w.exchanges.renumbered = append(w.exchanges.renumbered, out.Renumbered...)
+	return out
+}
+
+// placesOf answers where the project may be; without its label, any place of this repository may have it.
+func (w Workspace) placesOf(label string) []config.Place {
+	if label != "" {
+		return []config.Place{w.config.Of(w.name(), label)}
+	}
+	return w.config.AllOf(w.name())
+}
+
+func (w Workspace) refresh(places []config.Place) {
+	for _, place := range places {
+		w.exchange(place)
+	}
+}
+
+// Remote answers nothing when all is sent and what is here is what the remote has, or when there is none.
+func (w Workspace) Remote() *Remote {
+	remote := Remote{Renumbered: w.exchanges.renumbered, said: w.sayRenumbered(w.exchanges.renumbered)}
+	for _, place := range w.exchanges.places {
+		out := w.exchanges.last[place]
+		remote.Waiting += out.Waiting
+		if text := waits(out); text != "" {
+			remote.said = append(remote.said, said{text: text})
+		}
+	}
+	if len(remote.said) == 0 {
+		return nil
+	}
+	remote.Notices = remote.Sentences(PlainCommit)
+	return &remote
+}
+
+func waits(out gitstore.Outcome) string {
+	switch {
+	case out.Reason == "":
+		return ""
+	case out.Waiting == 0:
+		return "what is new on the remote may not be here: " + out.Reason
+	case out.Waiting == 1:
+		return "1 commit waits here to go to the remote: " + out.Reason
+	}
+	return fmt.Sprintf("%d commits wait here to go to the remote: %s", out.Waiting, out.Reason)
+}
+
+func (w Workspace) sayRenumbered(all []Renumbered) []said {
+	var sentences []said
+	for _, one := range all {
+		sentences = append(sentences, said{renumbered: &one, project: strings.TrimPrefix(one.Project, w.name()+"/")})
+	}
+	return sentences
+}
+
+// A number given before the records arrived may be the one of another record now.
+func (w Workspace) refuseIfRenumbered() error {
+	if len(w.exchanges.renumbered) == 0 {
+		return nil
+	}
+	return errors.New("what arrived from the remote gave another number to a record of yours, so nothing was changed, because the number " +
+		"you gave may be of another record now; look at it, and try again")
+}
+
+// newNumbers tells the number a record of one project has after the join that followed the write.
+type newNumbers []Renumbered
+
+func (n newNumbers) ofItem(number int) int      { return n.of(number, false) }
+func (n newNumbers) ofIteration(number int) int { return n.of(number, true) }
+
+func (n newNumbers) of(number int, iteration bool) int {
+	for _, record := range n {
+		if record.From == number && (record.Type == iterationType) == iteration {
+			number = record.To
+		}
+	}
+	return number
+}
+
+// sendAnd answers again when something arrived, because the record that was written may have another
+// number, or also what another host changed.
+func (w Workspace) sendAnd(label string, answer func(records.Project, newNumbers) error) error {
+	place := w.config.Of(w.name(), label)
+	out := w.exchange(place)
+	if out.Arrived == 0 && len(out.Renumbered) == 0 {
+		return nil
+	}
+	var numbers newNumbers
+	for _, record := range out.Renumbered {
+		if record.Project == w.name()+"/"+label {
+			numbers = append(numbers, record)
+		}
+	}
+	err := w.storeIn(place).Read(func(tree fs.FS) error {
+		project, err := records.Read(tree, label)
+		if err != nil {
+			return err
+		}
+		return answer(project, numbers)
+	})
+	if err != nil {
+		return fmt.Errorf("the change was written, and what arrived from the remote after it does not let it be shown: %w", err)
+	}
+	return nil
+}
+
+// Synced is what a synchronization that was asked for did.
+type Synced struct {
+	Done []string `json:"done"`
+	// The files that a person or an assistant corrects before the next synchronization.
+	Conflicts  []string     `json:"conflicts,omitempty"`
+	Waiting    int          `json:"waiting,omitempty"`
+	Renumbered []Renumbered `json:"renumbered,omitempty"`
+
+	said []said
+}
+
+func (s Synced) Sentences(show func(Commit) string) []string { return inSentences(s.said, show) }
+
+// Sync sends and brings everything now. It fails when that could not be done, except when it opened a
+// merge, which is what it does with a conflict.
+func (w Workspace) Sync() (Synced, error) {
+	if w.repository == (Repository{}) {
+		return Synced{}, errNotOpened
+	}
+	var synced Synced
+	var refusals []error
+	hasRemote := false
+	for _, place := range w.config.AllOf(w.name()) {
+		if place.Remote == "" {
+			continue
+		}
+		hasRemote = true
+		out := w.storeIn(place).Sync()
+		synced.Conflicts = append(synced.Conflicts, out.Conflicts...)
+		synced.Waiting += out.Waiting
+		synced.Renumbered = append(synced.Renumbered, out.Renumbered...)
+		synced.said = append(append(synced.said, w.sayRenumbered(out.Renumbered)...), whatWasDone(out)...)
+		if text := waits(out); text != "" && len(out.Conflicts) > 0 {
+			synced.said = append(synced.said, said{text: text})
+		} else if text != "" {
+			refusals = append(refusals, errors.New(text))
+		}
+	}
+	if !hasRemote {
+		return Synced{}, errors.New("the records of this repository have no remote; write its address as remote in the config.toml of xp")
+	}
+	synced.Done = synced.Sentences(PlainCommit)
+	if len(refusals) > 0 {
+		return synced, errors.Join(refusals...)
+	}
+	return synced, nil
+}
+
+func whatWasDone(out gitstore.Outcome) []said {
+	var done []said
+	if out.Concluded {
+		done = append(done, said{text: "the merge was concluded"})
+	}
+	if out.Arrived > 0 {
+		done = append(done, said{text: counted(out.Arrived) + " arrived from the remote"})
+	}
+	if out.Sent > 0 {
+		done = append(done, said{text: counted(out.Sent) + " went to the remote"})
+	}
+	if len(done) == 0 && out.Reason == "" {
+		done = append(done, said{text: "there was nothing to send and nothing new"})
+	}
+	return done
+}
+
+func counted(commits int) string {
+	if commits == 1 {
+		return "1 commit"
+	}
+	return fmt.Sprintf("%d commits", commits)
+}
+
+// WithRemote answers a record in JSON with one more field, remote, when there is something to say.
+func WithRemote(record any, remote *Remote) ([]byte, error) {
+	content, err := json.Marshal(record)
+	if err != nil || remote == nil {
+		return content, err
+	}
+	more, err := json.Marshal(map[string]*Remote{"remote": remote})
+	if err != nil {
+		return nil, err
+	}
+	if string(content) == "{}" {
+		return more, nil
+	}
+	return append(append(content[:len(content)-1], ','), more[1:]...), nil
+}

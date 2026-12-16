@@ -15,6 +15,8 @@ func IsolateFromTheUser(t *testing.T) (home string) {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "xdg-data"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	// No test leaves this host: what is not a folder or a server of the test itself is refused by git.
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file:http")
 	return home
 }
 

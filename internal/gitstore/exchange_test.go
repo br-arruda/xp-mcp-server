@@ -516,6 +516,8 @@ func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T
 	}
 	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 	t.Setenv("SSH_ASKPASS", "/bin/true")
+	// The ssh that git finds is the one above, which goes nowhere.
+	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")
 	config := filepath.Join(folder, "gitconfig")
 	for name, test := range map[string]struct {
 		prepare func(t *testing.T)
@@ -584,6 +586,7 @@ func TestTheAddressOfACommitIsToldOnlyWhereItIsKnown(t *testing.T) {
 		"github.com/acme/records.git":                       "",
 		"https://me:12/word@github.com/acme/records.git":    "",
 		"https://github.com/acme/records.git?token=word":    "",
+		"git@github.com:acme/\x1b[31mrecords.git":           "",
 		"https://github.com":                                "",
 	} {
 		if got := gitstore.WebAddress(remote, "abc"); got != want {

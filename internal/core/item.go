@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strconv"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -161,8 +162,12 @@ func (w Workspace) writeItem(name ItemName, find itemFinder, plan func(*draft, r
 			return err
 		}
 		return plan(d, held)
-	}, func(project records.Project) error {
-		held, err := findItemEvenDeleted(project, name)
+	}, func(project records.Project, now newNumbers) error {
+		number, _, err := parseItemNumber(name.Number)
+		if err != nil {
+			return err
+		}
+		held, err := findItemEvenDeleted(project, ItemName{Number: strconv.Itoa(now.ofItem(number)), Type: name.Type})
 		if err != nil {
 			return err
 		}

@@ -44,11 +44,12 @@ func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, e
 		d.change.Files = append(d.change.Files, created)
 		d.says(created.Path, "created")
 		return nil
-	}, func(project records.Project) error {
-		for _, held := range project.Iterations {
-			if held.Path == created.Path {
-				iteration = w.answerIteration(held)
-			}
+	}, func(project records.Project, now newNumbers) error {
+		n := slices.IndexFunc(project.Iterations, func(held records.Iteration) bool {
+			return held.Path == created.Path && iteration.Number == 0 || iteration.Number != 0 && held.Number == now.ofIteration(iteration.Number)
+		})
+		if n >= 0 {
+			iteration = w.answerIteration(project.Iterations[n])
 		}
 		return nil
 	})
@@ -118,8 +119,8 @@ func (w Workspace) CloseIteration(closing IterationClosing) (iteration Iteration
 		}
 		d.says(held.Path, "closed")
 		return d.edit(held.Path, edits...)
-	}, func(project records.Project) error {
-		held, err := findIteration(project, number)
+	}, func(project records.Project, now newNumbers) error {
+		held, err := findIteration(project, now.ofIteration(number))
 		iteration = w.answerIteration(held)
 		return err
 	})

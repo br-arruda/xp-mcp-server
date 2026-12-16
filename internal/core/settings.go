@@ -127,7 +127,7 @@ func (w Workspace) ChangeSettings(change SettingsChange) (settings Settings, err
 			return StaleSettings{Current: current, Read: change.Version}
 		}
 		return d.changeSettings(change)
-	}, func(project records.Project) error {
+	}, func(project records.Project, _ newNumbers) error {
 		settings, err = w.answerSettings(project)
 		return err
 	})

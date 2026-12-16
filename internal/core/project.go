@@ -27,8 +27,11 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 			label, strings.Join(reservedLabels, ", "))
 	}
 	if w.repository == (Repository{}) {
-		return Project{}, errors.New("the workspace was not opened with OpenWorkspace")
+		return Project{}, errNotOpened
 	}
+	place := w.config.Of(w.name(), label)
+	// Another host may have created it, with settings that a new one would not have.
+	w.exchange(place)
 	err := w.storeOf(label).Write(label, func(tree fs.FS) (gitstore.Change, error) {
 		if isProject(tree, label) {
 			return gitstore.Change{}, w.checkBelongs(records.ReadProject(tree, label))
@@ -39,6 +42,7 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
+	w.exchange(place)
 	return Project{Label: label, Path: w.pathOf(label)}, nil
 }
 
@@ -56,8 +60,9 @@ type ListedProject struct {
 func (w Workspace) ReadProjects() (Projects, error) {
 	projects := Projects{Projects: []ListedProject{}}
 	if w.repository == (Repository{}) {
-		return Projects{}, errors.New("the workspace was not opened with OpenWorkspace")
+		return Projects{}, errNotOpened
 	}
+	w.refresh(w.placesOf(""))
 	found, err := w.projectsIn(w.config.AllOf(w.name()))
 	for _, project := range found {
 		listed := ListedProject{Label: project.Label, Problems: w.problems(project.Problems)}
@@ -122,10 +127,7 @@ func (w Workspace) checkBelongs(project records.Project) error {
 }
 
 func (w Workspace) chooseProject(label string) (string, error) {
-	places := w.config.AllOf(w.name())
-	if label != "" {
-		places = []config.Place{w.config.Of(w.name(), label)}
-	}
+	places := w.placesOf(label)
 	projects, err := w.projectsIn(places)
 	if err != nil {
 		return "", err

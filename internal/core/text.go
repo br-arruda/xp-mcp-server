@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strconv"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -127,7 +128,14 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		}
 		text, err = w.textOf(d.project, record, written)
 		return err
-	}, func(records.Project) error { return nil })
+	}, func(project records.Project, now newNumbers) error {
+		if len(now) == 0 {
+			return nil
+		}
+		record, err = findTextRecord(project, ItemName{Number: strconv.Itoa(now.of(record.number, record.recordType == iterationType)), Type: change.Type})
+		text.Number, text.Path = record.number, w.pathOf(record.path)
+		return err
+	})
 	if err != nil {
 		return Text{}, err
 	}

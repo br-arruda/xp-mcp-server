@@ -14,7 +14,10 @@ import (
 type Workspace struct {
 	repository Repository
 	config     config.Config
+	exchanges  *exchanges
 }
+
+var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
 
 func OpenWorkspace(workingDir string) (Workspace, error) {
 	repository, err := FindRepository(workingDir)
@@ -32,7 +35,9 @@ func WorkspaceOf(repository Repository) (Workspace, error) {
 		return Workspace{}, errors.New("HOME is not set")
 	}
 	read, err := config.Read(home)
-	return Workspace{repository: repository, config: read}, err
+	return Workspace{
+		repository: repository, config: read, exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}},
+	}, err
 }
 
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
@@ -57,8 +62,9 @@ func (w Workspace) identity() string {
 
 func (w Workspace) read(label string, read func(records.Project, fs.FS) error) error {
 	if w.repository == (Repository{}) {
-		return errors.New("the workspace was not opened with OpenWorkspace")
+		return errNotOpened
 	}
+	w.refresh(w.placesOf(label))
 	chosen, err := w.chooseProject(label)
 	if err != nil {
 		return err
@@ -72,15 +78,23 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	})
 }
 
-func (w Workspace) write(label string, plan func(*draft) error, answer func(records.Project) error) error {
-	var chosen string
-	if err := w.read(label, func(project records.Project, _ fs.FS) error {
-		chosen = project.Label
-		return nil
-	}); err != nil {
+// write does not wait for the network before it, except when the project is not here, as in the first use.
+func (w Workspace) write(label string, plan func(*draft) error, answer func(records.Project, newNumbers) error) error {
+	if w.repository == (Repository{}) {
+		return errNotOpened
+	}
+	chosen, err := w.chooseProject(label)
+	if err != nil {
+		w.refresh(w.placesOf(label))
+		chosen, err = w.chooseProject(label)
+	}
+	if err != nil {
 		return err
 	}
-	return w.storeOf(chosen).Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
+	if err := w.refuseIfRenumbered(); err != nil {
+		return err
+	}
+	if err := w.storeOf(chosen).Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
 		project, err := records.Read(tree, chosen)
 		if err != nil {
 			return gitstore.Change{}, err
@@ -98,8 +112,11 @@ func (w Workspace) write(label string, plan func(*draft) error, answer func(reco
 		if err != nil {
 			return err
 		}
-		return answer(project)
-	})
+		return answer(project, nil)
+	}); err != nil {
+		return err
+	}
+	return w.sendAnd(chosen, answer)
 }
 
 func (w Workspace) problems(found []records.Problem) []string {

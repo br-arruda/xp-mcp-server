@@ -40,7 +40,9 @@ func TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOth
 	createProject(t, before, "a-stays")
 	createProject(t, before, "z-stays")
 	usual := files(t)
-	configure(t, "[projects.\"acme/repo/moves\"]\nfolder = \"~/team\"\nremote = \"git@example.com:acme/team.git\"\n")
+	remote := filepath.Join(t.TempDir(), "team.git")
+	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
+	configure(t, "[projects.\"acme/repo/moves\"]\nfolder = \"~/team\"\nremote = \""+remote+"\"\n")
 	workspace := openWorkspace(t, checkout)
 	team := filepath.Join(home, "team")
 
@@ -67,7 +69,7 @@ func TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOth
 	if log := gittest.Git(t, team, "log", "--format=%s"); log != "moves it01: S001 created\nmoves it01: created\nmoves: created\n" {
 		t.Errorf("log = %q, want every write of the project", log)
 	}
-	if got := gittest.Git(t, team, "remote", "get-url", "origin"); got != "git@example.com:acme/team.git\n" {
+	if got := gittest.Git(t, team, "remote", "get-url", "origin"); got != remote+"\n" {
 		t.Errorf("origin = %q, want the configured one", got)
 	}
 	if got := gittest.Git(t, repository(), "remote"); got != "" {

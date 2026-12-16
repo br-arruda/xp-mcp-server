@@ -72,9 +72,9 @@ func (w Workspace) createItem(request NewItem, create func(records.Project, int)
 		d.change.Files = append(d.change.Files, created)
 		d.says(created.Path, "created")
 		return nil
-	}, func(project records.Project) error {
+	}, func(project records.Project, now newNumbers) error {
 		for _, held := range allItems(project) {
-			if held.Path == created.Path {
+			if held.Path == created.Path && item.Number == 0 || item.Number != 0 && held.Number == now.ofItem(item.Number) {
 				item, err = w.answerItem(project, held)
 				return err
 			}

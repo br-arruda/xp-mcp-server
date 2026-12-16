@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 // They would lead git to another repository, or leave it waiting for an answer.
@@ -236,7 +237,7 @@ func webAddress(remote, sha string) string {
 	}
 	repository = strings.TrimSuffix(strings.Trim(repository, "/"), ".git")
 	// An @ here is of credentials that were not written as an address needs.
-	if host == "" || repository == "" || strings.ContainsAny(repository, "@ ") || strings.Contains(repository, "%40") {
+	if host == "" || repository == "" || strings.ContainsFunc(repository, unicode.IsControl) || strings.ContainsAny(repository, "@ ") || strings.Contains(repository, "%40") {
 		return ""
 	}
 	middle := commitPaths[host]
