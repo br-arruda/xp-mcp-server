@@ -243,6 +243,23 @@ func TestTheItemsOfAnIterationWithAnAlmostRightNameAreNotHidden(t *testing.T) {
 	}
 }
 
+func TestAnItemOutsideAnIterationIsAProblemAndItsNumberCounts(t *testing.T) {
+	for file, place := range map[string]string{
+		"sample/S099.md":               "sample/S099.md",
+		"sample/K099/main.go":          "sample/K099",
+		"sample/drafts/old/S099.md":    "sample/drafts/old/S099.md",
+		"sample/drafts/K099/README.md": "sample/drafts/K099",
+	} {
+		tree := sampleTree()
+		tree[file] = &fstest.MapFile{Data: []byte(storyFile)}
+		project := read(t, tree)
+
+		checkProblems(t, project, []expected{{place, 0, "move it into the folder of an iteration"}})
+		created, err := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"})
+		checkPath(t, created, err, "sample/it06/S100.md")
+	}
+}
+
 func TestAProjectWithoutItsFileIsAProblemAndItsRecordsAreRead(t *testing.T) {
 	tree := sampleTree()
 	delete(tree, projectPath)

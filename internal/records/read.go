@@ -23,19 +23,18 @@ func Read(tree fs.FS, label string) (Project, error) {
 	project.Settings.Sections = maps.Clone(englishSections)
 	project.Settings = settingsIn(project.readRecord(tree, project.Path).fields)
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		number, isRight := numberIn(entry.Name(), iterationName, iterationFolder)
+		almost, isAlmost := numberAlmostIn(entry.Name(), almostIteration)
+		if !entry.IsDir() || !isRight && !isAlmost {
+			project.reportItemsOutside(tree, label, entry)
 			continue
 		}
 		folder := path.Join(label, entry.Name())
-		number, isIteration := numberIn(entry.Name(), iterationName, iterationFolder)
-		if !isIteration {
-			if number, isIteration = numberAlmostIn(entry.Name(), almostIteration); isIteration {
-				project.reportName(folder, iterationFolder(number))
-			}
+		if !isRight {
+			number = almost
+			project.reportName(folder, iterationFolder(number))
 		}
-		if isIteration {
-			project.Iterations = append(project.Iterations, project.readIteration(tree, folder, number))
-		}
+		project.Iterations = append(project.Iterations, project.readIteration(tree, folder, number))
 	}
 	slices.SortStableFunc(project.Iterations, func(a, b Iteration) int { return cmp.Compare(a.Number, b.Number) })
 	project.reportRepeatedNumbers()
@@ -109,6 +108,25 @@ func (p *Project) readRecord(tree fs.FS, file string) contents {
 	held, problems := inspect(file, content, p.Settings.Sections)
 	p.Problems = append(p.Problems, problems...)
 	return held
+}
+
+func (p *Project) reportItemsOutside(tree fs.FS, folder string, entry fs.DirEntry) {
+	place := path.Join(folder, entry.Name())
+	if _, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
+		p.lastItem = max(p.lastItem, number)
+		p.Problems = append(p.Problems, Problem{Path: place, Text: "an item outside an iteration is not read; move it into the folder of an iteration"})
+		return
+	}
+	if !entry.IsDir() {
+		return
+	}
+	entries, err := fs.ReadDir(tree, place)
+	if err != nil {
+		p.Problems = append(p.Problems, Problem{Path: place, Text: err.Error()})
+	}
+	for _, inside := range entries {
+		p.reportItemsOutside(tree, place, inside)
+	}
 }
 
 func (p *Project) reportName(file, right string) {

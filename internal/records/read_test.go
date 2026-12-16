@@ -165,7 +165,7 @@ func TestAFileWithWindowsLineEndsIsReadAsTheSameText(t *testing.T) {
 func TestFilesThatAreNotRecordsAreIgnored(t *testing.T) {
 	tree := sampleTree()
 	for _, path := range []string{
-		"sample/notes.md", "sample/diagram.png", "sample/drafts/S001.md", "sample/it06/notes.md", "sample/it06/S066.png",
+		"sample/notes.md", "sample/diagram.png", "sample/drafts/a.md", "sample/it06/notes.md", "sample/it06/S066.png",
 		"sample/it06/S066/screen.png", "sample/it06/k8s.md", "sample/it06/s3.md", "sample/it06/K074/main.go",
 		"sample/it06/K074/S001.md", "sample/it06/K074/sample/README.md", "sample/it06/README.md", "sample/items/x.md",
 	} {
