@@ -516,6 +516,32 @@ func TestTheUndoOfARefusedMoveLeavesWhatAPersonPutInItsOldPlace(t *testing.T) {
 	checkContent(t, root, "sample/it01/S009.md", before)
 }
 
+func TestAChangeThatAPersonCommittedFirstIsWritten(t *testing.T) {
+	for name, changedByHand := range map[string]bool{"of xp": false, "by hand": true} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			if changedByHand {
+				byHand(t, root, story, before+"by hand\n")
+			}
+			beforeTheCommitOfXP(t, "(unset GIT_DIR GIT_WORK_TREE GIT_LITERAL_PATHSPECS; cd "+root+
+				"; git -c user.name=a -c user.email=a@example.com commit --quiet --all --message mine)")
+
+			err := write(store, "change", "sample/project.md", "---\nlanguage:\n---\n")
+
+			if err != nil {
+				t.Errorf("Write() error = %v, want it written", err)
+			}
+			checkContent(t, root, "sample/project.md", "---\nlanguage:\n---\n")
+			want := []string{"mine M sample/project.md", "create story A " + story}
+			if changedByHand {
+				want = []string{"mine M sample/project.md", "mine M " + story, "create story A " + story}
+			}
+			checkCommits(t, root, want...)
+			checkStatus(t, root, "")
+		})
+	}
+}
+
 func TestTheConfigurationOfThePersonDoesNotDisturb(t *testing.T) {
 	store, root := newStore(t)
 	home := os.Getenv("HOME")

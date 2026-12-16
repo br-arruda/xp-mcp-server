@@ -244,7 +244,16 @@ func (w writer) notCommitted(project string) ([]string, error) {
 // Two commits of the same content in the same second would be the same commit, and a host could take
 // the one of another for its own.
 func (w writer) commit(paths []string, message string) error {
-	return w.runOn(paths, "commit", "--quiet", "--only", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text())
+	refused := w.runOn(paths, "commit", "--quiet", "--only", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text())
+	if refused == nil {
+		return nil
+	}
+	// A person may have committed the change first, with everything else that was there.
+	left, err := w.notCommitted(".")
+	if err == nil && !slices.ContainsFunc(paths, func(file string) bool { return slices.Contains(left, file) }) {
+		return nil
+	}
+	return refused
 }
 
 func (w writer) apply(change Change, seen map[string][]byte) (err error) {
