@@ -55,8 +55,8 @@ func (r Remote) Sentences(show func(Commit) string) []string { return inSentence
 
 // exchanges gathers what each network step of one command did, by the place of the records.
 type exchanges struct {
-	places, synced []config.Place
-	last           map[config.Place]gitstore.Outcome
+	places, synced, brought []config.Place
+	last                    map[config.Place]gitstore.Outcome
 	// The numbers that changed in this command, and the starts that were lost after its write.
 	renumbered []Renumbered
 	lost       []gitstore.AlreadyStarted
@@ -65,7 +65,24 @@ type exchanges struct {
 }
 
 func (w Workspace) exchange(place config.Place) gitstore.Outcome {
-	out := w.storeIn(place).Exchange()
+	return w.keep(place, w.storeIn(place).Exchange())
+}
+
+// BringNow is for who judges by what every host has now, as before a start. It is done once in a command, so
+// that what was read after it is what is written over.
+func (w Workspace) BringNow(label string) {
+	if w.exchanges == nil {
+		return
+	}
+	for _, place := range w.placesOf(label) {
+		if !slices.Contains(w.exchanges.brought, place) {
+			w.exchanges.brought = append(w.exchanges.brought, place)
+			w.keep(place, w.storeIn(place).ExchangeNow())
+		}
+	}
+}
+
+func (w Workspace) keep(place config.Place, out gitstore.Outcome) gitstore.Outcome {
 	if _, known := w.exchanges.last[place]; !known {
 		w.exchanges.places = append(w.exchanges.places, place)
 	}

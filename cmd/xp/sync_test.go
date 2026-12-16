@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -272,7 +273,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 	}
 }
 
-func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWrite(t *testing.T) {
+func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWriteExceptToStartAnItem(t *testing.T) {
 	checkout, _, on := hosts(t)
 	on("a")
 	mustRun(t, checkout, "create", "project", "feature-a")
@@ -290,7 +291,7 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWrite(t *testing.T) {
 	for _, command := range [][]string{
 		{"edit", "--title", "Other", "1"}, {"edit", "--points", "3", "1"}, {"edit", "1"}, {"edit", "text", "--append", "--from", "more.md", "1"},
 		{"edit", "text", "--from", "mine.md", "2"}, {"edit", "text", "iteration", "--from", "mine.md", "1"},
-		{"edit", "settings", "--mode", "user", "language"}, {"move", "--iteration", "2", "2"}, {"status", "1", "in_progress"}, {"delete", "1"}, {"recover", "1", "in_progress"},
+		{"edit", "settings", "--mode", "user", "language"}, {"move", "--iteration", "2", "2"}, {"status", "1", "in_progress"}, {"status", "--take-over", "1", "in_progress"}, {"status", "1", "pending"}, {"delete", "1"}, {"recover", "1", "pending"},
 		{"close", "iteration", "3"}, {"create", "iteration", "Fourth"}, {"create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Three"},
 	} {
 		fetchedLongAgo(t)
@@ -302,8 +303,12 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWrite(t *testing.T) {
 			t.Errorf("xp %v: exit status %d, %s", command, status, stderr)
 		}
 
-		if got := mustRead(t, called); got != "commit\nfetch\n" {
-			t.Errorf("xp %v called %q, want one commit and then one fetch", command, got)
+		want := "commit\nfetch\n"
+		if slices.Contains(command, "in_progress") {
+			want = "fetch\ncommit\n"
+		}
+		if got := mustRead(t, called); got != want {
+			t.Errorf("xp %v called %q, want %q", command, got, want)
 		}
 	}
 }

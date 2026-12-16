@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 // The person is three hours behind UTC.
@@ -164,6 +165,7 @@ func TestWhatACommandDidNotTellIsToldByTheNextOnesUntilOneDoes(t *testing.T) {
 
 func TestTheCommandThatStartsWhatAnotherHostAlreadyStartedIsTheOneThatIsTold(t *testing.T) {
 	h, here := startedThere(t)
+	gittest.ArrivesAtTheNextCommit(t, h.remote, 2)
 
 	item, err := start(here, "1", readItem(t, here.AsItIsHere(), "1").Version, false, "rui")
 
@@ -218,6 +220,7 @@ func TestATakeOverThatWasLostSaysNotThatTheItemWasTaken(t *testing.T) {
 	if _, err := start(there, "1", readItem(t, there, "1").Version, true, "ana"); err != nil {
 		t.Fatal(err)
 	}
+	gittest.ArrivesAtTheNextCommit(t, h.remote, 1)
 	here = h.on(t, "here").AsItIsHere()
 
 	item, err := start(here, "1", readItem(t, here, "1").Version, true, "")

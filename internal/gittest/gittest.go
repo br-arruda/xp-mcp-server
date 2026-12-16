@@ -1,6 +1,7 @@
 package gittest
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,13 +62,13 @@ func BeforeGit(t *testing.T, command, script string) {
 	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 }
 
-// ArrivesAtTheNextCommit hides the last commit of the remote until this host commits, as when another host
-// sends it after this one looked.
-func ArrivesAtTheNextCommit(t *testing.T, remote string) {
+// ArrivesAtTheNextCommit hides the last commits of the remote until this host commits, as when another host
+// sends them after this one looked.
+func ArrivesAtTheNextCommit(t *testing.T, remote string, commits int) {
 	t.Helper()
 	branch := strings.TrimSpace(Git(t, remote, "for-each-ref", "--format=%(refname)", "refs/heads"))
 	last := strings.TrimSpace(Git(t, remote, "rev-parse", branch))
-	Git(t, remote, "update-ref", branch, last+"~1")
+	Git(t, remote, "update-ref", branch, fmt.Sprint(last, "~", commits))
 	hidden := filepath.Join(t.TempDir(), "hidden")
 	if err := os.WriteFile(hidden, nil, 0o600); err != nil {
 		t.Fatal(err)

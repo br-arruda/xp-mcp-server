@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 func TestTheAnswerToAStartThatAnotherHostAlreadyMadeSaysSoInAFieldOfItsOwn(t *testing.T) {
-	session, _, folder, on := hosts(t)
+	session, remote, folder, on := hosts(t)
 	on("laptop")
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
@@ -19,6 +20,7 @@ func TestTheAnswerToAStartThatAnotherHostAlreadyMadeSaysSoInAFieldOfItsOwn(t *te
 	on("desk")
 	changeStatus(t, session, 1, map[string]any{"status": "in_progress", "by": "ana"})
 	on("laptop")
+	gittest.ArrivesAtTheNextCommit(t, remote, 1)
 
 	var answer struct {
 		core.Item
@@ -62,5 +64,24 @@ func TestARefusalAlsoSaysWhichStartWasLost(t *testing.T) {
 
 	if refused := callToolError(t, session, "read_item", map[string]any{"number": 9}); !strings.Contains(refused, "\nstory 1 (project feature-a) was already started on laptop, at ") {
 		t.Errorf("a refusal = %q, want also the start that was lost", refused)
+	}
+}
+
+func TestTheToolSeesWhoHasTheItemNowHoweverRecentTheLastFetchIs(t *testing.T) {
+	session, _, _, on := hosts(t)
+	on("laptop")
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "one", "acceptance_criteria": "- It works."}, &struct{}{})
+	on("desk")
+	story := readItem(t, session, 1)
+	on("laptop")
+	changeStatus(t, session, 1, map[string]any{"status": "in_progress"})
+	on("desk")
+
+	refused := callToolError(t, session, "change_item_status", map[string]any{"number": 1, "version": story.Version, "status": "in_progress"})
+
+	if !strings.Contains(refused, "story 1 is already in progress on laptop") || strings.Contains(refused, "was already started") {
+		t.Errorf("a start = %q, want it refused", refused)
 	}
 }

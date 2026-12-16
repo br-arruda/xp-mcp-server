@@ -22,6 +22,9 @@ type StatusChange struct {
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
+	if change.Status == statusInProgress {
+		w.BringNow(change.Project)
+	}
 	takenFrom := ""
 	item, err := w.writeItem(name, findItem, func(d *draft, held records.Item) error {
 		if err := checkStatusChange(held, change); err != nil {

@@ -385,6 +385,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if positional[1] == inProgress {
+		workspace.BringNow(*project)
+	}
 	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err

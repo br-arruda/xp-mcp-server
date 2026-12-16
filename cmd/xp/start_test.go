@@ -10,10 +10,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Story 1 was started on desk, and laptop has not seen it.
+// Story 1 was started on desk, and laptop sees it only after it starts the story too.
 func startedOnDesk(t *testing.T) (checkout string, on func(string)) {
 	t.Helper()
-	checkout, _, on = hosts(t)
+	checkout, remote, on := hosts(t)
 	on("laptop")
 	mustRun(t, checkout, "create", "project", "feature-a")
 	mustRun(t, checkout, "create", "iteration", "First")
@@ -21,6 +21,7 @@ func startedOnDesk(t *testing.T) (checkout string, on func(string)) {
 	on("desk")
 	mustRun(t, checkout, "status", "--by", "ana", "1", "in_progress")
 	on("laptop")
+	gittest.ArrivesAtTheNextCommit(t, remote, 1)
 	return checkout, on
 }
 
@@ -162,5 +163,30 @@ func TestAnotherChangeOfAnItemWhoseStartWasLostIsASuccessWithTheWarning(t *testi
 
 	if status != 0 || stdout != "Story 1 of iteration 1 is now done.\n" || !strings.Contains(stderr, "was already started on laptop") {
 		t.Errorf("xp status printed %q and %q with exit status %d, want the change, the warning and 0", stdout, stderr, status)
+	}
+}
+
+func TestAStartSeesWhoHasTheItemNowHoweverRecentTheLastFetchIs(t *testing.T) {
+	checkout, _, on := hosts(t)
+	on("laptop")
+	mustRun(t, checkout, "create", "project", "feature-a")
+	mustRun(t, checkout, "create", "iteration", "First")
+	createStory(t, checkout, "One")
+	on("desk")
+	mustRun(t, checkout, "backlog")
+	on("laptop")
+	mustRun(t, checkout, "status", "1", "in_progress")
+	on("desk")
+
+	stdout, stderr, status := runBuiltXP(t, checkout, "status", "1", "in_progress")
+	if stdout != "" || status != 1 || !strings.Contains(stderr, "story 1 is already in progress on laptop") || strings.Contains(stderr, "Warning") {
+		t.Errorf("xp status printed %q and %q with exit status %d, want it refused", stdout, stderr, status)
+	}
+	on("laptop")
+	mustRun(t, checkout, "status", "1", "pending")
+	on("desk")
+	stdout, stderr, status = runBuiltXP(t, checkout, "status", "--take-over", "1", "in_progress")
+	if stdout != "Story 1 of iteration 1 is now in_progress.\n" || stderr != "" || status != 0 {
+		t.Errorf("a take over printed %q and %q with exit status %d, want the story started, and taken from nobody", stdout, stderr, status)
 	}
 }

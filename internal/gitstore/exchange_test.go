@@ -181,6 +181,11 @@ func TestARecentFetchIsNotDoneAgainUnlessSomethingWaits(t *testing.T) {
 	if out := here.mustSync(t); out.Arrived != 1 {
 		t.Errorf("Sync() = %+v, want the commit of the other host", out)
 	}
+	mustWrite(t, there.Store, "change 1", story, titled("again from there"))
+	there.mustExchange(t)
+	if out := here.ExchangeNow(); out.Arrived != 1 || out.Reason != "" {
+		t.Errorf("ExchangeNow() = %+v, want the commit of the other host", out)
+	}
 }
 
 func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt(t *testing.T) {
@@ -206,6 +211,7 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 	}
 	mustWrite(t, here.Store, "change 1", story, titled("two"))
 	checkSays(t, here.Exchange(), 2, "the remote did not answer in 2s")
+	checkSays(t, here.ExchangeNow(), 2, "the remote did not answer in 2s")
 	if _, err := os.Stat(pid); err == nil {
 		t.Error("the next command went to the network again at once")
 	}

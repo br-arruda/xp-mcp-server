@@ -197,15 +197,18 @@ func (left state) isPaused(now time.Time) bool {
 }
 
 func (left state) asksForTheNetwork(at position, now time.Time) bool {
-	if left.isPaused(now) {
-		return false
-	}
 	return left.isOld(now) || (at.ahead > 0 || left.Stuck != "") && left.Stuck != at.mark()
 }
 
 // Exchange sends what waits here and brings what is new on the remote, when it is time to; it never
 // fails, because what is here is already written. Without a remote it does nothing.
-func (s Store) Exchange() Outcome {
+func (s Store) Exchange() Outcome { return s.exchangeInTime(false) }
+
+// ExchangeNow does it however recent the last fetch is, and waits for another command that is at work with
+// the remote. After a failure that made somebody wait, it does not wait again either.
+func (s Store) ExchangeNow() Outcome { return s.exchangeInTime(true) }
+
+func (s Store) exchangeInTime(now bool) Outcome {
 	if s.remote == "" {
 		return Outcome{}
 	}
@@ -215,30 +218,30 @@ func (s Store) Exchange() Outcome {
 		if err != nil {
 			return Outcome{Reason: s.said(err)}
 		}
-		if !left.asksForTheNetwork(at, time.Now()) {
+		if left.isPaused(time.Now()) || !now && !left.asksForTheNetwork(at, time.Now()) {
 			return Outcome{Waiting: at.ahead, Reason: left.Reason}
 		}
 	}
-	return s.exchange(networkLimit, false)
+	return s.exchange(networkLimit, now, false)
 }
 
 // Sync does the same at once, whatever happened before; it concludes the merge that is open, and opens
 // one when there is a conflict.
-func (s Store) Sync() Outcome { return s.exchange(syncLimit, true) }
+func (s Store) Sync() Outcome { return s.exchange(syncLimit, true, true) }
 
-func (s Store) exchange(limit time.Duration, asked bool) (out Outcome) {
+func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	err := s.locked(writer.open)
 	if err == nil {
 		var lock *os.File
-		if lock, err = s.networkLock(ctx, asked); err == nil {
+		if lock, err = s.networkLock(ctx, now); err == nil {
 			defer func() { _ = lock.Close() }()
 		}
 	}
 	started := time.Now()
 	if err == nil {
-		err = s.meet(ctx, asked, &out)
+		err = s.meet(ctx, now, asked, &out)
 	}
 	at, lost := s.unlocked().position()
 	out.Waiting = at.ahead
@@ -272,7 +275,7 @@ func (s Store) exchange(limit time.Duration, asked bool) (out Outcome) {
 
 // meet goes on until both sides have the same, or says why they cannot. The network is used with no
 // lock of xp, so what another command writes meanwhile goes in the next round.
-func (s Store) meet(ctx context.Context, asked bool, out *Outcome) error {
+func (s Store) meet(ctx context.Context, now, asked bool, out *Outcome) error {
 	if asked {
 		if err := s.conclude(out); err != nil {
 			return stuck{err}
@@ -282,7 +285,7 @@ func (s Store) meet(ctx context.Context, asked bool, out *Outcome) error {
 	if err != nil {
 		return stuck{err}
 	}
-	fetches := asked || at.tip == "" || s.readState().isOld(time.Now())
+	fetches := now || at.tip == "" || s.readState().isOld(time.Now())
 	for range 10 {
 		if err := s.receive(ctx, at, fetches, asked, out); err != nil {
 			return err
