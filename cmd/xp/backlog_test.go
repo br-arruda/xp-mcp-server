@@ -8,22 +8,22 @@ import (
 )
 
 func sampleBacklog() core.Backlog {
-	line := func(number int, title string, points int, timeBox string, needs ...int) core.ItemLine {
-		return core.ItemLine{Number: number, Title: title, Points: points, TimeBox: timeBox, Needs: needs}
+	line := func(number int, state, title string, points int, timeBox string, needs ...int) core.ItemLine {
+		return core.ItemLine{Number: number, State: state, Title: title, Points: points, TimeBox: timeBox, Needs: needs}
 	}
 	return core.Backlog{Project: "feature-a", Next: 78, Iterations: []core.BacklogIteration{
 		{Number: 6, Title: "The records in git", DoneItems: 3,
 			InProgress: []core.BacklogItem{
-				{ItemLine: line(78, "Remote, offline first", 5, ""), State: "in_progress", CreatedAt: "2026-12-16T10:00:00.000Z"},
+				{ItemLine: line(78, "in_progress", "Remote, offline first", 5, ""), CreatedAt: "2026-12-16T10:00:00.000Z"},
 			},
 			Ready: []core.BacklogItem{
-				{ItemLine: line(84, "Priority and dependencies", 1, ""), Priority: "high", State: "ready", CreatedAt: "2026-12-14T10:00:00.000Z"},
-				{ItemLine: line(9, "Worktrees", 0, "2h"), Type: "spike", Priority: "low", State: "ready", CreatedAt: "2026-12-15"},
+				{ItemLine: line(84, "ready", "Priority and dependencies", 1, ""), Priority: "high", CreatedAt: "2026-12-14T10:00:00.000Z"},
+				{ItemLine: line(9, "ready", "Worktrees", 0, "2h"), Type: "spike", Priority: "low", CreatedAt: "2026-12-15"},
 			},
 			Waiting: []core.BacklogItem{
-				{ItemLine: line(83, "Skill and decisions", 0, "", 84, 9), Priority: "high", State: "waiting", CreatedAt: "2026-12-16T09:00:00.000Z"},
+				{ItemLine: line(83, "waiting", "Skill and decisions", 0, "", 84, 9), Priority: "high", CreatedAt: "2026-12-16T09:00:00.000Z"},
 			},
-			UnknownStatus: []core.BacklogItem{{ItemLine: line(85, "", 3, "")}}},
+			UnknownStatus: []core.BacklogItem{{ItemLine: line(85, "", "", 3, "")}}},
 		{Number: 7, Title: "Nothing open", DoneItems: 1},
 	}}
 }

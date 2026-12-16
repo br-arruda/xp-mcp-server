@@ -58,12 +58,15 @@ type ItemLine struct {
 	Points    int    `json:"points,omitempty"`
 	TimeBox   string `json:"time_box,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
+	// The status as a list for a person has it, with ready or waiting in place of pending; nothing, when
+	// the status cannot be read.
+	State string `json:"-"`
 }
 
 func (p plan) line(item records.Item) ItemLine {
 	return ItemLine{
 		Number: item.Number, Title: item.Title, Needs: p.needs(item),
-		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy,
+		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy, State: p.state(item),
 	}
 }
 
@@ -72,14 +75,12 @@ type BacklogItem struct {
 	// Nothing for a story and for the normal priority, which most items have.
 	Type     string `json:"type,omitempty"`
 	Priority string `json:"priority,omitempty"`
-	// What only the table for a person says in each item: in_progress, ready, waiting or, when the status
-	// cannot be read, nothing; and the date.
-	State     string `json:"-"`
+	// Only a person looks at it, in the table.
 	CreatedAt string `json:"-"`
 }
 
 func (p plan) backlogItem(item records.Item) BacklogItem {
-	listed := BacklogItem{ItemLine: p.line(item), State: p.state(item), CreatedAt: item.CreatedAt}
+	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt}
 	if item.Type != storyType {
 		listed.Type = item.Type
 	}
@@ -138,6 +139,16 @@ func itemsIn(iteration records.Iteration, status string) int {
 	return count
 }
 
+func (p plan) count(iteration records.Iteration, state string) int {
+	count := 0
+	for _, item := range iteration.Items {
+		if p.state(item) == state {
+			count++
+		}
+	}
+	return count
+}
+
 type Iterations struct {
 	Project    string            `json:"project"`
 	Iterations []ListedIteration `json:"iterations"`
@@ -150,6 +161,9 @@ type ListedIteration struct {
 	InProgressItems int `json:"in_progress_items"`
 	DoneItems       int `json:"done_items"`
 	DiscardedItems  int `json:"discarded_items"`
+	// The pending ones, as a list for a person tells them apart.
+	ReadyItems   int `json:"-"`
+	WaitingItems int `json:"-"`
 }
 
 func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
@@ -159,12 +173,14 @@ func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
 	iterations := Iterations{Iterations: []ListedIteration{}}
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
 		iterations.Project, iterations.Problems = project.Label, w.problems(project.Problems)
+		plan := planOf(project)
 		for _, held := range project.Iterations {
 			if status == "" || held.Status == status {
 				iterations.Iterations = append(iterations.Iterations, ListedIteration{
 					Iteration: w.answerIteration(held), PendingItems: itemsIn(held, statusPending),
 					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
 					DiscardedItems: itemsIn(held, statusDiscarded),
+					ReadyItems:     plan.count(held, stateReady), WaitingItems: plan.count(held, stateWaiting),
 				})
 			}
 		}

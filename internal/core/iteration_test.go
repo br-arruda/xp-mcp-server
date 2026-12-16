@@ -88,7 +88,7 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 
 	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/it01/iteration.md")}
 	want := core.Iterations{Project: "sample", Iterations: []core.ListedIteration{
-		{Iteration: first, PendingItems: 1, InProgressItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},
+		{Iteration: first, PendingItems: 1, ReadyItems: 1, InProgressItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},
 	}}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadIterations() = %+v, %v, want %+v", all, err, want)
@@ -109,9 +109,9 @@ func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testi
 	all, err := workspace.ReadItems(core.ItemFilter{})
 
 	want := core.Items{Project: "sample", Items: []core.ListedItem{
-		{Iteration: 1, Status: "pending", Type: "spike", Priority: "normal", ItemLine: core.ItemLine{Number: 3, Title: "Still open", TimeBox: "2h"}},
-		{Iteration: 1, Status: "done", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 2, Title: "Done"}},
-		{Iteration: 2, Status: "pending", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 1, Title: "Later"}},
+		{Iteration: 1, Status: "pending", Type: "spike", Priority: "normal", ItemLine: core.ItemLine{Number: 3, Title: "Still open", TimeBox: "2h", State: "ready"}},
+		{Iteration: 1, Status: "done", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 2, Title: "Done", State: "done"}},
+		{Iteration: 2, Status: "pending", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 1, Title: "Later", State: "ready"}},
 	}}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadItems() = %+v, %v, want %+v", all, err, want)

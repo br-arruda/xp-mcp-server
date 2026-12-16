@@ -25,7 +25,7 @@ var columns = []column{
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
 	}},
-	{"status", func(item core.BacklogItem) string { return orDash(strings.ReplaceAll(item.State, "_", " ")) }, func(a, b core.BacklogItem) int {
+	{"status", func(item core.BacklogItem) string { return stateInWords(item.State) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.States, a.State), slices.Index(core.States, b.State))
 	}},
 	{"estimate", estimateInWords, byEstimate},
@@ -52,6 +52,8 @@ func byEstimate(a, b core.BacklogItem) int {
 	}
 	return cmp.Or(cmp.Compare(group(a), group(b)), cmp.Compare(a.Points, b.Points), strings.Compare(a.TimeBox, b.TimeBox))
 }
+
+func stateInWords(state string) string { return orDash(strings.ReplaceAll(state, "_", " ")) }
 
 func dayOf(item core.BacklogItem) string {
 	day, _, _ := strings.Cut(item.CreatedAt, "T")

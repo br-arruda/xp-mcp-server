@@ -17,6 +17,7 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 	runXP(t, checkout, "status", "1", "done")
 	runXP(t, checkout, "create", "iteration", "Second")
 	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "--depends-on", "2", "Story three")
 	closed, err := mustOpen(t, checkout).CloseIteration(core.IterationClosing{Number: "1"})
 	if err != nil {
 		t.Fatal(err)
@@ -28,9 +29,9 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 
 	date := closed.ClosedAt
 	want := "Project feature-a\n\n" +
-		"NUMBER  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  PENDING  IN PROGRESS  DONE  DISCARDED  TITLE\n" +
-		"1       closed  finished  " + date + "  0        0            1     0          First\n" +
-		"2       open    -         -" + strings.Repeat(" ", len(date)-1) + "  1        0            0     0          Second\n"
+		"NUMBER  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  IN PROGRESS  READY  WAITING  DONE  DISCARDED  TITLE\n" +
+		"1       closed  finished  " + date + "  0            0      0        1     0          First\n" +
+		"2       open    -         -" + strings.Repeat(" ", len(date)-1) + "  0            1      1        0     0          Second\n"
 	if listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list iterations: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
@@ -58,19 +59,19 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 		want string
 	}{
 		{[]string{"list", "items"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
-			"2       spike  1          normal    pending  30min     Spike one\n" +
-			"1       story  1          normal    done     2         Story one\n" +
-			"3       story  2          normal    pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"2       spike  1          normal    ready   30min     Spike one\n" +
+			"1       story  1          normal    done    2         Story one\n" +
+			"3       story  2          normal    ready   -         Story two\n"},
 		{[]string{"list", "stories", "--status", "pending"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
-			"3       story  2          normal    pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"3       story  2          normal    ready   -         Story two\n"},
 		{[]string{"list", "spikes", "--project", "feature-a"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
-			"2       spike  1          normal    pending  30min     Spike one\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"2       spike  1          normal    ready   30min     Spike one\n"},
 		{[]string{"list", "items", "--iteration", "2"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
-			"3       story  2          normal    pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"3       story  2          normal    ready   -         Story two\n"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -220,14 +221,16 @@ func TestShowIterationDrawsTheTracksOfWhatIsOpenAndItsHelpSaysTheirLimits(t *tes
 		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--depends-on", needs, "a")
 	}
 
+	mustRun(t, checkout, "status", "1", "in_progress")
+
 	shown := mustRun(t, checkout, "show", "iteration", "1")
 	help := mustRun(t, checkout, "show", "iteration", "--help")
 
-	want := "NUMBER  TYPE   PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
-		"1       story  normal    pending  2         Story one\n" +
-		"3       story  normal    pending  -         a\n" +
-		"2       story  normal    pending  -         a          1\n" +
-		"4       story  normal    pending  -         a          1, 3\n" +
+	want := "NUMBER  TYPE   PRIORITY  STATUS       ESTIMATE  TITLE      NEEDS\n" +
+		"1       story  normal    in progress  2         Story one\n" +
+		"3       story  normal    ready        -         a\n" +
+		"2       story  normal    waiting      -         a          1\n" +
+		"4       story  normal    waiting      -         a          1, 3\n" +
 		"\nTracks (\">\" is in sequence; a comma, or another line, is in parallel):\n  1, 3 > 2, 4\n"
 	if !strings.HasSuffix(shown, "\n\n"+want) {
 		t.Errorf("xp show iteration 1 printed %q, want it to end with %q", shown, want)
