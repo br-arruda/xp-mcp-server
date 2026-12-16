@@ -123,7 +123,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 }
 
 func storyFlags(flags *flag.FlagSet, fields map[string]any) {
-	textFlag(flags, fields, "acceptance-criteria", "acceptance_criteria", "the acceptance criteria, one markdown text")
+	listFlag(flags, fields, "acceptance-criteria", "acceptance_criteria", "the acceptance criteria, one markdown text")
 	flags.Func("points", "estimate of the story, one of "+core.StoryPointScale, func(value string) error {
 		points, err := strconv.Atoi(value)
 		if err != nil {
@@ -135,7 +135,7 @@ func storyFlags(flags *flag.FlagSet, fields map[string]any) {
 }
 
 func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
-	textFlag(flags, fields, "uncertainties", "uncertainties", "the uncertainties the spike answers, one markdown text")
+	listFlag(flags, fields, "uncertainties", "uncertainties", "the uncertainties the spike answers, one markdown text")
 	textFlag(flags, fields, "time-box", "time_box", `how long the spike may take, such as "2h" or "30min"`)
 }
 
@@ -154,4 +154,32 @@ func textFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage str
 		fields[field] = value
 		return nil
 	})
+}
+
+func listFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage string) {
+	var given []string
+	flags.Func(name, usage+"; given more than once, each is an item of a list", func(value string) error {
+		given = append(given, value)
+		fields[field] = value
+		if len(given) > 1 {
+			fields[field] = markdownList(given)
+		}
+		return nil
+	})
+}
+
+// A text that is already a list gives its own items, instead of a list inside an item.
+func markdownList(texts []string) string {
+	var items []string
+	for _, text := range texts {
+		text = strings.TrimSpace(text)
+		if text == "" {
+			continue
+		}
+		if !strings.HasPrefix(text, "- ") {
+			text = "- " + strings.ReplaceAll(strings.ReplaceAll(text, "\n", "\n  "), "\n  \n", "\n\n")
+		}
+		items = append(items, text)
+	}
+	return strings.Join(items, "\n")
 }
