@@ -72,7 +72,7 @@ func (d *draft) refuseBrokenPlaces() error {
 }
 
 func broken(project records.Project, concerns func(path string) bool) error {
-	found := problemsOf(project, concerns)
+	found := concerning(project.Problems, concerns)
 	if len(found) == 0 {
 		return nil
 	}
@@ -90,8 +90,8 @@ func (m mustBeCorrected) Error() string {
 	return strings.Join(texts, "\n")
 }
 
-func problemsOf(project records.Project, concerns func(path string) bool) []records.Problem {
-	return slices.DeleteFunc(slices.Clone(project.Problems), func(p records.Problem) bool { return !concerns(p.Path) })
+func concerning(found []records.Problem, concerns func(path string) bool) []records.Problem {
+	return slices.DeleteFunc(slices.Clone(found), func(p records.Problem) bool { return !concerns(p.Path) })
 }
 
 func inFolder(folder string) func(string) bool {

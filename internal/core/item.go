@@ -78,7 +78,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Uncertainties: held.Uncertainties, Findings: held.Findings,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
 		Needs: planOf(project).needs(held),
-		Path:  w.pathOf(held.Path), Problems: w.problems(problemsOf(project, ofNumber(project, held.Number))),
+		Path:  w.pathOf(held.Path), Problems: w.problems(concerning(project.ToCorrect(), ofNumber(project, held.Number))),
 	}
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {

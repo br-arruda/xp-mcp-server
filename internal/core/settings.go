@@ -99,7 +99,7 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	settings.Version = versionOf(content)
 	settings.Records = w.pathOf(project.Label)
 	settings.Programs = programsNow()
-	settings.Problems = w.problems(problemsOf(project, func(file string) bool { return file == project.Path }))
+	settings.Problems = w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
 	return settings, err
 }
 

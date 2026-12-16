@@ -101,7 +101,7 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 	var backlog Backlog
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
-		backlog.Project, backlog.Problems = project.Label, w.problems(project.Problems)
+		backlog.Project, backlog.Problems = project.Label, w.problems(project.ToCorrect())
 		plan := planOf(project)
 		for _, held := range project.Iterations {
 			if held.Status == statusClosed {
@@ -129,7 +129,7 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 		for _, iteration := range iterations {
 			n := slices.IndexFunc(iteration.Items(), func(item BacklogItem) bool {
 				isElsewhere := item.StartedOn != "" && item.StartedOn != here
-				return item.State == state && !isElsewhere && len(problemsOf(project, ofNumber(project, item.Number))) == 0
+				return item.State == state && !isElsewhere && len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
 				return iteration.Items()[n].Number
@@ -182,7 +182,7 @@ func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
 	}
 	iterations := Iterations{Iterations: []ListedIteration{}}
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
-		iterations.Project, iterations.Problems = project.Label, w.problems(project.Problems)
+		iterations.Project, iterations.Problems = project.Label, w.problems(project.ToCorrect())
 		plan := planOf(project)
 		for _, held := range project.Iterations {
 			if status == "" || held.Status == status {
@@ -223,7 +223,7 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 		plan := planOf(project)
 		whole.Items = plan.list(held, ItemFilter{})
 		whole.Tracks = plan.tracksOf(project, held)
-		whole.Problems = w.problems(problemsOf(project, inFolder(path.Dir(held.Path))))
+		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})
 	return whole, err
@@ -256,7 +256,7 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 	}
 	items := Items{Items: []ListedItem{}}
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
-		items.Project, items.Problems = project.Label, w.problems(project.Problems)
+		items.Project, items.Problems = project.Label, w.problems(project.ToCorrect())
 		iterations := project.Iterations
 		if filter.Iteration != "" {
 			number, err := parseIterationNumber(filter.Iteration)

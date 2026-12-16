@@ -177,6 +177,11 @@ func (p *Project) reportRepeated(seen map[int]string, number int, file string) {
 	seen[number] = file
 }
 
+// ToCorrect answers all that a person has to be shown, also what refuses no write.
+func (p Project) ToCorrect() []Problem {
+	return slices.Concat(p.Problems, p.Contradictions)
+}
+
 func (p *Project) findContradictions() {
 	for _, iteration := range p.Iterations {
 		for _, item := range iteration.Items {
