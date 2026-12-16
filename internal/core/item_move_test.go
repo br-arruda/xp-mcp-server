@@ -83,3 +83,34 @@ func TestAMoveDoesNotTakeThePlaceOfAnotherFile(t *testing.T) {
 		t.Error("the spike left its iteration")
 	}
 }
+
+func TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved(t *testing.T) {
+	workspace := newProject(t)
+	createSpike(t, workspace, "1", "a")
+	writeByHand(t, "sample/it01/K001/run.sh", "#!/bin/sh\n")
+	makeExecutable(t, "sample/it01/K001/run.sh")
+
+	moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "2"})
+
+	checkExecutable(t, "sample/it02/K001/run.sh", true)
+}
+
+func makeExecutable(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Chmod(pathOf(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkExecutable looks at the file and at what git has of it.
+func checkExecutable(t *testing.T, path string, want bool) {
+	t.Helper()
+	info, err := os.Stat(pathOf(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inGit := gittest.Git(t, repository(), "ls-tree", "--format=%(objectmode)", "HEAD", "acme/repo/"+path)
+	if (info.Mode()&0o100 != 0) != want || (inGit == "100755\n") != want {
+		t.Errorf("%s is %v, and %s in git, want it executable: %v", path, info.Mode(), inGit, want)
+	}
+}
