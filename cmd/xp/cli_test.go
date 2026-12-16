@@ -203,13 +203,9 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"status", "--findings"}, "xp status: flag needs an argument: -findings"},
 		{[]string{"status", "--reason"}, "xp status: flag needs an argument: -reason"},
 		{[]string{"show"}, "xp show: needs <number>"},
-		{[]string{"show", "--output", "xml", "1"}, `xp show: invalid value "xml" for flag -output: use text, json or yaml`},
-		{[]string{"backlog", "--output", "csv"}, `xp backlog: invalid value "csv" for flag -output: use text, json or yaml`},
 		{[]string{"create"}, "xp create: needs project, iteration, story or spike"},
 		{[]string{"create", "task"}, `xp create: unknown kind "task"; use project, iteration, story or spike`},
 		{[]string{"create", "iteration"}, "xp create: needs <title>"},
-		{[]string{"create", "story", "--points", "two", "Story"},
-			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, misuse.args...)
 
@@ -217,6 +213,34 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 			!strings.Contains(stderr, "usage: xp ") || strings.Contains(stderr, "Usage of") {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q with the usage, and 2",
 				misuse.args, stdout, stderr, status, misuse.reason)
+		}
+	}
+}
+
+func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+
+	for _, run := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"show", "--output", "xml", "1"}, `xp show: invalid value "xml" for flag -output: use text, json or yaml`},
+		{[]string{"show", "iteration", "--output", "xml", "1"}, `xp show: invalid value "xml" for flag -output: use text, json or yaml`},
+		{[]string{"list", "items", "--output", "csv"}, `xp list: invalid value "csv" for flag -output: use text, json or yaml`},
+		{[]string{"close", "iteration", "--output", "csv", "1"}, `xp close: invalid value "csv" for flag -output: use text, json or yaml`},
+		{[]string{"backlog", "--sort", "age"},
+			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, priority, status, estimate, created, title or needs`},
+		{[]string{"create", "story", "--points", "two", "Story"},
+			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
+		{[]string{"show", "--deleted=perhaps", "1"}, `xp show: invalid boolean value "perhaps" for -deleted: parse error`},
+		{[]string{"install", "skill", "--name", "a b"},
+			`xp install: --name "a b" is not the name of a skill: up to 64 lower-case letters, digits and hyphens, starting with a letter or a digit`},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+
+		if stdout != "" || stderr != run.want+"\n" || status != 2 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 2", run.args, stdout, stderr, status, run.want)
 		}
 	}
 }

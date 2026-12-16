@@ -36,8 +36,4 @@ func TestXPBacklogHasTheComputedOrderAndSortGivesAnother(t *testing.T) {
 	if got := numbers(asJSON, `(?m)^ {10}"number": (\d)`); got != "3 1 4 2" {
 		t.Errorf("xp backlog --output json --sort number printed %s, want each state sorted", asJSON)
 	}
-	_, stderr, status := runXP(t, checkout, "backlog", "--sort", "age")
-	if want := `unknown column "age"; use number, priority, status, estimate, created, title or needs`; status != 2 || !strings.Contains(stderr, want) {
-		t.Errorf("xp backlog --sort age: error output %q, exit status %d; want %q and 2", stderr, status, want)
-	}
 }

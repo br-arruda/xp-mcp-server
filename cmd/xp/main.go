@@ -53,6 +53,12 @@ type misuse struct{ reason string }
 
 func (m misuse) Error() string { return m.reason }
 
+// invalidValue is of a flag that is in its place, so its message says all there is to correct and the
+// usage does not follow it.
+type invalidValue struct{ reason string }
+
+func (v invalidValue) Error() string { return v.reason }
+
 type help struct {
 	flags     *flag.FlagSet
 	types     string
@@ -125,6 +131,11 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 	if errors.As(err, &wrongUse) {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongUse.reason)
 		return printUsage(name, stderr)
+	}
+	var wrongValue invalidValue
+	if errors.As(err, &wrongValue) {
+		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongValue.reason)
+		return 2
 	}
 	var refused core.ArgumentError
 	if errors.As(err, &refused) {
@@ -434,6 +445,10 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return help{flags: flags, arguments: arguments}
+	}
+	// The package flag tells one error from another only by the text.
+	if err != nil && strings.HasPrefix(err.Error(), "invalid ") {
+		return invalidValue{err.Error()}
 	}
 	if err != nil {
 		return misuse{err.Error()}

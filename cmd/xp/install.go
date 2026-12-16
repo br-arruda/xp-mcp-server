@@ -45,7 +45,7 @@ func install(args []string, stdout io.Writer) error {
 		return err
 	}
 	if !skillName.MatchString(*name) {
-		return misuse{fmt.Sprintf("--name %q is not the name of a skill: %s", *name, skillNameRule)}
+		return invalidValue{fmt.Sprintf("--name %q is not the name of a skill: %s", *name, skillNameRule)}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
