@@ -66,7 +66,7 @@ func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fiel
 	textFlag(flags, fields, "title", "title", "the new title")
 	storyFlags(flags, fields)
 	spikeFlags(flags, fields)
-	originFlags(flags, fields)
+	commonFlags(flags, fields)
 	return project, output, fields
 }
 
@@ -149,12 +149,15 @@ func editableText(item core.Item) ([]byte, error) {
 		fields = []field{{"title", item.Title}, {"uncertainties", item.Uncertainties}, {"time_box", item.TimeBox}}
 	}
 	root := &yaml.Node{Kind: yaml.MappingNode}
-	for _, field := range append(fields, field{"theme", item.Theme}, field{"origin", item.Origin}) {
+	for _, field := range append(fields, field{"priority", item.Priority}, field{"depends_on", item.DependsOn}, field{"theme", item.Theme}, field{"origin", item.Origin}) {
 		var value yaml.Node
 		// An empty one is shown without a value, as a field to fill in.
-		if field.value != "" && field.value != 0 {
+		if !reflect.ValueOf(field.value).IsZero() {
 			if err := value.Encode(field.value); err != nil {
 				return nil, err
+			}
+			if value.Kind == yaml.SequenceNode {
+				value.Style = yaml.FlowStyle
 			}
 		} else {
 			value = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}

@@ -226,6 +226,19 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 	return workspace.CreateIteration(core.NewIteration{Project: in.Project, Title: in.Title})
 }
 
+type priorityArguments struct {
+	Priority  string   `json:"priority,omitempty" jsonschema:"high, normal or low; without it, normal"`
+	DependsOn []number `json:"depends_on,omitempty" jsonschema:"numbers of the stories and spikes of the project, in any iteration, that have to be done before this one"`
+}
+
+func texts(numbers []number) []string {
+	all := make([]string, len(numbers))
+	for n, each := range numbers {
+		all[n] = string(each)
+	}
+	return all
+}
+
 // What an item needs is left out of "required", so that the refusal of an item without it is the one
 // of the core, whose message names the field, rather than the schema validation of the SDK.
 type createStoryArguments struct {
@@ -235,13 +248,15 @@ type createStoryArguments struct {
 	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, one markdown text without headings of level 1 or 2"`
 	Points             int    `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
 	Theme              string `json:"theme,omitempty" jsonschema:"theme the story belongs to"`
-	Origin             string `json:"origin,omitempty" jsonschema:"where the story came from"`
+	priorityArguments
+	Origin string `json:"origin,omitempty" jsonschema:"where the story came from"`
 }
 
 func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, error) {
 	return workspace.CreateStory(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, AcceptanceCriteria: in.AcceptanceCriteria,
 		Points: in.Points, Theme: in.Theme, Origin: in.Origin,
+		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
 
@@ -252,13 +267,15 @@ type createSpikeArguments struct {
 	Uncertainties string `json:"uncertainties,omitempty" jsonschema:"required: the uncertainties the spike sets out to answer, one markdown text without headings of level 1 or 2"`
 	TimeBox       string `json:"time_box,omitempty" jsonschema:"required: how long the spike may take, such as 2h or 30min"`
 	Theme         string `json:"theme,omitempty" jsonschema:"theme the spike belongs to"`
-	Origin        string `json:"origin,omitempty" jsonschema:"where the spike came from"`
+	priorityArguments
+	Origin string `json:"origin,omitempty" jsonschema:"where the spike came from"`
 }
 
 func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, error) {
 	return workspace.CreateSpike(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Uncertainties: in.Uncertainties,
 		TimeBox: in.TimeBox, Theme: in.Theme, Origin: in.Origin,
+		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
 
@@ -331,25 +348,30 @@ func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (c
 
 type changeItemArguments struct {
 	readItemArguments
-	Version            string  `json:"version" jsonschema:"the version of the item as it was read"`
-	Title              *string `json:"title,omitempty" jsonschema:"the new title"`
-	AcceptanceCriteria *string `json:"acceptance_criteria,omitempty" jsonschema:"of a story: the new acceptance criteria, whole"`
-	Uncertainties      *string `json:"uncertainties,omitempty" jsonschema:"of a spike: the new uncertainties, whole"`
-	Points             *int    `json:"points,omitempty" jsonschema:"of a story: the new estimate; 0 takes it away"`
-	TimeBox            *string `json:"time_box,omitempty" jsonschema:"of a spike: the new time box"`
-	Theme              *string `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`
-	Origin             *string `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
+	Version            string   `json:"version" jsonschema:"the version of the item as it was read"`
+	Title              *string  `json:"title,omitempty" jsonschema:"the new title"`
+	AcceptanceCriteria *string  `json:"acceptance_criteria,omitempty" jsonschema:"of a story: the new acceptance criteria, whole"`
+	Uncertainties      *string  `json:"uncertainties,omitempty" jsonschema:"of a spike: the new uncertainties, whole"`
+	Points             *int     `json:"points,omitempty" jsonschema:"of a story: the new estimate; 0 takes it away"`
+	TimeBox            *string  `json:"time_box,omitempty" jsonschema:"of a spike: the new time box"`
+	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, high, normal or low; empty takes it away, which is normal"`
+	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the stories and spikes that have to be done before this one, in place of the ones it has; an empty list takes them away"`
+	Theme              *string  `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`
+	Origin             *string  `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
 }
 
 func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, error) {
 	fields := map[string]any{}
 	for name, given := range map[string]*string{
 		"title": in.Title, "acceptance_criteria": in.AcceptanceCriteria, "uncertainties": in.Uncertainties,
-		"time_box": in.TimeBox, "theme": in.Theme, "origin": in.Origin,
+		"time_box": in.TimeBox, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority,
 	} {
 		if given != nil {
 			fields[name] = *given
 		}
+	}
+	if in.DependsOn != nil {
+		fields["depends_on"] = texts(in.DependsOn)
 	}
 	if in.Points != nil {
 		fields["points"] = *in.Points

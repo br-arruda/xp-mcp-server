@@ -25,6 +25,8 @@ func writeItem(w io.Writer, item core.Item) error {
 	if item.DeletedAt != "" {
 		out.printf("Deleted: %s, was %s\n", item.DeletedAt, item.StatusBeforeDeletion)
 	}
+	writeField(&out, "Priority", item.Priority)
+	writeField(&out, "Depends on", numbers(item.DependsOn))
 	if item.Points != 0 {
 		writeField(&out, "Points", strconv.Itoa(item.Points))
 	}
@@ -38,6 +40,14 @@ func writeItem(w io.Writer, item core.Item) error {
 	writeSection(&out, "Findings", item.Findings)
 	writeProblems(&out, item.Problems)
 	return out.err
+}
+
+func numbers(all []int) string {
+	texts := make([]string, len(all))
+	for n, number := range all {
+		texts[n] = strconv.Itoa(number)
+	}
+	return strings.Join(texts, ", ")
 }
 
 func writeField(out *printer, name, value string) {

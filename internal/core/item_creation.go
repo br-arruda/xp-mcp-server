@@ -8,13 +8,16 @@ import (
 
 // NewItem holds what a story or a spike is created with; the number is given by xp.
 type NewItem struct {
-	Project            string
-	Iteration          string
-	Title              string
-	Points             int
-	TimeBox            string
-	Theme              string
-	Origin             string
+	Project   string
+	Iteration string
+	Title     string
+	Points    int
+	TimeBox   string
+	Theme     string
+	Origin    string
+	// It is written only when given, and without it an item is of normal priority.
+	Priority           string
+	DependsOn          []string
 	AcceptanceCriteria string
 	Uncertainties      string
 }
@@ -24,10 +27,10 @@ func (w Workspace) CreateStory(request NewItem) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	return w.createItem(request, func(project records.Project, iteration int) (records.File, error) {
+	return w.createItem(request, func(project records.Project, iteration int, dependsOn []int) (records.File, error) {
 		return project.NewStory(records.NewStory{
 			Iteration: iteration, Title: request.Title, Points: request.Points, Theme: request.Theme, Origin: request.Origin,
-			CreatedAt: now(), AcceptanceCriteria: request.AcceptanceCriteria,
+			Priority: request.Priority, DependsOn: dependsOn, CreatedAt: now(), AcceptanceCriteria: request.AcceptanceCriteria,
 		})
 	})
 }
@@ -39,10 +42,10 @@ func (w Workspace) CreateSpike(request NewItem) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	return w.createItem(request, func(project records.Project, iteration int) (records.File, error) {
+	return w.createItem(request, func(project records.Project, iteration int, dependsOn []int) (records.File, error) {
 		return project.NewSpike(records.NewSpike{
 			Iteration: iteration, Title: request.Title, TimeBox: request.TimeBox, Theme: request.Theme, Origin: request.Origin,
-			CreatedAt: now(), Uncertainties: request.Uncertainties,
+			Priority: request.Priority, DependsOn: dependsOn, CreatedAt: now(), Uncertainties: request.Uncertainties,
 		})
 	})
 }
@@ -56,8 +59,12 @@ func refuseMissing(recordType string, fields [][2]string) error {
 	return nil
 }
 
-func (w Workspace) createItem(request NewItem, create func(records.Project, int) (records.File, error)) (item Item, err error) {
+func (w Workspace) createItem(request NewItem, create func(records.Project, int, []int) (records.File, error)) (item Item, err error) {
 	iteration, err := parseIterationNumber(request.Iteration)
+	if err != nil {
+		return Item{}, err
+	}
+	dependsOn, err := parseItemNumbers(request.DependsOn)
 	if err != nil {
 		return Item{}, err
 	}
@@ -66,7 +73,7 @@ func (w Workspace) createItem(request NewItem, create func(records.Project, int)
 		if _, err := findOpenIteration(d.project, iteration, onlyToAnOpenIteration); err != nil {
 			return err
 		}
-		if created, err = create(d.project, iteration); err != nil {
+		if created, err = create(d.project, iteration, dependsOn); err != nil {
 			return ofWhatWasGiven(err)
 		}
 		d.change.Files = append(d.change.Files, created)

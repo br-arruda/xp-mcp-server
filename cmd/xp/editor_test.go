@@ -44,6 +44,8 @@ acceptance_criteria: |-
   - It works.
   - It is fast.
 points: 2
+priority:
+depends_on:
 theme: CLI
 origin:
 `

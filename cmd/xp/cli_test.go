@@ -577,15 +577,15 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <title>\n", []string{"-project"}},
 		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <title>\n",
-			[]string{"-project", "-iteration", "-acceptance-criteria", "-points", "-theme", "-origin"}},
+			[]string{"-project", "-iteration", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <title>\n",
-			[]string{"-project", "-iteration", "-uncertainties", "-time-box", "-theme", "-origin"}},
+			[]string{"-project", "-iteration", "-uncertainties", "-time-box", "-priority", "-depends-on", "-theme", "-origin"}},
 		{[]string{"edit", "--help"}, "usage: xp edit [story|spike] [flags] <number>\nWithout field flags it opens $EDITOR on the title, the fields and the sections as YAML. " +
 			"The text of a story, a spike or an iteration is edited with \"xp edit text [story|spike|iteration] <number>\", " +
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
 			"the language of the records with \"xp edit settings --mode <repository|user|fixed> [--language <name>] language\", " +
 			"and the heading of a section with \"xp edit settings --heading <text> <section>\".\n",
-			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-theme", "-origin", "-uncertainties", "-time-box"}},
+			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin", "-uncertainties", "-time-box"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|iteration] [flags] <number>\n" +
 			"Without --from it opens $EDITOR on the text and writes what was saved.\n", []string{"-project", "-output", "-from", "-append"}},
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|<section>\n",

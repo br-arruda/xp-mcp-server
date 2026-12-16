@@ -22,6 +22,18 @@ func parseItemNumber(given string) (number int, itemType string, err error) {
 	return number, map[string]string{"S": storyType, "K": spikeType}[found[1]], err
 }
 
+func parseItemNumbers(given []string) ([]int, error) {
+	var numbers []int
+	for _, each := range given {
+		number, _, err := parseItemNumber(each)
+		if err != nil {
+			return nil, err
+		}
+		numbers = append(numbers, number)
+	}
+	return numbers, nil
+}
+
 func parseIterationNumber(given string) (int, error) {
 	found := iterationNumber.FindStringSubmatch(given)
 	if found == nil {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -92,7 +93,7 @@ func createSpike(args []string, stdout io.Writer) error {
 
 func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdout io.Writer,
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
-	originFlags(flags, fields)
+	commonFlags(flags, fields)
 	project := projectFlag(flags)
 	iteration := flags.String("iteration", "", "number of the iteration it goes to, at its end")
 	output := outputFlag(flags)
@@ -104,10 +105,11 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 		return err
 	}
 	points, _ := fields["points"].(int)
+	dependsOn, _ := fields["depends_on"].([]string)
 	text := func(field string) string { given, _ := fields[field].(string); return given }
 	item, err := create(workspace, core.NewItem{
 		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
-		Theme: text("theme"), Origin: text("origin"),
+		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Origin: text("origin"),
 		AcceptanceCriteria: text("acceptance_criteria"), Uncertainties: text("uncertainties"),
 	})
 	if err != nil {
@@ -134,7 +136,12 @@ func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 	textFlag(flags, fields, "time-box", "time_box", `how long the spike may take, such as "2h" or "30min"`)
 }
 
-func originFlags(flags *flag.FlagSet, fields map[string]any) {
+func commonFlags(flags *flag.FlagSet, fields map[string]any) {
+	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
+	flags.Func("depends-on", `numbers of the stories and spikes that have to be done before it, such as "63,77"`, func(value string) error {
+		fields["depends_on"] = strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' })
+		return nil
+	})
 	textFlag(flags, fields, "theme", "theme", "theme the story or the spike belongs to")
 	textFlag(flags, fields, "origin", "origin", "where the story or the spike came from")
 }

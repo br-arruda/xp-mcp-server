@@ -151,7 +151,7 @@ func TestAChangeThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 		{story, "acceptance_criteria", "", `"## Acceptance criteria" is empty`},
 		{story, "acceptance_criteria", []any{"a"}, `"acceptance_criteria" must be one text or number`},
 		{story, "time_box", "2h", `the field "time_box" of a story is not changed here`},
-		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, theme, origin"},
+		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, theme, origin"},
 		{story, "type", "spike", `the field "type" of a story is not changed here`},
 		{story, "started_by", "me", `the field "started_by" of a story is not changed here`},
 		{spike, "time_box", "", `"time_box" is missing`},

@@ -21,6 +21,8 @@ type Item struct {
 	Title              string `json:"title"`
 	Status             string `json:"status"`
 	Position           int    `json:"position,omitempty"`
+	Priority           string `json:"priority,omitempty"`
+	DependsOn          []int  `json:"depends_on,omitempty"`
 	Points             int    `json:"points,omitempty"`
 	TimeBox            string `json:"time_box,omitempty"`
 	Theme              string `json:"theme,omitempty"`
@@ -60,7 +62,8 @@ func versionOf(content []byte) string {
 func (w Workspace) answerItem(project records.Project, held records.Item) (Item, error) {
 	item := Item{
 		Number: held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
-		Position: held.Position, Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
+		Position: held.Position, Priority: held.Priority, DependsOn: held.DependsOn,
+		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Uncertainties: held.Uncertainties, Findings: held.Findings,

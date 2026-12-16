@@ -18,8 +18,8 @@ type ItemChange struct {
 }
 
 var changeableFields = map[string][]string{
-	storyType: {"title", "acceptance_criteria", "points", "theme", "origin"},
-	spikeType: {"title", "uncertainties", "time_box", "theme", "origin"},
+	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin"},
+	spikeType: {"title", "uncertainties", "time_box", "priority", "depends_on", "theme", "origin"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
@@ -50,6 +50,14 @@ func editsOf(itemType string, fields map[string]any) ([]records.Edit, error) {
 			return nil, fmt.Errorf("the field %q of a %s is not changed here; the fields that are: %s",
 				name, itemType, strings.Join(changeableFields[itemType], ", "))
 		}
+		if name == "depends_on" {
+			edit, err := editOfDependencies(fields[name])
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+			continue
+		}
 		text := ""
 		switch value := fields[name].(type) {
 		case nil:
@@ -68,4 +76,24 @@ func editsOf(itemType string, fields map[string]any) ([]records.Edit, error) {
 		}
 	}
 	return edits, nil
+}
+
+func editOfDependencies(value any) (records.Edit, error) {
+	var given []string
+	switch value := value.(type) {
+	case nil:
+	case []string:
+		given = value
+	case []any:
+		for _, each := range value {
+			given = append(given, fmt.Sprint(each))
+		}
+	default:
+		return records.Edit{}, fmt.Errorf("the field %q must be a list of numbers of stories and spikes, such as [63, 77]", "depends_on")
+	}
+	numbers, err := parseItemNumbers(given)
+	if len(numbers) == 0 {
+		return records.RemoveField("depends_on"), err
+	}
+	return records.SetField("depends_on", numbers), err
 }
