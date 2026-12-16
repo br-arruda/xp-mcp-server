@@ -34,12 +34,28 @@ func readFolder(t *testing.T, workspace core.Workspace, iteration string) (read 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return read, maps.Clone(read.Files)
+	return read, textsOf(read.Files)
+}
+
+func textsOf(files map[string]core.File) map[string]string {
+	texts := map[string]string{}
+	for name, file := range files {
+		texts[name] = file.Text
+	}
+	return texts
+}
+
+func filesOf(texts map[string]string) map[string]core.File {
+	files := map[string]core.File{}
+	for name, text := range texts {
+		files[name] = core.File{Text: text}
+	}
+	return files
 }
 
 func changeFolder(t *testing.T, workspace core.Workspace, read core.Folder, saved map[string]string) []string {
 	t.Helper()
-	edited, err := workspace.ChangeFolder(read, read.Records(saved))
+	edited, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +93,7 @@ func TestAFolderIsReadWithTheNamesOfItsRecordsWithoutWhatIsDeletedOrIsNoRecord(t
 	iteration, _ := readFolder(t, workspace, "it01")
 
 	inIteration := []string{"K004/README.md", "K004/lib/a.py", "K004/probe.py", "S001.md", "S002.md", "iteration.md"}
-	if names := slices.Sorted(maps.Keys(iteration.Files)); !slices.Equal(names, inIteration) || iteration.Files["S001.md"] != files(t)[storyFile] {
+	if names := slices.Sorted(maps.Keys(iteration.Files)); !slices.Equal(names, inIteration) || iteration.Files["S001.md"].Text != files(t)[storyFile] {
 		t.Errorf("the iteration has %v, want %v as they are", names, inIteration)
 	}
 	if want := []string{"K004/.git", "notes.md"}; !slices.Equal(iteration.Others, want) {
@@ -158,7 +174,7 @@ func TestAFolderSavedAsItWasMakesNoCommit(t *testing.T) {
 	if log := lastCommits(t, "1"); log != before {
 		t.Errorf("the last commit is %q, want %q", log, before)
 	}
-	if kept := read.Records(saved); !maps.Equal(kept, read.Files) {
+	if kept := read.Records(filesOf(saved)); !maps.Equal(kept, read.Files) {
 		t.Errorf("Records() = %v, want what was read", slices.Sorted(maps.Keys(kept)))
 	}
 }
@@ -213,7 +229,7 @@ func TestWhatIsWrongIsToldInEachFileAndNothingIsWritten(t *testing.T) {
 	saved["it02/new.md"] = strings.Replace(newStory, "title: New", "points: 4\nstatus: done", 1)
 	saved["it09/new.md"], saved["it04/iteration.md"] = newStory, "---\ntitle: Fourth\n---\n"
 
-	_, err := workspace.ChangeFolder(read, read.Records(saved))
+	_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
 
 	refused, corrects := errors.AsType[core.NotAcceptedIn](err)
 	if !corrects {
@@ -252,11 +268,11 @@ func TestWhatChangedElsewhereSinceTheFolderWasReadIsNamedAndNotWrittenOver(t *te
 		"sample/it01/iteration.md":  func(saved map[string]string) { saved["iteration.md"] += "\nMine.\n" },
 	} {
 		read, saved := readFolder(t, workspace, "1")
-		writeByHand(t, name, read.Files[strings.TrimPrefix(name, "sample/it01/")]+"\nTheirs.\n")
+		writeByHand(t, name, read.Files[strings.TrimPrefix(name, "sample/it01/")].Text+"\nTheirs.\n")
 		saved["S003.md"] += "\nAlso mine.\n"
 		change(saved)
 
-		_, err := workspace.ChangeFolder(read, read.Records(saved))
+		_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
 
 		checkRefused(t, "ChangeFolder()", err, "was also changed elsewhere since the folder was opened", "\n"+pathOf(name))
 		if _, corrects := errors.AsType[core.NotAcceptedIn](err); corrects || strings.Contains(err.Error(), "S003") {
@@ -268,7 +284,7 @@ func TestWhatChangedElsewhereSinceTheFolderWasReadIsNamedAndNotWrittenOver(t *te
 	}
 
 	read, saved := readFolder(t, workspace, "1")
-	writeByHand(t, "sample/it01/S001.md", read.Files["S001.md"]+"\nTheirs again.\n")
+	writeByHand(t, "sample/it01/S001.md", read.Files["S001.md"].Text+"\nTheirs again.\n")
 	saved["S002.md"] += "\nMine.\n"
 	checkDone(t, changeFolder(t, workspace, read, saved), "story 2 of 1 changed text")
 }
@@ -283,7 +299,7 @@ func TestWhatIsGoneIsToldAndMayComeBack(t *testing.T) {
 	take(saved, "it01/S003.md", "it02/S003.md")
 	delete(saved, "it01/K004/probe.py")
 
-	gone := read.Gone(read.Records(saved))
+	gone := read.Gone(read.Records(filesOf(saved)))
 
 	want := []core.Gone{
 		{Files: []string{"it01/iteration.md"}},
@@ -297,12 +313,13 @@ func TestWhatIsGoneIsToldAndMayComeBack(t *testing.T) {
 		t.Fatalf("Gone() = %+v, want %+v", gone, want)
 	}
 	for _, one := range gone {
-		var err error
-		if saved, err = read.BroughtBack(one, saved); err != nil {
+		back, err := read.BroughtBack(one, filesOf(saved))
+		if err != nil {
 			t.Fatal(err)
 		}
+		saved = textsOf(back)
 	}
-	if left := read.Gone(saved); len(left) > 0 || saved["it01/S022.md"] != "" || !strings.Contains(saved["it01/S002.md"], "title: Edited") {
+	if left := read.Gone(filesOf(saved)); len(left) > 0 || saved["it01/S022.md"] != "" || !strings.Contains(saved["it01/S002.md"], "title: Edited") {
 		t.Errorf("after they came back, %+v is gone and the files are %v", left, slices.Sorted(maps.Keys(saved)))
 	}
 }
@@ -313,12 +330,13 @@ func TestASpikeIsMovedRenamedOrGoneWithItsCode(t *testing.T) {
 	for _, name := range []string{"README.md", "probe.py", "lib/a.py"} {
 		take(saved, "it01/K004/"+name, "it01/K044/"+name)
 	}
-	gone := read.Gone(read.Records(saved))
+	gone := read.Gone(read.Records(filesOf(saved)))
 	if len(gone) != 1 || len(gone[0].Files) != 3 || gone[0].RenamedTo != "it01/K044/README.md" {
 		t.Fatalf("Gone() = %+v, want the spike alone, with its new name", gone)
 	}
-	saved, err := read.BroughtBack(gone[0], saved)
-	if err != nil || !maps.Equal(saved, read.Files) {
+	back, err := read.BroughtBack(gone[0], filesOf(saved))
+	saved = textsOf(back)
+	if err != nil || !maps.Equal(back, read.Files) {
 		t.Errorf("the spike came back as %v, %v", saved, err)
 	}
 
@@ -342,7 +360,7 @@ func TestASpikeThatMovedWithTwoVersionsOfAFileOfItsCodeIsRefusedWithBothPaths(t 
 	saved["it02/K004/lib/a.py"] = saved["it01/K004/lib/a.py"]
 	before := files(t)
 
-	_, err := workspace.ChangeFolder(read, read.Records(saved))
+	_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
 
 	refused, _ := errors.AsType[core.NotAcceptedIn](err)
 	if want := "it01/K004/probe.py and it02/K004/probe.py are the same file of spike 4, which moves whole, and they are not the same; leave only one of them"; refused["it02/K004/README.md"].Error() != want || len(refused) != 1 {
@@ -362,7 +380,7 @@ func TestASpikeDoesNotTakeItsNameBackOverAnotherVersionOfItsCode(t *testing.T) {
 	take(saved, "K004/README.md", "K044/README.md")
 	saved["K044/probe.py"] = "edited"
 
-	_, err := read.BroughtBack(read.Gone(saved)[0], saved)
+	_, err := read.BroughtBack(read.Gone(filesOf(saved))[0], filesOf(saved))
 
 	checkRefused(t, "BroughtBack()", err, "K044/probe.py and K004/probe.py are the same file")
 }
@@ -393,5 +411,34 @@ func TestANewSpikeWithItsCodeInTheRepositoryOfTheCodeGetsTheFolderOfTheSetting(t
 
 	if code := readItem(t, workspace, "6").Code; code == nil || code.Folder != "spikes/K006" || code.Commit != "1a2b3c4" {
 		t.Errorf("the code is in %+v, want it in spikes/K006", code)
+	}
+}
+
+func TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt(t *testing.T) {
+	workspace := projectToEdit(t)
+	for _, name := range []string{"run.sh", "same.sh", "stops.sh"} {
+		writeByHand(t, "sample/it01/K004/"+name, "#!/bin/sh\n")
+		makeExecutable(t, "sample/it01/K004/"+name)
+	}
+	read, _ := readFolder(t, workspace, "")
+	saved := maps.Clone(read.Files)
+	for _, name := range []string{"README.md", "run.sh", "same.sh", "stops.sh", "probe.py", "lib/a.py"} {
+		saved["it02/K004/"+name] = saved["it01/K004/"+name]
+		delete(saved, "it01/K004/"+name)
+	}
+	saved["it02/K004/run.sh"] = core.File{Text: "#!/bin/sh\necho edited\n", Executable: true}
+	saved["it02/K004/stops.sh"] = core.File{Text: "#!/bin/sh\n"}
+	saved["it02/K004/probe.py"] = core.File{Text: "old", Executable: true}
+	saved["it02/K004/bin/new.sh"] = core.File{Text: "new", Executable: true}
+	saved["it01/probe/README.md"] = core.File{Text: "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"}
+	saved["it01/probe/new.sh"] = core.File{Text: "new", Executable: true}
+
+	if _, err := workspace.ChangeFolder(read, read.Records(saved)); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string]bool{"it02/K004/run.sh": true, "it02/K004/same.sh": true, "it02/K004/stops.sh": false, "it02/K004/probe.py": true,
+		"it02/K004/bin/new.sh": true, "it01/K006/new.sh": true, "it02/K004/lib/a.py": false, "it02/K004/README.md": false} {
+		checkExecutable(t, "sample/"+name, want)
 	}
 }

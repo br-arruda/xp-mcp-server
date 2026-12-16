@@ -21,7 +21,7 @@ const draftNote = "What is in the editor is in .drafts, in the folder of the rec
 
 // texts has what is in the editor, by the path of each file from the one that was opened. A file opened alone
 // has an empty path.
-type texts map[string]string
+type texts map[string]core.File
 
 // editing is one use of the editor, of a file or of a folder.
 type editing struct {
@@ -30,7 +30,7 @@ type editing struct {
 	named, otherwise string
 	draft            func() (path string, err error)
 	// Only what it keeps of what was saved counts; without it, all does.
-	keep func(saved map[string]string) map[string]string
+	keep func(saved map[string]core.File) map[string]core.File
 	// It settles with the person, before the text is compared, what only they can decide. What it answers goes to
 	// the files.
 	settle func(saved texts) (texts, error)
@@ -105,7 +105,7 @@ func (e editing) open(path string, text texts, refused error) (texts, error) {
 	reasons := reasonsOf(refused, e.named)
 	shown := maps.Clone(text)
 	for file, reason := range reasons {
-		shown[file] = reason + text[file]
+		shown[file] = core.File{Text: reason + text[file].Text}
 	}
 	if err := putTexts(path, text, shown); err != nil {
 		return nil, err
@@ -139,15 +139,22 @@ func (e editing) open(path string, text texts, refused error) (texts, error) {
 }
 
 // read takes the reasons out of the files too.
-func (e editing) read(path string, reasons texts) (texts, error) {
+func (e editing) read(path string, reasons map[string]string) (texts, error) {
 	saved := texts{}
 	err := filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}
 		content, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
 		name, _ := filepath.Rel(path, file)
-		saved[strings.TrimPrefix(filepath.ToSlash(name), ".")] = string(content)
+		if name == "." {
+			name = ""
+		}
+		saved[filepath.ToSlash(name)] = core.File{Text: string(content), Executable: err == nil && info.Mode()&0o100 != 0}
 		return err
 	})
 	if errors.Is(err, fs.ErrNotExist) {
@@ -178,7 +185,11 @@ func putTexts(path string, there, wanted texts) error {
 		if now, isThere := there[file]; isThere && now == content {
 			continue
 		}
-		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.WriteFile(target, []byte(content), 0o600)); err != nil {
+		mode := fs.FileMode(0o600)
+		if content.Executable {
+			mode = 0o700
+		}
+		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.WriteFile(target, []byte(content.Text), mode), os.Chmod(target, mode)); err != nil {
 			return err
 		}
 	}
@@ -247,15 +258,15 @@ func waitForEnter(path string) error {
 const reasonMark = "# xp: "
 
 // reasonsOf answers the lines that go above each text, so that they can be read also when its fields are broken.
-func reasonsOf(refused error, named string) texts {
+func reasonsOf(refused error, named string) map[string]string {
 	if refused == nil {
 		return nil
 	}
 	all, inFolder := errors.AsType[core.NotAcceptedIn](refused)
 	if !inFolder {
-		return texts{"": reasonOf(refused, named)}
+		return map[string]string{"": reasonOf(refused, named)}
 	}
-	reasons := texts{}
+	reasons := map[string]string{}
 	for file, wrong := range all {
 		reasons[file] = reasonOf(wrong, named)
 	}
@@ -272,17 +283,18 @@ func reasonOf(refused error, named string) string {
 }
 
 // A file with its reason may have been moved or copied.
-func withoutReasons(saved, reasons texts) texts {
+func withoutReasons(saved texts, reasons map[string]string) texts {
 	clean := maps.Clone(saved)
-	for file := range saved {
+	for file, content := range saved {
 		for other, reason := range reasons {
 			if file != other {
-				clean[file] = strings.Replace(clean[file], reason, "", 1)
+				content.Text = strings.Replace(content.Text, reason, "", 1)
 			}
 		}
 		if reason, had := reasons[file]; had {
-			clean[file] = withoutReason(clean[file], reason)
+			content.Text = withoutReason(content.Text, reason)
 		}
+		clean[file] = content
 	}
 	return clean
 }

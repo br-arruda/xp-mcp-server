@@ -79,10 +79,10 @@ func editInEditor(workspace core.Workspace, name core.ItemName, output outputFor
 	}
 	named := fmt.Sprintf("%s %d", read.Item.Type, read.Item.Number)
 	return editing{
-		opened: texts{"": read.Content}, named: named, otherwise: "give the fields to change as flags", stdout: stdout,
+		opened: texts{"": {Text: read.Content}}, named: named, otherwise: "give the fields to change as flags", stdout: stdout,
 		draft: func() (string, error) { return workspace.NewDraft(read.Item.Project, named) },
 		write: func(saved texts) (func() error, error) {
-			item, err := workspace.ChangeItemFile(core.FileChange{Project: name.Project, Number: name.Number, Read: read.Content, Content: saved[""]})
+			item, err := workspace.ChangeItemFile(core.FileChange{Project: name.Project, Number: name.Number, Read: read.Content, Content: saved[""].Text})
 			return func() error {
 				return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
 			}, err

@@ -13,13 +13,20 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
+// File is what a person sees of a file in their editor, and what git keeps of it.
+type File struct {
+	Text string
+	// Only the code of a spike has it.
+	Executable bool
+}
+
 // Folder is the folder of a project, or of one of its iterations, with the content of each file by its path from
 // there.
 type Folder struct {
 	Project string
 	// It is 0 for the whole project.
 	Iteration int
-	Files     map[string]string
+	Files     map[string]File
 	// What is there and is no record, which is not among the files.
 	Others []string
 
@@ -30,7 +37,7 @@ type Folder struct {
 // as ReadItemFile does.
 func (w Workspace) ReadFolder(project, iteration string) (folder Folder, err error) {
 	err = w.read(project, func(project records.Project, tree fs.FS) error {
-		folder = Folder{Project: project.Label, Files: map[string]string{}, place: project.Label}
+		folder = Folder{Project: project.Label, Files: map[string]File{}, place: project.Label}
 		if iteration != "" {
 			number, err := parseIterationNumber(iteration)
 			if err != nil {
@@ -75,7 +82,11 @@ func (f *Folder) readFrom(tree fs.FS, deleted []string) error {
 			return nil
 		}
 		content, err := fs.ReadFile(tree, file)
-		f.Files[f.short(file)] = string(content)
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		f.Files[f.short(file)] = File{Text: string(content), Executable: err == nil && isCode(file) && info.Mode()&0o100 != 0}
 		return err
 	})
 }
@@ -97,8 +108,8 @@ func placeOf(file string) string {
 
 func (f Folder) short(file string) string { return strings.TrimPrefix(file, f.place+"/") }
 
-func (f Folder) whole(files map[string]string) map[string]string {
-	all := map[string]string{}
+func (f Folder) whole(files map[string]File) map[string]File {
+	all := map[string]File{}
 	for file, content := range files {
 		all[path.Join(f.place, file)] = content
 	}
@@ -110,18 +121,19 @@ var leftBeside = regexp.MustCompile(`(^|/)(\.git(/.*)?|[^/]*~|\.[^/]*\.sw[a-z]|\
 
 // Records answers, of what a person saved in the folder, what is a record: what was there, each markdown file
 // with fields or with the name of an item, and each folder whose README.md is one, with its code.
-func (f Folder) Records(saved map[string]string) map[string]string {
-	kept, whole := map[string]string{}, f.whole(saved)
+func (f Folder) Records(saved map[string]File) map[string]File {
+	kept, whole := map[string]File{}, f.whole(saved)
 	for file, content := range saved {
 		_, wasThere := f.Files[file]
 		if wasThere || !leftBeside.MatchString(file) && f.isRecord(whole, path.Join(f.place, file)) {
+			content.Executable = content.Executable && isCode(path.Join(f.place, file))
 			kept[file] = content
 		}
 	}
 	return kept
 }
 
-func (f Folder) isRecord(saved map[string]string, file string) bool {
+func (f Folder) isRecord(saved map[string]File, file string) bool {
 	iteration, _ := records.Place(file)
 	label, _, _ := strings.Cut(file, "/")
 	itsFile := path.Join(label, iteration, "iteration.md")
@@ -129,6 +141,9 @@ func (f Folder) isRecord(saved map[string]string, file string) bool {
 		return file == itsFile
 	}
 	place, itemFile := placeOf(file), file
+	if strings.HasPrefix(path.Base(place), ".") {
+		return false
+	}
 	if file != place {
 		itemFile = path.Join(place, spikeReport)
 		if _, wasThere := f.Files[f.short(itemFile)]; wasThere {
@@ -136,7 +151,7 @@ func (f Folder) isRecord(saved map[string]string, file string) bool {
 		}
 	}
 	content, isThere := saved[itemFile]
-	return isThere && path.Ext(itemFile) == ".md" && (strings.HasPrefix(content, "---") || records.NumberInName(path.Base(place)) > 0)
+	return isThere && path.Ext(itemFile) == ".md" && (strings.HasPrefix(content.Text, "---") || records.NumberInName(path.Base(place)) > 0)
 }
 
 const spikeReport = "README.md"
@@ -154,7 +169,7 @@ func (e itemEdit) moved() bool { return e.read != "" && e.saved != "" && e.read 
 
 // itemEditsOf takes the files by their whole paths. A file that left its iteration and is in another is one item that
 // moved.
-func itemEditsOf(read, saved map[string]string) []itemEdit {
+func itemEditsOf(read, saved map[string]File) []itemEdit {
 	var edits []itemEdit
 	var taken []string
 	for _, file := range slices.Sorted(maps.Keys(read)) {
@@ -177,7 +192,7 @@ func itemEditsOf(read, saved map[string]string) []itemEdit {
 	return edits
 }
 
-func inAnotherIteration(file string, read, saved map[string]string) string {
+func inAnotherIteration(file string, read, saved map[string]File) string {
 	name := strings.SplitN(file, "/", 3)[2]
 	for _, other := range slices.Sorted(maps.Keys(saved)) {
 		if _, wasThere := read[other]; !wasThere && isItemFile(other) && strings.SplitN(other, "/", 3)[2] == name {
@@ -201,7 +216,7 @@ type Gone struct {
 }
 
 // Gone answers what the person has to be asked about before ChangeFolder, which deletes it.
-func (f Folder) Gone(saved map[string]string) []Gone {
+func (f Folder) Gone(saved map[string]File) []Gone {
 	was, is := f.whole(f.Files), f.whole(saved)
 	edits := itemEditsOf(was, is)
 	var all []Gone
@@ -235,13 +250,13 @@ func (f Folder) Gone(saved map[string]string) []Gone {
 func isCode(file string) bool { return strings.Count(file, "/") > 2 && !isItemFile(file) }
 
 // renamedTo knows the file by its content, or by when xp created the item, which it writes to the millisecond.
-func renamedTo(gone string, edits []itemEdit, was, is map[string]string) string {
+func renamedTo(gone string, edits []itemEdit, was, is map[string]File) string {
 	for _, edit := range edits {
 		if edit.read != "" || isSpike(edit.saved) != isSpike(gone) {
 			continue
 		}
-		created := createdAt(was[gone])
-		if is[edit.saved] == was[gone] || strings.Contains(created, "T") && createdAt(is[edit.saved]) == created {
+		created := createdAt(was[gone].Text)
+		if is[edit.saved] == was[gone] || strings.Contains(created, "T") && createdAt(is[edit.saved].Text) == created {
 			return edit.saved
 		}
 	}
@@ -256,7 +271,7 @@ func createdAt(content string) string {
 
 // BroughtBack answers what was saved with what is gone as it was, or with its own name again. It refuses to put one
 // version of a file over another.
-func (f Folder) BroughtBack(gone Gone, saved map[string]string) (map[string]string, error) {
+func (f Folder) BroughtBack(gone Gone, saved map[string]File) (map[string]File, error) {
 	all := maps.Clone(saved)
 	if gone.RenamedTo != "" {
 		from, to := gone.RenamedTo, gone.Files[0]
@@ -288,7 +303,7 @@ func twoVersions(one, other string, spike int) string {
 // fileEdit is a file of the code of a spike, named as it was read.
 type fileEdit struct {
 	file              string
-	was, is           string
+	was, is           File
 	wasThere, isThere bool
 	// Where the person saved another version of it, in a spike that moved.
 	other string
@@ -296,13 +311,13 @@ type fileEdit struct {
 
 // codeOfEdit answers what changed in the code beside the report. The code that the person left where the report
 // was goes with it, because a spike moves whole.
-func codeOfEdit(edit itemEdit, was, is map[string]string) []fileEdit {
+func codeOfEdit(edit itemEdit, was, is map[string]File) []fileEdit {
 	if !isSpike(edit.read) {
 		return nil
 	}
 	from := path.Dir(edit.read) + "/"
 	code := map[string]fileEdit{}
-	note := func(files map[string]string, folder string, change func(*fileEdit, string)) {
+	note := func(files map[string]File, folder string, change func(*fileEdit, File)) {
 		for file, content := range files {
 			if rest, isIn := strings.CutPrefix(file, folder); isIn && rest != spikeReport {
 				one := code[rest]
@@ -312,12 +327,12 @@ func codeOfEdit(edit itemEdit, was, is map[string]string) []fileEdit {
 			}
 		}
 	}
-	note(was, from, func(one *fileEdit, content string) { one.was, one.wasThere = content, true })
-	saved := func(one *fileEdit, content string) { one.is, one.isThere = content, true }
+	note(was, from, func(one *fileEdit, content File) { one.was, one.wasThere = content, true })
+	saved := func(one *fileEdit, content File) { one.is, one.isThere = content, true }
 	note(is, from, saved)
 	if edit.moved() {
 		to := path.Dir(edit.saved) + "/"
-		note(is, to, func(one *fileEdit, content string) {
+		note(is, to, func(one *fileEdit, content File) {
 			if one.isThere && one.is != content {
 				one.other = to + strings.TrimPrefix(one.file, from)
 			}

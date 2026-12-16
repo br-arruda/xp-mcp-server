@@ -12,6 +12,8 @@ import (
 type File struct {
 	Path    string
 	Content []byte
+	// Nil leaves it as it is, and a new file is not.
+	Executable *bool
 }
 
 type NewIteration struct {

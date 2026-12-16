@@ -92,3 +92,30 @@ func TestAFileToRemoveThatChangedMeanwhileIsAskedAgain(t *testing.T) {
 	checkContent(t, root, "sample/it01/K002/old/main.go", "by hand")
 	checkContent(t, root, story, before)
 }
+
+func TestAFileThatBecomesExecutableAloneIsAChangeAndIsTakenBackWhenGitRefusesIt(t *testing.T) {
+	store, root := twoIterationsWithASpike(t)
+	const script = "sample/it01/K002/old/main.go"
+	becomes := func(message string) error {
+		return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+			content, err := fs.ReadFile(tree, script)
+			return gitstore.Change{Message: message, Files: []records.File{{Path: script, Content: content, Executable: new(true)}}}, err
+		}, noAnswer)
+	}
+	mode := func() fs.FileMode {
+		info, err := os.Stat(store.Path(script))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Mode().Perm()
+	}
+
+	// No command takes this message.
+	if err := becomes("a\x00b"); err == nil || mode() != 0o600 {
+		t.Errorf("Write() error = %v, and the file is %v, want the failure of git and the file as it was", err, mode())
+	}
+	if err := becomes("executable"); err != nil || mode() != 0o700 {
+		t.Errorf("Write() error = %v, and the file is %v, want it executable", err, mode())
+	}
+	checkCommits(t, root, "executable M "+script)
+}

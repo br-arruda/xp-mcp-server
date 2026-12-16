@@ -253,3 +253,32 @@ func TestAFolderSavedAsItWasOrTakenOutWritesNothing(t *testing.T) {
 		checkDrafts(t)
 	}
 }
+
+func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
+	checkout := projectToEdit(t)
+	script := recordPath("feature-a/it01/K004/run.sh")
+	mustWrite(t, script, "#!/bin/sh\n")
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	standInEditor(t, `test -x "$1/K004/run.sh" || exit 3; echo 'echo edited' >> "$1/K004/run.sh"; cp -p "$1/K004/run.sh" "$1/K004/new.sh"`)
+
+	if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Spike 4 changed: code.\n" {
+		t.Errorf("xp edit iteration printed %q", stdout)
+	}
+
+	for _, name := range []string{"run.sh", "new.sh"} {
+		if info, err := os.Stat(recordPath("feature-a/it01/K004/" + name)); err != nil || info.Mode()&0o100 == 0 {
+			t.Errorf("%s is %v (%v), want it executable", name, info, err)
+		}
+	}
+}
+
+func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
+	checkout := projectToEdit(t)
+	standInEditor(t, `cp "$1/S001.md" "$1/.S001.md"`)
+
+	if stdout, _, _ := runXP(t, checkout, "edit", "iteration", "1"); stdout != "Nothing changed in iteration 1; nothing was written.\n" {
+		t.Errorf("xp edit iteration printed %q", stdout)
+	}
+}

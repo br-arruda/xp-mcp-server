@@ -79,10 +79,10 @@ func editTextInEditor(workspace core.Workspace, name core.ItemName, change core.
 	}
 	record := fmt.Sprintf("%s %d", read.Type, read.Number)
 	return editing{
-		opened: texts{"": read.Text}, named: "the text of " + record, otherwise: "give the text with --from", stdout: stdout,
+		opened: texts{"": {Text: read.Text}}, named: "the text of " + record, otherwise: "give the text with --from", stdout: stdout,
 		draft: func() (string, error) { return workspace.NewDraft(read.Project, record) },
 		write: func(saved texts) (func() error, error) {
-			change.Text = saved[""]
+			change.Text = saved[""].Text
 			text, err := changeReadText(workspace, read, change)
 			return func() error { return writeText(stdout, output, text) }, err
 		},

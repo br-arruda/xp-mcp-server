@@ -171,7 +171,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	}
 	change.Files = slices.DeleteFunc(change.Files, func(file records.File) bool {
 		before, existed := seen.contents[file.Path]
-		return existed && bytes.Equal(before, file.Content)
+		return existed && bytes.Equal(before, file.Content) && (file.Executable == nil || *file.Executable == w.IsExecutable(file.Path))
 	})
 	if len(change.Moves)+len(change.Removed)+len(change.Files) == 0 {
 		return nil
@@ -472,10 +472,11 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	}
 	for _, file := range change.Files {
 		before, existed := seen[file.Path]
+		wasExecutable := w.IsExecutable(file.Path)
 		if err := w.replace(file, before, existed); err != nil {
 			return err
 		}
-		undo = append(undo, func() error { return w.restore(file, before, existed) })
+		undo = append(undo, func() error { return w.restore(file, before, existed, wasExecutable) })
 		added = append(added, file.Path)
 		if !slices.Contains(paths, file.Path) {
 			paths = append(paths, file.Path)
@@ -540,6 +541,7 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	if info, err := os.Stat(target); err == nil {
 		mode = info.Mode().Perm()
 	}
+	mode = modeFor(file, mode)
 	written := w.git("xp-new")
 	if err := errors.Join(os.RemoveAll(written), os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
 		return err
@@ -554,13 +556,29 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	return os.Rename(written, target)
 }
 
+func (s Store) IsExecutable(file string) bool {
+	info, err := os.Stat(s.Path(file))
+	return err == nil && info.Mode()&0o100 != 0
+}
+
+func modeFor(file records.File, now fs.FileMode) fs.FileMode {
+	switch {
+	case file.Executable == nil:
+		return now
+	case *file.Executable:
+		return now | 0o100
+	}
+	return now &^ 0o111
+}
+
 // A folder without its file is a broken record, so a command that is killed must not leave one.
 func (w writer) createWithFolder(file records.File) error {
 	written := w.git("xp-new")
 	if err := errors.Join(os.RemoveAll(written), os.Mkdir(written, 0o700)); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(written, path.Base(file.Path)), file.Content, 0o600); err != nil {
+	inside := filepath.Join(written, path.Base(file.Path))
+	if err := errors.Join(os.WriteFile(inside, file.Content, 0o600), os.Chmod(inside, modeFor(file, 0o600))); err != nil {
 		return err
 	}
 	folder := w.Path(path.Dir(file.Path))
@@ -568,9 +586,9 @@ func (w writer) createWithFolder(file records.File) error {
 }
 
 // What a person saved since it was written stays, also when that leaves the write half undone.
-func (w writer) restore(written records.File, before []byte, existed bool) error {
+func (w writer) restore(written records.File, before []byte, existed, wasExecutable bool) error {
 	if existed {
-		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before}, written.Content, true))
+		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before, Executable: &wasExecutable}, written.Content, true))
 	}
 	target := w.Path(written.Path)
 	if now, err := os.ReadFile(target); err != nil || !bytes.Equal(now, written.Content) {

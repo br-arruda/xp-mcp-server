@@ -57,7 +57,7 @@ const (
 // ChangeFolder writes all that is in saved and is not as it was read, or nothing. It deletes the items whose files
 // are gone, so the person has to have been asked, with Gone. It refuses with NotAcceptedIn what the person can
 // correct.
-func (w Workspace) ChangeFolder(folder Folder, saved map[string]string) (Edited, error) {
+func (w Workspace) ChangeFolder(folder Folder, saved map[string]File) (Edited, error) {
 	edited := Edited{Project: folder.Project, Records: []EditedRecord{}}
 	var done []EditedRecord
 	err := w.write(folder.Project, folder.namedIn(saved), func(d *draft) error {
@@ -98,7 +98,7 @@ func (w Workspace) answerEdited(project records.Project, record EditedRecord, no
 }
 
 // namedIn answers the numbers that the person had before them in what they changed.
-func (f Folder) namedIn(saved map[string]string) named {
+func (f Folder) namedIn(saved map[string]File) named {
 	var given named
 	was, is := f.whole(f.Files), f.whole(saved)
 	for _, edit := range itemEditsOf(was, is) {
@@ -126,7 +126,7 @@ type folderDraft struct {
 	*draft
 	workspace Workspace
 	folder    Folder
-	was, is   map[string]string
+	was, is   map[string]File
 	refused   NotAcceptedIn
 	done      []EditedRecord
 	messages  []string
@@ -183,9 +183,9 @@ func byTheRules(err error) error {
 
 func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 	var changed []string
-	look := func(file, was string, wasThere bool) {
+	look := func(file string, was File, wasThere bool) {
 		now, err := fs.ReadFile(f.tree, file)
-		if (err == nil) != wasThere || string(now) != was {
+		if (err == nil) != wasThere || string(now) != was.Text || f.workspace.storeOf(f.project.Label).IsExecutable(file) != was.Executable && isCode(file) {
 			changed = append(changed, file)
 		}
 	}
@@ -248,9 +248,9 @@ func (f *folderDraft) changeItem(edit itemEdit) error {
 		return err
 	}
 	if content != f.was[edit.read] {
-		record.Changed = whatChanged(f.project, held.Path, []byte(f.was[edit.read]), []byte(content))
+		record.Changed = whatChanged(f.project, held.Path, []byte(f.was[edit.read].Text), []byte(content.Text))
 		f.says(held.Path, record.Changed+" changed")
-		if err := f.refuse(edit.saved, f.workspace.writeContent(f.draft, held, []byte(f.was[edit.read]), []byte(content))); err != nil {
+		if err := f.refuse(edit.saved, f.workspace.writeContent(f.draft, held, []byte(f.was[edit.read].Text), []byte(content.Text))); err != nil {
 			return err
 		}
 	}
@@ -292,7 +292,7 @@ func (f *folderDraft) refusalOfCode(held records.Item, code []fileEdit) error {
 func (f *folderDraft) writeCode(code []fileEdit) {
 	for _, one := range code {
 		if one.isThere {
-			f.change.Files = append(f.change.Files, records.File{Path: one.file, Content: []byte(one.is)})
+			f.change.Files = append(f.change.Files, records.File{Path: one.file, Content: []byte(one.is.Text), Executable: &one.is.Executable})
 		} else {
 			f.change.Removed = append(f.change.Removed, one.file)
 		}
@@ -372,8 +372,8 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 		itemType = spikeType
 	}
 	item := records.Item{Path: target.ItemFile(itemType, number), Type: itemType, Number: number, Iteration: iteration}
-	content, problems := f.project.NewItemFile(item.Path, []byte(f.is[file]), now())
-	refused := slices.Concat(fieldsOfXP([]byte(f.is[file])), problems)
+	content, problems := f.project.NewItemFile(item.Path, []byte(f.is[file].Text), now())
+	refused := slices.Concat(fieldsOfXP([]byte(f.is[file].Text)), problems)
 	if len(refused) > 0 {
 		return EditedRecord{}, refused
 	}
@@ -396,8 +396,9 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 
 func (f *folderDraft) createCode(from, to string) {
 	for _, file := range slices.Sorted(maps.Keys(f.is)) {
+		content := f.is[file]
 		if rest, isIn := strings.CutPrefix(file, from); isIn && rest != spikeReport {
-			f.change.Files = append(f.change.Files, records.File{Path: to + rest, Content: []byte(f.is[file])})
+			f.change.Files = append(f.change.Files, records.File{Path: to + rest, Content: []byte(content.Text), Executable: &content.Executable})
 		}
 	}
 }
@@ -426,7 +427,7 @@ func (f *folderDraft) changeOthers() error {
 		if isItemFile(file) || isCode(file) || wasThere && was == f.is[file] {
 			continue
 		}
-		if err := f.refuse(file, f.changeOther(file, wasThere, []byte(was), []byte(f.is[file]))); err != nil {
+		if err := f.refuse(file, f.changeOther(file, wasThere, []byte(was.Text), []byte(f.is[file].Text))); err != nil {
 			return err
 		}
 	}
