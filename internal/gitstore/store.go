@@ -266,7 +266,7 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 		if err := w.replace(file, before, existed); err != nil {
 			return err
 		}
-		undo = append(undo, func() error { return w.restore(file.Path, before, existed) })
+		undo = append(undo, func() error { return w.restore(file, before, existed) })
 		added = append(added, file.Path)
 		if !slices.Contains(paths, file.Path) {
 			paths = append(paths, file.Path)
@@ -287,7 +287,7 @@ func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := os.Rename(from, to); err != nil {
+	if err := renameToNothing(from, to); err != nil {
 		return nil, nil, err
 	}
 	for file, content := range maps.Clone(seen) {
@@ -298,14 +298,22 @@ func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string
 	for _, file := range strings.FieldsFunc(tracked, func(r rune) bool { return r == 0 }) {
 		paths = append(paths, file, asked.To+strings.TrimPrefix(file, asked.From))
 	}
-	return paths, func() error { return os.Rename(to, from) }, nil
+	return paths, func() error { return unlessChanged(renameToNothing(to, from)) }, nil
+}
+
+// A rename would take the place of a file that a person put there meanwhile.
+func renameToNothing(from, to string) error {
+	if _, err := os.Lstat(to); err == nil {
+		return errChangedMeanwhile
+	}
+	return os.Rename(from, to)
 }
 
 // The last look at the file is right before the rename, so that what a person saved since it was
 // read is not lost.
 func (w writer) replace(file records.File, before []byte, existed bool) error {
 	target := w.Path(file.Path)
-	if _, err := os.Stat(filepath.Dir(target)); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(filepath.Dir(target)); !existed && errors.Is(err, fs.ErrNotExist) {
 		return w.createWithFolder(file)
 	}
 	mode := fs.FileMode(0o600)
@@ -338,25 +346,42 @@ func (w writer) createWithFolder(file records.File) error {
 	return os.Rename(written, w.Path(path.Dir(file.Path)))
 }
 
-func (w writer) restore(file string, before []byte, existed bool) error {
-	if !existed {
-		err := os.Remove(w.Path(file))
-		// It goes only when it is empty, as when it was created for the file.
-		_ = os.Remove(filepath.Dir(w.Path(file)))
-		return err
+// What a person saved since it was written stays, also when that leaves the write half undone.
+func (w writer) restore(written records.File, before []byte, existed bool) error {
+	if existed {
+		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before}, written.Content, true))
 	}
-	return os.WriteFile(w.Path(file), before, 0o600)
+	target := w.Path(written.Path)
+	if now, err := os.ReadFile(target); err != nil || !bytes.Equal(now, written.Content) {
+		return nil
+	}
+	err := os.Remove(target)
+	// It goes only when it is empty, as when it was created for the file.
+	_ = os.Remove(filepath.Dir(target))
+	return err
 }
 
+func unlessChanged(err error) error {
+	if errors.Is(err, errChangedMeanwhile) {
+		return nil
+	}
+	return err
+}
+
+// remembered answers each file always as it was first read: what a write decides and what it builds
+// come from the same content, the one that replace looks for before it writes.
 type remembered struct {
 	fs.FS
 	contents map[string][]byte
 }
 
 func (r remembered) ReadFile(name string) ([]byte, error) {
+	if content, read := r.contents[name]; read {
+		return bytes.Clone(content), nil
+	}
 	content, err := fs.ReadFile(r.FS, name)
 	if err == nil {
-		r.contents[name] = content
+		r.contents[name] = bytes.Clone(content)
 	}
 	return content, err
 }

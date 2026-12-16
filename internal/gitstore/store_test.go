@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -317,6 +318,65 @@ func TestARecordSavedByHandWhileItIsWrittenIsNotLost(t *testing.T) {
 	checkCommits(t, root, "finish M "+story, "sample it01: S001 changed by hand M "+story)
 }
 
+func TestTheContentAChangeWasBuiltFromIsTheFirstThatWasRead(t *testing.T) {
+	store, root := sample(t)
+	asked := 0
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		content, first := fs.ReadFile(tree, story)
+		if asked++; asked == 1 {
+			byHand(t, root, story, before+"by hand\n")
+		}
+		_, second := fs.ReadFile(tree, story)
+		return gitstore.Change{Message: "finish", Files: []records.File{{Path: story, Content: append(content, "by xp\n"...)}}}, errors.Join(first, second)
+	}, noAnswer)
+
+	if err != nil || asked != 2 {
+		t.Errorf("Write() = %v after asking %d times, want it to ask again", err, asked)
+	}
+	checkContent(t, root, story, before+"by hand\nby xp\n")
+}
+
+func TestWhatAPersonPutsOrTakesOutWhileItIsWrittenIsNotUndone(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
+	refusal := errors.New("what the plan read is not there any more")
+	for name, test := range map[string]struct {
+		meanwhile func() error
+		change    gitstore.Change
+	}{
+		"a spike taken out": {
+			func() error { return os.RemoveAll(store.Path("sample/it01/K002")) },
+			gitstore.Change{Files: []records.File{{Path: "sample/it01/K002/README.md", Content: []byte("by xp")}}},
+		},
+		"a story put where another moves to": {
+			func() error { return os.WriteFile(store.Path("sample/it02/S001.md"), []byte("by hand"), 0o600) },
+			gitstore.Change{Move: &records.Move{From: story, To: "sample/it02/S001.md"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked := 0
+			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				if asked++; asked == 2 {
+					return gitstore.Change{}, refusal
+				}
+				_, _ = fs.ReadFile(tree, "sample/it01/K002/README.md")
+				return test.change, test.meanwhile()
+			}, noAnswer)
+
+			if !errors.Is(err, refusal) {
+				t.Errorf("Write() error = %v, want it to ask again", err)
+			}
+		})
+	}
+	checkContent(t, root, story, before)
+	checkContent(t, root, "sample/it02/S001.md", "by hand")
+	if _, err := os.Stat(store.Path("sample/it01/K002")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the spike: %v, want it still out", err)
+	}
+}
+
 func TestAWriteThatChangesNothingMakesNoCommit(t *testing.T) {
 	store, root := sample(t)
 
@@ -403,6 +463,57 @@ func TestAWriteThatGitRefusesLeavesTheFilesAndTheIndexAsTheyWere(t *testing.T) {
 			}
 		})
 	}
+}
+
+// What the script does comes after xp wrote the files and before its git commits them.
+func beforeTheCommitOfXP(t *testing.T, script string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	wrapper := "#!/bin/sh\ncase \"$*\" in *\" commit --quiet --only \"*)\n" + script + "\n;; esac\nexec " + git + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(folder, "git"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+}
+
+func TestTheUndoOfARefusedWriteLeavesWhatAPersonSavedMeanwhile(t *testing.T) {
+	const created = "sample/it02/iteration.md"
+	store, root := sample(t)
+	beforeTheCommitOfXP(t, "cd "+store.Path()+"; echo mine > "+story+"; echo mine > "+created+"; exit 1")
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		_, first := fs.ReadFile(tree, story)
+		_, project := fs.ReadFile(tree, "sample/project.md")
+		return gitstore.Change{Message: "refused", Files: []records.File{
+			{Path: story, Content: []byte("by xp")}, {Path: created, Content: []byte("by xp")}, {Path: "sample/project.md", Content: []byte("by xp")},
+		}}, errors.Join(first, project)
+	}, noAnswer)
+
+	if err == nil {
+		t.Error("Write() error = nil, want the failure of git")
+	}
+	checkContent(t, root, story, "mine\n")
+	checkContent(t, root, created, "mine\n")
+	checkContent(t, root, "sample/project.md", "---\n---\n")
+}
+
+func TestTheUndoOfARefusedMoveLeavesWhatAPersonPutInItsOldPlace(t *testing.T) {
+	store, root := sample(t)
+	beforeTheCommitOfXP(t, "echo mine > "+store.Path(story)+"; exit 1")
+
+	err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
+		return gitstore.Change{Message: "refused", Move: &records.Move{From: story, To: "sample/it01/S009.md"}}, nil
+	}, noAnswer)
+
+	if err == nil {
+		t.Error("Write() error = nil, want the failure of git")
+	}
+	checkContent(t, root, story, "mine\n")
+	checkContent(t, root, "sample/it01/S009.md", before)
 }
 
 func TestTheConfigurationOfThePersonDoesNotDisturb(t *testing.T) {
