@@ -12,8 +12,8 @@ import (
 // in the answer of the item.
 type Backlog struct {
 	Project string `json:"project"`
-	// The number of the item to take: the first in progress, or else the first that is ready,
-	// of those whose files have no problem.
+	// The number of the item to take: the first in progress that no other host has, or else the first that
+	// is ready, of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
 	Problems   []string           `json:"problems,omitempty"`
@@ -123,10 +123,13 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 
 // What cannot be read of an item may be just what it depends on.
 func nextIn(project records.Project, iterations []BacklogIteration) int {
+	// Without the name of this host, what any host has is taken for the one of another.
+	here, _ := hostName()
 	for _, state := range []string{statusInProgress, stateReady} {
 		for _, iteration := range iterations {
 			n := slices.IndexFunc(iteration.Items(), func(item BacklogItem) bool {
-				return item.State == state && len(problemsOf(project, ofNumber(project, item.Number))) == 0
+				isElsewhere := item.StartedOn != "" && item.StartedOn != here
+				return item.State == state && !isElsewhere && len(problemsOf(project, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
 				return iteration.Items()[n].Number

@@ -185,3 +185,28 @@ func TestATakeOverThatWasLostSaysNotThatTheItemWasTaken(t *testing.T) {
 		t.Errorf("taken over = %+v (%v), want it told as lost and not as taken", item, err)
 	}
 }
+
+func TestWhatIsInProgressOnAnotherHostIsNeverTheNextItem(t *testing.T) {
+	workspace := newProject(t)
+	for _, title := range []string{"a", "b", "c"} {
+		createStory(t, workspace, "1", title)
+	}
+	next := func(host string, want int) {
+		t.Helper()
+		t.Setenv("XP_HOST", host)
+		if got := readBacklog(t, workspace).Next; got != want {
+			t.Errorf("next on %s = %d, want %d", host, got, want)
+		}
+	}
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+	next("laptop", 1)
+	next("desk", 2)
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "in_progress"})
+	next("desk", 3)
+	next("laptop", 1)
+	next("tower", 2)
+	replaceByHand(t, "sample/it01/S002.md", "status: pending", "status: in_progress")
+	next("tower", 2)
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
+	next("tower", 0)
+}
