@@ -12,7 +12,8 @@
 - **Every tool that changes a story or a spike requires the version the caller read, and with a
   stale one changes nothing and answers the current item; a command that edits, moves or
   changes the status follows the same rule, reading the version itself. Deleting and recovering
-  take no version.**
+  take no version, nor does adding to the end of a text, which is refused when it would change a section
+  of the item.**
   _Source: owner's decision 2026-12-14; ADR-004-records-as-files-in-git_
 - **Never start an item that another has in progress without `take_over`, and give it only with the yes of
   the person.**

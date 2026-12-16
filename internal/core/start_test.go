@@ -364,7 +364,7 @@ func TestAConclusionStaysOverWhatWasDoneMeanwhileOnAnotherHostWhichIsToldOnce(t 
 				back := h.away(t)
 				changeStatus(t, h.on(t, "there"), core.StatusChange{Number: "1", Status: "done"})
 				changeStatus(t, h.on(t, "here"), test.change)
-				if _, err := h.on(t, "here").ChangeText(core.TextChange{Number: "1", Append: true, Text: "\nMore.\n"}); err != nil {
+				if _, err := h.on(t, "here").ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n## More\n"}); err != nil {
 					t.Fatal(err)
 				}
 				back()

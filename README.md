@@ -265,8 +265,9 @@ xp recover 1 done
 xp sync
 ```
 
-`--from -` reads the standard input. `--project <label>` is for a repository with more than one project.
-`--output json` or `yaml` prints the record for a script. `xp --help` lists the commands, and
+`--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
+own, such as `## Notes`. `--project <label>` is for a repository with more than one project. `--output json`
+or `yaml` prints the record for a script. `xp --help` lists the commands, and
 `xp <verb> [type] --help` the flags of one.
 
 Deleting and recovering are only for a person at the terminal: the server offers neither, and answers only that

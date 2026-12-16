@@ -273,10 +273,10 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 		"a start":    {func(w core.Workspace) error { return errorOf(start(w, "1", version(w), false, "")) }, true},
 		"a deletion": {func(w core.Workspace) error { return errorOf(w.DeleteItem(core.ItemName{Number: "1"})) }, true},
 		"the text of the story": {func(w core.Workspace) error {
-			return errorOf(w.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\nx\n"}))
+			return errorOf(w.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n## Notes\n"}))
 		}, true},
 		"the text of the iteration": {func(w core.Workspace) error {
-			return errorOf(w.ChangeText(core.TextChange{Type: "iteration", Number: "2", Append: true, Text: "\nx\n"}))
+			return errorOf(w.ChangeText(core.TextChange{Type: "iteration", Number: "2", Append: true, Text: "\n## Notes\n"}))
 		}, true},
 		"a move to the iteration": {func(w core.Workspace) error {
 			return errorOf(w.MoveItem(core.ItemMove{Number: "3", Version: readItem(t, w, "3").Version, Iteration: "2"}))
@@ -292,7 +292,7 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 			return errorOf(w.CreateStory(core.NewItem{Iteration: "1", Title: "x", AcceptanceCriteria: "x"}))
 		}, false},
 		"a change of another story": {func(w core.Workspace) error {
-			return errorOf(w.ChangeText(core.TextChange{Number: "3", Append: true, Text: "\nx\n"}))
+			return errorOf(w.ChangeText(core.TextChange{Number: "3", Append: true, Text: "\n## Notes\n"}))
 		}, false},
 		"a reading": {func(w core.Workspace) error { return errorOf(w.ReadItem(core.ItemName{Number: "1"})) }, false},
 	} {
@@ -365,7 +365,7 @@ func TestANumberThatChangedInOneProjectIsRefusedInNoOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	change := func(label string) error {
-		return errorOf(h.on(t, "here").ChangeText(core.TextChange{Project: label, Number: "1", Append: true, Text: "\nMore.\n"}))
+		return errorOf(h.on(t, "here").ChangeText(core.TextChange{Project: label, Number: "1", Append: true, Text: "\n## More\n"}))
 	}
 
 	if err := change("other"); err != nil {

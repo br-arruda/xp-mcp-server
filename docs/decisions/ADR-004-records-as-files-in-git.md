@@ -45,7 +45,8 @@ tracks: what goes in sequence, and so what can go in parallel.
 
 **Versions.** Every answer of an item carries a version, a short hash of what it holds. A tool that
 changes the item takes the version of the caller's last read; when the item is another by then, nothing
-changes and the answer has the item as it is now.
+changes and the answer has the item as it is now. Adding to the end of a text takes no version, because it
+overwrites nothing; when it would change a section of the item, it is refused.
 
 **Deletion.** Deleting a story or a spike sets the status `deleted` and keeps the file, with the status it
 had and the date. It is left out of every list and count, and its number stays taken. Only the command

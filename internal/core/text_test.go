@@ -45,9 +45,9 @@ func TestATextIsReplacedOrAddedToByteForByteWithoutChangingTheFields(t *testing.
 	if err != nil || text.Text != replaced || files(t)["acme/repo/sample/it01/S001.md"] != fields+replaced {
 		t.Errorf("ChangeText() = %+v, %v, want %q below the same fields", text, err, replaced)
 	}
-	added, err := workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\nmore"})
-	if err != nil || added.Text != replaced+"\nmore" || added != readText(t, workspace, core.ItemName{Number: "1"}) {
-		t.Errorf("ChangeText() with append = %+v, %v, want %q", added, err, replaced+"\nmore")
+	added, err := workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n\n## More\n"})
+	if err != nil || added.Text != replaced+"\n\n## More\n" || added != readText(t, workspace, core.ItemName{Number: "1"}) {
+		t.Errorf("ChangeText() with append = %+v, %v, want %q", added, err, replaced+"\n\n## More\n")
 	}
 	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, item) {
 		t.Errorf("item = %+v, want it and its version as before, %+v", now, item)
@@ -118,6 +118,27 @@ func TestTheTextOfWhatIsClosedIsStillWrittenButNotTheSectionsOfAnItem(t *testing
 	}
 	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, done) {
 		t.Errorf("item = %+v, want it as it was done, %+v", now, done)
+	}
+}
+
+func TestWhatIsAddedToTheEndWithNoVersionNeverChangesASectionOfAnOpenItem(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	createSpike(t, workspace, "1", "Spike")
+	story, spike, before := readItem(t, workspace, "1"), readItem(t, workspace, "2"), files(t)
+
+	for _, change := range []core.TextChange{{Number: "1", Text: "- and more\n"}, {Number: "2", Text: "- and this?\n"}, {Number: "2", Text: "\n## Findings\n\nIt does.\n"}} {
+		change.Append = true
+		checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(change)), "nothing was written", "a heading of its own", "with its version")
+	}
+	checkSameFiles(t, before)
+	for _, number := range []string{"1", "2"} {
+		if _, err := workspace.ChangeText(core.TextChange{Number: number, Append: true, Text: "\n## Notes\n\nSlow.\n"}); err != nil {
+			t.Errorf("ChangeText() of %s with a heading of its own error = %v", number, err)
+		}
+	}
+	if now := []core.Item{readItem(t, workspace, "1"), readItem(t, workspace, "2")}; !reflect.DeepEqual(now, []core.Item{story, spike}) {
+		t.Errorf("items = %+v, want them as before", now)
 	}
 }
 

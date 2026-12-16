@@ -323,7 +323,7 @@ func (m *manyHosts) writeMeanwhile(name, mark string) {
 		if strings.HasPrefix(item.Title, mark) {
 			word := fmt.Sprintf("word-%d-", m.written)
 			m.written++
-			text := core.TextChange{Number: fmt.Sprint(item.Number), Append: true, Text: "\nMeanwhile, " + word + "\n"}
+			text := core.TextChange{Number: fmt.Sprint(item.Number), Append: true, Text: "\n## Meanwhile\n\n" + word + "\n"}
 			if _, err := m.as(name).ChangeText(text); err == nil {
 				m.words[word] = mark
 			}

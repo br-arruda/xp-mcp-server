@@ -133,7 +133,7 @@ func TestEditTextFromAFileOrTheStandardInputReplacesTheTextOrAppendsToIt(t *test
 	story, iteration := recordPath("feature-a/it01/S001.md"), recordPath("feature-a/it01/iteration.md")
 	source, more := filepath.Join(t.TempDir(), "source.md"), filepath.Join(t.TempDir(), "more.md")
 	writeFile(t, source, "From a file."+storyText)
-	writeFile(t, more, "More.\n")
+	writeFile(t, more, "\n## More\n")
 	standardInput(t, "From the standard input.\n")
 
 	for _, run := range []struct {
@@ -149,11 +149,11 @@ func TestEditTextFromAFileOrTheStandardInputReplacesTheTextOrAppendsToIt(t *test
 		}
 	}
 	answered := decode(t, mustRun(t, checkout, "edit", "text", "--append", "--from", more, "--output", "json", "iteration", "1"))
-	if answered["text"] != "From the standard input.\nMore.\n" || answered["number"] != float64(1) {
+	if answered["text"] != "From the standard input.\n\n## More\n" || answered["number"] != float64(1) {
 		t.Errorf("xp edit text --output json printed %v, want the text whole", answered)
 	}
-	checkBody(t, story, "From a file."+storyText+"More.\n")
-	checkBody(t, iteration, "From the standard input.\nMore.\n")
+	checkBody(t, story, "From a file."+storyText+"\n## More\n")
+	checkBody(t, iteration, "From the standard input.\n\n## More\n")
 }
 
 func standardInput(t *testing.T, content string) {

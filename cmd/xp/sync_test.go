@@ -284,7 +284,7 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWriteExceptToStartAnItem(t
 	createStory(t, checkout, "One")
 	createStory(t, checkout, "Two")
 	mustWrite(t, filepath.Join(checkout, "mine.md"), "\n## Acceptance criteria\n\nMine.\n")
-	mustWrite(t, filepath.Join(checkout, "more.md"), "\nmore\n")
+	mustWrite(t, filepath.Join(checkout, "more.md"), "\n## More\n")
 	called := filepath.Join(t.TempDir(), "called")
 	gittest.BeforeGit(t, "fetch", "echo fetch >>"+called)
 	gittest.BeforeGit(t, "commit --quiet", "echo commit >>"+called)
