@@ -29,6 +29,7 @@ func hosts(t *testing.T) (checkout, remote string, on func(name string)) {
 	on = func(name string) {
 		home := filepath.Join(folder, name)
 		t.Setenv("HOME", home)
+		t.Setenv("XP_HOST", name)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 		mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("remote = %q\n", webRemote))
 	}

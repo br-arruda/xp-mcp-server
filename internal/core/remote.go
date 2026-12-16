@@ -1,10 +1,12 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
@@ -56,6 +58,7 @@ type exchanges struct {
 	places     []config.Place
 	last       map[config.Place]gitstore.Outcome
 	renumbered []Renumbered
+	started    []AlreadyStarted
 }
 
 func (w Workspace) exchange(place config.Place) gitstore.Outcome {
@@ -65,6 +68,7 @@ func (w Workspace) exchange(place config.Place) gitstore.Outcome {
 	}
 	w.exchanges.last[place] = out
 	w.exchanges.renumbered = append(w.exchanges.renumbered, out.Renumbered...)
+	w.keepStarted(out)
 	return out
 }
 
@@ -201,6 +205,7 @@ func (w Workspace) Sync() (Synced, error) {
 		}
 		hasRemote = true
 		out := w.storeIn(place).Sync()
+		w.keepStarted(out)
 		synced.Conflicts = append(synced.Conflicts, out.Conflicts...)
 		synced.Waiting += out.Waiting
 		synced.Renumbered = append(synced.Renumbered, out.Renumbered...)
@@ -245,18 +250,26 @@ func counted(commits int) string {
 	return fmt.Sprintf("%d commits", commits)
 }
 
-// WithRemote answers a record in JSON with one more field, remote, when there is something to say.
-func WithRemote(record any, remote *Remote) ([]byte, error) {
-	content, err := json.Marshal(record)
-	if err != nil || remote == nil {
-		return content, err
+// WithNotices answers a record in JSON with what there is to say besides it: already_started, which comes first
+// because it says that what was asked may not have been done, and remote.
+func (w Workspace) WithNotices(record any) ([]byte, error) {
+	var fields [][]byte
+	for _, part := range []any{
+		struct {
+			Started []AlreadyStarted `json:"already_started,omitempty"`
+		}{w.AlreadyStarted()},
+		record,
+		struct {
+			Remote *Remote `json:"remote,omitempty"`
+		}{w.Remote()},
+	} {
+		content, err := json.Marshal(part)
+		if err != nil {
+			return nil, err
+		}
+		if inside := content[1 : len(content)-1]; len(inside) > 0 {
+			fields = append(fields, inside)
+		}
 	}
-	more, err := json.Marshal(map[string]*Remote{"remote": remote})
-	if err != nil {
-		return nil, err
-	}
-	if string(content) == "{}" {
-		return more, nil
-	}
-	return append(append(content[:len(content)-1], ','), more[1:]...), nil
+	return slices.Concat([]byte("{"), bytes.Join(fields, []byte(",")), []byte("}")), nil
 }

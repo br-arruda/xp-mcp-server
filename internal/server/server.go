@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -18,6 +19,7 @@ Start by calling read_backlog. Stories, spikes and iterations are named by their
 The server only stores and serves records and refuses what breaks a rule of the methodology.
 Treat a refusal as information about the state of the work, not as an obstacle to get around.
 A person may change the files by hand: "problems" in an answer says what has to be corrected in which file. ` +
+	`"already_started" in an answer says that what this host started is of another, which did it first: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync.`
 
@@ -152,21 +154,31 @@ func addTool[In, Out any](server *mcp.Server, found foundRepository, name string
 			return nil, nothing, err
 		}
 		out, err := act(workspace, in)
-		remote := workspace.Remote()
-		if err != nil && remote != nil {
-			err = fmt.Errorf("%w\n%s", err, strings.Join(remote.Notices, "\n"))
+		if err != nil {
+			return nil, nothing, withNotices(err, workspace)
 		}
-		return nil, answer[Out]{record: out, remote: remote}, err
+		return nil, answer[Out]{record: out, workspace: workspace}, nil
 	})
 }
 
-// answer is what a tool gives, with what there is to say about the remote of the records.
-type answer[Out any] struct {
-	record Out
-	remote *core.Remote
+func withNotices(refusal error, workspace core.Workspace) error {
+	texts := []string{refusal.Error()}
+	for _, one := range workspace.AlreadyStarted() {
+		texts = append(texts, one.Notice)
+	}
+	if remote := workspace.Remote(); remote != nil {
+		texts = append(texts, remote.Notices...)
+	}
+	return errors.New(strings.Join(texts, "\n"))
 }
 
-func (a answer[Out]) MarshalJSON() ([]byte, error) { return core.WithRemote(a.record, a.remote) }
+// answer is what a tool gives, with what there is to say besides it.
+type answer[Out any] struct {
+	record    Out
+	workspace core.Workspace
+}
+
+func (a answer[Out]) MarshalJSON() ([]byte, error) { return a.workspace.WithNotices(a.record) }
 
 // number is how a call names an item or an iteration: 66, "66" or "S066".
 type number string
@@ -193,6 +205,7 @@ func answerSchema[Out any]() *jsonschema.Schema {
 		delete(schema.Properties, "status_before_deletion")
 		delete(schema.Properties, "deleted_at")
 	}
+	schema.Properties["already_started"] = schemaOf[[]core.AlreadyStarted](nil)
 	if reflect.TypeFor[Out]() != reflect.TypeFor[core.Synced]() {
 		schema.Properties["remote"] = schemaOf[core.Remote](nil)
 	}

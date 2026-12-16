@@ -41,8 +41,11 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		}
 		return d.edit(held.Path, edits...)
 	})
+	if err != nil || change.Status != statusInProgress || w.LostStart(item) {
+		return item, err
+	}
 	item.TakenFrom = takenFrom
-	if err == nil && change.Status == statusInProgress && len(item.Needs) > 0 {
+	if len(item.Needs) > 0 {
 		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
 	}
 	return item, err

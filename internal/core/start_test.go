@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,5 +87,101 @@ func TestWhatAPersonPutInProgressByHandIsOfNobodyAndStartsWithNoTakeOver(t *test
 	started, err := start(workspace, "1", read.Version, false, "ana")
 	if err != nil || started.StartedOn != "laptop" || started.StartedBy != "ana" || started.StartedAt == "" || started.TakenFrom != "" {
 		t.Errorf("started = %+v (%v), want it started here and taken from nobody", started, err)
+	}
+}
+
+// Both hosts have a story that was started on the host there, whose clock is ahead, when here could not see it.
+func startedThere(t *testing.T) (h hosts, here core.Workspace) {
+	t.Helper()
+	inAnotherZone(t)
+	h = newHosts(t)
+	here = h.on(t, "here")
+	createProject(t, here, "sample")
+	createIteration(t, here, "First")
+	createStory(t, here, "1", "a")
+	readBacklog(t, h.on(t, "there"))
+	there := h.on(t, "there")
+	startedAtNight(t, "sample/it01/S001.md", changeStatus(t, there, core.StatusChange{Number: "1", Status: "in_progress", By: "ana"}).StartedAt)
+	if _, err := there.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	return h, h.on(t, "here")
+}
+
+const startedOnThere = `story 1 (project sample) was already started on there, by "ana", at 2026-12-16 22:32; it is not yours: agree with who has it, ` +
+	"or take it over with xp status --take-over 1 in_progress, or with take_over in the tool"
+
+func checkStarted(t *testing.T, workspace core.Workspace, want ...string) {
+	t.Helper()
+	var got []string
+	for _, one := range workspace.AlreadyStarted() {
+		got = append(got, one.Notice)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("what was already started is %q, want %q", got, want)
+	}
+}
+
+func TestTheCommandThatStartsWhatAnotherHostAlreadyStartedIsTheOneThatIsTold(t *testing.T) {
+	h, here := startedThere(t)
+
+	item, err := start(here, "1", readItem(t, here.AsItIsHere(), "1").Version, false, "rui")
+
+	checkStarted(t, here, startedOnThere)
+	if err != nil || !here.LostStart(item) || item.StartedOn != "there" || item.StartedBy != "ana" || item.StartedAt != "2026-12-17T01:32:10.000Z" {
+		t.Errorf("started = %+v (%v), want the item as the other host has it", item, err)
+	}
+	answered, err := here.WithNotices(item)
+	if want := `{"already_started":[{"project":"sample","type":"story","number":1,"started_on":"there","started_by":"ana","started_at":"2026-12-17T01:32:10.000Z","notice":"story 1 `; err != nil || !strings.HasPrefix(string(answered), want) {
+		t.Errorf("WithNotices() = %s (%v), want it to start with %s", answered, err, want)
+	}
+
+	here = h.on(t, "here")
+	taken, err := start(here, "1", readItem(t, here, "1").Version, true, "")
+	if err != nil || here.LostStart(taken) || taken.StartedOn != "here" || !strings.HasPrefix(taken.TakenFrom, "on there, ") {
+		t.Errorf("taken over = %+v (%v), want it of this host", taken, err)
+	}
+	checkStarted(t, here)
+}
+
+func TestAStartMadeOfflineIsToldAsLostByWhicheverCommandMeetsTheRemote(t *testing.T) {
+	for name, meet := range map[string]func(core.Workspace) error{
+		"a reading":         func(w core.Workspace) error { return errorOf(w.ReadBacklog("")) },
+		"a synchronization": func(w core.Workspace) error { return errorOf(w.Sync()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, here := startedThere(t)
+			back := h.away(t)
+			item, err := start(here, "1", readItem(t, here.AsItIsHere(), "1").Version, false, "")
+			if err != nil || here.LostStart(item) || item.StartedOn != "here" {
+				t.Errorf("started offline = %+v (%v), want it of this host", item, err)
+			}
+			back()
+			here = h.on(t, "here")
+
+			if err := meet(here); err != nil {
+				t.Fatal(err)
+			}
+
+			checkStarted(t, here, startedOnThere)
+		})
+	}
+}
+
+func TestATakeOverThatWasLostSaysNotThatTheItemWasTaken(t *testing.T) {
+	h, here := startedThere(t)
+	if _, err := here.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	there := h.on(t, "there")
+	if _, err := start(there, "1", readItem(t, there, "1").Version, true, "ana"); err != nil {
+		t.Fatal(err)
+	}
+	here = h.on(t, "here").AsItIsHere()
+
+	item, err := start(here, "1", readItem(t, here, "1").Version, true, "")
+
+	if err != nil || !here.LostStart(item) || item.TakenFrom != "" || item.StartedOn != "there" {
+		t.Errorf("taken over = %+v (%v), want it told as lost and not as taken", item, err)
 	}
 }

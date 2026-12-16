@@ -29,6 +29,7 @@ func newHosts(t *testing.T) hosts {
 func (h hosts) on(t *testing.T, name string) core.Workspace {
 	t.Helper()
 	t.Setenv("HOME", h.homes[name])
+	t.Setenv("XP_HOST", name)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h.homes[name], ".config"))
 	configure(t, fmt.Sprintf("remote = %q\n", h.remote))
 	return openWorkspace(t, h.checkout)

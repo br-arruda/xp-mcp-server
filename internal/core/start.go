@@ -2,9 +2,11 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
@@ -19,7 +21,9 @@ func whoHas(item records.Item) string {
 
 // StartInWords answers where, by whom and since when an item is in progress, in the local time of the
 // person, or nothing when nobody is known.
-func StartInWords(host, by, at string) string {
+func StartInWords(host, by, at string) string { return startInWords(host, by, "since", at) }
+
+func startInWords(host, by, when, at string) string {
 	var known []string
 	if host != "" {
 		known = append(known, "on "+host)
@@ -28,7 +32,7 @@ func StartInWords(host, by, at string) string {
 		known = append(known, fmt.Sprintf("by %q", by))
 	}
 	if at != "" {
-		known = append(known, "since "+localTime(at))
+		known = append(known, when+" "+localTime(at))
 	}
 	return strings.Join(known, ", ")
 }
@@ -44,4 +48,32 @@ func localTime(text string) string {
 
 func howToTakeOver(number int) string {
 	return fmt.Sprintf("agree with who has it, or take it over with xp status --take-over %d in_progress, or with take_over in the tool", number)
+}
+
+// AlreadyStarted is an item that was started here when another host had already started it.
+type AlreadyStarted struct {
+	gitstore.AlreadyStarted
+	Notice string `json:"notice"`
+}
+
+func (w Workspace) keepStarted(out gitstore.Outcome) {
+	for _, one := range out.Started {
+		one.Project = strings.TrimPrefix(one.Project, w.name()+"/")
+		w.exchanges.started = append(w.exchanges.started, AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was already started %s; it is not yours: %s",
+			one.Type, one.Number, one.Project, startInWords(one.On, one.By, "at", one.At), howToTakeOver(one.Number))})
+	}
+}
+
+// AlreadyStarted answers what this host started and is of another, as the commands so far found out.
+func (w Workspace) AlreadyStarted() []AlreadyStarted {
+	if w.exchanges == nil {
+		return nil
+	}
+	return w.exchanges.started
+}
+
+func (w Workspace) LostStart(item Item) bool {
+	return slices.ContainsFunc(w.AlreadyStarted(), func(one AlreadyStarted) bool {
+		return one.Project == item.Project && one.Number == item.Number
+	})
 }

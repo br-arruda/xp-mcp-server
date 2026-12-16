@@ -93,10 +93,16 @@ func main() {
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
-	opened, remoteIsTold = core.Workspace{}, false
+	opened, noticesAreTold = core.Workspace{}, false
 	status := runCommand(name, args, stdout, stderr)
 	// They go apart from what was asked for, which may be the text of a file or the input of a program.
-	if remote := opened.Remote(); remote != nil && !remoteIsTold {
+	if noticesAreTold {
+		return status
+	}
+	for _, one := range opened.AlreadyStarted() {
+		_, _ = fmt.Fprintf(stderr, "%s: Warning: %s\n", name, one.Notice)
+	}
+	if remote := opened.Remote(); remote != nil {
 		for _, sentence := range remote.Sentences(commitFor(stderr)) {
 			_, _ = fmt.Fprintf(stderr, "%s: %s\n", name, sentence)
 		}
@@ -126,6 +132,9 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 	var asked help
 	if errors.As(err, &asked) {
 		return printCommandHelp(name, asked, stdout)
+	}
+	if errors.Is(err, errStartLost) {
+		return 1
 	}
 	var wrongUse misuse
 	if errors.As(err, &wrongUse) {
@@ -375,6 +384,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if positional[1] == "in_progress" && workspace.LostStart(item) {
+		return errors.Join(writeRecord(stdout, *output, item, func() error { return nil }), errStartLost)
+	}
 	more := ""
 	if item.TakenFrom != "" {
 		more = "It was taken over from who had it " + item.TakenFrom + ".\n"
@@ -385,6 +397,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now %s.\n%s",
 		capitalized(item.Type), item.Number, item.Iteration, item.Status, more))
 }
+
+// errStartLost makes the command fail with nothing more to print: who has the item is among the notices.
+var errStartLost = errors.New("another host had already started the item")
 
 func changeIteration(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
 	move.Version = read.Version
@@ -505,10 +520,10 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 	return "", positional, nil
 }
 
-// What the command has to say about the remote is told by run after it, also when the command failed.
+// What the command has to say besides its answer is told by run after it, also when the command failed.
 var (
-	opened       core.Workspace
-	remoteIsTold bool
+	opened         core.Workspace
+	noticesAreTold bool
 )
 
 func openWorkspace() (core.Workspace, error) {

@@ -9,7 +9,6 @@ import (
 	"io"
 	"slices"
 
-	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -44,11 +43,11 @@ func writeRecord(w io.Writer, format outputFormat, record any, asText func() err
 	if format == "text" {
 		return asText()
 	}
-	asJSON, err := core.WithRemote(record, opened.Remote())
+	asJSON, err := opened.WithNotices(record)
 	if err != nil {
 		return err
 	}
-	remoteIsTold = true
+	noticesAreTold = true
 	if format == "json" {
 		var indented bytes.Buffer
 		if err := json.Indent(&indented, asJSON, "", "  "); err != nil {
