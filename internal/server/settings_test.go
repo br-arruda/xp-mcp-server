@@ -55,7 +55,7 @@ func TestAServerFollowsTheConfigurationThatChangesWhileItRuns(t *testing.T) {
 	session := connect(t, gittest.NewCheckout(t, origin))
 	config := filepath.Join(home, ".config/xp/config.toml")
 	write := func(content string) {
-		if err := errors.Join(os.MkdirAll(filepath.Dir(config), 0o700), os.WriteFile(config, []byte(content), 0o600)); err != nil {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(config), 0o700), os.WriteFile(config, []byte(content+gittest.Programs(t)), 0o600)); err != nil {
 			t.Fatal(err)
 		}
 	}

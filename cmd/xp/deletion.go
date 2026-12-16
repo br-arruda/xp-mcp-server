@@ -15,7 +15,7 @@ func deleteItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
@@ -35,7 +35,7 @@ func recoverItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}

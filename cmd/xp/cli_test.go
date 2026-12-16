@@ -647,7 +647,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"The text of a story, a spike or an iteration is edited with \"xp edit text [story|spike|iteration] <number>\", " +
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
 			"the language of the records with \"xp edit settings --mode <repository|user|fixed> [--language <name>] language\", " +
-			"and the heading of a section with \"xp edit settings --heading <text> <section>\".\n",
+			"the heading of a section with \"xp edit settings --heading <text> <section>\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
 			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin", "-uncertainties", "-time-box"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|iteration] [flags] <number>\n" +
 			"Without --from it opens $EDITOR on the text and writes what was saved. What is in the editor is a file of .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},

@@ -17,7 +17,7 @@ func syncRecords(args []string, stdout io.Writer) error {
 	if err := parse(flags, args); err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
@@ -56,12 +56,13 @@ func linkedCommit(commit core.Commit) string {
 	return "\x1b]8;;" + commit.URL + "\x1b\\" + commit.SHA + "\x1b]8;;\x1b\\"
 }
 
-// The null device is also one of characters, and no terminal.
 func isTerminal(out io.Writer) bool {
 	file, isFile := out.(*os.File)
-	if !isFile || os.Getenv("TERM") == "" || os.Getenv("TERM") == "dumb" {
-		return false
-	}
+	return isFile && os.Getenv("TERM") != "" && os.Getenv("TERM") != "dumb" && isDeviceOfAPerson(file)
+}
+
+// The null device is also one of characters, and no terminal.
+func isDeviceOfAPerson(file *os.File) bool {
 	info, err := file.Stat()
 	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
 		return false

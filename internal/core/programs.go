@@ -1,0 +1,114 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
+)
+
+// Program is one that xp calls, as it is now.
+type Program struct {
+	Name string `json:"name"`
+	// The one in use, or the one that was confirmed and is gone, or that waits for a confirmation.
+	Path      string `json:"path,omitempty"`
+	Confirmed bool   `json:"confirmed"`
+	Problem   string `json:"problem,omitempty"`
+}
+
+func readConfig() (config.Config, error) {
+	home := os.Getenv("HOME")
+	if home == "" {
+		return config.Config{}, errors.New("HOME is not set")
+	}
+	read, err := config.Read(home)
+	program.Use(read.Programs)
+	return read, err
+}
+
+// FindProgram answers what there is of a program with what is confirmed now.
+func FindProgram(name string) (program.Finding, error) {
+	_, err := readConfig()
+	return program.Find(name), err
+}
+
+// ReadPrograms answers the programs that xp depends on. It needs no repository.
+func ReadPrograms() ([]Program, error) {
+	if _, err := readConfig(); err != nil {
+		return nil, err
+	}
+	return programsNow(), nil
+}
+
+func programsNow() []Program {
+	var all []Program
+	for _, name := range program.Names {
+		found := program.Find(name)
+		one := Program{Name: name, Path: found.Kept, Confirmed: found.Kept != ""}
+		if !one.Confirmed {
+			one.Path = found.Found
+		}
+		if err := found.Err(); err != nil {
+			one.Problem = err.Error()
+		}
+		all = append(all, one)
+	}
+	return all
+}
+
+// UnconfirmedPrograms answers what was found of each program on a host where nothing was confirmed yet, and
+// nothing on any other.
+func UnconfirmedPrograms() ([]program.Finding, error) {
+	read, err := readConfig()
+	if err != nil || len(read.Programs.Kept) > 0 {
+		return nil, err
+	}
+	var all []program.Finding
+	for _, name := range program.Names {
+		all = append(all, program.Find(name))
+	}
+	return all, nil
+}
+
+// SayFound is the sentence with what was found of each.
+func SayFound(all []program.Finding) string {
+	var found []string
+	for _, one := range all {
+		if one.Found == "" {
+			found = append(found, one.Name+" nowhere")
+			continue
+		}
+		found = append(found, one.Name+" at "+one.Found)
+	}
+	return "the programs that xp calls were not confirmed on this host yet, so nothing was created; the PATH finds " + strings.Join(found, ", ")
+}
+
+// ConfirmPrograms keeps the path that the person gave for each program. Whatever else the PATH finds now is what
+// they did not want, so it is not asked about again.
+func ConfirmPrograms(given map[string]string) error {
+	if _, err := readConfig(); err != nil {
+		return err
+	}
+	chosen := map[string]string{}
+	var declined []string
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		path, err := program.Full(name, given[name])
+		if err != nil {
+			return fmt.Errorf("%w; nothing was confirmed", err)
+		}
+		chosen[name] = path
+		if found := program.Find(name).Found; found != "" && !program.Same(found, path) {
+			declined = append(declined, found)
+		}
+	}
+	if err := config.KeepPrograms(os.Getenv("HOME"), chosen, declined); err != nil {
+		return err
+	}
+	_, err := readConfig()
+	return err
+}

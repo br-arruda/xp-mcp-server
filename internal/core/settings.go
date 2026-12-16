@@ -33,6 +33,8 @@ type Settings struct {
 	Sections map[string]string `json:"sections,omitempty"`
 	Problems []string          `json:"problems,omitempty"`
 	Version  string            `json:"version"`
+	// They are of this host, and of no project.
+	Programs []Program `json:"programs"`
 	// Only a change of destination sets it, so that its caller cannot miss that the files stayed.
 	Moved string `json:"moved,omitempty"`
 }
@@ -96,6 +98,7 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	content, err := json.Marshal(settings)
 	settings.Version = versionOf(content)
 	settings.Records = w.pathOf(project.Label)
+	settings.Programs = programsNow()
 	settings.Problems = w.problems(problemsOf(project, func(file string) bool { return file == project.Path }))
 	return settings, err
 }

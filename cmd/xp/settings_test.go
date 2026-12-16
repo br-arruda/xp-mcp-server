@@ -3,7 +3,9 @@ package main_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +16,20 @@ import (
 
 const sections = "SECTION              HEADING\nacceptance_criteria  Acceptance criteria\n" +
 	"findings             Findings\nuncertainties        Uncertainties\n"
+
+// programsOfTheTest is how the programs are shown where only git was confirmed.
+func programsOfTheTest(t *testing.T) string {
+	t.Helper()
+	shown := "\nPROGRAM  CONFIRMED  PATH\n"
+	for _, name := range []string{"git", "ps", "sh"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			path = "not found"
+		}
+		shown += fmt.Sprintf("%-7s  %-9s  %s\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], path)
+	}
+	return shown
+}
 
 func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
@@ -28,7 +44,7 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 		"decisions         repository  docs/decisions/  docs/decisions/\n" +
 		"contracts         repository  docs/            docs/\n" +
 		"spikes            repository  spikes/          spikes/\n" +
-		"\nLanguage of the records: repository\n\n" + sections
+		"\nLanguage of the records: repository\n\n" + sections + programsOfTheTest(t)
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -55,7 +71,7 @@ func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenO
 	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	path := filepath.Join(home, ".config/xp/config.toml")
-	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("folder = \"~/records\"\n"), 0o600)); err != nil {
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("folder = \"~/records\"\n"+gittest.Programs(t)), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	mustRun(t, checkout, "create", "project", "feature-a")
@@ -124,7 +140,7 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
 
-	want := "\nLanguage of the records: fixed, Português do Brasil\n\n" + sections
+	want := "\nLanguage of the records: fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t)
 	if !strings.HasSuffix(stdout, "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
 		t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
 			"nothing about files", stdout, stderr, status, want)
@@ -155,7 +171,7 @@ func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	nothingToChange := "xp edit: needs <artifact> with --storage and --path, language with --mode, or <section> with --heading\n"
+	nothingToChange := "xp edit: needs <artifact> with --storage and --path, language with --mode, or <section> with --heading, or --program alone\n"
 
 	for _, run := range []struct {
 		args           []string

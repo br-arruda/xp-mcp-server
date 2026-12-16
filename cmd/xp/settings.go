@@ -33,7 +33,7 @@ func showSettings(args []string, stdout io.Writer) error {
 	return writeRecord(stdout, *output, settings, func() error { return writeSettings(stdout, settings) })
 }
 
-func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputFormat, change *core.SettingsChange) {
+func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputFormat, change *core.SettingsChange, programs map[string]string) {
 	project, output = settingsFlags(flags)
 	change = &core.SettingsChange{}
 	flags.StringVar(&change.Storage, "storage", "", "where the artifact lives: repository or local")
@@ -42,20 +42,26 @@ func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputForm
 		"repository, user for the language of the user, fixed for the one named with --language")
 	flags.StringVar(&change.Language, "language", "", "the name of the language, only with --mode fixed; kept as written")
 	flags.StringVar(&change.Heading, "heading", "", "the text of the heading a section has in the files, without the marks")
-	return project, output, change
+	return project, output, change, programsFlag(flags)
 }
 
 const languageArgument = "language"
 
 func editSettings(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit settings", flag.ContinueOnError)
-	project, output, change := editSettingsFlags(flags)
+	project, output, change, programs := editSettingsFlags(flags)
 	arguments := []string{"<artifact>|language|<section>"}
 	if err := parseFlags(flags, args, arguments); err != nil {
 		return err
 	}
+	if len(programs) > 0 {
+		if flags.NArg() > 0 || *project != "" || *change != (core.SettingsChange{}) {
+			return misuse{"--program is of this host, so it takes no project, no argument and no flag but --output"}
+		}
+		return confirmPrograms(programs, *output, stdout)
+	}
 	if flags.NArg() == 0 {
-		return misuse{"needs <artifact> with --storage and --path, language with --mode, or <section> with --heading"}
+		return misuse{"needs <artifact> with --storage and --path, language with --mode, or <section> with --heading, or --program alone"}
 	}
 	if err := checkCount(flags.Args(), arguments); err != nil {
 		return err
@@ -120,11 +126,18 @@ func writeSettings(w io.Writer, settings core.Settings) error {
 	if settings.Language.Language != "" {
 		language += ", " + settings.Language.Language
 	}
-	return writeTable(w, func(out *printer) {
+	err = writeTable(w, func(out *printer) {
 		out.printf("\nLanguage of the records: %s\n\nSECTION\tHEADING\n", language)
 		for _, section := range slices.Sorted(maps.Keys(settings.Sections)) {
 			out.printf("%s\t%s\n", section, settings.Sections[section])
 		}
 		writeProblems(out, settings.Problems)
+	})
+	if err != nil {
+		return err
+	}
+	return writeTable(w, func(out *printer) {
+		out.printf("\n")
+		writePrograms(out, settings.Programs)
 	})
 }

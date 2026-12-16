@@ -50,7 +50,7 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			home := gittest.IsolateFromTheUser(t)
+			home := gittest.IsolateOnANewHost(t)
 			path := filepath.Join(home, ".config/xp/config.toml")
 			if test.before != "" {
 				writeConfig(t, filepath.Join(home, ".config"), test.before)
@@ -71,7 +71,7 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 }
 
 func TestAPathWithAnyCharacterIsKept(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	for _, path := range []string{`/a "b"/it's\git`, "/caf\u00e9 <x>&/git", "/tab\t/git"} {
 		keep(t, home, map[string]string{"git": path})
 		if got := read(t, home).Programs.Kept["git"]; got != path {
@@ -85,7 +85,7 @@ func TestWhatThePersonWroteInAnotherWayIsNotGuessed(t *testing.T) {
 		"programs = { git = \"/old/git\" }\n", "programs.git = \"/old/git\"\n", "[programs]\n\"git\" = \"/old/git\"\n",
 		"remote = \"\"\"\n[programs]\n/b\"\"\"\n",
 	} {
-		home := gittest.IsolateFromTheUser(t)
+		home := gittest.IsolateOnANewHost(t)
 		path := writeConfig(t, filepath.Join(home, ".config"), content)
 
 		err := config.KeepPrograms(home, map[string]string{"git": "/new/git"}, nil)
@@ -100,7 +100,7 @@ func TestWhatThePersonWroteInAnotherWayIsNotGuessed(t *testing.T) {
 }
 
 func TestABrokenFileIsNotWrittenAndALinkStaysALink(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	const broken = "folder = 1\n"
 	path := writeConfig(t, filepath.Join(home, ".config"), broken)
 	if err := config.KeepPrograms(home, map[string]string{"git": "/new/git"}, nil); err == nil || !strings.HasPrefix(err.Error(), path+":1: ") || contentOf(t, path) != broken {
@@ -127,7 +127,7 @@ func TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes anywhere")
 	}
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	folder := filepath.Dir(writeConfig(t, filepath.Join(home, ".config"), "# mine\n"))
 	if err := os.Chmod(folder, 0o500); err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite(t *testing.T) {
 }
 
 func TestWhatManyConfirmAtOnceIsAllKept(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	path := writeConfig(t, filepath.Join(home, ".config"), "# mine\n")
 	var all sync.WaitGroup
 	for n := range 20 {

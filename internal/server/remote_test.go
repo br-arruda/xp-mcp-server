@@ -32,7 +32,7 @@ func hosts(t *testing.T) (session *mcp.ClientSession, remote, folder string, on 
 		if err := os.MkdirAll(filepath.Join(folder, name, "config/xp"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(folder, name, "config/xp/config.toml"), fmt.Appendf(nil, "remote = %q\n", remote), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(folder, name, "config/xp/config.toml"), fmt.Appendf(nil, "remote = %q\n%s", remote, gittest.Programs(t)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

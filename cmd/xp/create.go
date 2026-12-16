@@ -48,7 +48,10 @@ func createProject(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	if err := setUp(); err != nil {
+		return err
+	}
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
@@ -66,7 +69,7 @@ func createIteration(args []string, stdout io.Writer) error {
 	if err := parse(flags, args, "<title>"); err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
@@ -100,7 +103,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	if err := parse(flags, args, "<title>"); err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}

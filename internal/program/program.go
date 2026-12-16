@@ -202,7 +202,11 @@ func Full(name, given string) (string, error) {
 		return "", err
 	}
 	if _, err := exec.LookPath(path); err != nil {
-		return "", fmt.Errorf("%s cannot be %s: %w", path, name, errors.Unwrap(err))
+		// What is around the reason repeats the path.
+		for inside := errors.Unwrap(err); inside != nil; inside = errors.Unwrap(err) {
+			err = inside
+		}
+		return "", fmt.Errorf("%s cannot be %s: %w", path, name, err)
 	}
 	return path, nil
 }

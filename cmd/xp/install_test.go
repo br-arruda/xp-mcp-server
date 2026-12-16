@@ -17,7 +17,7 @@ import (
 )
 
 func TestInstallSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSaysWhereAndFromWhichBuild(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
 
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
@@ -60,7 +60,7 @@ func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
 }
 
 func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeftTheSkillLeaveTheFolder(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
 	if _, stderr, status := runXP(t, t.TempDir(), "install", "skill"); status != 0 {
 		t.Fatalf("the first install failed: %s", stderr)
@@ -128,7 +128,7 @@ func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereA
 		}, "%[1]s is a link to " + "%[4]s that xp did not install"},
 	} {
 		t.Run(foreign.name, func(t *testing.T) {
-			home := gittest.IsolateFromTheUser(t)
+			home := gittest.IsolateOnANewHost(t)
 			installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
 			foreign.place(t, installed, link)
 			before := snapshot(t, home)
@@ -200,7 +200,7 @@ func snapshot(t *testing.T, root string) map[string]string {
 }
 
 func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMatter(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp-dev"), filepath.Join(home, ".claude", "skills", "xp-dev")
 
 	mustInstall(t, "install", "skill", "--name", "0-"+strings.Repeat("x", 62))
@@ -222,7 +222,7 @@ func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMa
 func TestInstallSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseThatWritesNothing(t *testing.T) {
 	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp", "x p", "x\ndescription: y", "a: b", "#x", "[x]",
 		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 65)} {
-		home := gittest.IsolateFromTheUser(t)
+		home := gittest.IsolateOnANewHost(t)
 
 		stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", name)
 
@@ -237,7 +237,7 @@ func TestInstallSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseTh
 }
 
 func TestInstallWithoutTheTypeSkillIsAWrongUse(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+	gittest.IsolateOnANewHost(t)
 	for _, args := range [][]string{{"install"}, {"install", "story"}, {"install", "--name", "xp-dev"}, {"install", "skill", "extra"}} {
 		stdout, stderr, status := runXP(t, t.TempDir(), args...)
 
@@ -249,7 +249,7 @@ func TestInstallWithoutTheTypeSkillIsAWrongUse(t *testing.T) {
 }
 
 func TestTheHelpOfInstallSkillSaysWhereItInstallsAndExplainsTheFlags(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+	gittest.IsolateOnANewHost(t)
 
 	stdout, _, status := runXP(t, t.TempDir(), "install", "skill", "--help")
 	if !strings.HasPrefix(stdout, "usage: xp install skill [flags]\n") || !strings.Contains(stdout, "-name") ||
@@ -259,7 +259,7 @@ func TestTheHelpOfInstallSkillSaysWhereItInstallsAndExplainsTheFlags(t *testing.
 }
 
 func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucceeds(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	installed := filepath.Join(home, ".agents", "skills", "xp")
 	mustInstall(t, "install", "skill")
 	before := snapshot(t, home)
@@ -281,7 +281,7 @@ func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucce
 }
 
 func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	skillsFolder := filepath.Join(home, ".agents", "skills")
 	mustWrite(t, filepath.Join(skillsFolder, ".xp.installing-by-xp", "SKILL.md"), "half of a skill\n")
 	mustWrite(t, filepath.Join(skillsFolder, ".xp.replaced-by-xp", "SKILL.md"), "an earlier install\n")

@@ -3,11 +3,11 @@ package core
 import (
 	"errors"
 	"io/fs"
-	"os"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
@@ -21,6 +21,10 @@ type Workspace struct {
 var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
 
 func OpenWorkspace(workingDir string) (Workspace, error) {
+	// What the person confirmed comes first, because the git that finds the repository is one of those programs.
+	if _, err := readConfig(); err != nil {
+		return Workspace{}, err
+	}
 	repository, err := FindRepository(workingDir)
 	if err != nil {
 		return Workspace{}, err
@@ -31,16 +35,22 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 // WorkspaceOf reads the configuration as it is now, so who holds the repository for long calls it again
 // before each use, and never writes where the records are no more.
 func WorkspaceOf(repository Repository) (Workspace, error) {
-	home := os.Getenv("HOME")
-	if home == "" {
-		return Workspace{}, errors.New("HOME is not set")
+	read, err := readConfig()
+	if err != nil {
+		return Workspace{}, err
 	}
-	read, err := config.Read(home)
+	// Every command is told what there is to say about git, also one that finds all it needs without it.
+	if err := program.Find("git").Err(); err != nil {
+		return Workspace{}, gitstore.Explain(err)
+	}
 	return Workspace{
 		repository: repository, config: read,
 		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
-	}, err
+	}, nil
 }
+
+// Repository answers what OpenWorkspace found, for who opens it again with WorkspaceOf.
+func (w Workspace) Repository() Repository { return w.repository }
 
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
 )
 
@@ -29,14 +30,14 @@ The label of a project cannot be a word of the command line: a verb, a type, a s
   show [story|spike]                 print a story or a spike whole
   show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel
   show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
-  show settings                      print where the records and each artifact of the project live, the language of the records and their sections
+  show settings                      print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
   create story                       create a pending story in an iteration
   create spike                       create a pending spike in an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
-  edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading
+  edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
   move [story|spike]                 move a pending story or spike to another open iteration
   status [story|spike]               change the status of a story or a spike
   close iteration                    close an iteration whose stories and spikes are all done or discarded
@@ -93,6 +94,7 @@ func main() {
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
 	opened, noticesAreTold, answerIsLost = core.Workspace{}, false, false
+	program.Use(program.Choice{})
 	status := runCommand(name, args, stdout, stderr)
 	if !noticesAreTold {
 		answerIsLost = tellNotices(name, stderr) != nil || answerIsLost
@@ -116,6 +118,10 @@ func tellNotices(name string, stderr io.Writer) error {
 			_, err := fmt.Fprintf(stderr, "%s: %s\n", name, sentence)
 			failed = append(failed, err)
 		}
+	}
+	for _, notice := range program.Notices() {
+		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, notice)
+		failed = append(failed, err)
 	}
 	return errors.Join(failed...)
 }
@@ -445,7 +451,7 @@ func closeRecord(args []string, stdout io.Writer) error {
 	if err := checkCount(positional, []string{numberArgument}); err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
@@ -552,6 +558,6 @@ func openWorkspace() (core.Workspace, error) {
 
 // openToChange is for a command that reads only to make its own write.
 func openToChange() (core.Workspace, error) {
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	return workspace.AsItIsHere(), err
 }

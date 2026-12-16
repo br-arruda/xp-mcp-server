@@ -34,7 +34,8 @@ func editItem(args []string, stdout io.Writer) error {
 			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
 			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
-			`and the heading of a section with "xp edit settings --heading <text> <section>".`
+			`the heading of a section with "xp edit settings --heading <text> <section>", ` +
+			`and the programs that xp calls on this host are confirmed with "xp edit settings --program <name>=<path>".`
 		return asked
 	}
 	if err != nil {
@@ -92,6 +93,12 @@ func inEditor(opened []byte, draft func() (*os.File, error), named, otherwise st
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
 		return errors.New("there is no editor to open; set EDITOR, or " + otherwise)
+	}
+	if err := settle("sh"); err != nil {
+		return err
+	}
+	if err := program.Find("sh").Err(); err != nil {
+		return fmt.Errorf("the editor cannot be opened: %w", err)
 	}
 	path, saved, err := openInEditor(editor, opened, draft, stdout)
 	if path == "" {

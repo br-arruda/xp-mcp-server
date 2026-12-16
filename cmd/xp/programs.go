@@ -1,0 +1,176 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
+)
+
+// openToWrite is for a command that writes, which is when the person is asked about the git that xp uses.
+func openToWrite() (core.Workspace, error) {
+	if err := settle("git"); err != nil {
+		return core.Workspace{}, err
+	}
+	return openWorkspace()
+}
+
+// settle asks about a program before it is used. Where nobody can answer, what there is to say comes from its
+// use: the notice of another one, or the refusal.
+func settle(name string) error {
+	found, err := core.FindProgram(name)
+	if err != nil || !canAsk() {
+		return err
+	}
+	here := map[string]string{"": found.Found}
+	var question string
+	switch found.State {
+	case program.Another:
+		question = fmt.Sprintf("The PATH finds %s at %s, and xp uses %s, which you confirmed.\n"+
+			"Use the other from now on? [y/N, or another path] ", name, found.Found, found.Kept)
+		here = map[string]string{"y": found.Found, "yes": found.Found, "": found.Kept, "n": found.Kept, "no": found.Kept}
+	case program.Gone:
+		question = fmt.Sprintf("%s was confirmed at %s, which is gone or cannot be executed. Enter confirms the one that the PATH finds, "+
+			"or give another path.\n%[1]s [%[3]s]: ", name, found.Kept, found.Found)
+	case program.Waiting:
+		question = fmt.Sprintf("%s was found through a relative entry of the PATH. Enter confirms its path, or give another.\n%[1]s [%s]: ",
+			name, found.Found)
+	default:
+		return nil
+	}
+	path, err := ask(name, question, here)
+	if err != nil {
+		return err
+	}
+	return core.ConfirmPrograms(map[string]string{name: path})
+}
+
+// setUp has the programs confirmed before the first project of a host.
+func setUp() error {
+	found, err := core.UnconfirmedPrograms()
+	if err != nil || len(found) == 0 {
+		return err
+	}
+	if !canAsk() {
+		command := "xp edit settings"
+		for _, one := range found {
+			if one.Found != "" {
+				command += " " + program.Flag(one.Name, one.Found)
+			}
+		}
+		return fmt.Errorf("%s; with the yes of the person, confirm them with: %s; and try again", core.SayFound(found), command)
+	}
+	if _, err := fmt.Fprintln(os.Stderr, "xp calls these programs. Enter confirms the path that was found, or give another."); err != nil {
+		return err
+	}
+	chosen := map[string]string{}
+	for _, one := range found {
+		shown := one.Found
+		if shown == "" {
+			shown = "not found; Enter goes on without it"
+		}
+		path, err := ask(one.Name, fmt.Sprintf("%s [%s]: ", one.Name, shown), map[string]string{"": one.Found})
+		if err != nil {
+			return err
+		}
+		if path != "" {
+			chosen[one.Name] = path
+		}
+	}
+	return core.ConfirmPrograms(chosen)
+}
+
+// ask repeats the question until the answer is one of those that have a meaning, or a path that can be executed.
+func ask(name, question string, meanings map[string]string) (string, error) {
+	for {
+		if _, err := fmt.Fprint(os.Stderr, question); err != nil {
+			return "", err
+		}
+		answer, err := readLine(os.Stdin)
+		if err != nil {
+			return "", errors.Join(errors.New("the question was not answered, so nothing was done"), err)
+		}
+		if path, known := meanings[answer]; known {
+			return path, nil
+		}
+		path, err := program.Full(name, answer)
+		if err == nil {
+			return path, nil
+		}
+		if _, err := fmt.Fprintln(os.Stderr, err); err != nil {
+			return "", err
+		}
+	}
+}
+
+// readLine reads no byte after the line, which may be the text that the command takes.
+func readLine(in io.Reader) (string, error) {
+	var line []byte
+	one := make([]byte, 1)
+	for {
+		if _, err := io.ReadFull(in, one); err != nil {
+			return "", err
+		}
+		if one[0] == '\n' {
+			return strings.TrimSpace(string(line)), nil
+		}
+		line = append(line, one[0])
+	}
+}
+
+func canAsk() bool { return isDeviceOfAPerson(os.Stdin) && isDeviceOfAPerson(os.Stderr) }
+
+// programsFlag takes the flag once for each program.
+func programsFlag(flags *flag.FlagSet) map[string]string {
+	given := map[string]string{}
+	flags.Func("program", "confirm the path of a program that xp calls on this host, as `name=path`: "+strings.Join(program.Names, ", ")+
+		"; it may be repeated, and is given alone", func(value string) error {
+		name, path, found := strings.Cut(value, "=")
+		if !found {
+			return errors.New("use <name>=<path>")
+		}
+		given[name] = path
+		return nil
+	})
+	return given
+}
+
+func confirmPrograms(given map[string]string, output outputFormat, stdout io.Writer) error {
+	if err := core.ConfirmPrograms(given); err != nil {
+		return err
+	}
+	programs, err := core.ReadPrograms()
+	if err != nil {
+		return err
+	}
+	record := struct {
+		Programs []core.Program `json:"programs"`
+	}{programs}
+	return writeRecord(stdout, output, record, func() error {
+		return writeTable(stdout, func(out *printer) { writePrograms(out, programs) })
+	})
+}
+
+func writePrograms(out *printer, programs []core.Program) {
+	out.printf("PROGRAM\tCONFIRMED\tPATH\n")
+	var problems string
+	for _, one := range programs {
+		confirmed, path := "no", one.Path
+		if one.Confirmed {
+			confirmed = "yes"
+		}
+		if path == "" {
+			path = "not found"
+		}
+		out.printf("%s\t%s\t%s\n", one.Name, confirmed, path)
+		if one.Path != "" && one.Problem != "" {
+			problems += one.Problem + "\n"
+		}
+	}
+	out.printf("%s", problems)
+}

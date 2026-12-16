@@ -24,8 +24,11 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 
 	settings := readSettings(t, workspace)
 
+	if git := settings.Programs[0]; len(settings.Programs) != 3 || git.Name != "git" || !git.Confirmed || git.Path == "" || settings.Programs[1].Confirmed {
+		t.Errorf("ReadSettings() answers the programs %+v, want git alone confirmed", settings.Programs)
+	}
 	want := core.Settings{
-		Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
+		Programs: settings.Programs, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
 		Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "uncertainties": "Uncertainties", "findings": "Findings"},
 		Storage: []core.Destination{
 			{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},

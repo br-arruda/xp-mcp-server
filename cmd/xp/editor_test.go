@@ -200,7 +200,7 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 		t.Errorf("git status = %q, want nothing of the drafts", status)
 	}
 
-	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[projects.\"acme/sample/feature-b\"]\nfolder = %q\n", other))
+	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[projects.\"acme/sample/feature-b\"]\nfolder = %q\n", other)+gittest.Programs(t))
 	mustRun(t, checkout, "create", "project", "feature-b")
 	mustRun(t, checkout, "create", "iteration", "--project", "feature-b", "First")
 	opened, _ := open(`exit 1`, "text", "iteration", "--project", "feature-b", "1")

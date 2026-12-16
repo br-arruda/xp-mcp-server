@@ -31,7 +31,7 @@ func read(t *testing.T, home string) config.Config {
 }
 
 func TestWithoutTheFileOrWithoutAKeyTheRecordsAreInTheUsualFolderWithoutARemote(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	usual := config.Place{Folder: filepath.Join(home, ".local/share/xp")}
 
 	if got := read(t, home).Of("acme/repo", "sample"); got != usual {
@@ -50,7 +50,7 @@ func TestWithoutTheFileOrWithoutAKeyTheRecordsAreInTheUsualFolderWithoutARemote(
 }
 
 func TestTheFolderAndTheRemoteAreOfEveryProjectExceptOneThatHasItsOwn(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	writeConfig(t, filepath.Join(home, ".config"), `
 folder = "~/records/"
 remote = "git@example.com:acme/records.git"
@@ -86,7 +86,7 @@ folder = "/srv/shared/"
 }
 
 func TestTheFileIsTheOneOfXDGConfigHomeWhenItIsAnAbsolutePath(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	other := t.TempDir()
 	writeConfig(t, filepath.Join(home, ".config"), "folder = \"/usual\"\n")
 	writeConfig(t, other, "folder = \"/other\"\n")
@@ -125,7 +125,7 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 		"two projects that do not agree":  {project + "folder = \"/a\"\nremote = \"/b\"\n[projects.\"acme/repo/z\"]\nfolder = \"/a\"\nremote = \"/c\"\n", `: the folder /a has two remotes`, "write the same remote"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			home := gittest.IsolateFromTheUser(t)
+			home := gittest.IsolateOnANewHost(t)
 			path := writeConfig(t, filepath.Join(home, ".config"), test.content)
 
 			_, err := config.Read(home)
@@ -138,7 +138,7 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 }
 
 func TestAFileThatCannotBeReadIsRefused(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	path := filepath.Join(home, ".config/xp/config.toml")
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestAFileThatCannotBeReadIsRefused(t *testing.T) {
 }
 
 func TestALinkThatLeadsToNoFileIsRefusedAndNotTakenForNoConfiguration(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	path := writeConfig(t, filepath.Join(home, ".config"), "")
 	gone := filepath.Join(home, "dotfiles", "config.toml")
 	if err := errors.Join(os.Remove(path), os.Symlink(gone, path)); err != nil {

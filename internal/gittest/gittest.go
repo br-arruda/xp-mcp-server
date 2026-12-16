@@ -1,15 +1,30 @@
 package gittest
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
+// IsolateFromTheUser answers the home of a host that was set up, with its git confirmed.
 func IsolateFromTheUser(t *testing.T) (home string) {
+	t.Helper()
+	home = IsolateOnANewHost(t)
+	config := filepath.Join(home, ".config", "xp", "config.toml")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(config), 0o700), os.WriteFile(config, []byte(Programs(t)), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+// IsolateOnANewHost answers the home of a host where nothing was configured.
+func IsolateOnANewHost(t *testing.T) (home string) {
 	t.Helper()
 	home = t.TempDir()
 	t.Setenv("HOME", home)
@@ -26,7 +41,15 @@ func IsolateFromTheUser(t *testing.T) (home string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	// What an earlier test of the same process read does not hold for this one.
+	program.Use(program.Choice{})
 	return home
+}
+
+// Programs is the end of a config.toml where the git of the test is confirmed, as it is for IsolateFromTheUser.
+func Programs(t *testing.T) string {
+	t.Helper()
+	return fmt.Sprintf("\n[programs]\ngit = %q\n", pathOfGit(t))
 }
 
 func pathOfGit(t *testing.T) string {

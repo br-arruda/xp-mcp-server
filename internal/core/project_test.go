@@ -159,7 +159,7 @@ func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
 }
 
 func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
+	home := gittest.IsolateOnANewHost(t)
 	t.Chdir(t.TempDir())
 	var workspace core.Workspace
 	for call, err := range map[string]error{
@@ -179,7 +179,7 @@ func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
 }
 
 func TestWithoutGitTheErrorSaysToInstallIt(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
 	t.Setenv("PATH", filepath.Join(t.TempDir(), "none"))
 
