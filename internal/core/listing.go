@@ -137,8 +137,10 @@ func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
 type WholeIteration struct {
 	Project string `json:"project"`
 	Iteration
-	Items    []ListedItem `json:"items"`
-	Problems []string     `json:"problems,omitempty"`
+	Items []ListedItem `json:"items"`
+	// What goes in sequence and what can go in parallel, as in 78, 69 > 71.
+	Tracks   []string `json:"tracks,omitempty"`
+	Problems []string `json:"problems,omitempty"`
 }
 
 func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
@@ -153,7 +155,11 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 			return err
 		}
 		whole.Project, whole.Iteration = project.Label, w.answerIteration(held)
-		whole.Items = planOf(project).list(held, ItemFilter{})
+		plan := planOf(project)
+		whole.Items = plan.list(held, ItemFilter{})
+		whole.Tracks = tracksOf(slices.DeleteFunc(plan.inOrder(held.Items), func(item records.Item) bool {
+			return item.Status != statusPending && item.Status != statusInProgress
+		}))
 		whole.Problems = w.problems(problemsOf(project, inFolder(path.Dir(held.Path))))
 		return nil
 	})

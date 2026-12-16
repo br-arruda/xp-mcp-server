@@ -28,7 +28,7 @@ The label of a project cannot be a word of the command line: a verb, a type, a s
   list iterations                    list the iterations of the project, open and closed
   list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
   show [story|spike]                 print a story or a spike whole
-  show iteration                     print an iteration whole, with all its stories and spikes
+  show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel
   show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
   show settings                      print where the records and each artifact of the project live, the language of the records and their sections
   create project                     create a project in this repository

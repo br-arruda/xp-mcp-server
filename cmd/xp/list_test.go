@@ -211,3 +211,28 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 		t.Errorf("xp show iteration 9: error output %q, exit status %d; want %q and 1", unknown, unknownStatus, want)
 	}
 }
+
+func TestShowIterationDrawsTheTracksOfWhatIsOpenAndItsHelpSaysTheirLimits(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	for _, needs := range []string{"1", "", "1,3"} {
+		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--depends-on", needs, "a")
+	}
+
+	shown := mustRun(t, checkout, "show", "iteration", "1")
+	help := mustRun(t, checkout, "show", "iteration", "--help")
+
+	want := "NUMBER  TYPE   PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
+		"1       story  normal    pending  2         Story one\n" +
+		"3       story  normal    pending  -         a\n" +
+		"2       story  normal    pending  -         a          1\n" +
+		"4       story  normal    pending  -         a          1, 3\n" +
+		"\nTracks (\">\" is in sequence; a comma, or another line, is in parallel):\n  1, 3 > 2, 4\n"
+	if !strings.HasSuffix(shown, "\n\n"+want) {
+		t.Errorf("xp show iteration 1 printed %q, want it to end with %q", shown, want)
+	}
+	if !strings.Contains(help, "NEEDS has exactly what each one waits for") {
+		t.Errorf("xp show iteration --help printed %q, want the limits of the tracks", help)
+	}
+}

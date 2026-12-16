@@ -56,7 +56,8 @@ func New(workingDir, build string) *mcp.Server {
 			"closed, the path of its file, and all its stories and spikes, done and discarded included (type, number, title, "+
 			"status, priority, what an open one needs that is not done, the points of a story or the time box of a spike, and who "+
 			"started it), in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
-			"each group by priority and number. Changes nothing.")
+			"each group by priority and number. tracks draws what is open, with > for what goes in sequence and a comma, or another "+
+			"line, for what can go in parallel; needs, in each item, has exactly what it waits for. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
 		"Read one story or spike "+projectFound+", whatever its status: its fields, its sections (the acceptance criteria of "+
 			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file and its "+

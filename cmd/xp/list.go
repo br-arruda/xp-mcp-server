@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"io"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -169,7 +171,14 @@ func showIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show iteration", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	if err := parse(flags, args, numberArgument); err != nil {
+	err := parse(flags, args, numberArgument)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "The tracks have only what is open in the iteration. An item after a \">\" waits for one at least of those before it, " +
+			"not always for all: NEEDS has exactly what each one waits for, also in other iterations."
+		return asked
+	}
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -202,6 +211,9 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 		for _, item := range iteration.Items {
 			out.printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Priority, item.Status, estimate(item.ItemLine),
 				item.Title, numbers(item.Needs))
+		}
+		if len(iteration.Tracks) > 0 {
+			out.printf("\nTracks (\">\" is in sequence; a comma, or another line, is in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
 		}
 		writeProblems(out, iteration.Problems)
 	})
