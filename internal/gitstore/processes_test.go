@@ -241,6 +241,78 @@ func moveByHand(t *testing.T, store gitstore.Store, name string) {
 	}
 }
 
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never appeared", path)
+		}
+	}
+}
+
+func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	started := filepath.Join(t.TempDir(), "started")
+	beforeTheCommitOfXP(t, "[ -e "+started+" ] || { echo > "+started+"; sleep 0.5; }")
+	process, _ := writerProcess(root, "killed", 1)
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitForFile(t, started)
+	if err := process.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = process.Wait()
+
+	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
+
+	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
+	checkStatus(t, root, "")
+}
+
+func TestAWriteThatMeetsAnotherGitIsDoneAgain(t *testing.T) {
+	for name, meets := range map[string]string{
+		"its lock on the index": "echo > index.lock; { sleep 0.1; rm index.lock; } > /dev/null 2>&1 &",
+		"its commit":            "echo \"fatal: cannot lock ref 'HEAD': is at 1 but expected 2\" >&2; exit 1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			beforeTheCommitOfXP(t, "cd "+filepath.Join(root, ".git")+"\nif [ ! -e once ]; then\necho > once\n"+meets+"\nfi\ncd "+store.Path())
+
+			mustWrite(t, store, "change", story, before+"more\n")
+
+			checkCommits(t, root, "change M "+story, "create story A "+story)
+			checkStatus(t, root, "")
+		})
+	}
+}
+
+func TestAReadDoesNotSeeAWriteThatGitStillRefuses(t *testing.T) {
+	store, _ := sample(t)
+	started := filepath.Join(t.TempDir(), "started")
+	beforeTheCommitOfXP(t, "echo > "+started+"; sleep 0.3; exit 1")
+	refused := make(chan error)
+	go func() { refused <- write(store, "refused", story, "by xp") }()
+	waitForFile(t, started)
+
+	var read []byte
+	err := store.Read(func(tree fs.FS) (err error) {
+		read, err = fs.ReadFile(tree, story)
+		return err
+	})
+
+	if err != nil || string(read) != before {
+		t.Errorf("Read() = %q (%v), want what was there before the write", read, err)
+	}
+	if <-refused == nil {
+		t.Error("Write() error = nil, want the failure of git")
+	}
+}
+
 func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	store, root := sample(t)
 	done := filepath.Join(t.TempDir(), "done")
@@ -257,13 +329,7 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	lock := filepath.Join(root, ".git", "index.lock")
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if _, err := os.Stat(lock); err == nil {
-			break
-		} else if time.Now().After(deadline) {
-			t.Fatal("the commit of the person never took its lock")
-		}
-	}
+	waitForFile(t, lock)
 	then := time.Now().Add(-time.Hour)
 	if err := os.Chtimes(lock, then, then); err != nil {
 		t.Fatal(err)
