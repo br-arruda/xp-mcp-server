@@ -143,7 +143,7 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 	if errors.As(err, &asked) {
 		return printCommandHelp(name, asked, stdout)
 	}
-	if errors.Is(err, errStartLost) {
+	if errors.Is(err, errStartLost) || errors.Is(err, errMergeOpen) {
 		return 1
 	}
 	var wrongUse misuse

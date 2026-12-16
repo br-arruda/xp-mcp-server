@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -31,8 +32,14 @@ func syncRecords(args []string, stdout io.Writer) error {
 	if refused != nil {
 		return refused
 	}
+	if err == nil && len(synced.Conflicts) > 0 {
+		return errMergeOpen
+	}
 	return err
 }
+
+// errMergeOpen makes the command fail with nothing more to print: the files to correct are its answer.
+var errMergeOpen = errors.New("a merge of the records is open")
 
 // commitFor answers how to show a commit: where a person can click, the link goes behind the name.
 func commitFor(out io.Writer) func(core.Commit) string {

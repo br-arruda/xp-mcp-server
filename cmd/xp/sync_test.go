@@ -187,8 +187,9 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 		t.Errorf("xp backlog with a conflict: exit status %d, %q", status, stderr)
 	}
 	file := recordPath("feature-a/it01/S001.md")
-	if opened := mustRun(t, checkout, "sync"); !strings.Contains(opened, "a merge was opened") || !strings.HasSuffix(opened, "\n"+file+"\n") {
-		t.Errorf("xp sync printed %q, want the file to correct", opened)
+	opened, stderr, status := runBuiltXP(t, checkout, "sync")
+	if status != 1 || !strings.Contains(opened, "a merge was opened") || !strings.HasSuffix(opened, "\n"+file+"\n") || stderr != "" {
+		t.Errorf("xp sync that opened a merge: exit status %d, %q and %q, want 1 and the file to correct", status, opened, stderr)
 	}
 	if _, stderr, status := runBuiltXP(t, checkout, "sync"); status != 1 || !strings.Contains(stderr, file+" still has the marks of the conflict") {
 		t.Errorf("xp sync with marks left: exit status %d, %q", status, stderr)
@@ -260,8 +261,8 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 			if status != 0 || strings.Contains(stderr, "run xp sync") != test.conflict {
 				t.Errorf("xp %v: exit status %d, %q, want a conflict told: %v", test.byA, status, stderr, test.conflict)
 			}
-			if _, _, status := runBuiltXP(t, checkout, "sync"); status != 0 {
-				t.Errorf("xp sync: exit status %d", status)
+			if _, _, status := runBuiltXP(t, checkout, "sync"); (status == 1) != test.conflict {
+				t.Errorf("xp sync: exit status %d, with a conflict: %v", status, test.conflict)
 			}
 			content := mustRead(t, recordPath("feature-a/it01/S001.md"))
 			for _, part := range test.kept {
