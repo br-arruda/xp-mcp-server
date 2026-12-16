@@ -1,0 +1,114 @@
+package server_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+type answered struct {
+	Number int
+	Title  string
+	Remote *core.Remote
+}
+
+func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConflict(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	remote := filepath.Join(t.TempDir(), "records.git")
+	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
+	session := connect(t, gittest.NewCheckout(t, origin))
+	folder := t.TempDir()
+	on := func(name string) {
+		t.Setenv("HOME", filepath.Join(folder, name))
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(folder, name, "config"))
+		if err := os.MkdirAll(filepath.Join(folder, name, "config/xp"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, name, "config/xp/config.toml"), fmt.Appendf(nil, "remote = %q\n", remote), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename := func(from, to string) {
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	story := func(title string) (out answered) {
+		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": title, "acceptance_criteria": "- It works."}, &out)
+		return out
+	}
+	edit := func(title string) (out answered) {
+		var read core.Item
+		callTool(t, session, "read_item", map[string]any{"number": 1}, &read)
+		callTool(t, session, "change_item", map[string]any{"number": 1, "version": read.Version, "title": title}, &out)
+		return out
+	}
+	on("here")
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
+	if out := story("one"); out.Remote != nil {
+		t.Errorf("with all sent the answer has remote = %+v, want none", out.Remote)
+	}
+	on("there")
+	callTool(t, session, "read_backlog", map[string]any{}, &struct{}{})
+	rename(remote, remote+".away")
+	on("here")
+	story("from here")
+	on("there")
+	if out := story("from there"); out.Remote == nil || out.Remote.Waiting != 1 || !strings.HasPrefix(out.Remote.Notices[0], "1 commit waits here to go to the remote: ") {
+		t.Errorf("offline the answer is %+v, want what waits and why", out)
+	}
+	if refused := callToolError(t, session, "read_item", map[string]any{"number": 9}); !strings.Contains(refused, "\n1 commit waits here") {
+		t.Errorf("a refusal offline = %q, want also what waits", refused)
+	}
+	if refused := callToolError(t, session, "sync_records", map[string]any{}); !strings.Contains(refused, "1 commit waits here") {
+		t.Errorf("sync_records offline = %q, want why", refused)
+	}
+	rename(remote+".away", remote)
+	on("here")
+	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
+	on("there")
+	var backlog answered
+	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
+	if r := backlog.Remote; r == nil || len(r.Renumbered) != 1 || r.Renumbered[0].From != 2 || r.Renumbered[0].To != 3 || r.Renumbered[0].Created.SHA == "" ||
+		!strings.HasPrefix(r.Notices[0], "your story 2 is now 3, because another host created 2") {
+		t.Errorf("the answer after the join has remote = %+v, want the new number and its commits", r)
+	}
+
+	on("here")
+	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
+	rename(remote, remote+".away")
+	edit("here")
+	on("there")
+	edit("there")
+	rename(remote+".away", remote)
+	on("here")
+	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
+	on("there")
+	var synced core.Synced
+	callTool(t, session, "sync_records", map[string]any{}, &synced)
+	if len(synced.Conflicts) != 1 || !strings.HasSuffix(synced.Conflicts[0], "S001.md") {
+		t.Fatalf("sync_records with a conflict = %+v, want the file to correct", synced)
+	}
+	if refused := callToolError(t, session, "sync_records", map[string]any{}); !strings.Contains(refused, "still has the marks of the conflict") {
+		t.Errorf("sync_records with marks left = %q", refused)
+	}
+	content, err := os.ReadFile(synced.Conflicts[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	solved := strings.Replace(strings.Replace(string(content), "<<<<<<< this host\ntitle: there\n=======\n", "", 1), ">>>>>>> another host\n", "", 1)
+	if err := os.WriteFile(synced.Conflicts[0], []byte(solved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	callTool(t, session, "sync_records", map[string]any{}, &synced)
+	var one answered
+	if callTool(t, session, "read_item", map[string]any{"number": 1}, &one); one.Title != "here" || one.Remote != nil {
+		t.Errorf("read_item after the merge = %+v, want the title of the other host", one)
+	}
+}

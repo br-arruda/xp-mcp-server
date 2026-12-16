@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -15,7 +17,9 @@ as markdown files in a local git repository outside the checkout; every change i
 Start by calling read_backlog. Stories, spikes and iterations are named by their number.
 The server only stores and serves records and refuses what breaks a rule of the methodology.
 Treat a refusal as information about the state of the work, not as an obstacle to get around.
-A person may change the files by hand: "problems" in an answer says what has to be corrected in which file.`
+A person may change the files by hand: "problems" in an answer says what has to be corrected in which file. ` +
+	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
+	`tell the person, and call sync_records when it says to run xp sync.`
 
 const projectFound = "of a project of this repository"
 
@@ -111,6 +115,12 @@ func New(workingDir, build string) *mcp.Server {
 			"project document, the decisions, the contracts or the spikes: it only keeps and answers where they are. It needs "+
 			"the version answered by read_settings; when the settings changed since, nothing changes and the refusal carries "+
 			"the settings as they are now, with their version.")
+	addTool(server, found, "sync_records", syncRecords,
+		"Send the records of this repository to their remote and bring what other hosts wrote, now, whatever the last failure; "+
+			"it is xp sync, and the other tools already do the same by themselves when it is time to. It answers what was done. "+
+			"With a change that git cannot join, it opens an ordinary git merge and answers the files in conflicts, each with the "+
+			"usual marks: correct each file, ask the person when the choice is not clear, and call it again, which concludes the "+
+			"merge and sends it, or is refused while marks or problems are left. While the merge is open no record is written.")
 	return server
 }
 
@@ -122,8 +132,8 @@ type foundRepository struct {
 func addTool[In, Out any](server *mcp.Server, found foundRepository, name string, act func(core.Workspace, In) (Out, error), description string) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: name, Description: description, InputSchema: argumentsSchema[In](), OutputSchema: answerSchema[Out](),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
-		var nothing Out
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, answer[Out], error) {
+		var nothing answer[Out]
 		if found.err != nil {
 			return nil, nothing, found.err
 		}
@@ -132,9 +142,21 @@ func addTool[In, Out any](server *mcp.Server, found foundRepository, name string
 			return nil, nothing, err
 		}
 		out, err := act(workspace, in)
-		return nil, out, err
+		remote := workspace.Remote()
+		if err != nil && remote != nil {
+			err = fmt.Errorf("%w\n%s", err, strings.Join(remote.Notices, "\n"))
+		}
+		return nil, answer[Out]{record: out, remote: remote}, err
 	})
 }
+
+// answer is what a tool gives, with what there is to say about the remote of the records.
+type answer[Out any] struct {
+	record Out
+	remote *core.Remote
+}
+
+func (a answer[Out]) MarshalJSON() ([]byte, error) { return core.WithRemote(a.record, a.remote) }
 
 // number is how a call names an item or an iteration: 66, "66" or "S066".
 type number string
@@ -161,6 +183,9 @@ func answerSchema[Out any]() *jsonschema.Schema {
 		delete(schema.Properties, "status_before_deletion")
 		delete(schema.Properties, "deleted_at")
 	}
+	if reflect.TypeFor[Out]() != reflect.TypeFor[core.Synced]() {
+		schema.Properties["remote"] = schemaOf[core.Remote](nil)
+	}
 	return schema
 }
 
@@ -170,6 +195,14 @@ func schemaOf[T any](options *jsonschema.ForOptions) *jsonschema.Schema {
 		panic(err)
 	}
 	return schema
+}
+
+func syncRecords(workspace core.Workspace, _ struct{}) (core.Synced, error) {
+	synced, err := workspace.Sync()
+	if err != nil && len(synced.Done) > 0 {
+		err = fmt.Errorf("%s\n%w", strings.Join(synced.Done, "\n"), err)
+	}
+	return synced, err
 }
 
 type createProjectArguments struct {
