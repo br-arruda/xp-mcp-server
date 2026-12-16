@@ -1,4 +1,5 @@
-// Package config reads what the person says, for this host, about where the records are.
+// Package config reads what the person says, for this host, about where the records are and which programs xp
+// calls, and keeps what they confirm about the programs.
 package config
 
 import (
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -21,6 +23,7 @@ type Place struct{ Folder, Remote string }
 type Config struct {
 	general  Place
 	projects map[string]Place
+	Programs program.Choice
 }
 
 func (c Config) Of(repository, project string) Place {
@@ -53,12 +56,23 @@ remote = "git@example.com:acme/records.git"
 
 [projects."acme/repo/sample"]
 folder = "~/other-records"
-remote = "git@example.com:acme/other-records.git"`
+remote = "git@example.com:acme/other-records.git"
 
-type document[Folder, Remote any] struct {
+[programs]
+git = "/usr/bin/git"`
+
+type document[Folder, Remote, Program any] struct {
 	Folder   Folder                           `toml:"folder"`
 	Remote   Remote                           `toml:"remote"`
 	Projects map[string]entry[Folder, Remote] `toml:"projects"`
+	Programs programs[Program]                `toml:"programs"`
+}
+
+type programs[Program any] struct {
+	Git      Program   `toml:"git"`
+	Ps       Program   `toml:"ps"`
+	Sh       Program   `toml:"sh"`
+	Declined []Program `toml:"declined"`
 }
 
 type entry[Folder, Remote any] struct {
@@ -69,14 +83,19 @@ type entry[Folder, Remote any] struct {
 // What these types refuse is refused while the file is decoded, when its line is still known. They are
 // structures because the decoder puts a text in a string without asking.
 type (
-	givenFolder struct{ text string }
-	givenRemote struct{ text string }
+	givenFolder  struct{ text string }
+	givenRemote  struct{ text string }
+	givenProgram struct{ givenFolder }
 )
 
-func (f *givenFolder) UnmarshalText(text []byte) error {
+func (f *givenFolder) UnmarshalText(text []byte) error { return f.take("folder", text) }
+
+func (p *givenProgram) UnmarshalText(text []byte) error { return p.take("program", text) }
+
+func (f *givenFolder) take(what string, text []byte) error {
 	f.text = string(text)
 	if f.text != "~" && !strings.HasPrefix(f.text, "~/") && !filepath.IsAbs(f.text) {
-		return fmt.Errorf("the folder %q is relative; write its whole path, from / or from ~/", f.text)
+		return fmt.Errorf("the %s %q is relative; write its whole path, from / or from ~/", what, f.text)
 	}
 	return nil
 }
@@ -96,23 +115,38 @@ func (f givenFolder) in(home string) string {
 }
 
 func Read(home string) (Config, error) {
+	content, err := contentOf(fileIn(home))
+	if err != nil {
+		return Config{}, err
+	}
+	return parse(fileIn(home), content, home)
+}
+
+func fileIn(home string) string {
 	folder := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(folder) {
 		folder = filepath.Join(home, ".config")
 	}
-	file := filepath.Join(folder, "xp", "config.toml")
+	return filepath.Join(folder, "xp", "config.toml")
+}
+
+func contentOf(file string) ([]byte, error) {
 	content, err := os.ReadFile(file)
 	if leadsTo, notALink := os.Readlink(file); errors.Is(err, fs.ErrNotExist) && notALink == nil {
-		return Config{}, fmt.Errorf("%s is a link to %s, which does not exist, so where the records are is not known; correct the link, or remove it", file, leadsTo)
+		return nil, fmt.Errorf("%s is a link to %s, which does not exist, so where the records are is not known; correct the link, or remove it", file, leadsTo)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return Config{}, err
+		return nil, err
 	}
+	return content, nil
+}
+
+func parse(file string, content []byte, home string) (Config, error) {
 	// The decoder gives the types below also a number, as a text, and without its line.
-	if err := decode(content, &document[string, string]{}); err != nil {
+	if err := decode(content, &document[string, string, string]{}); err != nil {
 		return Config{}, withPlace(file, err, "; "+example)
 	}
-	var written document[givenFolder, givenRemote]
+	var written document[givenFolder, givenRemote, givenProgram]
 	if err := decode(content, &written); err != nil {
 		return Config{}, withPlace(file, err, "")
 	}
@@ -120,7 +154,21 @@ func Read(home string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("%s: %w", file, err)
 	}
+	found.Programs = choiceIn(written.Programs, home)
 	return found, nil
+}
+
+func choiceIn(written programs[givenProgram], home string) program.Choice {
+	choice := program.Choice{Kept: map[string]string{}}
+	for name, given := range map[string]givenProgram{"git": written.Git, "ps": written.Ps, "sh": written.Sh} {
+		if given.text != "" {
+			choice.Kept[name] = given.in(home)
+		}
+	}
+	for _, given := range written.Declined {
+		choice.Declined = append(choice.Declined, given.in(home))
+	}
+	return choice
 }
 
 func decode(content []byte, into any) error {
@@ -140,7 +188,7 @@ func withPlace(file string, err error, whatToWrite string) error {
 	return fmt.Errorf("%s: %s%s", file, text, whatToWrite)
 }
 
-func placesIn(written document[givenFolder, givenRemote], home string) (Config, error) {
+func placesIn(written document[givenFolder, givenRemote, givenProgram], home string) (Config, error) {
 	if written.Folder.text == "" {
 		written.Folder.text = "~/.local/share/xp"
 	}

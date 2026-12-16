@@ -1,44 +1,208 @@
-// Package program calls the programs that xp depends on.
+// Package program finds and calls the programs that xp depends on.
 package program
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 )
 
-// What was found holds only for the PATH it was found in.
-type search struct{ name, path string }
+// Names are the programs that xp depends on.
+var Names = []string{"git", "ps", "sh"}
 
-var found sync.Map
+// Choice is what the person confirmed: the path of each program, and the ones that were found besides them
+// and are not to be asked about again.
+type Choice struct {
+	Kept     map[string]string
+	Declined []string
+}
 
-// Command calls a program by its full path, which is looked for once in a run. What stops it from being found
+type State int
+
+const (
+	InUse State = iota
+	// Another is in use as it was confirmed, while the PATH finds another.
+	Another
+	// Gone was confirmed and is no longer there, while the PATH finds another.
+	Gone
+	// Waiting was found through a relative entry of the PATH, so it depends on the folder where xp runs.
+	Waiting
+	Missing
+)
+
+// Finding is what there is of a program now.
+type Finding struct {
+	Name  string
+	State State
+	// Kept is the path that was confirmed, and Found the one that the PATH finds; either may be empty.
+	Kept, Found string
+}
+
+// What was found holds only for the choice and the PATH it was found with.
+type (
+	search struct{ name, path string }
+	known  struct {
+		choice   Choice
+		findings sync.Map
+	}
+)
+
+var current atomic.Pointer[known]
+
+func init() { Use(Choice{}) }
+
+// Use makes the next calls follow the choice, and look at the PATH again.
+func Use(choice Choice) { current.Store(&known{choice: choice}) }
+
+// Command calls a program by its full path, which is looked for once in a run. What stops it from being called
 // is the error of running the command.
 func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
-	path, err := find(name)
-	cmd := exec.CommandContext(ctx, path, args...)
-	if err != nil {
+	finding := Find(name)
+	cmd := exec.CommandContext(ctx, finding.path(), args...)
+	if err := finding.Err(); err != nil {
 		cmd.Err = err
 	}
 	return cmd
 }
 
 // A failure is not kept, because a server goes on running while the person installs what was missing.
-func find(name string) (string, error) {
-	wanted := search{name, os.Getenv("PATH")}
-	if path, known := found.Load(wanted); known {
-		return path.(string), nil
+func Find(name string) Finding {
+	now, wanted := current.Load(), search{name, os.Getenv("PATH")}
+	if finding, done := now.findings.Load(wanted); done {
+		return finding.(Finding)
 	}
-	path, err := exec.LookPath(name)
+	finding := now.choice.look(name)
+	if finding.Err() == nil {
+		now.findings.Store(wanted, finding)
+	}
+	return finding
+}
+
+// Notices say, of the programs called so far, which of them the PATH finds elsewhere.
+func Notices() []string {
+	var notices []string
+	current.Load().findings.Range(func(_, value any) bool {
+		if finding := value.(Finding); finding.State == Another {
+			notices = append(notices, fmt.Sprintf("the PATH finds %s at %s, and xp goes on with %s, which was confirmed; "+
+				"with the yes of the person, use the other with: %s; or keep this one, with no more notices, with: %s",
+				finding.Name, finding.Found, finding.Kept, howToConfirm(finding.Name, finding.Found), howToConfirm(finding.Name, finding.Kept)))
+		}
+		return true
+	})
+	slices.Sort(notices)
+	return notices
+}
+
+func (c Choice) look(name string) Finding {
+	finding := Finding{Name: name, Kept: c.Kept[name]}
+	found, _ := exec.LookPath(name)
+	relative := found != "" && !filepath.IsAbs(found)
+	if relative {
+		found, _ = filepath.Abs(found)
+	}
+	finding.Found = found
+	_, keptErr := exec.LookPath(finding.Kept)
+	switch {
+	case found == "" && (finding.Kept == "" || keptErr != nil):
+		finding.State = Missing
+	case finding.Kept == "" && relative:
+		finding.State = Waiting
+	case finding.Kept == "":
+		finding.State = InUse
+	case keptErr != nil:
+		finding.State = Gone
+	case found != "" && !Same(finding.Kept, found) && !slices.Contains(c.Declined, found):
+		finding.State = Another
+	}
+	return finding
+}
+
+// Same is also true of one file with two paths, as /bin/git and /usr/bin/git where /bin is a link.
+func Same(a, b string) bool {
+	first, errOfFirst := os.Stat(a)
+	second, errOfSecond := os.Stat(b)
+	return a == b || errOfFirst == nil && errOfSecond == nil && os.SameFile(first, second)
+}
+
+func (f Finding) path() string {
+	switch {
+	case f.Err() != nil:
+		return ""
+	case f.Kept != "":
+		return f.Kept
+	}
+	return f.Found
+}
+
+// Unusable says why a program is not called, and what to do.
+type Unusable struct {
+	says  string
+	cause error
+}
+
+func (u Unusable) Error() string { return u.says }
+func (u Unusable) Unwrap() error { return u.cause }
+
+func (f Finding) Err() error {
+	switch {
+	case f.State == Gone:
+		return Unusable{fmt.Sprintf("%s, and the PATH finds %s; with the yes of the person, use it with: %s",
+			f.lost(), f.Found, howToConfirm(f.Name, f.Found)), exec.ErrNotFound}
+	case f.State == Waiting:
+		return Unusable{fmt.Sprintf("%s was found at %s through a relative entry of the PATH, so it waits for a confirmation; "+
+			"with the yes of the person, use it with: %s", f.Name, f.Found, howToConfirm(f.Name, f.Found)), exec.ErrDot}
+	case f.State == Missing && f.Kept != "":
+		return Unusable{fmt.Sprintf("%s, and the PATH finds no other; install it again, or give another with: xp edit settings --program %s=<path>",
+			f.lost(), f.Name), exec.ErrNotFound}
+	case f.State == Missing:
+		return &exec.Error{Name: f.Name, Err: exec.ErrNotFound}
+	}
+	return nil
+}
+
+func (f Finding) lost() string {
+	return fmt.Sprintf("%s was confirmed at %s, which is gone or cannot be executed", f.Name, f.Kept)
+}
+
+func howToConfirm(name, path string) string { return "xp edit settings " + Flag(name, path) }
+
+var plain = regexp.MustCompile(`^[\w/.,:+@%-]+$`)
+
+// Flag is written as a shell takes it.
+func Flag(name, path string) string {
+	given := name + "=" + path
+	if !plain.MatchString(path) {
+		given = "'" + strings.ReplaceAll(given, "'", `'\''`) + "'"
+	}
+	return "--program " + given
+}
+
+// Full answers the whole path of a program that the person gave, which may be anywhere as long as it can be
+// executed.
+func Full(name, given string) (string, error) {
+	if !slices.Contains(Names, name) {
+		return "", fmt.Errorf("xp does not use a program %q; give one of %s", name, strings.Join(Names, ", "))
+	}
+	if given == "" {
+		return "", errors.New("the path of " + name + " is empty; give the whole path")
+	}
+	if rest, ofHome := strings.CutPrefix(given, "~/"); ofHome {
+		given = filepath.Join(os.Getenv("HOME"), rest)
+	}
+	path, err := filepath.Abs(given)
 	if err != nil {
 		return "", err
 	}
-	// GODEBUG can turn off the refusal that LookPath makes.
-	if !filepath.IsAbs(path) {
-		return "", &exec.Error{Name: name, Err: exec.ErrDot}
+	if _, err := exec.LookPath(path); err != nil {
+		return "", fmt.Errorf("%s cannot be %s: %w", path, name, errors.Unwrap(err))
 	}
-	found.Store(wanted, path)
 	return path, nil
 }

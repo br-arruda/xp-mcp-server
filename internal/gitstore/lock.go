@@ -55,7 +55,14 @@ func (s Store) waitForGit() error {
 		if err != nil || len(locks) == 0 {
 			return err
 		}
-		if !slices.ContainsFunc(locks, isRecent) && !gitRunsIn(s.root) {
+		runs := slices.ContainsFunc(locks, isRecent)
+		if !runs {
+			runs, err = gitRunsIn(s.root)
+		}
+		if err != nil {
+			return err
+		}
+		if !runs {
 			return removeAll(locks)
 		}
 		if time.Now().After(deadline) {
@@ -103,19 +110,22 @@ func removeAll(paths []string) error {
 }
 
 // Where /proc does not say the folder a git is in, as on macOS, any git that runs counts.
-func gitRunsIn(root string) bool {
+func gitRunsIn(root string) (bool, error) {
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
 	names, _ := filepath.Glob("/proc/[0-9]*/comm")
 	if len(names) == 0 {
 		running, err := program.Command(context.Background(), "ps", "-A", "-o", "comm=").Output()
-		return err != nil || slices.ContainsFunc(strings.Fields(string(running)), func(name string) bool { return filepath.Base(name) == "git" })
+		if unusable, isUnusable := errors.AsType[program.Unusable](err); isUnusable {
+			return false, unusable
+		}
+		return err != nil || slices.ContainsFunc(strings.Fields(string(running)), func(name string) bool { return filepath.Base(name) == "git" }), nil
 	}
 	return slices.ContainsFunc(names, func(name string) bool {
 		command, err := os.ReadFile(name)
 		return err == nil && strings.TrimSpace(string(command)) == "git" && mentions(filepath.Dir(name), root)
-	})
+	}), nil
 }
 
 func mentions(process, root string) bool {

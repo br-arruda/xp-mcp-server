@@ -40,6 +40,9 @@ func (f gitFailure) Error() string { return "git " + f.command + " failed: " + f
 
 // Explain says in words what a person has to do when git could not even start.
 func Explain(err error) error {
+	if unusable, isUnusable := errors.AsType[program.Unusable](err); isUnusable {
+		return unusable
+	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return errors.New("git is not installed, or is not in the PATH; xp keeps the records in a git repository, so install git and try again")
 	}
