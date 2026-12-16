@@ -1,10 +1,13 @@
 # xp-mcp-server
 
-A local MCP server that keeps the structure of XP work in progress (iterations, stories, spikes,
-reviews and technical debts) in a per-project database, so that an assistant reads and updates one
-backlog item at a time.
+A local MCP server, and a command line, that keep the records of XP work in progress (iterations,
+stories and spikes) as markdown files in a git repository of their own, so that an assistant reads and
+updates one backlog item at a time, a person edits the same files in any editor, and both work with no
+network.
 
-## Using it
+This version does not read the SQLite records of 0.1.0, and leaves those files untouched, where they are.
+
+## Installing
 
 With [mise](https://mise.jdx.dev), install `xp` from the latest release. Add this to the `mise.toml`
 of your project, or to `~/.config/mise/config.toml` to have it everywhere, and run `mise install`:
@@ -29,6 +32,8 @@ To build it from a clone of this repository instead, with Go installed:
 ```sh
 go install ./cmd/xp
 ```
+
+`xp` runs `git`, which has to be installed.
 
 Register the server in the assistant, from inside the repository whose work it will record:
 
@@ -64,87 +69,209 @@ project, which the `/skills` menu also writes:
 { "skillOverrides": { "xp": "off" } }
 ```
 
-The server finds the repository from the directory it is started in, so the repository needs a
-git remote named `origin`. Records live outside the checkout, in
-`~/.local/share/xp/<organization>/<repository>/<project>/`.
+## First use
 
-The assistant gets tools to create a project, an iteration, a story and a spike, to read the open
-backlog, every iteration, open and closed, one iteration whole or one story or spike, to read and
-write the text of a story, a spike or an iteration, to change the title and the document of a
-story or spike, to reorder it or move it to another iteration, to change its status, to close
-an iteration, and to read and change the settings of the project: where each artifact lives (the
-project document, the decisions, the contracts, the spikes and the texts of the items), in the
-repository or in the folder of the project, and the language in which the records are written:
-the predominant language of the repository (the default), the language of the user, or a fixed
-language named in the setting. The server only keeps and answers the language; the assistant
-works out which one it is, and nothing is translated. The texts of the items live only in the
-folder of the project, because the server never reads or writes files of the repository. The
-text is the prose kept apart from the record, by default in `iterations/<iteration>.md` and
-`iterations/<iteration>/<item>.md` in the folder of the project, or under the path the settings
-give the texts of the items; a text not yet written is read empty, with the path where it will be.
-Changing a destination moves no file: a text already written stays where it is, and only texts
-written afterwards go under the new path. A write gives the version
-of the text it read and is refused, with the text as it is now, when the file changed since, by
-another agent or in an editor; the copy it replaced stays beside the file as `<name>.previous`.
+The server finds the repository of your code from the directory it is started in, so that repository needs a
+git remote named `origin`, with an organization and a name: `https://example.com/acme/sample.git` is
+`acme/sample`. Ask the assistant to start a project, or do it at the terminal:
 
-The same binary is the command line. A command puts the verb first and the type of record after
-it: `xp <verb> [type] [flags] <label>`. For a story or a spike the type may be left out, because
-one label names one item in the whole project; given, it is checked against the record. No record
-may be labeled with a word of the command line.
+```console
+$ xp create project website
+Project "website" created.
+$ xp create iteration "First release"
+Iteration 1 created.
+$ xp create story --iteration 1 --acceptance-criteria "- A visitor signs in." --points 3 "Sign in"
+Story 1 created in iteration 1.
+$ xp create spike --iteration 1 --uncertainties "- Does the provider send a refresh token?" --time-box 2h --priority high "Sign-in provider"
+Spike 2 created in iteration 1.
+$ xp create story --iteration 1 --acceptance-criteria "- A visitor signs out." --points 1 --depends-on 1 "Sign out"
+Story 3 created in iteration 1.
+$ xp backlog
+Project website
 
-```sh
-xp create project <label>
-xp create iteration <label> "<title>"
-xp create story --iteration <label> --criterion "<text>" --points 2 <label> "<title>"
-xp create spike --iteration <label> --uncertainty "<text>" --time-box 2h <label> "<title>"
-xp backlog
-xp list projects
-xp list iterations
-xp list iterations --status closed
-xp list items
-xp list stories --iteration <label> --status done
-xp list spikes
-xp show <label>
-xp show story <label>
-xp show --output json <label>
-xp show iteration <label>
-xp show text <label>
-xp show text iteration <label>
-xp show text --path <label>
-xp edit --title "<title>" --criterion "<text>" <label>
-xp edit <label>
-xp edit text <label>
-xp edit text iteration --from <file> <label>
-xp edit text --append --from - <label>
-xp show settings
-xp edit settings --storage local --path notes/ item_texts
-xp edit settings --mode fixed --language English language
-xp move --before <other label> <label>
-xp move --iteration <iteration label> <label>
-xp status <label> <status>
-xp status --reason "<text>" <label> discarded
-xp status --discovery "<text>" <spike> done
-xp status --by "<who>" <label> in_progress
-xp close iteration --reason "<text>" <label>
-xp delete <label>
-xp list items --deleted
-xp show --deleted <label>
-xp recover <label> <status it had>
+Iteration 1: First release    0 of 3 done
+
+  NUMBER  PRIORITY  STATUS   ESTIMATE  CREATED     TITLE             NEEDS
+  2       high      ready    spike 2h  2026-12-16  Sign-in provider
+  1       normal    ready    3 points  2026-12-16  Sign in
+  3       normal    waiting  1 point   2026-12-16  Sign out          1
 ```
 
-`--criterion` and `--uncertainty` repeat, one value each; given to `xp edit`, they replace the
-whole list. `xp edit` without field flags opens `$EDITOR` on the title and the document as YAML,
-and `xp edit text` without `--from` opens it on the text; `--from -` reads the standard input.
-The commands that act inside a project accept `--project <label>` before the arguments, for a
-repository with more than one open project, and `xp <verb> [type] --help` shows its flags.
-`--output json` or `--output yaml` prints the record a command reads or writes, as the tools
-answer it, for a script to read.
+`xp` gives the numbers, one sequence for stories and spikes. The order is computed from what is in progress,
+the priority and what each item depends on.
 
-Deleting and recovering are for a person at the terminal: the MCP server offers neither, and its
-tools answer only that the label belongs to a deleted story or spike. `xp delete` removes nothing
-from the database; `xp recover` brings the item back with the status it had when it was deleted.
-A closed iteration takes back only what agrees with its record: no pending or in-progress item,
-and a discarded one only when the iteration ended, not when it closed as finished.
+## Where the records are
+
+In `~/.local/share/xp/`, an ordinary git repository that `xp` creates at the first write, apart from the
+repository of your code. It may be private while your code is public.
+
+```text
+acme/sample/website/
+  project.md            the settings of the project
+  it01/
+    iteration.md
+    S001.md             a story
+    K002/README.md      a spike, whose report and code stay in its folder
+```
+
+The fields are on top of each file, and the prose below:
+
+```markdown
+---
+title: Sign out
+status: pending
+depends_on: [1]
+points: 1
+created_at: 2026-12-16T17:54:11.486Z
+updated_at: 2026-12-16T17:54:11.486Z
+---
+
+## Acceptance criteria
+
+- A visitor signs out.
+```
+
+Each write of `xp` is a commit, so `git log` there tells what changed and when. The type, the number and the
+iteration come from the path.
+
+### Editing by hand
+
+Edit, create and move these files with any editor: a story changes iteration when its file goes to another
+folder. `xp` reads what it finds. What it cannot read it shows at the end of the backlog, with the file, the
+line and what to write, and the other records work as usual:
+
+```text
+To correct by hand:
+  /home/ana/.local/share/xp/acme/sample/website/it01/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
+```
+
+You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
+records, and any other file you put there is yours to commit.
+
+`xp edit 1` opens the fields in your editor and checks them before it writes, and `xp edit text 1` opens the
+text. Set `EDITOR` to a command that waits until the file is closed, such as `EDITOR="codium --wait"`. What
+is refused is kept in `~/.local/share/xp/.drafts/`.
+
+### What to back up
+
+`~/.local/share/xp/` and `~/.config/xp/`. Without a remote, that is the only copy of the records. With one,
+the drafts and the files that you did not commit are still only here.
+
+## Configuration
+
+`~/.config/xp/config.toml` is optional, and only you write it:
+
+```toml
+# Where the records are. Without it, ~/.local/share/xp.
+folder = "~/records"
+# Where they are sent. Without it, they stay on this machine.
+remote = "git@example.com:acme/records.git"
+
+# One project, named <organization>/<repository>/<project>, that is kept apart.
+[projects."acme/sample/website"]
+folder = "~/other-records"
+remote = "git@example.com:acme/other-records.git"
+```
+
+Changing `folder` moves nothing: move the old folder yourself.
+
+The settings of a project are among the records. `xp show settings` shows where its project document, its
+decisions and its contracts live, in which language the records are written, and the headings of the
+sections; `xp edit settings` changes them. The server never reads or writes files of your repository: the
+assistant does.
+
+### Two machines
+
+1. Create an empty private repository, with no README, where your `git` can push without a question, by an
+   SSH key or a credential helper.
+2. On each machine, write its address in `~/.config/xp/config.toml`:
+
+   ```toml
+   remote = "git@example.com:acme/records.git"
+   ```
+
+3. On the machine that has the records, run `xp sync`. They go to the remote.
+4. On the other, clone the repository of your code and run `xp backlog` in it. The records arrive, and the
+   project is there: do not create it again.
+
+From then on, each write is sent after it is made, and reading brings what is new. With no network the work
+goes on, and the commits wait:
+
+```text
+xp: 1 commit waits here to go to the remote: ...
+```
+
+- **Both machines had records.** They are joined. Of two records with one number, the one that is already on
+  the remote keeps it, and `xp` tells the new number of the other:
+
+  ```text
+  xp: your story 4 is now 5, because another host created 4 (project website; there: commit ac33da3; here: commit 8a21aa4)
+  ```
+
+- **Both changed the same field or section.** Nothing is chosen for you. `xp sync` opens a merge, prints the
+  files and exits with 1. Correct them, with the usual marks of git, and run `xp sync` again.
+- **An item is in progress on the other machine.** The backlog shows where, and a second start is refused:
+  agree with who has it, or run `xp status --take-over <number> in_progress`.
+- **The history of the remote was rewritten.** `xp` neither joins nor sends, and prints the choices.
+
+**The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
+
+**Codex forwards almost no variable to a server.** With `XDG_CONFIG_HOME` set, the command line and the server
+in Codex would read different files, and so write in different places. `XP_HOST`, and `SSH_AUTH_SOCK` for a
+key held by an agent, do not arrive either. Name them in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.xp]
+command = "xp"
+args = ["mcp"]
+env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "SSH_AUTH_SOCK"]
+```
+
+## Commands
+
+A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <number>`. For a story
+or a spike the type may be left out.
+
+```sh
+xp backlog
+xp backlog --sort status,priority
+xp list projects
+xp list iterations --status closed
+xp list items
+xp list stories --iteration 1 --status done
+xp show 1
+xp show iteration 1
+xp show text 1
+xp show --output json 1
+xp edit 1
+xp edit --title "Sign in by mail" --priority high 1
+xp edit --depends-on 1,2 3
+xp edit text 1
+xp edit text --append --from notes.md 1
+xp edit text iteration --from notes.md 1
+xp edit settings --storage local --path docs/ contracts
+xp edit settings --mode fixed --language English language
+xp move --iteration 2 3
+xp status --by "ana" 1 in_progress
+xp status 1 done
+xp status --findings "It does." 2 done
+xp status --reason "Not wanted" 3 discarded
+xp close iteration 1
+xp close iteration --reason "Signing out was not wanted" 2
+xp delete 1
+xp list items --deleted
+xp show --deleted 1
+xp recover 1 done
+xp sync
+```
+
+`--from -` reads the standard input. `--project <label>` is for a repository with more than one project.
+`--output json` or `yaml` prints the record for a script. `xp --help` lists the commands, and
+`xp <verb> [type] --help` the flags of one.
+
+Deleting and recovering are only for a person at the terminal: the server offers neither, and answers only that
+the number is of a deleted item. `xp delete` removes no file, and `xp recover` brings the item back with the
+status it had.
 
 ## Releases
 
