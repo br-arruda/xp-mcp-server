@@ -203,10 +203,13 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 	}
 	heading, newLine := p.Settings.Sections[name], lineEnd(d.lines[0])
 	text = withLineEnds(text, newLine)
-	found, open := d.sections()
+	o := d.outline()
+	found := o.sections
 	n := slices.IndexFunc(found, func(s section) bool { return s.isNamed(heading) })
-	if open != nil && (n < 0 || found[n].end == len(d.lines)) {
-		return open.problem()
+	for _, problem := range o.problems() {
+		if n < 0 || problem.Line > found[n].heading && problem.Line <= found[n].end {
+			return problem
+		}
 	}
 	if n < 0 {
 		d.endLastLine(newLine)

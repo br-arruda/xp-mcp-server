@@ -176,9 +176,12 @@ func (i *inspection) joinedItem(value *yaml.Node) int {
 }
 
 func (i *inspection) checkSections(names map[string]string) {
-	found, open := i.sections()
-	if open != nil && len(i.schema.sections) > 0 {
-		problem := open.problem()
+	if len(i.schema.sections) == 0 {
+		return
+	}
+	found := i.outline()
+	hiding := found.problems()
+	for _, problem := range hiding {
 		i.report(problem.Line, "%s", problem.Text)
 	}
 	if names == nil {
@@ -188,7 +191,7 @@ func (i *inspection) checkSections(names map[string]string) {
 		title := "## " + names[wanted.id]
 		first := true
 		line := 0
-		for _, s := range found {
+		for _, s := range found.sections {
 			if !s.isNamed(names[wanted.id]) {
 				continue
 			}
@@ -203,7 +206,7 @@ func (i *inspection) checkSections(names map[string]string) {
 			continue
 		}
 		state := "empty"
-		if first && open != nil {
+		if first && len(hiding) > 0 {
 			continue
 		} else if first {
 			state = "missing"

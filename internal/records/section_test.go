@@ -85,3 +85,61 @@ func TestASectionBeforeTheOneWithAnOpenFenceCanBeChanged(t *testing.T) {
 
 	checkReplaced(t, before, got, "criteria\na\n", "criteria\nb\n")
 }
+
+const spikeTop = "---\ntitle: a\nstatus: done\nposition: 1\ntime_box: 2h\n---\n## Uncertainties\n"
+
+func TestALineThatLooksLikeAHeadingAndIsNotOneIsAProblemAndIsNeverReplaced(t *testing.T) {
+	for name, c := range map[string]struct {
+		text string
+		line int
+	}{
+		"right below HTML":                        {"<details>\na\n</details>\n## Findings\nYes.\n", 11},
+		"indented below HTML":                     {"</details>\n   ## Findings\nYes.\n", 9},
+		"with a tab":                              {"</details>\n##\tFindings\nYes.\n", 9},
+		"in a comment that closes":                {"<!--\n## Findings\n-->\n", 9},
+		"in an item of a list":                    {"- a\n\n  ## Findings\n", 10},
+		"in a fence of an item that never closes": {"- ```\n  ## Findings\n\nb\n", 9},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, content := range [][]byte{[]byte(spikeTop + c.text), withWindowsLineEnds(spikeTop + c.text)} {
+				tree := sampleTree()
+				tree[spikePath].Data = content
+				project := read(t, tree)
+
+				checkProblems(t, project, []expected{{spikePath, c.line, "put an empty line before it"}})
+				for _, section := range []string{"uncertainties", "findings"} {
+					changed, err := project.Change(spikePath, content, records.SetSection(section, "New"))
+					if err == nil || changed != nil || err.Error() != project.Problems[0].Error() {
+						t.Errorf("Change() of %s = %s, %v, want the problem of the line", section, changed, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestALineThatLooksLikeAHeadingInACodeBlockThatClosesIsText(t *testing.T) {
+	for _, text := range []string{
+		"```\n## Findings\n```\n", "- ```\n  ## Findings\n  ```\n", "- a\n  ~~~~ md\n  ## Findings\n  ~~~\n  ~~~~~\n",
+		"> ## Findings\n", "- ## Findings\n", "    ## Findings\n",
+	} {
+		before := spikeTop + text + "## Findings\nYes.\n"
+		tree := sampleTree()
+		tree[spikePath].Data = []byte(before)
+
+		checkProblems(t, read(t, tree), nil)
+		checkReplaced(t, before, change(t, spikePath, before, records.SetSection("uncertainties", "New")), "Uncertainties\n"+text, "Uncertainties\nNew\n")
+	}
+}
+
+func TestASectionAwayFromALineThatLooksLikeAHeadingCanBeChanged(t *testing.T) {
+	before := spikeTop + "a\n## Findings\n</details>\n## Notes\n"
+
+	checkReplaced(t, before, change(t, spikePath, before, records.SetSection("uncertainties", "b")), "Uncertainties\na\n", "Uncertainties\nb\n")
+}
+
+func TestAHeadingOfAnotherLevelDoesNotEndASection(t *testing.T) {
+	before := spikeTop + "# One\n### Three\na\n## Findings\nYes.\n"
+
+	checkReplaced(t, before, change(t, spikePath, before, records.SetSection("uncertainties", "b")), "# One\n### Three\na\n", "b\n")
+}

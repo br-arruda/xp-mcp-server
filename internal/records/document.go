@@ -39,8 +39,7 @@ func open(content []byte, headings []string) (document, *Problem) {
 	if d.closing == 0 {
 		return d, &Problem{Line: 1, Text: "the line --- that opens the fields has no closing line ---; write one after the last field"}
 	}
-	inFields, _ := sectionsIn(d.lines[:d.closing], 1)
-	for _, s := range inFields {
+	for _, s := range outlineOf(d.lines[:d.closing], 1).sections {
 		if slices.ContainsFunc(headings, s.isNamed) {
 			return d, &Problem{Line: s.heading + 1, Text: "the closing line --- is missing before this heading; write it after the last field"}
 		}

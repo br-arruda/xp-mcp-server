@@ -134,8 +134,7 @@ func (p Project) refuse(file string, content []byte, before []Problem, texts []g
 	held, problems := inspect(file, content, p.Settings.Sections)
 	for _, text := range texts {
 		wanted := withoutEmptyLinesAround(text.text)
-		_, open := sectionsIn(splitLines(wanted), 0)
-		if wanted != "" && (open != nil || held.sections[text.name] != wanted) {
+		if wanted != "" && (len(outlineOf(splitLines(wanted), 0).problems()) > 0 || held.sections[text.name] != wanted) {
 			return Problem{Path: file, Text: fmt.Sprintf("the text of the section %q cannot be written: "+
 				"it has a heading of level 2, which starts another section, or a block, such as a code fence, that does not close; use headings of level 3",
 				"## "+p.Settings.Sections[text.name])}

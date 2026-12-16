@@ -1,6 +1,8 @@
 package records
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -22,6 +24,11 @@ var blocks = parser.NewParser(parser.WithBlockParsers(
 	util.Prioritized(parser.NewParagraphParser(), 1000),
 ))
 
+var (
+	headingLine = regexp.MustCompile(`^ {0,3}##[ \t]`)
+	fenceLine   = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})\\s*$")
+)
+
 type section struct {
 	name    string
 	heading int
@@ -34,40 +41,103 @@ type openBlock struct {
 	what string
 }
 
+type outline struct {
+	sections []section
+	open     *openBlock
+	// The lines that look like the heading of a section and are not one to the parser, such as one
+	// right below HTML. A person takes them for a section, so they are never replaced.
+	lookalikes []int
+}
+
 func (b openBlock) problem() Problem {
 	return Problem{Line: b.line + 1, Text: "the " + b.what + " that opens on this line never closes, and takes in every section after it; close it"}
 }
 
-func (d document) sections() ([]section, *openBlock) {
-	return sectionsIn(d.lines, d.closing+1)
+func lookalikeProblem(line int) Problem {
+	return Problem{Line: line + 1, Text: "this line looks like the heading of a section and is not read as one; " +
+		"put an empty line before it, and no spaces, if it is a section, or put it in a code block if it is not"}
+}
+
+func (o outline) problems() []Problem {
+	var found []Problem
+	if o.open != nil {
+		found = append(found, o.open.problem())
+	}
+	for _, line := range o.lookalikes {
+		found = append(found, lookalikeProblem(line))
+	}
+	return found
+}
+
+func (d document) outline() outline {
+	return outlineOf(d.lines, d.closing+1)
 }
 
 // A heading is added at the end of the text: when it is not read back, the last block is open.
-func sectionsIn(lines []string, first int) ([]section, *openBlock) {
+func outlineOf(lines []string, first int) outline {
 	body := strings.Join(lines[first:], "")
 	source := []byte(body + "\n\n## end\n")
 	root := blocks.Parse(text.NewReader(source))
-	lineOf := func(node ast.Node) int { return first + strings.Count(body[:min(node.Pos(), len(body))], "\n") }
-	var found []section
+	lineAt := func(pos int) int { return first + strings.Count(body[:min(pos, len(body))], "\n") }
+	var o outline
 	for node := root.FirstChild(); node != nil; node = node.NextSibling() {
 		heading, isHeading := node.(*ast.Heading)
 		if !isHeading || heading.Level != 2 || heading.Pos() >= len(body) {
 			continue
 		}
-		if len(found) > 0 {
-			found[len(found)-1].end = lineOf(node)
+		line := lineAt(heading.Pos())
+		if len(o.sections) > 0 {
+			o.sections[len(o.sections)-1].end = line
 		}
-		found = append(found, section{name: string(heading.Lines().Value(source)), heading: lineOf(node), end: len(lines)})
+		o.sections = append(o.sections, section{name: string(heading.Lines().Value(source)), heading: line, end: len(lines)})
 	}
-	last := root.LastChild()
-	if last.Pos() >= len(body) {
-		return found, nil
+	readable := len(lines)
+	if last := root.LastChild(); last.Pos() < len(body) {
+		o.open = &openBlock{line: lineAt(last.Pos()), what: "code fence"}
+		if last.Kind() == ast.KindHTMLBlock {
+			o.open.what = "HTML"
+		}
+		readable = o.open.line
 	}
-	what := "code fence"
-	if last.Kind() == ast.KindHTMLBlock {
-		what = "HTML"
+	code := linesOfCode(root, lines, lineAt)
+	for n := first; n < readable; n++ {
+		isSection := slices.ContainsFunc(o.sections, func(s section) bool { return s.heading == n })
+		if headingLine.MatchString(lines[n]) && !isSection && !code[n] {
+			o.lookalikes = append(o.lookalikes, n)
+		}
 	}
-	return found, &openBlock{line: lineOf(last), what: what}
+	return o
+}
+
+// Only the fences that close count: the end of an item of a list also ends the fence in it, and
+// then a person does not see where the code stops.
+func linesOfCode(root ast.Node, lines []string, lineAt func(int) int) map[int]bool {
+	ends := map[int]int{}
+	var find func(ast.Node)
+	find = func(parent ast.Node) {
+		for node := parent.FirstChild(); node != nil; node = node.NextSibling() {
+			if node.Kind() != ast.KindFencedCodeBlock {
+				find(node)
+				continue
+			}
+			opening := lineAt(node.Pos())
+			ends[opening] = opening + 1
+			if content := node.Lines(); content.Len() > 0 {
+				ends[opening] = lineAt(content.At(content.Len()-1).Start) + 1
+			}
+		}
+	}
+	find(root)
+	code := map[int]bool{}
+	for opening, end := range ends {
+		if _, opensAnother := ends[end]; opensAnother || end >= len(lines) || !fenceLine.MatchString(lines[end]) {
+			continue
+		}
+		for n := opening + 1; n < end; n++ {
+			code[n] = true
+		}
+	}
+	return code
 }
 
 func (s section) isNamed(name string) bool {
