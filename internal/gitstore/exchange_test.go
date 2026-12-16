@@ -395,7 +395,11 @@ func TestTheFirstUse(t *testing.T) {
 
 func TestAPushWhoseAnswerWasLostIsNotDoneAgain(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	git, err := exec.LookPath("git")
+	path, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	git, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,7 +20,22 @@ func IsolateFromTheUser(t *testing.T) (home string) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	// No test leaves this host: what is not a folder or a server of the test itself is refused by git.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:http")
+	// The path of git stays the same when BeforeGit changes what is there.
+	folder := t.TempDir()
+	if err := os.Symlink(pathOfGit(t), filepath.Join(folder, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 	return home
+}
+
+func pathOfGit(t *testing.T) string {
+	t.Helper()
+	path, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func NewCheckout(t *testing.T, origin string) string {
@@ -37,7 +52,7 @@ func NewCheckout(t *testing.T, origin string) string {
 
 func Git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command(pathOfGit(t), args...)
 	cmd.Dir = dir
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -47,19 +62,22 @@ func Git(t *testing.T, dir string, args ...string) string {
 }
 
 // BeforeGit runs a script before each git whose arguments have the words given, which the test or a process of
-// it calls.
+// it calls. It is for a test that is isolated from the user.
 func BeforeGit(t *testing.T, command, script string) {
 	t.Helper()
-	git, err := exec.LookPath("git")
-	if err != nil {
+	path, git := pathOfGit(t), filepath.Join(t.TempDir(), "git")
+	if err := os.Rename(path, git); err != nil {
 		t.Fatal(err)
 	}
-	folder := t.TempDir()
+	t.Cleanup(func() {
+		if err := os.Rename(git, path); err != nil {
+			t.Error(err)
+		}
+	})
 	wrapper := "#!/bin/sh\ncase \"$*\" in *\" " + command + " \"*)\n" + script + "\n;; esac\nexec " + git + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(folder, "git"), []byte(wrapper), 0o700); err != nil {
+	if err := os.WriteFile(path, []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 }
 
 // ArrivesAtTheNextCommit hides the last commits of the remote until this host commits, as when another host
