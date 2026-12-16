@@ -1,6 +1,12 @@
 package records_test
 
 import (
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -123,19 +129,161 @@ func TestWhatIsNotARecordOnBothSidesIsJoinedByItsLines(t *testing.T) {
 	}
 }
 
-// A heading that was given another name and a text that was changed under the old one are no conflict
-// for who looks only at the lines.
-func TestWhatGitJoinsByTheLinesIsNoConflict(t *testing.T) {
+// The lines would join it, as they would join what one side removed and the other changed.
+func TestWhatTheLinesWouldJoinIsStillAConflict(t *testing.T) {
+	const text = "\n\n## Notes\n\nold\n"
 	renamed, changed := strings.Replace(whole, "## Notes", "## Remarks", 1), strings.Replace(whole, "old", "new", 1)
 
-	got, clean, err := records.Join([]byte(whole), []byte(renamed), []byte(changed), func(base, _, _ string) (string, bool, error) {
-		if base != whole {
-			return "", false, nil
-		}
-		return strings.Replace(renamed, "old", "new", 1), true, nil
+	got, clean, err := records.Join([]byte(whole), []byte(renamed), []byte(changed), marked)
+
+	want := strings.Replace(whole, text[1:], "<\n=\n"+strings.Replace(text[1:], "old", "new", 1)+">\n"+strings.Replace(text[1:], "Notes", "Remarks", 1), 1)
+	if err != nil || clean || string(got) != want {
+		t.Errorf("Join() = %v, %v\n%s\nwant\n%s", clean, err, got, want)
+	}
+}
+
+func TestATextWhoseSectionsCannotBeToldIsOne(t *testing.T) {
+	ours, theirs := strings.Replace(whole, "first\n", "first\n```\n", 1), strings.Replace(whole, "old", "new", 1)
+	fields, _, _ := strings.Cut(whole, "---\n\n")
+	fields += "---\n"
+
+	got, clean, err := records.Join([]byte(whole), []byte(ours), []byte(theirs), marked)
+
+	want := fields + "<\n" + strings.TrimPrefix(ours, fields) + "=\n" + strings.TrimPrefix(theirs, fields) + ">\n"
+	if err != nil || clean || string(got) != want {
+		t.Errorf("Join() = %v, %v\n%s\nwant\n%s", clean, err, got, want)
+	}
+}
+
+func TestOnlyTheTextOfASectionGoesToTheLinesWithWhatItWas(t *testing.T) {
+	base := strings.Replace(whole, "title: a", "title: |\n  a\n  b\n  c", 1)
+	ours, theirs := strings.NewReplacer("  a", "  1", "old", "mine").Replace(base), strings.NewReplacer("  c", "  3", "old", "theirs").Replace(base)
+	var bases []string
+
+	_, _, err := records.Join([]byte(base), []byte(ours), []byte(theirs), func(base, _, _ string) (string, bool, error) {
+		bases = append(bases, base)
+		return "", false, nil
 	})
 
-	if err != nil || !clean || string(got) != strings.Replace(renamed, "old", "new", 1) {
-		t.Errorf("Join() = %v, %v\n%s", clean, err, got)
+	if want := []string{"", "\n## Notes\n\nold\n"}; err != nil || !slices.Equal(bases, want) {
+		t.Errorf("the lines were joined from %q (%v), want %q", bases, err, want)
+	}
+}
+
+func TestLineEndsOfTwoKindsInOneFileStayEachAsItIs(t *testing.T) {
+	mixed := strings.Replace(whole, "first\n", "first\r\n", 1)
+
+	got, clean, err := records.Join([]byte(mixed), []byte(strings.Replace(mixed, "old", "new", 1)), []byte(strings.Replace(mixed, "title: a", "title: b", 1)), marked)
+
+	if want := strings.NewReplacer("old", "new", "title: a", "title: b").Replace(mixed); err != nil || !clean || string(got) != want {
+		t.Errorf("Join() = %v, %v, %q, want %q", clean, err, got, want)
+	}
+}
+
+// pieces are the fields and the sections of a record, by their names, in the order that they come.
+type pieces struct {
+	names []string
+	texts map[string]string
+}
+
+func (p pieces) text() string {
+	fields, sections := "", ""
+	for _, name := range p.names {
+		if strings.HasPrefix(name, "#") {
+			sections += "\n" + name + "\n\n" + p.texts[name] + "\n"
+		} else {
+			fields += name + ": " + p.texts[name] + "\n"
+		}
+	}
+	return "---\n" + fields + "---\n" + sections
+}
+
+func (p pieces) changed(random *rand.Rand) pieces {
+	after := pieces{texts: map[string]string{}}
+	for _, name := range p.names {
+		text := p.texts[name]
+		switch random.IntN(6) {
+		case 0:
+			continue
+		case 1, 2:
+			text = fmt.Sprint("v", random.IntN(3))
+		}
+		after.names, after.texts[name] = append(after.names, name), text
+	}
+	for _, name := range []string{"a", "b", "c", "d", "## A", "## B", "## C", "## D"} {
+		if p.texts[name] == "" && random.IntN(3) == 0 {
+			after.names = slices.Insert(after.names, random.IntN(len(after.names)+1), name)
+			after.texts[name] = fmt.Sprint("v", random.IntN(3))
+		}
+	}
+	if random.IntN(3) == 0 {
+		random.Shuffle(len(after.names), func(i, j int) { after.names[i], after.names[j] = after.names[j], after.names[i] })
+	}
+	return after
+}
+
+// The rule, told without the order of the lines: what one side left as it was is as the other side has it,
+// and what each made another thing is a conflict.
+func byTheRule(base, ours, theirs pieces) (taken, conflicts []string) {
+	for _, name := range []string{"## A", "## B", "## C", "## D", "a", "b", "c", "d"} {
+		was, our, their := base.texts[name], ours.texts[name], theirs.texts[name]
+		text := our
+		if our == was {
+			text = their
+		}
+		if our != was && their != was && our != their {
+			conflicts = append(conflicts, name+" "+our+" or "+name+" "+their)
+		} else if text != "" {
+			taken = append(taken, name+" "+text)
+		}
+	}
+	return taken, conflicts
+}
+
+var (
+	conflictInText = regexp.MustCompile(`(?s)<\n(.*?)=\n(.*?)>\n`)
+	pieceInText    = regexp.MustCompile(`(?m)^(?:([a-d]): (.*)|(## [A-D])\n\n(.*))\n`)
+)
+
+func piecesIn(text string) (found []string) {
+	for _, match := range pieceInText.FindAllStringSubmatch(text, -1) {
+		found = append(found, match[1]+match[3]+" "+match[2]+match[4])
+	}
+	slices.Sort(found)
+	return found
+}
+
+func conflictsIn(text string) (found []string) {
+	for _, match := range conflictInText.FindAllStringSubmatch(text, -1) {
+		ours, theirs := strings.Join(piecesIn(match[1]), ", "), strings.Join(piecesIn(match[2]), ", ")
+		if ours == "" {
+			ours = theirs[:strings.LastIndex(theirs, " ")+1]
+		} else if theirs == "" {
+			theirs = ours[:strings.LastIndex(ours, " ")+1]
+		}
+		found = append(found, ours+" or "+theirs)
+	}
+	slices.Sort(found)
+	return found
+}
+
+func TestAJoinAtRandomFollowsTheRule(t *testing.T) {
+	rounds := 2000
+	if asked, err := strconv.Atoi(os.Getenv("RECORDS_TEST_ROUNDS")); err == nil {
+		rounds = asked
+	}
+	random := rand.New(rand.NewPCG(1, 0))
+	for round := range rounds {
+		base := pieces{}.changed(random)
+		ours, theirs := base.changed(random), base.changed(random)
+		taken, conflicts := byTheRule(base, ours, theirs)
+
+		got, clean, err := records.Join([]byte(base.text()), []byte(ours.text()), []byte(theirs.text()), marked)
+
+		isRight := slices.Equal(piecesIn(conflictInText.ReplaceAllString(string(got), "")), taken) && slices.Equal(conflictsIn(string(got)), conflicts)
+		if err != nil || clean != (len(conflicts) == 0) || !isRight {
+			t.Fatalf("round %d: from\n%s\nours\n%s\ntheirs\n%s\nJoin() = %v, %v\n%s\nwant %q and the conflicts %q",
+				round, base.text(), ours.text(), theirs.text(), clean, err, got, taken, conflicts)
+		}
 	}
 }

@@ -12,8 +12,9 @@ import (
 type JoinLines func(base, ours, theirs string) (text string, clean bool, err error)
 
 // Join joins two versions of a record that came from one by its fields and its sections: what only one
-// side changed is taken as it is there, with the comments and the line ends, and only what both changed
-// goes to lines.
+// side changed is taken as it is there, with the comments and the line ends, and what both changed
+// differently is a conflict, except where the text of one section joins by its lines. Nothing else goes
+// by the lines, which know no section: they would put in one what the other side removed with another.
 func Join(base, ours, theirs []byte, lines JoinLines) ([]byte, bool, error) {
 	texts, chosen := inOneStyle(string(base), string(ours), string(theirs))
 	text, clean, err := joinTexts(withTheLastUpdate(texts), lines)
@@ -21,24 +22,11 @@ func Join(base, ours, theirs []byte, lines JoinLines) ([]byte, bool, error) {
 }
 
 func joinTexts(texts [3]string, lines JoinLines) (string, bool, error) {
-	joined, clean := "", false
 	versions, areRecords := partsOf(texts)
-	if areRecords {
-		var err error
-		if joined, clean, err = joinParts(versions, lines); err != nil || clean && isWhole(joined) {
-			return joined, clean, err
-		}
+	if !areRecords {
+		return lines(texts[0], texts[1], texts[2])
 	}
-	byLines, joins, err := lines(texts[0], texts[1], texts[2])
-	if err != nil || !areRecords || clean || joins && isWhole(byLines) {
-		return byLines, joins, err
-	}
-	return joined, false, nil
-}
-
-func isWhole(text string) bool {
-	_, isRecord := partsOf([3]string{text, text, text})
-	return isRecord
+	return joinParts(versions, lines)
 }
 
 // style is how the lines of a file end, which is joined apart from what they say.
@@ -91,6 +79,7 @@ func (s style) put(text string, clean bool) string {
 type part struct {
 	name, text string
 	inner      []part
+	isSection  bool
 }
 
 // partsOf takes the three versions apart in the same way, or tells that one of them is not a record.
@@ -106,7 +95,7 @@ func partsOf(texts [3]string) (versions [3][]part, areRecords bool) {
 		if broken != nil {
 			return versions, false
 		}
-		fields[n] = d.partsOfFields(1)
+		fields[n] = append(d.partsOfFields(1), part{name: "the closing line", text: d.lines[d.closing]})
 		if isNamedTwice(fields[n]) {
 			return versions, false
 		}
@@ -157,21 +146,21 @@ func (d document) partsOfFields(first int) []part {
 
 // The empty lines before a heading go with it, so that a section more at the end is no change of the last.
 func (d document) partsOfBody() []part {
-	parts := []part{{name: "the closing line", text: d.lines[d.closing]}}
+	var parts []part
 	first, name := d.closing+1, "the text"
 	for _, s := range d.outline().sections {
 		start := s.heading
 		for start > first && strings.TrimSpace(d.lines[start-1]) == "" {
 			start--
 		}
-		parts = append(parts, part{name: name, text: strings.Join(d.lines[first:start], "")})
+		parts = append(parts, part{name: name, text: strings.Join(d.lines[first:start], ""), isSection: true})
 		first, name = start, "section "+strings.ToLower(s.name)
 	}
 	end := len(d.lines)
 	for end > first && strings.TrimSpace(d.lines[end-1]) == "" {
 		end--
 	}
-	return append(parts, part{name: name, text: strings.Join(d.lines[first:end], "")},
+	return append(parts, part{name: name, text: strings.Join(d.lines[first:end], ""), isSection: true},
 		part{name: "the last lines", text: strings.Join(d.lines[end:], "")})
 }
 
@@ -202,6 +191,9 @@ func joinPart(versions [3]part, lines JoinLines) (string, bool, error) {
 		return theirs.text, true, nil
 	case len(ours.inner) > 0 && len(theirs.inner) > 0:
 		return joinParts([3][]part{base.inner, ours.inner, theirs.inner}, lines)
+	case ours.text != "" && theirs.text != "" && !ours.isSection:
+		// From nothing, whatever is not the same is a conflict.
+		return lines("", ours.text, theirs.text)
 	}
 	return lines(base.text, ours.text, theirs.text)
 }

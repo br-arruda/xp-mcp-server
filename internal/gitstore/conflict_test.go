@@ -356,3 +356,84 @@ func TestWhatIsAFileOnOneHostAndAFolderOnAnotherSaysWhatToDo(t *testing.T) {
 	there.mustSync(t)
 	checkSame(t, here, there)
 }
+
+// By the lines alone, git puts the alternative that was refused among the criteria, with no conflict.
+func TestWhatOneRemovedAndTheOtherChangedIsAConflictWhateverTheLinesSay(t *testing.T) {
+	text := func(position, criteria, refused string) string {
+		return "---\ntitle: a\nstatus: pending\n" + position + "created_at: 2026-01-01\nupdated_at: 2026-01-01\n---\n\n## Acceptance criteria\n\n- It opens.\n" + criteria + refused + "\n## Decisions\n\nNone.\n"
+	}
+	const position, refused = "position: 1\n", "\n## Refused\n\nA password.\n"
+	for name, test := range map[string]struct{ here, there, shows string }{
+		"a section":                          {text(position, "", refused+"A link by e-mail.\n"), text(position, "- It closes.\n", ""), refused + "A link by e-mail.\n"},
+		"a section with more only before it": {text(position, "", "\n## Refused\n\nMore.\nA password.\n"), text(position, "", ""), "More.\nA password.\n"},
+		"a field":                            {text("position: 2\n", "", refused), text("", "", refused), "position: 2\n"},
+		"a new section on each side":         {text(position, "", refused) + "\n## Notes\n\nmine\n", text(position, "\n## Notes\n\ntheirs\n", refused), "mine\n"},
+		"a new one with more on one side":    {text(position, "", refused) + "\n## Notes\n\nboth\nmine\n", text(position, "\n## Notes\n\nboth\n", refused), "mine\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, there, _ := twoHosts(t)
+			mustWrite(t, here.Store, "change", story, text(position, "", refused))
+			here.mustExchange(t)
+			there.mustExchange(t)
+			mustWrite(t, there.Store, "change", story, test.there)
+			there.mustSync(t)
+			mustWrite(t, here.Store, "change", story, test.here)
+
+			out := here.Sync()
+
+			content := contentOf(t, here.Path(story))
+			_, marked, _ := strings.Cut(content, "<<<<<<< this host\n")
+			mine, _, _ := strings.Cut(marked, "=======\n")
+			if len(out.Conflicts) != 1 || !strings.HasSuffix(mine, test.shows) {
+				t.Errorf("Sync() = %+v, and the file is\n%s\nwant %q of this host between marks", out, content, test.shows)
+			}
+		})
+	}
+}
+
+// Each copy is as good as the other to take what came, so the person tells.
+func TestAnItemMovedToTwoIterationsTakesInNoneWhatAnotherHostChanged(t *testing.T) {
+	here, there := withTwoIterations(t)
+	mustWrite(t, here.Store, "create", "sample/it03/iteration.md", "---\ntitle: c\nstatus: open\n---\n")
+	content := contentOf(t, here.Path(story))
+	here.move(t, "it01/S001.md", "it02/S001.md")
+	byHand(t, here.root, "sample/it03/S001.md", content)
+	here.git(t, "add", "--all")
+	here.git(t, "commit", "--quiet", "--message", "two copies")
+	mustWrite(t, there.Store, "change", story, dated("from there", "pending", "2026-01-01", "a"))
+	there.mustSync(t)
+
+	out := here.Sync()
+
+	if len(out.Conflicts) != 1 || out.Conflicts[0] != here.Path(story) {
+		t.Errorf("Sync() = %+v, want a conflict in the place that the item left", out)
+	}
+	checkContent(t, here.root, "sample/it02/S001.md", content)
+	checkContent(t, here.root, "sample/it03/S001.md", content)
+}
+
+func TestAFileMadeExecutableOnOneSideAndChangedOnBothIsExecutable(t *testing.T) {
+	const script = "sample/it01/K003/run.sh"
+	for _, executableHere := range []bool{true, false} {
+		here, there := withTwoIterations(t)
+		byHand(t, here.root, script, "one\ntwo\nthree\n")
+		here.mustSync(t)
+		there.mustSync(t)
+		byHand(t, here.root, script, "1\ntwo\nthree\n")
+		byHand(t, there.root, script, "one\ntwo\n3\n")
+		if err := os.Chmod(map[bool]host{true: here, false: there}[executableHere].Path(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		there.mustSync(t)
+
+		here.mustSync(t)
+
+		checkContent(t, here.root, script, "1\ntwo\n3\n")
+		if info, err := os.Stat(here.Path(script)); err != nil || info.Mode().Perm()&0o100 == 0 {
+			t.Errorf("made executable here %v: the file is %v (%v), want it executable", executableHere, info.Mode(), err)
+		}
+		if mode := here.git(t, "ls-tree", "--format=%(objectmode)", "HEAD", "acme/repo/"+script); mode != "100755" {
+			t.Errorf("made executable here %v: the mode in git is %s", executableHere, mode)
+		}
+	}
+}
