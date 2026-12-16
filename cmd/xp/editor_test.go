@@ -287,3 +287,107 @@ func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingO
 		t.Errorf("xp edit kept the text in %s, out of the home of the test", kept)
 	}
 }
+
+// editorOfManyOpenings does one script in each opening, and keeps in a file what each of them showed.
+func editorOfManyOpenings(t *testing.T, scripts ...string) (seen func(opening int) string) {
+	t.Helper()
+	folder := t.TempDir()
+	script := `n=$(($(cat ` + folder + `/count 2>/dev/null || echo 0) + 1)); echo $n > ` + folder + `/count; cp "$1" ` + folder + `/$n; case $n in` + "\n"
+	for n, each := range scripts {
+		script += fmt.Sprintf("%d) %s ;;\n", n+1, each)
+	}
+	standInEditor(t, script+"*) exit 98 ;; esac")
+	return func(opening int) string { return mustRead(t, filepath.Join(folder, fmt.Sprint(opening))) }
+}
+
+const reasonAbove = "# xp: story 1 was not written. Correct this and save, or close it as it is to leave, with your text kept. These lines are taken out.\n"
+
+func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	seen := editorOfManyOpenings(t,
+		`sed -i 's/points: 2/points: 4/; s/It works/It is edited/' "$1"; printf '# xp: mine\n' >> "$1"`,
+		// Above the reason, and then on it.
+		`sed -i 's/points: 4/points: 5/; 1s/^/\n/' "$1"`,
+		`sed -i '1s/not written/written/; 3d; s/^title: .*/title: Edited/' "$1"`)
+
+	printed, status := atATerminal(t, checkout, "", "edit 1")
+
+	checkSeen(t, printed, status, 0, "Story 1: Edited\n")
+	refused := strings.NewReplacer("points: 2", "points: 4", "It works", "It is edited").Replace(before) + "# xp: mine\n"
+	if want := reasonAbove + "# xp: line 6: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n" + refused; seen(2) != want {
+		t.Errorf("the second opening showed\n%s\nwant\n%s", seen(2), want)
+	}
+	above := "\n" + strings.Replace(refused, "points: 4", "points: 5", 1)
+	if want := reasonAbove + "# xp: line 3: the file must start with a line ---, followed by its fields and by another line ---\n" + above; seen(3) != want {
+		t.Errorf("the third opening showed\n%s\nwant\n%s", seen(3), want)
+	}
+	written := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	if strings.Count(written, "# xp: ") != 1 || !strings.HasPrefix(written, "---\ntitle: Edited\n") || !strings.HasSuffix(written, "It is edited.\n# xp: mine\n") {
+		t.Errorf("the file is\n%s\nwant no line of the reason, and the one of the person", written)
+	}
+	checkDrafts(t)
+}
+
+func TestARefusedTextThatIsLeftAsItIsStaysInItsFileWithoutTheReason(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	for script, says := range map[string]string{
+		"true": "xp edit: line 4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n", "exit 3": "xp edit: the editor failed: exit status 3\n",
+	} {
+		editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1"`, script)
+
+		printed, status := atATerminal(t, checkout, "", "edit 1")
+
+		checkSeen(t, printed, status, 1, says+"Nothing was written; your text is kept in ")
+		_, kept, _ := strings.Cut(strings.TrimSuffix(printed, "\n"), "kept in ")
+		if text, want := mustRead(t, kept), strings.Replace(before, "points: 2", "points: 4", 1); text != want {
+			t.Errorf("the text that is kept is\n%s\nwant\n%s", text, want)
+		}
+		if now := mustRead(t, recordPath("feature-a/it01/S001.md")); now != before {
+			t.Errorf("the file is\n%s\nwant it as it was", now)
+		}
+		if err := os.Remove(kept); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAnItemThatChangedMeanwhileDoesNotOpenAgain(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1"`, binary+` edit --title Theirs 1 > /dev/null; sed -i 's/points: 4/points: 5/' "$1"`)
+
+	printed, status := atATerminal(t, checkout, "", "edit 1")
+
+	checkSeen(t, printed, status, 1, "story 1 changed since it was read, and nothing was changed; this is "+recordPath("feature-a/it01/S001.md")+" now:\n---\ntitle: Theirs\n",
+		"\nNothing was written; your text is kept in ")
+}
+
+func TestTheTextAloneOpensAgainToo(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	seen := editorOfManyOpenings(t, `sed -i 's/^## .*/## Criteria/' "$1"`, `sed -i 's/^## .*/## Acceptance criteria/; s/It works/It is edited/' "$1"`)
+
+	printed, status := atATerminal(t, checkout, "", "edit text 1")
+
+	checkSeen(t, printed, status, 0, "The text of story 1 is written in ")
+	if want := "# xp: the section \"## Acceptance criteria\" is missing; write its heading and, below it, its text\n\n## Criteria\n"; !strings.Contains(seen(2), want) {
+		t.Errorf("the second opening showed\n%s\nwant %q", seen(2), want)
+	}
+	checkBody(t, recordPath("feature-a/it01/S001.md"), strings.Replace(storyText, "It works", "It is edited", 1))
+}
+
+func checkDrafts(t *testing.T, want ...string) {
+	t.Helper()
+	left, err := filepath.Glob(filepath.Join(os.Getenv("HOME"), ".local/share/xp/.drafts/*"))
+	if err != nil || !slices.Equal(left, want) {
+		t.Errorf("the drafts are %v (%v), want %v", left, err, want)
+	}
+}

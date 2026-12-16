@@ -57,6 +57,17 @@ func (n NotAccepted) Error() string {
 	return strings.Join(texts, "\n")
 }
 
+// Below answers the same with as many lines above the file.
+func (n NotAccepted) Below(lines int) NotAccepted {
+	moved := slices.Clone(n)
+	for i := range moved {
+		if moved[i].Line > 0 {
+			moved[i].Line += lines
+		}
+	}
+	return moved
+}
+
 // What was given is in no file yet, so a place in one would only mislead.
 func ofWhatWasGiven(err error) error {
 	refusals := []error{err}

@@ -38,7 +38,10 @@ saved after it looked. The records must be readable at every moment, and nobody'
   the command that does it, when it changes more than the prose of a done or discarded item, and when the file
   is not the one that was opened any more.
 - **Drafts.** What `xp edit` opens in the editor is a file in `.drafts/`, at the root of the repository of
-  the records, which git ignores. It is removed when it is written, and kept when it is refused.
+  the records, which git ignores. It is removed when it is written. Refused for what is in it, it opens again in
+  the terminal with the reason above the text, in lines that start with `# xp: ` and are taken out when it is read
+  back. It is kept, without them, when the person leaves it as it is, when what refused it is not in the text,
+  and where there is no terminal.
 
 ## Alternatives considered
 - A lock file created exclusively — rejected because a crash leaves the lock behind.
