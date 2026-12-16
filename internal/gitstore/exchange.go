@@ -95,20 +95,23 @@ func (w writer) position() (position, error) {
 			at.known = sha
 		}
 	}
-	at.ahead, err = w.count(at.tip, at.head)
-	if err != nil {
-		return at, err
+	if at.head != "" {
+		if at.ahead, err = w.count(at.tip, at.head); err != nil {
+			return at, err
+		}
 	}
-	at.behind, err = w.count(at.head, at.tip)
+	if at.tip != "" {
+		at.behind, err = w.count(at.head, at.tip)
+	}
 	return at, err
 }
 
-// count answers how many commits are in a history and not in another; each may be empty.
-func (w writer) count(without, in string) (int, error) {
-	if in == "" || in == without {
+// count answers how many commits are in some histories and not in another, which may be empty.
+func (w writer) count(without string, in ...string) (int, error) {
+	if len(in) == 0 || len(in) == 1 && in[0] == without {
 		return 0, nil
 	}
-	args := []string{"rev-list", "--count", in}
+	args := append([]string{"rev-list", "--count"}, in...)
 	if without != "" {
 		args = append(args, "^"+without)
 	}
@@ -179,7 +182,7 @@ func (left state) asksForTheNetwork(at position, now time.Time) bool {
 	if left.isPaused(now) {
 		return false
 	}
-	return left.isOld(now) || at.ahead > 0 && left.Stuck != at.mark()
+	return left.isOld(now) || (at.ahead > 0 || left.Stuck != "") && left.Stuck != at.mark()
 }
 
 // Exchange sends what waits here and brings what is new on the remote, when it is time to; it never
@@ -269,6 +272,13 @@ func (s Store) meet(ctx context.Context, asked bool, out *Outcome) error {
 		if at, err = s.unlocked().position(); err != nil || at.ahead == 0 {
 			return err
 		}
+		// A person may have fetched since the two were joined.
+		if at.behind > 0 {
+			continue
+		}
+		if err := s.unlocked().refuseRewritten(at); err != nil {
+			return err
+		}
 		err = s.push(ctx, at)
 		fetches = errors.Is(err, errRemoteIsAhead)
 		if err == nil {
@@ -287,8 +297,8 @@ func (s Store) receive(ctx context.Context, at position, fetches, asked bool, ou
 	if fetches {
 		unreached = s.fetch(ctx, at)
 	}
-	if _, wasRewritten := errors.AsType[rewritten](unreached); wasRewritten {
-		return stuck{unreached}
+	if _, isStuck := errors.AsType[stuck](unreached); isStuck {
+		return unreached
 	}
 	// What arrived before is joined also when the remote cannot be reached now.
 	if err := s.join(asked, out); err != nil {

@@ -82,10 +82,6 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 	return command + " -o BatchMode=yes"
 }
 
-type rewritten struct{ reason string }
-
-func (r rewritten) Error() string { return r.reason }
-
 // fetch brings what is new, and never forces: when the history of the remote was rewritten, the
 // branch that says where it was stays, and nothing is joined with it.
 func (s Store) fetch(ctx context.Context, at position) error {
@@ -103,49 +99,52 @@ func (s Store) fetch(ctx context.Context, at position) error {
 		if at.tip == "" && at.known == "" {
 			return nil
 		}
-		return rewritten{fmt.Sprintf("the remote has no longer the branch %s, which this host had already received or sent, so xp neither joins nor sends; "+
+		return stuck{fmt.Errorf("the remote has no longer the branch %s, which this host had already received or sent, so xp neither joins nor sends; "+
 			"if it was emptied on purpose, put there what this host has, with git push origin %s in %s, and run xp sync", at.branch, at.branch, s.root)}
 	case failed && strings.Contains(failure.message, "non-fast-forward"):
 		return s.rewritten(at)
-	case err != nil:
-		return err
 	}
-	return s.refuseRewritten(at)
+	return err
 }
 
 func (s Store) rewritten(at position) error {
-	return rewritten{fmt.Sprintf("the history of the remote was rewritten, and commits that this host had already received or sent are no longer in it, "+
+	return stuck{fmt.Errorf("the history of the remote was rewritten, and commits that this host had already received or sent are no longer in it, "+
 		"so xp neither joins nor sends; choose in %[1]s, after git fetch origin: to take what the remote has, git reset --keep origin/%[2]s, which takes the commits that only "+
 		"this host has out of the branch; to put back what this host has, git push --force origin %[2]s; to keep both, "+
 		"git merge --allow-unrelated-histories origin/%[2]s and git push origin %[2]s; and then run xp sync", s.root, at.branch)}
 }
 
-// A person may have fetched by hand, which does force, so a reference of its own tells what xp had
-// seen. It is solved when the person joined the two, or left what was dropped; a remote that was only
-// taken back has nothing to join, and xp would put there again what was taken out.
-func (s Store) refuseRewritten(before position) error {
-	w := s.unlocked()
-	at, err := w.position()
-	if err != nil || at.known == "" || at.known == at.tip {
-		return err
-	}
-	var inside [4]bool
-	for n, pair := range [][2]string{{at.known, at.tip}, {at.known, at.head}, {at.tip, at.known}, {at.tip, at.head}} {
-		if inside[n], err = w.isInside(pair[0], pair[1]); err != nil {
-			return err
-		}
-	}
-	inTip, kept, takenBack, joined := inside[0], inside[1], inside[2], inside[3]
-	if inTip || !kept || joined && !takenBack {
+// refuseRewritten holds before each join and each push. It goes by what xp itself received or sent, kept
+// in a reference of its own, because a person who fetches moves the branch that says where the remote
+// is. What this host dropped counts no more, and what it already joined is for the person to send; but a
+// remote that was only taken back has nothing to join, and xp would put there again what was taken out.
+func (w writer) refuseRewritten(at position) error {
+	if at.known == "" || at.tip == "" || at.head == "" || at.known == at.tip {
 		return nil
 	}
-	return s.rewritten(before)
+	received, err := w.ask("merge-base", "--all", at.known, at.head)
+	if err != nil {
+		return err
+	}
+	dropped, err := w.count(at.tip, strings.Fields(received)...)
+	if err != nil || dropped == 0 {
+		return err
+	}
+	joined, err := w.isInside(at.tip, at.head)
+	if err != nil {
+		return err
+	}
+	takenBack, err := w.isInside(at.tip, at.known)
+	if err != nil || joined && !takenBack {
+		return err
+	}
+	return w.rewritten(at)
 }
 
 var errRemoteIsAhead = errors.New("the remote has what this host has not")
 
 // push says where the remote is expected to be, so that one that was rewound is not taken for one that
-// waits for these commits. What is sent always has in it what is there, so the lease forces nothing.
+// waits for these commits. The lease would force, so what is sent must have in it what is there.
 func (s Store) push(ctx context.Context, at position) error {
 	branch := "refs/heads/" + at.branch
 	err := s.overNetwork(ctx, "push", "--porcelain", "--no-verify", "--no-signed", "--no-follow-tags", "--recurse-submodules=no",

@@ -112,6 +112,18 @@ func TestAMergeThatIsLeftPutsEverythingAsItWas(t *testing.T) {
 	checkSame(t, here, there)
 }
 
+func TestWhatWasTakenOutOfTheRemoteWhileAMergeWasOpenIsNotPutBack(t *testing.T) {
+	here, there := inConflict(t)
+	gitstore.FetchRecently(t)
+	here.Sync()
+	there.git(t, "push", "--quiet", "--force", "origin", "HEAD~2:main")
+	here.git(t, "fetch", "--quiet", "origin")
+	byHand(t, here.root, story, before)
+	here.git(t, "commit", "--quiet", "--all", "--message", "solved")
+
+	checkSays(t, here.Exchange(), here.ahead(t), "was rewritten")
+}
+
 func TestARecordThatTellsOfMarksIsNotTakenForAConflict(t *testing.T) {
 	here, there := inConflict(t)
 	about := before + "\n```\n<<<<<<< this host\n=======\n>>>>>>> another host\n```\n"

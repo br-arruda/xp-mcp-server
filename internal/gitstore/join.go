@@ -49,8 +49,12 @@ func (s Store) join(asked bool, out *Outcome) error {
 		if at, err = w.position(); err != nil || at.tip == "" {
 			return err
 		}
-		if at.behind == 0 {
-			return w.remember(at.branch, at.tip)
+		if err := w.refuseRewritten(at); err != nil {
+			return err
+		}
+		// From here on it was received, also when there is a conflict in it.
+		if err := w.remember(at.branch, at.tip); err != nil || at.behind == 0 {
+			return err
 		}
 		return w.joinWith(at, asked, out)
 	})
@@ -71,7 +75,7 @@ func (w writer) joinWith(at position, asked bool, out *Outcome) error {
 	out.Renumbered = append(out.Renumbered, renumbered...)
 	if len(joined.conflicts) == 0 {
 		out.Arrived += at.behind
-		return w.remember(at.branch, at.tip)
+		return nil
 	}
 	for _, file := range joined.conflicts {
 		out.Conflicts = append(out.Conflicts, w.Path(file))

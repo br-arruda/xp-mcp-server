@@ -427,12 +427,14 @@ func TestARemoteThatWasRewrittenIsNeitherJoinedNorWrittenOverAndTheWaysOutWork(t
 			for solution, solve := range solutions {
 				t.Run(fmt.Sprint(rewrite, ", ", solution, ", fetched by hand ", fetched), func(t *testing.T) {
 					here, there, remote := twoHosts(t)
+					gitstore.FetchRecently(t)
 					rewrites(t, there)
 					there.git(t, "push", "--quiet", "--force", "origin", "main")
+					was := gittest.Git(t, remote, "rev-parse", "main")
 					if fetched {
+						checkSays(t, here.Sync(), 0, "was rewritten")
 						here.git(t, "fetch", "--quiet", "origin")
 					}
-					was := gittest.Git(t, remote, "rev-parse", "main")
 
 					for n := range 2 {
 						mustWrite(t, here.Store, "change", story, titled(fmt.Sprint("goes on ", n)))
@@ -446,9 +448,73 @@ func TestARemoteThatWasRewrittenIsNeitherJoinedNorWrittenOverAndTheWaysOutWork(t
 					here.git(t, "fetch", "--quiet", "origin")
 					solve(t, here)
 					here.mustSync(t)
-					here.mustExchange(t)
+					checkGoesOn(t, here, there)
 				})
 			}
+		}
+	}
+}
+
+// The other host may find now that what it had sent was written over in its turn.
+func checkGoesOn(t *testing.T, here, there host) {
+	t.Helper()
+	if out := there.Sync(); strings.Contains(out.Reason, "was rewritten") {
+		there.git(t, "fetch", "--quiet", "origin")
+		there.git(t, "reset", "--quiet", "--keep", "origin/main")
+	}
+	for n := range 2 {
+		for _, h := range []host{here, there} {
+			h.mustSync(t)
+			mustWrite(t, h.Store, "change", story, titled(fmt.Sprint("after it ", n, h.root)))
+			h.mustExchange(t)
+		}
+	}
+	here.mustSync(t)
+	checkSame(t, here, there)
+}
+
+// Each time that xp looks where the two sides are may be the one right after the person fetched.
+func TestWhatAPersonFetchesMeanwhileIsNotWrittenOver(t *testing.T) {
+	here, there, remote := twoHosts(t)
+	gitstore.FetchRecently(t)
+	for moment := 1; moment <= 6; moment++ {
+		mustWrite(t, there.Store, "change", "sample/it01/S002.md", titled(fmt.Sprint("from there ", moment)))
+		there.mustExchange(t)
+		mustWrite(t, here.Store, "change", story, titled(fmt.Sprint("from here ", moment)))
+		t.Run(fmt.Sprint(moment), func(t *testing.T) {
+			fetchedAt(t, moment, here, remote)
+			here.mustExchange(t)
+		})
+
+		there.mustSync(t)
+		checkSame(t, here, there)
+		checkContent(t, here.root, "sample/it01/S002.md", titled(fmt.Sprint("from there ", moment)))
+	}
+}
+
+func fetchedAt(t *testing.T, moment int, h host, remote string) {
+	t.Helper()
+	looks := filepath.Join(t.TempDir(), "looks")
+	beforeGit(t, "for-each-ref", fmt.Sprintf("echo >>%s; [ $(wc -l <%[1]s) != %d ] || GIT_DIR=%s git fetch --quiet %s +main:refs/remotes/origin/main",
+		looks, moment, filepath.Join(h.root, ".git"), remote))
+}
+
+func TestWhatWasTakenOutOfTheRemoteIsNotPutBackWheneverAPersonFetches(t *testing.T) {
+	for moment := 1; moment <= 6; moment++ {
+		here, there, remote := twoHosts(t)
+		gitstore.FetchRecently(t)
+		there.git(t, "push", "--quiet", "--force", "origin", "HEAD~1:main")
+		was := gittest.Git(t, remote, "rev-parse", "main")
+		mustWrite(t, here.Store, "change", story, titled("from here"))
+
+		t.Run(fmt.Sprint(moment), func(t *testing.T) {
+			fetchedAt(t, moment, here, remote)
+			here.Exchange()
+		})
+
+		checkSays(t, here.Sync(), here.ahead(t), "was rewritten")
+		if now := gittest.Git(t, remote, "rev-parse", "main"); now != was {
+			t.Errorf("fetched at %d, the remote changed", moment)
 		}
 	}
 }
