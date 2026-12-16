@@ -1,8 +1,10 @@
 package main_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -154,6 +156,60 @@ func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWh
 	}
 }
 
+func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothingChanged(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	usual, other := filepath.Join(home, ".local/share/xp/.drafts"), filepath.Join(t.TempDir(), "records")
+	seen := filepath.Join(t.TempDir(), "seen")
+	names := func(folder string) []string {
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		return names
+	}
+	open := func(script string, args ...string) (path string, status int) {
+		standInEditor(t, `printf '%s' "$1" > `+seen+`; `+script)
+		_, _, status = runXP(t, checkout, append([]string{"edit"}, args...)...)
+		return mustRead(t, seen), status
+	}
+
+	refused, status := open(`printf 'title: [' > "$1"`, "1")
+	if name := `^feature-a-story-1-\d{8}-\d{6}-\d+\.yaml$`; status != 1 || filepath.Dir(refused) != usual ||
+		!regexp.MustCompile(name).MatchString(filepath.Base(refused)) {
+		t.Errorf("the editor opened %s (exit status %d), want a draft in %s with a name as %s", refused, status, usual, name)
+	}
+	for path, want := range map[string]os.FileMode{usual: 0o700, refused: 0o600} {
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want {
+			t.Errorf("%s is %v (%v), want the mode %v", path, info, err, want)
+		}
+	}
+	for script, args := range map[string][]string{"true": {"1"}, `echo More. >> "$1"`: {"text", "iteration", "1"}} {
+		opened, status := open(script, args...)
+		if left := names(usual); status != 0 || filepath.Dir(opened) != usual || !slices.Equal(left, []string{filepath.Base(refused)}) {
+			t.Errorf("xp edit %v opened %s (exit status %d) and left %v, want only the draft of before", args, opened, status, left)
+		}
+	}
+
+	if status := gittest.Git(t, filepath.Dir(usual), "status", "--porcelain"); status != "" {
+		t.Errorf("git status = %q, want nothing of the drafts", status)
+	}
+
+	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[projects.\"acme/sample/feature-b\"]\nfolder = %q\n", other))
+	mustRun(t, checkout, "create", "project", "feature-b")
+	mustRun(t, checkout, "create", "iteration", "--project", "feature-b", "First")
+	opened, _ := open(`exit 1`, "text", "iteration", "--project", "feature-b", "1")
+	if left := names(filepath.Join(other, ".drafts")); len(left) != 1 || filepath.Join(other, ".drafts", left[0]) != opened ||
+		!strings.HasPrefix(left[0], "feature-b-iteration-1-") || !strings.HasSuffix(left[0], ".md") {
+		t.Errorf("the drafts of the folder of feature-b are %v, want the one that the editor opened, %s", left, opened)
+	}
+}
+
 func TestEditTextWithoutFromOpensTheEditorOnTheTextAndWritesWhatWasSaved(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
@@ -224,10 +280,8 @@ func TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingAndKeepsThePers
 	checkBody(t, story, storyText+"Theirs.\n")
 }
 
-var systemTempDir = os.TempDir()
-
-func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingInTheSystemTemporaryDirectory(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingOutOfItsHome(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 
@@ -238,7 +292,7 @@ func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingI
 		t.Errorf("xp edit with no editor set by the test: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
 	}
-	if filepath.Dir(kept) == systemTempDir {
-		t.Errorf("xp edit kept the text in %s, directly in the temporary directory of the system", kept)
+	if !strings.HasPrefix(kept, home+"/") {
+		t.Errorf("xp edit kept the text in %s, out of the home of the test", kept)
 	}
 }

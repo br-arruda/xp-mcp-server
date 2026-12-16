@@ -22,7 +22,7 @@ func editText(args []string, stdout io.Writer) error {
 	recordType, positional, err := parseTyped(flags, args, textTypeWords, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without --from it opens $EDITOR on the text and writes what was saved."
+		asked.note = "Without --from it opens $EDITOR on the text and writes what was saved. " + draftNote
 		return asked
 	}
 	if err != nil {
@@ -77,8 +77,9 @@ func editTextInEditor(workspace core.Workspace, name core.ItemName, change core.
 	if err != nil {
 		return err
 	}
-	named := fmt.Sprintf("the text of %s %d", read.Type, read.Number)
-	return inEditor([]byte(read.Text), "xp-edit-*.md", named, "give the text with --from", stdout, func(saved []byte) (func() error, error) {
+	record := fmt.Sprintf("%s %d", read.Type, read.Number)
+	draft := func() (*os.File, error) { return workspace.NewDraft(read.Project, record, ".md") }
+	return inEditor([]byte(read.Text), draft, "the text of "+record, "give the text with --from", stdout, func(saved []byte) (func() error, error) {
 		change.Text = string(saved)
 		text, err := changeReadText(workspace, read, change)
 		return func() error { return writeText(stdout, output, text) }, err

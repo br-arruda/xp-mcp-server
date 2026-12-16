@@ -44,6 +44,8 @@ type Item struct {
 	// Only the answer to its start has it.
 	Warning string `json:"warning,omitempty"`
 
+	// The label of the project, which the answers do not say of each item.
+	Project  string   `json:"-"`
 	Path     string   `json:"path"`
 	Problems []string `json:"problems,omitempty"`
 	Version  string   `json:"version"`
@@ -65,7 +67,8 @@ func versionOf(content []byte) string {
 
 func (w Workspace) answerItem(project records.Project, held records.Item) (Item, error) {
 	item := Item{
-		Number: held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
+		Project: project.Label,
+		Number:  held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
 		Priority: held.Priority, DependsOn: held.DependsOn,
 		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,

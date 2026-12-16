@@ -29,7 +29,7 @@ func editItem(args []string, stdout io.Writer) error {
 	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without field flags it opens $EDITOR on the title, the fields and the sections as YAML. " +
+		asked.note = "Without field flags it opens $EDITOR on the title, the fields and the sections as YAML. " + draftNote + " " +
 			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
 			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
@@ -76,7 +76,8 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 		return err
 	}
 	named := fmt.Sprintf("%s %d", read.Type, read.Number)
-	return inEditor(opened, "xp-edit-*.yaml", named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
+	draft := func() (*os.File, error) { return workspace.NewDraft(read.Project, named, ".yaml") }
+	return inEditor(opened, draft, named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
 		item, err := writeEdited(workspace, read, change, opened, saved)
 		return func() error {
 			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
@@ -85,13 +86,13 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 }
 
 // The text the person saved is kept in its file whenever it is not written, so that it is never lost.
-func inEditor(opened []byte, pattern, named, otherwise string, stdout io.Writer,
+func inEditor(opened []byte, draft func() (*os.File, error), named, otherwise string, stdout io.Writer,
 	write func(saved []byte) (printed func() error, err error)) error {
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
 		return errors.New("there is no editor to open; set EDITOR, or " + otherwise)
 	}
-	path, saved, err := openInEditor(editor, opened, pattern, stdout)
+	path, saved, err := openInEditor(editor, opened, draft, stdout)
 	if path == "" {
 		return err
 	}
@@ -119,8 +120,10 @@ func keptText(refusal error, path string) error {
 	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
 }
 
-func openInEditor(editor string, text []byte, pattern string, stdout io.Writer) (path string, saved []byte, err error) {
-	file, err := os.CreateTemp("", pattern)
+const draftNote = "What is in the editor is a file of .drafts, in the folder of the records, until it is written."
+
+func openInEditor(editor string, text []byte, draft func() (*os.File, error), stdout io.Writer) (path string, saved []byte, err error) {
+	file, err := draft()
 	if err != nil {
 		return "", nil, err
 	}

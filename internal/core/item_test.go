@@ -25,12 +25,12 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 	wantStory := core.Item{
 		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Points: 3, Theme: "uploads",
 		Origin: "a person", AcceptanceCriteria: "- One\n- Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
-		Path: pathOf("sample/it01/S001.md"), Version: story.Version,
+		Project: "sample", Path: pathOf("sample/it01/S001.md"), Version: story.Version,
 	}
 	wantSpike := core.Item{
 		Number: 2, Type: "spike", Iteration: 1, Title: "Is it fast?", Status: "pending", TimeBox: "2h",
 		Uncertainties: "It may not be.", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
-		Path: pathOf("sample/it01/K002/README.md"), Version: spike.Version,
+		Project: "sample", Path: pathOf("sample/it01/K002/README.md"), Version: spike.Version,
 	}
 	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) {
 		t.Errorf("created =\n%+v\n%+v\nwant\n%+v\n%+v", story, spike, wantStory, wantSpike)
