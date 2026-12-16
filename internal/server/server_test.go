@@ -171,7 +171,8 @@ func connectToBuild(t *testing.T, workingDir, build string) *mcp.ClientSession {
 	ctx := context.Background()
 	here, there := net.Pipe()
 	serves := server.New(workingDir, build)
-	if _, err := serves.Connect(ctx, serves.Over(here, here), nil); err != nil {
+	served, err := serves.Connect(ctx, serves.Over(here, here), nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0.0.0"}, nil)
@@ -183,6 +184,8 @@ func connectToBuild(t *testing.T, workingDir, build string) *mcp.ClientSession {
 		if err := session.Close(); err != nil {
 			t.Error(err)
 		}
+		// The server forgets what it told after the client has the answer.
+		_ = served.Wait()
 	})
 	return session
 }

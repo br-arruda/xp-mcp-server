@@ -131,3 +131,14 @@ func TestAnUndoneJoinLeavesNothingToTell(t *testing.T) {
 	here.mustExchange(t)
 	checkUntold(t, here)
 }
+
+func TestAFileOfNoticesThatCannotBeReadStopsNoJoinAndIsWrittenAgain(t *testing.T) {
+	here, _ := withSomethingToTell(t)
+	if err := os.WriteFile(filepath.Join(here.root, ".git/xp-notices"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	here.mustExchange(t)
+
+	checkUntold(t, here)
+}

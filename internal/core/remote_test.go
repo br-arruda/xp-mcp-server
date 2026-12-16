@@ -336,3 +336,40 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 		})
 	}
 }
+
+func TestANumberThatChangedInOneProjectIsRefusedInNoOther(t *testing.T) {
+	h := newHosts(t)
+	here := h.on(t, "here")
+	for _, label := range []string{"sample", "other"} {
+		createProject(t, here, label)
+		if _, err := here.CreateIteration(core.NewIteration{Project: label, Title: "First"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create := func(host, label string) {
+		t.Helper()
+		story := core.NewItem{Project: label, Iteration: "1", Title: "from " + host, AcceptanceCriteria: "- It works."}
+		if _, err := h.on(t, host).CreateStory(story); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create("here", "other")
+	if _, err := h.on(t, "there").ReadBacklog("sample"); err != nil {
+		t.Fatal(err)
+	}
+	back := h.away(t)
+	create("here", "sample")
+	back()
+	create("there", "sample")
+	if _, err := h.on(t, "here").Sync(); err != nil {
+		t.Fatal(err)
+	}
+	change := func(label string) error {
+		return errorOf(h.on(t, "here").ChangeText(core.TextChange{Project: label, Number: "1", Append: true, Text: "\nMore.\n"}))
+	}
+
+	if err := change("other"); err != nil {
+		t.Errorf("a change in a project where no number changed = %v", err)
+	}
+	checkRefused(t, "a change in the project where it did", change("sample"), "gave another number to a record of yours")
+}
