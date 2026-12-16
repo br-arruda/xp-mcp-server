@@ -102,6 +102,9 @@ func Read(home string) (Config, error) {
 	}
 	file := filepath.Join(folder, "xp", "config.toml")
 	content, err := os.ReadFile(file)
+	if leadsTo, notALink := os.Readlink(file); errors.Is(err, fs.ErrNotExist) && notALink == nil {
+		return Config{}, fmt.Errorf("%s is a link to %s, which does not exist, so where the records are is not known; correct the link, or remove it", file, leadsTo)
+	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Config{}, err
 	}
@@ -171,9 +174,14 @@ func placesIn(written document[givenFolder, givenRemote], home string) (Config, 
 	return found, nil
 }
 
+// A name that no repository can have would be as none, and the project would go to the general place.
 func refuseName(name string) error {
 	repository, _ := splitName(name)
-	if !strings.Contains(repository, "/") || slices.Contains(strings.Split(name, "/"), "") {
+	impossible := func(part string) bool {
+		return part == "" || strings.HasPrefix(part, ".") || strings.Contains(part, `\`) || strings.TrimSpace(part) != part
+	}
+	if !strings.Contains(repository, "/") || slices.ContainsFunc(strings.Split(name, "/"), impossible) ||
+		strings.Contains(repository, ":") || strings.HasSuffix(repository, ".git") {
 		return fmt.Errorf(`the project %q is not named by its whole name; write [projects."<organization>/<repository>/<project>"]`, name)
 	}
 	return nil

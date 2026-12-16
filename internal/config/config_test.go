@@ -115,6 +115,11 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 		"an empty remote of a project":    {project + "folder = \"/a\"\nremote = \"\"\n", ":3: the remote is empty", "take the key out"},
 		"a name without the repository":   {"[projects.sample]\nfolder = \"/a\"\n", `: the project "sample"`, `<organization>/<repository>/<project>`},
 		"a name with an empty part":       {"[projects.\"acme//sample\"]\nfolder = \"/a\"\n", `: the project "acme//sample"`, `<organization>/<repository>/<project>`},
+		"a name that is an address":       {"[projects.\"git@example.com:acme/repo/sample\"]\n", `: the project "git@example.com:acme/repo/sample"`, `<organization>/<repository>/<project>`},
+		"a name with .git":                {"[projects.\"acme/repo.git/sample\"]\n", `: the project "acme/repo.git/sample"`, `<organization>/<repository>/<project>`},
+		"a name with a space at an end":   {"[projects.\"acme/repo /sample\"]\n", `: the project "acme/repo /sample"`, `<organization>/<repository>/<project>`},
+		"a name with a relative part":     {"[projects.\"./acme/repo/sample\"]\n", `: the project "./acme/repo/sample"`, `<organization>/<repository>/<project>`},
+		"a name with the other slash":     {"[projects.'acme\\repo/x/sample']\n", `: the project "acme\\repo/x/sample"`, `<organization>/<repository>/<project>`},
 		"a remote without a folder":       {project + "remote = \"/b\"\n", `: the project "acme/repo/sample" has a remote and no folder`, "write the folder"},
 		"two remotes for the same folder": {"folder = \"/a\"\nremote = \"/b\"\n" + project + "folder = \"/a/\"\nremote = \"/c\"\n", `: the folder /a has two remotes`, "write the same remote"},
 		"two projects that do not agree":  {project + "folder = \"/a\"\nremote = \"/b\"\n[projects.\"acme/repo/z\"]\nfolder = \"/a\"\nremote = \"/c\"\n", `: the folder /a has two remotes`, "write the same remote"},
@@ -141,5 +146,18 @@ func TestAFileThatCannotBeReadIsRefused(t *testing.T) {
 
 	if _, err := config.Read(home); err == nil || !strings.Contains(err.Error(), path) {
 		t.Errorf("Read() error = %v, want one with %s", err, path)
+	}
+}
+
+func TestALinkThatLeadsToNoFileIsRefusedAndNotTakenForNoConfiguration(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	path := writeConfig(t, filepath.Join(home, ".config"), "")
+	gone := filepath.Join(home, "dotfiles", "config.toml")
+	if err := errors.Join(os.Remove(path), os.Symlink(gone, path)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := config.Read(home); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), gone) {
+		t.Errorf("Read() error = %v, want one with %s and %s", err, path, gone)
 	}
 }
