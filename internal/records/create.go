@@ -42,7 +42,7 @@ type NewSpike struct {
 type given struct{ name, text string }
 
 func NewProject(label, repository string) (File, error) {
-	return Project{Label: label}.create(path.Join(label, projectFile), []given{{"repository", repository}})
+	return Project{Label: label}.create(ProjectPath(label), []given{{"repository", repository}})
 }
 
 func (p Project) NewIteration(asked NewIteration) (File, error) {

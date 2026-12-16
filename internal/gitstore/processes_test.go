@@ -48,7 +48,7 @@ func TestWriterProcess(t *testing.T) {
 			}
 			change.Message = line
 			return change, nil
-		})
+		}, noAnswer)
 		if err != nil {
 			t.Fatal(err)
 		}

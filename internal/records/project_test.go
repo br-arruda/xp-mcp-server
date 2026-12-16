@@ -31,15 +31,17 @@ func TestTheFileOfAProjectIsReadAloneWithItsProblems(t *testing.T) {
 	checkProblems(t, project, []expected{{projectPath, 4, `no field "name"`}})
 }
 
-func TestOnlyTheFilesOfTheLayoutAreRecords(t *testing.T) {
-	for path, want := range map[string]bool{
-		"sample/project.md": true, "sample/it06/iteration.md": true, "sample/it06/S066.md": true, "sample/it06/K074/README.md": true,
-		"sample": false, "project.md": false, "sample/xp.db": false, "sample/it6/iteration.md": false, "sample/it06/S66.md": false,
-		"sample/it06/K074/main.go": false, "sample/it06/K074": false, "sample/it06/S066.md/README.md": false,
-		"sample/iterations/6/66.md": false, "sample/it06/notes.md": false, "other/sample/it06/S066.md": false, "sample/it06/K074.md": false,
+func TestAFileOfTheLayoutSaysTheRecordItBelongsTo(t *testing.T) {
+	for path, want := range map[string]string{
+		"sample/project.md": "sample/project.md", "sample/it06/iteration.md": "sample/it06/iteration.md",
+		"sample/it06/S066.md": "S066.md", "sample/it07/S066.md": "S066.md",
+		"sample/it06/K074/README.md": "K074", "sample/it06/K074/main.go": "K074", "sample/it06/K074/lib/S066.md": "K074",
+		"sample": "", "project.md": "", "sample/xp.db": "", "sample/it6/iteration.md": "", "sample/it06/S66.md": "",
+		"sample/it06/K074": "", "sample/it06/S066.md/README.md": "", "sample/iterations/6/66.md": "", "sample/it06/notes.md": "",
+		"other/sample/it06/S066.md": "", "sample/it06/K074.md": "", "sample/it06/K074/code/": "",
 	} {
-		if got := records.IsRecord(path); got != want {
-			t.Errorf("IsRecord(%q) = %t, want %t", path, got, want)
+		if got := records.RecordOf(path); got != want {
+			t.Errorf("RecordOf(%q) = %q, want %q", path, got, want)
 		}
 	}
 }

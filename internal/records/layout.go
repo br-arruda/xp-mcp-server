@@ -28,6 +28,10 @@ var (
 	almostItem = regexp.MustCompile(`^([SKsk])[-_ ]?(\d{2,9})(?:\D.*)?$|^([SK])[-_ ]?(\d)(?:[-_ .].*)?$`)
 )
 
+func ProjectPath(label string) string {
+	return path.Join(label, projectFile)
+}
+
 func iterationFolder(number int) string {
 	return fmt.Sprintf("it%02d", number)
 }
@@ -65,21 +69,27 @@ func itemNamed(name string, isFolder bool) (itemType string, number int, isItem 
 	return itemType, number, isItem
 }
 
-// IsRecord says whether a path, from the folder that holds the projects, is the one of a record.
-func IsRecord(file string) bool {
+// RecordOf names the record a file belongs to, from its path in the folder that holds the projects, or
+// answers nothing. An item has the same name in every iteration, and the code beside the README of
+// a spike belongs to the spike. A path that ends in a slash is of a folder.
+func RecordOf(file string) string {
 	parts := strings.Split(file, "/")
-	if len(parts) == 2 {
-		return parts[1] == projectFile
+	if len(parts) == 2 && parts[1] == projectFile {
+		return file
 	}
-	if len(parts) < 3 {
-		return false
+	if len(parts) < 3 || parts[len(parts)-1] == "" {
+		return ""
 	}
 	if _, isIteration := numberIn(parts[1], iterationName, iterationFolder); !isIteration {
-		return false
+		return ""
 	}
-	isSpike := len(parts) == 4 && parts[3] == spikeFile
-	_, _, isItem := itemNamed(parts[2], isSpike)
-	return isItem && (isSpike || len(parts) == 3) || len(parts) == 3 && parts[2] == iterationFile
+	if len(parts) == 3 && parts[2] == iterationFile {
+		return file
+	}
+	if _, _, isItem := itemNamed(parts[2], len(parts) > 3); isItem {
+		return parts[2]
+	}
+	return ""
 }
 
 func numberAlmostIn(name string, pattern *regexp.Regexp) (int, bool) {

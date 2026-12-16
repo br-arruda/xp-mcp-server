@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -36,6 +37,11 @@ func (s Store) Path(parts ...string) string {
 	return filepath.Join(append([]string{s.root, s.folder}, parts...)...)
 }
 
+// Name is how a commit says the project: the records of every repository are in one history.
+func (s Store) Name(project string) string {
+	return path.Join(s.folder, project)
+}
+
 func (s Store) git(parts ...string) string {
 	return filepath.Join(append([]string{s.root, ".git"}, parts...)...)
 }
@@ -54,7 +60,8 @@ func (s Store) Read(read func(fs.FS) error) error {
 
 // Write commits apart what is not committed in the records of the project, and then what plan answers
 // from the files as they are. Plan is asked again when a file changes or another git commits meanwhile.
-func (s Store) Write(project string, plan func(fs.FS) (Change, error)) error {
+// Answer reads the files as the write left them, before another write.
+func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) error {
 	for _, folder := range []string{s.git(), s.Path()} {
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return err
@@ -69,6 +76,9 @@ func (s Store) Write(project string, plan func(fs.FS) (Change, error)) error {
 		if err = w.write(project, plan); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
 		}
+	}
+	if err == nil {
+		err = answer(os.DirFS(s.Path()))
 	}
 	return errors.Join(err, lock.Close())
 }
@@ -123,19 +133,42 @@ func (w writer) refuseUnfinishedWork() error {
 	return nil
 }
 
+// A record with a problem waits for its correction, and holds back no other.
 func (w writer) commitWhatIsNot(project string) error {
 	paths, err := w.notCommitted(project)
 	if err != nil || len(paths) == 0 {
+		return err
+	}
+	if paths, err = w.withoutBroken(project, paths); err != nil || len(paths) == 0 {
 		return err
 	}
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
 		return err
 	}
 	// What was only in the index, with the file as it was committed, is no change any more.
-	if paths, err = w.notCommitted(project); err != nil || len(paths) == 0 {
+	still, err := w.notCommitted(project)
+	if err != nil {
 		return err
 	}
-	return w.commit(paths, path.Join(w.folder, project)+": changed by hand, or by a command that was interrupted\n\n"+strings.Join(paths, "\n"))
+	paths = slices.DeleteFunc(paths, func(file string) bool { return !slices.Contains(still, file) })
+	if len(paths) == 0 {
+		return nil
+	}
+	return w.commit(paths, w.Name(project)+": changed by hand, or by a command that was interrupted\n\n"+strings.Join(paths, "\n"))
+}
+
+// The whole record waits: with its file moved and broken, to commit only that the old one is gone
+// would take the record out of the repository.
+func (w writer) withoutBroken(project string, paths []string) ([]string, error) {
+	read, err := records.Read(os.DirFS(w.Path()), project)
+	if errors.Is(err, fs.ErrNotExist) {
+		return paths, nil
+	}
+	broken := map[string]bool{}
+	for _, problem := range read.Problems {
+		broken[records.RecordOf(problem.Path)] = true
+	}
+	return slices.DeleteFunc(paths, func(file string) bool { return broken[records.RecordOf(file)] }), err
 }
 
 func (w writer) notCommitted(project string) ([]string, error) {
@@ -148,7 +181,7 @@ func (w writer) notCommitted(project string) ([]string, error) {
 		if len(entry) < 4 {
 			continue
 		}
-		if file := strings.TrimPrefix(entry[3:], w.folder+"/"); records.IsRecord(file) && !slices.Contains(paths, file) {
+		if file := strings.TrimPrefix(entry[3:], w.folder+"/"); records.RecordOf(file) != "" && !slices.Contains(paths, file) {
 			paths = append(paths, file)
 		}
 	}
@@ -171,7 +204,8 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 		for _, step := range slices.Backward(undo) {
 			err = errors.Join(err, step())
 		}
-		if len(added) > 0 {
+		// With no path, git would take everything out of the index.
+		if len(paths) > 0 {
 			_ = w.runOn(paths, "reset", "--quiet")
 		}
 	}()
@@ -185,10 +219,14 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 			return err
 		}
 		undo = append(undo, func() error { return os.Rename(to, from) })
-		for file := range strings.SplitSeq(strings.TrimSuffix(tracked, "\x00"), "\x00") {
+		for file, content := range maps.Clone(seen) {
+			if file == change.Move.From || strings.HasPrefix(file, change.Move.From+"/") {
+				seen[change.Move.To+strings.TrimPrefix(file, change.Move.From)] = content
+			}
+		}
+		for _, file := range strings.FieldsFunc(tracked, func(r rune) bool { return r == 0 }) {
 			moved := change.Move.To + strings.TrimPrefix(file, change.Move.From)
 			paths, added = append(paths, file, moved), append(added, moved)
-			seen[moved] = seen[file]
 		}
 	}
 	for _, file := range change.Files {
@@ -197,17 +235,14 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 			return err
 		}
 		undo = append(undo, func() error { return w.restore(file.Path, before, existed) })
-		if !existed {
-			added = append(added, file.Path)
-		}
+		added = append(added, file.Path)
 		if !slices.Contains(paths, file.Path) {
 			paths = append(paths, file.Path)
 		}
 	}
-	if len(added) > 0 {
-		if err := w.runOn(added, "add", "--force"); err != nil {
-			return err
-		}
+	// A record that the person ignores is in no commit yet, whether it is new or not.
+	if err := w.runOn(added, "add", "--force"); err != nil {
+		return err
 	}
 	return w.commit(paths, change.Message)
 }

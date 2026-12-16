@@ -40,7 +40,7 @@ func Read(tree fs.FS, label string) (Project, error) {
 
 // ReadProject reads the file of the project alone, and none of its iterations.
 func ReadProject(tree fs.FS, label string) Project {
-	project := Project{Label: label, Path: path.Join(label, projectFile)}
+	project := Project{Label: label, Path: ProjectPath(label)}
 	held := project.readRecord(tree, project.Path)
 	project.Settings = settingsIn(held.fields)
 	if held.untold != nil {
