@@ -135,7 +135,7 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 			out.printf("NUMBER\tTYPE\tITERATION\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
 		for _, item := range items.Items {
-			out.printf("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, item.Priority, stateInWords(item.State),
+			out.printf("%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", numberOf(item.ItemLine), item.Type, item.Iteration, item.Priority, stateInWords(item.State),
 				estimate(item.ItemLine), item.Title, numbers(item.Needs))
 		}
 		writeProblems(out, items.Problems)
@@ -210,7 +210,7 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 			out.printf("NUMBER\tTYPE\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
 		for _, item := range iteration.Items {
-			out.printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine),
+			out.printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine),
 				item.Title, numbers(item.Needs))
 		}
 		lines := make([]core.ItemLine, len(iteration.Items))

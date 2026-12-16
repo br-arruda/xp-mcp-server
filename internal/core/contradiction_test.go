@@ -93,3 +93,32 @@ func TestAnIterationWithADoneItemWithNoDateIsClosed(t *testing.T) {
 
 	closeIteration(t, workspace, core.IterationClosing{Number: "1"})
 }
+
+func TestTheListsMarkTheItemThatHasSomethingToCorrect(t *testing.T) {
+	workspace, _, _ := contradictoryProject(t)
+	createStory(t, workspace, "2", "Broken")
+	replaceByHand(t, "sample/it02/S004.md", "status: pending", "status: waiting")
+	createStory(t, workspace, "2", "Twice")
+	writeByHand(t, "sample/it02/K005/README.md", files(t)["acme/repo/sample/it02/S005.md"])
+
+	items, err := workspace.ReadItems(core.ItemFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	marked := map[string]bool{}
+	for _, item := range items.Items {
+		marked[item.Type+" "+item.Title] = item.ToCorrect
+	}
+	want := map[string]bool{
+		"story Left open": true, "story Done": true, "story Right": false, "story Broken": true, "story Twice": true, "spike Twice": true,
+	}
+	if !reflect.DeepEqual(marked, want) {
+		t.Errorf("marked = %v, want %v", marked, want)
+	}
+	for _, item := range readBacklog(t, workspace).Iterations[0].Items() {
+		if want := item.Title != "Right"; item.ToCorrect != want {
+			t.Errorf("%q in the backlog is marked %t, want %t", item.Title, item.ToCorrect, want)
+		}
+	}
+}

@@ -64,12 +64,15 @@ type ItemLine struct {
 	// The status as a list for a person has it, with ready or waiting in place of pending; nothing, when
 	// the status cannot be read.
 	State string `json:"-"`
+	// Only a table marks the item; the other answers have problems, which names its file.
+	ToCorrect bool `json:"-"`
 }
 
 func (p plan) line(item records.Item) ItemLine {
 	line := ItemLine{
 		Number: item.Number, Title: item.Title, Needs: p.needs(item),
 		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy, State: p.state(item),
+		ToCorrect: p.toCorrect[item.Number],
 	}
 	if item.Status == statusInProgress {
 		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt

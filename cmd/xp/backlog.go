@@ -21,7 +21,7 @@ type column struct {
 }
 
 var columns = []column{
-	{"number", func(item core.BacklogItem) string { return strconv.Itoa(item.Number) }, byNumber},
+	{"number", func(item core.BacklogItem) string { return numberOf(item.ItemLine) }, byNumber},
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
 	}},
@@ -38,6 +38,14 @@ var columns = []column{
 	{"needs", func(item core.BacklogItem) string { return numbers(item.Needs) }, func(a, b core.BacklogItem) int {
 		return slices.Compare(a.Needs, b.Needs)
 	}},
+}
+
+// numberOf marks what has something to correct, which the sentences below the table say.
+func numberOf(item core.ItemLine) string {
+	if item.ToCorrect {
+		return strconv.Itoa(item.Number) + " !"
+	}
+	return strconv.Itoa(item.Number)
 }
 
 func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, "normal") }
