@@ -110,6 +110,29 @@ func TestATextInQuotesOnSeveralLinesIsReplacedWholeAndNotTheCommentBelow(t *test
 	}
 }
 
+func TestAFieldEndsWhereItsLastLineEnds(t *testing.T) {
+	theme := "theme: |\n  Uploads\n\n  # not a comment\n"
+	before := strings.Replace(storyFile, "theme: uploads\n", theme+"\n# a comment\n", 1)
+	checkReplaced(t, before, change(t, storyPath, before, records.RemoveField("theme")), theme, "")
+
+	storage := "storage:\n  decisions:\n    storage: local\n    path: |\n      a\n      # b\n"
+	before = "---\n" + storage + "# a comment\nlanguage:\n  mode: user\n  # below\n---\n"
+	checkReplaced(t, before, change(t, projectPath, before, records.RemoveField("storage")), storage, "")
+	checkReplaced(t, before, change(t, projectPath, before, records.RemoveField("language")), "language:\n  mode: user\n", "")
+}
+
+func TestAccentsDoNotMoveTheCommentBesideAText(t *testing.T) {
+	before := strings.Replace(storyFile, "theme: uploads", `theme: "çãé # 1"  # não é`, 1)
+
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "ü")), `"çãé # 1"`, "'ü'")
+}
+
+func TestACommentBesideTheNameStaysWhenTheValueBelowRepeatsIt(t *testing.T) {
+	before := strings.Replace(storyFile, "theme: uploads", "theme: # a\n  'b # a'", 1)
+
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "c")), "'b # a'", "c")
+}
+
 func TestATextThatACommentCutIsReplacedWhole(t *testing.T) {
 	before := strings.Replace(storyFile, "theme: uploads", "theme: closes # 12", 1)
 

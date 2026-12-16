@@ -116,7 +116,7 @@ func (i *inspection) checkValue(key, value *yaml.Node, f field, name string) {
 		i.report(value.Line+1, "the field %q holds a list, a group of fields or a reference; write one value after its colon", name)
 		return
 	}
-	if comment := cmp.Or(value.LineComment, key.LineComment); f.correct == nil && value.Style == 0 && comment != "" {
+	if comment := commentOf(key, value); f.correct == nil && value.Style == 0 && comment != "" {
 		i.report(value.Line+1, "the text of %q is cut at %q, which YAML takes for a comment; put the whole text between quotes", name, comment)
 		return
 	}
@@ -135,6 +135,14 @@ func (i *inspection) checkValue(key, value *yaml.Node, f field, name string) {
 		}
 	}
 	i.held.fields[name] = text
+}
+
+// The comment of a name is beside its value only when there is none: a value may be on the next line.
+func commentOf(key, value *yaml.Node) string {
+	if value.Tag == "!!null" {
+		return cmp.Or(value.LineComment, key.LineComment)
+	}
+	return value.LineComment
 }
 
 // YAML folds the lines of a text without quotes into one, so only the lines of the file still tell

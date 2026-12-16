@@ -172,6 +172,7 @@ func TestTheSilentTrapsOfYAMLAreProblems(t *testing.T) {
 		want         []expected
 	}{
 		{"a text cut by a comment", "title: closes #12 and # 13\n", []expected{{storyPath, 2, `"title" is cut`}}},
+		{"a comment beside the name, with the value below", "title: a\norigin:   # why\n  K074\n", nil},
 		{"a text that is all a comment", "title: a\norigin: #12\n", []expected{{storyPath, 3, `"origin" is cut`}}},
 		{"a text on two lines cut by a comment", "title: a\n  b # c\n", []expected{{storyPath, 2, `"title" is cut`}}},
 		{"a comment after a quoted text", "title: 'a # b' # c\n", nil},

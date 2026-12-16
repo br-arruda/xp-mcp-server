@@ -1,7 +1,6 @@
 package records
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -160,8 +159,8 @@ func (d *document) setField(accepted schema, name string, value any) error {
 
 // What YAML took for a comment after a text without quotes was part of the text to who wrote it.
 func (d *document) commentBeside(n int, f field, end int) string {
-	key, node := d.fields.Content[n], d.fields.Content[n+1]
-	comment := cmp.Or(node.LineComment, key.LineComment)
+	node := d.fields.Content[n+1]
+	comment := commentOf(d.fields.Content[n], node)
 	if comment == "" || f.correct == nil && node.Style == 0 {
 		return ""
 	}
