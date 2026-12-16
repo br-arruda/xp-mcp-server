@@ -39,6 +39,14 @@ func inEditor(opened []byte, draft func() (*os.File, error), named, otherwise st
 	for {
 		saved, err := openInEditor(file.Name(), text, refused, named, stdout)
 		switch {
+		case errors.Is(err, errFileGone) && refused == nil:
+			return fmt.Errorf("%w\nNothing was written", err)
+		case errors.Is(err, errFileGone):
+			// The text that was refused has no other copy.
+			if failed := os.WriteFile(file.Name(), text, 0o600); failed != nil {
+				return errors.Join(err, failed)
+			}
+			return keptText(err, file.Name())
 		case err != nil:
 			return keptText(err, file.Name())
 		case bytes.Equal(saved, opened):
@@ -64,6 +72,8 @@ func inEditor(opened []byte, draft func() (*os.File, error), named, otherwise st
 	}
 }
 
+var errFileGone = errors.New("the file was gone when the editor closed")
+
 func keptText(refusal error, path string) error {
 	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
 }
@@ -84,8 +94,11 @@ func openInEditor(path string, text []byte, refused error, named string, stdout 
 	}
 	saved, err := os.ReadFile(path)
 	if failed == nil && bytes.Equal(saved, shown) && time.Since(started) < atOnce && canAsk() {
-		failed = waitForEnter()
+		failed = waitForEnter(path)
 		saved, err = os.ReadFile(path)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		err = errFileGone
 	}
 	if err != nil || reason == "" {
 		return saved, errors.Join(failed, err)
@@ -98,9 +111,9 @@ func openInEditor(path string, text []byte, refused error, named string, stdout 
 // did not wait may have nothing saved yet, and its text would be taken for one with no change.
 const atOnce = 3 * time.Second
 
-func waitForEnter() error {
-	if _, err := fmt.Fprintln(os.Stderr, "The editor returned at once, with nothing changed. When you have saved and closed the file, press Enter here "+
-		`(with an EDITOR that waits, such as "codium --wait", there is no need to).`); err != nil {
+func waitForEnter(path string) error {
+	if _, err := fmt.Fprintln(os.Stderr, "The editor returned at once, with nothing changed. When you have saved and closed "+path+
+		`, press Enter here (with an EDITOR that waits, such as "codium --wait", there is no need to).`); err != nil {
 		return err
 	}
 	if _, err := readLine(os.Stdin); err != nil {

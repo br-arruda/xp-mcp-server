@@ -360,6 +360,36 @@ func TestARefusedTextThatIsLeftAsItIsStaysInItsFileWithoutTheReason(t *testing.T
 	}
 }
 
+func TestAFileThatIsGoneWhenTheEditorClosesIsNotSaidToBeKept(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	standInEditor(t, `rm "$1"`)
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "1")
+
+	if want := "xp edit: the file was gone when the editor closed\nNothing was written\n"; stdout != "" || stderr != want || status != 1 {
+		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
+	}
+	checkDrafts(t)
+}
+
+func TestARefusedTextWhoseFileIsGoneAfterTheSecondOpeningIsPutBack(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	want := strings.Replace(mustRead(t, recordPath("feature-a/it01/S001.md")), "points: 2", "points: 4", 1)
+	editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1"`, `rm "$1"`)
+
+	printed, status := atATerminal(t, checkout, "", "edit 1")
+
+	checkSeen(t, printed, status, 1, "xp edit: the file was gone when the editor closed\nNothing was written; your text is kept in ")
+	_, kept, _ := strings.Cut(strings.TrimSuffix(printed, "\n"), "kept in ")
+	if text := mustRead(t, kept); text != want {
+		t.Errorf("the text that is kept is\n%s\nwant\n%s", text, want)
+	}
+}
+
 func TestAnItemThatChangedMeanwhileDoesNotOpenAgain(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
@@ -395,9 +425,6 @@ func checkDrafts(t *testing.T, want ...string) {
 	}
 }
 
-const waitsForEnter = "The editor returned at once, with nothing changed. When you have saved and closed the file, press Enter here " +
-	"(with an EDITOR that waits, such as \"codium --wait\", there is no need to)."
-
 // enterOnceThere is a person who presses Enter only when a file is there.
 type enterOnceThere struct {
 	path    string
@@ -423,11 +450,13 @@ func TestAnEditorThatReturnsAtOnceMakesXPWaitForEnter(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	saved := filepath.Join(t.TempDir(), "saved")
-	standInEditor(t, `(sleep 0.5; sed -i 's/Story one/Edited/' "$1"; touch `+saved+`) > /dev/null 2>&1 &`)
+	opened := filepath.Join(t.TempDir(), "opened")
+	standInEditor(t, `printf '%s' "$1" > `+opened+`; (sleep 0.5; sed -i 's/Story one/Edited/' "$1"; touch `+saved+`) > /dev/null 2>&1 &`)
 
 	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit 1")
 
-	checkSeen(t, printed, status, 0, waitsForEnter, "Story 1: Edited\n")
+	checkSeen(t, printed, status, 0, "The editor returned at once, with nothing changed. When you have saved and closed "+mustRead(t, opened)+
+		", press Enter here (with an EDITOR that waits, such as \"codium --wait\", there is no need to).\n", "Story 1: Edited\n")
 	checkDrafts(t)
 }
 
