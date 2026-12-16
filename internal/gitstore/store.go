@@ -99,7 +99,8 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseUnfinishedWork(); err != nil {
 		return err
 	}
-	if err := w.commitWhatIsNot(project); err != nil {
+	waiting, err := w.commitWhatIsNot(project)
+	if err != nil {
 		return err
 	}
 	seen := remembered{FS: os.DirFS(w.Path()), contents: map[string][]byte{}}
@@ -114,7 +115,35 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if change.Move == nil && len(change.Files) == 0 {
 		return nil
 	}
+	if err := w.refuseOver(waiting, change, project); err != nil {
+		return err
+	}
 	return w.apply(change, seen.contents)
+}
+
+// Whatever is the reason for a change by hand not to be committed, no write goes over it. One that
+// came after the others were committed has its commit when the write is asked again.
+func (w writer) refuseOver(waiting []string, change Change, project string) error {
+	left, err := w.notCommitted(project)
+	if err != nil {
+		return err
+	}
+	for _, file := range left {
+		if !change.touches(file) {
+			continue
+		}
+		if !slices.Contains(waiting, file) {
+			return errChangedMeanwhile
+		}
+		return fmt.Errorf("%s was changed by hand, and the change waits for a record to be corrected, so nothing was changed; "+
+			"correct what the problems of the project say, or commit the change with git, and try again", w.Path(file))
+	}
+	return nil
+}
+
+func (c Change) touches(file string) bool {
+	return slices.ContainsFunc(c.Files, func(changed records.File) bool { return changed.Path == file }) ||
+		c.Move != nil && (strings.HasPrefix(file+"/", c.Move.From+"/") || strings.HasPrefix(file+"/", c.Move.To+"/"))
 }
 
 // A commit would join a merge, be lost with a commit that no branch holds, or take the marks of a
@@ -127,12 +156,12 @@ func (w writer) refuseUnfinishedWork() error {
 	if !strings.HasPrefix(string(head), "ref: ") {
 		return fmt.Errorf("the repository of the records, %s, is not on a branch, so nothing was changed; finish the rebase, or go back with git switch, and try again", w.root)
 	}
-	if _, err := os.Stat(w.git("MERGE_HEAD")); err == nil {
-		return fmt.Errorf("there is a merge in course in the repository of the records, %s, so nothing was changed; finish or abort it, and try again", w.root)
-	}
 	conflicts, err := w.run(nil, "diff", "--name-only", "--no-relative", "--diff-filter=U", "-z")
-	if err != nil || conflicts == "" {
+	if err != nil {
 		return err
+	}
+	if conflicts == "" {
+		return w.refuseInCourse()
 	}
 	text := "there are conflicts in the records, so nothing was changed; correct each file, take it as solved with git add, and try again:"
 	for file := range strings.SplitSeq(strings.TrimSuffix(conflicts, "\x00"), "\x00") {
@@ -141,34 +170,46 @@ func (w writer) refuseUnfinishedWork() error {
 	return errors.New(text)
 }
 
+func (w writer) refuseInCourse() error {
+	for file, what := range map[string]string{"MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick"} {
+		if _, err := os.Stat(w.git(file)); err == nil {
+			return fmt.Errorf("there is a %s in course in the repository of the records, %s, so nothing was changed; finish or abort it, and try again", what, w.root)
+		}
+	}
+	return nil
+}
+
 // A record with a problem waits for its correction, and holds back no other.
-func (w writer) commitWhatIsNot(project string) error {
-	paths, err := w.notCommitted(project)
-	if err != nil || len(paths) == 0 {
-		return err
+// It answers the paths that wait.
+func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
+	all, err := w.notCommitted(project)
+	if err != nil || len(all) == 0 {
+		return nil, err
 	}
 	read, err := records.Read(os.DirFS(w.Path()), project)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return nil, err
 	}
-	if paths = withoutBroken(read, paths); len(paths) == 0 {
-		return nil
+	paths := w.withoutBroken(read, slices.Clone(all))
+	waiting = slices.DeleteFunc(all, func(file string) bool { return slices.Contains(paths, file) })
+	if len(paths) == 0 {
+		return waiting, nil
 	}
 	// Git cannot add a path that is in neither the index nor the folder, as when its deletion is
 	// staged. And what was only in the index, with the file as it was committed, is no change any more.
 	if err := w.runOn(paths, "reset", "--quiet"); err != nil {
-		return err
+		return nil, err
 	}
 	still, err := w.notCommitted(project)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	paths = slices.DeleteFunc(paths, func(file string) bool { return !slices.Contains(still, file) })
 	if len(paths) == 0 {
-		return nil
+		return waiting, nil
 	}
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
-		return err
+		return nil, err
 	}
 	groups := inGroups(read, paths)
 	for _, key := range slices.Sorted(maps.Keys(groups)) {
@@ -176,23 +217,37 @@ func (w writer) commitWhatIsNot(project string) error {
 		about := strings.TrimSpace(project + " " + iteration)
 		message := about + ": " + strings.Join(groups[key].names, ", ") + " changed by hand"
 		if err := w.commit(groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return waiting, nil
 }
 
 // The whole record waits: with its file moved and broken, to commit only that the old one is gone
-// would take the record out of the repository. The same when its name, or the one of its iteration, is
-// only almost right.
-func withoutBroken(read records.Project, paths []string) []string {
+// would take the record out of the repository. The same when its file, or the one of its iteration, got
+// almost the right name; with the right one still there, the other is only a copy.
+func (w writer) withoutBroken(read records.Project, paths []string) []string {
+	there := map[string]bool{}
+	for _, iteration := range read.Iterations {
+		_, err := os.Stat(w.Path(iteration.Path))
+		there[iteration.Path] = err == nil
+		for _, item := range iteration.Items {
+			there[records.RecordOf(item.Path)] = true
+		}
+	}
 	broken := map[string]bool{}
+	renamed := map[string]bool{}
 	for _, problem := range read.Problems {
-		broken[cmp.Or(problem.Record, records.RecordOf(problem.Path))] = true
+		if problem.Record == "" {
+			broken[records.RecordOf(problem.Path)] = true
+		} else if !there[problem.Record] {
+			renamed[problem.Record] = true
+		}
 	}
 	return slices.DeleteFunc(paths, func(file string) bool {
 		iteration, _ := records.Place(file)
-		return broken[records.RecordOf(file)] || broken[path.Join(read.Label, iteration)]
+		record := records.RecordOf(file)
+		return broken[record] || renamed[record] || renamed[path.Join(read.Label, iteration, "iteration.md")]
 	})
 }
 

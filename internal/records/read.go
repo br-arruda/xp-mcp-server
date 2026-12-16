@@ -31,11 +31,14 @@ func Read(tree fs.FS, label string) (Project, error) {
 		if !isRight {
 			number = almost
 			right := iterationFolder(number)
-			project.reportName(folder, right, path.Join(label, right))
+			project.reportName(folder, right, path.Join(label, right, iterationFile))
 		}
 		project.Iterations = append(project.Iterations, project.readIteration(tree, folder, number))
 	}
-	slices.SortStableFunc(project.Iterations, func(a, b Iteration) int { return cmp.Compare(a.Number, b.Number) })
+	// Of two with one number, the one with the right name is the first, and the other is the repeated.
+	slices.SortStableFunc(project.Iterations, func(a, b Iteration) int {
+		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(len(RecordOf(b.Path)), len(RecordOf(a.Path))))
+	})
 	project.reportRepeatedNumbers()
 	return project, nil
 }

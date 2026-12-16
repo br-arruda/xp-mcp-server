@@ -745,6 +745,112 @@ func TestARecordAlmostNamedWaitsWithTheDeletionOfItsRightName(t *testing.T) {
 	}
 }
 
+func TestARecordWithACopyOfAlmostItsNameBesideItGoesOnAsUsual(t *testing.T) {
+	for name, copied := range map[string]struct{ file, untracked string }{
+		"a story":                         {"sample/it01/S001 copy.md", "?? \"acme/repo/sample/it01/S001 copy.md\"\n"},
+		"a story out of any iteration":    {"sample/S001.md", "?? acme/repo/sample/S001.md\n"},
+		"an iteration":                    {"sample/it01-old/S001.md", "?? acme/repo/sample/it01-old/S001.md\n"},
+		"an iteration that is read first": {"sample/it-01/S001.md", "?? acme/repo/sample/it-01/S001.md\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			byHand(t, root, copied.file, before)
+			byHand(t, root, story, before+"by hand\n")
+
+			mustWrite(t, store, "change", story, before+"by xp\n")
+
+			checkCommits(t, root, "change M "+story, "sample it01: S001 changed by hand M "+story, "create story A "+story)
+			checkStatus(t, root, copied.untracked)
+		})
+	}
+}
+
+func TestNoWriteGoesOverAChangeByHandThatWaits(t *testing.T) {
+	const readme, code = "sample/it01/K002/README.md", "sample/it01/K002/main.go"
+	for name, test := range map[string]struct {
+		byHand map[string]string
+		change gitstore.Change
+		waits  string
+	}{
+		"a broken record": {
+			map[string]string{story: "broken"},
+			gitstore.Change{Files: []records.File{{Path: story, Content: []byte("by xp")}}}, story,
+		},
+		"a number given twice": {
+			map[string]string{story: before + "by hand\n", "sample/it02/S001.md": before},
+			gitstore.Change{Files: []records.File{{Path: story, Content: []byte("by xp")}}}, story,
+		},
+		"a move": {
+			map[string]string{readme: "broken", code: "package main"},
+			gitstore.Change{Move: &records.Move{From: "sample/it01/K002", To: "sample/it02/K002"}}, readme,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+			mustWrite(t, store, "create spike", readme, spikeText)
+			for path, content := range test.byHand {
+				byHand(t, root, path, content)
+			}
+
+			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				_, err := fs.ReadFile(tree, story)
+				return test.change, err
+			}, noAnswer)
+
+			if err == nil || !strings.Contains(err.Error(), store.Path(test.waits)) {
+				t.Errorf("Write() error = %v, want it refused with %s", err, test.waits)
+			}
+			for path, content := range test.byHand {
+				checkContent(t, root, path, content)
+			}
+			checkCommits(t, root, "create spike A "+readme)
+		})
+	}
+}
+
+func TestWhatAPersonSavesBeforeThePlanReadsItIsCommittedFirst(t *testing.T) {
+	store, root := sample(t)
+	asked := 0
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		if asked++; asked == 1 {
+			byHand(t, root, story, before+"by hand\n")
+		}
+		_, err := fs.ReadFile(tree, story)
+		return gitstore.Change{Message: "change", Files: []records.File{{Path: story, Content: []byte(before + "by xp\n")}}}, err
+	}, noAnswer)
+
+	if err != nil {
+		t.Errorf("Write() error = %v", err)
+	}
+	checkCommits(t, root, "change M "+story, "sample it01: S001 changed by hand M "+story, "create story A "+story)
+}
+
+func TestACherryPickInCourseIsNamedInTheRefusal(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "change", story, before+"one\n")
+	mustWrite(t, store, "change", story, before+"two\n")
+	pick := exec.Command("git", "-c", "user.name=a", "-c", "user.email=a@example.com", "cherry-pick", "HEAD~1")
+	pick.Dir = root
+	if output, err := pick.CombinedOutput(); err == nil {
+		t.Fatalf("no conflict: %s", output)
+	}
+	unsolved := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
+	byHand(t, root, story, before+"three\n")
+	gittest.Git(t, root, "add", "acme/repo/"+story)
+
+	solved := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
+
+	if unsolved == nil || !strings.Contains(unsolved.Error(), store.Path(story)) {
+		t.Errorf("Write() with the conflict error = %v, want it refused with the file", unsolved)
+	}
+	if solved == nil || !strings.Contains(solved.Error(), "cherry-pick in course") {
+		t.Errorf("Write() with the conflict solved error = %v, want it refused for the cherry-pick", solved)
+	}
+	checkContent(t, root, "sample/project.md", "---\n---\n")
+}
+
 func leaveLock(t *testing.T, path string, age time.Duration) {
 	t.Helper()
 	then := time.Now().Add(-age)

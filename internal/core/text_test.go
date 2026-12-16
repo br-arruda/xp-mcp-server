@@ -132,3 +132,22 @@ func TestAFileThatIsNotUTF8IsNeitherAnsweredNorWrittenAndItsPathIsKnown(t *testi
 		t.Errorf("TextPath() = %q, %v", path, err)
 	}
 }
+
+func TestATextWithACopyOfItsFileBesideItKeepsInACommitWhatAPersonAdded(t *testing.T) {
+	workspace := newProject(t)
+	createIteration(t, workspace, "First")
+	createStory(t, workspace, "1", "a")
+	content := files(t)["acme/repo/sample/it01/S001.md"]
+	writeByHand(t, "sample/it01/S001 copy.md", content)
+	writeByHand(t, "sample/it01/S001.md", content+"\nadded by hand\n")
+	read := readText(t, workspace, core.ItemName{Number: "1"})
+
+	_, err := workspace.ChangeText(core.TextChange{Number: "1", Version: read.Version, Text: strings.Replace(read.Text, "added by hand", "by xp", 1)})
+
+	if err != nil {
+		t.Fatalf("ChangeText() error = %v", err)
+	}
+	if log := lastCommits(t, "2"); !strings.Contains(log, "S001 changed by hand") {
+		t.Errorf("commits = %q, want the change by hand apart", log)
+	}
+}
