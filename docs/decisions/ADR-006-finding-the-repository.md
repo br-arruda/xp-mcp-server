@@ -1,7 +1,8 @@
 # ADR-006 — Finding the repository, and staying out of its files
 
 **Date:** 2026-12-13
-**Status:** Accepted — extends ADR-002 and ADR-003
+**Status:** Accepted — extends ADR-002 and ADR-003. Revised in place on 2026-12-16: the file of the host
+says where the records are, and `XDG_CONFIG_HOME` is followed to find that file
 
 ## Context
 ADR-002 says the server identifies its target from the git `origin`, which assumes the server
@@ -13,13 +14,16 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
 `origin`.
 
 ## Decision
-- The server identifies the repository once, at start: it reads the process working directory,
+- The server identifies the repository once, at start, or else at the first call where it can: it reads
+  the process working directory,
   resolves the top level with `git rev-parse --show-toplevel` and reads `origin`. It does not use
   the protocol roots or the `CLAUDE_PROJECT_DIR` variable.
-- The location of the local folder is derived from `HOME` alone:
-  `~/.local/share/xp/<organization>/<repository>/`. `XDG_DATA_HOME` is not consulted.
+- The records are in `~/.local/share/xp/<organization>/<repository>/`, from `HOME` alone, unless the file
+  of the host says another folder (ADR-002). `XDG_DATA_HOME` is not consulted. `XDG_CONFIG_HOME` is, to
+  find that file, as a person who sets it expects.
 - Outside a git repository, or without an `origin`, the server refuses with an error that says
-  what is missing and creates nothing.
+  what is missing and creates nothing. An `origin` that cannot name the repository is refused without
+  showing its address, which may have a credential.
 - The server never reads or writes files of the repository. For destinations inside the
   repository it returns paths relative to the repository root, and the assistant resolves them
   in the checkout it is in.
@@ -33,8 +37,9 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
   Codex answers an empty list, and the SDK blocks when the client stays silent.
 - The `CLAUDE_PROJECT_DIR` variable — rejected because only Claude Code sets it.
 - Honouring `XDG_DATA_HOME` — rejected because Codex forwards only seven environment variables to
-  the server, none of them `XDG_*`, so the same project would get two databases depending on the
-  assistant.
+  the server, none of them `XDG_*`, so the records of one project would be in two places depending on
+  the assistant. The file of the host has the same risk for who sets `XDG_CONFIG_HOME`; the
+  `README.md` warns of it.
 - A manual mapping from folder to repository for checkouts without an `origin` — postponed until
   a real project needs it.
 - Documenting that the session must restart the server when it changes worktree — rejected
@@ -43,7 +48,8 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
   line.
 
 ## Consequences
-- Whichever worktree the session is in, the repository and its local folder are the same.
+- Whichever worktree the session is in, the repository and the folder of its records are
+  the same.
 - A repository just created, still without a remote, cannot use the server until it has an
   `origin`.
 - The owner accepted the relative paths as a strategy to try, on the condition that it is tested

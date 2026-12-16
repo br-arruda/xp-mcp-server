@@ -1,0 +1,177 @@
+package records
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Read returns every record the paths name, also one whose file is broken: a field that could not
+// be read is left empty, and Problems says why.
+func Read(tree fs.FS, label string) (Project, error) {
+	entries, err := fs.ReadDir(tree, label)
+	if err != nil {
+		return Project{}, err
+	}
+	project := ReadProject(tree, label)
+	for _, entry := range entries {
+		number, isRight := numberIn(entry.Name(), iterationName, iterationFolder)
+		almost, isAlmost := numberAlmostIn(entry.Name(), almostIteration)
+		if !entry.IsDir() || !isRight && !isAlmost {
+			project.reportItemsOutside(tree, label, entry)
+			continue
+		}
+		folder := path.Join(label, entry.Name())
+		if !isRight {
+			number = almost
+			right := iterationFolder(number)
+			project.reportName(folder, right, path.Join(label, right, iterationFile))
+		}
+		project.Iterations = append(project.Iterations, project.readIteration(tree, folder, number))
+	}
+	// Of two with one number, the one with the right name is the first, and the other is the repeated.
+	slices.SortStableFunc(project.Iterations, func(a, b Iteration) int {
+		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(len(RecordOf(b.Path)), len(RecordOf(a.Path))))
+	})
+	project.reportRepeatedNumbers()
+	return project, nil
+}
+
+// ReadProject reads the file of the project alone, and none of its iterations.
+func ReadProject(tree fs.FS, label string) Project {
+	project := Project{Label: label, Path: ProjectPath(label)}
+	held := project.readRecord(tree, project.Path)
+	project.Settings = settingsIn(held.fields)
+	if held.untold != nil {
+		project.Settings.Sections, project.untold = nil, held.untold
+	}
+	return project
+}
+
+func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration {
+	file := path.Join(folder, iterationFile)
+	fields := p.readRecord(tree, file).fields
+	iteration := Iteration{
+		Path: file, Number: number, Title: fields["title"], Status: fields["status"],
+		CreatedAt: fields["created_at"], UpdatedAt: fields["updated_at"], ClosedAt: fields["closed_at"],
+		Ending: fields["ending"], Reason: fields["reason"],
+	}
+	entries, err := fs.ReadDir(tree, folder)
+	if err != nil {
+		p.Problems = append(p.Problems, Problem{Path: folder, Text: err.Error()})
+	}
+	for _, entry := range entries {
+		if itemType, itemNumber, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
+			p.lastItem = max(p.lastItem, itemNumber)
+			iteration.Items = append(iteration.Items, p.readItem(tree, folder, itemType, itemNumber, number))
+		} else if almost, almostNumber := itemAlmostNamed(tree, folder, entry); almost != "" {
+			p.lastItem = max(p.lastItem, almostNumber)
+			name, _, _ := strings.Cut(almost, "/")
+			p.reportName(path.Join(folder, entry.Name()), almost, name)
+		}
+	}
+	slices.SortStableFunc(iteration.Items, func(a, b Item) int {
+		return cmp.Compare(a.Number, b.Number)
+	})
+	return iteration
+}
+
+func (p *Project) readItem(tree fs.FS, folder, itemType string, number, iteration int) Item {
+	file := itemPath(folder, itemType, number)
+	return p.readRecord(tree, file).item(file, itemType, number, iteration)
+}
+
+// ItemWith answers the item as it would be read if its file had this content.
+func (p Project) ItemWith(item Item, content []byte) Item {
+	held, _ := inspect(item.Path, content, p.Settings.Sections)
+	return held.item(item.Path, item.Type, item.Number, item.Iteration)
+}
+
+func (held contents) item(file, itemType string, number, iteration int) Item {
+	return Item{
+		Path: file, Type: itemType, Number: number, Iteration: iteration,
+		Title: held.fields["title"], Status: held.fields["status"],
+		Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"],
+		Priority: held.fields["priority"], DependsOn: held.dependsOn,
+		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
+		StartedAt: held.fields["started_at"], StartedOn: held.fields["started_on"], StartedBy: held.fields["started_by"], ClosedAt: held.fields["closed_at"],
+		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
+		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"],
+		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
+		Findings: held.sections[findings],
+	}
+}
+
+func wholeNumber(text string) int {
+	number, _ := strconv.Atoi(text)
+	return number
+}
+
+func (p *Project) readRecord(tree fs.FS, file string) contents {
+	content, err := fs.ReadFile(tree, file)
+	if err != nil {
+		problem := Problem{Path: file, Text: err.Error()}
+		if errors.Is(err, fs.ErrNotExist) {
+			record := "a " + schemaOf(file).record
+			if path.Base(file) == iterationFile {
+				record = "an iteration"
+			}
+			problem.Text = "the file does not exist; create it, or remove the folder if it is not of " + record
+		}
+		if errors.Is(err, fs.ErrNotExist) && path.Base(file) == projectFile {
+			problem.Text = "the file does not exist; create it, with two lines --- and, between them, the settings that are not the usual ones"
+		}
+		p.Problems = append(p.Problems, problem)
+		return contents{untold: &problem}
+	}
+	held, problems := inspect(file, content, p.Settings.Sections)
+	p.Problems = append(p.Problems, problems...)
+	return held
+}
+
+func (p *Project) reportItemsOutside(tree fs.FS, folder string, entry fs.DirEntry) {
+	place := path.Join(folder, entry.Name())
+	if _, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
+		p.lastItem = max(p.lastItem, number)
+		p.Problems = append(p.Problems, Problem{Path: place, Record: entry.Name(), Text: "an item outside an iteration is not read; move it into the folder of an iteration"})
+		return
+	}
+	if !entry.IsDir() {
+		return
+	}
+	entries, err := fs.ReadDir(tree, place)
+	if err != nil {
+		p.Problems = append(p.Problems, Problem{Path: place, Text: err.Error()})
+	}
+	for _, inside := range entries {
+		p.reportItemsOutside(tree, place, inside)
+	}
+}
+
+func (p *Project) reportName(file, right, record string) {
+	p.Problems = append(p.Problems, Problem{Path: file, Record: record, Text: fmt.Sprintf(
+		"the name is almost the one of a record; rename it to %s, or to a name that does not look like one if it is not a record", right)})
+}
+
+func (p *Project) reportRepeatedNumbers() {
+	iterations, items := map[int]string{}, map[int]string{}
+	for _, iteration := range p.Iterations {
+		p.reportRepeated(iterations, iteration.Number, iteration.Path)
+		for _, item := range iteration.Items {
+			p.reportRepeated(items, item.Number, item.Path)
+		}
+	}
+}
+
+func (p *Project) reportRepeated(seen map[int]string, number int, file string) {
+	if first, repeated := seen[number]; repeated {
+		p.Problems = append(p.Problems, Problem{Path: file, Text: fmt.Sprintf("the number %d is also the number of %s; give another to one of them", number, first)})
+		return
+	}
+	seen[number] = file
+}

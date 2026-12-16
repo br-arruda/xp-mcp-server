@@ -1,0 +1,70 @@
+package program_test
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/program"
+)
+
+func put(t *testing.T, folder string) (path string) {
+	t.Helper()
+	path = filepath.Join(folder, "tool")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho \"$0 $PATH\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func checkRuns(t *testing.T, path string) {
+	t.Helper()
+	output, err := program.Command(t.Context(), "tool").Output()
+	if want := path + " " + os.Getenv("PATH"); err != nil || strings.TrimSpace(string(output)) != want {
+		t.Errorf("tool said %q (%v), want %q", output, err, want)
+	}
+}
+
+func TestAProgramIsCalledByTheFullPathThatWasFoundFirst(t *testing.T) {
+	earlier, later := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", earlier+":"+later)
+	found := put(t, later)
+	checkRuns(t, found)
+
+	put(t, earlier)
+
+	checkRuns(t, found)
+}
+
+func TestAProgramThatWasMissingIsFoundOnceInstalled(t *testing.T) {
+	folder := t.TempDir()
+	t.Setenv("PATH", folder)
+	if err := program.Command(t.Context(), "tool").Run(); !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("Run() error = %v, want %v", err, exec.ErrNotFound)
+	}
+
+	checkRuns(t, put(t, folder))
+}
+
+func TestAProgramOfTheCurrentFolderIsRefused(t *testing.T) {
+	for _, setting := range []string{"execerrdot=1", "execerrdot=0"} {
+		for _, entry := range []string{".", "", "bin"} {
+			t.Run(setting+" "+entry, func(t *testing.T) {
+				t.Chdir(t.TempDir())
+				if err := os.MkdirAll(filepath.Join(".", entry), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				put(t, filepath.Join(".", entry))
+				t.Setenv("GODEBUG", setting)
+				t.Setenv("PATH", entry+":"+t.TempDir())
+
+				if output, err := program.Command(t.Context(), "tool").Output(); !errors.Is(err, exec.ErrDot) || len(output) > 0 {
+					t.Errorf("Output() = %q, %v, want %v", output, err, exec.ErrDot)
+				}
+			})
+		}
+	}
+}

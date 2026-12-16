@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,12 +12,13 @@ import (
 
 func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNarrowsIt(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	runXP(t, checkout, "status", "1", "done")
-	runXP(t, checkout, "create", "iteration", "2", "Second")
-	runXP(t, checkout, "create", "story", "--iteration", "2", "--criterion", "It works.", "2", "Story two")
-	closed, err := mustOpen(t, checkout).CloseIteration(core.IterationClosing{Label: "1"})
+	runXP(t, checkout, "create", "iteration", "Second")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "--depends-on", "2", "Story three")
+	closed, err := mustOpen(t, checkout).CloseIteration(core.IterationClosing{Number: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,9 +29,9 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 
 	date := closed.ClosedAt
 	want := "Project feature-a\n\n" +
-		"LABEL  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  PENDING  IN PROGRESS  DONE  DISCARDED  TITLE\n" +
-		"1      closed  finished  " + date + "  0        0            1     0          First\n" +
-		"2      open    -         -" + strings.Repeat(" ", len(date)-1) + "  1        0            0     0          Second\n"
+		"NUMBER  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  IN PROGRESS  READY  WAITING  DONE  DISCARDED  TITLE\n" +
+		"1       closed  finished  " + date + "  0            0      0        1     0          First\n" +
+		"2       open    -         -" + strings.Repeat(" ", len(date)-1) + "  0            1      1        0     0          Second\n"
 	if listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list iterations: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
@@ -45,33 +45,33 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 
 func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpikesOnlyOneType(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
-	runXP(t, checkout, "create", "iteration", "2", "Second")
-	runXP(t, checkout, "create", "story", "--iteration", "2", "--criterion", "It works.", "2", "Story two")
-	runXP(t, checkout, "create", "story", "--iteration", "2", "--criterion", "It works.", "3", "Story three")
+	runXP(t, checkout, "create", "iteration", "Second")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story three")
 	runXP(t, checkout, "status", "1", "done")
-	runXP(t, checkout, "delete", "3")
+	runXP(t, checkout, "delete", "4")
 
 	for _, run := range []struct {
 		args []string
 		want string
 	}{
 		{[]string{"list", "items"}, "Project feature-a\n\n" +
-			"LABEL  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"1      story  1          done     2         Story one\n" +
-			"S1     spike  1          pending  30min     Spike one\n" +
-			"2      story  2          pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"2       spike  1          normal    ready   30min     Spike one\n" +
+			"1       story  1          normal    done    2         Story one\n" +
+			"3       story  2          normal    ready   -         Story two\n"},
 		{[]string{"list", "stories", "--status", "pending"}, "Project feature-a\n\n" +
-			"LABEL  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"2      story  2          pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"3       story  2          normal    ready   -         Story two\n"},
 		{[]string{"list", "spikes", "--project", "feature-a"}, "Project feature-a\n\n" +
-			"LABEL  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"S1     spike  1          pending  30min     Spike one\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"2       spike  1          normal    ready   30min     Spike one\n"},
 		{[]string{"list", "items", "--iteration", "2"}, "Project feature-a\n\n" +
-			"LABEL  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"2      story  2          pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
+			"3       story  2          normal    ready   -         Story two\n"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -85,9 +85,9 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 	}
 }
 
-func TestListProjectsPrintsTheProjectsOfThisRepositoryWithTheirStatus(t *testing.T) {
+func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	none, _, _ := runXP(t, checkout, "list", "projects")
 	runXP(t, checkout, "create", "project", "feature-a")
 	runXP(t, checkout, "create", "project", "feature-b")
@@ -97,47 +97,60 @@ func TestListProjectsPrintsTheProjectsOfThisRepositoryWithTheirStatus(t *testing
 	if want := "There is no project in this repository.\n"; none != want {
 		t.Errorf("xp list projects without projects printed %q, want %q", none, want)
 	}
-	if want := "LABEL      STATUS\nfeature-a  open\nfeature-b  open\n"; listed != want || stderr != "" || status != 0 {
+	if want := "LABEL\nfeature-a\nfeature-b\n"; listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list projects: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
 }
 
-func TestListProjectsListsAFolderThatIsNotAProjectOfThisRepositoryWithItsProblem(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+func TestListProjectsListsAProjectThatIsNotOfThisRepositoryWithItsProblem(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
 	runXP(t, checkout, "create", "project", "feature-a")
-	database := core.DatabasePath(home, "acme", "sample", "feature-a")
-	content, err := os.ReadFile(database)
-	if err != nil {
+	if err := os.MkdirAll(recordPath("feature-b"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	copied := core.DatabasePath(home, "acme", "sample", "feature-a-copy")
-	if err := os.MkdirAll(filepath.Dir(copied), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(copied, content, 0o600); err != nil {
+	if err := os.WriteFile(recordPath("feature-b/project.md"), []byte("---\nrepository: other.example/acme/sample\n---\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	listed, stderr, status := runXP(t, checkout, "list", "projects")
-	asJSON, _, _ := runXP(t, checkout, "list", "projects", "--output", "json")
+	asJSON := mustRun(t, checkout, "list", "projects", "--output", "json")
 
-	problem := `the folder "feature-a-copy" holds the record of project "feature-a" and is not a project of this repository`
-	if want := "LABEL           STATUS\nfeature-a       open\nfeature-a-copy  " + problem + "\n"; listed != want || stderr != "" || status != 0 {
+	problem := `project "feature-b" belongs to the repository other.example/acme/sample, not to example.com/acme/sample`
+	if want := "LABEL\nfeature-a\nfeature-b\n\nTo correct by hand:\n  " + problem + "\n"; listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list projects: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
 	want := map[string]any{"projects": []any{
-		map[string]any{"label": "feature-a", "status": "open"},
-		map[string]any{"label": "feature-a-copy", "problem": problem},
+		map[string]any{"label": "feature-a"}, map[string]any{"label": "feature-b", "problems": []any{problem}},
 	}}
 	if printed := decodeOutput(t, "json", asJSON); !reflect.DeepEqual(printed, want) {
 		t.Errorf("xp list projects --output json printed %q, want %v", asJSON, want)
 	}
 }
 
+func TestARecordThatHasToBeCorrectedIsSaidByEveryListThatHasIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	story := recordPath("feature-a/it01/S001.md")
+	content, err := os.ReadFile(story)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(story, []byte(strings.Replace(string(content), "pending", "waiting", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"backlog"}, {"list", "items"}, {"list", "iterations"}, {"show", "iteration", "1"}, {"show", "1"}} {
+		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, "\n\nTo correct by hand:\n  "+story+":3: ") {
+			t.Errorf("xp %v printed %q, want what to correct in %s", args, printed, story)
+		}
+	}
+}
+
 func TestAListWithNothingInItSaysSoInsteadOfPrintingAnEmptyTable(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	runXP(t, checkout, "create", "project", "feature-a")
 
 	for _, run := range []struct {
@@ -169,13 +182,13 @@ func mustOpen(t *testing.T, checkout string) core.Workspace {
 
 func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
 	runXP(t, checkout, "status", "1", "done")
-	runXP(t, checkout, "status", "--reason", "Not needed", "S1", "discarded")
-	runXP(t, checkout, "create", "iteration", "2", "Second")
-	closed, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Spike S1 was not needed"})
+	runXP(t, checkout, "status", "--reason", "Not needed", "2", "discarded")
+	runXP(t, checkout, "create", "iteration", "Second")
+	closed, err := workspace.CloseIteration(core.IterationClosing{Number: "1", Reason: "Spike 2 was not needed"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,17 +198,49 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 	_, unknown, unknownStatus := runXP(t, checkout, "show", "iteration", "9")
 
 	want := "Iteration 1: First\nStatus: closed\nCreated: " + closed.CreatedAt + "\nClosed: " + closed.ClosedAt + ", ended\n" +
-		"Reason: Spike S1 was not needed\n\n" +
-		"LABEL  TYPE   STATUS     ESTIMATE  TITLE\n" +
-		"1      story  done       2         Story one\n" +
-		"S1     spike  discarded  30min     Spike one\n"
+		"Reason: Spike 2 was not needed\nFile: " + closed.Path + "\n\n" +
+		"NUMBER  TYPE   PRIORITY  STATUS     ESTIMATE  TITLE      NEEDS\n" +
+		"1       story  normal    done       2         Story one\n" +
+		"2       spike  normal    discarded  30min     Spike one\n"
 	if shown != want || stderr != "" || status != 0 {
 		t.Errorf("xp show iteration 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", shown, stderr, status, want)
 	}
 	if want := "Status: open\n"; !strings.Contains(empty, want) || !strings.HasSuffix(empty, "\nThere is no story or spike in this iteration.\n") {
 		t.Errorf("xp show iteration 2 printed %q, want it open and saying it has no story or spike", empty)
 	}
-	if want := `xp show: iteration "9" does not exist in project "feature-a"` + "\n"; unknown != want || unknownStatus != 1 {
+	if want := `xp show: iteration 9 does not exist in project "feature-a"` + "\n"; unknown != want || unknownStatus != 1 {
 		t.Errorf("xp show iteration 9: error output %q, exit status %d; want %q and 1", unknown, unknownStatus, want)
+	}
+}
+
+func TestShowIterationDrawsTheTracksOfWhatIsOpenAndItsHelpSaysTheirLimits(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	for _, needs := range []string{"1", "", "1,3"} {
+		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--depends-on", needs, "a")
+	}
+
+	mustRun(t, checkout, "status", "--by", "ana", "1", "in_progress")
+	started, err := mustOpen(t, checkout).ReadItem(core.ItemName{Number: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shown := mustRun(t, checkout, "show", "iteration", "1")
+	help := mustRun(t, checkout, "show", "iteration", "--help")
+
+	want := "NUMBER  TYPE   PRIORITY  STATUS       ESTIMATE  TITLE      NEEDS\n" +
+		"1       story  normal    in progress  2         Story one\n" +
+		"3       story  normal    ready        -         a\n" +
+		"2       story  normal    waiting      -         a          1\n" +
+		"4       story  normal    waiting      -         a          1, 3\n" +
+		"\nIn progress:\n  1  " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
+		"\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  1 > 2\n  1, 3 > 4\n"
+	if !strings.HasSuffix(shown, "\n\n"+want) {
+		t.Errorf("xp show iteration 1 printed %q, want it to end with %q", shown, want)
+	}
+	if !strings.Contains(help, "A number in more than one line is the same item") {
+		t.Errorf("xp show iteration --help printed %q, want the limits of the tracks", help)
 	}
 }

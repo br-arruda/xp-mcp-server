@@ -1,60 +1,184 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-func writeBacklog(w io.Writer, backlog core.Backlog) error {
-	return writeTable(w, func(out *printer) {
-		out.printf("Project %s\n\n", backlog.Project)
-		if len(backlog.Iterations) == 0 {
-			out.printf("There is no open iteration in this project.\n")
+type column struct {
+	name    string
+	text    func(core.BacklogItem) string
+	compare func(a, b core.BacklogItem) int
+}
+
+var columns = []column{
+	{"number", func(item core.BacklogItem) string { return strconv.Itoa(item.Number) }, byNumber},
+	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
+		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
+	}},
+	{"status", func(item core.BacklogItem) string { return stateInWords(item.State) }, func(a, b core.BacklogItem) int {
+		return cmp.Compare(slices.Index(core.States, a.State), slices.Index(core.States, b.State))
+	}},
+	{"estimate", estimateInWords, byEstimate},
+	{"created", func(item core.BacklogItem) string { return orDash(dayOf(item)) }, func(a, b core.BacklogItem) int {
+		return strings.Compare(dayOf(a), dayOf(b))
+	}},
+	{"title", func(item core.BacklogItem) string { return orDash(item.Title) }, func(a, b core.BacklogItem) int {
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	}},
+	{"needs", func(item core.BacklogItem) string { return numbers(item.Needs) }, func(a, b core.BacklogItem) int {
+		return slices.Compare(a.Needs, b.Needs)
+	}},
+}
+
+func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, "normal") }
+
+func byNumber(a, b core.BacklogItem) int { return cmp.Compare(a.Number, b.Number) }
+
+// The stories come first, by their points, then the spikes, by the text of their time box, and then what
+// has no estimate.
+func byEstimate(a, b core.BacklogItem) int {
+	group := func(item core.BacklogItem) int {
+		return slices.Index([]bool{item.Points > 0, item.TimeBox != "", true}, true)
+	}
+	return cmp.Or(cmp.Compare(group(a), group(b)), cmp.Compare(a.Points, b.Points), strings.Compare(a.TimeBox, b.TimeBox))
+}
+
+func stateInWords(state string) string { return orDash(strings.ReplaceAll(state, "_", " ")) }
+
+func dayOf(item core.BacklogItem) string {
+	day, _, _ := strings.Cut(item.CreatedAt, "T")
+	return day
+}
+
+// Only a spike is named as what it is: the points already tell a story.
+func estimateInWords(item core.BacklogItem) string {
+	switch {
+	case item.Type == "spike":
+		return strings.TrimSpace("spike " + item.TimeBox)
+	case item.Points == 0:
+		return "-"
+	case item.Points == 1:
+		return "1 point"
+	}
+	return strconv.Itoa(item.Points) + " points"
+}
+
+// sortOrder is the columns that the backlog is sorted by; with none, it stays in the order in which it is
+// to be done.
+type sortOrder []column
+
+func (o *sortOrder) String() string { return "" }
+
+func (o *sortOrder) Set(value string) error {
+	for name := range strings.SplitSeq(value, ",") {
+		name = strings.TrimSpace(name)
+		n := slices.IndexFunc(columns, func(c column) bool { return c.name == name })
+		if n < 0 {
+			return fmt.Errorf("unknown column %q; use %s", name, columnNames())
 		}
-		for i, iteration := range backlog.Iterations {
-			if i > 0 {
-				out.printf("\n")
+		*o = append(*o, columns[n])
+	}
+	return nil
+}
+
+func columnNames() string {
+	names := make([]string, len(columns))
+	for n, c := range columns {
+		names[n] = c.name
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " or " + names[last]
+}
+
+func (o sortOrder) sort(items []core.BacklogItem) {
+	if len(o) == 0 {
+		return
+	}
+	slices.SortStableFunc(items, func(a, b core.BacklogItem) int {
+		for _, column := range o {
+			if order := column.compare(a, b); order != 0 {
+				return order
 			}
-			out.printf("Iteration %s: %s\n", iteration.Label, iteration.Title)
-			if len(iteration.Items) > 0 {
-				out.printf("  LABEL\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
-			}
-			for _, item := range iteration.Items {
-				out.printf("  %s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Status, estimate(item), item.Title)
-			}
-			out.printf("  %d done, %d discarded\n", iteration.DoneItems, iteration.DiscardedItems)
 		}
-		if len(backlog.Iterations) > 0 {
-			out.printf("\n")
-		}
-		out.printf("Closed iterations: %d\n", backlog.ClosedIterations)
+		return byNumber(a, b)
 	})
 }
 
-func estimate(item core.BacklogItem) string {
+// The table has the items of every state together; the other formats keep the states apart.
+func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder) error {
+	return writeTable(w, func(out *printer) {
+		out.printf("Project %s\n", backlog.Project)
+		if len(backlog.Iterations) == 0 {
+			out.printf("\nThere is no open iteration in this project.\n")
+		}
+		for _, iteration := range backlog.Iterations {
+			items := iteration.Items()
+			order.sort(items)
+			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+len(items))
+			if len(items) > 0 {
+				out.printf("\n")
+				writeRow(out, func(c column) string { return strings.ToUpper(c.name) })
+			}
+			for _, item := range items {
+				writeRow(out, func(c column) string { return c.text(item) })
+			}
+			lines := make([]core.ItemLine, len(items))
+			for n, item := range items {
+				lines[n] = item.ItemLine
+			}
+			writeInProgress(out, "  ", lines)
+		}
+		writeProblems(out, backlog.Problems)
+	})
+}
+
+func writeRow(out *printer, text func(column) string) {
+	cells := make([]string, len(columns))
+	for n, c := range columns {
+		cells[n] = text(c)
+	}
+	out.printf("  %s\n", strings.Join(cells, "\t"))
+}
+
+func estimate(item core.ItemLine) string {
 	if item.TimeBox != "" {
 		return item.TimeBox
 	}
-	switch points := item.Points.(type) {
-	case nil:
+	if item.Points == 0 {
 		return "-"
-	case float64:
-		return strconv.FormatFloat(points, 'f', -1, 64)
-	default:
-		return fmt.Sprint(points)
+	}
+	return strconv.Itoa(item.Points)
+}
+
+func writeProblems(out *printer, problems []string) {
+	if len(problems) > 0 {
+		out.printf("\nTo correct by hand:\n  %s\n", strings.ReplaceAll(strings.Join(problems, "\n"), "\n", "\n  "))
 	}
 }
 
+var spacesAtTheEnd = regexp.MustCompile(`(?m) +$`)
+
 func writeTable(w io.Writer, write func(out *printer)) error {
-	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	var aligned strings.Builder
+	table := tabwriter.NewWriter(&aligned, 0, 0, 2, ' ', 0)
 	out := printer{w: table}
 	write(&out)
-	return errors.Join(out.err, table.Flush())
+	if err := errors.Join(out.err, table.Flush()); err != nil {
+		return err
+	}
+	// The last column is empty in most rows.
+	_, err := io.WriteString(w, spacesAtTheEnd.ReplaceAllString(aligned.String(), ""))
+	return err
 }
 
 type printer struct {

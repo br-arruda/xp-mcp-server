@@ -12,37 +12,38 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `usage: %[1]s <verb> [type] [flags] <label>
+const usage = `usage: %[1]s <verb> [type] [flags] <number>
 
 The verb comes first, then the type of record. For a story or a spike the type may be left out,
-because one label names one story or spike in the whole project.
-A label cannot be a word of the command line: a verb, a type, a status or an artifact of the settings.
+because one number names one story or spike in the whole project: 66, or S066 as its file is named.
+The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 
   mcp                                start the MCP server over standard input and output
   backlog                            print the open backlog of the project
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
-  list items|stories|spikes          list the stories and spikes of the project in the order of the backlog
+  list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
   show [story|spike]                 print a story or a spike whole
-  show iteration                     print an iteration whole, with all its stories and spikes
-  show text [story|spike|iteration]  print the text of a story, a spike or an iteration exactly as it is
-  show settings                      print where each artifact of the project lives and the language of the records
+  show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel
+  show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
+  show settings                      print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
-  create story                       create a pending story at the end of an iteration
-  create spike                       create a pending spike at the end of an iteration
+  create story                       create a pending story in an iteration
+  create spike                       create a pending spike in an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
-  edit settings                      change where one artifact of the project lives, moving no file, or the language of the records
-  move [story|spike]                 reorder a story or a spike, or move a pending one to another iteration
+  edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
+  move [story|spike]                 move a pending story or spike to another open iteration
   status [story|spike]               change the status of a story or a spike
   close iteration                    close an iteration whose stories and spikes are all done or discarded
   delete [story|spike]               take a story or a spike out of sight, removing nothing
   recover [story|spike]              bring a deleted story or spike back with the status it had
+  sync                               send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
   install skill                      install the skill this build carries, which tells the assistant how to use the server
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
@@ -51,6 +52,12 @@ Run "%[1]s --version" to see which build of %[1]s this is.`
 type misuse struct{ reason string }
 
 func (m misuse) Error() string { return m.reason }
+
+// invalidValue is of a flag that is in its place, so its message says all there is to correct and the
+// usage does not follow it.
+type invalidValue struct{ reason string }
+
+func (v invalidValue) Error() string { return v.reason }
 
 type help struct {
 	flags     *flag.FlagSet
@@ -78,6 +85,7 @@ var subcommands = map[string]subcommand{
 	"delete":  deleteItem,
 	"recover": recoverItem,
 	"install": install,
+	"sync":    syncRecords,
 }
 
 func main() {
@@ -85,6 +93,40 @@ func main() {
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
+	opened, noticesAreTold, answerIsLost = core.Workspace{}, false, false
+	program.Use(program.Choice{})
+	status := runCommand(name, args, stdout, stderr)
+	if !noticesAreTold {
+		answerIsLost = tellNotices(name, stderr) != nil || answerIsLost
+	}
+	if !answerIsLost {
+		// What could not be forgotten is told again by the next command.
+		_ = opened.Told()
+	}
+	return status
+}
+
+// They go apart from what was asked for, which may be the text of a file or the input of a program.
+func tellNotices(name string, stderr io.Writer) error {
+	var failed []error
+	for _, one := range opened.AlreadyStarted() {
+		_, err := fmt.Fprintf(stderr, "%s: Warning: %s\n", name, one.Notice)
+		failed = append(failed, err)
+	}
+	if remote := opened.Remote(); remote != nil {
+		for _, sentence := range remote.Sentences(commitFor(stderr)) {
+			_, err := fmt.Fprintf(stderr, "%s: %s\n", name, sentence)
+			failed = append(failed, err)
+		}
+	}
+	for _, notice := range program.Notices() {
+		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, notice)
+		failed = append(failed, err)
+	}
+	return errors.Join(failed...)
+}
+
+func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return printUsage(name, stderr)
 	}
@@ -107,14 +149,22 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 	if errors.As(err, &asked) {
 		return printCommandHelp(name, asked, stdout)
 	}
+	if errors.Is(err, errStartLost) || errors.Is(err, errMergeOpen) {
+		return 1
+	}
 	var wrongUse misuse
 	if errors.As(err, &wrongUse) {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongUse.reason)
 		return printUsage(name, stderr)
 	}
+	var wrongValue invalidValue
+	if errors.As(err, &wrongValue) {
+		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongValue.reason)
+		return 2
+	}
 	var refused core.ArgumentError
 	if errors.As(err, &refused) {
-		err = errors.New(refused.Before + "--" + refused.Argument + refused.After)
+		err = errors.New(refused.Before + "--" + strings.ReplaceAll(refused.Argument, "_", "-") + refused.After)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %v\n", name, args[0], err)
@@ -167,13 +217,16 @@ func serveMCP(args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return server.New(workingDir, buildDescription()).Run(context.Background(), &mcp.StdioTransport{})
+	serves := server.New(workingDir, buildDescription())
+	return serves.Run(context.Background(), serves.Over(os.Stdin, os.Stdout))
 }
 
 func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
+	var order sortOrder
+	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -185,7 +238,12 @@ func printBacklog(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog) })
+	for _, iteration := range backlog.Iterations {
+		for _, state := range [][]core.BacklogItem{iteration.InProgress, iteration.Ready, iteration.Waiting, iteration.UnknownStatus} {
+			order.sort(state)
+		}
+	}
+	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order) })
 }
 
 func showItem(args []string, stdout io.Writer) error {
@@ -200,12 +258,12 @@ func showItem(args []string, stdout io.Writer) error {
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
 	project, output, deleted := showFlags(flags)
-	itemType, positional, err := parseItem(flags, args, labelArgument)
+	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = `An iteration is shown with "xp show iteration <label>", ` +
-			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <label>", ` +
-			`and where each artifact of the project lives and the language of the records with "xp show settings".`
+		asked.note = `An iteration is shown with "xp show iteration <number>", ` +
+			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <number>", ` +
+			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings".`
 		return asked
 	}
 	if err != nil {
@@ -219,11 +277,11 @@ func showItem(args []string, stdout io.Writer) error {
 	if *deleted {
 		read = workspace.ReadDeletedItem
 	}
-	item, err := read(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
+	item, err := read(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, workspace, *project, item) })
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
 }
 
 func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, deleted *bool) {
@@ -239,7 +297,7 @@ const (
 )
 
 func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
-	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file of the text")
+	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file")
 }
 
 // The words "iteration", "text" and "settings" are the type of what is shown or edited, so like any type
@@ -260,7 +318,7 @@ func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest [
 func showText(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show text", flag.ContinueOnError)
 	project, output, path := textFlags(flags)
-	recordType, positional, err := parseTyped(flags, args, textTypeWords, labelArgument)
+	recordType, positional, err := parseTyped(flags, args, textTypeWords, numberArgument)
 	if err != nil {
 		return err
 	}
@@ -273,16 +331,16 @@ func showText(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	labels := core.ItemLabels{Project: *project, Label: positional[0], Type: recordType}
+	name := core.ItemName{Project: *project, Number: positional[0], Type: recordType}
 	if *path {
-		textPath, err := workspace.TextPath(labels)
+		textPath, err := workspace.TextPath(name)
 		if err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(stdout, textPath)
 		return err
 	}
-	text, err := workspace.ReadText(labels)
+	text, err := workspace.ReadText(name)
 	if err != nil {
 		return err
 	}
@@ -296,38 +354,25 @@ func moveItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("move", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
-	before := flags.String("before", "", "label of the item it goes before; without it, it goes to the end")
-	iteration := flags.String("iteration", "", "label of the open iteration a pending item goes to")
-	itemType, positional, err := parseItem(flags, args, labelArgument)
-	var asked help
-	if errors.As(err, &asked) {
-		asked.note = "With --iteration its text goes along to the folder of that iteration; " +
-			"when the place there already holds a file, the move is refused and nothing moves."
-		return asked
-	}
+	iteration := flags.String("iteration", "", "number of the open iteration it goes to; needed")
+	itemType, positional, err := parseItem(flags, args, numberArgument)
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
+	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
-	item, err := changePosition(workspace, read, core.ItemMove{
-		Project: *project, Label: positional[0], Before: *before, Iteration: *iteration,
-	})
+	item, err := changeIteration(workspace, read, core.ItemMove{Project: *project, Number: positional[0], Iteration: *iteration})
 	if err != nil {
 		return err
-	}
-	place := "at the end of"
-	if *before != "" {
-		place = fmt.Sprintf("before %q in", *before)
 	}
 	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %q is now %s iteration %q.\n", capitalized(item.Type), item.Label, place, item.Iteration))
+		printf(stdout, "%s %d is now in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
@@ -335,33 +380,50 @@ func changeStatus(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
-	discovery := flags.String("discovery", "", "what the spike found out; needed to conclude a spike")
+	findings := flags.String("findings", "", "what the spike found out, one markdown text; needed to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
-	itemType, positional, err := parseItem(flags, args, labelArgument, "<status>")
+	takeOver := flags.Bool("take-over", false, "start also what is already in progress, after you agreed with who has it")
+	itemType, positional, err := parseItem(flags, args, numberArgument, "<status>")
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
+	if positional[1] == inProgress {
+		workspace.BringNow(*project)
+	}
+	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
-		Project: *project, Label: positional[0], Status: positional[1], Reason: *reason, Discovery: *discovery, By: *by,
+		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings, By: *by, TakeOver: *takeOver,
 	})
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, printf(stdout, "%s %q of iteration %q is now %s.\n",
-		capitalized(item.Type), item.Label, item.Iteration, item.Status))
+	if positional[1] == inProgress && workspace.LostStart(item) {
+		return errors.Join(writeRecord(stdout, *output, item, func() error { return nil }), errStartLost)
+	}
+	more := ""
+	if item.TakenFrom != "" {
+		more = "It was taken over from who had it " + item.TakenFrom + ".\n"
+	}
+	if item.Warning != "" {
+		more += "Warning: " + item.Warning + "\n"
+	}
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now %s.\n%s",
+		capitalized(item.Type), item.Number, item.Iteration, item.Status, more))
 }
 
-func changePosition(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
+// errStartLost makes the command fail with nothing more to print: who has the item is among the notices.
+var errStartLost = errors.New("another host had already started the item")
+
+func changeIteration(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
 	move.Version = read.Version
-	item, err := workspace.ChangeItemPosition(move)
+	item, err := workspace.MoveItem(move)
 	return item, shownIfStale(workspace, read, move.Project, err)
 }
 
@@ -379,29 +441,29 @@ func closeRecord(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "what was not delivered and why; needed when an item of it was discarded")
-	recordType, positional, err := typed(flags, args, []string{iterationType}, []string{labelArgument})
+	recordType, positional, err := typed(flags, args, []string{iterationType}, []string{numberArgument})
 	if err != nil {
 		return err
 	}
 	if recordType == "" {
-		return misuse{`name the type of what to close, as in "close iteration <label>"`}
+		return misuse{`name the type of what to close, as in "close iteration <number>"`}
 	}
-	if err := checkCount(positional, []string{labelArgument}); err != nil {
+	if err := checkCount(positional, []string{numberArgument}); err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
-	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Label: positional[0], Reason: *reason})
+	iteration, err := workspace.CloseIteration(core.IterationClosing{Project: *project, Number: positional[0], Reason: *reason})
 	if err != nil {
 		return err
 	}
 	return writeRecord(stdout, *output, iteration,
-		printf(stdout, "Iteration %q is now closed, %s.\n", iteration.Label, iteration.Ending))
+		printf(stdout, "Iteration %d is now closed, %s.\n", iteration.Number, iteration.Ending))
 }
 
-const labelArgument = "<label>"
+const numberArgument = "<number>"
 
 func projectFlag(flags *flag.FlagSet) *string {
 	return flags.String("project", "", "label of the project")
@@ -422,6 +484,10 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return help{flags: flags, arguments: arguments}
+	}
+	// The package flag tells one error from another only by the text.
+	if err != nil && strings.HasPrefix(err.Error(), "invalid ") {
+		return invalidValue{err.Error()}
 	}
 	if err != nil {
 		return misuse{err.Error()}
@@ -455,9 +521,7 @@ func parseTyped(flags *flag.FlagSet, args, typeWords []string, arguments ...stri
 	return recordType, positional, checkCount(positional, arguments)
 }
 
-// The type word comes first or after the flags, right before the arguments. Without it, a word of the
-// command line is not a label; right after it, any word is, so that a record an earlier build labeled with
-// such a word is still reached.
+// The type word comes first or after the flags, right before the arguments.
 func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType string, positional []string, err error) {
 	if len(args) > 0 && slices.Contains(typeWords, args[0]) {
 		err := parseFlags(flags, args[1:], arguments)
@@ -471,15 +535,29 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 		return positional[0], positional[1:], nil
 	}
 	if len(positional) > 0 && slices.Contains(core.ReservedLabels(), positional[0]) {
-		return "", nil, misuse{fmt.Sprintf("%q is a word of the command line, not a label", positional[0])}
+		return "", nil, misuse{fmt.Sprintf("%q is a word of the command line, not a number", positional[0])}
 	}
 	return "", positional, nil
 }
+
+// What the command has to say besides its answer is told by run after it, also when the command failed.
+var (
+	opened         core.Workspace
+	noticesAreTold bool
+	answerIsLost   bool
+)
 
 func openWorkspace() (core.Workspace, error) {
 	workingDir, err := os.Getwd()
 	if err != nil {
 		return core.Workspace{}, err
 	}
-	return core.OpenWorkspace(workingDir)
+	opened, err = core.OpenWorkspace(workingDir)
+	return opened, err
+}
+
+// openToChange is for a command that reads only to make its own write.
+func openToChange() (core.Workspace, error) {
+	workspace, err := openToWrite()
+	return workspace.AsItIsHere(), err
 }

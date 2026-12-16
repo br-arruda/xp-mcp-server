@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"io"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -35,15 +37,18 @@ func listProjects(args []string, stdout io.Writer) error {
 }
 
 func writeProjects(w io.Writer, projects core.Projects) error {
+	var problems []string
 	return writeTable(w, func(out *printer) {
 		if len(projects.Projects) == 0 {
 			out.printf("There is no project in this repository.\n")
 		} else {
-			out.printf("LABEL\tSTATUS\n")
+			out.printf("LABEL\n")
 		}
 		for _, project := range projects.Projects {
-			out.printf("%s\t%s\n", project.Label, project.Status+project.Problem)
+			out.printf("%s\n", project.Label)
+			problems = append(problems, project.Problems...)
 		}
+		writeProblems(out, problems)
 	})
 }
 
@@ -75,13 +80,14 @@ func writeIterations(w io.Writer, iterations core.Iterations, status string) err
 			}
 			out.printf("There is no %siteration in this project.\n", status)
 		} else {
-			out.printf("LABEL\tSTATUS\tENDING\tCLOSED\tPENDING\tIN PROGRESS\tDONE\tDISCARDED\tTITLE\n")
+			out.printf("NUMBER\tSTATUS\tENDING\tCLOSED\tIN PROGRESS\tREADY\tWAITING\tDONE\tDISCARDED\tTITLE\n")
 		}
 		for _, iteration := range iterations.Iterations {
-			out.printf("%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%s\n", iteration.Label, iteration.Status,
-				orDash(iteration.Ending), orDash(iteration.ClosedAt), iteration.PendingItems, iteration.InProgressItems,
+			out.printf("%d\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\n", iteration.Number, iteration.Status,
+				orDash(iteration.Ending), orDash(iteration.ClosedAt), iteration.InProgressItems, iteration.ReadyItems, iteration.WaitingItems,
 				iteration.DoneItems, iteration.DiscardedItems, iteration.Title)
 		}
+		writeProblems(out, iterations.Problems)
 	})
 }
 
@@ -99,7 +105,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		project := projectFlag(flags)
 		output := outputFlag(flags)
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
-		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, in_progress, done or discarded")
+		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready or waiting, in_progress, done or discarded")
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
 		if err := parse(flags, args); err != nil {
 			return err
@@ -126,11 +132,13 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 		if len(items.Items) == 0 {
 			out.printf("There is no %s to list in this project.\n", noun)
 		} else {
-			out.printf("LABEL\tTYPE\tITERATION\tSTATUS\tESTIMATE\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tITERATION\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
 		for _, item := range items.Items {
-			out.printf("%s\t%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Iteration, item.Status, estimate(item.BacklogItem), item.Title)
+			out.printf("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, item.Priority, stateInWords(item.State),
+				estimate(item.ItemLine), item.Title, numbers(item.Needs))
 		}
+		writeProblems(out, items.Problems)
 	})
 }
 
@@ -151,10 +159,10 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 		if len(deleted.Items) == 0 {
 			out.printf("There is no deleted %s in this project.\n", noun)
 		} else {
-			out.printf("LABEL\tTYPE\tITERATION\tSTATUS BEFORE\tDELETED\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tITERATION\tSTATUS BEFORE\tDELETED\tTITLE\n")
 		}
 		for _, item := range deleted.Items {
-			out.printf("%s\t%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Iteration, item.StatusBeforeDeletion, item.DeletedAt, item.Title)
+			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, stateInWords(item.StatusBeforeDeletion), item.DeletedAt, item.Title)
 		}
 	})
 }
@@ -163,7 +171,15 @@ func showIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show iteration", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	if err := parse(flags, args, labelArgument); err != nil {
+	err := parse(flags, args, numberArgument)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "The tracks have only what is open in the iteration. What is after a \">\" waits for all that is right before it, also when " +
+			"it does so through an item of another iteration, and what no line puts in sequence can go in parallel. A number in more than one line is the " +
+			"same item, which waits for what is before it in each of them. NEEDS also has what is of other iterations."
+		return asked
+	}
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -174,27 +190,37 @@ func showIteration(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, workspace, iteration) })
+	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, iteration) })
 }
 
-func writeIteration(w io.Writer, workspace core.Workspace, iteration core.WholeIteration) error {
+func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 	return writeTable(w, func(out *printer) {
-		out.printf("Iteration %s: %s\nStatus: %s\nCreated: %s\n", iteration.Label, iteration.Title, iteration.Status, iteration.CreatedAt)
+		out.printf("Iteration %d: %s\nStatus: %s\nCreated: %s\n", iteration.Number, iteration.Title, iteration.Status, iteration.CreatedAt)
 		if iteration.ClosedAt != "" {
 			out.printf("Closed: %s, %s\n", iteration.ClosedAt, iteration.Ending)
 		}
 		if iteration.Reason != "" {
 			out.printf("Reason: %s\n", iteration.Reason)
 		}
-		writeTextPlace(out, workspace, iteration.Project, iteration.TextPlace)
+		out.printf("File: %s\n", iteration.Path)
 		out.printf("\n")
 		if len(iteration.Items) == 0 {
 			out.printf("There is no story or spike in this iteration.\n")
 		} else {
-			out.printf("LABEL\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
 		for _, item := range iteration.Items {
-			out.printf("%s\t%s\t%s\t%s\t%s\n", item.Label, item.Type, item.Status, estimate(item.BacklogItem), item.Title)
+			out.printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine),
+				item.Title, numbers(item.Needs))
 		}
+		lines := make([]core.ItemLine, len(iteration.Items))
+		for n, item := range iteration.Items {
+			lines[n] = item.ItemLine
+		}
+		writeInProgress(out, "", lines)
+		if len(iteration.Tracks) > 0 {
+			out.printf("\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
+		}
+		writeProblems(out, iteration.Problems)
 	})
 }

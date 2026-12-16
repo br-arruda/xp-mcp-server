@@ -13,8 +13,9 @@ in a folder the request names.
 1. Confirm with the client the behaviour, the acceptance and the decisions still missing. The
    writer does not talk to the client. In a bug, the questions of "Understand" are yours; the
    reading of the code and the hypotheses go with the writer.
-2. Set the item to `in_progress` in the server, with `by`, unless you are resuming one that
-   is already in progress ([records.md](records.md)).
+2. Set the item to `in_progress` in the server, with `by`, unless you are resuming yours. A
+   refusal or an `already_started` means that somebody else has it: stop
+   ([records.md](records.md)).
 3. Note the current commit (`git rev-parse HEAD`) and check that the working tree is clean. A
    pending change that does not belong to the story: settle it with the client first.
 4. Delegate one whole story at a time, not one cycle at a time. A story of 13 points or more: break
@@ -24,7 +25,7 @@ in a folder the request names.
 
 Write the complete request, in this order:
 
-- **Story:** label, title and acceptance criteria, in full. For a bug: the symptom, how to
+- **Story:** number, title and acceptance criteria, in full. For a bug: the symptom, how to
   reproduce it and what the client confirmed. For a spike: its uncertainties, its time box
   and its limits.
 - **Confirmed decisions** of the conversation that affect the change, one per line.
@@ -34,8 +35,8 @@ Write the complete request, in this order:
   for tests, lint and types of the project.
 - **Screen:** when there is an interface, who uses it, the tasks and the main action, and the
   usability rules of the project.
-- **Limits:** what not to touch, the authorizations in force and, for a spike kept outside
-  the repository, the folder the writer may write in.
+- **Limits:** what not to touch, the authorizations in force, how the commits name the story
+  and, for a spike, its folder among the records, where the writer may write its code.
 - **Procedure:** the absolute paths of `references/code.md` and `references/writer.md` of
   this skill, with the instruction to read both first and act as the writer.
 
@@ -49,7 +50,7 @@ Use a subagent that can edit files and run commands. When the environment lets y
 give the writer a cheaper model than the one that plans.
 
 **Label the delegation.** When the environment lets a delegation carry a name or a short
-description, write there the iteration and the label of the story, in the client's language,
+description, write there the iteration and the number of the story, in the client's language,
 with a few words of what it does: the client watches the subagents by that label and cannot
 tell one writer from another without it. Start a new writer for each story; resume a writer
 only for corrections of the story it wrote, so that its label stays true.
@@ -72,7 +73,7 @@ the client, check the acceptance yourself:
    and delegate again from the point of resumption.
 6. Acceptance met: hand the change to the reviewer, who attacks it ([review.md](review.md)).
    A change of text only skips this step.
-7. Approved by the reviewer: set the item to `done`, write what was learned in the file of the
+7. Approved by the reviewer: set the item to `done`, write what was learned in the text of the
    iteration, and notify the client as below. If it was the last item open in the iteration,
    go on to "The end of the iteration" in [review.md](review.md) and then to
    [closing.md](closing.md).

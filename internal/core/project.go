@@ -1,104 +1,189 @@
 package core
 
 import (
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-const now = `strftime('%Y-%m-%dT%H:%M:%fZ')`
-
-type projectDocument struct {
-	Repository repositoryIdentity `json:"repository"`
-}
-
-type repositoryIdentity struct {
-	Host string `json:"host"`
-	Path string `json:"path"`
-}
-
 type Project struct {
-	ID        int64  `json:"id"`
-	Label     string `json:"label"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
+	Label string `json:"label"`
+	Path  string `json:"path"`
 }
 
-func (w Workspace) CreateProject(label string) (Project, error) {
+func refuseLabel(label string) error {
 	if err := ValidateProjectLabel(label); err != nil {
-		return Project{}, err
-	}
-	if err := refuseReservedLabel("project", label); err != nil {
-		return Project{}, err
-	}
-	if _, err := w.projectsFolder(); err != nil {
-		return Project{}, err
-	}
-	path := w.databasePath(label)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return Project{}, err
-	}
-	var project Project
-	err := writeInTransaction(path, func(tx *sql.Tx) (err error) {
-		project, err = recordProject(tx, label, w.identity())
 		return err
-	})
-	return project, err
-}
-
-func recordProject(tx *sql.Tx, label string, identity repositoryIdentity) (Project, error) {
-	var project Project
-	var host, path sql.NullString
-	err := tx.QueryRow(`SELECT id, label, status, created_at,
-		document ->> '$.repository.host', document ->> '$.repository.path'
-		FROM records WHERE type = 'project'`).
-		Scan(&project.ID, &project.Label, &project.Status, &project.CreatedAt, &host, &path)
-	if errors.Is(err, sql.ErrNoRows) {
-		return insertProject(tx, label, identity)
 	}
-	if err != nil {
-		return Project{}, err
-	}
-	if !host.Valid || !path.Valid {
-		return Project{}, incompleteRecord(label)
-	}
-	recorded := repositoryIdentity{Host: host.String, Path: path.String}
-	if project.Label != label {
-		return Project{}, recordOfAnotherProject(label, project.Label)
-	}
-	if err := checkBelongs(label, recorded, identity); err != nil {
-		return Project{}, err
-	}
-	return project, nil
-}
-
-func incompleteRecord(folder string) error {
-	return fmt.Errorf("the project record in the folder %q is incomplete: it lacks the host or the path of its repository", folder)
-}
-
-func (w Workspace) identity() repositoryIdentity {
-	return repositoryIdentity{Host: w.repository.Host, Path: w.repository.Organization + "/" + w.repository.Name}
-}
-
-func checkBelongs(label string, recorded, identity repositoryIdentity) error {
-	if recorded != identity {
-		return fmt.Errorf("project %q belongs to the repository %s/%s, not to %s/%s",
-			label, recorded.Host, recorded.Path, identity.Host, identity.Path)
+	if slices.Contains(reservedLabels, label) {
+		return fmt.Errorf("the project label %q is a word of the command line; a label cannot be any of: %s",
+			label, strings.Join(reservedLabels, ", "))
 	}
 	return nil
 }
 
-func insertProject(tx *sql.Tx, label string, identity repositoryIdentity) (Project, error) {
-	document, err := json.Marshal(projectDocument{Repository: identity})
+// RefuseNewProject is for before the programs are confirmed, so that nothing is kept for a project that would be
+// refused. Without a git that can be used yet, the repository is left for later.
+func RefuseNewProject(workingDir, label string) error {
+	if err := refuseLabel(label); err != nil {
+		return err
+	}
+	git, err := FindProgram("git")
+	if err != nil || git.Err() != nil {
+		return err
+	}
+	_, err = FindRepository(workingDir)
+	return err
+}
+
+func (w Workspace) CreateProject(label string) (Project, error) {
+	if err := refuseLabel(label); err != nil {
+		return Project{}, err
+	}
+	if w.repository == (Repository{}) {
+		return Project{}, errNotOpened
+	}
+	place := w.config.Of(w.name(), label)
+	// Another host may have created it, with settings that a new one would not have.
+	w.exchange(place)
+	err := w.storeOf(label).Write(label, func(tree fs.FS) (gitstore.Change, error) {
+		if isProject(tree, label) {
+			return gitstore.Change{}, w.checkBelongs(records.ReadProject(tree, label))
+		}
+		file, err := records.NewProject(label, w.identity())
+		return gitstore.Change{Message: label + ": created", Files: []records.File{file}}, err
+	}, func(fs.FS) error { return nil })
 	if err != nil {
 		return Project{}, err
 	}
-	project := Project{Label: label, Status: statusOpen}
-	err = tx.QueryRow(`INSERT INTO records (type, label, status, created_at, updated_at, document)
-		VALUES ('project', ?, ?, `+now+`, `+now+`, ?) RETURNING id, created_at`,
-		label, project.Status, string(document)).Scan(&project.ID, &project.CreatedAt)
-	return project, err
+	w.exchange(place)
+	return Project{Label: label, Path: w.pathOf(label)}, nil
+}
+
+type Projects struct {
+	Projects []ListedProject `json:"projects"`
+}
+
+type ListedProject struct {
+	Label    string   `json:"label"`
+	Problems []string `json:"problems,omitempty"`
+}
+
+// A project of another repository, or whose file is broken, is listed with its problem rather than
+// refusing the whole list, because the person needs the labels most when one of them is wrong.
+func (w Workspace) ReadProjects() (Projects, error) {
+	projects := Projects{Projects: []ListedProject{}}
+	if w.repository == (Repository{}) {
+		return Projects{}, errNotOpened
+	}
+	w.refresh(w.placesOf(""))
+	found, err := w.projectsIn(w.config.AllOf(w.name()))
+	for _, project := range found {
+		listed := ListedProject{Label: project.Label, Problems: w.problems(project.Problems)}
+		if err := w.checkBelongs(project); err != nil {
+			listed.Problems = append(listed.Problems, err.Error())
+		}
+		projects.Projects = append(projects.Projects, listed)
+	}
+	return projects, err
+}
+
+// A project left in a repository where the configuration does not look for it is as none: its label
+// would name the one that is where it says.
+func (w Workspace) projectsIn(places []config.Place) ([]records.Project, error) {
+	var projects []records.Project
+	for _, place := range places {
+		err := w.storeIn(place).Read(func(tree fs.FS) error {
+			found, err := listProjects(tree)
+			projects = append(projects, slices.DeleteFunc(found, func(project records.Project) bool {
+				return w.config.Of(w.name(), project.Label) != place
+			})...)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	slices.SortFunc(projects, func(a, b records.Project) int { return strings.Compare(a.Label, b.Label) })
+	return projects, nil
+}
+
+// The folder may hold what earlier versions left, so a folder is a project only with its file.
+func listProjects(tree fs.FS) ([]records.Project, error) {
+	entries, err := fs.ReadDir(tree, ".")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var projects []records.Project
+	for _, entry := range entries {
+		if entry.IsDir() && isProject(tree, entry.Name()) {
+			projects = append(projects, records.ReadProject(tree, entry.Name()))
+		}
+	}
+	return projects, nil
+}
+
+// A file that cannot be opened is the problem of its own project.
+func isProject(tree fs.FS, label string) bool {
+	_, err := fs.Stat(tree, records.ProjectPath(label))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// A project whose file does not say its repository, as one written by hand, belongs where it is.
+func (w Workspace) checkBelongs(project records.Project) error {
+	if recorded := project.Settings.Repository; recorded != "" && recorded != w.identity() {
+		return fmt.Errorf("project %q belongs to the repository %s, not to %s", project.Label, recorded, w.identity())
+	}
+	return nil
+}
+
+func (w Workspace) chooseProject(label string) (string, error) {
+	places := w.placesOf(label)
+	projects, err := w.projectsIn(places)
+	if err != nil {
+		return "", err
+	}
+	if label != "" {
+		n := slices.IndexFunc(projects, func(project records.Project) bool { return project.Label == label })
+		if n < 0 {
+			return "", fmt.Errorf("project %q does not exist in this repository; its records would be in %s", label, w.pathOf(label))
+		}
+		return label, w.checkBelongs(projects[n])
+	}
+	var labels []string
+	for _, project := range projects {
+		if w.checkBelongs(project) == nil {
+			labels = append(labels, project.Label)
+		}
+	}
+	switch len(labels) {
+	case 0:
+		var folders []string
+		for _, place := range places {
+			folders = append(folders, w.storeIn(place).Path())
+		}
+		return "", fmt.Errorf("there is no project in this repository, whose records would be in %s; create one first", strings.Join(folders, " or "))
+	case 1:
+		return labels[0], nil
+	default:
+		return "", fmt.Errorf("there is more than one project in this repository; give the label of one of %s", quoted(labels))
+	}
+}
+
+func quoted(labels []string) string {
+	all := make([]string, len(labels))
+	for i, label := range labels {
+		all[i] = strconv.Quote(label)
+	}
+	return strings.Join(all, ", ")
 }

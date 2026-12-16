@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -26,4 +27,24 @@ func checkFolderName(name string) error {
 		return errors.New("it contains a control character")
 	}
 	return nil
+}
+
+// The command line reads these words as its verbs, its types and its operands, so a project labeled
+// with one could not be told from them.
+var reservedLabels = func() []string {
+	words := slices.Concat(
+		[]string{"mcp", "backlog", "list", "show", "create", "edit", "move", "status", "close", "delete", "recover", "install", "sync"},
+		[]string{"project", "projects", "iteration", "iterations", "item", "items", "story", "stories", "spike", "spikes",
+			"text", "settings", "language", "skill"},
+		itemStatuses, []string{statusDeleted}, iterationStatuses, sectionNames)
+	for _, destination := range defaultStorage {
+		if !slices.Contains(words, destination.Artifact) {
+			words = append(words, destination.Artifact)
+		}
+	}
+	return words
+}()
+
+func ReservedLabels() []string {
+	return slices.Clone(reservedLabels)
 }

@@ -2,33 +2,178 @@ package core
 
 import (
 	"errors"
-	"os"
+	"io/fs"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type Workspace struct {
-	home       string
 	repository Repository
+	config     config.Config
+	exchanges  *exchanges
+	asItIsHere bool
 }
 
+var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
+
 func OpenWorkspace(workingDir string) (Workspace, error) {
-	home := os.Getenv("HOME")
-	if home == "" {
-		return Workspace{}, errors.New("HOME is not set")
+	// What the person confirmed comes first, because the git that finds the repository is one of those programs.
+	if _, err := readConfig(); err != nil {
+		return Workspace{}, err
 	}
 	repository, err := FindRepository(workingDir)
 	if err != nil {
 		return Workspace{}, err
 	}
-	return Workspace{home: home, repository: repository}, nil
+	return WorkspaceOf(repository)
 }
 
-func (w Workspace) projectsFolder() (string, error) {
-	if w.home == "" {
-		return "", errors.New("the workspace was not opened with OpenWorkspace")
+// WorkspaceOf reads the configuration as it is now, so who holds the repository for long calls it again
+// before each use, and never writes where the records are no more.
+func WorkspaceOf(repository Repository) (Workspace, error) {
+	read, err := readConfig()
+	if err != nil {
+		return Workspace{}, err
 	}
-	return repositoryFolder(w.home, w.repository.Organization, w.repository.Name), nil
+	// Every command is told what there is to say about git, also one that finds all it needs without it.
+	if err := program.Find("git").Err(); err != nil {
+		return Workspace{}, gitstore.Explain(err)
+	}
+	return Workspace{
+		repository: repository, config: read,
+		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
+	}, nil
 }
 
-func (w Workspace) databasePath(project string) string {
-	return DatabasePath(w.home, w.repository.Organization, w.repository.Name, project)
+// Repository answers what OpenWorkspace found, for who opens it again with WorkspaceOf.
+func (w Workspace) Repository() Repository { return w.repository }
+
+func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
+
+func (w Workspace) storeIn(place config.Place) gitstore.Store {
+	return gitstore.New(place.Folder, w.name(), place.Remote)
+}
+
+func (w Workspace) storeOf(label string) gitstore.Store {
+	return w.storeIn(w.config.Of(w.name(), label))
+}
+
+// The path of a record starts with the label of its project.
+func (w Workspace) pathOf(record string) string {
+	label, _, _ := strings.Cut(record, "/")
+	return w.storeOf(label).Path(record)
+}
+
+func (w Workspace) identity() string {
+	return w.repository.Host + "/" + w.name()
+}
+
+// AsItIsHere answers the workspace for who reads only to write: with what is new on the remote brought by
+// that reading, the write would be taken for one made after it, and would go over it in silence. The
+// exchange that follows the write joins the two.
+func (w Workspace) AsItIsHere() Workspace {
+	w.asItIsHere = true
+	return w
+}
+
+// chooseHere does not wait for the network, except when the project is not here, as in the first use.
+func (w Workspace) chooseHere(label string) (string, error) {
+	chosen, err := w.chooseProject(label)
+	if err != nil {
+		w.refresh(w.placesOf(label))
+		chosen, err = w.chooseProject(label)
+	}
+	return chosen, err
+}
+
+func (w Workspace) read(label string, read func(records.Project, fs.FS) error) error {
+	if w.repository == (Repository{}) {
+		return errNotOpened
+	}
+	choose := w.chooseHere
+	if !w.asItIsHere {
+		w.refresh(w.placesOf(label))
+		choose = w.chooseProject
+	}
+	chosen, err := choose(label)
+	if err != nil {
+		return err
+	}
+	return w.storeOf(chosen).Read(func(tree fs.FS) error {
+		project, err := records.Read(tree, chosen)
+		if err != nil {
+			return err
+		}
+		return read(project, tree)
+	})
+}
+
+func (w Workspace) write(label string, names named, plan func(*draft) error, answer func(records.Project, newNumbers) error) error {
+	if w.repository == (Repository{}) {
+		return errNotOpened
+	}
+	chosen, err := w.chooseHere(label)
+	if err != nil {
+		return err
+	}
+	if err := w.refuseIfRenumbered(); err != nil {
+		return err
+	}
+	if err := w.storeOf(chosen).Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
+		// A join that was interrupted is finished by now, with what it has to tell.
+		if err := w.refuseOldNumbers(chosen, names); err != nil {
+			return gitstore.Change{}, err
+		}
+		project, err := records.Read(tree, chosen)
+		if err != nil {
+			return gitstore.Change{}, err
+		}
+		d := draft{project: project, tree: tree}
+		if err := plan(&d); err != nil {
+			return gitstore.Change{}, w.withWholePaths(err)
+		}
+		if err := d.refuseBrokenPlaces(); err != nil {
+			return gitstore.Change{}, w.withWholePaths(err)
+		}
+		return d.change, nil
+	}, func(tree fs.FS) error {
+		project, err := records.Read(tree, chosen)
+		if err != nil {
+			return err
+		}
+		return answer(project, nil)
+	}); err != nil {
+		return err
+	}
+	return w.sendAnd(chosen, answer)
+}
+
+func (w Workspace) problems(found []records.Problem) []string {
+	var texts []string
+	for _, problem := range found {
+		texts = append(texts, w.withWholePath(problem).Error())
+	}
+	return texts
+}
+
+// The path is whole, because who corrects the record opens its file.
+func (w Workspace) withWholePath(problem records.Problem) records.Problem {
+	problem.Path = w.pathOf(problem.Path)
+	return problem
+}
+
+func (w Workspace) withWholePaths(err error) error {
+	refused, corrects := errors.AsType[mustBeCorrected](err)
+	if !corrects {
+		return err
+	}
+	var whole mustBeCorrected
+	for _, problem := range refused {
+		whole = append(whole, w.withWholePath(problem))
+	}
+	return whole
 }

@@ -1,0 +1,574 @@
+// Package gitstore keeps the records in an ordinary git repository: the files a person sees are the
+// ones that count, and every write of xp is one commit of the paths it changed.
+package gitstore
+
+import (
+	"bytes"
+	"cmp"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+type Store struct{ root, folder, remote string }
+
+// New takes the root of the repository, the folder in it where the paths of the records start, and the
+// address that its origin must have; with an empty one, the remotes are left alone.
+func New(root, folder, remote string) Store {
+	return Store{root: root, folder: folder, remote: remote}
+}
+
+// Change is what a write asks for; with neither a file nor a move, nothing is written.
+type Change struct {
+	Message string
+	Move    *records.Move
+	Files   []records.File
+}
+
+// Paths answers every one that the change writes, moves or removes.
+func (c Change) Paths() []string {
+	var paths []string
+	if c.Move != nil {
+		paths = append(paths, c.Move.From, c.Move.To)
+	}
+	for _, file := range c.Files {
+		paths = append(paths, file.Path)
+	}
+	return paths
+}
+
+// The file that holds the text now, when the change also moves it.
+func (c Change) sourceOf(file records.File) string {
+	if c.Move == nil || !inPath(file.Path, c.Move.To) {
+		return file.Path
+	}
+	return c.Move.From + strings.TrimPrefix(file.Path, c.Move.To)
+}
+
+func inPath(file, place string) bool { return strings.HasPrefix(file+"/", place+"/") }
+
+func (s Store) Path(parts ...string) string {
+	return filepath.Join(append([]string{s.root, s.folder}, parts...)...)
+}
+
+func (s Store) git(parts ...string) string {
+	return filepath.Join(append([]string{s.root, ".git"}, parts...)...)
+}
+
+// Read waits for the write in course, so that no read sees half of one.
+func (s Store) Read(read func(fs.FS) error) error {
+	if _, err := os.Stat(s.git(joinFile)); err == nil {
+		if err := s.locked(writer.open); err != nil {
+			return err
+		}
+	}
+	lock, err := takeLock(s.git(lockFile), os.O_RDONLY, syscall.LOCK_SH)
+	if errors.Is(err, fs.ErrNotExist) {
+		return read(os.DirFS(s.Path()))
+	}
+	if err != nil {
+		return err
+	}
+	return errors.Join(read(os.DirFS(s.Path())), lock.Close())
+}
+
+// Write commits apart what is not committed in the records of the project, and then what plan answers
+// from the files as they are. Plan is asked again when a file changes or another git commits meanwhile.
+// Answer reads the files as the write left them, before another write.
+func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) error {
+	if err := os.MkdirAll(s.Path(), 0o700); err != nil {
+		return err
+	}
+	err := s.locked(func(w writer) error {
+		if err := w.write(project, plan); err != nil {
+			return err
+		}
+		return answer(os.DirFS(s.Path()))
+	})
+	if err == nil {
+		s.clean()
+	}
+	return err
+}
+
+// locked does it again when a file changes or another git commits meanwhile.
+func (s Store) locked(act func(writer) error) error {
+	if err := os.MkdirAll(s.git(), 0o700); err != nil {
+		return err
+	}
+	lock, err := takeLock(s.git(lockFile), os.O_RDWR|os.O_CREATE, syscall.LOCK_EX)
+	if err != nil {
+		return err
+	}
+	w := writer{Store: s, lock: lock, ignored: map[string]bool{}}
+	for range 10 {
+		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
+			break
+		}
+	}
+	return errors.Join(err, lock.Close())
+}
+
+type writer struct {
+	Store
+	lock *os.File
+	// The records that the person ignores and that the write changes; the others stay ignored.
+	ignored map[string]bool
+}
+
+var errChangedMeanwhile = errors.New("the records kept changing while they were being written, and nothing was changed; try again")
+
+// open makes the repository ready, also after a command that was killed.
+func (w writer) open() error {
+	w = w.whole()
+	if err := w.waitForGit(); err != nil {
+		return err
+	}
+	if err := w.initialize(); err != nil {
+		return err
+	}
+	if err := w.setOrigin(); err != nil {
+		return err
+	}
+	return w.finishJoin()
+}
+
+func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
+	if err := w.open(); err != nil {
+		return err
+	}
+	if err := w.refuseUnfinishedWork(); err != nil {
+		return err
+	}
+	waiting, err := w.commitWhatIsNot(project)
+	if err != nil {
+		return err
+	}
+	seen := remembered{FS: os.DirFS(w.Path()), contents: map[string][]byte{}}
+	change, err := plan(seen)
+	if err != nil {
+		return err
+	}
+	change.Files = slices.DeleteFunc(change.Files, func(file records.File) bool {
+		before, existed := seen.contents[file.Path]
+		return existed && bytes.Equal(before, file.Content)
+	})
+	if change.Move == nil && len(change.Files) == 0 {
+		return nil
+	}
+	if err := w.refuseInsideAnother(change); err != nil {
+		return err
+	}
+	if err := w.refuseOver(waiting, change); err != nil {
+		return err
+	}
+	return w.apply(change, seen.contents)
+}
+
+// Whatever is the reason for a change by hand not to be committed, no write goes over it. What can
+// still be committed is, when the write is asked again.
+func (w writer) refuseOver(waiting []string, change Change) error {
+	left, err := w.status(append([]string{"--ignored", "--"}, change.Paths()...)...)
+	if err != nil {
+		return err
+	}
+	var written []string
+	for _, file := range change.Files {
+		written = append(written, change.sourceOf(file))
+	}
+	again := false
+	for _, entry := range left {
+		// Another repository keeps what is in it, and what is ignored and not written goes along in a move.
+		if strings.HasSuffix(entry.file, "/") || entry.ignored && !slices.Contains(written, entry.file) {
+			continue
+		}
+		if records.RecordOf(entry.file) == "" || slices.Contains(waiting, entry.file) {
+			return fmt.Errorf("%s has a change by hand that xp cannot commit, so nothing was changed; "+
+				"correct the problems that the backlog shows, or commit the change with git, and try again", w.Path(entry.file))
+		}
+		if entry.ignored {
+			w.ignored[entry.file] = true
+		}
+		again = true
+	}
+	if again {
+		return errChangedMeanwhile
+	}
+	return nil
+}
+
+// Git says nothing of a file in a folder that is another repository, and takes none from there, unless
+// it already had something of that folder.
+func (w writer) refuseInsideAnother(change Change) error {
+	for _, file := range change.Files {
+		for _, place := range []string{file.Path, change.sourceOf(file)} {
+			for folder := w.Path(path.Dir(place)); folder != filepath.Clean(w.root); folder = filepath.Dir(folder) {
+				if _, err := os.Stat(filepath.Join(folder, ".git")); err != nil {
+					continue
+				}
+				held, err := w.run(nil, "ls-files", "-z", "--", folder)
+				if err != nil {
+					return err
+				}
+				if held == "" {
+					return fmt.Errorf("%s is a git repository of its own, whose files cannot be committed with the records, so nothing was "+
+						"changed; move or remove the .git in it, and try again", folder)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// A commit would join a merge, be lost with a commit that no branch holds, or take the marks of a
+// conflict for the text of a record.
+func (w writer) refuseUnfinishedWork() error {
+	head, err := os.ReadFile(w.git("HEAD"))
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(string(head), "ref: ") {
+		return fmt.Errorf("the repository of the records, %s, is not on a branch, so nothing was changed; finish the rebase, or go back with git switch, and try again", w.root)
+	}
+	conflicts, err := w.run(nil, "diff", "--name-only", "--no-relative", "--diff-filter=U", "-z")
+	if err != nil {
+		return err
+	}
+	if conflicts == "" {
+		return w.refuseInCourse()
+	}
+	text := "there are conflicts in the records, so nothing was changed; correct each file, take it as solved with git add, and try again:"
+	if _, err := os.Stat(w.git("MERGE_HEAD")); err == nil && w.remote != "" {
+		text = "there is a merge in course in the records, so nothing was changed; correct each file and run xp sync, or leave the merge with git merge --abort in " + w.root + ":"
+	}
+	for file := range strings.SplitSeq(strings.TrimSuffix(conflicts, "\x00"), "\x00") {
+		text += "\n" + filepath.Join(w.root, file)
+	}
+	return errors.New(text)
+}
+
+func (w writer) refuseInCourse() error {
+	for file, what := range map[string]string{"MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick"} {
+		if _, err := os.Stat(w.git(file)); err == nil {
+			return fmt.Errorf("there is a %s in course in the repository of the records, %s, so nothing was changed; finish or abort it, and try again", what, w.root)
+		}
+	}
+	return nil
+}
+
+// A record with a problem waits for its correction, and holds back no other.
+// It answers the paths that wait.
+func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
+	all, err := w.notCommitted(project)
+	if err != nil || len(all) == 0 {
+		return nil, err
+	}
+	read, err := records.Read(os.DirFS(w.Path()), project)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	paths := w.withoutBroken(read, slices.Clone(all))
+	waiting = slices.DeleteFunc(all, func(file string) bool { return slices.Contains(paths, file) })
+	if len(paths) == 0 {
+		return waiting, nil
+	}
+	// Git cannot add a path that is in neither the index nor the folder, as when its deletion is
+	// staged. And what was only in the index, with the file as it was committed, is no change any more.
+	if err := w.runOn(paths, "reset", "--quiet"); err != nil {
+		return nil, err
+	}
+	still, err := w.notCommitted(project)
+	if err != nil {
+		return nil, err
+	}
+	paths = slices.DeleteFunc(paths, func(file string) bool { return !slices.Contains(still, file) })
+	if len(paths) == 0 {
+		return waiting, nil
+	}
+	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
+		return nil, err
+	}
+	groups := inGroups(read, paths)
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		iteration, _, _ := strings.Cut(key, "/")
+		about := strings.TrimSpace(project + " " + iteration)
+		message := about + ": " + strings.Join(groups[key].names, ", ") + " changed by hand"
+		if err := w.commit(groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
+			return nil, err
+		}
+	}
+	return waiting, nil
+}
+
+// The whole record waits: with its file moved and broken, to commit only that the old one is gone
+// would take the record out of the repository. The same when its file, or the one of its iteration, got
+// almost the right name; with the right one still there, the other is only a copy.
+func (w writer) withoutBroken(read records.Project, paths []string) []string {
+	there := map[string]bool{}
+	for _, iteration := range read.Iterations {
+		_, err := os.Stat(w.Path(iteration.Path))
+		there[iteration.Path] = err == nil
+		for _, item := range iteration.Items {
+			there[records.RecordOf(item.Path)] = true
+		}
+	}
+	broken := map[string]bool{}
+	renamed := map[string]bool{}
+	for _, problem := range read.Problems {
+		if problem.Record == "" {
+			broken[records.RecordOf(problem.Path)] = true
+		} else if !there[problem.Record] {
+			renamed[problem.Record] = true
+		}
+	}
+	return slices.DeleteFunc(paths, func(file string) bool {
+		iteration, _ := records.Place(file)
+		record := records.RecordOf(file)
+		return broken[record] || renamed[record] || renamed[path.Join(read.Label, iteration, "iteration.md")]
+	})
+}
+
+type group struct{ names, paths []string }
+
+// The stories of an iteration go together with its file, each spike goes apart with its code, and so
+// does the file of the project. What was moved belongs to the iteration where it is now.
+func inGroups(read records.Project, paths []string) map[string]group {
+	now := map[string]string{}
+	for _, iteration := range read.Iterations {
+		for _, item := range iteration.Items {
+			now[records.RecordOf(item.Path)] = item.Path
+		}
+	}
+	groups := map[string]group{}
+	for _, file := range paths {
+		record := records.RecordOf(file)
+		iteration, name := records.Place(cmp.Or(now[record], file))
+		key := iteration
+		if name == "" {
+			name = path.Base(file)
+		} else if record == name {
+			key += "/" + name
+		}
+		g := groups[key]
+		g.paths = append(g.paths, file)
+		if !slices.Contains(g.names, name) {
+			g.names = append(g.names, name)
+		}
+		groups[key] = g
+	}
+	return groups
+}
+
+func (w writer) notCommitted(place string) ([]string, error) {
+	args := []string{"--", place}
+	if len(w.ignored) > 0 {
+		args = append([]string{"--ignored"}, args...)
+	}
+	entries, err := w.status(args...)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range entries {
+		if records.RecordOf(entry.file) != "" && (!entry.ignored || w.ignored[entry.file]) && !slices.Contains(paths, entry.file) {
+			paths = append(paths, entry.file)
+		}
+	}
+	return paths, nil
+}
+
+type uncommitted struct {
+	file    string
+	ignored bool
+}
+
+func (w writer) status(args ...string) ([]uncommitted, error) {
+	answer, err := w.run(nil, append([]string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	var entries []uncommitted
+	for entry := range strings.SplitSeq(strings.TrimSuffix(answer, "\x00"), "\x00") {
+		if len(entry) > 3 {
+			entries = append(entries, uncommitted{file: strings.TrimPrefix(entry[3:], w.folder+"/"), ignored: entry[:2] == "!!"})
+		}
+	}
+	return entries, nil
+}
+
+// Two commits of the same content in the same second would be the same commit, and a host could take
+// the one of another for its own.
+func (w writer) commit(paths []string, message string) error {
+	refused := w.runOn(paths, "commit", "--quiet", "--only", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text())
+	if refused == nil {
+		return nil
+	}
+	// A person may have committed the change first, with everything else that was there.
+	left, err := w.notCommitted(".")
+	if err == nil && !slices.ContainsFunc(paths, func(file string) bool { return slices.Contains(left, file) }) {
+		return nil
+	}
+	return refused
+}
+
+func (w writer) apply(change Change, seen map[string][]byte) (err error) {
+	var undo []func() error
+	var paths, added []string
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, step := range slices.Backward(undo) {
+			err = errors.Join(err, step())
+		}
+		// With no path, git would take everything out of the index.
+		if len(paths) > 0 {
+			_ = w.runOn(paths, "reset", "--quiet")
+		}
+	}()
+	if change.Move != nil {
+		moved, undoMove, err := w.move(*change.Move, seen)
+		if err != nil {
+			return err
+		}
+		undo, paths = append(undo, undoMove), moved
+		for _, file := range moved {
+			if inPath(file, change.Move.To) {
+				added = append(added, file)
+			}
+		}
+	}
+	for _, file := range change.Files {
+		before, existed := seen[file.Path]
+		if err := w.replace(file, before, existed); err != nil {
+			return err
+		}
+		undo = append(undo, func() error { return w.restore(file, before, existed) })
+		added = append(added, file.Path)
+		if !slices.Contains(paths, file.Path) {
+			paths = append(paths, file.Path)
+		}
+	}
+	// A record that the person ignores is in no commit yet, whether it is new or not.
+	if err := w.runOn(added, "add", "--force"); err != nil {
+		return err
+	}
+	return w.commit(paths, change.Message)
+}
+
+// It answers where each committed file was and where it is now; what the person ignores goes along
+// and is still ignored.
+func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string, undo func() error, err error) {
+	from, to := w.Path(asked.From), w.Path(asked.To)
+	tracked, err := w.run(nil, "ls-files", "-z", "--", asked.From)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := renameToNothing(from, to); err != nil {
+		return nil, nil, err
+	}
+	for file, content := range maps.Clone(seen) {
+		if inPath(file, asked.From) {
+			seen[asked.To+strings.TrimPrefix(file, asked.From)] = content
+		}
+	}
+	for _, file := range strings.FieldsFunc(tracked, func(r rune) bool { return r == 0 }) {
+		paths = append(paths, file, asked.To+strings.TrimPrefix(file, asked.From))
+	}
+	return paths, func() error { return unlessChanged(renameToNothing(to, from)) }, nil
+}
+
+// A rename would take the place of a file that a person put there meanwhile.
+func renameToNothing(from, to string) error {
+	if _, err := os.Lstat(to); err == nil {
+		return errChangedMeanwhile
+	}
+	return os.Rename(from, to)
+}
+
+// The last look at the file is right before the rename, so that what a person saved since it was
+// read is not lost.
+func (w writer) replace(file records.File, before []byte, existed bool) error {
+	target := w.Path(file.Path)
+	if _, err := os.Stat(filepath.Dir(target)); !existed && errors.Is(err, fs.ErrNotExist) {
+		return w.createWithFolder(file)
+	}
+	mode := fs.FileMode(0o600)
+	if info, err := os.Stat(target); err == nil {
+		mode = info.Mode().Perm()
+	}
+	written := w.git("xp-new")
+	if err := errors.Join(os.RemoveAll(written), os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
+		return err
+	}
+	now, err := os.ReadFile(target)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if existed != (err == nil) || !bytes.Equal(now, before) {
+		return errChangedMeanwhile
+	}
+	return os.Rename(written, target)
+}
+
+// A folder without its file is a broken record, so a command that is killed must not leave one.
+func (w writer) createWithFolder(file records.File) error {
+	written := w.git("xp-new")
+	if err := errors.Join(os.RemoveAll(written), os.Mkdir(written, 0o700)); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(written, path.Base(file.Path)), file.Content, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(written, w.Path(path.Dir(file.Path)))
+}
+
+// What a person saved since it was written stays, also when that leaves the write half undone.
+func (w writer) restore(written records.File, before []byte, existed bool) error {
+	if existed {
+		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before}, written.Content, true))
+	}
+	target := w.Path(written.Path)
+	if now, err := os.ReadFile(target); err != nil || !bytes.Equal(now, written.Content) {
+		return nil
+	}
+	err := os.Remove(target)
+	// It goes only when it is empty, as when it was created for the file.
+	_ = os.Remove(filepath.Dir(target))
+	return err
+}
+
+func unlessChanged(err error) error {
+	if errors.Is(err, errChangedMeanwhile) {
+		return nil
+	}
+	return err
+}
+
+// remembered answers each file always as it was first read: what a write decides and what it builds
+// come from the same content, the one that replace looks for before it writes.
+type remembered struct {
+	fs.FS
+	contents map[string][]byte
+}
+
+func (r remembered) ReadFile(name string) ([]byte, error) {
+	if content, read := r.contents[name]; read {
+		return bytes.Clone(content), nil
+	}
+	content, err := fs.ReadFile(r.FS, name)
+	if err == nil {
+		r.contents[name] = bytes.Clone(content)
+	}
+	return content, err
+}

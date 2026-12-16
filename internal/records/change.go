@@ -1,0 +1,262 @@
+package records
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v4"
+)
+
+var quotedText = regexp.MustCompile(`^(?:'(?:[^']|'')*'|"(?s:[^"\\]|\\.)*")`)
+
+type Edit struct {
+	kind  editKind
+	name  string
+	value any
+}
+
+type editKind int
+
+const (
+	setField editKind = iota
+	removeField
+	setSection
+	setBody
+)
+
+// SetField writes a text, a number, the numbers of other items, or a whole group of the settings.
+func SetField(name string, value any) Edit {
+	return Edit{kind: setField, name: name, value: value}
+}
+
+func RemoveField(name string) Edit {
+	return Edit{kind: removeField, name: name}
+}
+
+// SetSection takes the name xp gives to the section, whatever its heading in the project is.
+func SetSection(name, text string) Edit {
+	return Edit{kind: setSection, name: name, value: text}
+}
+
+// SetBody replaces all that is below the fields, byte by byte.
+func SetBody(text string) Edit {
+	return Edit{kind: setBody, value: text}
+}
+
+// Change applies the edits together, and refuses them all when they would bring a problem that the
+// file does not have yet.
+func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, error) {
+	headings := schemaOf(file).headings(p.Settings.Sections)
+	_, before := inspect(file, content, p.Settings.Sections)
+	var texts []given
+	for _, edit := range edits {
+		d, broken := open(content, headings)
+		if broken != nil {
+			broken.Path = file
+			return nil, *broken
+		}
+		var err error
+		switch edit.kind {
+		case setField:
+			err = d.setField(schemaOf(file), edit.name, edit.value)
+		case removeField:
+			d.removeField(edit.name)
+		case setSection:
+			text := withoutEmptyLinesAround(fmt.Sprint(edit.value))
+			texts = append(texts, given{edit.name, text})
+			err = p.setSection(&d, schemaOf(file), edit.name, text)
+		case setBody:
+			err = p.setBody(&d, schemaOf(file), fmt.Sprint(edit.value))
+		}
+		if problem, isProblem := errors.AsType[Problem](err); isProblem && problem.Path == "" {
+			problem.Path = file
+			return nil, problem
+		}
+		if err != nil {
+			return nil, err
+		}
+		content = []byte(strings.Join(d.lines, ""))
+	}
+	if err := p.refuse(file, content, before, texts); err != nil {
+		return nil, err
+	}
+	return content, nil
+}
+
+func lineEnd(line string) string {
+	return line[len(strings.TrimRight(line, "\r\n")):]
+}
+
+func (d *document) replace(first, end int, text string) {
+	d.lines = slices.Replace(d.lines, first, end, text)
+}
+
+// It returns the place of the field among the nodes, or a negative number.
+func (d *document) find(name string) int {
+	for n := 0; n < len(d.fields.Content); n += 2 {
+		if d.fields.Content[n].Value == name {
+			return n
+		}
+	}
+	return -1
+}
+
+// The empty lines and the comments before the next field are not part of this one, but a line that
+// looks like a comment inside a block of text is.
+func (d *document) endOf(n int) int {
+	end := d.closing
+	if n+2 < len(d.fields.Content) {
+		end = d.fields.Content[n+2].Line
+	}
+	last := d.fields.Content[n+1]
+	for len(last.Content) > 0 {
+		last = last.Content[len(last.Content)-1]
+	}
+	first := last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
+	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
+	for ; end > first; end-- {
+		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
+		if !isBlock {
+			line = strings.TrimLeft(line, yamlSpaces)
+		}
+		if line != "" && line[0] != '#' {
+			break
+		}
+	}
+	return end
+}
+
+func (d *document) from(node *yaml.Node) string {
+	first := string([]rune(d.lines[node.Line])[node.Column-1:])
+	return first + strings.Join(d.lines[node.Line+1:d.closing], "")
+}
+
+func (d *document) removeField(name string) {
+	if n := d.find(name); n >= 0 {
+		d.lines = slices.Delete(d.lines, d.fields.Content[n].Line, d.endOf(n))
+	}
+}
+
+func (d *document) setField(accepted schema, name string, value any) error {
+	f, _ := fieldNamed(accepted.fields, name)
+	n := d.find(name)
+	if f.fields != nil {
+		return d.setGroup(n, name, value)
+	}
+	text := fmt.Sprint(value)
+	if numbers, areNumbers := value.([]int); areNumbers {
+		text = listed(numbers)
+	}
+	if n < 0 {
+		written, err := f.write(text, false)
+		d.replace(d.closing, d.closing, name+": "+written+lineEnd(d.lines[0]))
+		return err
+	}
+	node, end := d.fields.Content[n+1], d.endOf(n)
+	comment := d.commentBeside(n, f, end)
+	written, err := f.write(text, comment != "")
+	if f.numbers {
+		d.replace(d.fields.Content[n].Line, end, name+": "+written+comment+lineEnd(d.lines[end-1]))
+		return err
+	}
+	before := d.lines[node.Line][:node.Column-1]
+	if strings.HasSuffix(before, ":") {
+		before += " "
+	}
+	d.replace(node.Line, end, before+written+comment+lineEnd(d.lines[end-1]))
+	return err
+}
+
+// What YAML took for a comment after a text without quotes was part of the text to who wrote it.
+func (d *document) commentBeside(n int, f field, end int) string {
+	node := d.fields.Content[n+1]
+	comment := commentOf(d.fields.Content[n], node)
+	if comment == "" || f.correct == nil && node.Style == 0 {
+		return ""
+	}
+	line := d.lines[end-1]
+	if node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
+		line = d.lines[node.Line]
+	}
+	line = strings.TrimRight(line, "\r\n")
+	at := strings.LastIndex(line, comment)
+	if at < 0 {
+		return ""
+	}
+	before := strings.TrimRight(line[:at], yamlSpaces)
+	return line[len(before):]
+}
+
+func (d *document) setGroup(n int, name string, value any) error {
+	written, err := yaml.Dump(map[string]any{name: value}, yaml.WithLineWidth(-1))
+	if err != nil {
+		return err
+	}
+	first, end := d.closing, d.closing
+	if n >= 0 {
+		first, end = d.fields.Content[n].Line, d.endOf(n)
+	}
+	d.replace(first, end, withLineEnds(string(written), lineEnd(d.lines[0])))
+	return nil
+}
+
+func withLineEnds(text, end string) string {
+	return strings.ReplaceAll(text, "\n", end)
+}
+
+func (p Project) setSection(d *document, accepted schema, name, text string) error {
+	if !slices.ContainsFunc(accepted.sections, func(s neededSection) bool { return s.id == name }) {
+		return fmt.Errorf("a %s has no section %q", accepted.record, name)
+	}
+	if p.untold != nil {
+		return p.sectionsUnknown()
+	}
+	heading, newLine := p.Settings.Sections[name], lineEnd(d.lines[0])
+	text = withLineEnds(text, newLine)
+	o := d.outline()
+	found := o.sections
+	n := slices.IndexFunc(found, func(s section) bool { return s.isNamed(heading) })
+	for _, problem := range o.problems() {
+		if n < 0 || problem.Line > found[n].heading && problem.Line <= found[n].end {
+			return problem
+		}
+	}
+	if n < 0 {
+		d.endLastLine(newLine)
+		d.replace(len(d.lines), len(d.lines), newLine+"## "+heading+newLine+newLine+text+newLine)
+		return nil
+	}
+	first, end := d.textOf(found[n])
+	if first < end {
+		d.replace(first, end, text+lineEnd(d.lines[end-1]))
+		return nil
+	}
+	after := ""
+	if found[n].end < len(d.lines) {
+		after = newLine
+	} else {
+		d.endLastLine(newLine)
+	}
+	d.replace(found[n].heading+1, found[n].end, newLine+text+newLine+after)
+	return nil
+}
+
+func (p Project) setBody(d *document, accepted schema, text string) error {
+	if len(accepted.sections) > 0 && p.untold != nil {
+		return p.sectionsUnknown()
+	}
+	if lineEnd(d.lines[d.closing]) == "" {
+		d.lines[d.closing] += lineEnd(d.lines[0])
+	}
+	d.replace(d.closing+1, len(d.lines), text)
+	return nil
+}
+
+func (d *document) endLastLine(newLine string) {
+	if last := len(d.lines) - 1; lineEnd(d.lines[last]) == "" {
+		d.lines[last] += newLine
+	}
+}

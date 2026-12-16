@@ -1,0 +1,137 @@
+package gitstore
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/program"
+)
+
+const (
+	lockFile = "xp-lock"
+
+	lockLimit = 30 * time.Second
+	retryTime = 10 * time.Millisecond
+	staleAge  = 2 * time.Second
+)
+
+var gitLimit = 10 * time.Second
+
+// The system frees the lock when the last process that holds the file ends, killed or not.
+func takeLock(path string, flags, how int) (*os.File, error) {
+	file, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for deadline := time.Now().Add(lockLimit); ; time.Sleep(retryTime) {
+		err := syscall.Flock(int(file.Fd()), how|syscall.LOCK_NB)
+		if err == nil {
+			return file, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			return nil, errors.Join(err, file.Close())
+		}
+		if time.Now().After(deadline) {
+			return nil, errors.Join(fmt.Errorf("another xp has held %s for more than %v, and nothing was done; try again", path, lockLimit), file.Close())
+		}
+	}
+}
+
+// waitForGit runs only under the lock of xp, so a lock of git found here is of a git that a person
+// is running or of one that was killed. A git that lives is found among the processes; its lock may
+// last, as while a commit waits in an editor, and is never taken from it.
+func (s Store) waitForGit() error {
+	for deadline := time.Now().Add(gitLimit); ; time.Sleep(retryTime) {
+		locks, err := s.locksOfGit()
+		if err != nil || len(locks) == 0 {
+			return err
+		}
+		runs := slices.ContainsFunc(locks, isRecent)
+		if !runs {
+			runs, err = gitRunsIn(s.root)
+		}
+		if err != nil {
+			return err
+		}
+		if !runs {
+			return removeAll(locks)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed; finish what it is doing, "+
+				"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
+		}
+	}
+}
+
+func (s Store) locksOfGit() ([]string, error) {
+	entries, err := os.ReadDir(s.git())
+	if err != nil {
+		return nil, err
+	}
+	var locks []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".lock") {
+			locks = append(locks, s.git(entry.Name()))
+		}
+	}
+	err = filepath.WalkDir(s.git("refs"), func(path string, _ fs.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(path, ".lock") {
+			locks = append(locks, path)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
+	return locks, err
+}
+
+func isRecent(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && time.Since(info.ModTime()) < staleAge
+}
+
+func removeAll(paths []string) error {
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// Where /proc does not say the folder a git is in, as on macOS, any git that runs counts.
+func gitRunsIn(root string) (bool, error) {
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	names, _ := filepath.Glob("/proc/[0-9]*/comm")
+	if len(names) == 0 {
+		running, err := program.Command(context.Background(), "ps", "-A", "-o", "comm=").Output()
+		if unusable, isUnusable := errors.AsType[program.Unusable](err); isUnusable {
+			return false, unusable
+		}
+		return err != nil || slices.ContainsFunc(strings.Fields(string(running)), func(name string) bool { return filepath.Base(name) == "git" }), nil
+	}
+	return slices.ContainsFunc(names, func(name string) bool {
+		command, err := os.ReadFile(name)
+		return err == nil && strings.TrimSpace(string(command)) == "git" && mentions(filepath.Dir(name), root)
+	}), nil
+}
+
+func mentions(process, root string) bool {
+	folder, _ := os.Readlink(filepath.Join(process, "cwd"))
+	arguments, _ := os.ReadFile(filepath.Join(process, "cmdline"))
+	variables, _ := os.ReadFile(filepath.Join(process, "environ"))
+	return folder == root || strings.HasPrefix(folder, root+"/") ||
+		bytes.Contains(arguments, []byte(root)) || bytes.Contains(variables, []byte(root))
+}

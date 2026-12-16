@@ -19,10 +19,10 @@ func editTextFlags(flags *flag.FlagSet) (project *string, output *outputFormat, 
 func editText(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit text", flag.ContinueOnError)
 	project, output, from, appended := editTextFlags(flags)
-	recordType, positional, err := parseTyped(flags, args, textTypeWords, labelArgument)
+	recordType, positional, err := parseTyped(flags, args, textTypeWords, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without --from it opens $EDITOR on the text and writes what was saved."
+		asked.note = "Without --from it opens $EDITOR on the text and writes what was saved. " + draftNote
 		return asked
 	}
 	if err != nil {
@@ -31,19 +31,19 @@ func editText(args []string, stdout io.Writer) error {
 	if *appended && *from == "" {
 		return misuse{"--append adds the content of --from to the end of the text, so it needs --from"}
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
-	labels := core.ItemLabels{Project: *project, Label: positional[0], Type: recordType}
-	change := core.TextChange{Project: *project, Label: positional[0], Type: recordType, Append: *appended}
+	name := core.ItemName{Project: *project, Number: positional[0], Type: recordType}
+	change := core.TextChange{Project: *project, Number: positional[0], Type: recordType, Append: *appended}
 	if *from == "" {
-		return editTextInEditor(workspace, labels, change, *output, stdout)
+		return editTextInEditor(workspace, name, change, *output, stdout)
 	}
 	if *appended {
 		return appendText(workspace, change, *from, *output, stdout)
 	}
-	read, err := workspace.ReadText(labels)
+	read, err := workspace.ReadText(name)
 	if err != nil {
 		return err
 	}
@@ -72,13 +72,14 @@ func appendText(workspace core.Workspace, change core.TextChange, from string, o
 	return writeText(stdout, output, text)
 }
 
-func editTextInEditor(workspace core.Workspace, labels core.ItemLabels, change core.TextChange, output outputFormat, stdout io.Writer) error {
-	read, err := workspace.ReadText(labels)
+func editTextInEditor(workspace core.Workspace, name core.ItemName, change core.TextChange, output outputFormat, stdout io.Writer) error {
+	read, err := workspace.ReadText(name)
 	if err != nil {
 		return err
 	}
-	named := fmt.Sprintf("the text of %s %q", read.Type, read.Label)
-	return inEditor([]byte(read.Text), "xp-edit-*.md", named, "give the text with --from", stdout, func(saved []byte) (func() error, error) {
+	record := fmt.Sprintf("%s %d", read.Type, read.Number)
+	draft := func() (*os.File, error) { return workspace.NewDraft(read.Project, record, ".md") }
+	return inEditor([]byte(read.Text), draft, "the text of "+record, "give the text with --from", stdout, func(saved []byte) (func() error, error) {
 		change.Text = string(saved)
 		text, err := changeReadText(workspace, read, change)
 		return func() error { return writeText(stdout, output, text) }, err
@@ -93,15 +94,11 @@ func changeReadText(workspace core.Workspace, read core.Text, change core.TextCh
 	if !errors.As(err, &stale) {
 		return text, err
 	}
-	refusal := stale.Changed() + "."
-	if took := stale.TookThePlace(); took != "" {
-		refusal += "\n" + capitalized(took) + "."
-	}
-	return core.Text{}, errors.New(refusal + "\nThe text is now in " + stale.Current.Path + ".")
+	return core.Text{}, errors.New(stale.Changed() + ".\nThe text is now in " + stale.Current.Path + ".")
 }
 
 func writeText(stdout io.Writer, output outputFormat, text core.Text) error {
-	return writeRecord(stdout, output, text, printf(stdout, "The text of %s %q is written in %s.\n", text.Type, text.Label, text.Path))
+	return writeRecord(stdout, output, text, printf(stdout, "The text of %s %d is written in %s.\n", text.Type, text.Number, text.Path))
 }
 
 func readFrom(path string) ([]byte, error) {

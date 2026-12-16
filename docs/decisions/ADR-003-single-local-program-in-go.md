@@ -1,31 +1,51 @@
 # ADR-003 — Single local program in Go
 
 **Date:** 2026-12-13
-**Status:** Accepted
+**Status:** Accepted — revised in place on 2026-12-16: the program runs the `git` of the machine, also
+for the network; no database driver; the person confirms the programs that it calls
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
-the owner also wants to look at the backlog without the assistant. He has experience with Go and
+the owner also wants to look at the backlog without the assistant. They have experience with Go and
 with Python and, in an earlier project, already chose Go for the program that runs on every
 machine, because it is a single binary.
 
 ## Decision
 - The system is a single local program with no network service and two modes: an MCP server over
-  standard input and output, started by the assistant, and a command line that lists the backlog
-  and changes status.
+  standard input and output, started by the assistant, and a command line over the same records.
 - The language is Go, with the official MCP SDK, distributed as a single binary.
+- The program runs the `git` of the machine, for the records and for their remote (ADR-011). It opens no
+  connection of its own. It also runs `sh`, to open the editor, and `ps` where there is no `/proc`.
+- It calls each program by its full path, the one that the person confirmed. The first project of a host asks,
+  and the choice is kept in the file of the host (ADR-002). Any path that can be executed is valid, wherever it
+  is. A host where nothing was confirmed works with the absolute path that the `PATH` finds, except to
+  create a project; what is found through a relative entry of the `PATH` waits for the confirmation.
+- The confirmed path is compared with what the `PATH` finds. Another one is asked about, once for each path, and
+  the confirmed one stays in use meanwhile. When the confirmed one is gone, nothing runs until another is
+  confirmed.
+- Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
+  that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
+  which an assistant gives only with the yes of the person.
 - There is no web interface.
 
 ## Alternatives considered
+- The first program that the `PATH` finds at each run — rejected because whoever changes the `PATH`, or a folder in
+  it, would choose in silence what xp runs.
+- Refusing a path inside the repository of the code, or in a folder that others can write — rejected: where the
+  programs are is the choice of the person.
+- A flag that accepts whatever is found — rejected because what is kept would not be what the person was shown.
 - Python with the official SDK, run through `uv` — rejected because it needs an interpreter and
   dependencies on every machine; the program also being a command line weighed heavily.
 - TypeScript — rejected for the same installation cost and because the owner does not use it.
 - A web interface over a CRUD API — rejected because it amounts to building an editor.
+- A service that the hosts share — rejected: see ADR-004.
 
 ## Consequences
 - With no network service there is no port, no authentication and no long-running process.
 - The same core serves the MCP tools and the command line.
-- The binaries come from cross-compilation, which calls for a cgo-free database driver (ADR-004).
+- `git` has to be installed. The way to the remote and its credentials are the ones the person already
+  has in it.
+- The binaries come from cross-compilation, with no cgo.
 - There are fewer MCP servers written in Go than in TypeScript or Python, so fewer ready-made
   examples. Verified on 2026-12-13: the official SDK is at version 1.9.1 and covers what this
   project uses, typed tools over standard input and output.

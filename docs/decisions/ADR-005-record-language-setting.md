@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — revised in place on 2026-12-15: the server keeps and answers the setting,
-and the assistant finds the predominant language
+and the assistant finds the predominant language.
+Revised in place on 2026-12-16: the headings of the sections can be in that language too
 
 ## Context
 The skills write the records of every project in Portuguese today. This repository is public and
@@ -10,13 +11,16 @@ is written in English, and other projects have their own language. The language 
 are written cannot be fixed by the methodology.
 
 ## Decision
-- The language of the records is a project setting, kept and served by the server next to the
-  storage configuration (ADR-002). The skills ask the server which language to write in.
+- The language of the records is a project setting, kept in its `project.md` and served by the server
+  next to the places of the artifacts (ADR-002). The skills ask the server which language to write in.
 - The setting has three modes: the predominant language of the repository being worked on, the
   language of the user, or a fixed language named in the setting.
 - The default is the predominant language of the repository.
 - The program's own text (names, messages, tool descriptions, status values) is English whatever
   the setting says.
+- The names of the fields in a file are English. The headings of the sections that xp reads (acceptance
+  criteria, uncertainties, findings) are a setting of the project, changed only while no record has
+  the old one.
 - For the construction of this project, the language is English.
 
 ## Alternatives considered

@@ -1,0 +1,381 @@
+package gitstore_test
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+const writerRoot = "GITSTORE_TEST_ROOT"
+
+func TestWriterProcess(t *testing.T) {
+	root := os.Getenv(writerRoot)
+	if root == "" {
+		t.Skip("run only by the tests that need another process")
+	}
+	store := gitstore.New(root, "acme/repo", "")
+	name, _, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
+	_, count, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
+	writes, err := strconv.Atoi(count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range writes {
+		line := fmt.Sprintf("- %s %d\n", name, n)
+		plan := func(tree fs.FS) (gitstore.Change, error) {
+			if path, moves := strings.CutPrefix(name, "move "); moves {
+				return moveToTheOther(tree, path, line)
+			}
+			var change gitstore.Change
+			for _, path := range []string{story, "sample/it01/S002.md"} {
+				content, err := fs.ReadFile(tree, path)
+				if err != nil {
+					return change, err
+				}
+				change.Files = append(change.Files, records.File{Path: path, Content: append(content, line...)})
+			}
+			change.Message = line
+			return change, nil
+		}
+		if err := store.Write("sample", plan, noAnswer); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Print("written " + line)
+	}
+}
+
+// The path is the one of the file of the record inside the iteration where it is now.
+func moveToTheOther(tree fs.FS, file, line string) (gitstore.Change, error) {
+	file, _, _ = strings.Cut(file, " ")
+	from, to := "sample/it01/", "sample/it02/"
+	content, err := fs.ReadFile(tree, from+file)
+	if errors.Is(err, fs.ErrNotExist) {
+		from, to = to, from
+		content, err = fs.ReadFile(tree, from+file)
+	}
+	moved, _, _ := strings.Cut(file, "/")
+	return gitstore.Change{
+		Message: line, Move: &records.Move{From: from + moved, To: to + moved},
+		Files: []records.File{{Path: to + file, Content: append(content, line...)}},
+	}, err
+}
+
+func writerProcess(root, name string, writes int) (*exec.Cmd, *bytes.Buffer) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWriterProcess$")
+	cmd.Env = append(os.Environ(), writerRoot+"="+root, fmt.Sprintf("GITSTORE_TEST_WRITES=%s:%d", name, writes))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var output bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &output, &output
+	return cmd, &output
+}
+
+func accepted(output string) []string {
+	var lines []string
+	for lined := bufio.NewScanner(strings.NewReader(output)); lined.Scan(); {
+		if line, isWrite := strings.CutPrefix(lined.Text(), "written "); isWrite {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+func checkHolds(t *testing.T, root string, lines []string) {
+	t.Helper()
+	for _, path := range []string{story, "sample/it01/S002.md"} {
+		content, err := os.ReadFile(filepath.Join(root, "acme/repo", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range lines {
+			if strings.Count(string(content), line+"\n") != 1 {
+				t.Errorf("%s does not hold %q once", path, line)
+			}
+		}
+	}
+	checkStatus(t, root, "")
+	gittest.Git(t, root, "fsck", "--strict")
+}
+
+func TestProcessesThatWriteAtOnceLoseNothing(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	const each = 15
+	var lines []string
+	first, firstOutput := writerProcess(root, "first", each)
+	second, secondOutput := writerProcess(root, "second", each)
+
+	if err := errors.Join(first.Start(), second.Start(), first.Wait(), second.Wait()); err != nil {
+		t.Fatalf("a writer failed: %v\n%s\n%s", err, firstOutput, secondOutput)
+	}
+
+	lines = append(accepted(firstOutput.String()), accepted(secondOutput.String())...)
+	if len(lines) != 2*each {
+		t.Errorf("%d writes were accepted, want %d", len(lines), 2*each)
+	}
+	checkHolds(t, root, lines)
+	if count := len(commits(t, root)); count != 4+2*each {
+		t.Errorf("%d commits, want one for each write and no other", count)
+	}
+}
+
+func TestACommandKilledAtAnyMomentLosesNothingAndTheNextOneGoesOn(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	var lines []string
+	for round := range 25 {
+		lines = append(lines, writeUntilKilled(t, root, fmt.Sprint("round ", round, " line"), round%2 == 0, round == 0)...)
+	}
+
+	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
+
+	if len(lines) == 0 {
+		t.Fatal("no write was accepted before its process was killed")
+	}
+	checkHolds(t, root, lines)
+}
+
+// It answers what was written before the kill, which comes at any moment, or at any one after a write was
+// accepted.
+func writeUntilKilled(t *testing.T, root, name string, alone, afterOne bool) []string {
+	t.Helper()
+	process, _ := writerProcess(root, name, 1000)
+	said := filepath.Join(t.TempDir(), "said")
+	output, err := os.Create(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = output.Close() }()
+	process.Stdout, process.Stderr = output, output
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if afterOne {
+		waitUntil(t, "a write is accepted", func() bool { return len(accepted(contentOf(t, said))) > 0 })
+	}
+	time.Sleep(time.Duration(10+rand.IntN(60)) * time.Millisecond)
+	killed := -process.Process.Pid
+	if alone {
+		killed = process.Process.Pid
+	}
+	if err := syscall.Kill(killed, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	_ = process.Wait()
+	all := contentOf(t, said)
+	if strings.Contains(all, "FAIL") {
+		t.Fatalf("a command refused to go on from what the killed one left:\n%s", all)
+	}
+	// The next command would wait for the lock of a git that was killed to grow old.
+	for _, pattern := range []string{"*.lock", "refs/heads/*.lock"} {
+		locks, err := filepath.Glob(filepath.Join(root, ".git", pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, lock := range locks {
+			then := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(lock, then, then); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatal(err)
+			}
+		}
+	}
+	return accepted(all)
+}
+
+func contentOf(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}
+
+func TestAMoveKilledAtAnyMomentLeavesTheRecordWholeInOnePlaceAndTheNextCommandGoesOn(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+	byHand(t, root, "sample/it01/S002.md", before)
+	byHand(t, root, "sample/it01/K003/README.md", spikeText)
+	byHand(t, root, "sample/it01/K003/main.go", "package main")
+	mustWrite(t, store, "change", story, before+"more\n")
+	rounds := 24
+	if asked, err := strconv.Atoi(os.Getenv("GITSTORE_TEST_ROUNDS")); err == nil {
+		rounds = asked
+	}
+	lines := map[string][]string{}
+	for round := range rounds {
+		file := []string{"S002.md", "K003/README.md"}[round%2]
+		if round%4 > 1 {
+			moveByHand(t, store, strings.TrimSuffix(file, "/README.md"))
+		}
+		lines[file] = append(lines[file], writeUntilKilled(t, root, fmt.Sprint("move ", file, " round ", round), round%8 < 4, round < 2)...)
+	}
+
+	mustWrite(t, store, "the next one", story, before)
+
+	for file, written := range lines {
+		found, err := filepath.Glob(store.Path("sample", "it*", file))
+		if err != nil || len(found) != 1 {
+			t.Fatalf("%s is in %v (%v), want it in one iteration", file, found, err)
+		}
+		content, err := os.ReadFile(found[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range written {
+			if strings.Count(string(content), line+"\n") != 1 {
+				t.Errorf("%s does not hold %q once", file, line)
+			}
+		}
+		if len(written) == 0 {
+			t.Errorf("no move of %s was accepted before its process was killed", file)
+		}
+	}
+	if found, _ := filepath.Glob(store.Path("sample", "it*", "K003", "main.go")); len(found) != 1 {
+		t.Errorf("the code of the spike is in %v, want it in one place", found)
+	}
+	checkStatus(t, root, "")
+	gittest.Git(t, root, "fsck", "--strict")
+}
+
+func moveByHand(t *testing.T, store gitstore.Store, name string) {
+	t.Helper()
+	from, to := store.Path("sample/it01", name), store.Path("sample/it02", name)
+	if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
+		from, to = to, from
+	}
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	waitUntil(t, path+" appears", func() bool {
+		_, err := os.Stat(path)
+		return err == nil
+	})
+}
+
+func waitUntil(t *testing.T, what string, happened func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Minute); !happened(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("after a minute, it is not yet that %s", what)
+		}
+	}
+}
+
+func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	started := filepath.Join(t.TempDir(), "started")
+	// What git reads from xp has to be all there before xp is killed.
+	beforeTheCommitOfXP(t, "cat > "+started+".paths; echo > "+started+"; sleep 0.5; exec < "+started+".paths")
+	process, _ := writerProcess(root, "killed", 1)
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitForFile(t, started)
+	if err := process.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = process.Wait()
+
+	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
+
+	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
+	checkStatus(t, root, "")
+}
+
+func TestAWriteThatMeetsAnotherGitIsDoneAgain(t *testing.T) {
+	for name, meets := range map[string]string{
+		"its lock on the index": "echo > index.lock; { sleep 0.1; rm index.lock; } > /dev/null 2>&1 &",
+		"its commit":            "echo \"fatal: cannot lock ref 'HEAD': is at 1 but expected 2\" >&2; exit 1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			beforeTheCommitOfXP(t, "cd "+filepath.Join(root, ".git")+"\nif [ ! -e once ]; then\necho > once\n"+meets+"\nfi\ncd "+store.Path())
+
+			mustWrite(t, store, "change", story, before+"more\n")
+
+			checkCommits(t, root, "change M "+story, "create story A "+story)
+			checkStatus(t, root, "")
+		})
+	}
+}
+
+func TestAReadDoesNotSeeAWriteThatGitStillRefuses(t *testing.T) {
+	store, _ := sample(t)
+	started := filepath.Join(t.TempDir(), "started")
+	beforeTheCommitOfXP(t, "echo > "+started+"; sleep 0.3; exit 1")
+	refused := make(chan error)
+	go func() { refused <- write(store, "refused", story, "by xp") }()
+	waitForFile(t, started)
+
+	var read []byte
+	err := store.Read(func(tree fs.FS) (err error) {
+		read, err = fs.ReadFile(tree, story)
+		return err
+	})
+
+	if err != nil || string(read) != before {
+		t.Errorf("Read() = %q (%v), want what was there before the write", read, err)
+	}
+	if <-refused == nil {
+		t.Error("Write() error = nil, want the failure of git")
+	}
+}
+
+func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
+	store, root := sample(t)
+	done := filepath.Join(t.TempDir(), "done")
+	editor := filepath.Join(t.TempDir(), "editor")
+	script := "#!/bin/sh\nwhile [ ! -e " + done + " ]; do sleep 0.02; done\necho by a person > \"$1\"\n"
+	if err := os.WriteFile(editor, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	byHand(t, root, "sample/it01/notes.md", "mine")
+	gittest.Git(t, root, "add", "--all")
+	person := exec.Command("git", "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--all")
+	person.Dir, person.Env = root, append(os.Environ(), "GIT_EDITOR="+editor)
+	if err := person.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(root, ".git", "index.lock")
+	waitForFile(t, lock)
+	then := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, then, then); err != nil {
+		t.Fatal(err)
+	}
+	gitstore.WaitForGitOnly(t, 100*time.Millisecond)
+
+	refused := write(store, "change", story, before+"more\n")
+	_, left := os.Stat(lock)
+	if err := errors.Join(os.WriteFile(done, nil, 0o600), person.Wait()); err != nil {
+		t.Fatal(err)
+	}
+	after := write(store, "change", story, before+"more\n")
+
+	if refused == nil || !strings.Contains(refused.Error(), "another git is at work in "+root) || left != nil {
+		t.Errorf("Write() while the person commits error = %v and the lock %v, want it refused and the lock left", refused, left)
+	}
+	if after != nil {
+		t.Errorf("Write() after the person finished error = %v", after)
+	}
+	checkCommits(t, root, "change M "+story, "by a person A sample/it01/notes.md")
+}

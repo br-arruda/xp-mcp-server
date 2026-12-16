@@ -1,32 +1,22 @@
 package main
 
 import (
-	"encoding/json"
-	"errors"
+	"cmp"
 	"io"
-	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-var knownFields = []struct{ field, name string }{
-	{"points", "Points"},
-	{"time_box", "Time box"},
-	{"theme", "Theme"},
-	{"origin", "Origin"},
-	{"acceptance_criteria", "Acceptance criteria"},
-	{"uncertainties", "Uncertainties"},
-	{"discovery", "Discovery"},
-	{"discard_reason", "Discard reason"},
-}
-
-func writeItem(w io.Writer, workspace core.Workspace, project string, item core.Item) error {
+func writeItem(w io.Writer, item core.Item) error {
 	out := printer{w: w}
-	out.printf("%s %s: %s\n", capitalized(item.Type), item.Label, item.Title)
-	out.printf("Iteration: %s\nStatus: %s\n", item.Iteration, item.Status)
-	if item.StartedAt != "" {
+	out.printf("%s %d: %s\n", capitalized(item.Type), item.Number, item.Title)
+	out.printf("Iteration: %d\nStatus: %s\n", item.Iteration, item.Status)
+	if item.Status == inProgress {
+		out.printf("Started: %s\n", whoHas(item.StartedOn, item.StartedBy, item.StartedAt))
+	} else if item.StartedAt != "" {
 		out.printf("Started: %s", item.StartedAt)
 		if item.StartedBy != "" {
 			out.printf(" by %s", item.StartedBy)
@@ -39,47 +29,59 @@ func writeItem(w io.Writer, workspace core.Workspace, project string, item core.
 	if item.DeletedAt != "" {
 		out.printf("Deleted: %s, was %s\n", item.DeletedAt, item.StatusBeforeDeletion)
 	}
-	writeTextPlace(&out, workspace, project, item.TextPlace)
-	others := maps.Clone(item.Document)
-	for _, known := range knownFields {
-		if value, given := others[known.field]; given {
-			delete(others, known.field)
-			writeField(&out, known.name, value)
-		}
+	writeField(&out, "Priority", item.Priority)
+	writeField(&out, "Depends on", numbers(item.DependsOn))
+	if item.Points != 0 {
+		writeField(&out, "Points", strconv.Itoa(item.Points))
 	}
-	for _, field := range slices.Sorted(maps.Keys(others)) {
-		writeField(&out, field, others[field])
-	}
+	writeField(&out, "Time box", item.TimeBox)
+	writeField(&out, "Theme", item.Theme)
+	writeField(&out, "Origin", item.Origin)
+	writeField(&out, "Discard reason", item.DiscardReason)
+	writeField(&out, "File", item.Path)
+	writeSection(&out, "Acceptance criteria", item.AcceptanceCriteria)
+	writeSection(&out, "Uncertainties", item.Uncertainties)
+	writeSection(&out, "Findings", item.Findings)
+	writeProblems(&out, item.Problems)
 	return out.err
 }
 
-func writeTextPlace(out *printer, workspace core.Workspace, project string, place *core.TextPlace) {
-	if place == nil {
-		return
-	}
-	path, err := workspace.PathOfPlace(project, *place)
-	out.err = errors.Join(out.err, err)
-	out.printf("Text: %s\n", path)
+const inProgress = "in_progress"
+
+func whoHas(host, by, at string) string {
+	return cmp.Or(core.StartInWords(host, by, at), "nobody is known to have it")
 }
 
-func writeField(out *printer, name string, value any) {
-	if list, isList := value.([]any); isList {
-		out.printf("%s:\n", name)
-		for _, entry := range list {
-			out.printf("  - %s\n", text(out, entry))
-		}
+// writeInProgress says below a table who has what, so that no row gets wider for it.
+func writeInProgress(out *printer, indent string, lines []core.ItemLine) {
+	lines = slices.DeleteFunc(lines, func(line core.ItemLine) bool { return line.State != inProgress })
+	if len(lines) == 0 {
 		return
 	}
-	out.printf("%s: %s\n", name, text(out, value))
+	out.printf("\n%sIn progress:\n", indent)
+	for _, line := range lines {
+		out.printf("%s  %d  %s\n", indent, line.Number, whoHas(line.StartedOn, line.StartedBy, line.StartedAt))
+	}
 }
 
-func text(out *printer, value any) string {
-	if text, isText := value.(string); isText {
-		return text
+func numbers(all []int) string {
+	texts := make([]string, len(all))
+	for n, number := range all {
+		texts[n] = strconv.Itoa(number)
 	}
-	encoded, err := json.Marshal(value)
-	out.err = errors.Join(out.err, err)
-	return string(encoded)
+	return strings.Join(texts, ", ")
+}
+
+func writeField(out *printer, name, value string) {
+	if value != "" {
+		out.printf("%s: %s\n", name, value)
+	}
+}
+
+func writeSection(out *printer, name, text string) {
+	if text != "" {
+		out.printf("\n%s:\n%s\n", name, text)
+	}
 }
 
 func capitalized(word string) string {

@@ -1,0 +1,93 @@
+// Package records reads and writes the records of a project as markdown files with YAML on top.
+package records
+
+import "fmt"
+
+type Project struct {
+	Label      string
+	Path       string
+	Settings   Settings
+	Iterations []Iteration
+	Problems   []Problem
+
+	// It also counts the names that are almost right, whose numbers would come back when corrected.
+	lastItem int
+	untold   *Problem
+}
+
+type Settings struct {
+	// The host, the organization and the name of the repository; empty when project.md does not say it.
+	Repository string
+	Language   Language
+	Storage    map[string]Destination
+	// It is nil when project.md does not tell the names, and then no section of a record is read.
+	Sections map[string]string
+}
+
+type Language struct {
+	Mode     string `yaml:"mode"`
+	Language string `yaml:"language,omitempty"`
+}
+
+type Destination struct {
+	Storage string `yaml:"storage"`
+	Path    string `yaml:"path"`
+}
+
+type Iteration struct {
+	Path      string
+	Number    int
+	Title     string
+	Status    string
+	CreatedAt string
+	UpdatedAt string
+	ClosedAt  string
+	Ending    string
+	Reason    string
+	Items     []Item
+}
+
+type Item struct {
+	Path      string
+	Type      string
+	Number    int
+	Iteration int
+	Title     string
+	Status    string
+	Points    int
+	// It is empty when the file does not say it, which is the same as normal.
+	Priority      string
+	DependsOn     []int
+	TimeBox       string
+	CreatedAt     string
+	UpdatedAt     string
+	StartedAt     string
+	StartedOn     string
+	StartedBy     string
+	ClosedAt      string
+	DiscardReason string
+	// Both are of a deleted item alone.
+	StatusBeforeDeletion string
+	DeletedAt            string
+	Origin               string
+	Theme                string
+	AcceptanceCriteria   string
+	Uncertainties        string
+	Findings             string
+}
+
+type Problem struct {
+	Path string
+	Line int
+	Text string
+	// Record is the one, as RecordOf names it, that a file out of its place or with almost its name
+	// may stand for.
+	Record string
+}
+
+func (p Problem) Error() string {
+	if p.Line == 0 {
+		return p.Path + ": " + p.Text
+	}
+	return fmt.Sprintf("%s:%d: %s", p.Path, p.Line, p.Text)
+}

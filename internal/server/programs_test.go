@@ -1,0 +1,101 @@
+package server_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirmed(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := connect(t, gittest.NewCheckout(t, origin))
+	if refused := callToolError(t, session, "read_backlog", map[string]any{}); !strings.Contains(refused, "create one") || strings.Contains(refused, "confirm") {
+		t.Errorf("read_backlog error = %q, want it to work as on any host without a project", refused)
+	}
+
+	for range 2 {
+		refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a"})
+		for _, want := range []string{"git at " + git, "ask the person", "create_project again with programs {\"git\":\"" + git + "\""} {
+			if !strings.Contains(refused, want) {
+				t.Errorf("create_project error = %q, want %q in it", refused, want)
+			}
+		}
+	}
+	refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": "/none/git"}})
+	if !strings.Contains(refused, "/none/git cannot be git") {
+		t.Errorf("create_project with a path of nothing error = %q", refused)
+	}
+	callToolError(t, session, "create_project", map[string]any{"label": "recover", "programs": map[string]any{"git": git}})
+	if _, err := os.Stat(filepath.Join(home, ".config")); err == nil {
+		t.Error("something was confirmed without the yes of the person")
+	}
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": git}}, &struct{}{})
+
+	callTool(t, session, "create_project", map[string]any{"label": "feature-b"}, &struct{}{})
+	var settings core.Settings
+	callTool(t, session, "read_settings", map[string]any{"project": "feature-a"}, &settings)
+	if want := (core.Program{Name: "git", Path: git, Confirmed: true}); len(settings.Programs) != 3 || settings.Programs[0] != want {
+		t.Errorf("read_settings answers the programs %+v, want first %+v", settings.Programs, want)
+	}
+}
+
+func TestAnAnswerSaysThatAnotherGitWasFoundAndTheServerFollowsWhatIsConfirmedWhileItRuns(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	other := filepath.Join(folder, "git")
+	if err := os.WriteFile(other, []byte("#!/bin/sh\nexec "+git+" \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	checkout := gittest.NewCheckout(t, origin)
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	session := connect(t, checkout)
+	var answered struct {
+		ProgramNotices []string `json:"program_notices"`
+	}
+
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &answered)
+	if len(answered.ProgramNotices) != 1 || !strings.Contains(answered.ProgramNotices[0], "git at "+other) {
+		t.Errorf("create_project answers the notices %q, want one of the other git", answered.ProgramNotices)
+	}
+	if refused := callToolError(t, session, "read_item", map[string]any{"number": 9}); !strings.Contains(refused, "git at "+other) {
+		t.Errorf("read_item error = %q, want also the notice", refused)
+	}
+
+	if err := core.ConfirmPrograms(map[string]string{"git": git}); err != nil {
+		t.Fatal(err)
+	}
+	answered.ProgramNotices = nil
+	callTool(t, session, "read_backlog", map[string]any{}, &answered)
+	if len(answered.ProgramNotices) > 0 {
+		t.Errorf("read_backlog after the answer gives the notices %q, want none", answered.ProgramNotices)
+	}
+}
+
+func TestAServerThatStartedWithNoGitItCouldUseFindsTheRepositoryOnceItIsConfirmed(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout := gittest.NewCheckout(t, origin)
+	t.Setenv("PATH", t.TempDir())
+	session := connect(t, checkout)
+	if refused := callToolError(t, session, "read_backlog", map[string]any{}); !strings.Contains(refused, "git is not installed") {
+		t.Errorf("read_backlog error = %q", refused)
+	}
+
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": git}}, &struct{}{})
+}

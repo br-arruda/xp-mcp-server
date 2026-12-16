@@ -23,7 +23,7 @@ stories. For each one, agree on:
   With no ground to estimate because the story depends on something nobody has done or
   checked (an integration, a platform limit, performance, feasibility), do not guess. Propose
   a spike, with its uncertainties and a time box ([spike.md](spike.md)), and estimate with
-  its discovery. Such a story is not created yet; see step 5.
+  its findings. Such a story is not created yet; see step 5.
 - **Breakdown by layer:** one explicit task for each layer the story touches, leaving none
   out. For "sign in": frontend (form with validation and error), backend (the endpoint that
   returns a token), integration (the frontend handles a refusal) and database (the schema of
@@ -38,25 +38,31 @@ Group by **cohesion of purpose**, not by quantity (Infra, Auth, Core, UI, Integr
 Propose, and let the user rename, merge or reject. When everything is in the same domain, say
 so and force no theme.
 
-## 4. Order
+## 4. Priority and dependencies
 
-Order by business value. The user decides; your part is to question ("does it make sense to
-split this?", "does this have to come before that?"). Put each spike before the stories that
-depend on its discovery.
+The server computes the order from two things, which you set **with the user**:
+
+- **Priority:** `high`, `normal` or `low`, by business value. Propose one for each item with its
+  reason, and confirm it. Most items are `normal`. Never set or change one with no yes.
+- **Dependencies:** what has to be done before. Propose only what is true of the work ("the
+  sign-out needs the session that the sign-in creates"), not a preference of order: that is a
+  priority. A story depends on the spike whose findings it uses.
+
+Question as you go ("does it make sense to split this?", "can these two go in parallel?").
 
 ## 5. Record and go on
 
-Show the final plan and confirm it. Only then write it, in the agreed order of execution:
-an item enters at the end of its iteration.
+Show the final plan, with the priority and the dependencies of each item, and confirm it. Only
+then write it.
 
-1. `create_iteration`, with a label and a title that says its purpose.
-2. `create_story` and `create_spike` for each item, with a label never used in the project.
-   The acceptance criteria, the points, the theme, the breakdown by layer (`layers`) and the
-   test strategy (`test_strategy`) go in the document of the story.
-3. A story that waits for a spike is not created now, because its acceptance and its points
-   depend on the discovery. Create the spike; when it is concluded, create the story and put
-   it where it belongs in the order with `change_item_position`.
-4. The context of the iteration (its goal, the decisions it is linked to, the stories that
+1. `create_iteration`, with a title that says its purpose.
+2. `create_spike` and `create_story` for each item, first those that others depend on, so that
+   their numbers are known for `depends_on`. The breakdown by layer and the test strategy go in the
+   text of the story, with `change_text`.
+3. A story whose acceptance or points wait for a spike is not created now. Create the spike;
+   when it is concluded, create the story.
+4. Call `read_iteration` and show `tracks`: what goes in sequence, and what can go in parallel.
+5. The context of the iteration (its goal, the decisions it is linked to, the stories that
    wait for a spike, what was left out and why) goes in the text of the iteration; see
    [records.md](records.md).
 

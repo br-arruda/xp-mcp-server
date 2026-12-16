@@ -1,16 +1,168 @@
 package core
 
 import (
-	"database/sql"
-	"fmt"
+	"io/fs"
+	"path"
 	"slices"
-	"strconv"
-	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
+
+// Backlog is kept small, for an assistant reads it at each start: what else there is to know of an item is
+// in the answer of the item.
+type Backlog struct {
+	Project string `json:"project"`
+	// The number of the item to take: the first in progress that no other host has, or else the first that
+	// is ready, of those whose files have no problem.
+	Next       int                `json:"next,omitempty"`
+	Iterations []BacklogIteration `json:"iterations,omitempty"`
+	Problems   []string           `json:"problems,omitempty"`
+}
+
+// BacklogIteration has the items by their state, which so is said only once.
+type BacklogIteration struct {
+	Number     int           `json:"number"`
+	Title      string        `json:"title,omitempty"`
+	DoneItems  int           `json:"done_items"`
+	InProgress []BacklogItem `json:"in_progress,omitempty"`
+	Ready      []BacklogItem `json:"ready,omitempty"`
+	Waiting    []BacklogItem `json:"waiting,omitempty"`
+	// What has a status that cannot be read; problems says why.
+	UnknownStatus []BacklogItem `json:"unknown_status,omitempty"`
+}
+
+// Items answers those of every state, in the order in which they are to be done.
+func (i BacklogIteration) Items() []BacklogItem {
+	return slices.Concat(i.InProgress, i.Ready, i.Waiting, i.UnknownStatus)
+}
+
+func (i *BacklogIteration) add(item BacklogItem) {
+	group := &i.UnknownStatus
+	switch item.State {
+	case statusInProgress:
+		group = &i.InProgress
+	case stateReady:
+		group = &i.Ready
+	case stateWaiting:
+		group = &i.Waiting
+	}
+	*group = append(*group, item)
+}
+
+// ItemLine is what every list has of an item.
+type ItemLine struct {
+	Number int    `json:"number"`
+	Title  string `json:"title,omitempty"`
+	// What an open item depends on and is not done.
+	Needs   []int  `json:"needs,omitempty"`
+	Points  int    `json:"points,omitempty"`
+	TimeBox string `json:"time_box,omitempty"`
+	// Where and when only for an item in progress, for they say who has it now.
+	StartedOn string `json:"started_on,omitempty"`
+	StartedBy string `json:"started_by,omitempty"`
+	StartedAt string `json:"started_at,omitempty"`
+	// The status as a list for a person has it, with ready or waiting in place of pending; nothing, when
+	// the status cannot be read.
+	State string `json:"-"`
+}
+
+func (p plan) line(item records.Item) ItemLine {
+	line := ItemLine{
+		Number: item.Number, Title: item.Title, Needs: p.needs(item),
+		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy, State: p.state(item),
+	}
+	if item.Status == statusInProgress {
+		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt
+	}
+	return line
+}
+
+type BacklogItem struct {
+	ItemLine
+	// Nothing for a story and for the normal priority, which most items have.
+	Type     string `json:"type,omitempty"`
+	Priority string `json:"priority,omitempty"`
+	// Only a person looks at it, in the table.
+	CreatedAt string `json:"-"`
+}
+
+func (p plan) backlogItem(item records.Item) BacklogItem {
+	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt}
+	if item.Type != storyType {
+		listed.Type = item.Type
+	}
+	if item.Priority != normalPriority {
+		listed.Priority = item.Priority
+	}
+	return listed
+}
+
+// What is not known to be closed is listed, so that a status that cannot be read hides nothing.
+func (w Workspace) ReadBacklog(project string) (Backlog, error) {
+	var backlog Backlog
+	err := w.read(project, func(project records.Project, _ fs.FS) error {
+		backlog.Project, backlog.Problems = project.Label, w.problems(project.Problems)
+		plan := planOf(project)
+		for _, held := range project.Iterations {
+			if held.Status == statusClosed {
+				continue
+			}
+			iteration := BacklogIteration{Number: held.Number, Title: held.Title, DoneItems: itemsIn(held, statusDone)}
+			for _, item := range plan.inOrder(held.Items) {
+				if !slices.Contains([]string{statusDone, statusDiscarded}, item.Status) {
+					iteration.add(plan.backlogItem(item))
+				}
+			}
+			backlog.Iterations = append(backlog.Iterations, iteration)
+		}
+		backlog.Next = nextIn(project, backlog.Iterations)
+		return nil
+	})
+	return backlog, err
+}
+
+// What cannot be read of an item may be just what it depends on.
+func nextIn(project records.Project, iterations []BacklogIteration) int {
+	// Without the name of this host, what any host has is taken for the one of another.
+	here, _ := hostName()
+	for _, state := range []string{statusInProgress, stateReady} {
+		for _, iteration := range iterations {
+			n := slices.IndexFunc(iteration.Items(), func(item BacklogItem) bool {
+				isElsewhere := item.StartedOn != "" && item.StartedOn != here
+				return item.State == state && !isElsewhere && len(problemsOf(project, ofNumber(project, item.Number))) == 0
+			})
+			if n >= 0 {
+				return iteration.Items()[n].Number
+			}
+		}
+	}
+	return 0
+}
+
+func itemsIn(iteration records.Iteration, status string) int {
+	count := 0
+	for _, item := range iteration.Items {
+		if item.Status == status {
+			count++
+		}
+	}
+	return count
+}
+
+func (p plan) count(iteration records.Iteration, state string) int {
+	count := 0
+	for _, item := range iteration.Items {
+		if p.state(item) == state {
+			count++
+		}
+	}
+	return count
+}
 
 type Iterations struct {
 	Project    string            `json:"project"`
 	Iterations []ListedIteration `json:"iterations"`
+	Problems   []string          `json:"problems,omitempty"`
 }
 
 type ListedIteration struct {
@@ -19,20 +171,30 @@ type ListedIteration struct {
 	InProgressItems int `json:"in_progress_items"`
 	DoneItems       int `json:"done_items"`
 	DiscardedItems  int `json:"discarded_items"`
+	// The pending ones, as a list for a person tells them apart.
+	ReadyItems   int `json:"-"`
+	WaitingItems int `json:"-"`
 }
 
 func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
 	if status != "" && !slices.Contains(iterationStatuses, status) {
-		return Iterations{}, unknownStatus("iteration", status, iterationStatuses)
+		return Iterations{}, unknownStatus(iterationType, status, iterationStatuses)
 	}
-	chosen, err := w.chooseProject(project)
-	if err != nil {
-		return Iterations{}, err
-	}
-	iterations := Iterations{Project: chosen.label}
-	err = readFrom(chosen.database, func(tx *sql.Tx) (err error) {
-		iterations.Iterations, err = listIterations(tx, `:status = '' OR iteration.status = :status`, sql.Named("status", status))
-		return err
+	iterations := Iterations{Iterations: []ListedIteration{}}
+	err := w.read(project, func(project records.Project, _ fs.FS) error {
+		iterations.Project, iterations.Problems = project.Label, w.problems(project.Problems)
+		plan := planOf(project)
+		for _, held := range project.Iterations {
+			if status == "" || held.Status == status {
+				iterations.Iterations = append(iterations.Iterations, ListedIteration{
+					Iteration: w.answerIteration(held), PendingItems: itemsIn(held, statusPending),
+					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
+					DiscardedItems: itemsIn(held, statusDiscarded),
+					ReadyItems:     plan.count(held, stateReady), WaitingItems: plan.count(held, stateWaiting),
+				})
+			}
+		}
+		return nil
 	})
 	return iterations, err
 }
@@ -41,54 +203,30 @@ type WholeIteration struct {
 	Project string `json:"project"`
 	Iteration
 	Items []ListedItem `json:"items"`
+	// What goes in sequence and what can go in parallel, as in 78, 69 > 71, where 71 waits for both.
+	Tracks   []string `json:"tracks,omitempty"`
+	Problems []string `json:"problems,omitempty"`
 }
 
-func (w Workspace) ReadIteration(project, label string) (WholeIteration, error) {
-	chosen, err := w.chooseProject(project)
+func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
+	number, err := parseIterationNumber(given)
 	if err != nil {
 		return WholeIteration{}, err
 	}
-	whole := WholeIteration{Project: chosen.label}
-	err = readFrom(chosen.database, func(tx *sql.Tx) error {
-		found, err := findIteration(tx, chosen.label, label)
+	whole := WholeIteration{}
+	err = w.read(project, func(project records.Project, _ fs.FS) error {
+		held, err := findIteration(project, number)
 		if err != nil {
 			return err
 		}
-		whole.Iteration = found.Iteration
-		whole.Items, err = listItems(tx, ItemFilter{Iteration: label})
-		return err
+		whole.Project, whole.Iteration = project.Label, w.answerIteration(held)
+		plan := planOf(project)
+		whole.Items = plan.list(held, ItemFilter{})
+		whole.Tracks = plan.tracksOf(project, held)
+		whole.Problems = w.problems(problemsOf(project, inFolder(path.Dir(held.Path))))
+		return nil
 	})
 	return whole, err
-}
-
-func listIterations(tx *sql.Tx, condition string, args ...any) ([]ListedIteration, error) {
-	return queryAll(tx, func(rows *sql.Rows) (listed ListedIteration, err error) {
-		var closedAt, ending, reason, text sql.NullString
-		err = rows.Scan(&listed.ID, &listed.Label, &listed.Title, &listed.Status, &listed.CreatedAt, &closedAt,
-			&ending, &reason, &text, &listed.PendingItems, &listed.InProgressItems, &listed.DoneItems, &listed.DiscardedItems)
-		if err != nil {
-			return listed, err
-		}
-		listed.ClosedAt, listed.Ending, listed.Reason = closedAt.String, ending.String, reason.String
-		listed.TextPlace = answeredPlace(text)
-		return listed, nil
-	}, `SELECT iteration.id, iteration.label, iteration.title, iteration.status, iteration.created_at, iteration.closed_at,
-			iteration.document ->> '$.ending', iteration.document ->> '$.reason', iteration.document -> '$.text_place',
-			`+itemsIn(statusPending)+`, `+itemsIn(statusInProgress)+`, `+itemsIn(statusDone)+`, `+itemsIn(statusDiscarded)+`
-		FROM records AS iteration
-		WHERE iteration.type = 'iteration' AND (`+condition+`) ORDER BY iteration.id`, args...)
-}
-
-func itemsIn(status string) string {
-	return `(SELECT COUNT(*) FROM records WHERE type IN ` + itemTypes + ` AND parent = iteration.id AND status = '` + status + `')`
-}
-
-func unknownStatus(recordType, status string, known []string) error {
-	quoted := slices.Clone(known)
-	for i, each := range quoted {
-		quoted[i] = strconv.Quote(each)
-	}
-	return fmt.Errorf("unknown %s status %q; use one of %s", recordType, status, strings.Join(quoted, ", "))
 }
 
 type ItemFilter struct {
@@ -99,98 +237,56 @@ type ItemFilter struct {
 }
 
 type Items struct {
-	Project string       `json:"project"`
-	Items   []ListedItem `json:"items"`
+	Project  string       `json:"project"`
+	Items    []ListedItem `json:"items"`
+	Problems []string     `json:"problems,omitempty"`
 }
 
 type ListedItem struct {
-	Iteration string `json:"iteration"`
-	BacklogItem
-	TextPlace *TextPlace `json:"text_place,omitempty"`
+	ItemLine
+	Type      string `json:"type"`
+	Priority  string `json:"priority"`
+	Iteration int    `json:"iteration"`
+	Status    string `json:"status"`
 }
 
 func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
 		return Items{}, unknownStatus("item", filter.Status, itemStatuses)
 	}
-	chosen, err := w.chooseProject(filter.Project)
-	if err != nil {
-		return Items{}, err
-	}
-	items := Items{Project: chosen.label}
-	err = readFrom(chosen.database, func(tx *sql.Tx) (err error) {
+	items := Items{Items: []ListedItem{}}
+	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
+		items.Project, items.Problems = project.Label, w.problems(project.Problems)
+		iterations := project.Iterations
 		if filter.Iteration != "" {
-			if _, err := findIteration(tx, chosen.label, filter.Iteration); err != nil {
+			number, err := parseIterationNumber(filter.Iteration)
+			if err != nil {
 				return err
 			}
+			only, err := findIteration(project, number)
+			if err != nil {
+				return err
+			}
+			iterations = []records.Iteration{only}
 		}
-		items.Items, err = listItems(tx, filter)
-		return err
+		plan := planOf(project)
+		for _, iteration := range iterations {
+			items.Items = append(items.Items, plan.list(iteration, filter)...)
+		}
+		return nil
 	})
 	return items, err
 }
 
-func listItems(tx *sql.Tx, filter ItemFilter) ([]ListedItem, error) {
-	return queryAll(tx, func(rows *sql.Rows) (listed ListedItem, err error) {
-		var text sql.NullString
-		if listed.BacklogItem, err = scanItem(rows, &listed.Iteration, &text); err != nil {
-			return listed, err
+func (p plan) list(iteration records.Iteration, filter ItemFilter) []ListedItem {
+	listed := []ListedItem{}
+	for _, item := range p.inOrder(iteration.Items) {
+		if (filter.Type == "" || item.Type == filter.Type) &&
+			(filter.Status == "" || item.Status == filter.Status) {
+			listed = append(listed, ListedItem{
+				ItemLine: p.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
+			})
 		}
-		listed.TextPlace = answeredPlace(text)
-		return listed, nil
-	}, `SELECT iteration.label, item.document -> '$.text_place', `+itemColumns+`
-		FROM records AS item JOIN records AS iteration ON iteration.id = item.parent
-		WHERE item.type IN `+itemTypes+` AND item.status != :deleted
-			AND (:type = '' OR item.type = :type)
-			AND (:iteration = '' OR iteration.label = :iteration)
-			AND (:status = '' OR item.status = :status)
-		ORDER BY iteration.id, item.position`,
-		sql.Named("deleted", statusDeleted), sql.Named("type", filter.Type),
-		sql.Named("iteration", filter.Iteration), sql.Named("status", filter.Status))
-}
-
-func findIteration(tx *sql.Tx, project, label string) (ListedIteration, error) {
-	found, err := listIterations(tx, `iteration.label = :label`, sql.Named("label", label))
-	if err != nil {
-		return ListedIteration{}, err
 	}
-	if len(found) == 0 {
-		return ListedIteration{}, fmt.Errorf("iteration %q does not exist in project %q", label, project)
-	}
-	return found[0], nil
-}
-
-type Projects struct {
-	Projects []ListedProject `json:"projects"`
-}
-
-type ListedProject struct {
-	Label   string `json:"label"`
-	Status  string `json:"status,omitempty"`
-	Problem string `json:"problem,omitempty"`
-}
-
-// A folder that is not a project of this repository is listed with its problem rather than
-// refusing the whole list, because the person needs the labels most when one of them is wrong.
-func (w Workspace) ReadProjects() (Projects, error) {
-	entries, err := w.listProjects()
-	if err != nil {
-		return Projects{}, err
-	}
-	projects := Projects{Projects: []ListedProject{}}
-	for _, entry := range entries {
-		listed := ListedProject{Label: entry.label, Status: entry.status}
-		problem := entry.problem
-		if problem == nil && entry.incomplete {
-			problem = incompleteRecord(entry.label)
-		}
-		if problem == nil {
-			problem = checkBelongs(entry.label, entry.repository, w.identity())
-		}
-		if problem != nil {
-			listed = ListedProject{Label: entry.label, Problem: problem.Error()}
-		}
-		projects.Projects = append(projects.Projects, listed)
-	}
-	return projects, nil
+	return listed
 }

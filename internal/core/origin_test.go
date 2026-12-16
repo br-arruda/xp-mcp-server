@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -49,6 +50,27 @@ func TestAnOriginThatDoesNotNameAnOrganizationAndARepositoryIsRefused(t *testing
 	} {
 		if got, err := core.ParseOrigin(origin); err == nil {
 			t.Errorf("ParseOrigin(%q) = %+v, want an error", origin, got)
+		}
+	}
+}
+
+func TestNoCredentialInTheOriginIsSaidNorTakenForAName(t *testing.T) {
+	for _, origin := range []string{
+		"https://user:secret@example.com/acme",
+		"https://secret@example.com/acme/../sample",
+		"https://user:secret%zz@example.com/acme/sample.git",
+		"https://user:secret/more@example.com/acme/sample.git",
+		"https://user/secret@example.com/acme/sample.git",
+		"ftp://user:secret@example.com/acme/sample.git",
+		"https://example.com/acme?token=secret",
+		"user:secret@example.com:acme/sample.git",
+		"user:secret@example.com:acme",
+	} {
+		got, err := core.ParseOrigin(origin)
+		if err == nil {
+			t.Errorf("ParseOrigin(%q) = %+v, want an error", origin, got)
+		} else if strings.Contains(err.Error(), "secret") {
+			t.Errorf("ParseOrigin(%q) said %q, want no credential in it", origin, err)
 		}
 	}
 }

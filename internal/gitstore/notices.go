@@ -1,0 +1,76 @@
+package gitstore
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"slices"
+)
+
+const noticesFile = "xp-notices"
+
+// Notices are what joins did to what this host wrote, until the person is told. They are in a file, because the
+// command that joins may be interrupted before it says them, and no other would find them again.
+type Notices struct {
+	Renumbered []Renumbered
+	Started    []AlreadyStarted
+}
+
+func (n Notices) isEmpty() bool { return len(n.Renumbered)+len(n.Started) == 0 }
+
+// Untold answers the notices that no command has given yet.
+func (s Store) Untold() (Notices, error) {
+	var untold Notices
+	content, err := os.ReadFile(s.git(noticesFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return untold, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(content, &untold)
+	}
+	if err != nil {
+		return Notices{}, fmt.Errorf("%s: %w", s.git(noticesFile), err)
+	}
+	return untold, nil
+}
+
+// Told forgets the notices given to the person, and no other that came meanwhile.
+func (s Store) Told(told Notices) error {
+	if told.isEmpty() {
+		return nil
+	}
+	return s.locked(func(w writer) error {
+		untold, err := w.Untold()
+		if err != nil {
+			return err
+		}
+		untold.Renumbered = slices.DeleteFunc(untold.Renumbered, func(one Renumbered) bool { return slices.Contains(told.Renumbered, one) })
+		untold.Started = slices.DeleteFunc(untold.Started, func(one AlreadyStarted) bool { return slices.Contains(told.Started, one) })
+		if untold.isEmpty() {
+			return os.RemoveAll(w.git(noticesFile))
+		}
+		return w.leave(noticesFile, untold)
+	})
+}
+
+// leaveToTell may be given the same again, by the command that finishes a join.
+func (w writer) leaveToTell(found Notices) error {
+	if found.isEmpty() {
+		return nil
+	}
+	// A file that cannot be read would stop each join from here on.
+	untold, _ := w.Untold()
+	for _, one := range found.Renumbered {
+		if !slices.Contains(untold.Renumbered, one) {
+			untold.Renumbered = append(untold.Renumbered, one)
+		}
+	}
+	for _, one := range found.Started {
+		if !slices.Contains(untold.Started, one) {
+			untold.Started = append(untold.Started, one)
+		}
+	}
+	return w.leave(noticesFile, untold)
+}

@@ -3,26 +3,22 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-func TestAStoryIsPrintedWholeWithItsKnownFieldsFirstAndTheOtherFieldsOfItsDocumentAfter(t *testing.T) {
-	story := core.Item{
-		Type: "story", Label: "7", Iteration: "2", Title: "Command line", Status: "discarded",
-		StartedAt: "2026-12-14T10:00:00.000Z", StartedBy: "agent 7", ClosedAt: "2026-12-14T11:00:00.000Z",
-		Document: map[string]any{
-			"acceptance_criteria": []any{"It shows.", "It edits."}, "points": float64(3), "theme": "CLI",
-			"origin": "review", "discard_reason": "Replaced by 8", "notes": "Keep it small", "size": map[string]any{"lines": float64(40)},
-		},
-	}
-	var out strings.Builder
-
-	if err := writeItem(&out, core.Workspace{}, "", story); err != nil {
-		t.Fatal(err)
-	}
-
-	want := `Story 7: Command line
+func TestAnItemIsPrintedWholeWithItsFieldsAndThenItsSections(t *testing.T) {
+	for name, printed := range map[string]struct {
+		item core.Item
+		want string
+	}{
+		"a discarded story": {core.Item{
+			Type: "story", Number: 7, Iteration: 2, Title: "Command line", Status: "discarded",
+			StartedAt: "2026-12-14T10:00:00.000Z", StartedBy: "agent 7", ClosedAt: "2026-12-14T11:00:00.000Z",
+			Points: 3, Theme: "CLI", Origin: "review", DiscardReason: "Replaced by 8", Path: "/S007.md",
+			AcceptanceCriteria: "- It shows.\n- It edits.",
+		}, `Story 7: Command line
 Iteration: 2
 Status: discarded
 Started: 2026-12-14T10:00:00.000Z by agent 7
@@ -30,58 +26,64 @@ Closed: 2026-12-14T11:00:00.000Z
 Points: 3
 Theme: CLI
 Origin: review
-Acceptance criteria:
-  - It shows.
-  - It edits.
 Discard reason: Replaced by 8
-notes: Keep it small
-size: {"lines":40}
-`
-	if out.String() != want {
-		t.Errorf("writeItem() printed\n%s\nwant\n%s", out.String(), want)
-	}
-}
+File: /S007.md
 
-func TestASpikeIsPrintedWithItsTimeBoxItsUncertaintiesAndItsDiscovery(t *testing.T) {
-	spike := core.Item{
-		Type: "spike", Label: "S1", Iteration: "1", Title: "Worktrees", Status: "done",
-		StartedAt: "2026-12-14T10:00:00.000Z", ClosedAt: "2026-12-14T11:00:00.000Z",
-		Document: map[string]any{"uncertainties": []any{"Does it work?"}, "time_box": "2h", "discovery": "It works."},
-	}
-	var out strings.Builder
-
-	if err := writeItem(&out, core.Workspace{}, "", spike); err != nil {
-		t.Fatal(err)
-	}
-
-	want := `Spike S1: Worktrees
+Acceptance criteria:
+- It shows.
+- It edits.
+`},
+		"a story in progress": {core.Item{
+			Type: "story", Number: 8, Iteration: 2, Title: "Taken", Status: "in_progress", Path: "/S008.md",
+			StartedAt: time.Date(2026, 12, 16, 22, 32, 10, 0, time.Local).UTC().Format(time.RFC3339), StartedOn: "desk", StartedBy: "agent 7",
+		}, `Story 8: Taken
+Iteration: 2
+Status: in_progress
+Started: on desk, by "agent 7", since 2026-12-16 22:32
+File: /S008.md
+`},
+		"a story that a person put in progress by hand": {core.Item{
+			Type: "story", Number: 9, Iteration: 2, Title: "By hand", Status: "in_progress", Path: "/S009.md",
+		}, `Story 9: By hand
+Iteration: 2
+Status: in_progress
+Started: nobody is known to have it
+File: /S009.md
+`},
+		"a concluded spike": {core.Item{
+			Type: "spike", Number: 2, Iteration: 1, Title: "Worktrees", Status: "done",
+			StartedAt: "2026-12-14T10:00:00.000Z", ClosedAt: "2026-12-14T11:00:00.000Z",
+			TimeBox: "2h", Path: "/K002/README.md", Uncertainties: "Does it work?", Findings: "It works.",
+		}, `Spike 2: Worktrees
 Iteration: 1
 Status: done
 Started: 2026-12-14T10:00:00.000Z
 Closed: 2026-12-14T11:00:00.000Z
 Time box: 2h
+File: /K002/README.md
+
 Uncertainties:
-  - Does it work?
-Discovery: It works.
-`
-	if out.String() != want {
-		t.Errorf("writeItem() printed\n%s\nwant\n%s", out.String(), want)
-	}
-}
+Does it work?
 
-func TestAPendingStoryHasNoStartAndNoClosingLine(t *testing.T) {
-	story := core.Item{
-		Type: "story", Label: "1", Iteration: "1", Title: "Story one", Status: "pending",
-		Document: map[string]any{"acceptance_criteria": []any{"It works."}},
-	}
-	var out strings.Builder
+Findings:
+It works.
+`},
+		"a pending story whose file has problems": {core.Item{
+			Type: "story", Number: 1, Iteration: 1, Title: "Story one", Status: "pending", Path: "/S001.md",
+			Problems: []string{"/S001.md:3: one", "/S001.md:4: other"},
+		}, `Story 1: Story one
+Iteration: 1
+Status: pending
+File: /S001.md
 
-	if err := writeItem(&out, core.Workspace{}, "", story); err != nil {
-		t.Fatal(err)
-	}
-
-	want := "Story 1: Story one\nIteration: 1\nStatus: pending\nAcceptance criteria:\n  - It works.\n"
-	if out.String() != want {
-		t.Errorf("writeItem() printed %q, want %q", out.String(), want)
+To correct by hand:
+  /S001.md:3: one
+  /S001.md:4: other
+`},
+	} {
+		var out strings.Builder
+		if err := writeItem(&out, printed.item); err != nil || out.String() != printed.want {
+			t.Errorf("writeItem() of %s printed\n%s(%v)\nwant\n%s", name, out.String(), err, printed.want)
+		}
 	}
 }

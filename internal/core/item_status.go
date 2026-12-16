@@ -1,49 +1,86 @@
 package core
 
 import (
-	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type StatusChange struct {
-	Project   string
-	Label     string
-	Version   string
-	Status    string
-	Reason    string
-	Discovery string
-	By        string
+	Project  string
+	Number   string
+	Version  string
+	Status   string
+	Reason   string
+	Findings string
+	By       string
+	// Starts also what somebody has in progress.
+	TakeOver bool
 }
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
-	labels := ItemLabels{Project: change.Project, Label: change.Label}
-	return w.writeItem(labels, findItem, func(tx *sql.Tx, _ projectEntry, item Item) error {
-		if err := checkStatusChange(item, change); err != nil {
+	name := ItemName{Project: change.Project, Number: change.Number}
+	if change.Status == statusInProgress {
+		w.BringNow(change.Project)
+	}
+	takenFrom := ""
+	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
+		if err := checkStatusChange(held, change); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE records SET status = :to, updated_at = `+now+`,
-				closed_at = CASE WHEN :to IN (:done, :discarded) THEN `+now+` END,
-				document = CASE :to
-					WHEN :in_progress THEN CASE :by
-						WHEN '' THEN json_set(document, '$.started_at', `+now+`)
-						ELSE json_set(document, '$.started_at', `+now+`, '$.started_by', :by)
-					END
-					WHEN :pending THEN json_remove(document, '$.started_at', '$.started_by')
-					WHEN :discarded THEN json_set(document, '$.discard_reason', :reason)
-					WHEN :done THEN CASE :discovery
-						WHEN '' THEN document
-						ELSE json_set(document, '$.discovery', :discovery)
-					END
-					ELSE document
-				END
-			WHERE id = :id`,
-			sql.Named("to", change.Status), sql.Named("id", item.ID), sql.Named("reason", change.Reason), sql.Named("by", change.By),
-			sql.Named("discovery", change.Discovery),
-			sql.Named("pending", statusPending), sql.Named("in_progress", statusInProgress),
-			sql.Named("done", statusDone), sql.Named("discarded", statusDiscarded))
-		return err
+		if err := w.refuseStale(d, held, change.Version); err != nil {
+			return err
+		}
+		takenFrom = ""
+		if held.Status == statusInProgress && change.Status == statusInProgress {
+			takenFrom = whoHas(held)
+		}
+		d.says(held.Path, change.Status)
+		edits, err := editsOfStatus(change, now())
+		if err != nil {
+			return err
+		}
+		return d.edit(held.Path, edits...)
 	})
+	if err != nil || change.Status != statusInProgress || w.LostStart(item) {
+		return item, err
+	}
+	item.TakenFrom = takenFrom
+	if len(item.Needs) > 0 {
+		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
+	}
+	return item, err
+}
+
+func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
+	edits := []records.Edit{records.SetField("status", change.Status), records.SetField("updated_at", at)}
+	switch change.Status {
+	case statusPending:
+		edits = append(edits, records.RemoveField("started_at"), records.RemoveField("started_on"), records.RemoveField("started_by"))
+	case statusInProgress:
+		host, err := hostName()
+		if err != nil {
+			return nil, err
+		}
+		edits = append(edits, records.SetField("started_at", at), records.SetField("started_on", host), records.RemoveField("started_by"))
+		if change.By != "" {
+			edits = append(edits, records.SetField("started_by", change.By))
+		}
+	case statusDiscarded:
+		edits = append(edits, records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
+	case statusDone:
+		edits = append(edits, records.SetField("closed_at", at))
+		if change.Findings != "" {
+			edits = append(edits, records.SetSection(findingsField, change.Findings))
+		}
+	}
+	return edits, nil
+}
+
+func inWords(numbers []int) string {
+	return strings.Trim(strings.ReplaceAll(fmt.Sprint(numbers), " ", ", "), "[]")
 }
 
 // ArgumentError keeps the name of an argument apart from the rest of its message, so that the
@@ -54,26 +91,23 @@ func (e ArgumentError) Error() string {
 	return e.Before + `the argument "` + e.Argument + `"` + e.After
 }
 
-func checkStatusChange(item Item, change StatusChange) error {
+func checkStatusChange(item records.Item, change StatusChange) error {
 	if !slices.Contains(itemStatuses, change.Status) {
 		return unknownStatus(item.Type, change.Status, itemStatuses)
 	}
-	if err := item.RefuseIfClosed(); err != nil {
+	if err := refuseIfClosed(item); err != nil {
 		return err
 	}
-	if item.Status == change.Status {
-		return fmt.Errorf("%s %q is already %s since %s", item.Type, item.Label, item.Status, item.since())
+	if item.Status == statusInProgress && change.Status == statusInProgress {
+		if who := whoHas(item); who != "" && !change.TakeOver {
+			return AlreadyInProgress{fmt.Sprintf("%s %d is already in progress %s; %s", item.Type, item.Number, who, howToTakeOver(item.Number))}
+		}
+	} else if item.Status == change.Status {
+		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, item.UpdatedAt)
 	}
-	if err := checkArguments(item, change); err != nil {
-		return err
+	if change.TakeOver && change.Status != statusInProgress {
+		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
 	}
-	if change.Version != item.Version {
-		return staleVersion(item, change.Version)
-	}
-	return nil
-}
-
-func checkArguments(item Item, change StatusChange) error {
 	discards := change.Status == statusDiscarded
 	if discards && change.Reason == "" {
 		return ArgumentError{Before: "discarding a " + item.Type + " needs ", Argument: "reason"}
@@ -81,30 +115,27 @@ func checkArguments(item Item, change StatusChange) error {
 	if !discards && change.Reason != "" {
 		return ArgumentError{Argument: "reason", After: " applies only to a discard"}
 	}
-	concludesASpike := item.Type == "spike" && change.Status == statusDone
-	if concludesASpike && change.Discovery == "" {
-		return ArgumentError{Before: "concluding a spike needs ", Argument: discoveryField}
+	concludesASpike := item.Type == spikeType && change.Status == statusDone
+	if concludesASpike && change.Findings == "" {
+		return ArgumentError{Before: "concluding a spike needs ", Argument: findingsField}
 	}
-	if !concludesASpike && change.Discovery != "" {
-		return ArgumentError{Argument: discoveryField, After: " applies only to concluding a spike"}
+	if !concludesASpike && change.Findings != "" {
+		return ArgumentError{Argument: findingsField, After: " applies only to concluding a spike"}
 	}
 	return nil
+}
+
+func refuseIfClosed(item records.Item) error {
+	return refuseClosed(item.Type, item.Number, item.Status, item.ClosedAt)
 }
 
 func (item Item) RefuseIfClosed() error {
-	if item.Status == statusDone || item.Status == statusDiscarded {
-		return fmt.Errorf("%s %q is %s since %s; a done or discarded %s never changes again",
-			item.Type, item.Label, item.Status, item.ClosedAt, item.Type)
-	}
-	return nil
+	return refuseClosed(item.Type, item.Number, item.Status, item.ClosedAt)
 }
 
-func (item Item) since() string {
-	if item.Status == statusInProgress && item.StartedBy != "" {
-		return fmt.Sprintf("%s by %q", item.StartedAt, item.StartedBy)
+func refuseClosed(itemType string, number int, status, closedAt string) error {
+	if status == statusDone || status == statusDiscarded {
+		return fmt.Errorf("%s %d is %s since %s; a done or discarded %s never changes again", itemType, number, status, closedAt, itemType)
 	}
-	if item.Status == statusInProgress {
-		return item.StartedAt
-	}
-	return item.UpdatedAt
+	return nil
 }

@@ -3,188 +3,108 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"net"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+const origin = "https://example.com/acme/sample.git"
 
-	var project struct {
-		ID        int64  `json:"id"`
-		Label     string `json:"label"`
-		Status    string `json:"status"`
-		CreatedAt string `json:"created_at"`
-	}
+func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, origin))
+
+	var project map[string]any
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &project)
 
-	if project.ID == 0 || project.Label != "feature-a" || project.Status != "open" || project.CreatedAt == "" {
-		t.Errorf("create_project returned %+v, want the open project feature-a with its id and creation date", project)
+	want := map[string]any{"label": "feature-a", "path": filepath.Join(home, ".local/share/xp/acme/sample/feature-a")}
+	if !reflect.DeepEqual(project, want) {
+		t.Errorf("create_project returned %+v, want %+v", project, want)
+	}
+	refused := callToolError(t, session, "create_project", map[string]any{"label": "recover"})
+	if want := `project label "recover" is a word of the command line; a label cannot be any of: mcp, backlog, list, `; !strings.Contains(refused, want) {
+		t.Errorf("create_project error = %q, want one containing %q", refused, want)
 	}
 }
 
-func TestTheCreateToolsRefuseALabelThatIsAWordOfTheCommandLineListingTheWords(t *testing.T) {
+func TestCreateIterationCreatesAnOpenIterationInTheOnlyProjectOrInTheOneGivenByItsLabel(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
-	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"}, &struct{}{})
-
-	for _, call := range []struct {
-		tool      string
-		arguments map[string]any
-		label     string
-	}{
-		{"create_project", map[string]any{"label": "recover"}, `the project label "recover"`},
-		{"create_iteration", map[string]any{"label": "open", "title": "Second"}, `the iteration label "open"`},
-		{"create_story", map[string]any{"iteration": "1", "label": "stories", "title": "Named",
-			"document": map[string]any{"acceptance_criteria": []any{"It works."}}}, `the story label "stories"`},
-		{"create_spike", map[string]any{"iteration": "1", "label": "decisions", "title": "Named",
-			"document": map[string]any{"uncertainties": []any{"Why?"}, "time_box": "1h"}}, `the spike label "decisions"`},
-	} {
-		message := callToolError(t, session, call.tool, call.arguments)
-
-		want := call.label + " is a word of the command line; a label cannot be any of: mcp, backlog, list, "
-		if !strings.Contains(message, want) || !strings.Contains(message, ", item_texts") {
-			t.Errorf("%s error = %q, want one containing %q and the words up to item_texts", call.tool, message, want)
-		}
-	}
-}
-
-func TestTheCreateToolsSayThatALabelCannotBeAWordOfTheCommandLine(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	listed, err := session.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	described := 0
-	for _, tool := range listed.Tools {
-		if !strings.HasPrefix(tool.Name, "create_") {
-			continue
-		}
-		described++
-		if want := "A label cannot be a word of the command line"; !strings.Contains(tool.Description, want) {
-			t.Errorf("the description of %s is %q, want it to say %q", tool.Name, tool.Description, want)
-		}
-	}
-	if described != 4 {
-		t.Errorf("found %d create tools, want 4", described)
-	}
-}
-
-type iteration struct {
-	ID        int64  `json:"id"`
-	Label     string `json:"label"`
-	Title     string `json:"title"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
-}
-
-func TestCreateIterationCreatesAnOpenIterationInTheOnlyOpenProjectOrInTheOneGivenByItsLabel(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	session := connect(t, gittest.NewCheckout(t, origin))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
 
-	var first, second iteration
-	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "Walking skeleton"}, &first)
+	var first, second core.Iteration
+	callTool(t, session, "create_iteration", map[string]any{"title": "Walking skeleton"}, &first)
 	callTool(t, session, "create_project", map[string]any{"label": "feature-b"}, &struct{}{})
-	callTool(t, session, "create_iteration",
-		map[string]any{"project": "feature-b", "label": "1", "title": "Other"}, &second)
+	callTool(t, session, "create_iteration", map[string]any{"project": "feature-b", "title": "Other"}, &second)
 
-	if first.ID == 0 || first.Label != "1" || first.Title != "Walking skeleton" || first.Status != "open" || first.CreatedAt == "" {
-		t.Errorf("create_iteration returned %+v, want the open iteration 1 with its id and creation date", first)
+	if first.Number != 1 || first.Title != "Walking skeleton" || first.Status != "open" || first.CreatedAt == "" {
+		t.Errorf("create_iteration returned %+v, want the open iteration 1 with its creation date", first)
 	}
-	if second.Title != "Other" || second.Status != "open" {
+	if second.Number != 1 || second.Title != "Other" || !strings.Contains(second.Path, "/feature-b/it01/") {
 		t.Errorf("create_iteration in the project given by its label returned %+v", second)
 	}
 }
 
-type item struct {
-	ID        int64          `json:"id"`
-	Type      string         `json:"type"`
-	Iteration string         `json:"iteration"`
-	Label     string         `json:"label"`
-	Title     string         `json:"title"`
-	Status    string         `json:"status"`
-	Position  int64          `json:"position"`
-	CreatedAt string         `json:"created_at"`
-	UpdatedAt string         `json:"updated_at"`
-	StartedAt string         `json:"started_at"`
-	StartedBy string         `json:"started_by"`
-	ClosedAt  string         `json:"closed_at"`
-	Document  map[string]any `json:"document"`
-	Version   string         `json:"version"`
-}
+func TestCreateStoryAndCreateSpikeCreatePendingItemsWithWhatWasGiven(t *testing.T) {
+	session := newSession(t)
 
-func TestCreateStoryCreatesAPendingStoryAfterTheOthersKeepingItsDocument(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
-	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"}, &struct{}{})
+	var story, spike core.Item
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": "1", "label": "1", "title": "Earlier",
-		"document": map[string]any{"acceptance_criteria": []any{"It works."}},
-	}, &struct{}{})
-	document := map[string]any{
-		"acceptance_criteria": []any{"The story is created."},
-		"points":              float64(5),
-		"theme":               "Storage",
-		"origin":              "Planning game",
-		"risk":                map[string]any{"level": "high"},
-	}
+		"iteration": 1, "title": "Later", "acceptance_criteria": "- The story is created.", "points": 5, "theme": "Storage", "origin": "Planning game",
+	}, &story)
+	callTool(t, session, "create_spike", map[string]any{
+		"iteration": "it01", "title": "Driver", "uncertainties": "Is it fast?", "time_box": "2h", "theme": "Storage", "origin": "Story 2",
+	}, &spike)
 
-	var created item
-	callTool(t, session, "create_story", map[string]any{
-		"iteration": "1", "label": "14a", "title": "Later", "document": document,
-	}, &created)
-
-	want := item{
-		ID: created.ID, Type: "story", Iteration: "1", Label: "14a", Title: "Later", Status: "pending",
-		Position: 2, CreatedAt: created.CreatedAt, UpdatedAt: created.CreatedAt, Document: document, Version: created.Version,
+	wantStory := core.Item{
+		Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
+		AcceptanceCriteria: "- The story is created.", Points: 5, Theme: "Storage", Origin: "Planning game", Path: story.Path, Version: story.Version,
 	}
-	if created.ID == 0 || created.CreatedAt == "" || !reflect.DeepEqual(created, want) {
-		t.Errorf("create_story returned %+v, want %+v with an id and a creation date", created, want)
+	wantSpike := core.Item{
+		Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
+		Uncertainties: "Is it fast?", TimeBox: "2h", Theme: "Storage", Origin: "Story 2", Path: spike.Path, Version: spike.Version,
+	}
+	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) || story.Version == "" {
+		t.Errorf("created %+v and %+v, want %+v and %+v", story, spike, wantStory, wantSpike)
 	}
 }
 
-func TestCreateStoryDescribesTheKnownFieldsOfTheDocument(t *testing.T) {
+func TestEveryArgumentIsDescribedAndANumberIsTakenAsANumberOrAsText(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-
-	listed, err := session.ListTools(context.Background(), nil)
+	listed, err := connect(t, gittest.NewCheckout(t, origin)).ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	var schema struct {
-		Properties struct {
-			Document struct {
-				Properties map[string]any `json:"properties"`
-			} `json:"document"`
-		} `json:"properties"`
-	}
 	for _, tool := range listed.Tools {
-		if tool.Name != "create_story" {
-			continue
-		}
 		raw, err := json.Marshal(tool.InputSchema)
 		if err != nil {
 			t.Fatal(err)
 		}
+		var schema struct {
+			Properties map[string]struct {
+				Type        any    `json:"type"`
+				Description string `json:"description"`
+			} `json:"properties"`
+		}
 		if err := json.Unmarshal(raw, &schema); err != nil {
 			t.Fatal(err)
 		}
-	}
-	for _, field := range []string{"acceptance_criteria", "points", "theme", "origin"} {
-		if _, described := schema.Properties.Document.Properties[field]; !described {
-			t.Errorf("the document of create_story does not describe %q: %+v", field, schema.Properties.Document)
+		for name, argument := range schema.Properties {
+			if argument.Description == "" {
+				t.Errorf("%s does not describe the argument %q", tool.Name, name)
+			}
+			isNumber := slices.Contains([]string{"number", "iteration"}, name)
+			if isNumber != reflect.DeepEqual(argument.Type, []any{"integer", "string"}) {
+				t.Errorf("%s takes %q as %v", tool.Name, name, argument.Type)
+			}
 		}
 	}
 }
@@ -202,13 +122,43 @@ func TestWhenTheRepositoryCannotBeFoundTheToolsSayWhatIsMissing(t *testing.T) {
 
 func TestTheServerAnnouncesTheBuildItWasGiven(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	session := connectToBuild(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"),
+	session := connectToBuild(t, gittest.NewCheckout(t, origin),
 		"0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)")
 
 	info := session.InitializeResult().ServerInfo
 	if info.Name != "xp" || info.Version != "0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)" {
 		t.Errorf("the server announced %+v, want xp with the build it was given", info)
 	}
+}
+
+// It has the project feature-a, with iteration 1 and the story 1 in it.
+func newSession(t *testing.T) *mcp.ClientSession {
+	t.Helper()
+	session, _ := newSessionIn(t)
+	return session
+}
+
+func newSessionIn(t *testing.T) (session *mcp.ClientSession, checkout string) {
+	t.Helper()
+	gittest.IsolateFromTheUser(t)
+	checkout = gittest.NewCheckout(t, origin)
+	session = connect(t, checkout)
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	startIterationWithAStory(t, session)
+	return session, checkout
+}
+
+func startIterationWithAStory(t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Only", "acceptance_criteria": "It works."}, &struct{}{})
+}
+
+func readItem(t *testing.T, session *mcp.ClientSession, number any) core.Item {
+	t.Helper()
+	var read core.Item
+	callTool(t, session, "read_item", map[string]any{"number": number}, &read)
+	return read
 }
 
 func connect(t *testing.T, workingDir string) *mcp.ClientSession {
@@ -219,12 +169,14 @@ func connect(t *testing.T, workingDir string) *mcp.ClientSession {
 func connectToBuild(t *testing.T, workingDir, build string) *mcp.ClientSession {
 	t.Helper()
 	ctx := context.Background()
-	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	if _, err := server.New(workingDir, build).Connect(ctx, serverTransport, nil); err != nil {
+	here, there := net.Pipe()
+	serves := server.New(workingDir, build)
+	served, err := serves.Connect(ctx, serves.Over(here, here), nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0.0.0"}, nil)
-	session, err := client.Connect(ctx, clientTransport, nil)
+	session, err := client.Connect(ctx, &mcp.IOTransport{Reader: there, Writer: there}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,6 +184,8 @@ func connectToBuild(t *testing.T, workingDir, build string) *mcp.ClientSession {
 		if err := session.Close(); err != nil {
 			t.Error(err)
 		}
+		// The server forgets what it told after the client has the answer.
+		_ = served.Wait()
 	})
 	return session
 }
@@ -278,11 +232,11 @@ func text(res *mcp.CallToolResult) string {
 
 func TestTheClientReceivesWhatTheServerKeepsWhereToStartAndThatARefusalIsARule(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	session := connect(t, gittest.NewCheckout(t, origin))
 
 	instructions := session.InitializeResult().Instructions
 
-	for _, want := range []string{"projects, iterations, stories and spikes", "outside the checkout", "read_backlog", "refus"} {
+	for _, want := range []string{"projects, iterations, stories and spikes", "git repository outside the checkout", "read_backlog", "refus", "problems"} {
 		if !strings.Contains(instructions, want) {
 			t.Errorf("the instructions do not mention %q:\n%s", want, instructions)
 		}

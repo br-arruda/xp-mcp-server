@@ -1,218 +1,174 @@
 package core_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
-	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-func TestTheTextOfAStoryIsReadWholeFromItsFileUnderTheFolderOfItsIteration(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "14a", Title: "Texts", Document: criteria()})
-	path := filepath.Join(textsOf(home, "feature-a"), "1", "14a.md")
-	content := "# Context\n\nWhy the story exists.\n"
-	writeText(t, path, content)
+const storyText = "\n## Acceptance criteria\n\n- It works.\n"
 
-	text, err := workspace.ReadText(core.ItemLabels{Label: "14a"})
-	if err != nil {
-		t.Fatalf("ReadText() error = %v", err)
+func TestTheTextOfARecordIsAllThatIsBelowItsFields(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+
+	story := readText(t, workspace, core.ItemName{Number: "S001"})
+	iteration := readText(t, workspace, core.ItemName{Number: "1", Type: "iteration"})
+
+	want := core.Text{Project: "sample", Type: "story", Number: 1, Path: pathOf("sample/it01/S001.md"), Text: storyText, Version: story.Version}
+	if story != want || len(story.Version) != 16 {
+		t.Errorf("ReadText() = %+v, want %+v", story, want)
 	}
-
-	want := core.Text{Project: "feature-a", Type: "story", Label: "14a", Path: path, Text: content, Version: versionOf(content)}
-	if !reflect.DeepEqual(text, want) {
-		t.Errorf("ReadText() = %+v, want %+v", text, want)
+	if iteration.Type != "iteration" || iteration.Text != "" || iteration.Path != pathOf("sample/it01/iteration.md") || iteration.Version == "" {
+		t.Errorf("ReadText() of the iteration = %+v, want it empty with its path and version", iteration)
 	}
-}
-
-func TestTheTextOfAnIterationIsReadFromTheFileNamedByItsLabelEvenWhenAStoryHasTheSameLabel(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Same label", Document: criteria()})
-	path := filepath.Join(textsOf(home, "feature-a"), "1.md")
-	content := "# Review\n\nWhat went well.\n"
-	writeText(t, path, content)
-	writeText(t, filepath.Join(textsOf(home, "feature-a"), "1", "1.md"), "The story.\n")
-
-	text, err := workspace.ReadText(core.ItemLabels{Label: "1", Type: "iteration"})
-	if err != nil {
-		t.Fatalf("ReadText() error = %v", err)
-	}
-
-	want := core.Text{Project: "feature-a", Type: "iteration", Label: "1", Path: path, Text: content, Version: versionOf(content)}
-	if !reflect.DeepEqual(text, want) {
-		t.Errorf("ReadText() = %+v, want %+v", text, want)
-	}
-}
-
-func TestATextNotYetWrittenIsReadEmptyWithItsPathAndTheVersionOfTheEmptyTextCreatingNothing(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createSpike(t, workspace, core.NewItem{Iteration: "1", Label: "S1", Title: "Unwritten", Document: map[string]any{"uncertainties": []any{"Why?"}, "time_box": "1h"}})
-
-	spike, spikeErr := workspace.ReadText(core.ItemLabels{Label: "S1"})
-	iteration, iterationErr := workspace.ReadText(core.ItemLabels{Label: "1", Type: "iteration"})
-
-	texts := textsOf(home, "feature-a")
-	want := []core.Text{
-		{Project: "feature-a", Type: "spike", Label: "S1", Path: filepath.Join(texts, "1", "S1.md"), Version: versionOf("")},
-		{Project: "feature-a", Type: "iteration", Label: "1", Path: filepath.Join(texts, "1.md"), Version: versionOf("")},
-	}
-	if got := []core.Text{spike, iteration}; spikeErr != nil || iterationErr != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("ReadText() = %+v, errors %v and %v; want %+v", got, spikeErr, iterationErr, want)
-	}
-	if _, err := os.Stat(texts); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the folder of the texts after reading: %v, want it not to exist", err)
-	}
-}
-
-func TestATextIsAnsweredByteForByteWhateverItHolds(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Empty file", Document: criteria()})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Not UTF-8", Document: criteria()})
-	texts := textsOf(home, "feature-a")
-	notUTF8 := "---\ntitle: x\n---\n\xff\xfe\x00 latin-1 \xe9\r\nno final newline"
-	writeText(t, filepath.Join(texts, "1", "1.md"), "")
-	writeText(t, filepath.Join(texts, "1", "2.md"), notUTF8)
-
-	for label, content := range map[string]string{"1": "", "2": notUTF8} {
-		text, err := workspace.ReadText(core.ItemLabels{Label: label})
-
-		if err != nil || text.Text != content || text.Version != versionOf(content) {
-			t.Errorf("ReadText(%q) = %+v, error %v; want the text %q with version %s", label, text, err, content, versionOf(content))
-		}
-	}
-}
-
-func textsOf(home, project string) string {
-	return filepath.Join(filepath.Dir(databaseOf(home, project)), "iterations")
-}
-
-func writeText(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func versionOf(content string) string {
-	sum := sha256.Sum256([]byte(content))
-	return hex.EncodeToString(sum[:])[:16]
-}
-
-func TestTheTextOfARecordThatIsNotThereOrOfAnotherTypeIsRefusedWithTheWordsOfTheOtherReads(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Kept", Document: criteria()})
-	createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Deleted", Document: criteria()})
-	if _, err := workspace.DeleteItem(core.ItemLabels{Label: "2"}); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, refused := range []struct {
-		labels core.ItemLabels
-		want   string
-	}{
-		{core.ItemLabels{Label: "7"}, `story or spike "7" does not exist in project "feature-a"`},
-		{core.ItemLabels{Label: "7", Type: "iteration"}, `iteration "7" does not exist in project "feature-a"`},
-		{core.ItemLabels{Label: "1", Type: "spike"}, `"1" is a story, not a spike`},
-		{core.ItemLabels{Label: "2"}, `"2" is the label of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`},
+	for says, name := range map[string]core.ItemName{
+		"1 is a story, not a spike": {Number: "1", Type: "spike"}, "story or spike 7 does not exist": {Number: "7"},
+		"iteration 7 does not exist": {Number: "7", Type: "iteration"},
 	} {
-		text, err := workspace.ReadText(refused.labels)
-
-		if err == nil || err.Error() != refused.want || text != (core.Text{}) {
-			t.Errorf("ReadText(%+v) = %+v, error %v; want nothing and %q", refused.labels, text, err, refused.want)
-		}
+		checkRefused(t, "ReadText()", errorOf(workspace.ReadText(name)), says)
 	}
 }
 
-func TestTheTextOfADoneItemOfADiscardedItemAndOfAClosedIterationIsStillRead(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	story := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "1", Title: "Done", Document: criteria()})
-	for _, status := range []string{"in_progress", "done"} {
-		var err error
-		if story, err = workspace.ChangeItemStatus(core.StatusChange{Label: "1", Version: story.Version, Status: status}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	discarded := createStory(t, workspace, core.NewItem{Iteration: "1", Label: "2", Title: "Discarded", Document: criteria()})
-	_, err := workspace.ChangeItemStatus(core.StatusChange{Label: "2", Version: discarded.Version, Status: "discarded", Reason: "Replaced"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := workspace.CloseIteration(core.IterationClosing{Label: "1", Reason: "Story 2 was replaced"}); err != nil {
-		t.Fatal(err)
-	}
-	texts := textsOf(home, "feature-a")
-	writeText(t, filepath.Join(texts, "1.md"), "Lessons.\n")
-	writeText(t, filepath.Join(texts, "1", "1.md"), "Results.\n")
-	writeText(t, filepath.Join(texts, "1", "2.md"), "Why it was dropped.\n")
+func TestATextIsReplacedOrAddedToByteForByteWithoutChangingTheFields(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	item := readItem(t, workspace, "1")
+	fields := strings.TrimSuffix(files(t)["acme/repo/sample/it01/S001.md"], storyText)
+	replaced := "Why.\r\n" + storyText + "\n## Notes\n\tç \U0001F680"
 
-	for _, read := range []struct {
-		labels core.ItemLabels
-		text   string
-	}{
-		{core.ItemLabels{Label: "1", Type: "iteration"}, "Lessons.\n"},
-		{core.ItemLabels{Label: "1", Type: "story"}, "Results.\n"},
-		{core.ItemLabels{Label: "2"}, "Why it was dropped.\n"},
+	text, err := workspace.ChangeText(core.TextChange{Number: "1", Version: readText(t, workspace, core.ItemName{Number: "1"}).Version, Text: replaced})
+	if err != nil || text.Text != replaced || files(t)["acme/repo/sample/it01/S001.md"] != fields+replaced {
+		t.Errorf("ChangeText() = %+v, %v, want %q below the same fields", text, err, replaced)
+	}
+	added, err := workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n\n## More\n"})
+	if err != nil || added.Text != replaced+"\n\n## More\n" || added != readText(t, workspace, core.ItemName{Number: "1"}) {
+		t.Errorf("ChangeText() with append = %+v, %v, want %q", added, err, replaced+"\n\n## More\n")
+	}
+	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, item) {
+		t.Errorf("item = %+v, want it and its version as before, %+v", now, item)
+	}
+	if log := lastCommits(t, "1"); log != "sample it01: S001 text changed\n" {
+		t.Errorf("log = %q", log)
+	}
+}
+
+func TestATextChangedSinceItWasReadIsNotReplacedAndTheRefusalCarriesIt(t *testing.T) {
+	workspace := newProject(t)
+	read := readText(t, workspace, core.ItemName{Number: "1", Type: "iteration"})
+	replaceByHand(t, "sample/it01/iteration.md", "\n---\n", "\n---\nBy hand.\n")
+
+	_, err := workspace.ChangeText(core.TextChange{Number: "1", Type: "iteration", Version: read.Version, Text: "Mine."})
+
+	current := readText(t, workspace, core.ItemName{Number: "1", Type: "iteration"})
+	answer, _ := json.Marshal(current)
+	want := "the text of iteration 1 changed since version " + read.Version + " was read, and nothing was written; merge your text into " +
+		"the text as it is now, below, and try again with its version:\n" + string(answer)
+	var stale core.StaleText
+	if current.Text != "By hand.\n" || err == nil || err.Error() != want || !errors.As(err, &stale) || stale.Current != current {
+		t.Errorf("ChangeText() error = %v, want %q", err, want)
+	}
+}
+
+func TestATextChangeGivesEitherTheVersionReadOrAppendNeitherBothNorNone(t *testing.T) {
+	workspace := newProject(t)
+	for _, change := range []core.TextChange{{Number: "1", Type: "iteration"}, {Number: "1", Type: "iteration", Append: true, Version: "a"}} {
+		checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(change)), "to replace it, or append, to add to its end")
+	}
+}
+
+func TestATextKeepsTheSectionsTheRecordNeeds(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	before := files(t)
+	version := readText(t, workspace, core.ItemName{Number: "1"}).Version
+	for text, says := range map[string]string{
+		"Only prose.\n": `"## Acceptance criteria" is missing`, "## Acceptance criteria\n": `"## Acceptance criteria" is empty`,
+		storyText + "\xff": "not UTF-8",
 	} {
-		text, err := workspace.ReadText(read.labels)
-
-		if err != nil || text.Text != read.text {
-			t.Errorf("ReadText(%+v) = %+v, error %v; want the text %q", read.labels, text, err, read.text)
-		}
+		checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(core.TextChange{Number: "1", Version: version, Text: text})), says)
+	}
+	checkSameFiles(t, before)
+	changed := strings.Replace(storyText, "It works.", "It works twice.", 1)
+	if _, err := workspace.ChangeText(core.TextChange{Number: "1", Version: version, Text: changed}); err != nil {
+		t.Fatal(err)
+	}
+	if criteria := readItem(t, workspace, "1").AcceptanceCriteria; criteria != "- It works twice." {
+		t.Errorf("criteria = %q, want the ones of the text", criteria)
 	}
 }
 
-func TestNoLabelMakesTheTextBeReadOutsideTheFolderOfTheTexts(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	workspace := openWorkspace(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
-	createProject(t, workspace, "feature-a")
-	createIteration(t, workspace, core.NewIteration{Label: "1", Title: "First"})
-	outside := filepath.Join(home, "outside")
-	writeText(t, outside+".md", "Not a text of the project.\n")
-	writeText(t, filepath.Join(textsOf(home, "feature-a"), "x.md"), "Not the text of story ../x.\n")
-	labels := []string{"../x", "a/b", "..", ".", outside, "/", "//", "x/", "a\x00b"}
+func TestTheTextOfWhatIsClosedIsStillWrittenButNotTheSectionsOfAnItem(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
+	closeIteration(t, workspace, core.IterationClosing{Number: "1"})
 
-	for i, label := range labels {
-		createIteration(t, workspace, core.NewIteration{Label: label, Title: "Odd iteration " + label})
-		createStory(t, workspace, core.NewItem{Iteration: "1", Label: label, Title: "Odd story " + label, Document: criteria()})
-		createStory(t, workspace, core.NewItem{Iteration: label, Label: fmt.Sprint("in-", i), Title: "Story of an odd iteration", Document: criteria()})
+	_, appended := workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "- and more\n"})
+	_, notes := workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n## Notes\n\nSlower than expected.\n"})
+	_, review := workspace.ChangeText(core.TextChange{Number: "1", Type: "iteration", Append: true, Text: "The review.\n"})
+
+	checkRefused(t, "ChangeText() in the criteria", appended, "never changes again", "under a heading of its own")
+	if notes != nil || review != nil {
+		t.Errorf("ChangeText() of notes and of a review errors = %v and %v, want both written", notes, review)
 	}
+	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, done) {
+		t.Errorf("item = %+v, want it as it was done, %+v", now, done)
+	}
+}
 
-	for i, label := range labels {
-		want := fmt.Sprintf("the label %q cannot be the name of a file, so no text can be kept for a record with it", label)
-		for _, labels := range []core.ItemLabels{{Label: label, Type: "iteration"}, {Label: label}, {Label: fmt.Sprint("in-", i)}} {
-			text, err := workspace.ReadText(labels)
+func TestWhatIsAddedToTheEndWithNoVersionNeverChangesASectionOfAnOpenItem(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	createSpike(t, workspace, "1", "Spike")
+	story, spike, before := readItem(t, workspace, "1"), readItem(t, workspace, "2"), files(t)
 
-			if err == nil || err.Error() != want || text != (core.Text{}) {
-				t.Errorf("ReadText(%+v) = %+v, error %v; want nothing and %q", labels, text, err, want)
-			}
+	for _, change := range []core.TextChange{{Number: "1", Text: "- and more\n"}, {Number: "2", Text: "- and this?\n"}, {Number: "2", Text: "\n## Findings\n\nIt does.\n"}} {
+		change.Append = true
+		checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(change)), "nothing was written", "a heading of its own", "with its version")
+	}
+	checkSameFiles(t, before)
+	for _, number := range []string{"1", "2"} {
+		if _, err := workspace.ChangeText(core.TextChange{Number: number, Append: true, Text: "\n## Notes\n\nSlow.\n"}); err != nil {
+			t.Errorf("ChangeText() of %s with a heading of its own error = %v", number, err)
 		}
+	}
+	if now := []core.Item{readItem(t, workspace, "1"), readItem(t, workspace, "2")}; !reflect.DeepEqual(now, []core.Item{story, spike}) {
+		t.Errorf("items = %+v, want them as before", now)
+	}
+}
+
+func TestAFileThatIsNotUTF8IsNeitherAnsweredNorWrittenAndItsPathIsKnown(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	replaceByHand(t, "sample/it01/S001.md", "It works.", "caf\xe9")
+
+	checkRefused(t, "ReadText()", errorOf(workspace.ReadText(core.ItemName{Number: "1"})), "S001.md:10: ", "not UTF-8")
+	checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "a"})), "not UTF-8")
+	if path, err := workspace.TextPath(core.ItemName{Number: "1"}); err != nil || path != pathOf("sample/it01/S001.md") {
+		t.Errorf("TextPath() = %q, %v", path, err)
+	}
+}
+
+func TestATextWithACopyOfItsFileBesideItKeepsInACommitWhatAPersonAdded(t *testing.T) {
+	workspace := newProject(t)
+	createIteration(t, workspace, "First")
+	createStory(t, workspace, "1", "a")
+	content := files(t)["acme/repo/sample/it01/S001.md"]
+	writeByHand(t, "sample/it01/S001 copy.md", content)
+	writeByHand(t, "sample/it01/S001.md", content+"\nadded by hand\n")
+	read := readText(t, workspace, core.ItemName{Number: "1"})
+
+	_, err := workspace.ChangeText(core.TextChange{Number: "1", Version: read.Version, Text: strings.Replace(read.Text, "added by hand", "by xp", 1)})
+
+	if err != nil {
+		t.Fatalf("ChangeText() error = %v", err)
+	}
+	if log := lastCommits(t, "2"); !strings.Contains(log, "S001 changed by hand") {
+		t.Errorf("commits = %q, want the change by hand apart", log)
 	}
 }

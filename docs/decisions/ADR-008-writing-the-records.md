@@ -1,0 +1,50 @@
+# ADR-008 — Writing the records on one host
+
+**Date:** 2026-12-14
+**Status:** Accepted — extends ADR-004 and ADR-007. Revised in place on 2026-12-16, with another title and
+file name: it told how the database of a project was opened; it tells now how the files are written,
+beside a person and other assistants that write them too
+
+## Context
+Several assistants, the command line and a person with an editor write the same files at the same time,
+and any of them may be interrupted. An editor takes no lock, and git says nothing about a file that was
+saved after it looked. The records must be readable at every moment, and nobody's text may be lost.
+
+## Decision
+- **Each write of xp is one commit,** of the paths it changed and no other, by the author `xp`. Its
+  message says the project, the iteration, the item and what changed.
+- **What was changed by hand is committed first,** apart from the write: by iteration, with each spike and
+  its code in a commit of its own. A record with a problem waits for its correction and holds back no
+  other.
+- **Nothing done by hand is overwritten with no commit.** Right before a write, git itself is asked about
+  the very paths it touches, also ignored ones, and the write is refused when one has a change that
+  could not be committed. The content the write was made from is compared with the file again right
+  before the new one takes its place; when it is another, the write is made again from what is there.
+- **One lock, of xp:** `flock` on `.git/xp-lock`, taken alone to write and shared to read. The system
+  frees it when the process ends, killed or not. No network is used while it is held (ADR-011).
+- **The git of a person is respected.** xp waits for another git at work in the repository, and removes
+  only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and
+  says how to go on.
+- **The configuration of the person does not change a record:** xp commits with no signature, hook or
+  conversion of line ends, whatever git is set to do.
+- **A command that was killed** leaves the records readable, and the next one finishes or sets aside what
+  it left.
+- **Drafts.** What `xp edit` opens in the editor is a file in `.drafts/`, at the root of the repository of
+  the records, which git ignores. It is removed when it is written, and kept when it is refused.
+
+## Alternatives considered
+- A lock file created exclusively — rejected because a crash leaves the lock behind.
+- A write refused while anything is not committed — rejected: a person would have to commit before each
+  command.
+- The changes by hand inside the commit of the next write — rejected: the history would say that xp made
+  them.
+- A library of git in place of the program — not adopted: the person uses the same repository with git,
+  whose locks and rules xp has to share.
+
+## Consequences
+- The history tells what xp wrote from what a person did, and any state can be taken back with git.
+- Between the last comparison and the rename there is an instant in which a save of an editor is
+  replaced. It is as short as two calls of the system, and no lock closes it, since editors take none.
+- Two processes that write the same project wait for each other. One that waits more than 30 seconds
+  gives up and changes nothing.
+- A file in the folder that is not of a record is never committed by xp.

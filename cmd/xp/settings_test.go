@@ -2,6 +2,10 @@ package main_test
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,22 +14,37 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
+const sections = "SECTION              HEADING\nacceptance_criteria  Acceptance criteria\n" +
+	"findings             Findings\nuncertainties        Uncertainties\n"
+
+// programsOfTheTest is how the programs are shown where only git was confirmed.
+func programsOfTheTest(t *testing.T) string {
+	t.Helper()
+	shown := "\nPROGRAM  CONFIRMED  PATH\n"
+	for _, name := range []string{"git", "ps", "sh"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			path = "not found"
+		}
+		shown += fmt.Sprintf("%-7s  %-9s  %s\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], path)
+	}
+	return shown
+}
+
 func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *testing.T) {
-	home := gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	texts := filepath.Join(filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a")), "iterations")
 
 	stdout, stderr, status := runXP(t, checkout, "show", "settings")
 
-	want := "Project feature-a\n\n" +
+	want := "Project feature-a\n\nRecords: " + recordPath("feature-a") + "\n\n" +
 		"ARTIFACT          STORAGE     PATH             RESOLVED\n" +
 		"project_document  repository  docs/project.md  docs/project.md\n" +
 		"decisions         repository  docs/decisions/  docs/decisions/\n" +
 		"contracts         repository  docs/            docs/\n" +
 		"spikes            repository  spikes/          spikes/\n" +
-		"item_texts        local       iterations/      " + texts + "\n" +
-		"\nLanguage of the records: repository\n"
+		"\nLanguage of the records: repository\n\n" + sections + programsOfTheTest(t)
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -38,26 +57,52 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 
 		var answered core.Settings
 		if err := json.Unmarshal([]byte(stdout), &answered); err != nil || stderr != "" || status != 0 ||
-			answered.Project != "feature-a" || len(answered.Storage) != 5 || answered.Storage[4].Resolved != texts || answered.Language.Mode != "repository" || answered.Version == "" {
+			answered.Project != "feature-a" || len(answered.Storage) != 4 || answered.Sections["findings"] != "Findings" || answered.Language.Mode != "repository" || answered.Version == "" {
 			t.Errorf("xp %v: printed %q (%v), error output %q, exit status %d; want the settings as the tool answers them",
 				args, stdout, err, stderr, status)
 		}
 	}
-	if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "artifact: item_texts\n") {
+	if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "artifact: spikes\n") {
 		t.Errorf("xp show settings --output yaml printed %q, want the settings as YAML", stdout)
+	}
+}
+
+func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenOneRefusesEveryCommand(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	path := filepath.Join(home, ".config/xp/config.toml")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("folder = \"~/records\"\n"+gittest.Programs(t)), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, checkout, "create", "project", "feature-a")
+
+	if shown, want := mustRun(t, checkout, "show", "settings"), "\nRecords: "+home+"/records/acme/sample/feature-a\n"; !strings.Contains(shown, want) {
+		t.Errorf("xp show settings printed %q, want %q", shown, want)
+	}
+
+	if err := os.WriteFile(path, []byte("folder = \"~/records\"\nremotes = \"/a\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"show", "settings"}, {"create", "project", "feature-b"}, {"list", "projects"}} {
+		stdout, stderr, status := runXP(t, checkout, args...)
+		if want := "xp " + args[0] + ": " + path + `:2: the key "remotes" is unknown; write it as in:` + "\n"; stdout != "" || !strings.HasPrefix(stderr, want) || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 1", args, stdout, stderr, status, want)
+		}
+	}
+	if _, err := os.Stat(recordPath("")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the usual folder: %v, want none", err)
 	}
 }
 
 func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--storage", "repository", "--path", "docs/adr/", "decisions")
 
 	changed := "decisions         repository  docs/adr/        docs/adr/\n"
-	moved := "No file was moved: what is at the old destination stays there, and a text of an item already written there " +
-		"is still read and written there.\n"
+	moved := "No file was moved: what is at the old destination stays there.\n"
 	if !strings.Contains(stdout, changed) || !strings.HasSuffix(stdout, "\n"+moved) || stderr != "" || status != 0 {
 		t.Errorf("xp edit settings: printed %q, error output %q, exit status %d; want the settings with %q and then %q",
 			stdout, stderr, status, changed, moved)
@@ -70,22 +115,32 @@ func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved
 		t.Errorf("xp edit settings with another storage: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
 	}
-	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--storage", "repository", "--path", "docs/iterations/", "item_texts")
-	if want := "xp edit: the texts of the items are kept only in the local folder of the project, because the server never " +
-		"reads or writes files of the repository; give the storage local for item_texts\n"; stdout != "" || stderr != want || status != 1 {
-		t.Errorf("xp edit settings of item_texts in the repository: printed %q, error output %q, exit status %d; want nothing, %q and 1",
-			stdout, stderr, status, want)
+}
+
+func TestEditSettingsChangesTheHeadingOfASection(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+
+	changed := mustRun(t, checkout, "edit", "settings", "--heading", "Descobertas", "findings")
+	_, stderr, status := runXP(t, checkout, "edit", "settings", "--heading", "Criteria", "acceptance_criteria")
+
+	if !strings.Contains(changed, "\nfindings             Descobertas\n") {
+		t.Errorf("xp edit settings --heading printed %q, want the new heading", changed)
+	}
+	if !strings.Contains(stderr, "in the records 1") || status != 1 {
+		t.Errorf("xp edit settings of a heading in use: error output %q, exit status %d; want the records that have it and 1", stderr, status)
 	}
 }
 
 func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
 
-	want := "\nLanguage of the records: fixed, Português do Brasil\n"
+	want := "\nLanguage of the records: fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t)
 	if !strings.HasSuffix(stdout, "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
 		t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
 			"nothing about files", stdout, stderr, status, want)
@@ -99,13 +154,13 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 		t.Errorf("xp edit settings --output json --mode user language printed %q (%v), want the settings with the mode user", stdout, err)
 	}
 	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--mode", "user", "--storage", "local", "--path", "spikes/", "spikes")
-	if want := "xp edit: give either an artifact with its storage and its path, or the language mode, with the language when " +
-		"the mode is fixed, not both\n"; stdout != "" || stderr != want || status != 1 {
+	if want := "xp edit: give one change: an artifact with its storage and its path, or the language mode, with the language when " +
+		"the mode is fixed, or a section with its heading\n"; stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp edit settings with a mode and an artifact: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
 	}
 	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--storage", "local", "--path", "x", "language")
-	if want := "xp edit: language takes --mode, and --language when the mode is fixed, not --storage or --path\n"; stdout != "" ||
+	if want := "xp edit: language takes --mode, and --language when the mode is fixed, and no other flag\n"; stdout != "" ||
 		!strings.HasPrefix(stderr, want) || status != 2 {
 		t.Errorf("xp edit settings language with a storage and a path: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2",
 			stdout, stderr, status, want)
@@ -114,9 +169,9 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 
 func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	nothingToChange := "xp edit: needs <artifact> with --storage and --path, or language with --mode\n"
+	nothingToChange := "xp edit: needs <artifact> with --storage and --path, language with --mode, or <section> with --heading, or --program alone\n"
 
 	for _, run := range []struct {
 		args           []string

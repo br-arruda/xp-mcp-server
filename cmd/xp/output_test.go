@@ -12,17 +12,17 @@ import (
 
 func TestShowBacklogAndTheListOfIterationsWithOutputJSONOrYAMLPrintWhatTheToolsAnswer(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	session := startServer(t, checkout)
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
-	callTool(t, session, "create_iteration", map[string]any{"label": "1", "title": "First"})
+	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": "1", "label": "1", "title": "Story one",
-		"document": map[string]any{"acceptance_criteria": []any{"It works.", "Line one\nline two"}, "points": 2},
+		"iteration": "1", "title": "Story one",
+		"acceptance_criteria": "- It works.\n- Line one\n  line two", "points": 2,
 	})
-	item := decode(t, callTool(t, session, "read_item", map[string]any{"label": "1"}))
+	item := decode(t, callTool(t, session, "read_item", map[string]any{"number": 1}))
 	backlog := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
-	iteration := decode(t, callTool(t, session, "read_iteration", map[string]any{"label": "1"}))
+	iteration := decode(t, callTool(t, session, "read_iteration", map[string]any{"number": 1}))
 	iterations := decode(t, callTool(t, session, "read_iterations", map[string]any{}))
 
 	for _, run := range []struct {
@@ -50,7 +50,7 @@ func TestShowBacklogAndTheListOfIterationsWithOutputJSONOrYAMLPrintWhatTheToolsA
 		t.Errorf("xp show --output text printed %q, want what xp show prints", text)
 	}
 	_, stderr, status := runXP(t, checkout, "show", "--output", "json", "9")
-	if want := `xp show: story or spike "9" does not exist in project "feature-a"` + "\n"; stderr != want || status != 1 {
+	if want := `xp show: story or spike 9 does not exist in project "feature-a"` + "\n"; stderr != want || status != 1 {
 		t.Errorf("xp show --output json of a missing item: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 }
@@ -73,17 +73,17 @@ func decodeOutput(t *testing.T, format, printed string) map[string]any {
 
 func TestACommandThatWritesPrintsTheResultingRecordWithOutputJSONOrYAMLInsteadOfItsSentence(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 	runXP(t, checkout, "create", "project", "feature-a")
 
-	iteration, _, _ := runXP(t, checkout, "create", "iteration", "--output", "yaml", "1", "First")
+	iteration, _, _ := runXP(t, checkout, "create", "iteration", "--output", "yaml", "First")
 	created, stderr, status := runXP(t, checkout, "create", "story", "--output", "json", "--iteration", "1",
-		"--criterion", "It works.", "1", "Story one")
+		"--acceptance-criteria", "It works.", "Story one")
 	shownCreated, _, _ := runXP(t, checkout, "show", "--output", "json", "1")
 	started, _, _ := runXP(t, checkout, "status", "--output", "yaml", "1", "in_progress")
 	shownStarted, _, _ := runXP(t, checkout, "show", "--output", "json", "1")
 
-	if got := decodeOutput(t, "yaml", iteration); got["label"] != "1" || got["title"] != "First" || got["status"] != "open" {
+	if got := decodeOutput(t, "yaml", iteration); got["number"] != float64(1) || got["title"] != "First" || got["status"] != "open" {
 		t.Errorf("xp create iteration --output yaml printed %q, want the iteration record", iteration)
 	}
 	if !reflect.DeepEqual(decode(t, created), decode(t, shownCreated)) || stderr != "" || status != 0 {
@@ -93,14 +93,14 @@ func TestACommandThatWritesPrintsTheResultingRecordWithOutputJSONOrYAMLInsteadOf
 	if !reflect.DeepEqual(decodeOutput(t, "yaml", started), decode(t, shownStarted)) {
 		t.Errorf("xp status --output yaml printed %q, want the story as xp show --output json prints it: %q", started, shownStarted)
 	}
-	if text, _, _ := runXP(t, checkout, "status", "--output", "text", "1", "pending"); text != `Story "1" of iteration "1" is now pending.`+"\n" {
+	if text, _, _ := runXP(t, checkout, "status", "--output", "text", "1", "pending"); text != `Story 1 of iteration 1 is now pending.`+"\n" {
 		t.Errorf("xp status --output text printed %q, want the sentence", text)
 	}
 }
 
 func TestEveryCommandThatPrintsARecordOffersTheOutputFlagInItsHelp(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
 
 	for _, command := range [][]string{
 		{"create", "project"}, {"create", "iteration"}, {"create", "story"}, {"create", "spike"},

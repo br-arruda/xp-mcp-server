@@ -14,11 +14,11 @@ An item whose content is wrong is not discarded: correct it with `change_item`
 
 Only when **no** item is still pending or in progress: all are done or discarded. An
 iteration with code delivers its report first ([review.md](review.md)). The iteration
-`discovery` ([records.md](records.md)) is never closed: it receives the next spike.
+`Exploration` ([records.md](records.md)) is never closed: it receives the next spike.
 
 1. Set the last item to `done` or `discarded`.
-2. Call `read_backlog` and check that the iteration shows no open item, and that its count of
-   done and discarded items is the one you expect.
+2. Call `read_iteration` and check that it has no open item, and that what is done and what is
+   discarded is what you expect.
 3. Write the closing in the text of the iteration (`change_text` with `type: iteration`;
    [records.md](records.md)):
    - **Finished** when every item is done; **ended** when at least one was discarded, with
@@ -27,7 +27,7 @@ iteration with code delivers its report first ([review.md](review.md)). The iter
      is what makes the record worth more than the git log. Summarizing it throws away exactly
      that part.
    - The commit that integrated the iteration, once there is one.
-4. Call `close_iteration` with the label of the iteration. When an item was discarded, the
+4. Call `close_iteration` with the number of the iteration. When an item was discarded, the
    server asks for `reason`: what was not delivered and why, in a sentence or two, or which
    item replaced the discarded one. The answer says whether the iteration finished or ended.
    From then on `read_backlog` no longer lists it, nothing is created in it or moved to it,

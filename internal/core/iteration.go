@@ -1,66 +1,159 @@
 package core
 
 import (
-	"database/sql"
 	"fmt"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type NewIteration struct {
 	Project string
-	Label   string
 	Title   string
 }
 
 type Iteration struct {
-	ID        int64      `json:"id"`
-	Label     string     `json:"label"`
-	Title     string     `json:"title"`
-	Status    string     `json:"status"`
-	CreatedAt string     `json:"created_at"`
-	ClosedAt  string     `json:"closed_at,omitempty"`
-	Ending    string     `json:"ending,omitempty"`
-	Reason    string     `json:"reason,omitempty"`
-	TextPlace *TextPlace `json:"text_place,omitempty"`
+	Number    int    `json:"number"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"created_at,omitempty"`
+	ClosedAt  string `json:"closed_at,omitempty"`
+	Ending    string `json:"ending,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Path      string `json:"path"`
 }
 
-func (w Workspace) CreateIteration(request NewIteration) (Iteration, error) {
-	if err := checkLabelAndTitle("iteration", request.Label, request.Title); err != nil {
+func (w Workspace) answerIteration(held records.Iteration) Iteration {
+	return Iteration{
+		Number: held.Number, Title: held.Title, Status: held.Status, CreatedAt: held.CreatedAt, ClosedAt: held.ClosedAt,
+		Ending: held.Ending, Reason: held.Reason, Path: w.pathOf(held.Path),
+	}
+}
+
+func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, err error) {
+	if err := refuseMissing(iterationType, [][2]string{{"title", request.Title}}); err != nil {
 		return Iteration{}, err
 	}
-	project, err := w.chooseProject(request.Project)
-	if err != nil {
-		return Iteration{}, err
-	}
-	iteration := Iteration{Label: request.Label, Title: request.Title, Status: statusOpen}
-	err = writeInTransaction(project.database, func(tx *sql.Tx) error {
-		var parent int64
-		if err := tx.QueryRow(`SELECT id FROM records WHERE type = 'project'`).Scan(&parent); err != nil {
-			return err
+	var created records.File
+	err = w.write(request.Project, named{}, func(d *draft) error {
+		if created, err = d.project.NewIteration(records.NewIteration{Title: request.Title, CreatedAt: now()}); err != nil {
+			return ofWhatWasGiven(err)
 		}
-		taken, err := labelTaken(tx, "iteration", parent, iteration.Label)
-		if err != nil {
-			return err
+		d.change.Files = append(d.change.Files, created)
+		d.says(created.Path, "created")
+		return nil
+	}, func(project records.Project, now newNumbers) error {
+		n := slices.IndexFunc(project.Iterations, func(held records.Iteration) bool {
+			return held.Path == created.Path && iteration.Number == 0 || iteration.Number != 0 && held.Number == now.ofIteration(iteration.Number)
+		})
+		if n >= 0 {
+			iteration = w.answerIteration(project.Iterations[n])
 		}
-		if taken {
-			return fmt.Errorf("iteration %q already exists in project %q", iteration.Label, project.label)
-		}
-		return tx.QueryRow(`INSERT INTO records (type, label, title, status, parent, created_at, updated_at, document)
-			VALUES ('iteration', ?, ?, ?, ?, `+now+`, `+now+`, '{}')
-			RETURNING id, created_at`,
-			iteration.Label, iteration.Title, iteration.Status, parent).Scan(&iteration.ID, &iteration.CreatedAt)
+		return nil
 	})
 	return iteration, err
 }
 
 const onlyToAnOpenIteration = "a story or spike goes only to an open iteration"
 
-func findOpenIteration(tx *sql.Tx, project, label, refusal string) (int64, error) {
-	iteration, err := findIteration(tx, project, label)
+func findIteration(project records.Project, number int) (records.Iteration, error) {
+	n := slices.IndexFunc(project.Iterations, func(iteration records.Iteration) bool { return iteration.Number == number })
+	if n < 0 {
+		return records.Iteration{}, fmt.Errorf("iteration %d does not exist in project %q%s", number, project.Label, perhapsBroken(project))
+	}
+	return project.Iterations[n], nil
+}
+
+func findOpenIteration(project records.Project, number int, refusal string) (records.Iteration, error) {
+	iteration, err := findIteration(project, number)
 	if err != nil {
-		return 0, err
+		return records.Iteration{}, err
 	}
-	if iteration.Status != statusOpen {
-		return 0, fmt.Errorf("iteration %q is %s since %s; %s", label, iteration.Status, iteration.ClosedAt, refusal)
+	if iteration.Status == statusClosed {
+		return records.Iteration{}, fmt.Errorf("iteration %d is closed since %s; %s", number, iteration.ClosedAt, refusal)
 	}
-	return iteration.ID, nil
+	return iteration, broken(project, func(path string) bool { return path == iteration.Path })
+}
+
+type IterationClosing struct {
+	Project string
+	Number  string
+	Reason  string
+}
+
+const (
+	endingFinished = "finished"
+	endingEnded    = "ended"
+)
+
+func (w Workspace) CloseIteration(closing IterationClosing) (iteration Iteration, err error) {
+	number, err := parseIterationNumber(closing.Number)
+	if err != nil {
+		return Iteration{}, err
+	}
+	err = w.write(closing.Project, named{iterations: []string{closing.Number}}, func(d *draft) error {
+		held, err := findOpenIteration(d.project, number, "a closed iteration never reopens")
+		if err != nil {
+			return err
+		}
+		// A record of it that cannot be read may be of an item that is still open.
+		if err := broken(d.project, inFolder(path.Dir(held.Path))); err != nil {
+			return err
+		}
+		if err := refuseOpenItems(held); err != nil {
+			return err
+		}
+		ending, err := endingOf(held, closing.Reason)
+		if err != nil {
+			return err
+		}
+		at := now()
+		edits := []records.Edit{
+			records.SetField("status", statusClosed), records.SetField("updated_at", at),
+			records.SetField("closed_at", at), records.SetField("ending", ending),
+		}
+		if closing.Reason != "" {
+			edits = append(edits, records.SetField("reason", closing.Reason))
+		}
+		d.says(held.Path, "closed")
+		return d.edit(held.Path, edits...)
+	}, func(project records.Project, now newNumbers) error {
+		held, err := findIteration(project, now.ofIteration(number))
+		iteration = w.answerIteration(held)
+		return err
+	})
+	return iteration, err
+}
+
+func refuseOpenItems(iteration records.Iteration) error {
+	var open []string
+	for _, item := range iteration.Items {
+		if item.Status == statusPending || item.Status == statusInProgress {
+			open = append(open, fmt.Sprintf("%s %d (%s)", item.Type, item.Number, item.Status))
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	return fmt.Errorf("iteration %d still has open items: %s; it closes only when each is done or discarded",
+		iteration.Number, strings.Join(open, ", "))
+}
+
+func endingOf(iteration records.Iteration, reason string) (string, error) {
+	discarded := slices.ContainsFunc(iteration.Items, func(item records.Item) bool { return item.Status == statusDiscarded })
+	switch {
+	case !discarded && reason != "":
+		return "", ArgumentError{Argument: "reason", After: " applies only to closing an iteration with a discarded item"}
+	case !discarded:
+		return endingFinished, nil
+	case reason == "":
+		return "", ArgumentError{
+			Before: "closing an iteration with a discarded item needs ", Argument: "reason",
+			After: ": what was not delivered and why, or that the discarded item was replaced by another",
+		}
+	default:
+		return endingEnded, nil
+	}
 }

@@ -2,19 +2,19 @@ package main
 
 import (
 	"bytes"
-	"cmp"
-	"encoding/json"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
 	"os"
-	"os/exec"
-	"slices"
+	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -26,29 +26,31 @@ func editItem(args []string, stdout io.Writer) error {
 		return editSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
-	project, title, output, document := editFlags(flags)
-	itemType, positional, err := parseItem(flags, args, labelArgument)
+	project, output, fields := editFlags(flags)
+	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without field flags it opens $EDITOR on the title and the document as YAML. " +
-			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <label>", ` +
+		asked.note = "Without field flags it opens $EDITOR on the title, the fields and the sections as YAML. " + draftNote + " " +
+			`The text of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
-			`and the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language".`
+			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
+			`the heading of a section with "xp edit settings --heading <text> <section>", ` +
+			`and the programs that xp calls on this host are confirmed with "xp edit settings --program <name>=<path>".`
 		return asked
 	}
 	if err != nil {
 		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemLabels{Project: *project, Label: positional[0], Type: itemType})
+	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
 		return err
 	}
-	change := core.ItemChange{Project: *project, Label: positional[0], Title: *title, Document: document}
-	if *title == "" && len(document) == 0 {
+	change := core.ItemChange{Project: *project, Number: positional[0], Fields: fields}
+	if len(fields) == 0 {
 		if err := read.RefuseIfClosed(); err != nil {
 			return err
 		}
@@ -58,19 +60,16 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, workspace, *project, item) })
+	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
 }
 
-func editFlags(flags *flag.FlagSet) (project, title *string, output *outputFormat, document map[string]any) {
-	project, title, output, document = projectFlag(flags), flags.String("title", "", "the new title"), outputFlag(flags), map[string]any{}
-	storyFlags(flags, document)
-	spikeFlags(flags, document)
-	return project, title, output, document
-}
-
-type editable struct {
-	Title    string         `json:"title"`
-	Document map[string]any `json:"document"`
+func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fields map[string]any) {
+	project, output, fields = projectFlag(flags), outputFlag(flags), map[string]any{}
+	textFlag(flags, fields, "title", "title", "the new title")
+	storyFlags(flags, fields)
+	spikeFlags(flags, fields)
+	commonFlags(flags, fields)
+	return project, output, fields
 }
 
 func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChange, output outputFormat, stdout io.Writer) error {
@@ -78,23 +77,30 @@ func editInEditor(workspace core.Workspace, read core.Item, change core.ItemChan
 	if err != nil {
 		return err
 	}
-	named := fmt.Sprintf("%s %q", read.Type, read.Label)
-	return inEditor(opened, "xp-edit-*.yaml", named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
-		item, err := writeEdited(workspace, read, change, saved)
+	named := fmt.Sprintf("%s %d", read.Type, read.Number)
+	draft := func() (*os.File, error) { return workspace.NewDraft(read.Project, named, ".yaml") }
+	return inEditor(opened, draft, named, "give the fields to change as flags", stdout, func(saved []byte) (func() error, error) {
+		item, err := writeEdited(workspace, read, change, opened, saved)
 		return func() error {
-			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, workspace, change.Project, item) })
+			return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
 		}, err
 	})
 }
 
 // The text the person saved is kept in its file whenever it is not written, so that it is never lost.
-func inEditor(opened []byte, pattern, named, otherwise string, stdout io.Writer,
+func inEditor(opened []byte, draft func() (*os.File, error), named, otherwise string, stdout io.Writer,
 	write func(saved []byte) (printed func() error, err error)) error {
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
 		return errors.New("there is no editor to open; set EDITOR, or " + otherwise)
 	}
-	path, saved, err := openInEditor(editor, opened, pattern, stdout)
+	if err := settle("sh"); err != nil {
+		return err
+	}
+	if err := program.Find("sh").Err(); err != nil {
+		return fmt.Errorf("the editor cannot be opened: %w", err)
+	}
+	path, saved, err := openInEditor(editor, opened, draft, stdout)
 	if path == "" {
 		return err
 	}
@@ -122,8 +128,10 @@ func keptText(refusal error, path string) error {
 	return fmt.Errorf("%v\nNothing was written; your text is kept in %s", refusal, path)
 }
 
-func openInEditor(editor string, text []byte, pattern string, stdout io.Writer) (path string, saved []byte, err error) {
-	file, err := os.CreateTemp("", pattern)
+const draftNote = "What is in the editor is a file of .drafts, in the folder of the records, until it is written."
+
+func openInEditor(editor string, text []byte, draft func() (*os.File, error), stdout io.Writer) (path string, saved []byte, err error) {
+	file, err := draft()
 	if err != nil {
 		return "", nil, err
 	}
@@ -133,7 +141,7 @@ func openInEditor(editor string, text []byte, pattern string, stdout io.Writer) 
 	if err := file.Close(); err != nil {
 		return "", nil, err
 	}
-	run := exec.Command("sh", "-c", editor+` "$1"`, "sh", file.Name())
+	run := program.Command(context.Background(), "sh", "-c", editor+` "$1"`, "sh", file.Name())
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
 	if err := run.Run(); err != nil {
 		return file.Name(), nil, fmt.Errorf("the editor failed: %w", err)
@@ -142,59 +150,47 @@ func openInEditor(editor string, text []byte, pattern string, stdout io.Writer) 
 	return file.Name(), saved, err
 }
 
-var editedFirst = []string{"acceptance_criteria", "uncertainties", "points", "time_box"}
-
 func editableText(item core.Item) ([]byte, error) {
-	document := &yaml.Node{Kind: yaml.MappingNode}
-	fields := slices.Sorted(maps.Keys(item.Document))
-	slices.SortStableFunc(fields, func(a, b string) int {
-		return cmp.Compare(firstness(a), firstness(b))
-	})
-	for _, field := range fields {
-		if err := addEntry(document, field, item.Document[field]); err != nil {
-			return nil, err
-		}
+	type field struct {
+		name  string
+		value any
+	}
+	fields := []field{{"title", item.Title}, {"acceptance_criteria", item.AcceptanceCriteria}, {"points", item.Points}}
+	if item.Type == "spike" {
+		fields = []field{{"title", item.Title}, {"uncertainties", item.Uncertainties}, {"time_box", item.TimeBox}}
 	}
 	root := &yaml.Node{Kind: yaml.MappingNode}
-	if err := addEntry(root, "title", item.Title); err != nil {
-		return nil, err
+	for _, field := range append(fields, field{"priority", item.Priority}, field{"depends_on", item.DependsOn}, field{"theme", item.Theme}, field{"origin", item.Origin}) {
+		var value yaml.Node
+		// An empty one is shown without a value, as a field to fill in.
+		if !reflect.ValueOf(field.value).IsZero() {
+			if err := value.Encode(field.value); err != nil {
+				return nil, err
+			}
+			if value.Kind == yaml.SequenceNode {
+				value.Style = yaml.FlowStyle
+			}
+		} else {
+			value = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}
+		}
+		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: field.name}, &value)
 	}
-	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "document"}, document)
 	return yaml.Dump(root)
 }
 
-func firstness(field string) int {
-	if index := slices.Index(editedFirst, field); index >= 0 {
-		return index
+// Only what the person changed is sent, and a line taken out leaves its field as it is.
+func writeEdited(workspace core.Workspace, read core.Item, change core.ItemChange, opened, saved []byte) (core.Item, error) {
+	var before map[string]any
+	if err := errors.Join(yaml.Load(opened, &before), yaml.Load(saved, &change.Fields)); err != nil {
+		return core.Item{}, fmt.Errorf("the text is not valid YAML, with one value for each field: %w", err)
 	}
-	return len(editedFirst)
-}
-
-func addEntry(mapping *yaml.Node, key string, value any) error {
-	var encoded yaml.Node
-	if err := encoded.Encode(value); err != nil {
-		return err
+	maps.DeleteFunc(change.Fields, func(field string, value any) bool {
+		was, shown := before[field]
+		return shown && reflect.DeepEqual(value, was)
+	})
+	if len(change.Fields) == 0 {
+		return read, nil
 	}
-	mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, &encoded)
-	return nil
-}
-
-// Passing the loaded text through JSON gives the document the types the core validates, the same
-// as a tool call: a number as float64 rather than the int YAML loads.
-func writeEdited(workspace core.Workspace, read core.Item, change core.ItemChange, saved []byte) (core.Item, error) {
-	var loaded any
-	if err := yaml.Load(saved, &loaded); err != nil {
-		return core.Item{}, fmt.Errorf("the text is not valid YAML: %w", err)
-	}
-	asJSON, err := json.Marshal(loaded)
-	if err != nil {
-		return core.Item{}, err
-	}
-	var edited editable
-	if err := json.Unmarshal(asJSON, &edited); err != nil {
-		return core.Item{}, err
-	}
-	change.Title, change.Document = edited.Title, edited.Document
 	return changeItem(workspace, read, change)
 }
 
@@ -206,17 +202,17 @@ func changeItem(workspace core.Workspace, read core.Item, change core.ItemChange
 
 // The core refuses a stale version with the item as JSON; a person reads it as xp show prints it.
 func shownIfStale(workspace core.Workspace, read core.Item, project string, err error) error {
-	if err == nil {
-		return nil
+	if _, taken := errors.AsType[core.AlreadyInProgress](err); err == nil || taken {
+		return err
 	}
-	current, readErr := workspace.ReadItem(core.ItemLabels{Project: project, Label: read.Label})
+	current, readErr := workspace.ReadItem(core.ItemName{Project: project, Number: strconv.Itoa(read.Number)})
 	if readErr != nil || current.Version == read.Version {
 		return err
 	}
 	var shown strings.Builder
-	if err := writeItem(&shown, workspace, project, current); err != nil {
+	if err := writeItem(&shown, current); err != nil {
 		return err
 	}
-	return fmt.Errorf("%s %q changed since it was read, and nothing was changed; this is the %s now:\n%s",
-		current.Type, current.Label, current.Type, strings.TrimSuffix(shown.String(), "\n"))
+	return fmt.Errorf("%s %d changed since it was read, and nothing was changed; this is the %s now:\n%s",
+		current.Type, current.Number, current.Type, strings.TrimSuffix(shown.String(), "\n"))
 }

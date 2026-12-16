@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -10,42 +12,26 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-type settings struct {
-	Project string `json:"project"`
-	Storage []struct {
-		Artifact string `json:"artifact"`
-		Storage  string `json:"storage"`
-		Path     string `json:"path"`
-		Resolved string `json:"resolved"`
-	} `json:"storage"`
-	Language struct {
-		Mode     string `json:"mode"`
-		Language string `json:"language"`
-	} `json:"language"`
-	Version string `json:"version"`
-	Moved   string `json:"moved"`
-}
-
 func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSayingNoFileMoved(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	session := connect(t, gittest.NewCheckout(t, origin))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
 
-	var read, changed, again settings
+	var read, changed, again core.Settings
 	callTool(t, session, "read_settings", map[string]any{"project": "feature-a"}, &read)
 	callTool(t, session, "change_settings", map[string]any{
-		"artifact": "item_texts", "storage": "local", "path": "texts/", "version": read.Version,
+		"artifact": "spikes", "storage": "local", "path": "code/", "version": read.Version,
 	}, &changed)
 	callTool(t, session, "read_settings", map[string]any{}, &again)
 
-	folder := filepath.Dir(core.DatabasePath(home, "acme", "sample", "feature-a"))
-	if last := read.Storage[4]; len(read.Storage) != 5 || last.Artifact != "item_texts" || last.Storage != "local" ||
-		last.Path != "iterations/" || last.Resolved != filepath.Join(folder, "iterations") || read.Version == "" {
-		t.Errorf("read_settings returned %+v, want the five artifacts, item_texts local in the folder of the project", read)
+	folder := filepath.Join(home, ".local/share/xp/acme/sample/feature-a")
+	if len(read.Storage) != 4 || read.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "repository", Path: "spikes/", Resolved: "spikes/"}) ||
+		read.Sections["findings"] != "Findings" || read.Version == "" {
+		t.Errorf("read_settings returned %+v, want the four artifacts and the headings of the sections", read)
 	}
-	if last := changed.Storage[4]; last.Path != "texts/" || last.Resolved != filepath.Join(folder, "texts") ||
+	if changed.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "local", Path: "code/", Resolved: filepath.Join(folder, "code")}) ||
 		!strings.HasPrefix(changed.Moved, "No file was moved") {
-		t.Errorf("change_settings returned %+v, want item_texts under texts/ and the sentence that no file was moved", changed)
+		t.Errorf("change_settings returned %+v, want the spikes under code/ and the sentence that no file was moved", changed)
 	}
 	if again.Moved != "" || !reflect.DeepEqual(again.Storage, changed.Storage) || again.Version != changed.Version {
 		t.Errorf("read_settings after the change returned %+v, want the settings that change_settings answered", again)
@@ -64,12 +50,36 @@ func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSay
 	}
 }
 
+func TestAServerFollowsTheConfigurationThatChangesWhileItRuns(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, origin))
+	config := filepath.Join(home, ".config/xp/config.toml")
+	write := func(content string) {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(config), 0o700), os.WriteFile(config, []byte(content+gittest.Programs(t)), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write("folder = \"records\"\n")
+	refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a"})
+	write("folder = \"~/records\"\n")
+	var created core.Project
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &created)
+
+	if !strings.HasPrefix(refused, config+":1: ") {
+		t.Errorf("create_project with a broken configuration error = %q, want the file and the line", refused)
+	}
+	if want := filepath.Join(home, "records/acme/sample/feature-a"); created.Path != want {
+		t.Errorf("create_project returned %+v, want it in %s", created, want)
+	}
+}
+
 func TestChangeSettingsChangesTheLanguageAndReadSettingsAnswersIt(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	session := connect(t, gittest.NewCheckout(t, origin))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
 
-	var read, changed, again settings
+	var read, changed, again core.Settings
 	callTool(t, session, "read_settings", map[string]any{}, &read)
 	callTool(t, session, "change_settings", map[string]any{
 		"language_mode": "fixed", "language": "Português do Brasil", "version": read.Version,
@@ -90,5 +100,21 @@ func TestChangeSettingsChangesTheLanguageAndReadSettingsAnswersIt(t *testing.T) 
 		"language_mode": "fixed", "version": changed.Version,
 	}); refused != "the language mode fixed needs the name of the language in which the records are written" {
 		t.Errorf("change_settings with fixed and no language error = %q, want the refusal of the core", refused)
+	}
+}
+
+func TestChangeSettingsChangesTheHeadingOfASection(t *testing.T) {
+	session := newSession(t)
+	var read, changed core.Settings
+	callTool(t, session, "read_settings", map[string]any{}, &read)
+
+	callTool(t, session, "change_settings", map[string]any{"section": "findings", "heading": "Descobertas", "version": read.Version}, &changed)
+
+	if changed.Sections["findings"] != "Descobertas" || changed.Sections["uncertainties"] != "Uncertainties" {
+		t.Errorf("change_settings returned %+v, want the new heading beside the others", changed)
+	}
+	refused := callToolError(t, session, "change_settings", map[string]any{"section": "acceptance_criteria", "heading": "Criteria", "version": changed.Version})
+	if !strings.Contains(refused, "in the records 1") {
+		t.Errorf("change_settings of a heading in use error = %q, want the records that have it", refused)
 	}
 }

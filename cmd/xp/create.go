@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -35,22 +36,22 @@ func byType(types map[string]subcommand, names string) subcommand {
 	}
 }
 
-func withLabelNote(err error) error {
+func createProject(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
+	output := outputFlag(flags)
+	err := parse(flags, args, "<label>")
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = "A label cannot be a word of the command line; the refusal lists them."
 		return asked
 	}
-	return err
-}
-
-func createProject(args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
-	output := outputFlag(flags)
-	if err := parse(flags, args, labelArgument); err != nil {
-		return withLabelNote(err)
+	if err != nil {
+		return err
 	}
-	workspace, err := openWorkspace()
+	if err := setUp(flags.Arg(0)); err != nil {
+		return err
+	}
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
@@ -65,86 +66,92 @@ func createIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create iteration", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
-	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
-		return withLabelNote(err)
+	if err := parse(flags, args, "<title>"); err != nil {
+		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
-	iteration, err := workspace.CreateIteration(core.NewIteration{Project: *project, Label: flags.Arg(0), Title: flags.Arg(1)})
+	iteration, err := workspace.CreateIteration(core.NewIteration{Project: *project, Title: flags.Arg(0)})
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iteration, printf(stdout, "Iteration %q created.\n", iteration.Label))
+	return writeRecord(stdout, *output, iteration, printf(stdout, "Iteration %d created.\n", iteration.Number))
 }
 
 func createStory(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create story", flag.ContinueOnError)
-	document := map[string]any{}
-	storyFlags(flags, document)
-	return createItem(flags, args, document, stdout, core.Workspace.CreateStory)
+	fields := map[string]any{}
+	storyFlags(flags, fields)
+	return createItem(flags, args, fields, stdout, core.Workspace.CreateStory)
 }
 
 func createSpike(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create spike", flag.ContinueOnError)
-	document := map[string]any{}
-	spikeFlags(flags, document)
-	return createItem(flags, args, document, stdout, core.Workspace.CreateSpike)
+	fields := map[string]any{}
+	spikeFlags(flags, fields)
+	return createItem(flags, args, fields, stdout, core.Workspace.CreateSpike)
 }
 
-func createItem(flags *flag.FlagSet, args []string, document map[string]any, stdout io.Writer,
+func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdout io.Writer,
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
+	commonFlags(flags, fields)
 	project := projectFlag(flags)
-	iteration := flags.String("iteration", "", "label of the iteration it goes to, at its end")
+	iteration := flags.String("iteration", "", "number of the iteration it goes to")
 	output := outputFlag(flags)
-	if err := parse(flags, args, labelArgument, "<title>"); err != nil {
-		return withLabelNote(err)
+	if err := parse(flags, args, "<title>"); err != nil {
+		return err
 	}
-	workspace, err := openWorkspace()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
+	points, _ := fields["points"].(int)
+	dependsOn, _ := fields["depends_on"].([]string)
+	text := func(field string) string { given, _ := fields[field].(string); return given }
 	item, err := create(workspace, core.NewItem{
-		Project: *project, Iteration: *iteration, Label: flags.Arg(0), Title: flags.Arg(1), Document: document,
+		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
+		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Origin: text("origin"),
+		AcceptanceCriteria: text("acceptance_criteria"), Uncertainties: text("uncertainties"),
 	})
 	if err != nil {
 		return err
 	}
 	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %q created in iteration %q.\n", capitalized(item.Type), item.Label, item.Iteration))
+		printf(stdout, "%s %d created in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
 }
 
-func storyFlags(flags *flag.FlagSet, document map[string]any) {
-	listFlag(flags, document, "criterion", "acceptance_criteria", "an acceptance criterion; repeat the flag for each")
+func storyFlags(flags *flag.FlagSet, fields map[string]any) {
+	textFlag(flags, fields, "acceptance-criteria", "acceptance_criteria", "the acceptance criteria, one markdown text")
 	flags.Func("points", "estimate of the story, one of "+core.StoryPointScale, func(value string) error {
-		points, err := strconv.ParseFloat(value, 64)
+		points, err := strconv.Atoi(value)
 		if err != nil {
 			return errors.New("use one of " + core.StoryPointScale)
 		}
-		document["points"] = points
-		return nil
-	})
-	textFlag(flags, document, "theme", "theme", "theme the story belongs to")
-	textFlag(flags, document, "origin", "origin", "where the story came from")
-}
-
-func spikeFlags(flags *flag.FlagSet, document map[string]any) {
-	listFlag(flags, document, "uncertainty", "uncertainties", "an uncertainty the spike answers; repeat the flag for each")
-	textFlag(flags, document, "time-box", "time_box", `how long the spike may take, such as "2h" or "30min"`)
-}
-
-func listFlag(flags *flag.FlagSet, document map[string]any, name, field, usage string) {
-	flags.Func(name, usage, func(value string) error {
-		list, _ := document[field].([]any)
-		document[field] = append(list, value)
+		fields["points"] = points
 		return nil
 	})
 }
 
-func textFlag(flags *flag.FlagSet, document map[string]any, name, field, usage string) {
+func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
+	textFlag(flags, fields, "uncertainties", "uncertainties", "the uncertainties the spike answers, one markdown text")
+	textFlag(flags, fields, "time-box", "time_box", `how long the spike may take, such as "2h" or "30min"`)
+}
+
+func commonFlags(flags *flag.FlagSet, fields map[string]any) {
+	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
+	flags.Func("depends-on", `numbers of the stories and spikes that have to be done before it, such as "63,77"`, func(value string) error {
+		fields["depends_on"] = strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' })
+		return nil
+	})
+	textFlag(flags, fields, "theme", "theme", "theme the story or the spike belongs to")
+	textFlag(flags, fields, "origin", "origin", "where the story or the spike came from")
+}
+
+func textFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage string) {
 	flags.Func(name, usage, func(value string) error {
-		document[field] = value
+		fields[field] = value
 		return nil
 	})
 }

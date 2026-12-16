@@ -2,11 +2,15 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
 type gitFailure struct {
@@ -42,7 +46,7 @@ func FindRepository(workingDir string) (Repository, error) {
 
 // The messages of git are read to tell its failures apart, so they must not be translated.
 func runGit(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := program.Command(context.Background(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var stderr bytes.Buffer
@@ -53,7 +57,7 @@ func runGit(dir string, args ...string) (string, error) {
 		return "", gitFailure{args: args, exitCode: exitError.ExitCode(), message: strings.TrimSpace(stderr.String())}
 	}
 	if err != nil {
-		return "", fmt.Errorf("running git: %w", err)
+		return "", gitstore.Explain(err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }

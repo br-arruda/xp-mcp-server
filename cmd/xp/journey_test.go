@@ -9,29 +9,31 @@ import (
 
 func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "https://example.com/acme/sample.git")
+	checkout := gittest.NewCheckout(t, origin)
+
+	story := "File: " + recordPath("feature-a/it01/S001.md") + "\n"
+	spike := "File: " + recordPath("feature-a/it01/K002/README.md") + "\n"
 
 	for _, step := range []struct {
 		args []string
 		want string
 	}{
 		{[]string{"create", "project", "feature-a"}, `Project "feature-a" created.`},
-		{[]string{"create", "iteration", "1", "First"}, `Iteration "1" created.`},
-		{[]string{"create", "story", "--iteration", "1", "--criterion", "It works.", "--points", "2", "1", "Story one"},
-			`Story "1" created in iteration "1".`},
-		{[]string{"create", "spike", "--iteration", "1", "--uncertainty", "Does it work?", "--time-box", "1h", "S1", "Spike one"},
-			`Spike "S1" created in iteration "1".`},
-		{[]string{"show", "1"}, "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It works."},
-		{[]string{"show", "S1"}, "Spike S1: Spike one\nIteration: 1\nStatus: pending\nTime box: 1h\nUncertainties:\n  - Does it work?"},
-		{[]string{"edit", "--title", "Story one, edited", "--criterion", "It still works.", "1"},
-			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\nAcceptance criteria:\n  - It still works."},
-		{[]string{"move", "--before", "S1", "1"}, `Story "1" is now before "S1" in iteration "1".`},
-		{[]string{"status", "1", "in_progress"}, `Story "1" of iteration "1" is now in_progress.`},
-		{[]string{"status", "S1", "in_progress"}, `Spike "S1" of iteration "1" is now in_progress.`},
-		{[]string{"status", "1", "done"}, `Story "1" of iteration "1" is now done.`},
-		{[]string{"status", "--discovery", "It works.", "S1", "done"}, `Spike "S1" of iteration "1" is now done.`},
-		{[]string{"close", "iteration", "1"}, `Iteration "1" is now closed, finished.`},
-		{[]string{"backlog"}, "Project feature-a\n\nThere is no open iteration in this project.\nClosed iterations: 1"},
+		{[]string{"create", "iteration", "First"}, `Iteration 1 created.`},
+		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "--points", "2", "Story one"},
+			`Story 1 created in iteration 1.`},
+		{[]string{"create", "spike", "--iteration", "1", "--uncertainties", "Does it work?", "--time-box", "1h", "Spike one"},
+			`Spike 2 created in iteration 1.`},
+		{[]string{"show", "1"}, "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\nAcceptance criteria:\nIt works."},
+		{[]string{"show", "2"}, "Spike 2: Spike one\nIteration: 1\nStatus: pending\nTime box: 1h\n" + spike + "\nUncertainties:\nDoes it work?"},
+		{[]string{"edit", "--title", "Story one, edited", "--acceptance-criteria", "It still works.", "1"},
+			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\nAcceptance criteria:\nIt still works."},
+		{[]string{"status", "1", "in_progress"}, `Story 1 of iteration 1 is now in_progress.`},
+		{[]string{"status", "2", "in_progress"}, `Spike 2 of iteration 1 is now in_progress.`},
+		{[]string{"status", "1", "done"}, `Story 1 of iteration 1 is now done.`},
+		{[]string{"status", "--findings", "It works.", "2", "done"}, `Spike 2 of iteration 1 is now done.`},
+		{[]string{"close", "iteration", "1"}, `Iteration 1 is now closed, finished.`},
+		{[]string{"backlog"}, "Project feature-a\n\nThere is no open iteration in this project."},
 	} {
 		stdout, stderr, status := runBuiltXP(t, checkout, step.args...)
 
@@ -40,8 +42,8 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 				step.args, stdout, stderr, status, step.want+"\n")
 		}
 	}
-	spike, _, _ := runBuiltXP(t, checkout, "show", "S1")
-	if !strings.Contains(spike, "Status: done\n") || !strings.Contains(spike, "Discovery: It works.\n") {
-		t.Errorf("xp show S1 at the end printed %q, want the spike done with its discovery", spike)
+	shown, _, _ := runBuiltXP(t, checkout, "show", "2")
+	if !strings.Contains(shown, "Status: done\n") || !strings.Contains(shown, "Findings:\nIt works.\n") {
+		t.Errorf("xp show S1 at the end printed %q, want the spike done with its findings", shown)
 	}
 }
