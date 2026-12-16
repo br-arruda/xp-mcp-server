@@ -69,22 +69,28 @@ func TestTheStatusGoesWithTheDatesAndTheNamesThatComeWithIt(t *testing.T) {
 		base, ours, theirs, want string
 		lost                     string
 	}{
-		"back to pending there and taken over here":   {going + older, going + mine, pending, going + mine, ""},
-		"started here and concluded there":            {pending, going + mine, closed, closed, "done"},
-		"started here and discarded there":            {pending, going + mine, discarded, discarded, "discarded"},
-		"started here and deleted there":              {pending, going + mine, "status: deleted\n", "status: deleted\n", "deleted"},
-		"taken over here and concluded there":         {going + older, going + mine, closed + older, closed + older, "done"},
-		"taken over here and deleted there":           {going + older, going + mine, gone, gone, "deleted"},
-		"back to pending here and nothing there":      {going + older, pending, going + older, pending, ""},
-		"concluded there and nothing here":            {going + older, going + older, closed + older, closed + older, ""},
-		"the same on both":                            {pending, closed, closed, closed, ""},
-		"concluded here and back to pending there":    {going + older, closed + older, pending, "", ""},
-		"concluded here and taken over there":         {going + older, closed + older, going + other, "", ""},
-		"back to pending here and taken over there":   {going + older, pending, going + other, "", ""},
-		"concluded here and started there":            {pending, closed, going + other, "", ""},
-		"concluded at another time":                   {pending, closed, "status: done\nclosed_at: 2026-12-18\n", "", ""},
-		"each concluded in its way what it started":   {pending, closed + mine, discarded + other, "", "discarded"},
-		"started and concluded here, discarded there": {pending, closed + mine, discarded, "", ""},
+		"back to pending there and taken over here":     {going + older, going + mine, pending, going + mine, ""},
+		"started here and concluded there":              {pending, going + mine, closed, closed, "done"},
+		"started here and discarded there":              {pending, going + mine, discarded, discarded, "discarded"},
+		"started here and deleted there":                {pending, going + mine, "status: deleted\n", "status: deleted\n", "deleted"},
+		"taken over here and concluded there":           {going + older, going + mine, closed + older, closed + older, "done"},
+		"taken over here and deleted there":             {going + older, going + mine, gone, gone, "deleted"},
+		"back to pending here and nothing there":        {going + older, pending, going + older, pending, ""},
+		"concluded there and nothing here":              {going + older, going + older, closed + older, closed + older, ""},
+		"the same on both":                              {pending, closed, closed, closed, ""},
+		"concluded here and back to pending there":      {going + older, closed + older, pending, closed + older, ""},
+		"back to pending here and concluded there":      {going + older, pending, closed + older, closed + older, "done"},
+		"concluded here and taken over there":           {going + older, closed + older, going + other, closed + older, ""},
+		"back to pending here and taken over there":     {going + older, pending, going + other, going + other, ""},
+		"concluded here and started there":              {pending, closed, going + other, closed, ""},
+		"concluded at another time":                     {pending, closed, "status: done\nclosed_at: 2026-12-18\n", "status: done\nclosed_at: 2026-12-18\n", ""},
+		"discarded for another reason":                  {pending, discarded + "discard_reason: mine\n", discarded + "discard_reason: theirs\n", discarded + "discard_reason: theirs\n", ""},
+		"done here and discarded there":                 {going + older, closed + older, discarded + older, "", ""},
+		"each started and concluded it":                 {pending, closed + mine, closed + other, closed + other, "done"},
+		"deleted here and taken over there":             {going + older, gone, going + other, "", ""},
+		"opened again by hand here and discarded there": {closed, pending, discarded, "", ""},
+		"each concluded in its way what it started":     {pending, closed + mine, discarded + other, "", "discarded"},
+		"started and concluded here, discarded there":   {pending, closed + mine, discarded, "", ""},
 	} {
 		base, ours, theirs := item("a", test.base, "first"), item("b", test.ours, "first"), item("a", test.theirs, "second")
 
@@ -110,5 +116,23 @@ func TestWhatIsWrittenByHandInTheLineOfTheStatusGoesWithIt(t *testing.T) {
 
 	if want := string(item("b", commented, "x")); err != nil || !clean || string(joined) != want {
 		t.Errorf("Join() = %v, %v\n%s\nwant\n%s", clean, err, joined, want)
+	}
+}
+
+func TestTheHostWhoseChangeIsUndoneByAConclusionIsTheOtherWhenTheConclusionIsHere(t *testing.T) {
+	for name, test := range map[string]struct{ base, ours, theirs, want string }{
+		"back to pending":          {going + older, closed + older, pending, "pending"},
+		"taken over":               {going + older, closed + older, going + other, "in_progress"},
+		"started":                  {pending, closed, going + other, "in_progress"},
+		"started by both":          {pending, closed + mine, going + other, "in_progress"},
+		"nothing there":            {going + older, closed + older, going + older, ""},
+		"concluded there too":      {going + older, closed + older, closed + older, ""},
+		"only taken over on both":  {going + older, going + mine, going + other, ""},
+		"concluded before by hand": {closed, "status: discarded\n", pending, ""},
+	} {
+		got, became := records.UndoneThere(item("a", test.base, "x"), item("b", test.ours, "y"), item("c", test.theirs, "z"))
+		if got != test.want || (became == "done") != (got != "") {
+			t.Errorf("%s: UndoneThere() = %q, %q, want %q", name, got, became, test.want)
+		}
 	}
 }

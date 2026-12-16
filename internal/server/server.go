@@ -19,7 +19,7 @@ Start by calling read_backlog. Stories, spikes and iterations are named by their
 The server only stores and serves records and refuses what breaks a rule of the methodology.
 Treat a refusal as information about the state of the work, not as an obstacle to get around.
 A person may change the files by hand: "problems" in an answer says what has to be corrected in which file. ` +
-	`"already_started" in an answer says that what this host started is of another, which did it first: stop, and tell the person. ` +
+	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync.`
 

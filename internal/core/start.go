@@ -58,6 +58,14 @@ type AlreadyStarted struct {
 
 func (w Workspace) say(one gitstore.AlreadyStarted) AlreadyStarted {
 	one.Project = strings.TrimPrefix(one.Project, w.name()+"/")
+	if one.Undone != "" {
+		did := "started"
+		if one.Undone == statusPending {
+			did = "put back to pending"
+		}
+		return AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was %s here while another host concluded it; it stays %s",
+			one.Type, one.Number, one.Project, did, one.Became)}
+	}
 	what := "changed on another host when it was started here"
 	if who := startInWords(one.On, one.By, "at", one.At); who != "" {
 		what = "started " + who

@@ -199,7 +199,7 @@ func (m *merged) findLostStart(file string, texts [][]byte) {
 		label, _, _ := strings.Cut(inside, "/")
 		m.started = append(m.started, AlreadyStarted{
 			Project: strings.TrimSuffix(file, inside) + label, Type: itemType, Number: number, On: lost.On, By: lost.By, At: lost.At,
-			Became: lost.Became, BecameHere: lost.Here,
+			Became: lost.Became, BecameHere: lost.Here, Undone: lost.Undone,
 		})
 	}
 }

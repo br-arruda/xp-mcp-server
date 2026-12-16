@@ -42,8 +42,8 @@ type Outcome struct {
 	Started    []AlreadyStarted
 }
 
-// AlreadyStarted is an item that this host started when another, which it had not seen, had already done it.
-// The start of the other stays.
+// AlreadyStarted is an item that this host started when another, which it had not seen, had already done it,
+// or that it opened when another concluded it. What the other did stays.
 type AlreadyStarted struct {
 	// The folder of the project in the repository of the records.
 	Project string `json:"project"`
@@ -55,6 +55,8 @@ type AlreadyStarted struct {
 	// The status that one of the two hosts gave it since, when it is in progress no more.
 	Became     string `json:"became,omitempty"`
 	BecameHere bool   `json:"became_here,omitempty"`
+	// The status that this host gave the item, when what did not stay gave way to a conclusion.
+	Undone string `json:"undone,omitempty"`
 }
 
 // Renumbered is a record that took another number because another host created one with the same.

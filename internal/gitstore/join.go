@@ -65,9 +65,9 @@ func (w writer) joinWith(at position, asked bool, out *Outcome) error {
 		return err
 	}
 	if len(joined.Conflicts) > 0 && !asked {
-		out.Started = append(out.Started, joined.Notices.Started...)
+		out.Started = append(out.Started, joined.lost...)
 		return errors.Join(stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, so nothing arrives and nothing is sent; run xp sync to solve it",
-			joined.inWords())}, w.leaveToTell(Notices{Started: joined.Notices.Started}))
+			joined.inWords())}, w.leaveToTell(Notices{Started: joined.lost}))
 	}
 	if err := w.advance(joined.advance); err != nil {
 		return err
@@ -164,12 +164,18 @@ type joined struct {
 	advance
 	// The items that each side moved to another iteration.
 	inTwo []string
+	// What did not stay of this host in this join, and not in one that arrives.
+	lost []AlreadyStarted
 }
 
 func (w writer) computeJoin(at position) (joined, error) {
+	undone, err := w.undoneIn(at)
+	if err != nil {
+		return joined{}, err
+	}
 	if at.ahead == 0 {
 		tree, err := w.treeOf(at.tip)
-		return joined{advance: advance{From: at.head, Moved: at.head, Head: at.tip, Tree: tree}}, err
+		return joined{advance: advance{From: at.head, Moved: at.head, Head: at.tip, Tree: tree, Notices: Notices{Started: undone}}}, err
 	}
 	base, err := w.ask("merge-base", at.head, at.tip)
 	if err != nil {
@@ -188,7 +194,7 @@ func (w writer) computeJoin(at position) (joined, error) {
 		return joined{}, err
 	}
 	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, Conflicts: slices.Sorted(maps.Keys(merged.stages)),
-		Notices: Notices{Renumbered: r.records, Started: merged.started}}, inTwo: merged.inTwo}
+		Notices: Notices{Renumbered: r.records, Started: append(undone, merged.started...)}}, inTwo: merged.inTwo, lost: merged.started}
 	if len(result.Conflicts) > 0 {
 		result.Merging, result.Stages = at.tip, merged.stages.asIndex()
 		return result, nil

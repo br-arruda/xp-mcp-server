@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -340,5 +341,62 @@ func TestWhatWasDiscardedOrDeletedThereWithNoStartIsToldToTheHostThatStartedIt(t
 
 			checkStarted(t, here, "story 1 (project sample) was already changed on another host when it was started here; it is "+became+" there, so there is nothing to take over")
 		})
+	}
+}
+
+func TestAConclusionStaysOverWhatWasDoneMeanwhileOnAnotherHostWhichIsToldOnce(t *testing.T) {
+	const notice = "story 1 (project sample) was %s here while another host concluded it; it stays done"
+	for name, test := range map[string]struct {
+		change core.StatusChange
+		says   string
+	}{
+		"taken over":          {core.StatusChange{Number: "1", Status: "in_progress", TakeOver: true}, fmt.Sprintf(notice, "started")},
+		"put back to pending": {core.StatusChange{Number: "1", Status: "pending"}, fmt.Sprintf(notice, "put back to pending")},
+	} {
+		for _, first := range []string{"the conclusion", "the other change"} {
+			t.Run(name+" after "+first, func(t *testing.T) {
+				h, here := startedThere(t)
+				h.homes["elsewhere"] = t.TempDir()
+				if _, err := here.Sync(); err != nil {
+					t.Fatal(err)
+				}
+				readBacklog(t, h.on(t, "elsewhere"))
+				back := h.away(t)
+				changeStatus(t, h.on(t, "there"), core.StatusChange{Number: "1", Status: "done"})
+				changeStatus(t, h.on(t, "here"), test.change)
+				if _, err := h.on(t, "here").ChangeText(core.TextChange{Number: "1", Append: true, Text: "\nMore.\n"}); err != nil {
+					t.Fatal(err)
+				}
+				back()
+				want, order := test.says, []string{"here", "elsewhere", "there", "here"}
+				if first == "the conclusion" {
+					order = []string{"there", "here"}
+					if test.change.TakeOver {
+						want = `story 1 (project sample) was already started on there, by "ana", at 2026-12-16 22:32; it is done there, so there is nothing to take over`
+					}
+				}
+				// Elsewhere only has what did not stay, and is told nothing.
+				heard := map[string][]string{}
+				for _, name := range append(order, "elsewhere", "here", "there") {
+					workspace := h.on(t, name)
+					if _, err := workspace.Sync(); err != nil {
+						t.Fatal(err)
+					}
+					for _, one := range workspace.AlreadyStarted() {
+						heard[name] = append(heard[name], one.Notice)
+					}
+					told(t, workspace)
+				}
+
+				if len(heard) != 1 || !slices.Equal(heard["here"], []string{want}) {
+					t.Errorf("what was told is %q, want only %q", heard, want)
+				}
+				for _, name := range []string{"here", "there"} {
+					if item := readItem(t, h.on(t, name), "1"); item.Status != "done" || item.StartedBy != "ana" || item.ClosedAt == "" {
+						t.Errorf("on %s the story is %+v, want it done", name, item)
+					}
+				}
+			})
+		}
 	}
 }

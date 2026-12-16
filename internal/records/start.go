@@ -19,7 +19,7 @@ type Start struct{ At, On, By string }
 // other is what nobody wrote, as an item that is pending and started.
 var (
 	startFields = []string{"field started_at", "field started_on", "field started_by"}
-	workFields  = append([]string{"field status", "field closed_at"}, startFields...)
+	workFields  = append([]string{"field status", "field closed_at", "field discard_reason"}, startFields...)
 )
 
 // work is what one version of a record says of the work on it.
@@ -56,6 +56,8 @@ type Lost struct {
 	Start
 	Became string
 	Here   bool
+	// What this host did, when it was not to start the item: it put it back to pending.
+	Undone string
 }
 
 // LostStart answers the start that the other side has when each side started the item without seeing the
@@ -64,8 +66,12 @@ type Lost struct {
 func LostStart(base, ours, theirs []byte) (lost Lost, isLost bool) {
 	before, here, other := workIn(string(base)), workIn(string(ours)), workIn(string(theirs))
 	isLost = here.isStartedSince(before) && (other.isStartedSince(before) && other.start != here.start && other.start != Start{} ||
-		here.status == inProgress && other.isOver() && other.status != before.status)
+		here.status == inProgress && other.isOver() && other.status != before.status) ||
+		here.status == pending && other.undoes(here, before)
 	lost.Start = other.start
+	if here.status == pending {
+		lost.Undone = pending
+	}
 	if other.status != inProgress {
 		lost.Became = other.status
 	} else if here.status != inProgress {
@@ -77,6 +83,28 @@ func LostStart(base, ours, theirs []byte) (lost Lost, isLost bool) {
 func (w work) isStartedSince(before work) bool {
 	return w.isStarted && (!before.isStarted || w.start != before.start)
 }
+
+// UndoneThere answers the status that the other side gave to the item without seeing that it was concluded
+// here, with the conclusion, or nothing when it did not.
+func UndoneThere(base, ours, theirs []byte) (undone, became string) {
+	before, here, other := workIn(string(base)), workIn(string(ours)), workIn(string(theirs))
+	if !here.undoes(other, before) {
+		return "", ""
+	}
+	return other.status, here.status
+}
+
+// IsTheSameWork tells whether two versions have the same status and the same start.
+func IsTheSameWork(a, b []byte) bool { return workIn(string(a)) == workIn(string(b)) }
+
+// undoes tells of a conclusion that stays over what the other side did to an item that is open there.
+func (w work) undoes(other, before work) bool {
+	return w.isConcluded() && !before.isConcluded() && other.isOpen() && (other.status != before.status || other.start != before.start)
+}
+
+func (w work) isConcluded() bool { return w.status == "done" || w.status == "discarded" }
+
+func (w work) isOpen() bool { return w.status == pending || w.status == inProgress }
 
 func (w work) isOver() bool {
 	return slices.Contains([]string{"done", "discarded", "deleted"}, w.status)
@@ -97,14 +125,16 @@ func joinWork(versions [3][]part, texts [3]string) *joinedWork {
 	switch {
 	case maps.Equal(ours, theirs), maps.Equal(theirs, base):
 		return &joinedWork{parts: ours}
-	case maps.Equal(ours, base), isLost && here.status == inProgress:
+	case maps.Equal(ours, base), isLost && here.status == inProgress, other.undoes(here, before),
+		here.isConcluded() && here.status == other.status,
+		here.status == pending && other.status == inProgress && other.isStartedSince(before):
 		return &joinedWork{parts: theirs}
 	case isLost && other.status == inProgress:
 		for _, name := range startFields {
 			ours[name] = theirs[name]
 		}
 		return &joinedWork{parts: ours}
-	case here.status == inProgress && here.isStartedSince(before) && other.isOfNobody():
+	case here.undoes(other, before), here.status == inProgress && here.isStartedSince(before) && other.isOfNobody():
 		return &joinedWork{parts: ours}
 	}
 	joined := joinedWork{}
