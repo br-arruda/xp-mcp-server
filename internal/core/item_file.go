@@ -77,14 +77,8 @@ func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
 			return err
 		}
 		edited := d.project.ItemWith(held, content)
-		if !slices.Equal(edited.DependsOn, held.DependsOn) {
-			var given named
-			for _, number := range edited.DependsOn {
-				given.items = append(given.items, strconv.Itoa(number))
-			}
-			if err := w.refuseOldNumbers(d.project.Label, given); err != nil {
-				return err
-			}
+		if err := w.refuseOldDependencies(d.project.Label, held, edited); err != nil {
+			return err
 		}
 		d.says(held.Path, whatChanged(d.project, held.Path, current, content)+" changed")
 		if !reflect.DeepEqual(edited, held) {
@@ -95,6 +89,17 @@ func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
 		d.change.Files = append(d.change.Files, records.File{Path: held.Path, Content: content})
 		return nil
 	})
+}
+
+func (w Workspace) refuseOldDependencies(label string, held, edited records.Item) error {
+	if slices.Equal(edited.DependsOn, held.DependsOn) {
+		return nil
+	}
+	var given named
+	for _, number := range edited.DependsOn {
+		given.items = append(given.items, strconv.Itoa(number))
+	}
+	return w.refuseOldNumbers(label, given)
 }
 
 func refuseContent(project records.Project, held records.Item, current, content []byte) error {
