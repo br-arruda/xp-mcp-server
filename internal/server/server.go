@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -21,7 +23,8 @@ Treat a refusal as information about the state of the work, not as an obstacle t
 A person may change the files by hand: "problems" in an answer says what has to be corrected in which file. ` +
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
-	`tell the person, and call sync_records when it says to run xp sync.`
+	`tell the person, and call sync_records when it says to run xp sync. ` +
+	`"program_notices" says that another git was found: tell the person, and choose only with their yes.`
 
 const projectFound = "of a project of this repository"
 
@@ -31,15 +34,18 @@ type Server struct {
 }
 
 func New(workingDir, build string) *Server {
-	repository, err := core.FindRepository(workingDir)
-	found := foundRepository{repository: repository, err: err}
+	found := &foundRepository{workingDir: workingDir}
+	// What stops the repository from being found now is told by each call, which looks for it again.
+	_, _ = found.open()
 	server := &Server{
 		Server:  mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
-	addTool(server, found, "create_project", createProject,
+	addToolAfter(server, found, "create_project", confirmPrograms, createProject,
 		"Create a project of this repository with the given label, and return it. "+
-			"A label cannot be a word of the command line; the refusal lists them.")
+			"A label cannot be a word of the command line; the refusal lists them. "+
+			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+
+			"ask the person whether they are right, and give them in programs only with their yes.")
 	addTool(server, found, "create_iteration", createIteration,
 		"Create an iteration, open, in a project of this repository, and return it with the number it was given.")
 	addTool(server, found, "create_story", createStory,
@@ -125,7 +131,7 @@ func New(workingDir, build string) *Server {
 			"folder, where the configuration of the host says, and the language "+
 			"in which the records are written: its mode, repository for the predominant language of the repository, user for the "+
 			"language of the user, or fixed with the language named as it was written; the server never detects one and never "+
-			"translates. And it answers sections, the heading each section of the records has in their files, and the version "+
+			"translates. And it answers sections, the heading each section of the records has in their files, the programs that xp calls on this host and whether the person confirmed them, and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
 	addTool(server, found, "change_settings", changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
@@ -144,21 +150,42 @@ func New(workingDir, build string) *Server {
 	return server
 }
 
+// foundRepository is looked for until it is found, and then it is the same while the server runs.
 type foundRepository struct {
+	workingDir string
+	finding    sync.Mutex
 	repository core.Repository
-	err        error
 }
 
-func addTool[In, Out any](server *Server, found foundRepository, name string, act func(core.Workspace, In) (Out, error), description string) {
+func (f *foundRepository) open() (core.Workspace, error) {
+	f.finding.Lock()
+	defer f.finding.Unlock()
+	if f.repository != (core.Repository{}) {
+		return core.WorkspaceOf(f.repository)
+	}
+	workspace, err := core.OpenWorkspace(f.workingDir)
+	if err == nil {
+		f.repository = workspace.Repository()
+	}
+	return workspace, err
+}
+
+func addTool[In, Out any](server *Server, found *foundRepository, name string, act func(core.Workspace, In) (Out, error), description string) {
+	addToolAfter(server, found, name, func(In) error { return nil }, act, description)
+}
+
+// addToolAfter is for a tool with something to do before the repository is looked for.
+func addToolAfter[In, Out any](server *Server, found *foundRepository, name string, before func(In) error,
+	act func(core.Workspace, In) (Out, error), description string) {
 	mcp.AddTool(server.Server, &mcp.Tool{
 		Name: name, Description: description, InputSchema: argumentsSchema[In](), OutputSchema: answerSchema[Out](),
 	}, func(_ context.Context, call *mcp.CallToolRequest, in In) (*mcp.CallToolResult, answer[Out], error) {
 		var nothing answer[Out]
-		if found.err != nil {
-			return nil, nothing, found.err
-		}
 		server.answers.wait()
-		workspace, err := core.WorkspaceOf(found.repository)
+		if err := before(in); err != nil {
+			return nil, nothing, err
+		}
+		workspace, err := found.open()
 		if err != nil {
 			return nil, nothing, err
 		}
@@ -179,7 +206,7 @@ func withNotices(refusal error, workspace core.Workspace) error {
 	if remote := workspace.Remote(); remote != nil {
 		texts = append(texts, remote.Notices...)
 	}
-	return errors.New(strings.Join(texts, "\n"))
+	return errors.New(strings.Join(append(texts, program.Notices()...), "\n"))
 }
 
 // answer is what a tool gives, with what there is to say besides it.
@@ -215,6 +242,7 @@ func answerSchema[Out any]() *jsonschema.Schema {
 		delete(schema.Properties, "status_before_deletion")
 		delete(schema.Properties, "deleted_at")
 	}
+	schema.Properties["program_notices"] = schemaOf[[]string](nil)
 	schema.Properties["already_started"] = schemaOf[[]core.AlreadyStarted](nil)
 	if reflect.TypeFor[Out]() != reflect.TypeFor[core.Synced]() {
 		schema.Properties["remote"] = schemaOf[core.Remote](nil)
@@ -240,6 +268,30 @@ func syncRecords(workspace core.Workspace, _ struct{}) (core.Synced, error) {
 
 type createProjectArguments struct {
 	Label string `json:"label" jsonschema:"label of the project, used as the name of its folder"`
+	// The paths go whole, so that what is kept is what the person was shown.
+	Programs map[string]string `json:"programs,omitempty" jsonschema:"the path of each program that xp calls, by its name, as the refusal gives them or as the person corrected them; only when the person said yes to these paths"`
+}
+
+func confirmPrograms(in createProjectArguments) error {
+	if len(in.Programs) > 0 {
+		return core.ConfirmPrograms(in.Programs)
+	}
+	found, err := core.UnconfirmedPrograms()
+	if err != nil || len(found) == 0 {
+		return err
+	}
+	paths := map[string]string{}
+	for _, one := range found {
+		if one.Found != "" {
+			paths[one.Name] = one.Found
+		}
+	}
+	programs, err := json.Marshal(paths)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s; ask the person whether they are right, and only with their yes call create_project again with programs %s",
+		core.SayFound(found), programs)
 }
 
 func createProject(workspace core.Workspace, in createProjectArguments) (core.Project, error) {
