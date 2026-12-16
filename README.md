@@ -61,6 +61,10 @@ lower-case letters, digits and hyphens, starting with a letter or a digit.
 `mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
 beside any `xp` skill you already have.
 
+The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
+to the assistant when it starts. When they differ, the assistant tells you: after an upgrade, install the
+skill again and restart the assistant.
+
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that
 one off in the project where you use this one, so that only one of them reaches the assistant.
 In Claude Code that is the `skillOverrides` setting, in the `.claude/settings.local.json` of that

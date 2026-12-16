@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -45,6 +46,10 @@ func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
 		want, _ := fs.ReadFile(carried, path)
 		if path == "SKILL.md" {
 			want = bytes.Replace(want, []byte("\nname: xp\n"), []byte("\nname: "+name+"\n"), 1)
+			want = bytes.Replace(want, []byte("Version of this skill: none, as xp did not install it."), []byte("Version of this skill: development build."), 1)
+			if name != "xp" {
+				want = bytes.Replace(want, []byte("`xp install skill` updates"), []byte("`xp install skill --name "+name+"` updates"), 1)
+			}
 		}
 		if got, err := os.ReadFile(filepath.Join(installed, path)); err != nil || !bytes.Equal(got, want) {
 			t.Errorf("the installed %s differs from the skill the binary carries (%v)", path, err)
@@ -216,6 +221,27 @@ func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMa
 	assertTheSkillIsInstalled(t, installed, "xp-dev")
 	if target, err := os.Readlink(link); err != nil || target != installed {
 		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	}
+}
+
+func TestTheInstalledSkillSaysTheCommandThatUpdatesItWithTheNameOfTheProgramAndOfTheSkill(t *testing.T) {
+	for _, install := range []struct {
+		program, skill, command string
+	}{
+		{"xp", "xp", "xp install skill"},
+		{"xp", "records", "xp install skill --name records"},
+		{"xp-dev", "xp-dev", "xp-dev install skill --name xp-dev"},
+	} {
+		home := gittest.IsolateOnANewHost(t)
+		if status := xp.Run(install.program, []string{"install", "skill", "--name", install.skill}, io.Discard, io.Discard); status != 0 {
+			t.Fatalf("%s install skill --name %s: exit status %d", install.program, install.skill, status)
+		}
+
+		skill, err := os.ReadFile(filepath.Join(home, ".agents", "skills", install.skill, "SKILL.md"))
+		want := "tell the user:\n`" + install.command + "` updates this skill, and restarting the assistant updates the server."
+		if err != nil || !strings.Contains(string(skill), want) {
+			t.Errorf("the skill %s installed by %s (%v) does not say %q:\n%.1200s", install.skill, install.program, err, want, skill)
+		}
 	}
 }
 

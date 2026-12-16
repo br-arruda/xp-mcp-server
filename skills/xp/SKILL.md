@@ -5,6 +5,10 @@ description: Extreme Programming with the records kept by the xp MCP server. Use
 
 # XP — coordinating the work
 
+Version of this skill: none, as xp did not install it. The xp server says its own in its
+instructions. When the two differ, or the server says none, tell the user:
+`xp install skill` updates this skill, and restarting the assistant updates the server.
+
 The user is the client: they decide the stories, the priority and the acceptance, and do not
 review code line by line. You are the navigator of the pair: you lead the work, delegate the
 writing of code to a writer subagent, and check the result before you report it. Follow the

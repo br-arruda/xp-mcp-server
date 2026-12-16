@@ -96,6 +96,7 @@ func main() {
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
+	startedAs = name
 	opened, noticesAreTold, answerIsLost = core.Workspace{}, false, false
 	program.Use(program.Choice{})
 	status := runCommand(name, args, stdout, stderr)
@@ -573,6 +574,8 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 	}
 	return "", positional, nil
 }
+
+var startedAs string
 
 // What the command has to say besides its answer is told by run after it, also when the command failed.
 var (

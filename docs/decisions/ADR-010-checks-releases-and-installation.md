@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-15
 **Status:** Accepted — revised in place on 2026-12-15: the analysis moved to SonarQube Cloud, and
-the hook before the push is gone, with the analysis run by hand
+the hook before the push is gone, with the analysis run by hand; and on 2026-12-16: the skill and
+the instructions of the server say their version
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -32,12 +33,17 @@ from `master` with a changelog, and for the installation with mise from the rele
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
 - **The program says its version:** `xp --version` prints the version, the commit and the date
   of a release, and for any other build that it is a development build, with its commit. The
-  MCP server announces the same.
+  MCP server announces the same, also in its instructions.
 - **The skill comes inside the program.** The binary carries the skill of its own commit, and
   `xp install skill` writes it to `~/.agents/skills/<name>`, linked from
   `~/.claude/skills/<name>`. It marks the folder it installs and replaces only a real folder
   that holds its mark; anything else at either place is refused, and `--name` installs the
   skill under another name. The development install uses the same command.
+- **The skill says its version** in the first lines of its body, in the words of `xp --version`, and
+  the command that updates it, with the names of the program and of the skill; the server starts its
+  instructions with its own. The skill tells the assistant to compare the two and to tell the person
+  when they differ. The installation writes both in the copy; the text in the repository says that it
+  was not installed. The line is not in the description of the skill, which every session pays for.
 - **Installation:** with mise, from the release (`github:br-arruda/xp-mcp-server`), then
   `xp install skill`; from a clone, with Go, for whoever changes the code.
 
@@ -72,6 +78,7 @@ from `master` with a changelog, and for the installation with mise from the rele
 - `xp install skill` writes outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
+- Two development builds of one commit, both with a modified tree, say the same version and can differ.
 - Two runs of `xp install skill` for the same name within a few milliseconds share the folder
   the skill is assembled in, and can leave it with files missing while one of them says it was
   installed; a run alone afterwards repairs it. Kept as a limit by the owner's decision of

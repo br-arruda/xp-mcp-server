@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
@@ -18,6 +18,8 @@ import (
 const (
 	skillType   = "skill"
 	skillMarker = ".installed-by-xp"
+
+	defaultSkillName = "xp"
 
 	skillNameRule = "up to 64 lower-case letters, digits and hyphens, starting with a letter or a digit"
 )
@@ -33,7 +35,7 @@ func install(args []string, stdout io.Writer) error {
 		return misuse{`name what to install, as in "install skill"`}
 	}
 	flags := flag.NewFlagSet("install skill", flag.ContinueOnError)
-	name := flags.String("name", "xp", "the name of the skill and of its folder in both places: "+skillNameRule)
+	name := flags.String("name", defaultSkillName, "the name of the skill and of its folder in both places: "+skillNameRule)
 	err := parse(flags, args[1:])
 	var asked help
 	if errors.As(err, &asked) {
@@ -130,8 +132,16 @@ func writeSkill(installed, name string) error {
 	if err != nil {
 		return err
 	}
-	named := bytes.Replace(skill, []byte("---\nname: xp\n"), []byte("---\nname: "+name+"\n"), 1)
-	if err := os.WriteFile(filepath.Join(installed, "SKILL.md"), named, 0o644); err != nil {
+	update := startedAs + " install skill"
+	if name != defaultSkillName {
+		update += " --name " + name
+	}
+	adapted := strings.NewReplacer(
+		"---\nname: xp\n", "---\nname: "+name+"\n",
+		"Version of this skill: none, as xp did not install it.", "Version of this skill: "+buildDescription()+".",
+		"`xp install skill` updates this skill", "`"+update+"` updates this skill",
+	).Replace(string(skill))
+	if err := os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(installed, skillMarker), []byte(buildDescription()+"\n"), 0o644)

@@ -180,5 +180,5 @@ always speak the user's language, and leave the program's own words as they are.
 The same binary is a command line over the same records: `xp backlog`, `xp show 7`, `xp show iteration 2`,
 `xp edit 7` for the whole file, `xp status`, `xp sync`, and what only the person has, `xp delete` and
 `xp recover`. The files can also be opened and edited in any editor. `xp --help` lists the commands.
-`xp install skill`, after an upgrade, replaces this skill with the one of the new version. A development
-build answers as `xp-dev`.
+After an upgrade, the command that the first lines of `SKILL.md` give replaces this skill with the one of
+the new version. A development build answers as `xp-dev`.
