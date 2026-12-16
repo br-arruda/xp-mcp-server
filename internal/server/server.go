@@ -97,7 +97,8 @@ func New(workingDir, build string) *mcp.Server {
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
 			"Each comes with its key, its storage, repository or local, its path as set, of a file for the project document and "+
 			"of a folder for the others, and the path resolved: relative to the root of the repository when the storage is "+
-			"repository, absolute in the folder of the project among the records when it is local. It also answers the language "+
+			"repository, absolute in the folder of the project among the records when it is local. It also answers records, that "+
+			"folder, where the configuration of the host says, and the language "+
 			"in which the records are written: its mode, repository for the predominant language of the repository, user for the "+
 			"language of the user, or fixed with the language named as it was written; the server never detects one and never "+
 			"translates. And it answers sections, the heading each section of the records has in their files, and the version "+

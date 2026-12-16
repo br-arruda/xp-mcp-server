@@ -24,7 +24,9 @@ const (
 var sectionNames = []string{criteriaField, uncertaintiesField, findingsField}
 
 type Settings struct {
-	Project  string        `json:"project"`
+	Project string `json:"project"`
+	// The folder of the project, where the configuration of this host says.
+	Records  string        `json:"records"`
 	Storage  []Destination `json:"storage"`
 	Language Language      `json:"language"`
 	// The heading of each section, by the name xp gives to it.
@@ -93,6 +95,7 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	}
 	content, err := json.Marshal(settings)
 	settings.Version = versionOf(content)
+	settings.Records = w.pathOf(project.Label)
 	settings.Problems = w.problems(problemsOf(project, func(file string) bool { return file == project.Path }))
 	return settings, err
 }

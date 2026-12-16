@@ -120,3 +120,24 @@ func TestWithABrokenConfigurationNothingIsOpenedNorCreated(t *testing.T) {
 		t.Errorf("the usual folder: %v, want none", err)
 	}
 }
+
+func TestTheSettingsSayTheFolderOfTheProjectWithoutAnotherVersion(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "sample")
+	usual, err := workspace.ReadSettings("")
+	if err != nil || usual.Records != pathOf("sample") {
+		t.Errorf("ReadSettings() = %+v, %v, want the folder %s", usual, err, pathOf("sample"))
+	}
+	if err := os.Rename(repository(), filepath.Join(home, "records")); err != nil {
+		t.Fatal(err)
+	}
+	configure(t, "folder = \"~/records\"\n")
+
+	moved, err := openWorkspace(t, checkout).ReadSettings("")
+
+	if want := filepath.Join(home, "records/acme/repo/sample"); err != nil || moved.Records != want || moved.Version != usual.Version {
+		t.Errorf("ReadSettings() = %+v, %v, want the folder %s and the version %s", moved, err, want, usual.Version)
+	}
+}

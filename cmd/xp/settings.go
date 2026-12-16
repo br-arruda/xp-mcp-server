@@ -108,7 +108,7 @@ func changeReadSettings(workspace core.Workspace, read core.Settings, change cor
 
 func writeSettings(w io.Writer, settings core.Settings) error {
 	err := writeTable(w, func(out *printer) {
-		out.printf("Project %s\n\nARTIFACT\tSTORAGE\tPATH\tRESOLVED\n", settings.Project)
+		out.printf("Project %s\n\nRecords: %s\n\nARTIFACT\tSTORAGE\tPATH\tRESOLVED\n", settings.Project, settings.Records)
 		for _, destination := range settings.Storage {
 			out.printf("%s\t%s\t%s\t%s\n", destination.Artifact, destination.Storage, destination.Path, destination.Resolved)
 		}

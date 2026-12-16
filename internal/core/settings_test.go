@@ -25,7 +25,7 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 	settings := readSettings(t, workspace)
 
 	want := core.Settings{
-		Project: "sample", Language: core.Language{Mode: "repository"}, Version: settings.Version,
+		Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
 		Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "uncertainties": "Uncertainties", "findings": "Findings"},
 		Storage: []core.Destination{
 			{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},

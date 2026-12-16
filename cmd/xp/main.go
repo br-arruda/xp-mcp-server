@@ -30,7 +30,7 @@ The label of a project cannot be a word of the command line: a verb, a type, a s
   show [story|spike]                 print a story or a spike whole
   show iteration                     print an iteration whole, with all its stories and spikes
   show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
-  show settings                      print where each artifact of the project lives, the language of the records and their sections
+  show settings                      print where the records and each artifact of the project live, the language of the records and their sections
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
   create story                       create a pending story at the end of an iteration
@@ -205,7 +205,7 @@ func showItem(args []string, stdout io.Writer) error {
 	if errors.As(err, &asked) {
 		asked.note = `An iteration is shown with "xp show iteration <number>", ` +
 			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <number>", ` +
-			`and where each artifact of the project lives, the language of the records and their sections with "xp show settings".`
+			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings".`
 		return asked
 	}
 	if err != nil {

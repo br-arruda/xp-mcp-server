@@ -2,6 +2,9 @@ package main_test
 
 import (
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,7 +22,7 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 
 	stdout, stderr, status := runXP(t, checkout, "show", "settings")
 
-	want := "Project feature-a\n\n" +
+	want := "Project feature-a\n\nRecords: " + recordPath("feature-a") + "\n\n" +
 		"ARTIFACT          STORAGE     PATH             RESOLVED\n" +
 		"project_document  repository  docs/project.md  docs/project.md\n" +
 		"decisions         repository  docs/decisions/  docs/decisions/\n" +
@@ -45,6 +48,33 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 	}
 	if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "artifact: spikes\n") {
 		t.Errorf("xp show settings --output yaml printed %q, want the settings as YAML", stdout)
+	}
+}
+
+func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenOneRefusesEveryCommand(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	path := filepath.Join(home, ".config/xp/config.toml")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("folder = \"~/records\"\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, checkout, "create", "project", "feature-a")
+
+	if shown, want := mustRun(t, checkout, "show", "settings"), "\nRecords: "+home+"/records/acme/sample/feature-a\n"; !strings.Contains(shown, want) {
+		t.Errorf("xp show settings printed %q, want %q", shown, want)
+	}
+
+	if err := os.WriteFile(path, []byte("folder = \"~/records\"\nremotes = \"/a\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"show", "settings"}, {"create", "project", "feature-b"}, {"list", "projects"}} {
+		stdout, stderr, status := runXP(t, checkout, args...)
+		if want := "xp " + args[0] + ": " + path + `:2: the key "remotes" is unknown; write it as in:` + "\n"; stdout != "" || !strings.HasPrefix(stderr, want) || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 1", args, stdout, stderr, status, want)
+		}
+	}
+	if _, err := os.Stat(recordPath("")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the usual folder: %v, want none", err)
 	}
 }
 
