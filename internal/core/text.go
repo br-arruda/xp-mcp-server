@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"reflect"
 	"strconv"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -123,7 +124,7 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 			return err
 		}
 		written := d.change.Files[0].Content
-		if err := refuseIfClosed(record.item); err != nil && d.project.ItemWith(record.item, written) != record.item {
+		if err := refuseIfClosed(record.item); err != nil && !reflect.DeepEqual(d.project.ItemWith(record.item, written), record.item) {
 			return fmt.Errorf("%w; its text may still change outside its sections: put what you add under a heading of its own, such as ## Notes", err)
 		}
 		text, err = w.textOf(d.project, record, written)

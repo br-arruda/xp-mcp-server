@@ -1,6 +1,7 @@
 package records_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -76,7 +77,7 @@ func TestAnItemIsReadAsItWouldBeWithAnotherContent(t *testing.T) {
 	changed := project.ItemWith(item, []byte(strings.Replace(storyFile, "- It continues from the last part.", "- Other.", 1)))
 
 	item.AcceptanceCriteria = strings.Replace(item.AcceptanceCriteria, "- It continues from the last part.", "- Other.", 1)
-	if changed != item {
+	if !reflect.DeepEqual(changed, item) {
 		t.Errorf("ItemWith() = %+v, want %+v", changed, item)
 	}
 }

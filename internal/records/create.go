@@ -23,6 +23,8 @@ type NewStory struct {
 	Iteration          int
 	Title              string
 	Points             int
+	Priority           string
+	DependsOn          []int
 	Origin             string
 	Theme              string
 	CreatedAt          string
@@ -33,6 +35,8 @@ type NewSpike struct {
 	Iteration     int
 	Title         string
 	TimeBox       string
+	Priority      string
+	DependsOn     []int
 	Origin        string
 	Theme         string
 	CreatedAt     string
@@ -61,14 +65,14 @@ func (p Project) NewStory(asked NewStory) (File, error) {
 		points = strconv.Itoa(asked.Points)
 	}
 	return p.createItem(story, asked.Iteration, []given{
-		{"title", asked.Title}, {"points", points}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
+		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"points", points}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {"theme", asked.Theme},
 	}, given{acceptanceCriteria, asked.AcceptanceCriteria})
 }
 
 func (p Project) NewSpike(asked NewSpike) (File, error) {
 	return p.createItem(spike, asked.Iteration, []given{
-		{"title", asked.Title}, {"time_box", asked.TimeBox}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
+		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"time_box", asked.TimeBox}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {"theme", asked.Theme},
 	}, given{uncertainties, asked.Uncertainties})
 }

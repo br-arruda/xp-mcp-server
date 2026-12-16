@@ -11,7 +11,7 @@ const replacement = 'é'
 // The library writes a character such as an emoji as an escape, so it is asked with another letter
 // in its place only whether the text needs quotes, and which.
 func (f field) write(text string, quoted bool) (string, error) {
-	if f.correct != nil && f.correct(text) == "" {
+	if f.numbers || f.correct != nil && f.correct(text) == "" {
 		return text, nil
 	}
 	if strings.ContainsAny(text, "\n"+hiddenBreaks) {

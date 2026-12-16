@@ -98,6 +98,7 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		Path: file, Type: itemType, Number: number, Iteration: iteration,
 		Title: held.fields["title"], Status: held.fields["status"],
 		Position: wholeNumber(held.fields["position"]), Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"],
+		Priority: held.fields["priority"], DependsOn: held.dependsOn,
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
 		StartedAt: held.fields["started_at"], StartedBy: held.fields["started_by"], ClosedAt: held.fields["closed_at"],
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],

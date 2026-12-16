@@ -14,8 +14,9 @@ import (
 const yamlSpaces = " \t\r\n"
 
 type contents struct {
-	fields   map[string]string
-	sections map[string]string
+	fields    map[string]string
+	sections  map[string]string
+	dependsOn []int
 	// Why the file of a project does not tell the names of the sections, when it does not.
 	untold *Problem
 }
@@ -89,9 +90,12 @@ func (i *inspection) checkFields(mapping *yaml.Node, accepted []field, prefix st
 		}
 		lines[key.Value], i.written[name] = line, line
 		before := len(i.problems)
-		if f.fields != nil {
+		switch {
+		case f.fields != nil:
 			i.checkGroup(value, f, name)
-		} else {
+		case f.numbers:
+			i.checkNumbers(value, name)
+		default:
 			i.checkValue(key, value, f, name)
 		}
 		reported[key.Value] = len(i.problems) > before

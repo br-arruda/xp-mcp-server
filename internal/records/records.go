@@ -55,8 +55,11 @@ type Item struct {
 	Title     string
 	Status    string
 	// Zero is of an item without one, which comes after the others.
-	Position      int
-	Points        int
+	Position int
+	Points   int
+	// It is empty when the file does not say it, which is the same as normal.
+	Priority      string
+	DependsOn     []int
 	TimeBox       string
 	CreatedAt     string
 	UpdatedAt     string

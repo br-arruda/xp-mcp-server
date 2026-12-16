@@ -14,6 +14,7 @@ const (
 	findings           = "findings"
 
 	sectionsField = "sections"
+	dependsOn     = "depends_on"
 )
 
 var englishSections = map[string]string{
@@ -35,6 +36,8 @@ type field struct {
 	// text of the person, where YAML may hide a part.
 	correct func(value string) string
 	fields  []field
+	// A list of numbers of stories and spikes, in place of one value.
+	numbers bool
 }
 
 type neededSection struct {
@@ -62,6 +65,8 @@ var itemFields = []field{
 	{name: "title", needed: always},
 	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded", "deleted")},
 	{name: "position", correct: aPosition},
+	{name: "priority", correct: oneOf("high", "normal", "low")},
+	{name: dependsOn, numbers: true},
 	{name: "created_at", correct: aDate},
 	{name: "updated_at", correct: aDate},
 	{name: "started_at", correct: aDate},

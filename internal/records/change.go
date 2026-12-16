@@ -27,7 +27,7 @@ const (
 	setBody
 )
 
-// SetField writes a text, a number, or a whole group of the settings.
+// SetField writes a text, a number, the numbers of other items, or a whole group of the settings.
 func SetField(name string, value any) Edit {
 	return Edit{kind: setField, name: name, value: value}
 }
@@ -147,6 +147,9 @@ func (d *document) setField(accepted schema, name string, value any) error {
 		return d.setGroup(n, name, value)
 	}
 	text := fmt.Sprint(value)
+	if numbers, areNumbers := value.([]int); areNumbers {
+		text = listed(numbers)
+	}
 	if n < 0 {
 		written, err := f.write(text, false)
 		d.replace(d.closing, d.closing, name+": "+written+lineEnd(d.lines[0]))
@@ -155,6 +158,10 @@ func (d *document) setField(accepted schema, name string, value any) error {
 	node, end := d.fields.Content[n+1], d.endOf(n)
 	comment := d.commentBeside(n, f, end)
 	written, err := f.write(text, comment != "")
+	if f.numbers {
+		d.replace(d.fields.Content[n].Line, end, name+": "+written+comment+lineEnd(d.lines[end-1]))
+		return err
+	}
 	before := d.lines[node.Line][:node.Column-1]
 	if strings.HasSuffix(before, ":") {
 		before += " "
