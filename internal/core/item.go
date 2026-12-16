@@ -64,7 +64,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Uncertainties: held.Uncertainties, Findings: held.Findings,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
-		Path: w.store.Path(held.Path), Problems: w.problems(problemsOf(project, ofNumber(project, held.Number))),
+		Path: w.pathOf(held.Path), Problems: w.problems(problemsOf(project, ofNumber(project, held.Number))),
 	}
 	version, err := versionOfItem(item)
 	item.Version = version

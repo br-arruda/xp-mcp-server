@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -45,6 +47,30 @@ func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSay
 		"artifact": "spikes", "storage": "github", "path": "spikes/", "version": changed.Version,
 	}); refused != `the storage "github" is neither repository nor local` {
 		t.Errorf("change_settings with another storage error = %q, want the refusal of the core", refused)
+	}
+}
+
+func TestAServerFollowsTheConfigurationThatChangesWhileItRuns(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, origin))
+	config := filepath.Join(home, ".config/xp/config.toml")
+	write := func(content string) {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(config), 0o700), os.WriteFile(config, []byte(content), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write("folder = \"records\"\n")
+	refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a"})
+	write("folder = \"~/records\"\n")
+	var created core.Project
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &created)
+
+	if !strings.HasPrefix(refused, config+":1: ") {
+		t.Errorf("create_project with a broken configuration error = %q, want the file and the line", refused)
+	}
+	if want := filepath.Join(home, "records/acme/sample/feature-a"); created.Path != want {
+		t.Errorf("create_project returned %+v, want it in %s", created, want)
 	}
 }
 

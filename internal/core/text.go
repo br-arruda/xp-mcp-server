@@ -41,7 +41,7 @@ func (w Workspace) ReadText(name ItemName) (text Text, err error) {
 func (w Workspace) TextPath(name ItemName) (path string, err error) {
 	err = w.read(name.Project, func(project records.Project, _ fs.FS) error {
 		record, err := findTextRecord(project, name)
-		path = w.store.Path(record.path)
+		path = w.pathOf(record.path)
 		return err
 	})
 	return path, err
@@ -73,7 +73,7 @@ func (w Workspace) textOf(project records.Project, record textRecord, content []
 		return Text{}, err
 	}
 	return Text{
-		Project: project.Label, Type: record.recordType, Number: record.number, Path: w.store.Path(record.path),
+		Project: project.Label, Type: record.recordType, Number: record.number, Path: w.pathOf(record.path),
 		Text: body, Version: versionOf([]byte(body)),
 	}, nil
 }

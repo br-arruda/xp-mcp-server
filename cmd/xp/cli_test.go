@@ -68,7 +68,7 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 	checkout := gittest.NewCheckout(t, origin)
 
 	_, stderr, status := runXP(t, checkout, "backlog")
-	if want := "xp backlog: there is no project in this repository; create one first\n"; stderr != want || status != 1 {
+	if want := "xp backlog: there is no project in this repository, whose records would be in " + recordPath("") + "; create one first\n"; stderr != want || status != 1 {
 		t.Errorf("xp backlog without projects: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 
@@ -152,7 +152,7 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 	}{
 		{[]string{"status", "1", "done"},
 			`there is more than one project in this repository; give the label of one of "feature-a", "feature-b"`},
-		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in this repository`},
+		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in this repository; its records would be in ` + recordPath("feature-c")},
 		{[]string{"status", "--project", "feature-a", "9", "done"}, `story or spike 9 does not exist in project "feature-a"`},
 		{[]string{"status", "--project", "feature-a", "1", "discarded"}, `discarding a story needs --reason`},
 		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "done"},

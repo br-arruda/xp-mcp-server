@@ -4,43 +4,66 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
+	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type Workspace struct {
 	repository Repository
-	store      gitstore.Store
+	config     config.Config
 }
 
 func OpenWorkspace(workingDir string) (Workspace, error) {
-	home := os.Getenv("HOME")
-	if home == "" {
-		return Workspace{}, errors.New("HOME is not set")
-	}
 	repository, err := FindRepository(workingDir)
 	if err != nil {
 		return Workspace{}, err
 	}
-	store := gitstore.New(filepath.Join(home, ".local", "share", "xp"), repository.Organization+"/"+repository.Name, "")
-	return Workspace{repository: repository, store: store}, nil
+	return WorkspaceOf(repository)
+}
+
+// WorkspaceOf reads the configuration as it is now, so who holds the repository for long calls it again
+// before each use, and never writes where the records are no more.
+func WorkspaceOf(repository Repository) (Workspace, error) {
+	home := os.Getenv("HOME")
+	if home == "" {
+		return Workspace{}, errors.New("HOME is not set")
+	}
+	read, err := config.Read(home)
+	return Workspace{repository: repository, config: read}, err
+}
+
+func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
+
+func (w Workspace) storeIn(place config.Place) gitstore.Store {
+	return gitstore.New(place.Folder, w.name(), place.Remote)
+}
+
+func (w Workspace) storeOf(label string) gitstore.Store {
+	return w.storeIn(w.config.Of(w.name(), label))
+}
+
+// The path of a record starts with the label of its project.
+func (w Workspace) pathOf(record string) string {
+	label, _, _ := strings.Cut(record, "/")
+	return w.storeOf(label).Path(record)
 }
 
 func (w Workspace) identity() string {
-	return w.repository.Host + "/" + w.repository.Organization + "/" + w.repository.Name
+	return w.repository.Host + "/" + w.name()
 }
 
 func (w Workspace) read(label string, read func(records.Project, fs.FS) error) error {
 	if w.repository == (Repository{}) {
 		return errors.New("the workspace was not opened with OpenWorkspace")
 	}
-	return w.store.Read(func(tree fs.FS) error {
-		chosen, err := w.chooseProject(tree, label)
-		if err != nil {
-			return err
-		}
+	chosen, err := w.chooseProject(label)
+	if err != nil {
+		return err
+	}
+	return w.storeOf(chosen).Read(func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)
 		if err != nil {
 			return err
@@ -57,7 +80,7 @@ func (w Workspace) write(label string, plan func(*draft) error, answer func(reco
 	}); err != nil {
 		return err
 	}
-	return w.store.Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
+	return w.storeOf(chosen).Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
 		project, err := records.Read(tree, chosen)
 		if err != nil {
 			return gitstore.Change{}, err
@@ -89,7 +112,7 @@ func (w Workspace) problems(found []records.Problem) []string {
 
 // The path is whole, because who corrects the record opens its file.
 func (w Workspace) withWholePath(problem records.Problem) records.Problem {
-	problem.Path = w.store.Path(problem.Path)
+	problem.Path = w.pathOf(problem.Path)
 	return problem
 }
 

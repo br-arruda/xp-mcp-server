@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -86,13 +87,13 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 		}
 		destination.Resolved = destination.Path
 		if destination.Storage == storageLocal {
-			destination.Resolved = w.store.Path(project.Label, filepath.FromSlash(destination.Path))
+			destination.Resolved = w.pathOf(path.Join(project.Label, destination.Path))
 		}
 		settings.Storage = append(settings.Storage, destination)
 	}
 	content, err := json.Marshal(settings)
 	settings.Version = versionOf(content)
-	settings.Problems = w.problems(problemsOf(project, func(path string) bool { return path == project.Path }))
+	settings.Problems = w.problems(problemsOf(project, func(file string) bool { return file == project.Path }))
 	return settings, err
 }
 

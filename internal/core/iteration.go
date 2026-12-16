@@ -28,7 +28,7 @@ type Iteration struct {
 func (w Workspace) answerIteration(held records.Iteration) Iteration {
 	return Iteration{
 		Number: held.Number, Title: held.Title, Status: held.Status, CreatedAt: held.CreatedAt, ClosedAt: held.ClosedAt,
-		Ending: held.Ending, Reason: held.Reason, Path: w.store.Path(held.Path),
+		Ending: held.Ending, Reason: held.Reason, Path: w.pathOf(held.Path),
 	}
 }
 

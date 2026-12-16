@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -28,7 +29,7 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 	if w.repository == (Repository{}) {
 		return Project{}, errors.New("the workspace was not opened with OpenWorkspace")
 	}
-	err := w.store.Write(label, func(tree fs.FS) (gitstore.Change, error) {
+	err := w.storeOf(label).Write(label, func(tree fs.FS) (gitstore.Change, error) {
 		if isProject(tree, label) {
 			return gitstore.Change{}, w.checkBelongs(records.ReadProject(tree, label))
 		}
@@ -38,7 +39,7 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
-	return Project{Label: label, Path: w.store.Path(label)}, nil
+	return Project{Label: label, Path: w.pathOf(label)}, nil
 }
 
 type Projects struct {
@@ -57,18 +58,35 @@ func (w Workspace) ReadProjects() (Projects, error) {
 	if w.repository == (Repository{}) {
 		return Projects{}, errors.New("the workspace was not opened with OpenWorkspace")
 	}
-	err := w.store.Read(func(tree fs.FS) error {
-		found, err := listProjects(tree)
-		for _, project := range found {
-			listed := ListedProject{Label: project.Label, Problems: w.problems(project.Problems)}
-			if err := w.checkBelongs(project); err != nil {
-				listed.Problems = append(listed.Problems, err.Error())
-			}
-			projects.Projects = append(projects.Projects, listed)
+	found, err := w.projectsIn(w.config.AllOf(w.name()))
+	for _, project := range found {
+		listed := ListedProject{Label: project.Label, Problems: w.problems(project.Problems)}
+		if err := w.checkBelongs(project); err != nil {
+			listed.Problems = append(listed.Problems, err.Error())
 		}
-		return err
-	})
+		projects.Projects = append(projects.Projects, listed)
+	}
 	return projects, err
+}
+
+// A project left in a repository where the configuration does not look for it is as none: its label
+// would name the one that is where it says.
+func (w Workspace) projectsIn(places []config.Place) ([]records.Project, error) {
+	var projects []records.Project
+	for _, place := range places {
+		err := w.storeIn(place).Read(func(tree fs.FS) error {
+			found, err := listProjects(tree)
+			projects = append(projects, slices.DeleteFunc(found, func(project records.Project) bool {
+				return w.config.Of(w.name(), project.Label) != place
+			})...)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	slices.SortFunc(projects, func(a, b records.Project) int { return strings.Compare(a.Label, b.Label) })
+	return projects, nil
 }
 
 // The folder may hold what earlier versions left, so a folder is a project only with its file.
@@ -103,15 +121,19 @@ func (w Workspace) checkBelongs(project records.Project) error {
 	return nil
 }
 
-func (w Workspace) chooseProject(tree fs.FS, label string) (string, error) {
-	projects, err := listProjects(tree)
+func (w Workspace) chooseProject(label string) (string, error) {
+	places := w.config.AllOf(w.name())
+	if label != "" {
+		places = []config.Place{w.config.Of(w.name(), label)}
+	}
+	projects, err := w.projectsIn(places)
 	if err != nil {
 		return "", err
 	}
 	if label != "" {
 		n := slices.IndexFunc(projects, func(project records.Project) bool { return project.Label == label })
 		if n < 0 {
-			return "", fmt.Errorf("project %q does not exist in this repository", label)
+			return "", fmt.Errorf("project %q does not exist in this repository; its records would be in %s", label, w.pathOf(label))
 		}
 		return label, w.checkBelongs(projects[n])
 	}
@@ -123,7 +145,11 @@ func (w Workspace) chooseProject(tree fs.FS, label string) (string, error) {
 	}
 	switch len(labels) {
 	case 0:
-		return "", errors.New("there is no project in this repository; create one first")
+		var folders []string
+		for _, place := range places {
+			folders = append(folders, w.storeIn(place).Path())
+		}
+		return "", fmt.Errorf("there is no project in this repository, whose records would be in %s; create one first", strings.Join(folders, " or "))
 	case 1:
 		return labels[0], nil
 	default:

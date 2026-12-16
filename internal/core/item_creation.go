@@ -79,7 +79,7 @@ func (w Workspace) createItem(request NewItem, create func(records.Project, int)
 				return err
 			}
 		}
-		return fmt.Errorf("%s was written and is not there any more", w.store.Path(created.Path))
+		return fmt.Errorf("%s was written and is not there any more", w.pathOf(created.Path))
 	})
 	return item, err
 }

@@ -20,46 +20,46 @@ A person may change the files by hand: "problems" in an answer says what has to 
 const projectFound = "of a project of this repository"
 
 func New(workingDir, build string) *mcp.Server {
-	workspace, err := core.OpenWorkspace(workingDir)
-	opened := openedWorkspace{workspace: workspace, err: err}
+	repository, err := core.FindRepository(workingDir)
+	found := foundRepository{repository: repository, err: err}
 	server := mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions})
-	addTool(server, opened, "create_project", createProject,
+	addTool(server, found, "create_project", createProject,
 		"Create a project of this repository with the given label, and return it. "+
 			"A label cannot be a word of the command line; the refusal lists them.")
-	addTool(server, opened, "create_iteration", createIteration,
+	addTool(server, found, "create_iteration", createIteration,
 		"Create an iteration, open, in a project of this repository, and return it with the number it was given.")
-	addTool(server, opened, "create_story", createStory,
+	addTool(server, found, "create_story", createStory,
 		"Create a story, pending, at the end of an iteration "+projectFound+", after its stories and spikes, and return it "+
 			"with the number it was given. The acceptance criteria are one markdown text.")
-	addTool(server, opened, "create_spike", createSpike,
+	addTool(server, found, "create_spike", createSpike,
 		"Create a spike, pending, at the end of an iteration "+projectFound+", after its stories and spikes, and return it "+
 			"with the number it was given. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
 			"with findings, given when it is concluded. The uncertainties are one markdown text.")
-	addTool(server, opened, "read_backlog", readBacklog,
+	addTool(server, found, "read_backlog", readBacklog,
 		"Read the label of a project of this repository, the one given or else the only one, and its open iterations, in "+
 			"the order of their numbers, each with its pending and in-progress stories and spikes in their one order (type, "+
 			"number, title, status, the points of a story or the time box of a spike, and who started it) and the number of its "+
 			"done and discarded items, and the number of its closed iterations, which are not listed. A record that cannot be "+
 			"read whole is shown with what could be read, and problems says what to correct in its file. Changes nothing.")
-	addTool(server, opened, "read_iterations", readIterations,
+	addTool(server, found, "read_iterations", readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
 			"dates, how it ended and the reason when closed, the path of its file, and how many of its stories and spikes are "+
 			"pending, in progress, done and discarded. Changes nothing.")
-	addTool(server, opened, "read_iteration", readIteration,
+	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
 			"closed, the path of its file, and all its stories and spikes in their one order, done and discarded included "+
 			"(type, number, title, status, the points of a story or the time box of a spike, and who started it). Changes nothing.")
-	addTool(server, opened, "read_item", readItem,
+	addTool(server, found, "read_item", readItem,
 		"Read one story or spike "+projectFound+", whatever its status: its fields, its sections (the acceptance criteria of "+
 			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
-	addTool(server, opened, "read_text", readText,
+	addTool(server, found, "read_text", readText,
 		"Read the text of one story, spike or iteration "+projectFound+": all that is below the fields in its file, with the "+
 			"sections of an item (the acceptance criteria, for one) and any other prose, such as the context, the refinement "+
 			"and the results of an item, or the review and the lessons of an iteration. It answers the project, the type and "+
 			"the number of the record, the absolute path of the file, the text as it is in the file, and its version. A done "+
 			"or discarded item and a closed iteration are still read. Changes nothing.")
-	addTool(server, opened, "change_text", changeText,
+	addTool(server, found, "change_text", changeText,
 		"Write the text of one story, spike or iteration "+projectFound+", the one that read_text reads, and answer what "+
 			"read_text answers for the new text. Given the version answered by read_text, the text given replaces the whole "+
 			"text; when the text changed since, by another agent or by a person in an editor, nothing is written and the "+
@@ -67,33 +67,33 @@ func New(workingDir, build string) *mcp.Server {
 			"text given is added to the end of the text exactly as given, with no version. The sections an item needs have to "+
 			"stay, each under its heading. A done or discarded item and a closed iteration still have their text written, "+
 			"except in the sections of the item.")
-	addTool(server, opened, "change_item_status", changeItemStatus,
+	addTool(server, found, "change_item_status", changeItemStatus,
 		"Change the status of one story or spike "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. Concluding a spike, the change to done, needs its findings. Asking for the status the item already has is "+
 			"refused, saying since when it has it and, for an item in progress, who started it when known. It needs the "+
 			"version answered by the last read or change of the item, and answers the next one; when the item changed since, "+
 			"the change is refused and the refusal carries the item as it is now, with its version.")
-	addTool(server, opened, "change_item", changeItem,
+	addTool(server, found, "change_item", changeItem,
 		"Change the title, the fields or the sections of one story or spike "+projectFound+", and return it as it is after the "+
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. It "+
 			"needs the version answered by the read the change is based on; when the item changed since, the change is refused "+
 			"and the refusal carries the item as it is now, with its version. The number, the type and the fields the server "+
 			"writes never change, and a done or discarded item is never edited.")
-	addTool(server, opened, "change_item_position", changeItemPosition,
+	addTool(server, found, "change_item_position", changeItemPosition,
 		"Place one story or spike "+projectFound+" before another item of its iteration, or at the end of the iteration when "+
 			"no other item is named, and return it as it is after the move. Given an iteration, a pending item goes to that "+
 			"open iteration instead, with its file, or with its whole folder when it is a spike; an item in progress stays in "+
 			"its iteration, and a done or discarded item never moves. It needs the version answered by the last read or change "+
 			"of the item; when the item changed since, the move is refused and the refusal carries the item as it is now, with "+
 			"its version. Moving an item leaves the versions of the other items as they were.")
-	addTool(server, opened, "close_iteration", closeIteration,
+	addTool(server, found, "close_iteration", closeIteration,
 		"Close an iteration "+projectFound+", and return it without its items: with the date of the closing and how it ended: "+
 			"finished when every story and spike of it is done, ended when at least one was discarded, which needs the reason; "+
 			"a reason with nothing discarded is refused. It is refused while a story or spike of it is pending or in progress, "+
 			"naming each. A closed iteration is no longer listed by read_backlog, receives no story or spike and never reopens; "+
 			"its items are still read with read_item.")
-	addTool(server, opened, "read_settings", readSettings,
+	addTool(server, found, "read_settings", readSettings,
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
 			"Each comes with its key, its storage, repository or local, its path as set, of a file for the project document and "+
 			"of a folder for the others, and the path resolved: relative to the root of the repository when the storage is "+
@@ -102,7 +102,7 @@ func New(workingDir, build string) *mcp.Server {
 			"language of the user, or fixed with the language named as it was written; the server never detects one and never "+
 			"translates. And it answers sections, the heading each section of the records has in their files, and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
-	addTool(server, opened, "change_settings", changeSettings,
+	addTool(server, found, "change_settings", changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
 			"records are written, its mode and, for the mode fixed, the language; or the heading of one section of the records, "+
 			"only while no record has it. It answers the settings as read_settings does. A change of a destination moves no "+
@@ -113,20 +113,24 @@ func New(workingDir, build string) *mcp.Server {
 	return server
 }
 
-type openedWorkspace struct {
-	workspace core.Workspace
-	err       error
+type foundRepository struct {
+	repository core.Repository
+	err        error
 }
 
-func addTool[In, Out any](server *mcp.Server, opened openedWorkspace, name string, act func(core.Workspace, In) (Out, error), description string) {
+func addTool[In, Out any](server *mcp.Server, found foundRepository, name string, act func(core.Workspace, In) (Out, error), description string) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: name, Description: description, InputSchema: argumentsSchema[In](), OutputSchema: answerSchema[Out](),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
-		if opened.err != nil {
-			var nothing Out
-			return nil, nothing, opened.err
+		var nothing Out
+		if found.err != nil {
+			return nil, nothing, found.err
 		}
-		out, err := act(opened.workspace, in)
+		workspace, err := core.WorkspaceOf(found.repository)
+		if err != nil {
+			return nil, nothing, err
+		}
+		out, err := act(workspace, in)
 		return nil, out, err
 	})
 }
