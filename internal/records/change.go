@@ -222,8 +222,9 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 	after := ""
 	if found[n].end < len(d.lines) {
 		after = newLine
+	} else {
+		d.endLastLine(newLine)
 	}
-	d.endLastLine(newLine)
 	d.replace(found[n].heading+1, found[n].end, newLine+text+newLine+after)
 	return nil
 }

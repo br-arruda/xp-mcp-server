@@ -192,6 +192,11 @@ func TestChangingASectionChangesOnlyItsText(t *testing.T) {
 			"## Uncertainties\n\n", "## Uncertainties\n\nOne\n\n",
 		},
 		{
+			"that is empty with another after it, in a file with no end of line", spikePath,
+			strings.TrimSuffix(strings.Replace(spikeFile, "Is a confirmation lost when the line falls?\n\n", "", 1), "\n"), "uncertainties", "One",
+			"## Uncertainties\n\n", "## Uncertainties\n\nOne\n\n",
+		},
+		{
 			"that is absent", spikePath, "---\ntitle: a\nstatus: pending\nposition: 1\ntime_box: 2h\n---\n## Uncertainties\nOne", "findings", "Yes.",
 			"\nOne", "\nOne\n\n## Findings\n\nYes.\n",
 		},
