@@ -12,6 +12,7 @@ type Project struct {
 
 	// It also counts the names that are almost right, whose numbers would come back when corrected.
 	lastItem int
+	untold   *Problem
 }
 
 type Settings struct {

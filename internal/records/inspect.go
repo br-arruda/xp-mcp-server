@@ -16,8 +16,8 @@ const yamlSpaces = " \t\r\n"
 type contents struct {
 	fields   map[string]string
 	sections map[string]string
-	// Only the file of a project tells them.
-	tellsSections bool
+	// Why the file of a project does not tell the names of the sections, when it does not.
+	untold *Problem
 }
 
 type inspection struct {
@@ -38,6 +38,7 @@ func inspect(file string, content []byte, sections map[string]string) (contents,
 	opened, broken := open(content, i.schema.headings(sections))
 	if broken != nil {
 		broken.Path = file
+		i.held.untold = broken
 		return i.held, []Problem{*broken}
 	}
 	i.document = opened
@@ -45,7 +46,7 @@ func inspect(file string, content []byte, sections map[string]string) (contents,
 	i.checkSections(sections)
 	if path.Base(file) == projectFile {
 		i.checkSectionNames()
-		i.held.tellsSections = i.sectionsAreTold()
+		i.held.untold = i.whySectionsAreUntold()
 	}
 	slices.SortStableFunc(i.problems, func(a, b Problem) int {
 		if (a.Line == 0) != (b.Line == 0) {
@@ -219,9 +220,15 @@ func (i *inspection) checkSectionNames() {
 	names := settingsIn(i.held.fields).Sections
 	ids := slices.Sorted(maps.Keys(names))
 	for n, id := range ids {
+		line := i.written[sectionsField+"."+id]
+		if !canBeHeading(names[id]) {
+			i.report(line, "the name of the section %q, %q, cannot be a heading; write it on one line, with no # at its start, "+
+				"no # alone at its end and no spaces around it", id, names[id])
+			continue
+		}
 		for _, other := range ids[:n] {
 			if strings.EqualFold(names[id], names[other]) {
-				i.report(max(i.written[sectionsField+"."+id], i.written[sectionsField+"."+other]),
+				i.report(max(line, i.written[sectionsField+"."+other]),
 					"the sections %q and %q have the same name, %q; give another to one of them", other, id, names[id])
 				break
 			}
@@ -229,21 +236,30 @@ func (i *inspection) checkSectionNames() {
 	}
 }
 
-// A group with a name that is not known may be the one of the sections, misspelled.
-func (i *inspection) sectionsAreTold() bool {
+func canBeHeading(name string) bool {
+	read := outlineOf([]string{"## " + name + "\n"}, 0).sections
+	return !strings.HasPrefix(name, "#") && len(read) == 1 && read[0].name == name
+}
+
+// A group with a name that is not known may be the one of the sections, misspelled, and the name of
+// a section may be outside its group.
+func (i *inspection) whySectionsAreUntold() *Problem {
 	content := i.fields.Content
 	for n := 0; n < len(content); n += 2 {
 		key, end := content[n], i.closing
 		if n+2 < len(content) {
 			end = content[n+2].Line
 		}
-		if _, known := fieldNamed(i.schema.fields, key.Value); !known && content[n+1].Kind == yaml.MappingNode {
-			return false
+		_, known := fieldNamed(i.schema.fields, key.Value)
+		_, isSection := englishSections[key.Value]
+		if key.Value != sectionsField && !isSection && (known || content[n+1].Kind != yaml.MappingNode) {
+			continue
 		}
-		isWrong := func(problem Problem) bool { return problem.Line > key.Line && problem.Line <= end }
-		if key.Value == sectionsField && slices.ContainsFunc(i.problems, isWrong) {
-			return false
+		for _, problem := range i.problems {
+			if problem.Line > key.Line && problem.Line <= end {
+				return &problem
+			}
 		}
 	}
-	return true
+	return nil
 }

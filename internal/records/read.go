@@ -21,8 +21,8 @@ func Read(tree fs.FS, label string) (Project, error) {
 	project := Project{Label: label, Path: path.Join(label, projectFile)}
 	held := project.readRecord(tree, project.Path)
 	project.Settings = settingsIn(held.fields)
-	if !held.tellsSections {
-		project.Settings.Sections = nil
+	if held.untold != nil {
+		project.Settings.Sections, project.untold = nil, held.untold
 	}
 	for _, entry := range entries {
 		number, isRight := numberIn(entry.Name(), iterationName, iterationFolder)
@@ -99,13 +99,16 @@ func wholeNumber(text string) int {
 
 func (p *Project) readRecord(tree fs.FS, file string) contents {
 	content, err := fs.ReadFile(tree, file)
-	if errors.Is(err, fs.ErrNotExist) {
-		p.Problems = append(p.Problems, Problem{Path: file, Text: "the file does not exist; write it, or remove the folder if it is not of a " + schemaOf(file).record})
-		return contents{}
-	}
 	if err != nil {
-		p.Problems = append(p.Problems, Problem{Path: file, Text: err.Error()})
-		return contents{}
+		problem := Problem{Path: file, Text: err.Error()}
+		if errors.Is(err, fs.ErrNotExist) {
+			problem.Text = "the file does not exist; create it, or remove the folder if it is not of a " + schemaOf(file).record
+		}
+		if errors.Is(err, fs.ErrNotExist) && path.Base(file) == projectFile {
+			problem.Text = "the file does not exist; create it, with two lines --- and, between them, the settings that are not the usual ones"
+		}
+		p.Problems = append(p.Problems, problem)
+		return contents{untold: &problem}
 	}
 	held, problems := inspect(file, content, p.Settings.Sections)
 	p.Problems = append(p.Problems, problems...)

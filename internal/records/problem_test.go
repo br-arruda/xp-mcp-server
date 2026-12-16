@@ -272,6 +272,9 @@ func TestSectionsThatCannotBeToldAreOneProblemInTheProject(t *testing.T) {
 		"a wrong value":                  {"---\nsections:\n  acceptance_criteria: [Critérios]\n---\n", 3, "holds a list"},
 		"a wrong name":                   {"---\nsections:\n  criteria: Critérios\n---\n", 3, "no field"},
 		"a wrong name of the group":      {"---\nsection:\n  acceptance_criteria: Critérios\n---\n", 2, "no field"},
+		"a section outside the group":    {"---\nacceptance_criteria: Critérios\n---\n", 2, "no field"},
+		"a name that starts with #":      {"---\nsections:\n  findings: '#1'\n---\n", 3, "cannot be a heading"},
+		"a name that ends in #":          {"---\nsections:\n  findings: 'Notas #'\n---\n", 3, "cannot be a heading"},
 		"the group twice":                {"---\nsections:\nsections:\n  findings: a\n---\n", 3, "twice"},
 		"settings that do not parse":     {"---\nsections: a: b\n---\n", 2, "not valid YAML"},
 	} {
@@ -285,11 +288,24 @@ func TestSectionsThatCannotBeToldAreOneProblemInTheProject(t *testing.T) {
 			_, creating := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"})
 			_, changing := project.Change(storyPath, []byte(portuguese), records.SetSection("acceptance_criteria", "a"))
 			for _, err := range []error{creating, changing} {
-				if err == nil || !strings.Contains(err.Error(), projectPath) {
-					t.Errorf("error = %v, want one that names %s", err, projectPath)
+				if err == nil || !strings.HasPrefix(err.Error(), project.Problems[0].Error()) {
+					t.Errorf("error = %v, want one that starts with %v", err, project.Problems[0])
 				}
 			}
 		})
+	}
+}
+
+func TestAnotherProblemOfTheSettingsDoesNotHideTheNamesOfTheSections(t *testing.T) {
+	tree := sampleTree()
+	tree[projectPath].Data = []byte("---\nlanguage:\n  mode: other\nsections:\n  acceptance_criteria: C#\nstorage: a\n---\n")
+	tree[storyPath].Data = []byte(strings.Replace(storyFile, "Acceptance criteria", "C#", 1))
+
+	project := read(t, tree)
+
+	checkProblems(t, project, []expected{{projectPath, 3, "repository, user or fixed"}, {projectPath, 6, `"storage" needs`}})
+	if project.Iterations[0].Items[1].AcceptanceCriteria == "" {
+		t.Error("the criteria were not read")
 	}
 }
 
@@ -299,7 +315,11 @@ func TestAProjectWithoutItsFileIsAProblemAndItsRecordsAreRead(t *testing.T) {
 
 	project := read(t, tree)
 
-	checkProblems(t, project, []expected{{projectPath, 0, "does not exist"}})
+	checkProblems(t, project, []expected{{projectPath, 0, "does not exist; create it"}})
+	if _, err := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"}); err == nil ||
+		!strings.HasPrefix(err.Error(), project.Problems[0].Error()) {
+		t.Errorf("NewStory() error = %v, want one that starts with %v", err, project.Problems[0])
+	}
 	if len(project.Iterations) != 1 {
 		t.Errorf("iterations = %+v, want one", project.Iterations)
 	}

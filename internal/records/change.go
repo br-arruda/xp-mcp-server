@@ -196,7 +196,7 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 	if !slices.ContainsFunc(accepted.sections, func(s neededSection) bool { return s.id == name }) {
 		return fmt.Errorf("a %s has no section %q", accepted.record, name)
 	}
-	if p.Settings.Sections == nil {
+	if p.untold != nil {
 		return p.sectionsUnknown()
 	}
 	heading, newLine := p.Settings.Sections[name], lineEnd(d.lines[0])
