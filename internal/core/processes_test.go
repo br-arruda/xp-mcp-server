@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -44,9 +46,34 @@ var roles = map[string]func(core.Workspace, string) error{
 	"close": func(w core.Workspace, _ string) error {
 		return errorOf(w.CloseIteration(core.IterationClosing{Number: "1"}))
 	},
+	"look": func(w core.Workspace, _ string) error {
+		_, err := w.ReadBacklog("")
+		return errors.Join(err, tellAsACommandDoes(w))
+	},
+	"start the item": func(w core.Workspace, number string) error {
+		w.BringNow("")
+		item, err := w.AsItIsHere().ReadItem(core.ItemName{Number: number})
+		if err == nil {
+			_, err = w.ChangeItemStatus(core.StatusChange{Number: number, Version: item.Version, Status: "in_progress", TakeOver: true})
+		}
+		return errors.Join(err, tellAsACommandDoes(w))
+	},
 	"create one": func(w core.Workspace, _ string) error {
 		return errorOf(w.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "a"}))
 	},
+}
+
+const toldMark = "told: "
+
+func tellAsACommandDoes(w core.Workspace) error {
+	for _, one := range w.AlreadyStarted() {
+		content, err := json.Marshal(one)
+		if err != nil {
+			return err
+		}
+		fmt.Println(toldMark + string(content))
+	}
+	return w.Told()
 }
 
 func moveBackAndForth(w core.Workspace, number string) error {

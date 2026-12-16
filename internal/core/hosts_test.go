@@ -1,17 +1,21 @@
 package core_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -31,6 +35,10 @@ type manyHosts struct {
 	needs   map[string][]string
 	written int
 	merges  int
+	// What each host was told of the starts that it lost, and the joins already looked at for them.
+	told              map[string]bool
+	looked            map[string]bool
+	lost, interrupted int
 }
 
 func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
@@ -41,7 +49,8 @@ func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
 	if asked, err := strconv.ParseUint(os.Getenv("CORE_TEST_SEED"), 10, 64); err == nil {
 		seed = asked
 	}
-	m := &manyHosts{hosts: newHosts(t), T: t, random: rand.New(rand.NewPCG(seed, 0)), online: map[string]bool{}, words: map[string]string{}, needs: map[string][]string{}}
+	m := &manyHosts{hosts: newHosts(t), T: t, random: rand.New(rand.NewPCG(seed, 0)), online: map[string]bool{}, words: map[string]string{}, needs: map[string][]string{},
+		told: map[string]bool{}, looked: map[string]bool{}}
 	m.homes["elsewhere"] = t.TempDir()
 	names := slices.Sorted(maps.Keys(m.homes))
 	first := m.on(t, names[0])
@@ -59,6 +68,9 @@ func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
 		if m.random.IntN(4) == 0 {
 			m.online[name] = !m.online[name]
 		}
+		if m.random.IntN(2) == 0 {
+			m.interrupt(name)
+		}
 		m.act(name)
 		if m.online[name] && m.random.IntN(5) == 0 {
 			m.meet(name)
@@ -70,7 +82,101 @@ func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
 			t.Fatalf("seed %d, round %d", seed, round)
 		}
 	}
-	t.Logf("seed %d: %d rounds, %d items, %d words, %d merges solved", seed, rounds, m.items, len(m.words), m.merges)
+	t.Logf("seed %d: %d rounds, %d items, %d words, %d merges solved, %d starts lost, %d commands interrupted",
+		seed, rounds, m.items, len(m.words), m.merges, m.lost, m.interrupted)
+}
+
+// interrupt stops a command at any moment, with the git that it runs, as Ctrl-C or the end of the machine does.
+func (m *manyHosts) interrupt(name string) {
+	m.Helper()
+	m.as(name)
+	// Few items, so that the hosts start the same ones.
+	role := []string{"look", "start the item", "start the item"}[m.random.IntN(3)]
+	var said strings.Builder
+	process := exec.Command(os.Args[0], "-test.run=^TestProcessOfARole$")
+	process.Dir, process.Stdout, process.SysProcAttr = m.checkout, &said, &syscall.SysProcAttr{Setpgid: true}
+	process.Env = append(os.Environ(), processRole+"="+role, processStart+"=0", processVersion+"="+fmt.Sprint(1+m.random.IntN(2)))
+	if err := process.Start(); err != nil {
+		m.Fatal(err)
+	}
+	time.Sleep(time.Duration(m.random.IntN(250)) * time.Millisecond)
+	_ = syscall.Kill(-process.Process.Pid, []syscall.Signal{syscall.SIGINT, syscall.SIGKILL}[m.random.IntN(2)])
+	if err := process.Wait(); err != nil {
+		m.interrupted++
+	}
+	for line := range strings.Lines(said.String()) {
+		var one core.AlreadyStarted
+		if text, isTold := strings.CutPrefix(line, toldMark); isTold && json.Unmarshal([]byte(text), &one) == nil {
+			m.hear(name, one)
+		}
+	}
+}
+
+func toldTo(host string, number int, at string) string { return fmt.Sprint(host, " ", number, " ", at) }
+
+func (m *manyHosts) hear(name string, told ...core.AlreadyStarted) {
+	for _, one := range told {
+		m.told[toldTo(name, one.Number, one.At)] = true
+	}
+}
+
+func (m *manyHosts) hearAll(name string, workspace core.Workspace) {
+	m.Helper()
+	m.hear(name, workspace.AlreadyStarted()...)
+	if err := workspace.Told(); err != nil {
+		m.Fatal(err)
+	}
+}
+
+// checkStarts looks in each join for what the host that made it had started, the other side had not seen, and
+// the join does not have.
+func (m *manyHosts) checkStarts(name string) {
+	m.Helper()
+	for line := range strings.Lines(gittest.Git(m.T, m.root(name), "log", "--merges", "--format=%H %P", "HEAD")) {
+		commits := strings.Fields(line)
+		if m.looked[commits[0]] {
+			continue
+		}
+		m.looked[commits[0]] = true
+		base := strings.TrimSpace(gittest.Git(m.T, m.root(name), "merge-base", commits[1], commits[2]))
+		before, ours, joined := m.startsIn(name, base), m.startsIn(name, commits[1]), m.startsIn(name, commits[0])
+		for item, started := range ours {
+			if started == before[item] || started == joined[item] {
+				continue
+			}
+			m.lost++
+			number, err := strconv.Atoi(strings.TrimLeft(item[1:], "0"))
+			if err != nil {
+				m.Fatal(err)
+			}
+			if !m.told[toldTo(started.on, number, joined[item].at)] {
+				m.Errorf("%s started %s at %s, the join %s has %+v, and it was never told", started.on, item, started.at, commits[0], joined[item])
+			}
+		}
+	}
+}
+
+type startOf struct{ on, at string }
+
+var fieldOfStart = regexp.MustCompile(`/([SK]\d+)(?:\.md|/README\.md):started_(on|at): (.*)`)
+
+func (m *manyHosts) startsIn(name, commit string) map[string]startOf {
+	m.Helper()
+	command := exec.Command("git", "grep", "-e", "^started_on: ", "-e", "^started_at: ", commit, "--", "*.md")
+	command.Dir = m.root(name)
+	// It fails when there is none.
+	output, _ := command.Output()
+	found := map[string]startOf{}
+	for _, field := range fieldOfStart.FindAllStringSubmatch(string(output), -1) {
+		start := found[field[1]]
+		if field[2] == "on" {
+			start.on = field[3]
+		} else {
+			start.at = field[3]
+		}
+		found[field[1]] = start
+	}
+	return found
 }
 
 func (m *manyHosts) as(name string) core.Workspace {
@@ -91,10 +197,12 @@ var markOfItem = regexp.MustCompile(`item-\d+-`)
 // refused, as a change of what is done, wrote nothing.
 func (m *manyHosts) act(name string) {
 	m.Helper()
-	backlog, err := m.as(name).ReadBacklog("")
+	looking := m.as(name)
+	backlog, err := looking.ReadBacklog("")
 	if err != nil {
 		m.Fatal(err)
 	}
+	m.hearAll(name, looking)
 	var items []core.BacklogItem
 	for _, iteration := range backlog.Iterations {
 		items = append(items, iteration.Items()...)
@@ -124,7 +232,7 @@ func (m *manyHosts) act(name string) {
 		_, err = workspace.ChangeItem(core.ItemChange{Number: number, Version: item.Version, Fields: map[string]any{field: text + "\n- " + word}})
 	case 5:
 		_, err = workspace.ChangeItemStatus(core.StatusChange{Number: number, Version: item.Version, By: "acme",
-			Status: []string{"pending", "in_progress"}[m.random.IntN(2)]})
+			Status: []string{"pending", "in_progress", "in_progress"}[m.random.IntN(3)]})
 		word = ""
 	case 6, 7:
 		_, err = workspace.MoveItem(core.ItemMove{Number: number, Version: item.Version, Iteration: fmt.Sprint(1 + m.random.IntN(3))})
@@ -276,10 +384,12 @@ func (m *manyHosts) append(path, text string) {
 func (m *manyHosts) meet(name string) {
 	m.Helper()
 	for range 5 {
-		synced, err := m.as(name).Sync()
+		syncing := m.as(name)
+		synced, err := syncing.Sync()
 		if err != nil {
 			m.Fatalf("Sync() on %s = %v", name, err)
 		}
+		m.hearAll(name, syncing)
 		if len(synced.Conflicts) == 0 {
 			return
 		}
@@ -359,6 +469,7 @@ func (m *manyHosts) check(names []string) {
 	}
 	m.checkWords(names[0])
 	m.checkNeeds(names[0])
+	m.checkStarts(names[0])
 }
 
 func (m *manyHosts) checkNeeds(name string) {
