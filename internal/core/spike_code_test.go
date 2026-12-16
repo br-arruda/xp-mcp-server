@@ -3,8 +3,10 @@ package core_test
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -142,4 +144,38 @@ func TestTheFolderOfTheSettingIsAddedInTheFileTooAndNeverInPlaceOfTheOneGiven(t 
 			t.Errorf("the spike concluded with the code in %q has it in %s, want %s", folder, concluded.Code.Folder, want)
 		}
 	}
+}
+
+func TestCodeInAGitRepositoryOfItsOwnIsPointedToAndIsCommittedOnceThatIsGone(t *testing.T) {
+	for _, inside := range []string{"", "probe"} {
+		workspace := newProject(t)
+		createSpike(t, workspace, "1", "Spike")
+		createStory(t, workspace, "1", "Other")
+		repository := pathOf("sample/it01/K001/" + inside)
+		gittest.Git(t, "", "init", "--quiet", repository)
+		gittest.WriteFile(t, filepath.Join(repository, "main.go"), "package probe\n")
+
+		changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
+		pointed := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done", Findings: "It does."})
+
+		says := filepath.Join(inside, ".git") + " makes a git repository of its own"
+		if len(pointed.Problems) != 1 || !strings.Contains(pointed.Problems[0], says) || !reflect.DeepEqual(readBacklog(t, workspace).Problems, pointed.Problems) {
+			t.Errorf("the spike has the problems %q, want one with %q, and the backlog the same", pointed.Problems, says)
+		}
+		if err := os.RemoveAll(filepath.Join(repository, ".git")); err != nil {
+			t.Fatal(err)
+		}
+		createStory(t, workspace, "1", "Next")
+		if problems := readItem(t, workspace, "1").Problems; len(problems) != 0 {
+			t.Errorf("the spike has the problems %q, want none", problems)
+		}
+		if committed := lastFiles(t); !strings.Contains(committed, filepath.Join("K001", inside, "main.go")) {
+			t.Errorf("the commits have %s, want the code", committed)
+		}
+	}
+}
+
+func lastFiles(t *testing.T) string {
+	t.Helper()
+	return gittest.Git(t, repository(), "ls-tree", "-r", "--name-only", "HEAD")
 }

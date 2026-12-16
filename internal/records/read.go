@@ -40,6 +40,7 @@ func Read(tree fs.FS, label string) (Project, error) {
 	})
 	project.reportRepeatedNumbers()
 	project.findContradictions()
+	project.findRepositoriesInside(tree)
 	return project, nil
 }
 
@@ -207,6 +208,29 @@ func (p *Project) findContradictions() {
 			if item.Status == "done" && item.ClosedAt == "" && !item.closedAtIsWrong {
 				p.contradicts(item, "the %s is done, but has no date in the field %q; write when it was done, such as 2026-01-31", item.Type, "closed_at")
 			}
+		}
+	}
+}
+
+// Git commits nothing new of a folder that has a .git of its own, and says nothing.
+func (p *Project) findRepositoriesInside(tree fs.FS) {
+	for _, iteration := range p.Iterations {
+		for _, item := range iteration.Items {
+			if item.Type != spike || item.Status == "deleted" {
+				continue
+			}
+			folder := path.Dir(item.Path)
+			_ = fs.WalkDir(tree, folder, func(file string, entry fs.DirEntry, err error) error {
+				if err != nil || entry.Name() != ".git" {
+					return err
+				}
+				p.contradicts(item, "%s makes a git repository of its own among the records, so what is beside it is not committed and goes to no remote; "+
+					"remove that .git, and the next write of xp commits it", strings.TrimPrefix(file, folder+"/"))
+				if entry.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			})
 		}
 	}
 }
