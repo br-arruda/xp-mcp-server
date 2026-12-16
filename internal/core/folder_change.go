@@ -377,8 +377,14 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	if len(refused) > 0 {
 		return EditedRecord{}, refused
 	}
-	if err := f.workspace.refuseOldDependencies(f.project.Label, records.Item{}, f.project.ItemWith(item, content)); err != nil {
+	written := f.project.ItemWith(item, content)
+	if err := f.workspace.refuseOldDependencies(f.project.Label, records.Item{}, written); err != nil {
 		return EditedRecord{}, err
+	}
+	if written.Code != "" {
+		if content, err = f.project.Change(item.Path, content, editOfCode(f.project, item, written.Code)); err != nil {
+			return EditedRecord{}, err
+		}
 	}
 	f.change.Files = append(f.change.Files, records.File{Path: item.Path, Content: content})
 	if isSpike(file) {

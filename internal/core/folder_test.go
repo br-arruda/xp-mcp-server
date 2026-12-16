@@ -380,3 +380,18 @@ func TestADeletedSpikeKeepsItsCodeForWhoRecoversIt(t *testing.T) {
 		t.Errorf("the code is %q, want it as it was", code)
 	}
 }
+
+func TestANewSpikeWithItsCodeInTheRepositoryOfTheCodeGetsTheFolderOfTheSetting(t *testing.T) {
+	workspace := projectToEdit(t)
+	if _, err := workspace.ChangeSettings(core.SettingsChange{Artifact: "spikes", Storage: "repository", Path: "spikes/", Version: readSettings(t, workspace).Version}); err != nil {
+		t.Fatal(err)
+	}
+	read, saved := readFolder(t, workspace, "1")
+	saved["probe/README.md"] = "---\ntitle: New\ntime_box: 1h\ncode: b@1a2b3c4\n---\n\n## Uncertainties\n\n- Is it?\n"
+
+	changeFolder(t, workspace, read, saved)
+
+	if code := readItem(t, workspace, "6").Code; code == nil || code.Folder != "spikes/K006" || code.Commit != "1a2b3c4" {
+		t.Errorf("the code is in %+v, want it in spikes/K006", code)
+	}
+}
