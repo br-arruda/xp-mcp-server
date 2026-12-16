@@ -21,7 +21,8 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
   of the host says another folder (ADR-002). `XDG_DATA_HOME` is not consulted. `XDG_CONFIG_HOME` is, to
   find that file, as a person who sets it expects.
 - Outside a git repository, or without an `origin`, the server refuses with an error that says
-  what is missing and creates nothing.
+  what is missing and creates nothing. An `origin` that cannot name the repository is refused without
+  showing its address, which may have a credential.
 - The server never reads or writes files of the repository. For destinations inside the
   repository it returns paths relative to the repository root, and the assistant resolves them
   in the checkout it is in.

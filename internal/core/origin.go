@@ -13,10 +13,11 @@ type Repository struct {
 	Name         string
 }
 
+// ParseOrigin shows no part of the address in what it refuses, because any part may be of a credential.
 func ParseOrigin(origin string) (Repository, error) {
 	repository, err := parseOrigin(origin)
 	if err != nil {
-		return Repository{}, fmt.Errorf("origin %q cannot name the repository: %w", origin, err)
+		return Repository{}, fmt.Errorf("the address of the remote origin, which git remote get-url origin shows, cannot name the repository: %w", err)
 	}
 	return repository, nil
 }
@@ -34,8 +35,11 @@ func parseOrigin(origin string) (Repository, error) {
 		return Repository{}, errors.New("its path does not have an organization and a repository")
 	}
 	for _, segment := range segments {
+		if strings.Contains(segment, "@") {
+			return Repository{}, errors.New("its path has an @, as when a credential is not written as an address needs")
+		}
 		if err := checkFolderName(segment); err != nil {
-			return Repository{}, fmt.Errorf("segment %q of its path cannot be a folder name: %w", segment, err)
+			return Repository{}, fmt.Errorf("a part of its path cannot be a folder name: %w", err)
 		}
 	}
 	last := len(segments) - 1
@@ -50,10 +54,10 @@ func splitOrigin(origin string) (host, path string, err error) {
 	if strings.Contains(origin, "://") {
 		parsed, err := url.Parse(origin)
 		if err != nil {
-			return "", "", err
+			return "", "", errors.New("it is not a valid URL")
 		}
 		if parsed.Scheme != "https" && parsed.Scheme != "ssh" {
-			return "", "", fmt.Errorf("scheme %q is neither https nor ssh", parsed.Scheme)
+			return "", "", errors.New("its scheme is neither https nor ssh")
 		}
 		return parsed.Hostname(), parsed.Path, nil
 	}

@@ -82,10 +82,10 @@
   GitHub (files, tests, sample data, commit messages, PRs); use neutral terms and numbers only.**
   _Source: owner's decision 2026-12-13; this repository is public_
 - **Never write a token, or the address of a server of the owner's own, in a versioned file.**
-  _Source: owner's decision 2026-12-14: the repository is public and the servers are his own_
-- **Never show a credential: take it out of the address of the remote of the records, and of what git says
-  about it, in every message and answer.**
-  _Source: ADR-011-exchange-between-hosts_
+  _Source: owner's decision 2026-12-14: the repository is public and the servers are their own_
+- **Never show a credential: take it out of the address of any remote, of the code or of the records, and of
+  what git says about it, in every message and answer.**
+  _Source: ADR-006-finding-the-repository, ADR-011-exchange-between-hosts_
 
 - **In a workflow, pin every action by the full commit of a released version, give each job only
   the permission it needs, and hand a secret to the one step that uses it. Never run the code of
