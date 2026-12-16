@@ -67,16 +67,27 @@ func (e entries) in(place string) entries {
 	return found
 }
 
-func (e entries) move(move records.Move) (lines string) {
-	for file, object := range maps.Clone(e) {
-		if inPath(file, move.From) {
-			moved := move.To + strings.TrimPrefix(file, move.From)
-			lines += "0 " + noObject + "\t" + file + "\x00" + object + "\t" + moved + "\x00"
-			delete(e, file)
-			e[moved] = object
+func (e entries) move(move records.Move) {
+	for rest, object := range e.in(move.From) {
+		delete(e, move.From+rest)
+		e[move.To+rest] = object
+	}
+}
+
+// difference answers the lines of the index, as git update-index reads them, that make one the other.
+func (e entries) difference(wanted entries) string {
+	var out, in strings.Builder
+	for file := range e {
+		if wanted[file] == "" {
+			fmt.Fprintf(&out, "0 %s\t%s\x00", noObject, file)
 		}
 	}
-	return lines
+	for file, object := range wanted {
+		if e[file] != object {
+			fmt.Fprintf(&in, "%s\t%s\x00", object, file)
+		}
+	}
+	return out.String() + in.String()
 }
 
 // renumbering gives another number to each record that was created here, and not sent yet, with the
@@ -89,34 +100,34 @@ type renumbering struct {
 
 	moves   []records.Move
 	records []Renumbered
-	lines   string
 }
 
 // It answers the commit that says the new numbers, or the one of this host when there is none.
-func (w writer) renumber(at position, base string) (commit string, moves []records.Move, renumbered []Renumbered, err error) {
-	r := renumbering{writer: w}
+func (w writer) renumber(at position, base string) (commit string, r renumbering, err error) {
+	r = renumbering{writer: w}
 	for commit, into := range map[string]*entries{base: &r.base, at.head: &r.ours, at.tip: &r.theirs} {
 		if *into, err = w.entriesOf(commit); err != nil {
-			return "", nil, nil, err
+			return "", r, err
 		}
 	}
+	before := maps.Clone(r.ours)
 	for _, project := range r.ours.projects() {
 		if err := r.renumberProject(project, base, at.tip); err != nil {
-			return "", nil, nil, err
+			return "", r, err
 		}
 	}
 	if len(r.moves) == 0 {
-		return at.head, nil, nil, nil
+		return at.head, r, nil
 	}
-	tree, err := w.changeTree(at.head, r.lines)
+	tree, err := w.changeTree(at.head, before.difference(r.ours))
 	if err != nil {
-		return "", nil, nil, err
+		return "", r, err
 	}
 	commit, err = w.commitTree(tree, r.message(), at.head)
 	for n := range r.records {
 		r.records[n].Changed.SHA = commit
 	}
-	return commit, r.moves, r.records, err
+	return commit, r, err
 }
 
 func (r renumbering) message() string {
@@ -169,7 +180,7 @@ func (r *renumbering) renumberProject(project, base, tip string) error {
 
 func (r *renumbering) give(project, recordType string, from, to int, place, newPlace string) {
 	move := records.Move{From: place, To: newPlace}
-	r.lines += r.ours.move(move)
+	r.ours.move(move)
 	r.moves = append(r.moves, move)
 	r.records = append(r.records, Renumbered{Project: project, Type: recordType, From: from, To: to})
 }

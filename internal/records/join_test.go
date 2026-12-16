@@ -52,22 +52,22 @@ func TestARecordIsDescribedAsAPersonNamesIt(t *testing.T) {
 	}
 }
 
-func TestTheDateOfAChangeIsMadeTheLaterOneInTheThreeVersions(t *testing.T) {
+func TestTheDateOfAChangeIsTheLaterOne(t *testing.T) {
 	record := func(date, text string) string {
 		return "---\ntitle: a\n" + date + "---\n\n" + text + "\nupdated_at: 2020-01-01\n"
 	}
 	const old, first, last = "updated_at: 2026-01-01\n", "updated_at: 2026-01-02T10:00:00.000Z\n", "updated_at: \"2026-01-03\"\n"
-	for name, test := range map[string]struct{ base, ours, theirs, wantBase, wantOurs, wantTheirs string }{
-		"theirs is later":   {old, first, last, last, last, last},
-		"ours is later":     {old, last, first, last, last, last},
-		"none in the base":  {"", first, last, "", last, last},
-		"taken out of ours": {old, "", last, old, "", last},
-		"not a date":        {old, "updated_at: soon\n", last, old, "updated_at: soon\n", last},
+	for name, test := range map[string]struct{ base, ours, theirs, want string }{
+		"theirs is later":   {old, first, last, last},
+		"ours is later":     {old, last, first, last},
+		"none in the base":  {"", first, last, last},
+		"taken out of ours": {old, "", last, "<\n=\n" + last + ">\n"},
+		"not a date":        {old, "updated_at: soon\n", last, "<\nupdated_at: soon\n=\n" + last + ">\n"},
 	} {
-		base, ours, theirs := records.WithTheLastUpdate([]byte(record(test.base, "x")), []byte(record(test.ours, "y")), []byte(record(test.theirs, "z")))
+		got, clean, err := records.Join([]byte(record(test.base, "x")), []byte(record(test.ours, "x")), []byte(record(test.theirs, "z")), marked)
 
-		if string(base) != record(test.wantBase, "x") || string(ours) != record(test.wantOurs, "y") || string(theirs) != record(test.wantTheirs, "z") {
-			t.Errorf("%s: WithTheLastUpdate() = %s%s%s", name, base, ours, theirs)
+		if err != nil || clean != (test.want == last) || string(got) != record(test.want, "z") {
+			t.Errorf("%s: Join() = %v, %v\n%s", name, clean, err, got)
 		}
 	}
 }

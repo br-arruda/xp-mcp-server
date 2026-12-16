@@ -1,6 +1,7 @@
 package gitstore_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -179,4 +180,148 @@ func TestAnOpenMergeKilledHalfWayIsOpenedByTheNextCommand(t *testing.T) {
 		there.mustSync(t)
 		checkSame(t, here, there)
 	}
+}
+
+// They have the iterations 1 and 2, and in the first the story 1 and the spike 3, which has code.
+func withTwoIterations(t *testing.T) (here, there host) {
+	t.Helper()
+	here, there, _ = twoHosts(t)
+	mustWrite(t, here.Store, "create", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+	mustWrite(t, here.Store, "create", "sample/it01/K003/README.md", spikeText)
+	byHand(t, here.root, "sample/it01/K003/code/main.go", "package main\n\nfunc main() {}\n")
+	mustWrite(t, here.Store, "change", story, dated("a", "pending", "2026-01-01", "a"))
+	here.mustSync(t)
+	there.mustSync(t)
+	return here, there
+}
+
+func (h host) move(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(h.Path("sample", from), h.Path("sample", to)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The new story says what the old one said, and the old one says another thing: by what they say, git
+// would take one for the other.
+func TestWhatIsWrittenInAnItemNeverGoesToAnotherThatIsAlike(t *testing.T) {
+	here, there := withTwoIterations(t)
+	here.move(t, "it01/S001.md", "it02/S001.md")
+	byHand(t, here.root, "sample/it02/S001.md", dated("another", "in_progress", "2026-01-02", "all that it says is new\n\nand long"))
+	byHand(t, here.root, "sample/it01/S004.md", dated("a", "pending", "2026-01-02", "a"))
+	mustWrite(t, there.Store, "note", story, dated("a", "pending", "2026-01-03", "a")+"\n## Notes\n\nof the story 1\n")
+	here.mustSync(t)
+
+	there.mustSync(t)
+	here.mustSync(t)
+
+	checkSame(t, here, there)
+	checkContent(t, here.root, "sample/it02/S001.md", dated("another", "in_progress", "2026-01-03", "all that it says is new\n\nand long")+"\n## Notes\n\nof the story 1\n")
+	checkContent(t, here.root, "sample/it01/S004.md", dated("a", "pending", "2026-01-02", "a"))
+	if here.has(story) {
+		t.Error("the story 1 is also in its old place")
+	}
+}
+
+func TestTheCodeBesideASpikeFollowsItAndIsJoinedThere(t *testing.T) {
+	here, there := withTwoIterations(t)
+	here.move(t, "it01/K003", "it02/K003")
+	byHand(t, there.root, "sample/it01/K003/code/main.go", "package main\n\nfunc main() { run() }\n")
+	byHand(t, there.root, "sample/it01/K003/code/run.go", "package main\n")
+	there.mustSync(t)
+
+	here.mustSync(t)
+	there.mustSync(t)
+
+	checkSame(t, here, there)
+	checkContent(t, there.root, "sample/it02/K003/code/main.go", "package main\n\nfunc main() { run() }\n")
+	checkContent(t, there.root, "sample/it02/K003/code/run.go", "package main\n")
+	if there.has("sample/it01/K003") {
+		t.Error("the spike is also in its old place")
+	}
+}
+
+func TestFieldsBesideEachOtherChangedOnEachSideJoin(t *testing.T) {
+	here, there := withTwoIterations(t)
+	mustWrite(t, here.Store, "status", story, dated("a", "in_progress", "2026-01-02", "a"))
+	mustWrite(t, there.Store, "position", story, strings.Replace(dated("a", "pending", "2026-01-03", "a"), "position: 1", "position: 2", 1))
+	here.mustSync(t)
+
+	there.mustSync(t)
+
+	checkContent(t, there.root, story, strings.Replace(dated("a", "in_progress", "2026-01-03", "a"), "position: 1", "position: 2", 1))
+}
+
+func TestAnItemThatEachSideMovedToAnotherPlaceIsLeftInOneByThePerson(t *testing.T) {
+	const two, three = "sample/it02/K003/", "sample/it03/K003/"
+	for _, left := range []string{two, three} {
+		here, there := withTwoIterations(t)
+		mustWrite(t, here.Store, "create", "sample/it03/iteration.md", "---\ntitle: c\nstatus: open\n---\n")
+		here.mustSync(t)
+		there.mustSync(t)
+		here.move(t, "it01/K003", "it02/K003")
+		there.move(t, "it01/K003", "it03/K003")
+		byHand(t, there.root, three+"code/main.go", "package main\n")
+		there.mustSync(t)
+		says := "spike 3 of sample (each moved it to another iteration, so take it out of one of the two)"
+		checkSays(t, here.Exchange(), 1, says, "run xp sync to solve it")
+		checkSays(t, here.Sync(), 1, says)
+		here.git(t, "merge", "--abort")
+		checkStatus(t, here.root, "")
+		if here.has(three) || !here.has(two) {
+			t.Error("the merge that was left did not put the spike back where it was")
+		}
+		checkSays(t, here.Sync(), 1, says)
+		checkSays(t, here.Sync(), 1, "the number 3 is also the number of")
+		for _, place := range []string{two, three} {
+			checkContent(t, here.root, place+"README.md", spikeText)
+			checkContent(t, here.root, place+"code/main.go", "package main\n")
+		}
+
+		if err := os.RemoveAll(here.Path(map[string]string{two: three, three: two}[left])); err != nil {
+			t.Fatal(err)
+		}
+		here.mustSync(t)
+		there.mustSync(t)
+
+		checkSame(t, here, there)
+		if there.has(two) != (left == two) || there.has(three) != (left == three) {
+			t.Errorf("the spike is in 2: %v, and in 3: %v, want it only in %s", there.has(two), there.has(three), left)
+		}
+		checkContent(t, there.root, left+"code/main.go", "package main\n")
+	}
+}
+
+func TestAnItemThatTwoIterationsHoldIsNotPutOverItsCopy(t *testing.T) {
+	here, there := withTwoIterations(t)
+	copied := dated("copied", "pending", "2026-01-01", "by hand")
+	byHand(t, here.root, "sample/it02/S001.md", copied)
+	here.git(t, "add", "--all")
+	here.git(t, "commit", "--quiet", "--message", "a copy")
+	mustWrite(t, there.Store, "change", story, dated("from there", "pending", "2026-01-01", "a"))
+	there.mustSync(t)
+
+	here.mustSync(t)
+
+	checkContent(t, here.root, "sample/it02/S001.md", copied)
+	checkContent(t, here.root, story, dated("from there", "pending", "2026-01-01", "a"))
+}
+
+func TestWhatIsAFileOnOneHostAndAFolderOnAnotherSaysWhatToDo(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	for place, h := range map[string]host{"notes": here, "notes/one.txt": there} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(filepath.Join(h.root, place)), 0o700), os.WriteFile(filepath.Join(h.root, place), nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		h.git(t, "add", "--all")
+		h.git(t, "commit", "--quiet", "--message", "mine")
+	}
+	there.mustSync(t)
+	checkSays(t, here.Sync(), 1, "notes is a file on one host and a folder on another")
+
+	here.git(t, "mv", "notes", "notes.txt")
+	here.git(t, "commit", "--quiet", "--message", "another name")
+	here.mustSync(t)
+	there.mustSync(t)
+	checkSame(t, here, there)
 }

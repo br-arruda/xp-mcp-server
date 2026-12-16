@@ -10,7 +10,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -66,8 +65,8 @@ func (w writer) joinWith(at position, asked bool, out *Outcome) error {
 		return err
 	}
 	if len(joined.conflicts) > 0 && !asked {
-		return stuck{fmt.Errorf("%s changed here and on another host in a way that git cannot join, so nothing arrives and nothing is sent; run xp sync to solve it",
-			inWords(described(joined.conflicts)))}
+		return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, so nothing arrives and nothing is sent; run xp sync to solve it",
+			joined.inWords())}
 	}
 	if err := w.advance(joined.advance); err != nil {
 		return err
@@ -80,22 +79,22 @@ func (w writer) joinWith(at position, asked bool, out *Outcome) error {
 	for _, file := range joined.conflicts {
 		out.Conflicts = append(out.Conflicts, w.Path(file))
 	}
-	return stuck{fmt.Errorf("%s changed here and on another host in a way that git cannot join, and a merge was opened; correct each file and run xp sync again, "+
-		"or leave it with git merge --abort in %s", inWords(described(joined.conflicts)), w.root)}
+	return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, and a merge was opened; correct each file and run xp sync again, "+
+		"or leave it with git merge --abort in %s", joined.inWords(), w.root)}
 }
 
-// described names each record once; the folder of the project is left out, as in the path of a file.
-func described(files []string) []string {
+// inWords names each record once; the folder of the project is left out, as in the path of a file.
+func (j joined) inWords() string {
 	var names []string
-	for _, file := range files {
-		if name := records.Describe(inProject(file)); !slices.Contains(names, name) {
+	for _, file := range j.conflicts {
+		name := records.Describe(inProject(file))
+		if slices.ContainsFunc(j.inTwo, func(place string) bool { return inPath(file, place) }) {
+			name += " (each moved it to another iteration, so take it out of one of the two)"
+		}
+		if !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
-	return names
-}
-
-func inWords(names []string) string {
 	last := len(names) - 1
 	if last == 0 {
 		return names[0]
@@ -162,6 +161,8 @@ func (w writer) commitAllByHand() error {
 type joined struct {
 	advance
 	conflicts []string
+	// The items that each side moved to another iteration.
+	inTwo []string
 }
 
 func (w writer) computeJoin(at position) (joined, []Renumbered, error) {
@@ -173,21 +174,25 @@ func (w writer) computeJoin(at position) (joined, []Renumbered, error) {
 	if err != nil {
 		return joined{}, nil, err
 	}
-	ours, moves, renumbered, err := w.renumber(at, base)
+	ours, r, err := w.renumber(at, base)
 	if err != nil {
 		return joined{}, nil, err
 	}
-	merged, err := w.merge(ours, at.tip)
+	merged, err := w.merge(r.base, r.ours, r.theirs)
 	if err != nil {
 		return joined{}, nil, err
 	}
-	result := joined{advance: advance{From: at.head, Head: ours, Tree: merged.tree, Moves: moves}, conflicts: slices.Sorted(maps.Keys(merged.stages))}
+	tree, err := w.changeTree(ours, r.ours.difference(merged.entries))
+	if err != nil {
+		return joined{}, nil, err
+	}
+	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves}, conflicts: slices.Sorted(maps.Keys(merged.stages)), inTwo: merged.inTwo}
 	if len(result.conflicts) > 0 {
 		result.Merging, result.Stages = at.tip, merged.stages.asIndex()
-		return result, renumbered, nil
+		return result, r.records, nil
 	}
-	result.Head, err = w.commitTree(merged.tree, "Join of what another host wrote", ours, at.tip)
-	return result, renumbered, err
+	result.Head, err = w.commitTree(tree, "Join of what another host wrote", ours, at.tip)
+	return result, r.records, err
 }
 
 func (w writer) treeOf(commit string) (string, error) {
@@ -230,6 +235,15 @@ func (w writer) changeTree(tree, lines string) (string, error) {
 // the object of each version that git could not join.
 type stages map[string]map[int]string
 
+func (s stages) add(file string, versions ...string) {
+	s[file] = map[int]string{}
+	for n, version := range versions {
+		if version != "" {
+			s[file][n+1] = version
+		}
+	}
+}
+
 func (s stages) asIndex() string {
 	var lines strings.Builder
 	for _, file := range slices.Sorted(maps.Keys(s)) {
@@ -242,105 +256,3 @@ func (s stages) asIndex() string {
 }
 
 const noObject = "0000000000000000000000000000000000000000"
-
-type merged struct {
-	tree   string
-	stages stages
-}
-
-// merge leaves to git all that it can join; in a record, the date of the change is first made the
-// same on both sides, so that it alone is never a conflict.
-func (w writer) merge(ours, theirs string) (merged, error) {
-	answer, err := w.run(nil, "-c", "merge.directoryRenames=true", "-c", "merge.renames=true", "-c", "merge.conflictStyle=merge",
-		"merge-tree", "--write-tree", "-z", "--no-messages", "--allow-unrelated-histories", ours, theirs)
-	if err == nil {
-		return merged{tree: strings.Trim(answer, "\x00\n")}, nil
-	}
-	failure, failed := errors.AsType[gitFailure](err)
-	if !failed || failure.code != 1 {
-		return merged{}, err
-	}
-	tree, rest, _ := strings.Cut(failure.output, "\x00")
-	if strings.Trim(rest, "\x00") == "" {
-		return merged{}, fmt.Errorf("git found a conflict in no file: %s", failure.message)
-	}
-	result := merged{tree: tree, stages: stages{}}
-	for line := range strings.SplitSeq(strings.TrimRight(rest, "\x00"), "\x00") {
-		object, file, _ := strings.Cut(line, "\t")
-		last := strings.LastIndex(object, " ")
-		stage, err := strconv.Atoi(object[last+1:])
-		if err != nil {
-			return merged{}, fmt.Errorf("git merge-tree answered %q, which is not known", line)
-		}
-		if result.stages[file] == nil {
-			result.stages[file] = map[int]string{}
-		}
-		result.stages[file][stage] = object[:last]
-	}
-	var lines strings.Builder
-	for _, file := range slices.Sorted(maps.Keys(result.stages)) {
-		line, solved, err := w.mergeFile(file, result.stages[file])
-		if err != nil {
-			return merged{}, err
-		}
-		lines.WriteString(line)
-		if solved {
-			delete(result.stages, file)
-		}
-	}
-	if lines.Len() == 0 {
-		return result, nil
-	}
-	result.tree, err = w.changeTree(result.tree, lines.String())
-	return result, err
-}
-
-// mergeFile answers the line of the index that puts the joined file there, with the marks of git where
-// it still conflicts; one that is not a text on both sides stays as git left it.
-func (w writer) mergeFile(file string, versions map[int]string) (line string, solved bool, err error) {
-	mode, _, _ := strings.Cut(versions[2], " ")
-	if !strings.HasPrefix(mode, "100") || !strings.HasPrefix(versions[3], mode) {
-		return "", false, nil
-	}
-	var contents [4][]byte
-	for stage, version := range versions {
-		_, object, _ := strings.Cut(version, " ")
-		content, err := w.run(nil, "cat-file", "blob", object)
-		if err != nil {
-			return "", false, err
-		}
-		if contents[stage] = []byte(content); isBinary(contents[stage]) {
-			return "", false, nil
-		}
-	}
-	if records.RecordOf(inProject(file)) != "" && strings.HasSuffix(file, ".md") {
-		contents[1], contents[2], contents[3] = records.WithTheLastUpdate(contents[1], contents[2], contents[3])
-	}
-	content, solved, err := w.mergeContents(contents)
-	if err != nil {
-		return "", false, err
-	}
-	object, err := w.run([]byte(content), "hash-object", "-w", "--stdin")
-	return mode + " " + strings.TrimSpace(object) + "\t" + file + "\x00", solved, err
-}
-
-func (w writer) mergeContents(contents [4][]byte) (content string, solved bool, err error) {
-	apart, err := os.MkdirTemp(w.git(), "xp-merge-")
-	if err != nil {
-		return "", false, err
-	}
-	defer func() { err = errors.Join(err, os.RemoveAll(apart)) }()
-	var files []string
-	for _, stage := range []int{2, 1, 3} {
-		files = append(files, filepath.Join(apart, strconv.Itoa(stage)))
-		if err := os.WriteFile(files[len(files)-1], contents[stage], 0o600); err != nil {
-			return "", false, err
-		}
-	}
-	content, err = w.run(nil, append([]string{"merge-file", "-p", "-L", "this host", "-L", "before", "-L", "another host"}, files...)...)
-	// The code is how many conflicts there are.
-	if failure, failed := errors.AsType[gitFailure](err); failed && failure.code < 128 {
-		return failure.output, false, nil
-	}
-	return content, err == nil, err
-}

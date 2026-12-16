@@ -118,7 +118,7 @@ func New(workingDir, build string) *mcp.Server {
 	addTool(server, found, "sync_records", syncRecords,
 		"Send the records of this repository to their remote and bring what other hosts wrote, now, whatever the last failure; "+
 			"it is xp sync, and the other tools already do the same by themselves when it is time to. It answers what was done. "+
-			"With a change that git cannot join, it opens an ordinary git merge and answers the files in conflicts, each with the "+
+			"With a change that cannot be joined, it opens an ordinary git merge and answers the files in conflicts, each with the "+
 			"usual marks: correct each file, ask the person when the choice is not clear, and call it again, which concludes the "+
 			"merge and sends it, or is refused while marks or problems are left. While the merge is open no record is written.")
 	return server

@@ -72,31 +72,28 @@ func Describe(file string) string {
 
 const updatedAt = "updated_at:"
 
-// WithTheLastUpdate gives to the three versions of a record the same updated_at, the later of the two
-// that were changed, so that the date of a change is no conflict. Where it cannot be told, they stay.
-func WithTheLastUpdate(base, ours, theirs []byte) (newBase, newOurs, newTheirs []byte) {
-	our, ourLine := updateIn(ours)
-	their, theirLine := updateIn(theirs)
+// withTheLastUpdate gives to the base and to the two sides the same updated_at, the later of those that
+// the sides have, so that the date of a change is no conflict. Where it cannot be told, they stay.
+func withTheLastUpdate(texts [3]string) [3]string {
+	our, ourLine := updateIn(texts[1])
+	their, theirLine := updateIn(texts[2])
 	if ourLine == "" || theirLine == "" {
-		return base, ours, theirs
+		return texts
 	}
 	last := ourLine
 	if their.After(our) {
 		last = theirLine
 	}
-	_, baseLine := updateIn(base)
-	return replaceLine(base, baseLine, last), replaceLine(ours, ourLine, last), replaceLine(theirs, theirLine, last)
-}
-
-func replaceLine(content []byte, line, by string) []byte {
-	if line == "" {
-		return content
+	for n := range texts {
+		if _, line := updateIn(texts[n]); line != "" {
+			texts[n] = strings.Replace(texts[n], "\n"+line, "\n"+last, 1)
+		}
 	}
-	return []byte(strings.Replace(string(content), "\n"+line, "\n"+by, 1))
+	return texts
 }
 
-func updateIn(content []byte) (at time.Time, line string) {
-	lines := splitLines(string(content))
+func updateIn(content string) (at time.Time, line string) {
+	lines := splitLines(content)
 	for n, line := range lines {
 		if n > 0 && isMark(line) {
 			break
