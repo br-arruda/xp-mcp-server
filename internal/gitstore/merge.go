@@ -18,6 +18,8 @@ type merged struct {
 	entries
 	stages stages
 	inTwo  []string
+	// What each host started without seeing the other.
+	started []AlreadyStarted
 }
 
 // merge joins two sides path by path. An item is paired by its type and its number, and never by what it
@@ -33,7 +35,7 @@ func (w writer) merge(base, ours, theirs entries) (merged, error) {
 		}
 	}
 	for _, file := range slices.Sorted(maps.Keys(files)) {
-		joined, clean, err := w.mergeFile(file, sides[0][file], sides[1][file], sides[2][file])
+		joined, clean, err := m.mergeFile(w, file, sides[0][file], sides[1][file], sides[2][file])
 		if err != nil {
 			return m, err
 		}
@@ -143,7 +145,7 @@ func (m merged) refuseFileAndFolder() error {
 
 // mergeFile answers the mode and the object of the joined file, with the marks of git where both sides
 // changed the same; of what is no text, or was taken out of one side, it is what there is.
-func (w writer) mergeFile(file, base, ours, theirs string) (joined string, clean bool, err error) {
+func (m *merged) mergeFile(w writer, file, base, ours, theirs string) (joined string, clean bool, err error) {
 	switch {
 	case ours == theirs || theirs == base:
 		return ours, true, nil
@@ -171,6 +173,7 @@ func (w writer) mergeFile(file, base, ours, theirs string) (joined string, clean
 	if slices.ContainsFunc(texts, isBinary) {
 		return ours, false, nil
 	}
+	m.findLostStart(file, texts)
 	var content []byte
 	if records.RecordOf(inProject(file)) != "" && strings.HasSuffix(file, ".md") {
 		content, clean, err = records.Join(texts[0], texts[1], texts[2], w.mergeLines)
@@ -184,6 +187,20 @@ func (w writer) mergeFile(file, base, ours, theirs string) (joined string, clean
 	}
 	object, err := w.run(content, "hash-object", "-w", "--stdin")
 	return mode + " " + strings.TrimSpace(object), clean, err
+}
+
+func (m *merged) findLostStart(file string, texts [][]byte) {
+	inside := inProject(file)
+	itemType, number, isItem := records.ItemOf(inside)
+	if !isItem {
+		return
+	}
+	if there, isLost := records.LostStart(texts[0], texts[1], texts[2]); isLost {
+		label, _, _ := strings.Cut(inside, "/")
+		m.started = append(m.started, AlreadyStarted{
+			Project: strings.TrimSuffix(file, inside) + label, Type: itemType, Number: number, On: there.On, By: there.By, At: there.At,
+		})
+	}
 }
 
 func (w writer) mergeLines(base, ours, theirs string) (text string, clean bool, err error) {

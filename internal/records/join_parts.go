@@ -26,6 +26,9 @@ func joinTexts(texts [3]string, lines JoinLines) (string, bool, error) {
 	if !areRecords {
 		return lines(texts[0], texts[1], texts[2])
 	}
+	if _, isLost := LostStart([]byte(texts[0]), []byte(texts[1]), []byte(texts[2])); isLost {
+		versions = withTheirStart(versions, texts)
+	}
 	return joinParts(versions, lines)
 }
 

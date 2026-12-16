@@ -38,6 +38,19 @@ type Outcome struct {
 	// The files that a person has to correct, when a merge was opened.
 	Conflicts  []string
 	Renumbered []Renumbered
+	Started    []AlreadyStarted
+}
+
+// AlreadyStarted is an item that this host started when another, which it had not seen, had already done it.
+// The start of the other stays.
+type AlreadyStarted struct {
+	// The folder of the project in the repository of the records.
+	Project string `json:"project"`
+	Type    string `json:"type"`
+	Number  int    `json:"number"`
+	On      string `json:"started_on,omitempty"`
+	By      string `json:"started_by,omitempty"`
+	At      string `json:"started_at,omitempty"`
 }
 
 // Renumbered is a record that took another number because another host created one with the same.

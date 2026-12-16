@@ -92,6 +92,16 @@ func RecordOf(file string) string {
 	return ""
 }
 
+// ItemOf answers the item whose own file this is, from its path in the folder that holds the projects.
+func ItemOf(file string) (itemType string, number int, isItem bool) {
+	parts := strings.Split(file, "/")
+	if len(parts) < 3 || RecordOf(file) == "" {
+		return "", 0, false
+	}
+	itemType, number, isItem = itemNamed(parts[2], len(parts) > 3)
+	return itemType, number, isItem && file == itemPath(path.Join(parts[:2]...), itemType, number)
+}
+
 // Place answers the iteration of a record and the name of its item, each empty when the file is not
 // in one.
 func Place(file string) (iteration, item string) {
