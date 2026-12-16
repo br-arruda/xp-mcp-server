@@ -102,7 +102,7 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	})
 }
 
-func (w Workspace) write(label string, plan func(*draft) error, answer func(records.Project, newNumbers) error) error {
+func (w Workspace) write(label string, names named, plan func(*draft) error, answer func(records.Project, newNumbers) error) error {
 	if w.repository == (Repository{}) {
 		return errNotOpened
 	}
@@ -114,6 +114,10 @@ func (w Workspace) write(label string, plan func(*draft) error, answer func(reco
 		return err
 	}
 	if err := w.storeOf(chosen).Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
+		// A join that was interrupted is finished by now, with what it has to tell.
+		if err := w.refuseOldNumbers(chosen, names); err != nil {
+			return gitstore.Change{}, err
+		}
 		project, err := records.Read(tree, chosen)
 		if err != nil {
 			return gitstore.Change{}, err

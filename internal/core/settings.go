@@ -118,7 +118,7 @@ func (w Workspace) ChangeSettings(change SettingsChange) (settings Settings, err
 	if err := change.refuseUnaccepted(); err != nil {
 		return Settings{}, err
 	}
-	err = w.write(change.Project, func(d *draft) error {
+	err = w.write(change.Project, named{}, func(d *draft) error {
 		current, err := w.answerSettings(d.project)
 		if err != nil {
 			return err

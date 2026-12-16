@@ -18,7 +18,7 @@ type ItemMove struct {
 // MoveItem takes a pending item to another iteration.
 func (w Workspace) MoveItem(move ItemMove) (Item, error) {
 	name := ItemName{Project: move.Project, Number: move.Number}
-	return w.writeItem(name, findItem, func(d *draft, held records.Item) error {
+	return w.writeItem(name, named{iterations: []string{move.Iteration}}, findItem, func(d *draft, held records.Item) error {
 		if err := refuseIfClosed(held); err != nil {
 			return err
 		}

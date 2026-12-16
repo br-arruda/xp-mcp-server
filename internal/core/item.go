@@ -169,8 +169,9 @@ func deletedNumber(number int) error {
 
 type itemFinder func(records.Project, ItemName) (records.Item, error)
 
-func (w Workspace) writeItem(name ItemName, find itemFinder, plan func(*draft, records.Item) error) (item Item, err error) {
-	err = w.write(name.Project, func(d *draft) error {
+func (w Workspace) writeItem(name ItemName, names named, find itemFinder, plan func(*draft, records.Item) error) (item Item, err error) {
+	names.items = append(names.items, name.Number)
+	err = w.write(name.Project, names, func(d *draft) error {
 		held, err := find(d.project, name)
 		if err != nil {
 			return err

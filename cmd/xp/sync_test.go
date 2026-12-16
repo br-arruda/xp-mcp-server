@@ -321,3 +321,34 @@ func mustRead(t *testing.T, path string) string {
 	}
 	return string(content)
 }
+
+func TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne(t *testing.T) {
+	for name, at := range map[string]string{"while it joins": "update-ref -m xp: join HEAD", "while it sends": "push"} {
+		t.Run(name, func(t *testing.T) {
+			checkout, remote, on := hosts(t)
+			on("laptop")
+			mustRun(t, checkout, "create", "project", "feature-a")
+			mustRun(t, checkout, "create", "iteration", "First")
+			on("desk")
+			mustRun(t, checkout, "backlog")
+			back := away(t, remote)
+			createStory(t, checkout, "From desk")
+			back()
+			on("laptop")
+			createStory(t, checkout, "From laptop")
+			on("desk")
+			t.Run("interrupted", func(t *testing.T) {
+				gittest.BeforeGit(t, at, "kill -INT $PPID; exit 1")
+				if _, _, status := runBuiltXP(t, checkout, "backlog"); status == 0 {
+					t.Fatal("the command was not interrupted")
+				}
+			})
+
+			_, stderr, status := runBuiltXP(t, checkout, "edit", "--title", "Other", "1")
+			if status != 1 || !strings.Contains(stderr, "so nothing was changed") || !strings.Contains(stderr, "xp: your story 1 is now 2, because another host created 1") {
+				t.Errorf("xp edit said %q with exit status %d, want it refused with the new number", stderr, status)
+			}
+			mustRun(t, checkout, "edit", "--title", "Other", "2")
+		})
+	}
+}

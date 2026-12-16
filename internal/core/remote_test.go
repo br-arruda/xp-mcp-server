@@ -256,3 +256,83 @@ func TestAConflictIsSaidByEachCommandAndSolvedBySync(t *testing.T) {
 		t.Errorf("the story 1 = %+v, want it as it was solved", story)
 	}
 }
+
+func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) {
+	const ofStory, ofIteration = "your story 1 is now 3, because another host created 1", "your iteration 2 is now 3, because another host created 2"
+	version := func(w core.Workspace) string {
+		item, _ := w.AsItIsHere().ReadItem(core.ItemName{Number: "1"})
+		return item.Version
+	}
+	for name, test := range map[string]struct {
+		write   func(core.Workspace) error
+		refused bool
+	}{
+		"a change of the story": {func(w core.Workspace) error {
+			return errorOf(w.ChangeItem(core.ItemChange{Number: "S001", Version: version(w), Fields: map[string]any{"title": "x"}}))
+		}, true},
+		"a start":    {func(w core.Workspace) error { return errorOf(start(w, "1", version(w), false, "")) }, true},
+		"a deletion": {func(w core.Workspace) error { return errorOf(w.DeleteItem(core.ItemName{Number: "1"})) }, true},
+		"the text of the story": {func(w core.Workspace) error {
+			return errorOf(w.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\nx\n"}))
+		}, true},
+		"the text of the iteration": {func(w core.Workspace) error {
+			return errorOf(w.ChangeText(core.TextChange{Type: "iteration", Number: "2", Append: true, Text: "\nx\n"}))
+		}, true},
+		"a move to the iteration": {func(w core.Workspace) error {
+			return errorOf(w.MoveItem(core.ItemMove{Number: "3", Version: readItem(t, w, "3").Version, Iteration: "2"}))
+		}, true},
+		"a closing of the iteration": {func(w core.Workspace) error { return errorOf(w.CloseIteration(core.IterationClosing{Number: "2"})) }, true},
+		"a dependency": {func(w core.Workspace) error {
+			return errorOf(w.ChangeItem(core.ItemChange{Number: "3", Version: readItem(t, w, "3").Version, Fields: map[string]any{"depends_on": []any{1}}}))
+		}, true},
+		"a creation in the iteration": {func(w core.Workspace) error {
+			return errorOf(w.CreateStory(core.NewItem{Iteration: "it02", Title: "x", AcceptanceCriteria: "x"}))
+		}, true},
+		"a creation with no such number": {func(w core.Workspace) error {
+			return errorOf(w.CreateStory(core.NewItem{Iteration: "1", Title: "x", AcceptanceCriteria: "x"}))
+		}, false},
+		"a change of another story": {func(w core.Workspace) error {
+			return errorOf(w.ChangeText(core.TextChange{Number: "3", Append: true, Text: "\nx\n"}))
+		}, false},
+		"a reading": {func(w core.Workspace) error { return errorOf(w.ReadItem(core.ItemName{Number: "1"})) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHosts(t)
+			here := h.on(t, "here")
+			createProject(t, here, "sample")
+			createIteration(t, here, "First")
+			readBacklog(t, h.on(t, "there"))
+			back := h.away(t)
+			for _, name := range []string{"there", "here"} {
+				workspace := h.on(t, name)
+				createStory(t, workspace, "1", "from "+name)
+				createIteration(t, workspace, "Second from "+name)
+			}
+			back()
+			createStory(t, h.on(t, "there"), "1", "second from there")
+			if _, err := h.on(t, "there").Sync(); err != nil {
+				t.Fatal(err)
+			}
+			// It is as if it was interrupted: it tells nothing.
+			if _, err := h.on(t, "here").Sync(); err != nil {
+				t.Fatal(err)
+			}
+
+			here = h.on(t, "here")
+			err := test.write(here)
+
+			if !test.refused {
+				if err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			checkRefused(t, name, err, "gave another number to a record of yours, so nothing was changed")
+			checkNotices(t, here, ofStory, ofIteration)
+			told(t, here)
+			if err := test.write(h.on(t, "here")); err != nil {
+				t.Errorf("after it was told: %v", err)
+			}
+		})
+	}
+}

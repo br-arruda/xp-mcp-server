@@ -83,12 +83,17 @@ func (w Workspace) BringNow(label string) {
 }
 
 func (w Workspace) keep(place config.Place, out gitstore.Outcome) gitstore.Outcome {
-	if _, known := w.exchanges.last[place]; !known {
-		w.exchanges.places = append(w.exchanges.places, place)
-	}
+	w.tellOf(place)
 	w.exchanges.last[place] = out
 	w.exchanges.renumbered = append(w.exchanges.renumbered, out.Renumbered...)
 	return out
+}
+
+// tellOf makes the answer give also what waits to be told of a place.
+func (w Workspace) tellOf(place config.Place) {
+	if !slices.Contains(w.exchanges.places, place) {
+		w.exchanges.places = append(w.exchanges.places, place)
+	}
 }
 
 // Told forgets what was to be told, after the person or the assistant has it. What it cannot forget is told again.
@@ -184,8 +189,38 @@ func (w Workspace) refuseIfRenumbered() error {
 	if len(w.exchanges.renumbered) == 0 {
 		return nil
 	}
-	return errors.New("what arrived from the remote gave another number to a record of yours, so nothing was changed, because the number " +
-		"you gave may be of another record now; look at it, and try again")
+	return errRenumbered
+}
+
+var errRenumbered = errors.New("what arrived from the remote gave another number to a record of yours, so nothing was changed, because the number " +
+	"you gave may be of another record now; look at it, and try again")
+
+// named are the numbers that a write was given, as they were given.
+type named struct{ items, iterations []string }
+
+func (n named) has(record Renumbered) bool {
+	if record.Type == iterationType {
+		return slices.ContainsFunc(n.iterations, func(given string) bool {
+			number, err := parseIterationNumber(given)
+			return err == nil && number == record.From
+		})
+	}
+	return slices.ContainsFunc(n.items, func(given string) bool {
+		number, _, err := parseItemNumber(given)
+		return err == nil && number == record.From
+	})
+}
+
+// refuseOldNumbers is for who was not told yet that a number it gives is of another record now, because the
+// command that found it out was interrupted. The refusal tells it, so it comes once.
+func (w Workspace) refuseOldNumbers(label string, names named) error {
+	place := w.config.Of(w.name(), label)
+	untold, _ := w.storeIn(place).Untold()
+	if !slices.ContainsFunc(untold.Renumbered, func(one Renumbered) bool { return one.Project == w.name()+"/"+label && names.has(one) }) {
+		return nil
+	}
+	w.tellOf(place)
+	return errRenumbered
 }
 
 // newNumbers tells the number a record of one project has after the join that followed the write.

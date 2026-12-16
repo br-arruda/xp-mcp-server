@@ -26,7 +26,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		w.BringNow(change.Project)
 	}
 	takenFrom := ""
-	item, err := w.writeItem(name, findItem, func(d *draft, held records.Item) error {
+	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
 		if err := checkStatusChange(held, change); err != nil {
 			return err
 		}

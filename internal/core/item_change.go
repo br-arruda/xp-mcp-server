@@ -24,7 +24,7 @@ var changeableFields = map[string][]string{
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
-	return w.writeItem(name, findItem, func(d *draft, held records.Item) error {
+	return w.writeItem(name, named{items: dependenciesIn(change.Fields["depends_on"])}, findItem, func(d *draft, held records.Item) error {
 		if err := refuseIfClosed(held); err != nil {
 			return err
 		}
@@ -78,20 +78,28 @@ func editsOf(itemType string, fields map[string]any) ([]records.Edit, error) {
 	return edits, nil
 }
 
-func editOfDependencies(value any) (records.Edit, error) {
-	var given []string
+// dependenciesIn answers nothing for what is not a list.
+func dependenciesIn(value any) []string {
 	switch value := value.(type) {
-	case nil:
 	case []string:
-		given = value
+		return value
 	case []any:
+		var given []string
 		for _, each := range value {
 			given = append(given, fmt.Sprint(each))
 		}
+		return given
+	}
+	return nil
+}
+
+func editOfDependencies(value any) (records.Edit, error) {
+	switch value.(type) {
+	case nil, []string, []any:
 	default:
 		return records.Edit{}, fmt.Errorf("the field %q must be a list of numbers of stories and spikes, such as [63, 77]", "depends_on")
 	}
-	numbers, err := parseItemNumbers(given)
+	numbers, err := parseItemNumbers(dependenciesIn(value))
 	if len(numbers) == 0 {
 		return records.RemoveField("depends_on"), err
 	}

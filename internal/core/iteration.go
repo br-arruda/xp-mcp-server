@@ -37,7 +37,7 @@ func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, e
 		return Iteration{}, err
 	}
 	var created records.File
-	err = w.write(request.Project, func(d *draft) error {
+	err = w.write(request.Project, named{}, func(d *draft) error {
 		if created, err = d.project.NewIteration(records.NewIteration{Title: request.Title, CreatedAt: now()}); err != nil {
 			return ofWhatWasGiven(err)
 		}
@@ -93,7 +93,7 @@ func (w Workspace) CloseIteration(closing IterationClosing) (iteration Iteration
 	if err != nil {
 		return Iteration{}, err
 	}
-	err = w.write(closing.Project, func(d *draft) error {
+	err = w.write(closing.Project, named{iterations: []string{closing.Number}}, func(d *draft) error {
 		held, err := findOpenIteration(d.project, number, "a closed iteration never reopens")
 		if err != nil {
 			return err

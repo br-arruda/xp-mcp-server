@@ -97,7 +97,11 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		return Text{}, errors.New("give the version of the text that was read, to replace it, or append, to add to its end")
 	}
 	var record textRecord
-	err = w.write(change.Project, func(d *draft) error {
+	names := named{items: []string{change.Number}}
+	if change.Type == iterationType {
+		names = named{iterations: []string{change.Number}}
+	}
+	err = w.write(change.Project, names, func(d *draft) error {
 		record, err = findTextRecord(d.project, ItemName{Number: change.Number, Type: change.Type})
 		if err != nil {
 			return err

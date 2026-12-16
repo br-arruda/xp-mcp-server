@@ -10,7 +10,7 @@ import (
 )
 
 func (w Workspace) DeleteItem(name ItemName) (Item, error) {
-	return w.writeItem(name, findItemEvenDeleted, func(d *draft, held records.Item) error {
+	return w.writeItem(name, named{}, findItemEvenDeleted, func(d *draft, held records.Item) error {
 		if held.Status == statusDeleted {
 			return fmt.Errorf("%s %d is already deleted since %s", held.Type, held.Number, held.DeletedAt)
 		}
@@ -29,7 +29,7 @@ type ItemRecovery struct {
 
 func (w Workspace) RecoverItem(recovery ItemRecovery) (Item, error) {
 	name := ItemName{Project: recovery.Project, Number: recovery.Number, Type: recovery.Type}
-	return w.writeItem(name, findItemEvenDeleted, func(d *draft, held records.Item) error {
+	return w.writeItem(name, named{}, findItemEvenDeleted, func(d *draft, held records.Item) error {
 		if err := checkRecovery(d.project, held, recovery.Status); err != nil {
 			return err
 		}

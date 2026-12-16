@@ -69,7 +69,7 @@ func (w Workspace) createItem(request NewItem, create func(records.Project, int,
 		return Item{}, err
 	}
 	var created records.File
-	err = w.write(request.Project, func(d *draft) error {
+	err = w.write(request.Project, named{items: request.DependsOn, iterations: []string{request.Iteration}}, func(d *draft) error {
 		if _, err := findOpenIteration(d.project, iteration, onlyToAnOpenIteration); err != nil {
 			return err
 		}
