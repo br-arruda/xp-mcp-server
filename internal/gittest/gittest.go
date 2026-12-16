@@ -73,6 +73,13 @@ func NewCheckout(t *testing.T, origin string) string {
 	return checkout
 }
 
+func WriteFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(content), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func Git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(pathOfGit(t), args...)

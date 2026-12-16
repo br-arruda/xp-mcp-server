@@ -39,6 +39,10 @@ func writeItem(w io.Writer, item core.Item) error {
 	writeField(&out, "Origin", item.Origin)
 	writeField(&out, "Discard reason", item.DiscardReason)
 	writeField(&out, "File", item.Path)
+	if item.Code != nil {
+		writeField(&out, "Code", item.Code.Folder)
+		writeField(&out, "To open it", item.Code.Open)
+	}
 	writeSection(&out, "Acceptance criteria", item.AcceptanceCriteria)
 	writeSection(&out, "Uncertainties", item.Uncertainties)
 	writeSection(&out, "Findings", item.Findings)

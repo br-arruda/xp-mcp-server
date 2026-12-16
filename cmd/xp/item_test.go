@@ -68,6 +68,17 @@ Does it work?
 Findings:
 It works.
 `},
+		"a spike with code beside its report": {core.Item{
+			Type: "spike", Number: 3, Iteration: 1, Title: "Beside", Status: "pending", TimeBox: "2h", Path: "/K003/README.md",
+			Code: &core.SpikeCode{Folder: "/K003", Open: "cd /K003"},
+		}, `Spike 3: Beside
+Iteration: 1
+Status: pending
+Time box: 2h
+File: /K003/README.md
+Code: /K003
+To open it: cd /K003
+`},
 		"a pending story whose file has problems": {core.Item{
 			Type: "story", Number: 1, Iteration: 1, Title: "Story one", Status: "pending", Path: "/S001.md",
 			Problems: []string{"/S001.md:3: one", "/S001.md:4: other"},
