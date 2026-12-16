@@ -37,11 +37,20 @@ saved after it looked. The records must be readable at every moment, and nobody'
   reader of the records, with no rules of its own. It is refused when it changes a field that xp writes, with
   the command that does it, when it changes more than the prose of a done or discarded item, and when the file
   is not the one that was opened any more.
-- **Drafts.** What `xp edit` opens in the editor is a file in `.drafts/`, at the root of the repository of
+- **A folder is many files under the same rules.** `xp edit iteration` and `xp edit project` open a copy of the
+  folder, with the names of the records and without what is deleted. What was saved is written in one commit, or
+  nothing is; a refusal says what is wrong in each file. A new markdown file with fields is a new story, and a new
+  folder with such a `README.md` a new spike: the number of its name is kept when it is free. A file in another
+  iteration is the item moved. Of a file that is gone or renamed the person is asked whether the item is deleted or
+  the file comes back; where there is no terminal that is refused. Iterations are not created, closed or deleted
+  there, nor the settings changed, which have commands of their own. Only what the person changed is compared with
+  what is there, so another process may change the other files meanwhile.
+- **Drafts.** What `xp edit` opens in the editor is a file or a folder in `.drafts/`, at the root of the repository of
   the records, which git ignores. It is removed when it is written. Refused for what is in it, it opens again in
   the terminal with the reason above the text, in lines that start with `# xp: ` and are taken out when it is read
   back. It is kept, without them, when the person leaves it as it is, when what refused it is not in the text,
-  and where there is no terminal.
+  and where there is no terminal. In a folder, the reasons are in the file they are about, and what is not of a
+  record is named and stays in the copy, which is then kept with it.
 - **An editor that does not wait** is one that returns in less than 3 seconds with nothing changed. In a terminal,
   xp then waits for Enter before it reads the file.
 
@@ -55,6 +64,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   the commands that correct it, and what was changed by hand would not be committed.
 - The fields in YAML, with the sections among them, and the prose apart — replaced: the person saw the item in two
   pieces, in a form that is not the one of the file.
+- The folder of the records itself opened in the editor, with a check after it — rejected: another process would
+  read and commit what is half done, and nothing could refuse it.
 - A library of git in place of the program — not adopted: the person uses the same repository with git,
   whose locks and rules xp has to share.
 

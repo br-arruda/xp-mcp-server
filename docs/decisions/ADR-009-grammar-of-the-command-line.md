@@ -30,6 +30,8 @@ so a person could not find the name of a record to act on it.
 - New kinds of record enter as types, not as verbs: the text of an item and the settings of a
   project are read with `show` and changed with `edit`. `text` goes before the type and the
   number of the record it belongs to (`xp show text 12`, `xp edit text iteration 3`).
+- `xp edit iteration 3` and `xp edit project` open a folder with all its records. `project` takes no number and no
+  label there: as in every command, `--project` names it when there is more than one.
 - `settings` is a type that takes no number, since a project has one set of them.
 - The words of the command line are reserved: no project can be created with a label equal to one of
   them, through a tool or through the command line. They are the verbs, the type words in the singular

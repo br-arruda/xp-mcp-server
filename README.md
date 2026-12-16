@@ -185,6 +185,19 @@ opens again with the reason at the top, in lines that `xp` takes out; close it a
 kept in `~/.local/share/xp/.drafts/`. Set `EDITOR` to a command that waits until the file is closed, such as
 `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
+`xp edit iteration 1` opens the folder of an iteration, and `xp edit project` that of the whole project, for an
+editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and
+written in one commit, under the rules of `xp edit 1`:
+
+- A new markdown file with a title and the section of its criteria is a new story, such as `it01/sign-up.md`:
+  `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. A new folder with the
+  `README.md` of a spike is a new spike, with its code. `xp` writes the status and the dates, and gives the number
+  when the name has none or one that is taken.
+- A file moved to the folder of another iteration is the item moved, in `xp edit project`.
+- When a file is gone or has another name, `xp` asks whether to delete the item or to bring the file back.
+- Any other file is left out, with a warning, and stays in the copy.
+- When another process changed meanwhile a file that you changed too, `xp` names it, writes nothing and keeps your copy.
+
 ### What to back up
 
 `~/.local/share/xp/` and `~/.config/xp/`. Without a remote, that is the only copy of the records. With one,
@@ -298,6 +311,8 @@ xp show --output json 1
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
 xp edit --depends-on 1,2 3
+xp edit iteration 1
+xp edit project
 xp edit text 1
 xp edit text --append --from notes.md 1
 xp edit text iteration --from notes.md 1
