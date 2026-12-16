@@ -1,0 +1,331 @@
+package core_test
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+// projectToEdit has two open iterations: in the first, the stories 1 to 3 and the spike 4 with its code; in the
+// second, the story 5.
+func projectToEdit(t *testing.T) core.Workspace {
+	t.Helper()
+	workspace := newProject(t)
+	for _, title := range []string{"One", "Two", "Three"} {
+		createStory(t, workspace, "1", title)
+	}
+	createSpike(t, workspace, "1", "Probe")
+	writeByHand(t, "sample/it01/K004/probe.py", "old")
+	writeByHand(t, "sample/it01/K004/lib/a.py", "a")
+	createStory(t, workspace, "2", "Five")
+	return workspace
+}
+
+func readFolder(t *testing.T, workspace core.Workspace, iteration string) (read core.Folder, saved map[string]string) {
+	t.Helper()
+	read, err := workspace.ReadFolder("", iteration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return read, maps.Clone(read.Files)
+}
+
+func changeFolder(t *testing.T, workspace core.Workspace, read core.Folder, saved map[string]string) []string {
+	t.Helper()
+	edited, err := workspace.ChangeFolder(read, read.Records(saved))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var done []string
+	for _, one := range edited.Records {
+		done = append(done, strings.Join(strings.Fields(fmt.Sprintln(one.Type, one.Number, "of", one.Iteration, one.Done, one.Changed, one.From)), " "))
+		if _, err := os.Stat(one.Path); err != nil {
+			t.Errorf("the path of %+v: %v", one, err)
+		}
+	}
+	return done
+}
+
+func checkDone(t *testing.T, done []string, want ...string) {
+	t.Helper()
+	if !slices.Equal(done, want) {
+		t.Errorf("what was done:\n%s\nwant\n%s", strings.Join(done, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func take(files map[string]string, from, to string) {
+	files[to] = files[from]
+	delete(files, from)
+}
+
+const newStory = "---\ntitle: New\n---\n\n## Acceptance criteria\n\n- It works.\n"
+
+func TestAFolderIsReadWithTheNamesOfItsRecordsWithoutWhatIsDeletedOrIsNoRecord(t *testing.T) {
+	workspace := projectToEdit(t)
+	deleteItem(t, workspace, "3")
+	writeByHand(t, "sample/it01/notes.md", "mine")
+	writeByHand(t, "sample/it01/K004/.git/config", "its own")
+
+	project, _ := readFolder(t, workspace, "")
+	iteration, _ := readFolder(t, workspace, "it01")
+
+	inIteration := []string{"K004/README.md", "K004/lib/a.py", "K004/probe.py", "S001.md", "S002.md", "iteration.md"}
+	if names := slices.Sorted(maps.Keys(iteration.Files)); !slices.Equal(names, inIteration) || iteration.Files["S001.md"] != files(t)[storyFile] {
+		t.Errorf("the iteration has %v, want %v as they are", names, inIteration)
+	}
+	if want := []string{"K004/.git", "notes.md"}; !slices.Equal(iteration.Others, want) {
+		t.Errorf("what is no record is %v, want %v", iteration.Others, want)
+	}
+	var inProject []string
+	for _, name := range inIteration {
+		inProject = append(inProject, "it01/"+name)
+	}
+	inProject = append(inProject, "it02/S005.md", "it02/iteration.md", "project.md")
+	if names := slices.Sorted(maps.Keys(project.Files)); !slices.Equal(names, inProject) {
+		t.Errorf("the project has %v, want %v", names, inProject)
+	}
+}
+
+func TestAFolderWithARecordToCorrectByHandIsNotOpened(t *testing.T) {
+	workspace := projectToEdit(t)
+	replaceByHand(t, "sample/it02/S005.md", "title: Five", "title: Five\npoints: 4")
+
+	_, err := workspace.ReadFolder("", "")
+
+	checkRefused(t, "ReadFolder()", err, "a record has to be corrected by hand first", pathOf("sample/it02/S005.md"))
+	if _, err := workspace.ReadFolder("", "1"); err != nil {
+		t.Errorf("ReadFolder() of another iteration: %v", err)
+	}
+}
+
+func TestAllThatWasSavedInAFolderIsWrittenInOneCommit(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "")
+	before := lastCommits(t, "100")
+	for _, file := range []string{"it01/S001.md", "it02/S005.md"} {
+		saved[file] = strings.Replace(saved[file], "It works.", "It is edited.", 1)
+	}
+	saved["it01/iteration.md"] = strings.Replace(saved["it01/iteration.md"], "First", "Edited", 1) + "\nA goal.\n"
+	saved["project.md"] += "\nAbout it.\n"
+	saved["it01/K004/probe.py"], saved["it01/K004/src/b.py"] = "new", "b"
+	take(saved, "it01/S002.md", "it02/S002.md")
+	saved["it02/S002.md"] = strings.Replace(saved["it02/S002.md"], "Two", "Two, moved", 1)
+	delete(saved, "it01/S003.md")
+	saved["it02/new.md"] = newStory
+
+	done := changeFolder(t, workspace, read, saved)
+
+	checkDone(t, done, "iteration 1 of 0 changed title, text", "project 0 of 0 changed text", "spike 4 of 1 changed code", "story 1 of 1 changed text",
+		"story 2 of 2 moved title", "story 3 of 1 deleted", "story 5 of 2 changed text", "story 6 of 2 created it02/new.md")
+	if log := strings.TrimSuffix(lastCommits(t, "100"), before); log != "sample: 8 records changed together\n" {
+		t.Errorf("the new commits are %q, want one", log)
+	}
+	body := gittest.Git(t, repository(), "log", "-1", "--format=%b")
+	if want := "it01: iteration title, text changed\n"; !strings.Contains(body, "it02: S002 moved from it01, title changed\nit01: S003 deleted\nit02: S005 text changed\nit02: S006 created\n") {
+		t.Errorf("the message is\n%s\nwant %q and the others", body, want)
+	}
+	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
+		t.Errorf("git status = %q, want all committed", status)
+	}
+	now := files(t)
+	if code := now["acme/repo/sample/it01/K004/probe.py"] + now["acme/repo/sample/it01/K004/src/b.py"]; code != "newb" {
+		t.Errorf("the code is %q", code)
+	}
+	moved, created := readItem(t, workspace, "2"), readItem(t, workspace, "6")
+	if moved.Title != "Two, moved" || moved.Iteration != 2 || moved.UpdatedAt == moved.CreatedAt {
+		t.Errorf("story 2 = %+v", moved)
+	}
+	if created.Title != "New" || created.Status != "pending" || created.CreatedAt == "" || created.Iteration != 2 {
+		t.Errorf("story 6 = %+v", created)
+	}
+}
+
+func TestAFolderSavedAsItWasMakesNoCommit(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "1")
+	saved["notes.md"], saved[".S001.md.swp"], saved["K004/lib/a.py~"], saved["K009/x.py"], saved["K004/.git/HEAD"] = "mine", "swap", "backup", "no report", "ref"
+	before := lastCommits(t, "1")
+
+	checkDone(t, changeFolder(t, workspace, read, saved))
+
+	if log := lastCommits(t, "1"); log != before {
+		t.Errorf("the last commit is %q, want %q", log, before)
+	}
+	if kept := read.Records(saved); !maps.Equal(kept, read.Files) {
+		t.Errorf("Records() = %v, want what was read", slices.Sorted(maps.Keys(kept)))
+	}
+}
+
+func TestANewFileTakesTheNumberOfItsNameWhenItIsFreeAndTheNextOneWhenNot(t *testing.T) {
+	workspace := projectToEdit(t)
+	deleteItem(t, workspace, "3")
+	read, saved := readFolder(t, workspace, "1")
+	spike := "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"
+	for file, content := range map[string]string{"S003.md": newStory, "S005-copy.md": newStory, "S008.md": newStory, "sign-in.md": newStory, "K007.md": spike, "probe/README.md": spike, "probe/a/b.py": "code"} {
+		saved[file] = content
+	}
+
+	done := changeFolder(t, workspace, read, saved)
+
+	checkDone(t, done, "spike 7 of 1 created K007.md", "story 9 of 1 created S003.md", "story 10 of 1 created S005-copy.md", "story 8 of 1 created S008.md",
+		"spike 11 of 1 created probe/README.md", "story 12 of 1 created sign-in.md")
+	if now := files(t); now["acme/repo/sample/it01/K011/a/b.py"] != "code" || now["acme/repo/sample/it01/K007/README.md"] == "" {
+		t.Errorf("the files are %v, want the new spikes with their code", slices.Sorted(maps.Keys(now)))
+	}
+}
+
+func TestACopyOfAnItemIsANewOne(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "")
+	saved["it02/S001.md"] = saved["it01/S001.md"]
+
+	checkDone(t, changeFolder(t, workspace, read, saved), "story 6 of 2 created it02/S001.md")
+
+	if copied := readItem(t, workspace, "6"); copied.Title != "One" || copied.CreatedAt == readItem(t, workspace, "1").CreatedAt {
+		t.Errorf("the copy is %+v, want one created now", copied)
+	}
+}
+
+func TestWhatIsWrongIsToldInEachFileAndNothingIsWritten(t *testing.T) {
+	workspace := projectToEdit(t)
+	createIteration(t, workspace, "Closed")
+	closeIteration(t, workspace, core.IterationClosing{Number: "3"})
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "done", Findings: "Yes."})
+	read, saved := readFolder(t, workspace, "")
+	before := files(t)
+	take(saved, "it01/S001.md", "it02/S001.md")
+	saved["it01/S002.md"] = strings.Replace(saved["it01/S002.md"], "title: Two", "title: Edited", 1)
+	saved["it01/S003.md"] = strings.Replace(saved["it01/S003.md"], "title: Three\nstatus: pending", "title: Three\nstatus: done\npoints: 4", 1)
+	saved["it01/K004/probe.py"] = "new"
+	take(saved, "it02/S005.md", "it03/S005.md")
+	saved["it03/iteration.md"] = strings.Replace(saved["it03/iteration.md"], "title: Closed", "title: Open", 1)
+	saved["it01/iteration.md"] = strings.Replace(saved["it01/iteration.md"], "status: open", "status: closed", 1)
+	saved["project.md"] = strings.Replace(saved["project.md"], "repository: ", "repository: other/", 1)
+	saved["it02/new.md"] = strings.Replace(newStory, "title: New", "points: 4\nstatus: done", 1)
+	saved["it09/new.md"], saved["it04/iteration.md"] = newStory, "---\ntitle: Fourth\n---\n"
+
+	_, err := workspace.ChangeFolder(read, read.Records(saved))
+
+	refused, corrects := errors.AsType[core.NotAcceptedIn](err)
+	if !corrects {
+		t.Fatalf("ChangeFolder() = %v, want what the person can correct", err)
+	}
+	for file, says := range map[string]string{
+		"it02/S001.md":        "story 1 is in progress on laptop",
+		"it01/S002.md":        "story 2 is done since ",
+		"it01/S003.md":        `line 3: the field "status" is written by xp alone; put back "pending"`,
+		"it01/K004/README.md": "never changes again, nor does its code: put back, or take out, it01/K004/probe.py",
+		"it03/S005.md":        "iteration 3 is closed since ",
+		"it03/iteration.md":   "only its text still changes; put its title back",
+		"it01/iteration.md":   `line 3: the field "status" is written by xp alone; put back "open"; "xp close iteration 1" changes it`,
+		"project.md":          `line 2: the field "repository" is changed with "xp edit settings" alone`,
+		"it02/new.md":         `line 3: a new item is pending, and xp writes the field "status"; take it out` + "\nline 2: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\nthe field \"title\" is missing",
+		"it09/new.md":         "iteration 9 does not exist",
+		"it04/iteration.md":   `an iteration is created with "xp create iteration <title>"; take this file out`,
+	} {
+		if !strings.Contains(refused[file].Error(), says) {
+			t.Errorf("in %s it says %q, want %q", file, refused[file], says)
+		}
+	}
+	if len(refused) != 11 {
+		t.Errorf("%d files are refused, want 11:\n%v", len(refused), err)
+	}
+	checkSameFiles(t, before)
+}
+
+func TestWhatChangedElsewhereSinceTheFolderWasReadIsNamedAndNotWrittenOver(t *testing.T) {
+	workspace := projectToEdit(t)
+	for name, change := range map[string]func(saved map[string]string){
+		"sample/it01/S001.md":       func(saved map[string]string) { saved["S001.md"] += "\nMine.\n" },
+		"sample/it01/S002.md":       func(saved map[string]string) { delete(saved, "S002.md") },
+		"sample/it01/K004/probe.py": func(saved map[string]string) { delete(saved, "K004/probe.py") },
+		"sample/it01/K004/new.py":   func(saved map[string]string) { saved["K004/new.py"] = "mine" },
+		"sample/it01/iteration.md":  func(saved map[string]string) { saved["iteration.md"] += "\nMine.\n" },
+	} {
+		read, saved := readFolder(t, workspace, "1")
+		writeByHand(t, name, read.Files[strings.TrimPrefix(name, "sample/it01/")]+"\nTheirs.\n")
+		saved["S003.md"] += "\nAlso mine.\n"
+		change(saved)
+
+		_, err := workspace.ChangeFolder(read, read.Records(saved))
+
+		checkRefused(t, "ChangeFolder()", err, "was also changed elsewhere since the folder was opened", "\n"+pathOf(name))
+		if _, corrects := errors.AsType[core.NotAcceptedIn](err); corrects || strings.Contains(err.Error(), "S003") {
+			t.Errorf("%v is told as what the person can correct, or names another file", err)
+		}
+		if strings.Contains(files(t)["acme/repo/sample/it01/S003.md"], "mine") {
+			t.Error("another file was written")
+		}
+	}
+
+	read, saved := readFolder(t, workspace, "1")
+	writeByHand(t, "sample/it01/S001.md", read.Files["S001.md"]+"\nTheirs again.\n")
+	saved["S002.md"] += "\nMine.\n"
+	checkDone(t, changeFolder(t, workspace, read, saved), "story 2 of 1 changed text")
+}
+
+func TestWhatIsGoneIsToldAndMayComeBack(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "")
+	delete(saved, "it01/iteration.md")
+	delete(saved, "it01/S001.md")
+	take(saved, "it01/S002.md", "it01/S022.md")
+	saved["it01/S022.md"] = strings.Replace(saved["it01/S022.md"], "title: Two", "title: Edited", 1)
+	take(saved, "it01/S003.md", "it02/S003.md")
+	delete(saved, "it01/K004/probe.py")
+
+	gone := read.Gone(read.Records(saved))
+
+	want := []core.Gone{
+		{Files: []string{"it01/iteration.md"}},
+		{Files: []string{"it01/K004/probe.py"}, Type: "spike", Number: 4, IsCode: true},
+		{Files: []string{"it01/S001.md"}, Type: "story", Number: 1},
+		{Files: []string{"it01/S002.md"}, Type: "story", Number: 2, RenamedTo: "it01/S022.md"},
+	}
+	if !slices.EqualFunc(gone, want, func(a, b core.Gone) bool {
+		return slices.Equal(a.Files, b.Files) && a.Type == b.Type && a.Number == b.Number && a.IsCode == b.IsCode && a.RenamedTo == b.RenamedTo
+	}) {
+		t.Fatalf("Gone() = %+v, want %+v", gone, want)
+	}
+	for _, one := range gone {
+		saved = read.BroughtBack(one, saved)
+	}
+	if left := read.Gone(saved); len(left) > 0 || saved["it01/S022.md"] != "" || !strings.Contains(saved["it01/S002.md"], "title: Edited") {
+		t.Errorf("after they came back, %+v is gone and the files are %v", left, slices.Sorted(maps.Keys(saved)))
+	}
+}
+
+func TestASpikeIsMovedRenamedOrGoneWithItsCode(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "")
+	for _, name := range []string{"README.md", "probe.py", "lib/a.py"} {
+		take(saved, "it01/K004/"+name, "it01/K044/"+name)
+	}
+	gone := read.Gone(read.Records(saved))
+	if len(gone) != 1 || len(gone[0].Files) != 3 || gone[0].RenamedTo != "it01/K044/README.md" {
+		t.Fatalf("Gone() = %+v, want the spike alone, with its new name", gone)
+	}
+	if saved = read.BroughtBack(gone[0], saved); !maps.Equal(saved, read.Files) {
+		t.Errorf("the spike came back as %v", saved)
+	}
+
+	// The person left a part of the code behind, and took another out.
+	take(saved, "it01/K004/README.md", "it02/K004/README.md")
+	delete(saved, "it01/K004/lib/a.py")
+	saved["it02/K004/new.py"] = "new"
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 2 moved code")
+
+	now := files(t)
+	if now["acme/repo/sample/it02/K004/probe.py"] != "old" || now["acme/repo/sample/it02/K004/new.py"] != "new" || now["acme/repo/sample/it02/K004/lib/a.py"] != "" {
+		t.Errorf("the files are %v, want the code with the spike", slices.Sorted(maps.Keys(now)))
+	}
+}

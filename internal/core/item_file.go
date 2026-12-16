@@ -72,23 +72,27 @@ func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
 			return fmt.Errorf("%s %d changed since it was read, and nothing was changed; this is %s now:\n%s",
 				held.Type, held.Number, w.pathOf(held.Path), strings.TrimSuffix(string(current), "\n"))
 		}
-		content := []byte(change.Content)
-		if err := refuseContent(d.project, held, current, content); err != nil {
-			return err
-		}
-		edited := d.project.ItemWith(held, content)
-		if err := w.refuseOldDependencies(d.project.Label, held, edited); err != nil {
-			return err
-		}
-		d.says(held.Path, whatChanged(d.project, held.Path, current, content)+" changed")
-		if !reflect.DeepEqual(edited, held) {
-			if content, err = d.project.Change(held.Path, content, records.SetField("updated_at", now())); err != nil {
-				return err
-			}
-		}
-		d.change.Files = append(d.change.Files, records.File{Path: held.Path, Content: content})
-		return nil
+		d.says(held.Path, whatChanged(d.project, held.Path, current, []byte(change.Content))+" changed")
+		return w.writeContent(d, held, current, []byte(change.Content))
 	})
+}
+
+func (w Workspace) writeContent(d *draft, held records.Item, current, content []byte) error {
+	if err := refuseContent(d.project, held, current, content); err != nil {
+		return err
+	}
+	edited := d.project.ItemWith(held, content)
+	if err := w.refuseOldDependencies(d.project.Label, held, edited); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(edited, held) {
+		var err error
+		if content, err = d.project.Change(held.Path, content, records.SetField("updated_at", now())); err != nil {
+			return err
+		}
+	}
+	d.change.Files = append(d.change.Files, records.File{Path: held.Path, Content: content})
+	return nil
 }
 
 func (w Workspace) refuseOldDependencies(label string, held, edited records.Item) error {
@@ -115,7 +119,7 @@ func refuseContent(project records.Project, held records.Item, current, content 
 	if closed != nil && strings.TrimSuffix(string(content), body) != strings.TrimSuffix(string(current), currentBody) {
 		return onlyItsProse(closed)
 	}
-	if refused := changesOfXP(held.Number, current, content); len(refused) > 0 {
+	if refused := changesOfXP(writtenByXP, held.Number, current, content); len(refused) > 0 {
 		return refused
 	}
 	if problems := project.ProblemsWith(held.Path, content); len(problems) > 0 {
@@ -145,10 +149,10 @@ var writtenByXP = map[string]string{
 	"updated_at":             "",
 }
 
-func changesOfXP(number int, current, content []byte) NotAccepted {
+func changesOfXP(commands map[string]string, number int, current, content []byte) NotAccepted {
 	var refused NotAccepted
 	for _, change := range records.FieldsChanged(current, content) {
-		command, ofXP := writtenByXP[change.Name]
+		command, ofXP := commands[change.Name]
 		if !ofXP {
 			continue
 		}
