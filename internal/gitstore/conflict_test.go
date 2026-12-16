@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 // Both changed the title of the story 1, and each a thing of its own.
@@ -38,7 +39,7 @@ func TestAConflictIsNotLookedForOnTheNetworkByEachCommand(t *testing.T) {
 	here.Exchange()
 	gitstore.FetchRecently(t)
 	called := filepath.Join(t.TempDir(), "called")
-	beforeGit(t, "fetch", "touch "+called)
+	gittest.BeforeGit(t, "fetch", "touch "+called)
 	mustWrite(t, here.Store, "create", "sample/it01/S003.md", titled("goes on"))
 
 	checkSays(t, here.Exchange(), 2, "story 1 of sample", "run xp sync")
@@ -197,7 +198,7 @@ func TestAnOpenMergeKilledHalfWayIsOpenedByTheNextCommand(t *testing.T) {
 		here, there := inConflict(t)
 		remote := strings.TrimSpace(here.git(t, "remote", "get-url", "origin"))
 		t.Run("killed at "+at, func(t *testing.T) {
-			beforeGit(t, at, "test -n \"$GIT_INDEX_FILE\" || { kill -9 $PPID; exit 1; }")
+			gittest.BeforeGit(t, at, "test -n \"$GIT_INDEX_FILE\" || { kill -9 $PPID; exit 1; }")
 			if err := syncProcess(here, remote).Run(); err == nil {
 				t.Fatal("the command was not killed")
 			}

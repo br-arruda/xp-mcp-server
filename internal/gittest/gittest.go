@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -42,4 +43,34 @@ func Git(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %v: %v\n%s", args, err, output)
 	}
 	return string(output)
+}
+
+// BeforeGit runs a script before each git whose arguments have the words given, which the test or a process of
+// it calls.
+func BeforeGit(t *testing.T, command, script string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	wrapper := "#!/bin/sh\ncase \"$*\" in *\" " + command + " \"*)\n" + script + "\n;; esac\nexec " + git + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(folder, "git"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+}
+
+// ArrivesAtTheNextCommit hides the last commit of the remote until this host commits, as when another host
+// sends it after this one looked.
+func ArrivesAtTheNextCommit(t *testing.T, remote string) {
+	t.Helper()
+	branch := strings.TrimSpace(Git(t, remote, "for-each-ref", "--format=%(refname)", "refs/heads"))
+	last := strings.TrimSpace(Git(t, remote, "rev-parse", branch))
+	Git(t, remote, "update-ref", branch, last+"~1")
+	hidden := filepath.Join(t.TempDir(), "hidden")
+	if err := os.WriteFile(hidden, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	BeforeGit(t, "commit --quiet", "rm '"+hidden+"' 2>/dev/null && git --git-dir='"+remote+"' update-ref "+branch+" "+last)
 }

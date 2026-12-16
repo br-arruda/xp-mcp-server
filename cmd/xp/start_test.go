@@ -2,12 +2,11 @@ package main_test
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -105,23 +104,6 @@ func startedOffline(t *testing.T) (checkout string) {
 	return checkout
 }
 
-// The command stops where Ctrl-C would stop it while it sends what it joined.
-func interruptedWhileItSends(t *testing.T, stop func()) {
-	t.Helper()
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	usual, folder := os.Getenv("PATH"), t.TempDir()
-	mustWrite(t, filepath.Join(folder, "git"), "#!/bin/sh\ncase \" $* \" in *\" push \"*) kill -INT $PPID; exit 1;; esac\nexec "+git+" \"$@\"\n")
-	if err := os.Chmod(filepath.Join(folder, "git"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", folder+":"+usual)
-	stop()
-	t.Setenv("PATH", usual)
-}
-
 func TestAStartThatWasLostIsToldByTheCommandAfterTheOneThatWasInterrupted(t *testing.T) {
 	for name, interrupted := range map[string]func(t *testing.T, checkout string){
 		"a command": func(t *testing.T, checkout string) {
@@ -144,7 +126,11 @@ func TestAStartThatWasLostIsToldByTheCommandAfterTheOneThatWasInterrupted(t *tes
 	} {
 		t.Run(name, func(t *testing.T) {
 			checkout := startedOffline(t)
-			interruptedWhileItSends(t, func() { interrupted(t, checkout) })
+			// The command stops where Ctrl-C would stop it while it sends what it joined.
+			t.Run("interrupted", func(t *testing.T) {
+				gittest.BeforeGit(t, "push", "kill -INT $PPID; exit 1")
+				interrupted(t, checkout)
+			})
 
 			text := callTool(t, startServer(t, checkout), "read_item", map[string]any{"number": 1})
 			_, stderr, _ := runBuiltXP(t, checkout, "backlog")

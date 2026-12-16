@@ -172,7 +172,7 @@ func TestARecentFetchIsNotDoneAgainUnlessSomethingWaits(t *testing.T) {
 	mustWrite(t, there.Store, "change 1", story, titled("from there"))
 	there.mustExchange(t)
 	called := filepath.Join(t.TempDir(), "called")
-	beforeGit(t, "fetch", "touch "+called)
+	gittest.BeforeGit(t, "fetch", "touch "+called)
 
 	here.mustExchange(t)
 	if _, err := os.Stat(called); err == nil {
@@ -188,7 +188,7 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 	gitstore.NetworkTakesOnly(t, 2*time.Second)
 	pid := filepath.Join(t.TempDir(), "pid")
 	// As one of ssh may, it does not end when it is asked to.
-	beforeGit(t, "fetch", "(trap '' TERM; exec sleep 300) & echo $! >"+pid+"; wait")
+	gittest.BeforeGit(t, "fetch", "(trap '' TERM; exec sleep 300) & echo $! >"+pid+"; wait")
 	mustWrite(t, here.Store, "change 1", story, titled("one"))
 	started := time.Now()
 
@@ -219,7 +219,7 @@ func TestAnotherCommandWritesWhileTheNetworkHangsAndWhatItWroteGoesWithTheOther(
 	here, there, _ := twoHosts(t)
 	folder := t.TempDir()
 	waiting, goOn := filepath.Join(folder, "waiting"), filepath.Join(folder, "go-on")
-	beforeGit(t, "fetch", "touch "+waiting+"; while ! test -e "+goOn+"; do sleep 0.01; done")
+	gittest.BeforeGit(t, "fetch", "touch "+waiting+"; while ! test -e "+goOn+"; do sleep 0.01; done")
 	done := make(chan gitstore.Outcome)
 	go func() { done <- here.Exchange() }()
 	waitForFile(t, waiting)
@@ -394,7 +394,7 @@ func TestAPushWhoseAnswerWasLostIsNotDoneAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("cut", func(t *testing.T) {
-		beforeGit(t, "push", git+` "$@" >/dev/null 2>&1; echo "fatal: the remote end hung up unexpectedly" >&2; exit 128`)
+		gittest.BeforeGit(t, "push", git+` "$@" >/dev/null 2>&1; echo "fatal: the remote end hung up unexpectedly" >&2; exit 128`)
 		mustWrite(t, here.Store, "change 1", story, titled("once"))
 		checkSays(t, here.Exchange(), 0)
 		checkSays(t, here.Exchange(), 0)
@@ -496,7 +496,7 @@ func TestWhatAPersonFetchesMeanwhileIsNotWrittenOver(t *testing.T) {
 func fetchedAt(t *testing.T, moment int, h host, remote string) {
 	t.Helper()
 	looks := filepath.Join(t.TempDir(), "looks")
-	beforeGit(t, "for-each-ref", fmt.Sprintf("echo >>%s; [ $(wc -l <%[1]s) != %d ] || GIT_DIR=%s git fetch --quiet %s +main:refs/remotes/origin/main",
+	gittest.BeforeGit(t, "for-each-ref", fmt.Sprintf("echo >>%s; [ $(wc -l <%[1]s) != %d ] || GIT_DIR=%s git fetch --quiet %s +main:refs/remotes/origin/main",
 		looks, moment, filepath.Join(h.root, ".git"), remote))
 }
 
@@ -559,7 +559,7 @@ func TestWithoutARemoteNothingIsDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := filepath.Join(t.TempDir(), "called")
-	beforeGit(t, "*", "touch "+called)
+	gittest.BeforeGit(t, "*", "touch "+called)
 
 	if out := store.Exchange(); fmt.Sprint(out) != fmt.Sprint(gitstore.Outcome{}) {
 		t.Errorf("Exchange() = %+v, want nothing", out)
@@ -655,7 +655,7 @@ func TestNoPieceOfACredentialIsSaid(t *testing.T) {
 		"https://git.example.com/acme/records.git?private_token=s3cr3t-word": "remote: the token s3cr3t-word is not accepted",
 	} {
 		t.Run(address, func(t *testing.T) {
-			beforeGit(t, "fetch", "echo '"+says+"' >&2; exit 128")
+			gittest.BeforeGit(t, "fetch", "echo '"+says+"' >&2; exit 128")
 			here := newHost(t, address)
 
 			if out := here.Sync(); out.Reason == "" || strings.Contains(out.Reason, "s3cr3t") {
@@ -729,7 +729,7 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 			mustWrite(t, here.Store, "change", "sample/it01/S002.md", dependingOn("b", "[3]"))
 			byHand(t, here.root, "sample/it01/notes.md", "mine")
 			t.Run("killed", func(t *testing.T) {
-				beforeGit(t, test.at, "kill -9 $PPID; exit 1")
+				gittest.BeforeGit(t, test.at, "kill -9 $PPID; exit 1")
 				if err := syncProcess(here, remote).Run(); err == nil {
 					t.Fatal("the command was not killed")
 				}

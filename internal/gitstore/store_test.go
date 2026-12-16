@@ -470,21 +470,7 @@ func TestAWriteThatGitRefusesLeavesTheFilesAndTheIndexAsTheyWere(t *testing.T) {
 // What the script does comes after xp wrote the files and before its git commits them.
 func beforeTheCommitOfXP(t *testing.T, script string) {
 	t.Helper()
-	beforeGit(t, "commit --quiet --only", script)
-}
-
-func beforeGit(t *testing.T, command, script string) {
-	t.Helper()
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder := t.TempDir()
-	wrapper := "#!/bin/sh\ncase \"$*\" in *\" " + command + " \"*)\n" + script + "\n;; esac\nexec " + git + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(folder, "git"), []byte(wrapper), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	gittest.BeforeGit(t, "commit --quiet --only", script)
 }
 
 func TestTheUndoOfARefusedWriteLeavesWhatAPersonSavedMeanwhile(t *testing.T) {
@@ -586,7 +572,7 @@ func TestGitDecidesWhenToCleanTheRepositoryAfterAWrite(t *testing.T) {
 func TestNoWriteWaitsForTheCleaning(t *testing.T) {
 	store, _ := sample(t)
 	started := filepath.Join(t.TempDir(), "started")
-	beforeGit(t, "gc --auto", "echo > "+started+"; sleep 3 < /dev/null > /dev/null 2>&1 &")
+	gittest.BeforeGit(t, "gc --auto", "echo > "+started+"; sleep 3 < /dev/null > /dev/null 2>&1 &")
 	start := time.Now()
 
 	mustWrite(t, store, "change", story, before+"one\n")

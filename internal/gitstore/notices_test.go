@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 func untold(t *testing.T, h host) gitstore.Notices {
@@ -78,7 +79,7 @@ func TestWhatAKilledCommandJoinedIsStillTold(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			here, remote := withSomethingToTell(t)
 			t.Run("killed", func(t *testing.T) {
-				beforeGit(t, at, "kill -9 $PPID; exit 1")
+				gittest.BeforeGit(t, at, "kill -9 $PPID; exit 1")
 				if err := syncProcess(here, remote).Run(); err == nil {
 					t.Fatal("the command was not killed")
 				}
@@ -97,8 +98,8 @@ func TestWhatAKilledCommandJoinedIsStillTold(t *testing.T) {
 func TestAJoinThatAPersonWentOnFromIsStillTold(t *testing.T) {
 	here, remote := withSomethingToTell(t)
 	t.Run("killed", func(t *testing.T) {
-		beforeGit(t, "push", "cp "+filepath.Join(here.root, ".git/xp-joining-before")+" "+filepath.Join(here.root, ".git/xp-joining")+"; kill -9 $PPID; exit 1")
-		beforeGit(t, "update-ref -m xp: join HEAD", "cp "+filepath.Join(here.root, ".git/xp-joining")+" "+filepath.Join(here.root, ".git/xp-joining-before"))
+		gittest.BeforeGit(t, "push", "cp "+filepath.Join(here.root, ".git/xp-joining-before")+" "+filepath.Join(here.root, ".git/xp-joining")+"; kill -9 $PPID; exit 1")
+		gittest.BeforeGit(t, "update-ref -m xp: join HEAD", "cp "+filepath.Join(here.root, ".git/xp-joining")+" "+filepath.Join(here.root, ".git/xp-joining-before"))
 		if err := syncProcess(here, remote).Run(); err == nil {
 			t.Fatal("the command was not killed")
 		}
@@ -118,7 +119,7 @@ func TestAJoinThatAPersonWentOnFromIsStillTold(t *testing.T) {
 func TestAnUndoneJoinLeavesNothingToTell(t *testing.T) {
 	here, _ := withSomethingToTell(t)
 	t.Run("refused", func(t *testing.T) {
-		beforeGit(t, "update-ref -m xp: join HEAD", "echo refused >&2; exit 1")
+		gittest.BeforeGit(t, "update-ref -m xp: join HEAD", "echo refused >&2; exit 1")
 		if out := here.Exchange(); out.Reason == "" {
 			t.Fatal("the join was not refused")
 		}

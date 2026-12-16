@@ -283,16 +283,9 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWrite(t *testing.T) {
 	createStory(t, checkout, "Two")
 	mustWrite(t, filepath.Join(checkout, "mine.md"), "\n## Acceptance criteria\n\nMine.\n")
 	mustWrite(t, filepath.Join(checkout, "more.md"), "\nmore\n")
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder, called := t.TempDir(), filepath.Join(t.TempDir(), "called")
-	mustWrite(t, filepath.Join(folder, "git"), "#!/bin/sh\ncase \" $* \" in *\" fetch \"*) echo fetch >>"+called+";; *\" commit --quiet \"*) echo commit >>"+called+";; esac\nexec "+git+" \"$@\"\n")
-	if err := os.Chmod(filepath.Join(folder, "git"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	called := filepath.Join(t.TempDir(), "called")
+	gittest.BeforeGit(t, "fetch", "echo fetch >>"+called)
+	gittest.BeforeGit(t, "commit --quiet", "echo commit >>"+called)
 	standInEditor(t, `sed -i 's/works/is edited/' "$1"`)
 	for _, command := range [][]string{
 		{"edit", "--title", "Other", "1"}, {"edit", "--points", "3", "1"}, {"edit", "1"}, {"edit", "text", "--append", "--from", "more.md", "1"},
