@@ -92,6 +92,19 @@ func RecordOf(file string) string {
 	return ""
 }
 
+// Place answers the iteration of a record and the name of its item, each empty when the file is not
+// in one.
+func Place(file string) (iteration, item string) {
+	parts := strings.Split(file, "/")
+	if len(parts) < 3 {
+		return "", ""
+	}
+	if parts[2] == iterationFile {
+		return parts[1], ""
+	}
+	return parts[1], strings.TrimSuffix(parts[2], ".md")
+}
+
 func numberAlmostIn(name string, pattern *regexp.Regexp) (int, bool) {
 	return numberIn(name, pattern, func(int) string { return name })
 }

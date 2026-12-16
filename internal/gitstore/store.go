@@ -4,6 +4,7 @@ package gitstore
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -35,11 +36,6 @@ type Change struct {
 
 func (s Store) Path(parts ...string) string {
 	return filepath.Join(append([]string{s.root, s.folder}, parts...)...)
-}
-
-// Name is how a commit says the project: the records of every repository are in one history.
-func (s Store) Name(project string) string {
-	return path.Join(s.folder, project)
 }
 
 func (s Store) git(parts ...string) string {
@@ -139,8 +135,12 @@ func (w writer) commitWhatIsNot(project string) error {
 	if err != nil || len(paths) == 0 {
 		return err
 	}
-	if paths, err = w.withoutBroken(project, paths); err != nil || len(paths) == 0 {
+	read, err := records.Read(os.DirFS(w.Path()), project)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
+	}
+	if paths = withoutBroken(read, paths); len(paths) == 0 {
+		return nil
 	}
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
 		return err
@@ -151,24 +151,57 @@ func (w writer) commitWhatIsNot(project string) error {
 		return err
 	}
 	paths = slices.DeleteFunc(paths, func(file string) bool { return !slices.Contains(still, file) })
-	if len(paths) == 0 {
-		return nil
+	groups := inGroups(read, paths)
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		iteration, _, _ := strings.Cut(key, "/")
+		about := strings.TrimSpace(project + " " + iteration)
+		message := about + ": " + strings.Join(groups[key].names, ", ") + " changed by hand"
+		if err := w.commit(groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
+			return err
+		}
 	}
-	return w.commit(paths, w.Name(project)+": changed by hand, or by a command that was interrupted\n\n"+strings.Join(paths, "\n"))
+	return nil
 }
 
 // The whole record waits: with its file moved and broken, to commit only that the old one is gone
 // would take the record out of the repository.
-func (w writer) withoutBroken(project string, paths []string) ([]string, error) {
-	read, err := records.Read(os.DirFS(w.Path()), project)
-	if errors.Is(err, fs.ErrNotExist) {
-		return paths, nil
-	}
+func withoutBroken(read records.Project, paths []string) []string {
 	broken := map[string]bool{}
 	for _, problem := range read.Problems {
 		broken[records.RecordOf(problem.Path)] = true
 	}
-	return slices.DeleteFunc(paths, func(file string) bool { return broken[records.RecordOf(file)] }), err
+	return slices.DeleteFunc(paths, func(file string) bool { return broken[records.RecordOf(file)] })
+}
+
+type group struct{ names, paths []string }
+
+// The stories of an iteration go together with its file, each spike goes apart with its code, and so
+// does the file of the project. What was moved belongs to the iteration where it is now.
+func inGroups(read records.Project, paths []string) map[string]group {
+	now := map[string]string{}
+	for _, iteration := range read.Iterations {
+		for _, item := range iteration.Items {
+			now[records.RecordOf(item.Path)] = item.Path
+		}
+	}
+	groups := map[string]group{}
+	for _, file := range paths {
+		record := records.RecordOf(file)
+		iteration, name := records.Place(cmp.Or(now[record], file))
+		key := iteration
+		if name == "" {
+			name = path.Base(file)
+		} else if record == name {
+			key += "/" + name
+		}
+		g := groups[key]
+		g.paths = append(g.paths, file)
+		if !slices.Contains(g.names, name) {
+			g.names = append(g.names, name)
+		}
+		groups[key] = g
+	}
+	return groups
 }
 
 func (w writer) notCommitted(project string) ([]string, error) {

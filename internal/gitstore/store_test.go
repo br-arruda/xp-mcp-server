@@ -144,12 +144,9 @@ func TestWhatWasChangedByHandIsCommittedApartBeforeTheWriteThatReadsIt(t *testin
 	}
 	checkContent(t, root, story, edited+"more\n")
 	checkCommits(t, root, "finish M "+story,
-		"sample: changed by hand, or by a command that was interrupted M "+story+
-			" D sample/it01/S002.md D sample/it01/S003.md A sample/it02/S003.md A sample/it02/iteration.md")
+		"sample it02: S003, iteration.md changed by hand D sample/it01/S003.md A sample/it02/S003.md A sample/it02/iteration.md",
+		"sample it01: S001, S002 changed by hand M "+story+" D sample/it01/S002.md")
 	checkStatus(t, root, "")
-	if body := gittest.Git(t, root, "log", "-1", "--skip=1", "--format=%b"); !strings.Contains(body, story+"\nsample/it01/S002.md\n") {
-		t.Errorf("body of the commit = %q, want the records it has", body)
-	}
 }
 
 func TestABrokenRecordChangedByHandWaitsAndStopsNoOther(t *testing.T) {
@@ -168,7 +165,7 @@ func TestABrokenRecordChangedByHandWaitsAndStopsNoOther(t *testing.T) {
 	mustWrite(t, store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
 
 	checkCommits(t, root, "change project M sample/project.md",
-		"sample: changed by hand, or by a command that was interrupted A sample/it01/S004.md A sample/it02/iteration.md", "create spike A sample/it01/K002/README.md")
+		"sample it02: iteration.md changed by hand A sample/it02/iteration.md", "sample it01: S004 changed by hand A sample/it01/S004.md", "create spike A sample/it01/K002/README.md")
 	checkStatus(t, root, " M acme/repo/sample/it01/K002/README.md\n D acme/repo/sample/it01/S001.md\n?? acme/repo/sample/it01/K002/main.go\n"+
 		"?? acme/repo/sample/it01/S003.md\n?? acme/repo/sample/it02/S001.md\n")
 }
@@ -185,8 +182,32 @@ func TestTheCodeOfASpikeGoesWithItExceptWhatThePersonIgnores(t *testing.T) {
 	mustWrite(t, store, "change story", story, before+"more\n")
 
 	checkCommits(t, root, "change story M "+story,
-		"sample: changed by hand, or by a command that was interrupted A sample/it01/K002/README.md A sample/it01/K002/lib/main.go")
+		"sample it01: K002 changed by hand A sample/it01/K002/README.md A sample/it01/K002/lib/main.go")
 	checkStatus(t, root, "?? acme/repo/.gitignore\n?? acme/repo/sample/it01/K002/another/\n")
+}
+
+func TestEachSpikeAndTheFileOfTheProjectChangedByHandHaveACommitOfTheirOwn(t *testing.T) {
+	store, root := sample(t)
+	const spike = "---\ntitle: a\nstatus: pending\ntime_box: 2h\n---\n\n## Uncertainties\n\na\n"
+	mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spike)
+	mustWrite(t, store, "create spike", "sample/it01/K003/README.md", spike)
+	byHand(t, root, "sample/it01/K002/main.go", "package main")
+	byHand(t, root, "sample/it01/K003/README.md", spike+"more\n")
+	byHand(t, root, story, before+"more\n")
+	byHand(t, root, "sample/project.md", "---\n---\nMore.\n")
+	if err := os.Rename(store.Path("sample/it01/K002"), store.Path("sample/it02/K002")); err != nil {
+		t.Fatal(err)
+	}
+
+	mustWrite(t, store, "finish", story, before)
+
+	checkCommits(t, root, "finish M "+story,
+		"sample it02: K002 changed by hand D sample/it01/K002/README.md A sample/it02/K002/README.md A sample/it02/K002/main.go",
+		"sample it01: K003 changed by hand M sample/it01/K003/README.md",
+		"sample it01: S001 changed by hand M "+story,
+		"sample: project.md changed by hand M sample/project.md")
+	checkStatus(t, root, "")
 }
 
 func TestWhatThePersonCommittedIsNotCommittedAgainAndAReadCommitsNothing(t *testing.T) {
@@ -258,7 +279,7 @@ func TestARecordSavedByHandWhileItIsWrittenIsNotLost(t *testing.T) {
 	}
 	checkContent(t, root, story, before+"by hand\nby xp\n")
 	checkStatus(t, root, "A  acme/repo/sample/it01/notes.md\n")
-	checkCommits(t, root, "finish M "+story, "sample: changed by hand, or by a command that was interrupted M "+story)
+	checkCommits(t, root, "finish M "+story, "sample it01: S001 changed by hand M "+story)
 }
 
 func TestAWriteThatChangesNothingMakesNoCommit(t *testing.T) {
