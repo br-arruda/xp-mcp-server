@@ -162,7 +162,9 @@ Code: spikes/K002 in the commit 1a2b3c4 of the branch spike/sign-in
 To open it: d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
 ```
 
-`xp` does not check the commit. When it came from another machine, run `git fetch` first.
+`xp` does not check the commit. When it came from another machine, run `git fetch` first. The folder is the one of
+the setting and of the number as they are now: when the code was committed in another, as before the spike took
+another number, give it too, as in `--code spike/sign-in@1a2b3c4:spikes/K001`. A done spike does not change any more.
 
 ### Editing by hand
 

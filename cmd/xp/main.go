@@ -417,6 +417,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return errors.Join(writeRecord(stdout, *output, item, func() error { return nil }), errStartLost)
 	}
 	more := ""
+	if *code != "" {
+		more = "Its code: " + placeOf(*item.Code) + "\n"
+	}
 	if item.TakenFrom != "" {
 		more = "It was taken over from who had it " + item.TakenFrom + ".\n"
 	}

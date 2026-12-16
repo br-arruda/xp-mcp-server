@@ -24,7 +24,8 @@ its own record in the server.
    pushed, say so to the user and in the findings.
 8. **Conclude it:** set it to `done` with `findings`, the answer in a few sentences,
    including what was left unchecked, and with `code`, the branch and the commit, when the code is in
-   the repository of the code. What was left unchecked becomes an acceptance
+   the repository of the code. Add `:<folder>` when the commit has it under an old number or path, and
+   check the folder in the answer: a done spike never changes. What was left unchecked becomes an acceptance
    criterion of the story that depends on it. A story that was waiting for the spike is
    created only now, with that criterion. A story that already exists, as when a TDD cycle
    stopped for the spike, goes back to `pending` with the spike in its `depends_on`, and gets

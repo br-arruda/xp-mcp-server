@@ -86,8 +86,12 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		return err
 	}
 	if !reflect.DeepEqual(edited, held) {
+		edits := []records.Edit{records.SetField("updated_at", now())}
+		if edited.Code != "" && edited.Code != held.Code {
+			edits = append(edits, editOfCode(d.project, held, edited.Code))
+		}
 		var err error
-		if content, err = d.project.Change(held.Path, content, records.SetField("updated_at", now())); err != nil {
+		if content, err = d.project.Change(held.Path, content, edits...); err != nil {
 			return err
 		}
 	}

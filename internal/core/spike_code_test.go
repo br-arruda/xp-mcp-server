@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"cmp"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -114,5 +116,30 @@ func TestTheCodeOfAnOpenSpikeIsChangedAndTakenAwayAndACommitThatIsNotHereIsKeptA
 	}
 	if none.Code != nil {
 		t.Errorf("the code = %+v, want none", none.Code)
+	}
+}
+
+func TestTheFolderOfTheSettingIsAddedInTheFileTooAndNeverInPlaceOfTheOneGiven(t *testing.T) {
+	workspace := newProject(t)
+	if _, err := workspace.ChangeSettings(core.SettingsChange{Artifact: "spikes", Storage: "repository", Path: "spikes/", Version: readSettings(t, workspace).Version}); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"", ":spikes/K009"} {
+		spike := createSpike(t, workspace, "1", "Spike")
+		number := fmt.Sprint(spike.Number)
+		want := cmp.Or(strings.TrimPrefix(folder, ":"), "spikes/K00"+number)
+		read := readFile(t, workspace, number)
+
+		saved, err := workspace.ChangeItemFile(core.FileChange{
+			Number: number, Read: read.Content, Content: edited(t, read.Content, "time_box: 2h\n", "time_box: 2h\ncode: spike/probe@1a2b3c4"+folder+"\n"),
+		})
+		concluded := changeStatus(t, workspace, core.StatusChange{Number: number, Status: "done", Findings: "a", Code: "spike/probe@5d6e7f8" + folder})
+
+		if err != nil || saved.Code == nil || saved.Code.Folder != want {
+			t.Errorf("ChangeItemFile() with the code in %q = %+v, %v, want it in %s", folder, saved.Code, err, want)
+		}
+		if concluded.Code.Folder != want {
+			t.Errorf("the spike concluded with the code in %q has it in %s, want %s", folder, concluded.Code.Folder, want)
+		}
 	}
 }
