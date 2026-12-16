@@ -36,7 +36,7 @@ func TestAnIterationWithEveryItemDoneOrWithNoneClosesFinished(t *testing.T) {
 			t.Errorf("CloseIteration(%s) = %+v, want it finished", number, closed)
 		}
 	}
-	if backlog := readBacklog(t, workspace); len(backlog.Iterations) != 0 || backlog.ClosedIterations != 2 {
+	if backlog := readBacklog(t, workspace); len(backlog.Iterations) != 0 {
 		t.Errorf("ReadBacklog() = %+v, want two closed", backlog)
 	}
 	if log := lastCommits(t, "1"); log != "sample it02: closed\n" {
@@ -109,9 +109,9 @@ func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testi
 	all, err := workspace.ReadItems(core.ItemFilter{})
 
 	want := core.Items{Project: "sample", Items: []core.ListedItem{
-		{Iteration: 1, BacklogItem: core.BacklogItem{Type: "spike", Number: 3, Title: "Still open", Priority: "normal", Status: "pending", TimeBox: "2h"}},
-		{Iteration: 1, BacklogItem: core.BacklogItem{Type: "story", Number: 2, Title: "Done", Priority: "normal", Status: "done"}},
-		{Iteration: 2, BacklogItem: core.BacklogItem{Type: "story", Number: 1, Title: "Later", Priority: "normal", Status: "pending"}},
+		{Iteration: 1, Status: "pending", ItemLine: core.ItemLine{Type: "spike", Number: 3, Title: "Still open", Priority: "normal", TimeBox: "2h"}},
+		{Iteration: 1, Status: "done", ItemLine: core.ItemLine{Type: "story", Number: 2, Title: "Done", Priority: "normal"}},
+		{Iteration: 2, Status: "pending", ItemLine: core.ItemLine{Type: "story", Number: 1, Title: "Later", Priority: "normal"}},
 	}}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadItems() = %+v, %v, want %+v", all, err, want)

@@ -33,7 +33,7 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 		{[]string{"status", "1", "done"}, `Story 1 of iteration 1 is now done.`},
 		{[]string{"status", "--findings", "It works.", "2", "done"}, `Spike 2 of iteration 1 is now done.`},
 		{[]string{"close", "iteration", "1"}, `Iteration 1 is now closed, finished.`},
-		{[]string{"backlog"}, "Project feature-a\n\nThere is no open iteration in this project.\nClosed iterations: 1"},
+		{[]string{"backlog"}, "Project feature-a\n\nThere is no open iteration in this project."},
 	} {
 		stdout, stderr, status := runBuiltXP(t, checkout, step.args...)
 

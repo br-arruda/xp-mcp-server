@@ -134,7 +134,7 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 		}
 		for _, item := range items.Items {
 			out.printf("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, item.Priority, item.Status,
-				estimate(item.BacklogItem), item.Title, numbers(item.Needs))
+				estimate(item.ItemLine), item.Title, numbers(item.Needs))
 		}
 		writeProblems(out, items.Problems)
 	})
@@ -200,7 +200,7 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 			out.printf("NUMBER\tTYPE\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
 		for _, item := range iteration.Items {
-			out.printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Priority, item.Status, estimate(item.BacklogItem),
+			out.printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Priority, item.Status, estimate(item.ItemLine),
 				item.Title, numbers(item.Needs))
 		}
 		writeProblems(out, iteration.Problems)

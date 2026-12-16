@@ -78,7 +78,7 @@ func TestADeletedItemIsLeftOutOfTheListsTheirCountsAndWhatAClosingWaitsFor(t *te
 		deleteItem(t, workspace, number)
 	}
 
-	if first := readBacklog(t, workspace).Iterations[0]; len(first.Items) != 0 || first.DoneItems != 0 || first.DiscardedItems != 0 {
+	if first := readBacklog(t, workspace).Iterations[0]; len(first.Items) != 0 || first.DoneItems != 0 {
 		t.Errorf("backlog = %+v, want nothing of the deleted ones", first)
 	}
 	if items, err := workspace.ReadItems(core.ItemFilter{}); err != nil || len(items.Items) != 0 {

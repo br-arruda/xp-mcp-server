@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -21,6 +22,8 @@ func recordPath(path string) string {
 	return filepath.Join(os.Getenv("HOME"), ".local/share/xp/acme/sample", filepath.FromSlash(path))
 }
 
+func today() string { return time.Now().UTC().Format(time.DateOnly) }
+
 func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
@@ -28,18 +31,16 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	want := "Project feature-a\n\nIteration 1: First\n" +
-		"  NUMBER  TYPE   STATUS   ESTIMATE  TITLE\n" +
-		"  1       story  pending  2         Story one\n" +
-		"  0 done, 0 discarded\n\n" +
-		"Closed iterations: 0\n"
+	want := "Project feature-a\n\nIteration 1: First    0 of 1 done\n\n" +
+		"  NUMBER  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
+		"  1       normal    ready   2 points  " + today() + "  Story one\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout, stderr, status, want)
 	}
 }
 
-func TestBacklogOfAProjectWithoutOpenIterationsSaysSoAndCountsTheClosedOnesWithExitStatusZero(t *testing.T) {
+func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	workspace, err := core.OpenWorkspace(checkout)
@@ -58,7 +59,7 @@ func TestBacklogOfAProjectWithoutOpenIterationsSaysSoAndCountsTheClosedOnesWithE
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	if want := "Project feature-a\n\nThere is no open iteration in this project.\nClosed iterations: 1\n"; stdout != want || stderr != "" || status != 0 {
+	if want := "Project feature-a\n\nThere is no open iteration in this project.\n"; stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 }
@@ -236,7 +237,7 @@ func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.
 		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
 	}
 	backlog, stderr, status := runXP(t, worktree, "backlog")
-	if !strings.Contains(backlog, "  1       story  in_progress  2         Story one\n") || stderr != "" || status != 0 {
+	if !strings.Contains(backlog, "  1       normal    in progress  2 points  ") || stderr != "" || status != 0 {
 		t.Errorf("xp backlog from a linked worktree: printed %q, error output %q, exit status %d; want the story in progress",
 			backlog, stderr, status)
 	}
@@ -309,7 +310,7 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 		}
 	}
 	backlog, _, _ := runXP(t, checkout, "backlog", "--project", "feature-b")
-	if !strings.Contains(backlog, "Iteration 1: Second\n") {
+	if !strings.Contains(backlog, "Iteration 1: Second    0 of 0 done\n") {
 		t.Errorf("xp backlog --project feature-b printed %q, want the iteration created by xp create iteration", backlog)
 	}
 }
@@ -412,7 +413,7 @@ func TestMoveTakesAPendingItemToAnotherIterationWithTheRefusalsOfTheTool(t *test
 		}
 	}
 	backlog, _, _ := runXP(t, checkout, "backlog")
-	order := regexp.MustCompile(`(?m)^  (\d) +story`).FindAllStringSubmatch(backlog, -1)
+	order := regexp.MustCompile(`(?m)^  (\d) +normal`).FindAllStringSubmatch(backlog, -1)
 	var numbers []string
 	for _, match := range order {
 		numbers = append(numbers, match[1])
@@ -495,12 +496,10 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 	addSpike(t, workspace, "feature-a")
 
 	backlog, stderr, status := runXP(t, checkout, "backlog")
-	want := "Project feature-a\n\nIteration 1: First\n" +
-		"  NUMBER  TYPE   STATUS   ESTIMATE  TITLE\n" +
-		"  1       story  pending  2         Story one\n" +
-		"  2       spike  pending  30min     Spike one\n" +
-		"  0 done, 0 discarded\n\n" +
-		"Closed iterations: 0\n"
+	want := "Project feature-a\n\nIteration 1: First    0 of 2 done\n\n" +
+		"  NUMBER  PRIORITY  STATUS  ESTIMATE     CREATED     TITLE      NEEDS\n" +
+		"  1       normal    ready   2 points     " + today() + "  Story one\n" +
+		"  2       normal    ready   spike 30min  " + today() + "  Spike one\n"
 	if backlog != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}

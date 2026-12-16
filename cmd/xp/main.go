@@ -188,6 +188,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
+	var order sortOrder
+	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -199,6 +201,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	order.sort(backlog)
 	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog) })
 }
 

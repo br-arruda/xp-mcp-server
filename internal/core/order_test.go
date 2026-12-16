@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -103,5 +104,48 @@ func TestAnItemWhoseStatusCannotBeReadComesBeforeTheClosedOnes(t *testing.T) {
 	}
 	if want := []int{2, 3, 1, 4}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("items = %v (%v), want %v", got, err, want)
+	}
+}
+
+func TestTheBacklogSaysWhatToTakeNext(t *testing.T) {
+	workspace := newProject(t)
+	next := func(want int) {
+		t.Helper()
+		if got := readBacklog(t, workspace).Next; got != want {
+			t.Errorf("next = %d, want %d", got, want)
+		}
+	}
+	next(0)
+	createStories(t, workspace, "1", " 2")
+	createStories(t, workspace, "2", "low", "high")
+	next(3)
+	createStories(t, workspace, "1", "low", "")
+	next(5)
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	next(2)
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress"})
+	next(4)
+}
+
+func TestTheAnswerOfTheBacklogHasOnlyWhatChoosingTheNextItemNeeds(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "high 1", "")
+	createSpike(t, workspace, "1", "b")
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress", By: "agent 7"})
+
+	backlog := readBacklog(t, workspace)
+
+	answered, err := json.Marshal(backlog)
+	want := `{"project":"sample","next":4,"iterations":[{"number":1,"title":"First","done_items":1,"items":[` +
+		`{"number":4,"type":"spike","title":"b","priority":"normal","time_box":"2h","started_by":"agent 7","state":"in_progress"},` +
+		`{"number":1,"type":"story","title":"a","priority":"normal","state":"ready"},` +
+		`{"number":2,"type":"story","title":"a","priority":"high","needs":[1],"state":"waiting"}]},` +
+		`{"number":2,"title":"Second","done_items":0}]}`
+	if err != nil || string(answered) != want {
+		t.Errorf("the backlog is answered as\n%s (%v), want\n%s", answered, err, want)
+	}
+	if created := backlog.Iterations[0].Items[0].CreatedAt; created == "" {
+		t.Error("the backlog does not say when the spike was created")
 	}
 }

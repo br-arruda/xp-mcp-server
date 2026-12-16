@@ -7,48 +7,90 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-func TestTheBacklogNamesItsProjectAndPrintsEachOpenIterationWithItsOpenItemsAsAnAlignedTableAndTheCountsOfTheClosedOnes(t *testing.T) {
-	backlog := core.Backlog{Project: "feature-a", ClosedIterations: 3, Iterations: []core.BacklogIteration{
-		{Number: 1, Title: "Walking skeleton", DoneItems: 2, DiscardedItems: 1, Items: []core.BacklogItem{
-			{Type: "story", Number: 7, Title: "Command line", Status: "in_progress", Points: 2},
-			{Type: "spike", Number: 14, Title: "Worktrees", Status: "pending", TimeBox: "2h"},
-			{Type: "story", Number: 8, Title: "Unestimated", Status: "pending"},
+func sampleBacklog() core.Backlog {
+	line := func(number int, itemType, title, priority string, points int, timeBox string, needs ...int) core.ItemLine {
+		return core.ItemLine{Number: number, Type: itemType, Title: title, Priority: priority, Points: points, TimeBox: timeBox, Needs: needs}
+	}
+	return core.Backlog{Project: "feature-a", Next: 78, Iterations: []core.BacklogIteration{
+		{Number: 6, Title: "The records in git", DoneItems: 3, Items: []core.BacklogItem{
+			{ItemLine: line(78, "story", "Remote, offline first", "normal", 5, ""), State: "in_progress", CreatedAt: "2026-12-16T10:00:00.000Z"},
+			{ItemLine: line(84, "story", "Priority and dependencies", "high", 1, ""), State: "ready", CreatedAt: "2026-12-14T10:00:00.000Z"},
+			{ItemLine: line(9, "spike", "Worktrees", "low", 0, "2h"), State: "ready", CreatedAt: "2026-12-15"},
+			{ItemLine: line(83, "story", "Skill and decisions", "high", 0, "", 84, 9), State: "waiting", CreatedAt: "2026-12-16T09:00:00.000Z"},
+			{ItemLine: line(85, "story", "", "normal", 3, "")},
 		}},
-		{Number: 2, Title: "Nothing open", Items: []core.BacklogItem{}},
+		{Number: 7, Title: "Nothing open", DoneItems: 1},
 	}}
+}
+
+func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, backlog); err != nil {
+	if err := writeBacklog(&out, sampleBacklog()); err != nil {
 		t.Fatal(err)
 	}
 
 	want := `Project feature-a
 
-Iteration 1: Walking skeleton
-  NUMBER  TYPE   STATUS       ESTIMATE  TITLE
-  7       story  in_progress  2         Command line
-  14      spike  pending      2h        Worktrees
-  8       story  pending      -         Unestimated
-  2 done, 1 discarded
+Iteration 6: The records in git    3 of 8 done
 
-Iteration 2: Nothing open
-  0 done, 0 discarded
+  NUMBER  PRIORITY  STATUS       ESTIMATE  CREATED     TITLE                      NEEDS
+  78      normal    in progress  5 points  2026-12-16  Remote, offline first
+  84      high      ready        1 point   2026-12-14  Priority and dependencies
+  9       low       ready        spike 2h  2026-12-15  Worktrees
+  83      high      waiting      -         2026-12-16  Skill and decisions        84, 9
+  85      normal    -            3 points  -           -
 
-Closed iterations: 3
+Iteration 7: Nothing open    1 of 1 done
 `
 	if out.String() != want {
 		t.Errorf("writeBacklog() printed\n%s\nwant\n%s", out.String(), want)
 	}
 }
 
-func TestABacklogWithoutOpenIterationsNamesItsProjectAndPrintsALineSayingSo(t *testing.T) {
+func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, core.Backlog{Project: "feature-a", Iterations: []core.BacklogIteration{}, ClosedIterations: 1}); err != nil {
+	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if want := "Project feature-a\n\nThere is no open iteration in this project.\nClosed iterations: 1\n"; out.String() != want {
+	if want := "Project feature-a\n\nThere is no open iteration in this project.\n"; out.String() != want {
 		t.Errorf("writeBacklog() printed %q, want %q", out.String(), want)
+	}
+}
+
+func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *testing.T) {
+	for given, want := range map[string]string{
+		"number":          "9 78 83 84 85",
+		"priority":        "83 84 78 85 9",
+		"status,priority": "78 84 9 83 85",
+		"status, number":  "78 9 84 83 85",
+		"estimate":        "84 85 78 9 83",
+		"created":         "85 84 9 78 83",
+		"title":           "85 84 78 83 9",
+		"needs":           "9 78 84 85 83",
+	} {
+		backlog := sampleBacklog()
+		var order sortOrder
+
+		if err := order.Set(given); err != nil {
+			t.Fatal(err)
+		}
+		order.sort(backlog)
+
+		var got []string
+		for _, item := range backlog.Iterations[0].Items {
+			got = append(got, numbers([]int{item.Number}))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("sorted by %s = %v, want %s", given, got, want)
+		}
+	}
+	for _, given := range []string{"type", "status,", ""} {
+		var order sortOrder
+		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, priority, status, estimate, created, title or needs") {
+			t.Errorf("sorting by %q error = %v, want the accepted names", given, err)
+		}
 	}
 }

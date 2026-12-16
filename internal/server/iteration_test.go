@@ -28,14 +28,14 @@ func TestReadBacklogReturnsTheOpenIterationsWithWhatIsOpenAndTheCountsOfTheRest(
 
 	callTool(t, session, "read_backlog", map[string]any{"project": "feature-a"}, &backlog)
 
-	if want := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{}}; !reflect.DeepEqual(empty, want) {
+	if want := map[string]any{"project": "feature-a"}; !reflect.DeepEqual(empty, want) {
 		t.Errorf("read_backlog without iterations returned %v, want %v", empty, want)
 	}
-	want := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{map[string]any{
-		"number": float64(1), "title": "First", "done_items": float64(1), "discarded_items": float64(1),
+	want := map[string]any{"project": "feature-a", "next": float64(3), "iterations": []any{map[string]any{
+		"number": float64(1), "title": "First", "done_items": float64(1),
 		"items": []any{
-			map[string]any{"type": "story", "number": float64(3), "title": "Story", "priority": "normal", "status": "in_progress", "points": float64(3)},
-			map[string]any{"type": "story", "number": float64(4), "title": "Story", "priority": "normal", "status": "pending", "points": float64(3)},
+			map[string]any{"type": "story", "number": float64(3), "title": "Story", "priority": "normal", "state": "in_progress", "points": float64(3)},
+			map[string]any{"type": "story", "number": float64(4), "title": "Story", "priority": "normal", "state": "ready", "points": float64(3)},
 		},
 	}}}
 	if !reflect.DeepEqual(backlog, want) {
@@ -65,7 +65,7 @@ func TestCloseIterationEndsAnIterationWithADiscardedItemGivenTheReason(t *testin
 	if closed.Number != 1 || closed.Status != "closed" || closed.Ending != "ended" || closed.ClosedAt == "" || closed.Reason != "Story 1 was replaced by story 2." {
 		t.Errorf("close_iteration returned %+v, want iteration 1 ended, with its date and reason", closed)
 	}
-	if len(backlog.Iterations) != 0 || backlog.ClosedIterations != 1 {
+	if len(backlog.Iterations) != 0 {
 		t.Errorf("read_backlog after the closing returned %+v, want no iteration and 1 closed", backlog)
 	}
 }
@@ -91,10 +91,10 @@ func TestTheIterationsAreReadOpenAndClosedWithNothingOfADeletedItem(t *testing.T
 		listed[1].Status != "open" || listed[1].PendingItems != 1 {
 		t.Errorf("read_iterations returned %+v, want one finished and one open with their counts", iterations)
 	}
-	if want := []core.ListedItem{{Iteration: 1, BacklogItem: core.BacklogItem{Type: "story", Number: 1, Title: "Only", Status: "done", Priority: "normal"}}}; closed.Title != "First" || closed.ClosedAt == "" || !reflect.DeepEqual(closed.Items, want) {
+	if want := []core.ListedItem{{Iteration: 1, Status: "done", ItemLine: core.ItemLine{Type: "story", Number: 1, Title: "Only", Priority: "normal"}}}; closed.Title != "First" || closed.ClosedAt == "" || !reflect.DeepEqual(closed.Items, want) {
 		t.Errorf("read_iteration 1 returned %+v, want it closed with the items %+v", closed, want)
 	}
-	if want := []core.ListedItem{{Iteration: 2, BacklogItem: core.BacklogItem{Type: "spike", Number: 3, Title: "Next", Status: "pending", Priority: "normal", TimeBox: "2h"}}}; open.Status != "open" || !reflect.DeepEqual(open.Items, want) {
+	if want := []core.ListedItem{{Iteration: 2, Status: "pending", ItemLine: core.ItemLine{Type: "spike", Number: 3, Title: "Next", Priority: "normal", TimeBox: "2h"}}}; open.Status != "open" || !reflect.DeepEqual(open.Items, want) {
 		t.Errorf("read_iteration 2 returned %+v, want it open with the items %+v", open, want)
 	}
 	if want := `iteration 9 does not exist in project "feature-a"`; unknown != want {

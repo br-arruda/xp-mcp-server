@@ -40,11 +40,13 @@ func New(workingDir, build string) *mcp.Server {
 			"What it depends on may be in any iteration, and may still not exist. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
 			"with findings, given when it is concluded. The uncertainties are one markdown text.")
 	addTool(server, found, "read_backlog", readBacklog,
-		"Read the label of a project of this repository, the one given or else the only one, and its open iterations, in "+
-			"the order of their numbers, each with its pending and in-progress stories and spikes in their one order (type, "+
-			"number, title, status, the points of a story or the time box of a spike, and who started it) and the number of its "+
-			"done and discarded items, and the number of its closed iterations, which are not listed. A record that cannot be "+
-			"read whole is shown with what could be read, and problems says what to correct in its file. Changes nothing.")
+		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
+			"is the first in progress, or else the first that is ready; and the open iterations, in the order of their numbers, "+
+			"each with how many of its items are done and with the others in the order in which they are to be done: number, type, "+
+			"title, priority, state (in_progress, ready, or waiting for what it depends on), needs, the numbers of what it depends on "+
+			"and is not done, the points of a story or the time box of a spike, and who started it. The rest of an item, with the "+
+			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
+			"and problems says what to correct in its file. Changes nothing.")
 	addTool(server, found, "read_iterations", readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
 			"dates, how it ended and the reason when closed, the path of its file, and how many of its stories and spikes are "+
