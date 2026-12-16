@@ -120,7 +120,7 @@ each text, beside it, as `<file>.previous`.
   document fields that change; what is not given stays. A list, such as the acceptance
   criteria, is replaced whole: send the complete list. Correct an item this way instead of
   discarding it and creating another.
-- **Reordering or moving an item.** `change_item_position`, with the label, the version,
+- **Reordering or moving an item.** `change_item_iteration`, with the label, the version,
   `before` with the label of the item it goes before (without it, it goes to the end), and
   `iteration` to send a pending item to another open iteration. The versions of the other
   items stay valid.

@@ -104,8 +104,7 @@ func New(workingDir, build string) *Server {
 			"needs the version answered by the read the change is based on; when the item changed since, the change is refused "+
 			"and the refusal carries the item as it is now, with its version. The number, the type and the fields the server "+
 			"writes never change, and a done or discarded item is never edited.")
-	// The skill calls it by this name, from when it also set the place in the iteration.
-	addTool(server, found, "change_item_position", changeItemIteration,
+	addTool(server, found, "change_item_iteration", changeItemIteration,
 		"Take one pending story or spike "+projectFound+" to another open iteration, with its file, or with its whole folder "+
 			"when it is a spike, and return it as it is after the move. An item in progress stays in its iteration, and a done or "+
 			"discarded one never moves. It needs the version answered by the last read or change of the item; when the item "+

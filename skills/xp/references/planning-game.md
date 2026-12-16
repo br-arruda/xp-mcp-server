@@ -55,7 +55,7 @@ an item enters at the end of its iteration.
    test strategy (`test_strategy`) go in the document of the story.
 3. A story that waits for a spike is not created now, because its acceptance and its points
    depend on the discovery. Create the spike; when it is concluded, create the story and put
-   it where it belongs in the order with `change_item_position`.
+   it where it belongs in the order with `change_item_iteration`.
 4. The context of the iteration (its goal, the decisions it is linked to, the stories that
    wait for a spike, what was left out and why) goes in the text of the iteration; see
    [records.md](records.md).

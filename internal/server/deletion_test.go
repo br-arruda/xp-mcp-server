@@ -64,7 +64,7 @@ func TestEveryToolAnswersOnlyThatTheNumberBelongsToADeletedItem(t *testing.T) {
 		{"change_text", map[string]any{"number": 1, "text": "Lost.", "append": true}},
 		{"change_item", map[string]any{"number": 1, "version": version, "title": "Renamed"}},
 		{"change_item_status", map[string]any{"number": 1, "version": version, "status": "done"}},
-		{"change_item_position", map[string]any{"number": 1, "version": version, "iteration": 1}},
+		{"change_item_iteration", map[string]any{"number": 1, "version": version, "iteration": 1}},
 	} {
 		if message := callToolError(t, session, call.tool, call.arguments); message != locked {
 			t.Errorf("%s %v error = %q, want %q", call.tool, call.arguments, message, locked)
