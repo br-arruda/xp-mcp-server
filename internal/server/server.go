@@ -277,7 +277,7 @@ type createStoryArguments struct {
 	projectArgument
 	Iteration          number `json:"iteration" jsonschema:"number of the iteration the story belongs to"`
 	Title              string `json:"title" jsonschema:"title of the story"`
-	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, one markdown text without headings of level 1 or 2"`
+	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, one markdown text without headings of level 2"`
 	Points             int    `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
 	Theme              string `json:"theme,omitempty" jsonschema:"theme the story belongs to"`
 	priorityArguments
@@ -296,7 +296,7 @@ type createSpikeArguments struct {
 	projectArgument
 	Iteration     number `json:"iteration" jsonschema:"number of the iteration the spike belongs to"`
 	Title         string `json:"title" jsonschema:"title of the spike"`
-	Uncertainties string `json:"uncertainties,omitempty" jsonschema:"required: the uncertainties the spike sets out to answer, one markdown text without headings of level 1 or 2"`
+	Uncertainties string `json:"uncertainties,omitempty" jsonschema:"required: the uncertainties the spike sets out to answer, one markdown text without headings of level 2"`
 	TimeBox       string `json:"time_box,omitempty" jsonschema:"required: how long the spike may take, such as 2h or 30min"`
 	Theme         string `json:"theme,omitempty" jsonschema:"theme the spike belongs to"`
 	priorityArguments
@@ -367,7 +367,7 @@ type changeItemStatusArguments struct {
 	Version  string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
 	Status   string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
-	Findings string `json:"findings,omitempty" jsonschema:"what the spike found out, one markdown text without headings of level 1 or 2; required to conclude a spike, the change to done, and refused for a story or with any other status"`
+	Findings string `json:"findings,omitempty" jsonschema:"what the spike found out, one markdown text without headings of level 2; required to conclude a spike, the change to done, and refused for a story or with any other status"`
 	By       string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
 	TakeOver bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
 }

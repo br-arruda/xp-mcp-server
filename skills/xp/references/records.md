@@ -54,7 +54,7 @@ your old content: that erases the other change. When the two contradict each oth
 ## Writing
 
 - **Creating.** `create_iteration`, then `create_story` and `create_spike`. A story needs
-  `acceptance_criteria`, one markdown text with no heading of level 1 or 2, and takes `points` (1, 2, 3,
+  `acceptance_criteria`, one markdown text with no heading of level 2, and takes `points` (1, 2, 3,
   5, 8, 13 or 21). A spike needs `uncertainties`, a text like that one, and a `time_box`, such as `2h`.
   Both take `theme`, `origin`, `priority` and `depends_on`. There are no other fields: the breakdown and
   the test strategy go in the text.
