@@ -46,3 +46,39 @@ func TestWhatAnItemOfThisHostDependsOnFollowsTheNewNumberAndThatOfTheOtherStays(
 		t.Errorf("git status = %q, want all committed", left)
 	}
 }
+
+func TestOnlyTheNewNumbersOfItemsOfTheSameProjectAreFollowedAndOnlyInWhatIsOfThisHost(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	iteration := "---\ntitle: %\nstatus: open\n---\n"
+	for _, h := range []struct {
+		host
+		name string
+	}{{here, "here"}, {there, "there"}} {
+		mustWrite(t, h.Store, "create iteration", "sample/it02/iteration.md", strings.Replace(iteration, "%", h.name, 1))
+		mustWrite(t, h.Store, "create 3", "sample/it01/S003.md", titled("three from "+h.name))
+		mustWrite(t, h.Store, "create 4", "sample/it01/S004.md", dependingOn("the same in both", "[3]"))
+	}
+	mustWrite(t, here.Store, "create 5", "sample/it01/S005.md", dependingOn("five", "[2, 3]"))
+	for _, file := range [][2]string{
+		{"project.md", "---\n---\n"}, {"it01/iteration.md", strings.Replace(iteration, "%", "a", 1)},
+		{"it01/S003.md", titled("three")}, {"it01/S004.md", dependingOn("four", "[3]")},
+	} {
+		mustWrite(t, here.Store, "create in another project", "other/"+file[0], file[1])
+	}
+	there.mustExchange(t)
+
+	out := here.mustExchange(t)
+
+	if len(out.Renumbered) != 2 || out.Renumbered[0].Type != "iteration" || out.Renumbered[0].To != 3 || out.Renumbered[1].To != 6 {
+		t.Fatalf("renumbered = %+v, want iteration 2 as 3 and story 3 as 6", out.Renumbered)
+	}
+	there.mustExchange(t)
+	checkSame(t, here, there)
+	for file, want := range map[string]string{
+		"sample/it01/S004.md": dependingOn("the same in both", "[3]"),
+		"sample/it01/S005.md": dependingOn("five", "[2, 6]"),
+		"other/it01/S004.md":  dependingOn("four", "[3]"),
+	} {
+		checkContent(t, here.root, file, want)
+	}
+}
