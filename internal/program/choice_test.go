@@ -39,7 +39,7 @@ func TestTheConfirmedPathIsComparedWithWhatThePATHFinds(t *testing.T) {
 		"another that was declined":            {kept: kept, path: filepath.Dir(other), declined: []string{other}, runs: kept},
 		"the kept one is gone":                 {kept: gone, path: filepath.Dir(other), refusal: []string{gone, "gone", other, change + other}},
 		"gone and the other one was declined":  {kept: gone, path: filepath.Dir(other), declined: []string{other}, refusal: []string{gone, change + other}},
-		"the kept one is gone, with no other":  {kept: gone, path: t.TempDir(), refusal: []string{"tool", gone, "finds no other"}},
+		"the kept one is gone, with no other":  {kept: gone, path: t.TempDir(), refusal: []string{"tool", gone, "finds no other", "with the yes of the person"}},
 		"nothing was confirmed and it is here": {path: filepath.Dir(other), runs: other},
 	} {
 		t.Run(name, func(t *testing.T) {

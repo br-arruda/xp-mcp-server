@@ -160,7 +160,7 @@ func (f Finding) Err() error {
 		return Unusable{fmt.Sprintf("%s was found at %s through a relative entry of the PATH, so it waits for a confirmation; "+
 			"with the yes of the person, use it with: %s", f.Name, f.Found, howToConfirm(f.Name, f.Found)), exec.ErrDot}
 	case f.State == Missing && f.Kept != "":
-		return Unusable{fmt.Sprintf("%s, and the PATH finds no other; install it again, or give another with: xp edit settings --program %s=<path>",
+		return Unusable{fmt.Sprintf("%s, and the PATH finds no other; install it again, or, with the yes of the person, give another with: xp edit settings --program %s=<path>",
 			f.lost(), f.Name), exec.ErrNotFound}
 	case f.State == Missing:
 		return &exec.Error{Name: f.Name, Err: exec.ErrNotFound}
