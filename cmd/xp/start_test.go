@@ -85,7 +85,9 @@ func TestAnotherChangeOfAnItemWhoseStartWasLostIsASuccessWithTheWarning(t *testi
 	on("desk")
 	mustRun(t, checkout, "backlog")
 	back := away(t, remote)
-	mustRun(t, checkout, "status", "1", "in_progress")
+	if _, stderr, status := runBuiltXP(t, checkout, "status", "1", "in_progress"); status != 0 {
+		t.Fatal(stderr)
+	}
 	back()
 	on("laptop")
 	mustRun(t, checkout, "status", "1", "in_progress")
