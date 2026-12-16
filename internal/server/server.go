@@ -38,7 +38,9 @@ func New(workingDir, build string) *Server {
 	// What stops the repository from being found now is told by each call, which looks for it again.
 	_, _ = found.open()
 	server := &Server{
-		Server:  mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions}),
+		Server: mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{
+			Instructions: "Version of this server: " + build + ". " + instructions,
+		}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
 	addToolAfter(server, found, "create_project", confirmProgramsIn(workingDir), createProject,
