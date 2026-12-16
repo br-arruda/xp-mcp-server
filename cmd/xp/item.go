@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,7 +14,9 @@ func writeItem(w io.Writer, item core.Item) error {
 	out := printer{w: w}
 	out.printf("%s %d: %s\n", capitalized(item.Type), item.Number, item.Title)
 	out.printf("Iteration: %d\nStatus: %s\n", item.Iteration, item.Status)
-	if item.StartedAt != "" {
+	if item.Status == inProgress {
+		out.printf("Started: %s\n", whoHas(item.StartedOn, item.StartedBy, item.StartedAt))
+	} else if item.StartedAt != "" {
 		out.printf("Started: %s", item.StartedAt)
 		if item.StartedBy != "" {
 			out.printf(" by %s", item.StartedBy)
@@ -40,6 +44,24 @@ func writeItem(w io.Writer, item core.Item) error {
 	writeSection(&out, "Findings", item.Findings)
 	writeProblems(&out, item.Problems)
 	return out.err
+}
+
+const inProgress = "in_progress"
+
+func whoHas(host, by, at string) string {
+	return cmp.Or(core.StartInWords(host, by, at), "nobody is known to have it")
+}
+
+// writeInProgress says below a table who has what, so that no row gets wider for it.
+func writeInProgress(out *printer, indent string, lines []core.ItemLine) {
+	lines = slices.DeleteFunc(lines, func(line core.ItemLine) bool { return line.State != inProgress })
+	if len(lines) == 0 {
+		return
+	}
+	out.printf("\n%sIn progress:\n", indent)
+	for _, line := range lines {
+		out.printf("%s  %d  %s\n", indent, line.Number, whoHas(line.StartedOn, line.StartedBy, line.StartedAt))
+	}
 }
 
 func numbers(all []int) string {

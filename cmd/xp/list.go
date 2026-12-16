@@ -213,6 +213,11 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 			out.printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine),
 				item.Title, numbers(item.Needs))
 		}
+		lines := make([]core.ItemLine, len(iteration.Items))
+		for n, item := range iteration.Items {
+			lines[n] = item.ItemLine
+		}
+		writeInProgress(out, "", lines)
 		if len(iteration.Tracks) > 0 {
 			out.printf("\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
 		}

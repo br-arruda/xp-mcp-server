@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -29,22 +30,33 @@ func sampleBacklog() core.Backlog {
 }
 
 func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *testing.T) {
+	at := time.Date(2026, 12, 16, 22, 32, 10, 0, time.Local).UTC().Format(time.RFC3339)
+	backlog := sampleBacklog()
+	first := &backlog.Iterations[0].InProgress[0]
+	first.StartedOn, first.StartedBy, first.StartedAt = "a-machine-with-a-long-name", "agent 7", at
+	backlog.Iterations[0].InProgress = append(backlog.Iterations[0].InProgress,
+		core.BacklogItem{ItemLine: core.ItemLine{Number: 80, State: "in_progress", Title: "By hand"}, CreatedAt: "2026-12-16"})
 	var out strings.Builder
 
-	if err := writeBacklog(&out, sampleBacklog(), nil); err != nil {
+	if err := writeBacklog(&out, backlog, nil); err != nil {
 		t.Fatal(err)
 	}
 
 	want := `Project feature-a
 
-Iteration 6: The records in git    3 of 8 done
+Iteration 6: The records in git    3 of 9 done
 
   NUMBER  PRIORITY  STATUS       ESTIMATE  CREATED     TITLE                      NEEDS
   78      normal    in progress  5 points  2026-12-16  Remote, offline first
+  80      normal    in progress  -         2026-12-16  By hand
   84      high      ready        1 point   2026-12-14  Priority and dependencies
   9       low       ready        spike 2h  2026-12-15  Worktrees
   83      high      waiting      -         2026-12-16  Skill and decisions        84, 9
   85      normal    -            3 points  -           -
+
+  In progress:
+    78  on a-machine-with-a-long-name, by "agent 7", since 2026-12-16 22:32
+    80  nobody is known to have it
 
 Iteration 7: Nothing open    1 of 1 done
 `

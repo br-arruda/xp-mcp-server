@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -31,6 +32,23 @@ File: /S007.md
 Acceptance criteria:
 - It shows.
 - It edits.
+`},
+		"a story in progress": {core.Item{
+			Type: "story", Number: 8, Iteration: 2, Title: "Taken", Status: "in_progress", Path: "/S008.md",
+			StartedAt: time.Date(2026, 12, 16, 22, 32, 10, 0, time.Local).UTC().Format(time.RFC3339), StartedOn: "desk", StartedBy: "agent 7",
+		}, `Story 8: Taken
+Iteration: 2
+Status: in_progress
+Started: on desk, by "agent 7", since 2026-12-16 22:32
+File: /S008.md
+`},
+		"a story that a person put in progress by hand": {core.Item{
+			Type: "story", Number: 9, Iteration: 2, Title: "By hand", Status: "in_progress", Path: "/S009.md",
+		}, `Story 9: By hand
+Iteration: 2
+Status: in_progress
+Started: nobody is known to have it
+File: /S009.md
 `},
 		"a concluded spike": {core.Item{
 			Type: "spike", Number: 2, Iteration: 1, Title: "Worktrees", Status: "done",

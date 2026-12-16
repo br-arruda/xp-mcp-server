@@ -84,6 +84,7 @@ func TestAnItemInProgressSaysWhatItStillNeedsAndADoneOneNothing(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "1", "", " 1", " 1")
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "in_progress"})
 	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
 
 	whole, err := workspace.ReadIteration("", "1")
@@ -91,6 +92,9 @@ func TestAnItemInProgressSaysWhatItStillNeedsAndADoneOneNothing(t *testing.T) {
 	var got []string
 	for _, item := range whole.Items {
 		got = append(got, fmt.Sprint(item.Number, item.Priority, item.Status, item.Needs))
+	}
+	if done := whole.Items[2]; whole.Items[0].StartedOn != "laptop" || whole.Items[0].StartedAt == "" || done.StartedOn != "" || done.StartedAt != "" {
+		t.Errorf("items = %+v, want where and when only of the one in progress", whole.Items)
 	}
 	if want := []string{"2normalin_progress[1]", "1normalpending[]", "3normaldone[]"}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("items = %q (%v), want %q", got, err, want)
@@ -162,12 +166,14 @@ func TestTheAnswerOfTheBacklogHasOnlyWhatChoosingTheNextItemNeeds(t *testing.T) 
 	createStories(t, workspace, "1", "")
 	replaceByHand(t, "sample/it01/S005.md", "status: pending", "status: waiting")
 
+	startedAtNight(t, "sample/it01/K004/README.md", readItem(t, workspace, "4").StartedAt)
+
 	backlog := readBacklog(t, workspace)
 	backlog.Problems = nil
 
 	answered, err := json.Marshal(backlog)
 	want := `{"project":"sample","next":4,"iterations":[{"number":1,"title":"First","done_items":1,` +
-		`"in_progress":[{"number":4,"title":"b","time_box":"2h","started_by":"agent 7","type":"spike"}],` +
+		`"in_progress":[{"number":4,"title":"b","time_box":"2h","started_on":"laptop","started_by":"agent 7","started_at":"2026-12-17T01:32:10.000Z","type":"spike"}],` +
 		`"ready":[{"number":1,"title":"a"}],` +
 		`"waiting":[{"number":2,"title":"a","needs":[1],"priority":"high"}],` +
 		`"unknown_status":[{"number":5,"title":"a"}]},` +

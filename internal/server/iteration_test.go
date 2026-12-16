@@ -24,7 +24,7 @@ func TestReadBacklogReturnsTheOpenIterationsWithWhatIsOpenAndTheCountsOfTheRest(
 	}
 	changeStatus(t, session, 1, map[string]any{"status": "done"})
 	changeStatus(t, session, 2, map[string]any{"status": "discarded", "reason": "Obsolete"})
-	changeStatus(t, session, 3, map[string]any{"status": "in_progress"})
+	started := changeStatus(t, session, 3, map[string]any{"status": "in_progress"})
 
 	callTool(t, session, "read_backlog", map[string]any{"project": "feature-a"}, &backlog)
 
@@ -33,7 +33,7 @@ func TestReadBacklogReturnsTheOpenIterationsWithWhatIsOpenAndTheCountsOfTheRest(
 	}
 	want := map[string]any{"project": "feature-a", "next": float64(3), "iterations": []any{map[string]any{
 		"number": float64(1), "title": "First", "done_items": float64(1),
-		"in_progress": []any{map[string]any{"number": float64(3), "title": "Story", "points": float64(3)}},
+		"in_progress": []any{map[string]any{"number": float64(3), "title": "Story", "points": float64(3), "started_on": "laptop", "started_at": started.StartedAt}},
 		"ready":       []any{map[string]any{"number": float64(4), "title": "Story", "points": float64(3)}},
 	}}}
 	if !reflect.DeepEqual(backlog, want) {

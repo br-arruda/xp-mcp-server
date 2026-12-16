@@ -54,20 +54,27 @@ type ItemLine struct {
 	Number int    `json:"number"`
 	Title  string `json:"title,omitempty"`
 	// What an open item depends on and is not done.
-	Needs     []int  `json:"needs,omitempty"`
-	Points    int    `json:"points,omitempty"`
-	TimeBox   string `json:"time_box,omitempty"`
+	Needs   []int  `json:"needs,omitempty"`
+	Points  int    `json:"points,omitempty"`
+	TimeBox string `json:"time_box,omitempty"`
+	// Where and when only for an item in progress, for they say who has it now.
+	StartedOn string `json:"started_on,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
+	StartedAt string `json:"started_at,omitempty"`
 	// The status as a list for a person has it, with ready or waiting in place of pending; nothing, when
 	// the status cannot be read.
 	State string `json:"-"`
 }
 
 func (p plan) line(item records.Item) ItemLine {
-	return ItemLine{
+	line := ItemLine{
 		Number: item.Number, Title: item.Title, Needs: p.needs(item),
 		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy, State: p.state(item),
 	}
+	if item.Status == statusInProgress {
+		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt
+	}
+	return line
 }
 
 type BacklogItem struct {

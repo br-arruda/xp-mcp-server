@@ -384,7 +384,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if positional[1] == "in_progress" && workspace.LostStart(item) {
+	if positional[1] == inProgress && workspace.LostStart(item) {
 		return errors.Join(writeRecord(stdout, *output, item, func() error { return nil }), errStartLost)
 	}
 	more := ""

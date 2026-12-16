@@ -132,6 +132,11 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder) error {
 			for _, item := range items {
 				writeRow(out, func(c column) string { return c.text(item) })
 			}
+			lines := make([]core.ItemLine, len(items))
+			for n, item := range items {
+				lines[n] = item.ItemLine
+			}
+			writeInProgress(out, "  ", lines)
 		}
 		writeProblems(out, backlog.Problems)
 	})

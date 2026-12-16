@@ -46,7 +46,7 @@ func New(workingDir, build string) *mcp.Server {
 			"is the first in progress, or else the first that is ready, and never one with a problem in its file; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready or waiting (for what they depend on): number, title, needs, the numbers of what it depends on and is not done, the "+
-			"points of a story or the time box of a spike, and who started it. An item without type is a story, and one without "+
+			"points of a story or the time box of a spike, and of what is in progress on which host, by whom and since when it was started. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. Changes nothing.")
@@ -57,13 +57,13 @@ func New(workingDir, build string) *mcp.Server {
 	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
 			"closed, the path of its file, and all its stories and spikes, done and discarded included (type, number, title, "+
-			"status, priority, what an open one needs that is not done, the points of a story or the time box of a spike, and who "+
-			"started it), in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
+			"status, priority, what an open one needs that is not done, the points of a story or the time box of a spike, who "+
+			"started it and, of one in progress, on which host and when), in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
-		"Read one story or spike "+projectFound+", whatever its status: its fields, needs (what it depends on and is not done), its sections (the acceptance criteria of "+
+		"Read one story or spike "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria of "+
 			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
 	addTool(server, found, "read_text", readText,
