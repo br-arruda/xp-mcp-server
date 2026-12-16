@@ -126,7 +126,7 @@ func TestAFileThatIsNotUTF8IsNeitherAnsweredNorWrittenAndItsPathIsKnown(t *testi
 	createStory(t, workspace, "1", "Story")
 	replaceByHand(t, "sample/it01/S001.md", "It works.", "caf\xe9")
 
-	checkRefused(t, "ReadText()", errorOf(workspace.ReadText(core.ItemName{Number: "1"})), "S001.md:11: ", "not UTF-8")
+	checkRefused(t, "ReadText()", errorOf(workspace.ReadText(core.ItemName{Number: "1"})), "S001.md:10: ", "not UTF-8")
 	checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "a"})), "not UTF-8")
 	if path, err := workspace.TextPath(core.ItemName{Number: "1"}); err != nil || path != pathOf("sample/it01/S001.md") {
 		t.Errorf("TextPath() = %q, %v", path, err)

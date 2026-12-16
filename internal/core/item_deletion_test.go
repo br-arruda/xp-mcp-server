@@ -47,10 +47,9 @@ func TestAnItemInAnyStatusIsDeletedAlsoInAClosedIterationButNotTwice(t *testing.
 	checkRefused(t, "DeleteItem()", errorOf(workspace.DeleteItem(core.ItemName{Number: "3"})), "spike 3 is already deleted since ")
 }
 
-func TestADeletedItemIsNeitherReadNorWrittenNorAPlaceToMoveAnotherBefore(t *testing.T) {
+func TestADeletedItemIsNeitherReadNorWritten(t *testing.T) {
 	workspace := newProject(t)
 	version := createStory(t, workspace, "1", "Deleted").Version
-	other := createStory(t, workspace, "1", "Kept").Version
 	deleteItem(t, workspace, "1")
 
 	for call, err := range map[string]error{
@@ -59,8 +58,7 @@ func TestADeletedItemIsNeitherReadNorWrittenNorAPlaceToMoveAnotherBefore(t *test
 		"ChangeText":       errorOf(workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "a"})),
 		"ChangeItem":       errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: version, Fields: map[string]any{"title": "b"}})),
 		"ChangeItemStatus": errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: version, Status: "done"})),
-		"a move of it":     errorOf(workspace.ChangeItemPosition(core.ItemMove{Number: "1", Version: version})),
-		"a move before it": errorOf(workspace.ChangeItemPosition(core.ItemMove{Number: "2", Version: other, Before: "1"})),
+		"MoveItem":         errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: version})),
 	} {
 		if err == nil || err.Error() != deletedRefusal {
 			t.Errorf("%s error = %v, want %q", call, err, deletedRefusal)

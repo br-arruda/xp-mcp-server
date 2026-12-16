@@ -10,7 +10,7 @@ import (
 const deletedStory = `---
 title: Retry an upload that was cut
 status: deleted
-position: 2
+priority: low
 status_before_deletion: in_progress
 deleted_at: 2026-12-03T10:00:00.000Z
 ---
@@ -24,7 +24,7 @@ func TestADeletedItemKeepsTheStatusItHadAndWhenItWasDeleted(t *testing.T) {
 	tree := sampleTree()
 	tree[storyPath].Data = []byte(deletedStory)
 
-	item := readWithoutProblems(t, tree).Iterations[0].Items[1]
+	item := readWithoutProblems(t, tree).Iterations[0].Items[0]
 
 	if item.Status != "deleted" || item.StatusBeforeDeletion != "in_progress" || item.DeletedAt != "2026-12-03T10:00:00.000Z" {
 		t.Errorf("item = %+v, want it deleted with what brings it back", item)

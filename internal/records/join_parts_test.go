@@ -22,7 +22,7 @@ const whole = `---
 # of the person
 title: a
 status: pending # why
-position: 1
+priority: high
 updated_at: 2026-01-01
 ---
 
@@ -39,12 +39,12 @@ func TestTwoVersionsOfARecordJoinByFieldAndBySection(t *testing.T) {
 	with := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(whole) }
 	for name, test := range map[string]struct{ base, ours, theirs, want string }{
 		"fields beside each other": {
-			ours: with("pending", "in_progress"), theirs: with("position: 1", "position: 2"), want: with("pending", "in_progress", "position: 1", "position: 2"),
+			ours: with("pending", "in_progress"), theirs: with("priority: high", "priority: low"), want: with("pending", "in_progress", "priority: high", "priority: low"),
 		},
 		"the same change on both":  {ours: with("title: a", "title: b"), theirs: with("title: a", "title: b", "old", "new"), want: with("title: a", "title: b", "old", "new")},
 		"the later of the changes": {ours: with("-01\n", "-03\n", "old", "new"), theirs: with("-01\n", "-02\n", "first", "1st"), want: with("-01\n", "-03\n", "old", "new", "first", "1st")},
 		"a field of one side, and one taken out of the other": {
-			ours: with("position: 1\n", ""), theirs: with("position: 1\n", "position: 1\n# mine\ncolor: red\n"), want: with("position: 1\n", "# mine\ncolor: red\n"),
+			ours: with("priority: high\n", ""), theirs: with("priority: high\n", "priority: high\n# mine\ncolor: red\n"), want: with("priority: high\n", "# mine\ncolor: red\n"),
 		},
 		"a field more on each side": {
 			ours: with("title: a\n", "title: a\nx: 1\n"), theirs: with("title: a\n", "title: a\ny: 1\n"), want: with("title: a\n", "title: a\ny: 1\nx: 1\n"),
@@ -101,7 +101,7 @@ func TestOnlyWhatBothChangedIsShownAsAConflict(t *testing.T) {
 			want: with("\n## Notes\n\nold", "<\n\n## Notes\n\nmine\n=\n\n## Notes\n\ntheirs\n>", "first", "1st"),
 		},
 		"a field that one took out": {
-			ours: with("position: 1\n", ""), theirs: with("position: 1", "position: 2"), want: with("position: 1\n", "<\n=\nposition: 2\n>\n"),
+			ours: with("priority: high\n", ""), theirs: with("priority: high", "priority: low"), want: with("priority: high\n", "<\n=\npriority: low\n>\n"),
 		},
 	} {
 		got, clean, err := records.Join([]byte(whole), []byte(test.ours), []byte(test.theirs), marked)

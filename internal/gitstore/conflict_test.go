@@ -275,12 +275,12 @@ func TestTheCodeBesideASpikeFollowsItAndIsJoinedThere(t *testing.T) {
 func TestFieldsBesideEachOtherChangedOnEachSideJoin(t *testing.T) {
 	here, there := withTwoIterations(t)
 	mustWrite(t, here.Store, "status", story, dated("a", "in_progress", "2026-01-02", "a"))
-	mustWrite(t, there.Store, "position", story, strings.Replace(dated("a", "pending", "2026-01-03", "a"), "position: 1", "position: 2", 1))
+	mustWrite(t, there.Store, "priority", story, strings.Replace(dated("a", "pending", "2026-01-03", "a"), "priority: high", "priority: low", 1))
 	here.mustSync(t)
 
 	there.mustSync(t)
 
-	checkContent(t, there.root, story, strings.Replace(dated("a", "in_progress", "2026-01-03", "a"), "position: 1", "position: 2", 1))
+	checkContent(t, there.root, story, strings.Replace(dated("a", "in_progress", "2026-01-03", "a"), "priority: high", "priority: low", 1))
 }
 
 func TestAnItemThatEachSideMovedToAnotherPlaceIsLeftInOneByThePerson(t *testing.T) {
@@ -359,20 +359,20 @@ func TestWhatIsAFileOnOneHostAndAFolderOnAnotherSaysWhatToDo(t *testing.T) {
 
 // By the lines alone, git puts the alternative that was refused among the criteria, with no conflict.
 func TestWhatOneRemovedAndTheOtherChangedIsAConflictWhateverTheLinesSay(t *testing.T) {
-	text := func(position, criteria, refused string) string {
-		return "---\ntitle: a\nstatus: pending\n" + position + "created_at: 2026-01-01\nupdated_at: 2026-01-01\n---\n\n## Acceptance criteria\n\n- It opens.\n" + criteria + refused + "\n## Decisions\n\nNone.\n"
+	text := func(priority, criteria, refused string) string {
+		return "---\ntitle: a\nstatus: pending\n" + priority + "created_at: 2026-01-01\nupdated_at: 2026-01-01\n---\n\n## Acceptance criteria\n\n- It opens.\n" + criteria + refused + "\n## Decisions\n\nNone.\n"
 	}
-	const position, refused = "position: 1\n", "\n## Refused\n\nA password.\n"
+	const priority, refused = "priority: high\n", "\n## Refused\n\nA password.\n"
 	for name, test := range map[string]struct{ here, there, shows string }{
-		"a section":                          {text(position, "", refused+"A link by e-mail.\n"), text(position, "- It closes.\n", ""), refused + "A link by e-mail.\n"},
-		"a section with more only before it": {text(position, "", "\n## Refused\n\nMore.\nA password.\n"), text(position, "", ""), "More.\nA password.\n"},
-		"a field":                            {text("position: 2\n", "", refused), text("", "", refused), "position: 2\n"},
-		"a new section on each side":         {text(position, "", refused) + "\n## Notes\n\nmine\n", text(position, "\n## Notes\n\ntheirs\n", refused), "mine\n"},
-		"a new one with more on one side":    {text(position, "", refused) + "\n## Notes\n\nboth\nmine\n", text(position, "\n## Notes\n\nboth\n", refused), "mine\n"},
+		"a section":                          {text(priority, "", refused+"A link by e-mail.\n"), text(priority, "- It closes.\n", ""), refused + "A link by e-mail.\n"},
+		"a section with more only before it": {text(priority, "", "\n## Refused\n\nMore.\nA password.\n"), text(priority, "", ""), "More.\nA password.\n"},
+		"a field":                            {text("priority: low\n", "", refused), text("", "", refused), "priority: low\n"},
+		"a new section on each side":         {text(priority, "", refused) + "\n## Notes\n\nmine\n", text(priority, "\n## Notes\n\ntheirs\n", refused), "mine\n"},
+		"a new one with more on one side":    {text(priority, "", refused) + "\n## Notes\n\nboth\nmine\n", text(priority, "\n## Notes\n\nboth\n", refused), "mine\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			here, there, _ := twoHosts(t)
-			mustWrite(t, here.Store, "change", story, text(position, "", refused))
+			mustWrite(t, here.Store, "change", story, text(priority, "", refused))
 			here.mustExchange(t)
 			there.mustExchange(t)
 			mustWrite(t, there.Store, "change", story, test.there)

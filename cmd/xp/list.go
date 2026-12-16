@@ -130,10 +130,11 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 		if len(items.Items) == 0 {
 			out.printf("There is no %s to list in this project.\n", noun)
 		} else {
-			out.printf("NUMBER\tTYPE\tITERATION\tSTATUS\tESTIMATE\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tITERATION\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
 		for _, item := range items.Items {
-			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, item.Status, estimate(item.BacklogItem), item.Title)
+			out.printf("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, item.Priority, item.Status,
+				estimate(item.BacklogItem), item.Title, numbers(item.Needs))
 		}
 		writeProblems(out, items.Problems)
 	})
@@ -196,10 +197,11 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 		if len(iteration.Items) == 0 {
 			out.printf("There is no story or spike in this iteration.\n")
 		} else {
-			out.printf("NUMBER\tTYPE\tSTATUS\tESTIMATE\tTITLE\n")
+			out.printf("NUMBER\tTYPE\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
 		for _, item := range iteration.Items {
-			out.printf("%d\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Status, estimate(item.BacklogItem), item.Title)
+			out.printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Number, item.Type, item.Priority, item.Status, estimate(item.BacklogItem),
+				item.Title, numbers(item.Needs))
 		}
 		writeProblems(out, iteration.Problems)
 	})

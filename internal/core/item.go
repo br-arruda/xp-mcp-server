@@ -20,7 +20,6 @@ type Item struct {
 	Iteration          int    `json:"iteration"`
 	Title              string `json:"title"`
 	Status             string `json:"status"`
-	Position           int    `json:"position,omitempty"`
 	Priority           string `json:"priority,omitempty"`
 	DependsOn          []int  `json:"depends_on,omitempty"`
 	Points             int    `json:"points,omitempty"`
@@ -45,11 +44,9 @@ type Item struct {
 	Version  string   `json:"version"`
 }
 
-// The position is left out of the version because it is where the item sits, not what it holds:
-// moving one item renumbers others, and what other callers read of those must stay valid. The prose
-// outside the sections is left out too: it has a version of its own, that of the text.
+// The prose outside the sections is left out of the version: it has one of its own, that of the text.
 func versionOfItem(item Item) (string, error) {
-	item.Version, item.Position, item.Path, item.Problems = "", 0, "", nil
+	item.Version, item.Path, item.Problems = "", "", nil
 	content, err := json.Marshal(item)
 	return versionOf(content), err
 }
@@ -62,7 +59,7 @@ func versionOf(content []byte) string {
 func (w Workspace) answerItem(project records.Project, held records.Item) (Item, error) {
 	item := Item{
 		Number: held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
-		Position: held.Position, Priority: held.Priority, DependsOn: held.DependsOn,
+		Priority: held.Priority, DependsOn: held.DependsOn,
 		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,

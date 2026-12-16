@@ -82,15 +82,7 @@ func (p Project) createItem(itemType string, iteration int, fields []given, text
 	if err != nil {
 		return File{}, err
 	}
-	last := 0
-	for _, item := range home.Items {
-		last = max(last, item.Position)
-	}
-	position := strconv.Itoa(last + 1)
-	if slices.ContainsFunc(home.Items, func(item Item) bool { return item.Position == 0 }) {
-		position = ""
-	}
-	fields = slices.Insert(fields, 1, given{"status", "pending"}, given{"position", position})
+	fields = slices.Insert(fields, 1, given{"status", "pending"})
 	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem+1), fields, text)
 }
 

@@ -33,11 +33,11 @@ func New(workingDir, build string) *mcp.Server {
 	addTool(server, found, "create_iteration", createIteration,
 		"Create an iteration, open, in a project of this repository, and return it with the number it was given.")
 	addTool(server, found, "create_story", createStory,
-		"Create a story, pending, at the end of an iteration "+projectFound+", after its stories and spikes, and return it "+
-			"with the number it was given. The acceptance criteria are one markdown text.")
+		"Create a story, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
+			"What it depends on may be in any iteration, and may still not exist. The acceptance criteria are one markdown text.")
 	addTool(server, found, "create_spike", createSpike,
-		"Create a spike, pending, at the end of an iteration "+projectFound+", after its stories and spikes, and return it "+
-			"with the number it was given. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
+		"Create a spike, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
+			"What it depends on may be in any iteration, and may still not exist. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
 			"with findings, given when it is concluded. The uncertainties are one markdown text.")
 	addTool(server, found, "read_backlog", readBacklog,
 		"Read the label of a project of this repository, the one given or else the only one, and its open iterations, in "+
@@ -51,8 +51,10 @@ func New(workingDir, build string) *mcp.Server {
 			"pending, in progress, done and discarded. Changes nothing.")
 	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, and all its stories and spikes in their one order, done and discarded included "+
-			"(type, number, title, status, the points of a story or the time box of a spike, and who started it). Changes nothing.")
+			"closed, the path of its file, and all its stories and spikes, done and discarded included (type, number, title, "+
+			"status, priority, what an open one needs that is not done, the points of a story or the time box of a spike, and who "+
+			"started it), in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
+			"each group by priority and number. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
 		"Read one story or spike "+projectFound+", whatever its status: its fields, its sections (the acceptance criteria of "+
 			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file and its "+
@@ -84,13 +86,13 @@ func New(workingDir, build string) *mcp.Server {
 			"needs the version answered by the read the change is based on; when the item changed since, the change is refused "+
 			"and the refusal carries the item as it is now, with its version. The number, the type and the fields the server "+
 			"writes never change, and a done or discarded item is never edited.")
-	addTool(server, found, "change_item_position", changeItemPosition,
-		"Place one story or spike "+projectFound+" before another item of its iteration, or at the end of the iteration when "+
-			"no other item is named, and return it as it is after the move. Given an iteration, a pending item goes to that "+
-			"open iteration instead, with its file, or with its whole folder when it is a spike; an item in progress stays in "+
-			"its iteration, and a done or discarded item never moves. It needs the version answered by the last read or change "+
-			"of the item; when the item changed since, the move is refused and the refusal carries the item as it is now, with "+
-			"its version. Moving an item leaves the versions of the other items as they were.")
+	// The skill calls it by this name, from when it also set the place in the iteration.
+	addTool(server, found, "change_item_position", changeItemIteration,
+		"Take one pending story or spike "+projectFound+" to another open iteration, with its file, or with its whole folder "+
+			"when it is a spike, and return it as it is after the move. An item in progress stays in its iteration, and a done or "+
+			"discarded one never moves. It needs the version answered by the last read or change of the item; when the item "+
+			"changed since, the move is refused and the refusal carries the item as it is now, with its version. The place of an "+
+			"item in its iteration is not set: it comes from its status, its priority and what it depends on.")
 	addTool(server, found, "close_iteration", closeIteration,
 		"Close an iteration "+projectFound+", and return it without its items: with the date of the closing and how it ended: "+
 			"finished when every story and spike of it is done, ended when at least one was discarded, which needs the reason; "+
@@ -382,16 +384,15 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	return workspace.ChangeItem(core.ItemChange{Project: in.Project, Number: string(in.Number), Version: in.Version, Fields: fields})
 }
 
-type changeItemPositionArguments struct {
+type changeItemIterationArguments struct {
 	readItemArguments
 	Version   string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
-	Before    number `json:"before,omitempty" jsonschema:"number of the item it goes before, in the iteration it goes to; without it, it goes to the end of that iteration"`
-	Iteration number `json:"iteration,omitempty" jsonschema:"number of the open iteration a pending item goes to; without it, it stays in its own"`
+	Iteration number `json:"iteration" jsonschema:"number of the open iteration it goes to"`
 }
 
-func changeItemPosition(workspace core.Workspace, in changeItemPositionArguments) (core.Item, error) {
-	return workspace.ChangeItemPosition(core.ItemMove{
-		Project: in.Project, Number: string(in.Number), Version: in.Version, Before: string(in.Before), Iteration: string(in.Iteration),
+func changeItemIteration(workspace core.Workspace, in changeItemIterationArguments) (core.Item, error) {
+	return workspace.MoveItem(core.ItemMove{
+		Project: in.Project, Number: string(in.Number), Version: in.Version, Iteration: string(in.Iteration),
 	})
 }
 

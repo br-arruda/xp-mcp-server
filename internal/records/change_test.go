@@ -21,7 +21,7 @@ theme: >-
   and downloads
 
 # the store says which one
-position: 10
+priority: low
 started_by:
   # she knows it
   ana
@@ -154,7 +154,7 @@ func TestAChangedTitleOfAnyCharactersSurvives(t *testing.T) {
 		tree := sampleTree()
 		tree[storyPath] = &fstest.MapFile{Data: []byte(change(t, storyPath, storyFile, records.SetField("title", title)))}
 
-		if got := readWithoutProblems(t, tree).Iterations[0].Items[1].Title; got != title {
+		if got := readWithoutProblems(t, tree).Iterations[0].Items[0].Title; got != title {
 			t.Errorf("title = %q, want %q", got, title)
 		}
 	}
@@ -197,7 +197,7 @@ func TestChangingASectionChangesOnlyItsText(t *testing.T) {
 			"## Uncertainties\n\n", "## Uncertainties\n\nOne\n\n",
 		},
 		{
-			"that is absent", spikePath, "---\ntitle: a\nstatus: pending\nposition: 1\ntime_box: 2h\n---\n## Uncertainties\nOne", "findings", "Yes.",
+			"that is absent", spikePath, "---\ntitle: a\nstatus: pending\npriority: high\ntime_box: 2h\n---\n## Uncertainties\nOne", "findings", "Yes.",
 			"\nOne", "\nOne\n\n## Findings\n\nYes.\n",
 		},
 	}

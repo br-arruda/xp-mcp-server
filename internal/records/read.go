@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -77,7 +76,7 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 		}
 	}
 	slices.SortStableFunc(iteration.Items, func(a, b Item) int {
-		return cmp.Or(cmp.Compare(a.order(), b.order()), cmp.Compare(a.Number, b.Number))
+		return cmp.Compare(a.Number, b.Number)
 	})
 	return iteration
 }
@@ -97,7 +96,7 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 	return Item{
 		Path: file, Type: itemType, Number: number, Iteration: iteration,
 		Title: held.fields["title"], Status: held.fields["status"],
-		Position: wholeNumber(held.fields["position"]), Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"],
+		Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"],
 		Priority: held.fields["priority"], DependsOn: held.dependsOn,
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
 		StartedAt: held.fields["started_at"], StartedBy: held.fields["started_by"], ClosedAt: held.fields["closed_at"],
@@ -106,13 +105,6 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings],
 	}
-}
-
-func (i Item) order() int {
-	if i.Position == 0 {
-		return math.MaxInt
-	}
-	return i.Position
 }
 
 func wholeNumber(text string) int {

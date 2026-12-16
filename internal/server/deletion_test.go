@@ -49,7 +49,7 @@ func TestNoToolDeletesOrRecoversAndAStatusChangeRefusesDeletedAsAnUnknownStatus(
 func TestEveryToolAnswersOnlyThatTheNumberBelongsToADeletedItem(t *testing.T) {
 	session, checkout := newSessionIn(t)
 	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Kept", "acceptance_criteria": "It works."}, &struct{}{})
-	version, kept := readItem(t, session, 1).Version, readItem(t, session, 2).Version
+	version := readItem(t, session, 1).Version
 	deleteAtTheCommandLine(t, checkout, "1")
 	locked := `1 is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`
 
@@ -64,8 +64,7 @@ func TestEveryToolAnswersOnlyThatTheNumberBelongsToADeletedItem(t *testing.T) {
 		{"change_text", map[string]any{"number": 1, "text": "Lost.", "append": true}},
 		{"change_item", map[string]any{"number": 1, "version": version, "title": "Renamed"}},
 		{"change_item_status", map[string]any{"number": 1, "version": version, "status": "done"}},
-		{"change_item_position", map[string]any{"number": 1, "version": version}},
-		{"change_item_position", map[string]any{"number": 2, "version": kept, "before": 1}},
+		{"change_item_position", map[string]any{"number": 1, "version": version, "iteration": 1}},
 	} {
 		if message := callToolError(t, session, call.tool, call.arguments); message != locked {
 			t.Errorf("%s %v error = %q, want %q", call.tool, call.arguments, message, locked)

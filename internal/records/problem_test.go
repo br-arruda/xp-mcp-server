@@ -53,7 +53,7 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 		{"no closing mark", storyPath, "---\ntitle: a\n", []expected{{storyPath, 1, "has no closing line ---"}}},
 		{
 			"no closing mark, with another one in the text", storyPath,
-			"---\ntitle: a\nstatus: pending\nposition: 1\n" + criteria + "\n---\n",
+			"---\ntitle: a\nstatus: pending\npriority: high\n" + criteria + "\n---\n",
 			[]expected{{storyPath, 6, "closing line --- is missing before this heading"}},
 		},
 		{
@@ -61,7 +61,7 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 			[]expected{{storyPath, 3, "between quotes"}},
 		},
 		{
-			"a quote that never closes", storyPath, "---\nstatus: pending\ntitle: 'one\nposition: 1\n---\n" + criteria,
+			"a quote that never closes", storyPath, "---\nstatus: pending\ntitle: 'one\npriority: high\n---\n" + criteria,
 			[]expected{{storyPath, 3, "between quotes"}},
 		},
 		{"a control character", storyPath, "---\ntitle: \x01\n---\n", []expected{{storyPath, 0, "control characters"}}},
@@ -72,8 +72,8 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 		{"a closing mark with text after it", storyPath, "---\ntitle: a\n--- b\n---\n", []expected{{storyPath, 0, "more than one"}}},
 		{"a byte order mark", storyPath, "\ufeff" + storyFile, []expected{{storyPath, 1, "byte order mark"}}},
 		{
-			"a position before the first", storyPath, "---\ntitle: a\nstatus: pending\nposition: 0\n---\n" + criteria,
-			[]expected{{storyPath, 4, "whole number from 1"}},
+			"a position, which no item has any more", storyPath, "---\ntitle: a\nstatus: pending\nposition: 1\n---\n" + criteria,
+			[]expected{{storyPath, 4, `a story has no field "position"`}},
 		},
 		{"fields that are a list", storyPath, "---\n- title\n---\n", []expected{{storyPath, 2, "name: value"}}},
 		{"fields inside braces", storyPath, "---\n{title: a}\n---\n", []expected{{storyPath, 2, "start of its own line"}}},
@@ -86,46 +86,46 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 			},
 		},
 		{
-			"empty fields", storyPath, "---\ntitle: \"\"\nstatus:\nposition: ~\norigin:\n---\n" + criteria,
+			"empty fields", storyPath, "---\ntitle: \"\"\nstatus:\npriority: ~\norigin:\n---\n" + criteria,
 			[]expected{{storyPath, 2, `"title" is empty`}, {storyPath, 3, `"status" is empty`}},
 		},
 		{
 			"fields with values that are not accepted", storyPath,
-			"---\ntitle: [a]\nstatus: doing\nposition: first\npoints: 4\ncreated_at: yesterday\n---\n" + criteria,
+			"---\ntitle: [a]\nstatus: doing\npriority: first\npoints: 4\ncreated_at: yesterday\n---\n" + criteria,
 			[]expected{
 				{storyPath, 2, `"title" holds a list`}, {storyPath, 3, "pending, in_progress, done, discarded or deleted"},
-				{storyPath, 4, "whole number"}, {storyPath, 5, "1, 2, 3, 5, 8, 13 or 21"}, {storyPath, 6, "2026-01-31"},
+				{storyPath, 4, "high, normal or low"}, {storyPath, 5, "1, 2, 3, 5, 8, 13 or 21"}, {storyPath, 6, "2026-01-31"},
 			},
 		},
 		{
 			"a field that a story does not have, and one twice", storyPath,
-			"---\ntitle: a\nstatus: pending\nposition: 1\ntime_box: 2h\ntitle: b\n---\n" + criteria,
+			"---\ntitle: a\nstatus: pending\npriority: high\ntime_box: 2h\ntitle: b\n---\n" + criteria,
 			[]expected{{storyPath, 5, `a story has no field "time_box"`}, {storyPath, 6, `"title" is written twice`}},
 		},
 		{
-			"a discard with no reason", storyPath, "---\ntitle: a\nstatus: discarded\nposition: 1\n---\n" + criteria,
+			"a discard with no reason", storyPath, "---\ntitle: a\nstatus: discarded\npriority: high\n---\n" + criteria,
 			[]expected{{storyPath, 0, `"discard_reason" is missing`}},
 		},
 		{
-			"an empty section", storyPath, "---\ntitle: a\nstatus: pending\nposition: 1\n---\n\n## Acceptance criteria\n\n## Notes\n\na\n",
+			"an empty section", storyPath, "---\ntitle: a\nstatus: pending\npriority: high\n---\n\n## Acceptance criteria\n\n## Notes\n\na\n",
 			[]expected{{storyPath, 7, `"## Acceptance criteria" is empty`}},
 		},
 		{
-			"a section twice", storyPath, "---\ntitle: a\nstatus: pending\nposition: 1\n---\n" + criteria + criteria,
+			"a section twice", storyPath, "---\ntitle: a\nstatus: pending\npriority: high\n---\n" + criteria + criteria,
 			[]expected{{storyPath, 11, `"## Acceptance criteria" is written twice`}},
 		},
 		{
-			"a section only inside a code fence", storyPath, "---\ntitle: a\nstatus: pending\nposition: 1\n---\n~~~" + criteria + "~~~\n",
+			"a section only inside a code fence", storyPath, "---\ntitle: a\nstatus: pending\npriority: high\n---\n~~~" + criteria + "~~~\n",
 			[]expected{{storyPath, 0, `"## Acceptance criteria" is missing`}},
 		},
 		{
 			"a done spike with no time box and no findings", spikePath,
-			"---\ntitle: a\nstatus: done\nposition: 1\n---\n## Uncertainties\nOne\n",
+			"---\ntitle: a\nstatus: done\npriority: high\n---\n## Uncertainties\nOne\n",
 			[]expected{{spikePath, 0, `"time_box" is missing`}, {spikePath, 0, `"## Findings" is missing`}},
 		},
 		{
 			"a pending spike with empty findings", spikePath,
-			"---\ntitle: a\nstatus: pending\nposition: 1\ntime_box: 2h\n---\n## Uncertainties\nOne\n## Findings\n", nil,
+			"---\ntitle: a\nstatus: pending\npriority: high\ntime_box: 2h\n---\n## Uncertainties\nOne\n## Findings\n", nil,
 		},
 		{
 			"a closed iteration with no ending", iterationPath, "---\ntitle: a\nstatus: closed\n---\n",
@@ -164,7 +164,7 @@ func TestAValueThatIsNotAcceptedIsLeftEmptyAndTheOthersAreRead(t *testing.T) {
 	tree := sampleTree()
 	tree[storyPath].Data = []byte(strings.Replace(storyFile, "in_progress", "doing", 1))
 
-	story := read(t, tree).Iterations[0].Items[1]
+	story := read(t, tree).Iterations[0].Items[0]
 
 	if story.Status != "" || story.Title != "Retry an upload that was cut" || story.Points != 3 {
 		t.Errorf("story = %+v, want it without the status", story)
@@ -172,7 +172,7 @@ func TestAValueThatIsNotAcceptedIsLeftEmptyAndTheOthersAreRead(t *testing.T) {
 }
 
 func TestTheSilentTrapsOfYAMLAreProblems(t *testing.T) {
-	rest := "status: pending # since Monday\nposition: 1\n---\n## Acceptance criteria\nOne\n"
+	rest := "status: pending # since Monday\npriority: high\n---\n## Acceptance criteria\nOne\n"
 	cases := []struct {
 		name, fields string
 		want         []expected
@@ -304,7 +304,7 @@ func TestAnotherProblemOfTheSettingsDoesNotHideTheNamesOfTheSections(t *testing.
 	project := read(t, tree)
 
 	checkProblems(t, project, []expected{{projectPath, 3, "repository, user or fixed"}, {projectPath, 6, `"storage" needs`}})
-	if project.Iterations[0].Items[1].AcceptanceCriteria == "" {
+	if project.Iterations[0].Items[0].AcceptanceCriteria == "" {
 		t.Error("the criteria were not read")
 	}
 }

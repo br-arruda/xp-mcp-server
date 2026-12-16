@@ -28,7 +28,6 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 		{[]string{"show", "2"}, "Spike 2: Spike one\nIteration: 1\nStatus: pending\nTime box: 1h\n" + spike + "\nUncertainties:\nDoes it work?"},
 		{[]string{"edit", "--title", "Story one, edited", "--acceptance-criteria", "It still works.", "1"},
 			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\nAcceptance criteria:\nIt still works."},
-		{[]string{"move", "--before", "2", "1"}, `Story 1 is now before 2 in iteration 1.`},
 		{[]string{"status", "1", "in_progress"}, `Story 1 of iteration 1 is now in_progress.`},
 		{[]string{"status", "2", "in_progress"}, `Spike 2 of iteration 1 is now in_progress.`},
 		{[]string{"status", "1", "done"}, `Story 1 of iteration 1 is now done.`},

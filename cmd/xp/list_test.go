@@ -58,19 +58,19 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 		want string
 	}{
 		{[]string{"list", "items"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"1       story  1          done     2         Story one\n" +
-			"2       spike  1          pending  30min     Spike one\n" +
-			"3       story  2          pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
+			"2       spike  1          normal    pending  30min     Spike one\n" +
+			"1       story  1          normal    done     2         Story one\n" +
+			"3       story  2          normal    pending  -         Story two\n"},
 		{[]string{"list", "stories", "--status", "pending"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"3       story  2          pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
+			"3       story  2          normal    pending  -         Story two\n"},
 		{[]string{"list", "spikes", "--project", "feature-a"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"2       spike  1          pending  30min     Spike one\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
+			"2       spike  1          normal    pending  30min     Spike one\n"},
 		{[]string{"list", "items", "--iteration", "2"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  STATUS   ESTIMATE  TITLE\n" +
-			"3       story  2          pending  -         Story two\n"},
+			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS   ESTIMATE  TITLE      NEEDS\n" +
+			"3       story  2          normal    pending  -         Story two\n"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -198,9 +198,9 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 
 	want := "Iteration 1: First\nStatus: closed\nCreated: " + closed.CreatedAt + "\nClosed: " + closed.ClosedAt + ", ended\n" +
 		"Reason: Spike 2 was not needed\nFile: " + closed.Path + "\n\n" +
-		"NUMBER  TYPE   STATUS     ESTIMATE  TITLE\n" +
-		"1       story  done       2         Story one\n" +
-		"2       spike  discarded  30min     Spike one\n"
+		"NUMBER  TYPE   PRIORITY  STATUS     ESTIMATE  TITLE      NEEDS\n" +
+		"1       story  normal    done       2         Story one\n" +
+		"2       spike  normal    discarded  30min     Spike one\n"
 	if shown != want || stderr != "" || status != 0 {
 		t.Errorf("xp show iteration 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", shown, stderr, status, want)
 	}

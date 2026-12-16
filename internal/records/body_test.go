@@ -72,7 +72,7 @@ func TestAFileThatIsNotUTF8IsAProblemOnItsLine(t *testing.T) {
 
 func TestAnItemIsReadAsItWouldBeWithAnotherContent(t *testing.T) {
 	project := readWithoutProblems(t, sampleTree())
-	item := project.Iterations[0].Items[1]
+	item := project.Iterations[0].Items[0]
 
 	changed := project.ItemWith(item, []byte(strings.Replace(storyFile, "- It continues from the last part.", "- Other.", 1)))
 

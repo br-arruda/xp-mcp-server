@@ -103,16 +103,15 @@ func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testi
 	workspace := newProject(t)
 	createStory(t, workspace, "2", "Later")
 	createStory(t, workspace, "1", "Done")
-	createSpike(t, workspace, "1", "Moved first")
+	createSpike(t, workspace, "1", "Still open")
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
-	moveItem(t, workspace, core.ItemMove{Number: "3", Before: "2"})
 
 	all, err := workspace.ReadItems(core.ItemFilter{})
 
 	want := core.Items{Project: "sample", Items: []core.ListedItem{
-		{Iteration: 1, BacklogItem: core.BacklogItem{Type: "spike", Number: 3, Title: "Moved first", Status: "pending", TimeBox: "2h"}},
-		{Iteration: 1, BacklogItem: core.BacklogItem{Type: "story", Number: 2, Title: "Done", Status: "done"}},
-		{Iteration: 2, BacklogItem: core.BacklogItem{Type: "story", Number: 1, Title: "Later", Status: "pending"}},
+		{Iteration: 1, BacklogItem: core.BacklogItem{Type: "spike", Number: 3, Title: "Still open", Priority: "normal", Status: "pending", TimeBox: "2h"}},
+		{Iteration: 1, BacklogItem: core.BacklogItem{Type: "story", Number: 2, Title: "Done", Priority: "normal", Status: "done"}},
+		{Iteration: 2, BacklogItem: core.BacklogItem{Type: "story", Number: 1, Title: "Later", Priority: "normal", Status: "pending"}},
 	}}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadItems() = %+v, %v, want %+v", all, err, want)

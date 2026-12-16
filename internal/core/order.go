@@ -1,0 +1,104 @@
+package core
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+const (
+	stateReady   = "ready"
+	stateWaiting = "waiting"
+
+	normalPriority = "normal"
+)
+
+// Priorities and States are in the order in which a list has them.
+var (
+	Priorities = []string{"high", normalPriority, "low"}
+	States     = []string{statusInProgress, stateReady, stateWaiting, "", statusDone, statusDiscarded}
+)
+
+func priorityOf(item records.Item) string { return cmp.Or(item.Priority, normalPriority) }
+
+// plan tells in what order the items of a project are to be done, from which of them are done.
+type plan struct{ done map[int]bool }
+
+func planOf(project records.Project) plan {
+	p := plan{done: map[int]bool{}}
+	for _, item := range allItems(project) {
+		p.done[item.Number] = item.Status == statusDone
+	}
+	return p
+}
+
+func (p plan) needs(item records.Item) []int {
+	var open []int
+	for _, number := range item.DependsOn {
+		if !p.done[number] && (item.Status == statusPending || item.Status == statusInProgress) {
+			open = append(open, number)
+		}
+	}
+	return open
+}
+
+// state is the status, with what is pending told apart by whether it can start.
+func (p plan) state(item records.Item) string {
+	switch {
+	case item.Status != statusPending:
+		return item.Status
+	case len(p.needs(item)) == 0:
+		return stateReady
+	}
+	return stateWaiting
+}
+
+// inOrder leaves out the deleted items, which no list has.
+func (p plan) inOrder(items []records.Item) []records.Item {
+	groups := map[string][]records.Item{}
+	for _, item := range items {
+		groups[p.state(item)] = append(groups[p.state(item)], item)
+	}
+	var ordered []records.Item
+	for _, state := range States {
+		slices.SortStableFunc(groups[state], func(a, b records.Item) int {
+			return cmp.Or(cmp.Compare(slices.Index(Priorities, priorityOf(a)), slices.Index(Priorities, priorityOf(b))), cmp.Compare(a.Number, b.Number))
+		})
+		if state == stateWaiting {
+			groups[state] = afterWhatTheyNeed(groups[state])
+		}
+		ordered = append(ordered, groups[state]...)
+	}
+	return ordered
+}
+
+// afterWhatTheyNeed keeps the order, except that an item waits for those that it depends on, where they
+// are listed too.
+func afterWhatTheyNeed(items []records.Item) []records.Item {
+	left := slices.Clone(items)
+	var ordered []records.Item
+	for len(left) > 0 {
+		next := slices.IndexFunc(left, func(item records.Item) bool { return firstNeeded(item, left) < 0 })
+		if next < 0 {
+			next = inCircle(left)
+		}
+		ordered = append(ordered, left[next])
+		left = slices.Delete(left, next, next+1)
+	}
+	return ordered
+}
+
+func firstNeeded(item records.Item, items []records.Item) int {
+	return slices.IndexFunc(items, func(other records.Item) bool { return slices.Contains(item.DependsOn, other.Number) })
+}
+
+// When each item needs another of them, going from one to what it needs ends in a circle.
+func inCircle(items []records.Item) int {
+	at, passed := 0, map[int]bool{}
+	for !passed[at] {
+		passed[at] = true
+		at = firstNeeded(items[at], items)
+	}
+	return at
+}

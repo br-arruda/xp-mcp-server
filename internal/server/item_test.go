@@ -79,13 +79,14 @@ func TestChangeItemChangesOnlyWhatIsGivenAndAnswersTheItemWithItsNewVersion(t *t
 func TestAChangeWithAStaleVersionIsRefusedAnsweringTheCurrentItemWithItsVersion(t *testing.T) {
 	session := newSession(t)
 	seen := readItem(t, session, 1)
+	callTool(t, session, "create_iteration", map[string]any{"title": "Second"}, &struct{}{})
 	callTool(t, session, "change_item", map[string]any{"number": 1, "version": seen.Version, "points": 2}, &struct{}{})
 	current := readItem(t, session, 1)
 
 	for tool, arguments := range map[string]map[string]any{
 		"change_item":          {"number": 1, "version": seen.Version, "title": "Lost"},
 		"change_item_status":   {"number": 1, "version": seen.Version, "status": "in_progress"},
-		"change_item_position": {"number": 1, "version": seen.Version},
+		"change_item_position": {"number": 1, "version": seen.Version, "iteration": 2},
 	} {
 		refusal := callToolError(t, session, tool, arguments)
 		_, carried, _ := strings.Cut(refusal, "\n")
@@ -144,7 +145,7 @@ func TestASpikeIsConcludedWithItsFindings(t *testing.T) {
 	}
 }
 
-func TestChangeItemPositionMovesAnItemToAnotherIterationAndReadBacklogShowsBothInTheirNewOrder(t *testing.T) {
+func TestChangeItemPositionMovesAPendingItemAndReadBacklogShowsItThere(t *testing.T) {
 	session := newSession(t)
 	callTool(t, session, "create_iteration", map[string]any{"title": "Second"}, &struct{}{})
 	for iteration, title := range []string{"", "Two", "Three"} {
@@ -155,7 +156,7 @@ func TestChangeItemPositionMovesAnItemToAnotherIterationAndReadBacklogShowsBothI
 
 	var moved core.Item
 	callTool(t, session, "change_item_position",
-		map[string]any{"number": 1, "version": readItem(t, session, 1).Version, "iteration": 2, "before": "S003"}, &moved)
+		map[string]any{"number": 1, "version": readItem(t, session, 1).Version, "iteration": 2}, &moved)
 	var backlog core.Backlog
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 

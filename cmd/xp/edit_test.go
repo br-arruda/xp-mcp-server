@@ -28,10 +28,10 @@ func TestAChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 func TestAMoveOrAStatusChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 	workspace, read := storyChangedElsewhere(t)
 
-	_, moved := changePosition(workspace, read, core.ItemMove{Number: "1"})
+	_, moved := changeIteration(workspace, read, core.ItemMove{Number: "1", Iteration: "2"})
 	_, started := changeItemStatus(workspace, read, core.StatusChange{Number: "1", Status: "in_progress"})
 
-	for name, err := range map[string]error{"changePosition()": moved, "changeItemStatus()": started} {
+	for name, err := range map[string]error{"changeIteration()": moved, "changeItemStatus()": started} {
 		if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\nAcceptance criteria:\nIt works.") {
 			t.Errorf("%s from a stale read = %v, want %q", name, err, changedElsewhere)
 		}
@@ -52,6 +52,9 @@ func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 		t.Fatal(err)
 	}
 	if _, err := workspace.CreateIteration(core.NewIteration{Title: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateIteration(core.NewIteration{Title: "Second"}); err != nil {
 		t.Fatal(err)
 	}
 	read, err := workspace.CreateStory(core.NewItem{

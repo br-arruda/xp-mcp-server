@@ -387,7 +387,7 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 	}
 }
 
-func TestMoveReordersAnItemOrTakesAPendingOneToAnotherIterationWithTheRefusalsOfTheTool(t *testing.T) {
+func TestMoveTakesAPendingItemToAnotherIterationWithTheRefusalsOfTheTool(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
@@ -399,9 +399,8 @@ func TestMoveReordersAnItemOrTakesAPendingOneToAnotherIterationWithTheRefusalsOf
 	for _, run := range []struct {
 		args, stdout, stderr []string
 	}{
-		{[]string{"move", "--before", "1", "3"}, []string{`Story 3 is now before 1 in iteration 1.`}, nil},
-		{[]string{"move", "--iteration", "2", "2"}, []string{`Story 2 is now at the end of iteration 2.`}, nil},
-		{[]string{"move", "--before", "3", "3"}, nil, []string{`xp move: story 3 cannot go before itself`}},
+		{[]string{"move", "--iteration", "2", "2"}, []string{`Story 2 is now in iteration 2.`}, nil},
+		{[]string{"move", "3"}, nil, []string{`xp move: moving a story needs --iteration`}},
 		{[]string{"move", "--iteration", "2", "1"}, nil, []string{`xp move: story 1 is in_progress since `}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
@@ -418,8 +417,8 @@ func TestMoveReordersAnItemOrTakesAPendingOneToAnotherIterationWithTheRefusalsOf
 	for _, match := range order {
 		numbers = append(numbers, match[1])
 	}
-	if strings.Join(numbers, " ") != "3 1 2" {
-		t.Errorf("xp backlog after the moves printed %q, want 3 and 1 in iteration 1 and 2 in iteration 2", backlog)
+	if strings.Join(numbers, " ") != "1 3 2" {
+		t.Errorf("xp backlog after the move printed %q, want 1 and 3 in iteration 1 and 2 in iteration 2", backlog)
 	}
 }
 
@@ -590,7 +589,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"Without --from it opens $EDITOR on the text and writes what was saved.\n", []string{"-project", "-output", "-from", "-append"}},
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|<section>\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language", "-heading"}},
-		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <number>\n", []string{"-project", "-before", "-iteration"}},
+		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <number>\n", []string{"-project", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <number>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [story|spike] [flags] <number> <status>\n",
 			[]string{"-project", "-reason", "-findings", "-by"}},

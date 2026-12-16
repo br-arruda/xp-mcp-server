@@ -32,7 +32,7 @@ updated_at: 2026-12-16T10:00:00.000Z
 `)
 }
 
-func TestAStoryIsCreatedPendingAtTheEndOfItsIterationWithTheNextNumber(t *testing.T) {
+func TestAStoryIsCreatedPendingInItsIterationWithTheNextNumber(t *testing.T) {
 	file, err := read(t, sampleTree()).NewStory(records.NewStory{
 		Iteration: 6, Title: "Stop: at 3", Points: 2, Theme: "uploads", Origin: "K074", CreatedAt: createdAt,
 		AcceptanceCriteria: "- One\n- Two\n",
@@ -41,7 +41,6 @@ func TestAStoryIsCreatedPendingAtTheEndOfItsIterationWithTheNextNumber(t *testin
 	checkFile(t, file, err, "sample/it06/S075.md", `---
 title: 'Stop: at 3'
 status: pending
-position: 3
 points: 2
 created_at: 2026-12-16T10:00:00.000Z
 updated_at: 2026-12-16T10:00:00.000Z
@@ -64,7 +63,6 @@ func TestASpikeIsCreatedInItsOwnFolder(t *testing.T) {
 	checkFile(t, file, err, "sample/it06/K075/README.md", `---
 title: Is it fast?
 status: pending
-position: 3
 time_box: 2h
 created_at: 2026-12-16T10:00:00.000Z
 updated_at: 2026-12-16T10:00:00.000Z
@@ -91,25 +89,6 @@ func checkPath(t *testing.T, file records.File, err error, path string) {
 	t.Helper()
 	if err != nil || file.Path != path {
 		t.Fatalf("path = %q (%v), want %q", file.Path, err, path)
-	}
-}
-
-func TestANewItemGoesAfterTheLargestPositionAndAfterTheItemsWithoutOne(t *testing.T) {
-	asked := records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"}
-	tree := sampleTree()
-	tree[storyPath].Data = []byte(strings.Replace(storyFile, "position: 2", "position: 40", 1))
-	if file, err := read(t, tree).NewStory(asked); err != nil || !strings.Contains(string(file.Content), "position: 41\n") {
-		t.Errorf("file = %s (%v), want the position 41", file.Content, err)
-	}
-
-	tree[storyPath].Data = []byte(strings.Replace(storyFile, "position: 2\n", "", 1))
-	file, err := read(t, tree).NewStory(asked)
-	if err != nil {
-		t.Fatalf("NewStory() error = %v", err)
-	}
-	tree[file.Path] = &fstest.MapFile{Data: file.Content}
-	if items := readWithoutProblems(t, tree).Iterations[0].Items; items[2].Path != file.Path {
-		t.Errorf("items = %+v, want the new one last", items)
 	}
 }
 

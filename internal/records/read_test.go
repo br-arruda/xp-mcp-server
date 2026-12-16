@@ -2,7 +2,6 @@ package records_test
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -12,7 +11,7 @@ import (
 const storyFile = `---
 title: Retry an upload that was cut
 status: in_progress
-position: 2
+priority: low
 points: 3
 created_at: 2026-12-01T10:00:00.000Z
 updated_at: 2026-12-02T10:00:00.000Z
@@ -36,7 +35,7 @@ Nothing yet.
 const spikeFile = `---
 title: Does the store confirm each part?
 status: done
-position: 1
+priority: high
 time_box: 2h
 closed_at: 2026-12-02
 ---
@@ -96,23 +95,23 @@ func readWithoutProblems(t *testing.T, tree fstest.MapFS) records.Project {
 	return project
 }
 
-func TestAProjectIsReadWithItsIterationsAndItsItemsByPosition(t *testing.T) {
+func TestAProjectIsReadWithItsIterationsAndItsItemsByNumber(t *testing.T) {
 	project := readWithoutProblems(t, sampleTree())
 
 	want := []records.Iteration{{
 		Path: "sample/it06/iteration.md", Number: 6, Title: "Uploads", Status: "open", CreatedAt: "2026-12-01",
 		Items: []records.Item{
 			{
-				Path: "sample/it06/K074/README.md", Type: "spike", Number: 74, Iteration: 6,
-				Title: "Does the store confirm each part?", Status: "done", Position: 1, TimeBox: "2h", ClosedAt: "2026-12-02",
-				Uncertainties: "Is a confirmation lost when the line falls?", Findings: "It is not.",
-			},
-			{
 				Path: "sample/it06/S066.md", Type: "story", Number: 66, Iteration: 6,
-				Title: "Retry an upload that was cut", Status: "in_progress", Position: 2, Points: 3,
+				Title: "Retry an upload that was cut", Status: "in_progress", Priority: "low", Points: 3,
 				CreatedAt: "2026-12-01T10:00:00.000Z", UpdatedAt: "2026-12-02T10:00:00.000Z",
 				StartedAt: "2026-12-02T10:00:00.000Z", StartedBy: "ana", Theme: "uploads", Origin: "K074",
 				AcceptanceCriteria: "- It continues from the last part.\n\n```md\n## Findings\n```",
+			},
+			{
+				Path: "sample/it06/K074/README.md", Type: "spike", Number: 74, Iteration: 6,
+				Title: "Does the store confirm each part?", Status: "done", Priority: "high", TimeBox: "2h", ClosedAt: "2026-12-02",
+				Uncertainties: "Is a confirmation lost when the line falls?", Findings: "It is not.",
 			},
 		},
 	}}
@@ -137,17 +136,6 @@ func TestIterationsAreReadByNumberAndNumbersGrowPastTheirZeros(t *testing.T) {
 	}
 	if number := project.Iterations[1].Items[0].Number; number != 1000 {
 		t.Errorf("number = %d, want 1000", number)
-	}
-}
-
-func TestItemsAtTheSamePositionAreReadByNumber(t *testing.T) {
-	tree := sampleTree()
-	tree["sample/it06/S010.md"] = tree["sample/it06/S066.md"]
-
-	items := readWithoutProblems(t, tree).Iterations[0].Items
-
-	if items[1].Number != 10 || items[2].Number != 66 {
-		t.Errorf("items = %+v, want 10 before 66", items)
 	}
 }
 
@@ -179,22 +167,6 @@ func TestFilesThatAreNotRecordsAreIgnored(t *testing.T) {
 	}
 }
 
-func TestItemsWithoutAPositionAreReadAfterTheOthersByNumber(t *testing.T) {
-	without := strings.Replace(storyFile, "position: 2\n", "", 1)
-	tree := sampleTree()
-	tree["sample/it06/S010.md"] = &fstest.MapFile{Data: []byte(without)}
-	tree["sample/it06/S002.md"] = &fstest.MapFile{Data: []byte(without)}
-
-	var numbers []int
-	for _, item := range readWithoutProblems(t, tree).Iterations[0].Items {
-		numbers = append(numbers, item.Number)
-	}
-
-	if want := []int{74, 66, 2, 10}; !reflect.DeepEqual(numbers, want) {
-		t.Errorf("items = %v, want %v", numbers, want)
-	}
-}
-
 func TestAProjectThatDoesNotExistIsAnError(t *testing.T) {
 	if _, err := records.Read(sampleTree(), "other"); err == nil {
 		t.Error("Read() error = nil, want one")
@@ -216,7 +188,7 @@ sections:
 	tree["sample/it06/S066.md"].Data = []byte(`---
 title: Título
 status: pending
-position: 2
+priority: low
 ---
 ## Critérios de aceite
 Um
@@ -234,7 +206,7 @@ Um
 	if !reflect.DeepEqual(project.Settings, want) {
 		t.Errorf("settings = %+v, want %+v", project.Settings, want)
 	}
-	if got := project.Iterations[0].Items[1].AcceptanceCriteria; got != "Um" {
+	if got := project.Iterations[0].Items[0].AcceptanceCriteria; got != "Um" {
 		t.Errorf("acceptance criteria = %q, want %q", got, "Um")
 	}
 }

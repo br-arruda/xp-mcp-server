@@ -1,0 +1,107 @@
+package core_test
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+)
+
+// It creates the stories of an iteration, each from its priority and the numbers that it depends on.
+func createStories(t *testing.T, workspace core.Workspace, iteration string, stories ...string) {
+	t.Helper()
+	for _, story := range stories {
+		priority, dependsOn, _ := strings.Cut(story, " ")
+		_, err := workspace.CreateStory(core.NewItem{
+			Iteration: iteration, Title: "a", AcceptanceCriteria: "a", Priority: priority, DependsOn: strings.Fields(dependsOn),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func checkOrder(t *testing.T, workspace core.Workspace, want ...string) {
+	t.Helper()
+	var got []string
+	for _, iteration := range readBacklog(t, workspace).Iterations {
+		var items []string
+		for _, item := range iteration.Items {
+			items = append(items, strings.TrimSuffix(fmt.Sprintf("%d%v", item.Number, item.Needs), "[]"))
+		}
+		got = append(got, strings.Join(items, ", "))
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("order = %q, want %q", got, want)
+	}
+}
+
+func TestWhatIsInProgressComesFirstThenWhatIsReadyThenWhatWaitsEachByItsPriorityAndItsNumber(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "low", "", "high 1", "normal", "high", " 1 2", "low", "high 6", "", " 9")
+	changeStatus(t, workspace, core.StatusChange{Number: "7", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Number: "9", Status: "done"})
+
+	checkOrder(t, workspace, "2, 7, 5, 4, 10, 1, 3[1], 6[1 2], 8[6]", "")
+
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
+	checkOrder(t, workspace, "2, 7, 3, 5, 4, 10, 6[2], 8[6]", "")
+}
+
+func TestAnItemThatWaitsComesAfterThoseItWaitsForWhateverTheirPriorities(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "2", "")
+	createStories(t, workspace, "1", "high 3", "low 4", " 1", "high 4")
+
+	checkOrder(t, workspace, "4[1], 5[4], 3[4], 2[3]", "1")
+}
+
+func TestADependencyThatCannotBeDoneOrACircleLeavesTheItemsInSightWaiting(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "", "high 1", "high 2", "high 40", "high 8", " 6", " 7", "low 8")
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "discarded", Reason: "Obsolete"})
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
+	deleteItem(t, workspace, "2")
+
+	checkOrder(t, workspace, "3[1], 4[2], 5[40], 6[8], 7[6], 8[7], 9[8]", "")
+	if problems := readBacklog(t, workspace).Problems; len(problems) != 0 {
+		t.Errorf("problems = %v, want none yet", problems)
+	}
+}
+
+func TestAnItemInProgressSaysWhatItStillNeedsAndADoneOneNothing(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", " 1", " 1")
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
+
+	whole, err := workspace.ReadIteration("", "1")
+
+	var got []string
+	for _, item := range whole.Items {
+		got = append(got, fmt.Sprint(item.Number, item.Priority, item.Status, item.Needs))
+	}
+	if want := []string{"2normalin_progress[1]", "1normalpending[]", "3normaldone[]"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("items = %q (%v), want %q", got, err, want)
+	}
+}
+
+func TestAnItemWhoseStatusCannotBeReadComesBeforeTheClosedOnes(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "high", " 4", "", "")
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "done"})
+	replaceByHand(t, "sample/it01/S001.md", "status: pending", "status: waiting")
+
+	items, err := workspace.ReadItems(core.ItemFilter{})
+
+	var got []int
+	for _, item := range items.Items {
+		got = append(got, item.Number)
+	}
+	if want := []int{2, 3, 1, 4}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("items = %v (%v), want %v", got, err, want)
+	}
+}

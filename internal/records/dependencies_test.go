@@ -9,7 +9,9 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-func storyWith(fields string) string { return strings.Replace(storyFile, "points: 3\n", fields, 1) }
+func storyWith(fields string) string {
+	return strings.Replace(storyFile, "priority: low\npoints: 3\n", fields, 1)
+}
 
 func TestAnItemSaysItsPriorityAndTheNumbersOfWhatItDependsOn(t *testing.T) {
 	for written, want := range map[string][]int{
@@ -62,7 +64,7 @@ func TestAPriorityOrADependencyThatIsNotAcceptedIsAProblemAndTheNumbersThatCanBe
 
 		project := read(t, tree)
 
-		if len(project.Problems) != 1 || !strings.Contains(project.Problems[0].Text, want.says) || project.Problems[0].Line < 5 {
+		if len(project.Problems) != 1 || !strings.Contains(project.Problems[0].Text, want.says) || project.Problems[0].Line < 4 {
 			t.Errorf("with %q the problems = %v, want one with %q and its line", written, project.Problems, want.says)
 		}
 		if story := itemOf(t, project, 66); !reflect.DeepEqual(story.DependsOn, want.dependsOn) {

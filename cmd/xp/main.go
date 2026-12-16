@@ -26,19 +26,19 @@ The label of a project cannot be a word of the command line: a verb, a type, a s
   backlog                            print the open backlog of the project
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
-  list items|stories|spikes          list the stories and spikes of the project in the order of the backlog
+  list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
   show [story|spike]                 print a story or a spike whole
   show iteration                     print an iteration whole, with all its stories and spikes
   show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
   show settings                      print where the records and each artifact of the project live, the language of the records and their sections
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
-  create story                       create a pending story at the end of an iteration
-  create spike                       create a pending spike at the end of an iteration
+  create story                       create a pending story in an iteration
+  create spike                       create a pending spike in an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
   edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading
-  move [story|spike]                 reorder a story or a spike, or move a pending one to another iteration
+  move [story|spike]                 move a pending story or spike to another open iteration
   status [story|spike]               change the status of a story or a spike
   close iteration                    close an iteration whose stories and spikes are all done or discarded
   delete [story|spike]               take a story or a spike out of sight, removing nothing
@@ -310,8 +310,7 @@ func moveItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("move", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
-	before := flags.String("before", "", "number of the item it goes before; without it, it goes to the end")
-	iteration := flags.String("iteration", "", "number of the open iteration a pending item goes to")
+	iteration := flags.String("iteration", "", "number of the open iteration it goes to; needed")
 	itemType, positional, err := parseItem(flags, args, numberArgument)
 	if err != nil {
 		return err
@@ -324,18 +323,12 @@ func moveItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	item, err := changePosition(workspace, read, core.ItemMove{
-		Project: *project, Number: positional[0], Before: *before, Iteration: *iteration,
-	})
+	item, err := changeIteration(workspace, read, core.ItemMove{Project: *project, Number: positional[0], Iteration: *iteration})
 	if err != nil {
 		return err
 	}
-	place := "at the end of"
-	if *before != "" {
-		place = "before " + *before + " in"
-	}
 	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %d is now %s iteration %d.\n", capitalized(item.Type), item.Number, place, item.Iteration))
+		printf(stdout, "%s %d is now in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
@@ -367,9 +360,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 		capitalized(item.Type), item.Number, item.Iteration, item.Status))
 }
 
-func changePosition(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
+func changeIteration(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
 	move.Version = read.Version
-	item, err := workspace.ChangeItemPosition(move)
+	item, err := workspace.MoveItem(move)
 	return item, shownIfStale(workspace, read, move.Project, err)
 }
 

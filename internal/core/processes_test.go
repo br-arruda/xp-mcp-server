@@ -55,7 +55,7 @@ func moveBackAndForth(w core.Workspace, number string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := w.ChangeItemPosition(core.ItemMove{Number: number, Version: item.Version, Before: []string{"", "3"}[n%2]}); err != nil {
+		if _, err := w.MoveItem(core.ItemMove{Number: number, Version: item.Version, Iteration: []string{"2", "1"}[n%2]}); err != nil {
 			return err
 		}
 	}
@@ -150,24 +150,22 @@ func TestTwoProcessesWritingFromTheSameVersionAtOnceOnlyOneSucceeds(t *testing.T
 	}
 }
 
-func TestTwoProcessesMovingAtOnceLeaveEveryItemOnceInItsOwnPosition(t *testing.T) {
+func TestTwoProcessesMovingAtOnceLeaveEveryItemOnceInItsIteration(t *testing.T) {
 	checkout := newCheckout(t)
 	workspace := openWorkspace(t, checkout)
 	createProject(t, workspace, "sample")
 	createIteration(t, workspace, "First")
+	createIteration(t, workspace, "Second")
 	for range 4 {
 		createStory(t, workspace, "1", "a")
 	}
 
 	refused := runAtOnce(t, checkout, "", "move 1", "move 2")
 
-	positions := map[int]bool{}
-	for number := range 4 {
-		positions[readItem(t, workspace, fmt.Sprint(number+1)).Position] = true
+	if strings.Join(refused, "") != "" {
+		t.Errorf("refused = %q, want nothing", refused)
 	}
-	if strings.Join(refused, "") != "" || len(positions) != 4 {
-		t.Errorf("refused = %q and positions = %v, want four different", refused, positions)
-	}
+	checkOrder(t, workspace, "1, 2, 3, 4", "")
 }
 
 func TestClosingAnIterationWhileAStoryIsCreatedInItNeverLeavesItClosedWithAPendingOne(t *testing.T) {

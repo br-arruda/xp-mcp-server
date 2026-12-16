@@ -26,7 +26,9 @@ type manyHosts struct {
 	online map[string]bool
 	items  int
 	// Each word, with the mark of the item that it was written to.
-	words   map[string]string
+	words map[string]string
+	// The marks of the items that each one was said to depend on, by its own.
+	needs   map[string][]string
 	written int
 	merges  int
 }
@@ -39,7 +41,7 @@ func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
 	if asked, err := strconv.ParseUint(os.Getenv("CORE_TEST_SEED"), 10, 64); err == nil {
 		seed = asked
 	}
-	m := &manyHosts{hosts: newHosts(t), T: t, random: rand.New(rand.NewPCG(seed, 0)), online: map[string]bool{}, words: map[string]string{}}
+	m := &manyHosts{hosts: newHosts(t), T: t, random: rand.New(rand.NewPCG(seed, 0)), online: map[string]bool{}, words: map[string]string{}, needs: map[string][]string{}}
 	m.homes["elsewhere"] = t.TempDir()
 	names := slices.Sorted(maps.Keys(m.homes))
 	first := m.on(t, names[0])
@@ -97,7 +99,7 @@ func (m *manyHosts) act(name string) {
 	for _, iteration := range backlog.Iterations {
 		items = append(items, iteration.Items...)
 	}
-	action := m.random.IntN(14)
+	action := m.random.IntN(16)
 	if len(items) < 3 || action < 3 && m.items < 10+m.written/3 {
 		m.create(name, backlog, action%2 == 0)
 		return
@@ -125,10 +127,13 @@ func (m *manyHosts) act(name string) {
 			Status: []string{"pending", "in_progress"}[m.random.IntN(2)]})
 		word = ""
 	case 6, 7:
-		_, err = workspace.ChangeItemPosition(core.ItemMove{Number: number, Version: item.Version, Iteration: fmt.Sprint(1 + m.random.IntN(3))})
+		_, err = workspace.MoveItem(core.ItemMove{Number: number, Version: item.Version, Iteration: fmt.Sprint(1 + m.random.IntN(3))})
 		word = ""
 	case 8:
-		_, err = workspace.ChangeItemPosition(core.ItemMove{Number: number, Version: item.Version, Before: fmt.Sprint(items[m.random.IntN(len(items))].Number)})
+		_, err = workspace.ChangeItem(core.ItemChange{Number: number, Version: item.Version, Fields: map[string]any{"priority": "high"}})
+		word = ""
+	case 13, 14:
+		err = m.depend(name, number, mark, fmt.Sprint(items[m.random.IntN(len(items))].Number))
 		word = ""
 	case 9:
 		m.append(item.Path, "\nBy hand, "+word+"\n")
@@ -147,6 +152,25 @@ func (m *manyHosts) act(name string) {
 	if err == nil && word != "" {
 		m.words[word] = mark
 	}
+}
+
+// The number is looked at where it is written, because what arrives in between may give it to another item.
+func (m *manyHosts) depend(name, number, mark, on string) error {
+	m.Helper()
+	workspace := m.as(name).AsItIsHere()
+	item, err := workspace.ReadItem(core.ItemName{Number: number})
+	if err != nil || !strings.HasPrefix(item.Title, mark) {
+		return errors.New("what was read is another item now")
+	}
+	other, err := workspace.ReadItem(core.ItemName{Number: on})
+	if err != nil {
+		m.Fatal(err)
+	}
+	_, err = workspace.ChangeItem(core.ItemChange{Number: number, Version: item.Version, Fields: map[string]any{"depends_on": []string{on}}})
+	if err == nil {
+		m.needs[mark] = append(m.needs[mark], markOfItem.FindString(other.Title))
+	}
+	return err
 }
 
 // editFromAFile does what a person does with the text in a file: it is taken from this host and worked on
@@ -318,6 +342,26 @@ func (m *manyHosts) check(names []string) {
 		m.Errorf("the hosts ended with %d different records: %v", len(trees), trees)
 	}
 	m.checkWords(names[0])
+	m.checkNeeds(names[0])
+}
+
+func (m *manyHosts) checkNeeds(name string) {
+	m.Helper()
+	items, err := m.as(name).AsItIsHere().ReadItems(core.ItemFilter{})
+	if err != nil {
+		m.Fatal(err)
+	}
+	marks := map[int]string{}
+	for _, item := range items.Items {
+		marks[item.Number] = markOfItem.FindString(item.Title)
+	}
+	for _, item := range items.Items {
+		for _, number := range item.Needs {
+			if mark := marks[item.Number]; !slices.Contains(m.needs[mark], marks[number]) {
+				m.Errorf("%s depends on %d, which is %q, and was written to depend on %v", mark, number, marks[number], m.needs[mark])
+			}
+		}
+	}
 }
 
 func (m *manyHosts) checkWords(name string) {

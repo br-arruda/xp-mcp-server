@@ -64,11 +64,11 @@ func TestCreateStoryAndCreateSpikeCreatePendingItemsWithWhatWasGiven(t *testing.
 	}, &spike)
 
 	wantStory := core.Item{
-		Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", Position: 2, CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
+		Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
 		AcceptanceCriteria: "- The story is created.", Points: 5, Theme: "Storage", Origin: "Planning game", Path: story.Path, Version: story.Version,
 	}
 	wantSpike := core.Item{
-		Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", Position: 3, CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
+		Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
 		Uncertainties: "Is it fast?", TimeBox: "2h", Theme: "Storage", Origin: "Story 2", Path: spike.Path, Version: spike.Version,
 	}
 	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) || story.Version == "" {
@@ -100,7 +100,7 @@ func TestEveryArgumentIsDescribedAndANumberIsTakenAsANumberOrAsText(t *testing.T
 			if argument.Description == "" {
 				t.Errorf("%s does not describe the argument %q", tool.Name, name)
 			}
-			isNumber := slices.Contains([]string{"number", "iteration", "before"}, name)
+			isNumber := slices.Contains([]string{"number", "iteration"}, name)
 			if isNumber != reflect.DeepEqual(argument.Type, []any{"integer", "string"}) {
 				t.Errorf("%s takes %q as %v", tool.Name, name, argument.Type)
 			}

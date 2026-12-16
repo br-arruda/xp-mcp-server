@@ -89,7 +89,7 @@ func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommand
 		}
 	}
 	locked := `1 is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"` + "\n"
-	for _, run := range [][]string{{"show", "1"}, {"edit", "--title", "Renamed", "1"}, {"move", "1"}, {"move", "--before", "1", "2"}, {"status", "1", "done"}} {
+	for _, run := range [][]string{{"show", "1"}, {"edit", "--title", "Renamed", "1"}, {"move", "1"}, {"move", "--iteration", "2", "1"}, {"status", "1", "done"}} {
 		stdout, stderr, status := runXP(t, checkout, run...)
 		if want := "xp " + run[0] + ": " + locked; stdout != "" || stderr != want || status != 1 {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 1", run, stdout, stderr, status, want)

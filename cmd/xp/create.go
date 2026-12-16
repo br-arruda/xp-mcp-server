@@ -95,7 +95,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
 	commonFlags(flags, fields)
 	project := projectFlag(flags)
-	iteration := flags.String("iteration", "", "number of the iteration it goes to, at its end")
+	iteration := flags.String("iteration", "", "number of the iteration it goes to")
 	output := outputFlag(flags)
 	if err := parse(flags, args, "<title>"); err != nil {
 		return err

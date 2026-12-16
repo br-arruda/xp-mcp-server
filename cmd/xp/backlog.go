@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -54,11 +55,19 @@ func writeProblems(out *printer, problems []string) {
 	}
 }
 
+var spacesAtTheEnd = regexp.MustCompile(`(?m) +$`)
+
 func writeTable(w io.Writer, write func(out *printer)) error {
-	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	var aligned strings.Builder
+	table := tabwriter.NewWriter(&aligned, 0, 0, 2, ' ', 0)
 	out := printer{w: table}
 	write(&out)
-	return errors.Join(out.err, table.Flush())
+	if err := errors.Join(out.err, table.Flush()); err != nil {
+		return err
+	}
+	// The last column is empty in most rows.
+	_, err := io.WriteString(w, spacesAtTheEnd.ReplaceAllString(aligned.String(), ""))
+	return err
 }
 
 type printer struct {

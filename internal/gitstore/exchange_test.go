@@ -238,7 +238,7 @@ func TestAnotherCommandWritesWhileTheNetworkHangsAndWhatItWroteGoesWithTheOther(
 }
 
 func dated(title, status, updated, criteria string) string {
-	return "---\ntitle: " + title + "\nstatus: " + status + "\nposition: 1\ncreated_at: 2026-01-01\nupdated_at: " + updated +
+	return "---\ntitle: " + title + "\nstatus: " + status + "\npriority: high\ncreated_at: 2026-01-01\nupdated_at: " + updated +
 		"\n---\n\n## Acceptance criteria\n\n" + criteria + "\n"
 }
 

@@ -173,7 +173,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 
 	wantPending := map[string]any{"project": "feature-a", "closed_iterations": float64(0), "iterations": []any{map[string]any{
 		"number": float64(1), "title": "First", "done_items": float64(0), "discarded_items": float64(0),
-		"items": []any{map[string]any{"type": "story", "number": float64(1), "title": "Journey", "status": "pending", "points": float64(2)}},
+		"items": []any{map[string]any{"type": "story", "number": float64(1), "title": "Journey", "priority": "normal", "status": "pending", "points": float64(2)}},
 	}}}
 	if !reflect.DeepEqual(pending, wantPending) {
 		t.Errorf("read_backlog before the start returned %v, want %v", pending, wantPending)

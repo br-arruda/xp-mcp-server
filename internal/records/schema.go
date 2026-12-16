@@ -3,7 +3,6 @@ package records
 import (
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -64,7 +63,6 @@ func (n need) holds(values map[string]string, prefix string) bool {
 var itemFields = []field{
 	{name: "title", needed: always},
 	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded", "deleted")},
-	{name: "position", correct: aPosition},
 	{name: "priority", correct: oneOf("high", "normal", "low")},
 	{name: dependsOn, numbers: true},
 	{name: "created_at", correct: aDate},
@@ -165,13 +163,6 @@ func oneOf(accepted ...string) func(string) string {
 		}
 		return correction
 	}
-}
-
-func aPosition(value string) string {
-	if number, err := strconv.Atoi(value); err != nil || number < 1 {
-		return "a whole number from 1, such as 3"
-	}
-	return ""
 }
 
 func aDate(value string) string {

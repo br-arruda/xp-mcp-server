@@ -13,6 +13,7 @@ func TestTheTypeOfAStoryOrASpikeMayComeBeforeItsLabelAndIsCheckedAgainstTheRecor
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
 	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story two")
+	runXP(t, checkout, "create", "iteration", "Second")
 
 	for _, run := range []struct {
 		args           []string
@@ -24,15 +25,15 @@ func TestTheTypeOfAStoryOrASpikeMayComeBeforeItsLabelAndIsCheckedAgainstTheRecor
 		{[]string{"show", "spike", "1"}, "", `xp show: 1 is a story, not a spike` + "\n", 1},
 		{[]string{"edit", "spike", "--title", "Spike one, edited", "2"}, "Spike 2: Spike one, edited\n", "", 0},
 		{[]string{"edit", "story", "--title", "Renamed", "2"}, "", `xp edit: 2 is a spike, not a story` + "\n", 1},
-		{[]string{"move", "story", "--before", "1", "3"}, `Story 3 is now before 1 in iteration 1.` + "\n", "", 0},
+		{[]string{"move", "story", "--iteration", "2", "3"}, `Story 3 is now in iteration 2.` + "\n", "", 0},
 		{[]string{"move", "spike", "3"}, "", `xp move: 3 is a story, not a spike` + "\n", 1},
 		{[]string{"status", "story", "1", "in_progress"}, `Story 1 of iteration 1 is now in_progress.` + "\n", "", 0},
 		{[]string{"status", "spike", "1", "done"}, "", `xp status: 1 is a story, not a spike` + "\n", 1},
 		{[]string{"delete", "spike", "3"}, "", `xp delete: 3 is a story, not a spike` + "\n", 1},
-		{[]string{"delete", "story", "3"}, `Story 3 of iteration 1 is now deleted; it was pending.` + "\n", "", 0},
+		{[]string{"delete", "story", "3"}, `Story 3 of iteration 2 is now deleted; it was pending.` + "\n", "", 0},
 		{[]string{"show", "story", "--deleted", "3"}, "Story 3: Story two\n", "", 0},
 		{[]string{"recover", "spike", "3", "pending"}, "", `xp recover: 3 is a story, not a spike` + "\n", 1},
-		{[]string{"recover", "story", "3", "pending"}, `Story 3 of iteration 1 is back, pending.` + "\n", "", 0},
+		{[]string{"recover", "story", "3", "pending"}, `Story 3 of iteration 2 is back, pending.` + "\n", "", 0},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -132,7 +133,7 @@ func TestAWordOfTheCommandLineWhereANumberIsExpectedWithoutATypeBeforeItIsAWrong
 		{[]string{"show", "done"}, `xp show: "done" is a word of the command line, not a number`},
 		{[]string{"show", "list"}, `xp show: "list" is a word of the command line, not a number`},
 		{[]string{"status", "settings", "done"}, `xp status: "settings" is a word of the command line, not a number`},
-		{[]string{"move", "--before", "1", "settings"}, `xp move: "settings" is a word of the command line, not a number`},
+		{[]string{"move", "--iteration", "1", "settings"}, `xp move: "settings" is a word of the command line, not a number`},
 		{[]string{"delete", "settings"}, `xp delete: "settings" is a word of the command line, not a number`},
 		{[]string{"close", "--project", "feature-a", "closed"}, `xp close: "closed" is a word of the command line, not a number`},
 	} {

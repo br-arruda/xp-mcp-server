@@ -23,12 +23,12 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 		t.Fatalf("errors = %v and %v", storyErr, spikeErr)
 	}
 	wantStory := core.Item{
-		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Position: 1, Points: 3, Theme: "uploads",
+		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Points: 3, Theme: "uploads",
 		Origin: "a person", AcceptanceCriteria: "- One\n- Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
 		Path: pathOf("sample/it01/S001.md"), Version: story.Version,
 	}
 	wantSpike := core.Item{
-		Number: 2, Type: "spike", Iteration: 1, Title: "Is it fast?", Status: "pending", Position: 2, TimeBox: "2h",
+		Number: 2, Type: "spike", Iteration: 1, Title: "Is it fast?", Status: "pending", TimeBox: "2h",
 		Uncertainties: "It may not be.", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
 		Path: pathOf("sample/it01/K002/README.md"), Version: spike.Version,
 	}
@@ -181,9 +181,9 @@ func TestAWriteFromAStaleVersionIsRefusedWithTheItemAsItIsNowAndChangesNothing(t
 		"below, and try again with its version:\n" + string(current)
 
 	for call, err := range map[string]error{
-		"ChangeItem":         errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: stale, Fields: map[string]any{"title": "b"}})),
-		"ChangeItemStatus":   errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: stale, Status: "in_progress"})),
-		"ChangeItemPosition": errorOf(workspace.ChangeItemPosition(core.ItemMove{Number: "1", Version: stale})),
+		"ChangeItem":       errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: stale, Fields: map[string]any{"title": "b"}})),
+		"ChangeItemStatus": errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: stale, Status: "in_progress"})),
+		"MoveItem":         errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: stale, Iteration: "2"})),
 	} {
 		if err == nil || err.Error() != want {
 			t.Errorf("%s() error = %v, want %q", call, err, want)
@@ -281,7 +281,7 @@ func TestADoneOrDiscardedItemIsNeverChanged(t *testing.T) {
 	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
 	want := "story 1 is done since " + done.ClosedAt + "; a done or discarded story never changes again"
 	checkRefused(t, "ChangeItem()", errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: done.Version, Fields: map[string]any{"title": "b"}})), want)
-	checkRefused(t, "ChangeItemPosition()", errorOf(workspace.ChangeItemPosition(core.ItemMove{Number: "1", Version: done.Version})), want)
+	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: done.Version})), want)
 	checkRefused(t, "RefuseIfClosed()", done.RefuseIfClosed(), want)
 }
 
