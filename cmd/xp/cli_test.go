@@ -621,6 +621,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"-h"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
 		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
+		{[]string{"check", "--help"}, "usage: xp check [flags]\n", []string{"-project", "-output"}},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
 		{[]string{"show", "--help"}, "usage: xp show [story|spike] [flags] <number>\nAn iteration is shown with \"xp show iteration <number>\", " +
 			"the text of a story, a spike or an iteration with \"xp show text [story|spike|iteration] <number>\", " +

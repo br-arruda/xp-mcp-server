@@ -58,3 +58,55 @@ func TestTheTablesMarkInTheRowTheItemThatHasSomethingToCorrect(t *testing.T) {
 		t.Errorf("xp backlog printed\n%s\nwant story 3 marked, and story 2 not", backlog)
 	}
 }
+
+func TestCheckListsAllThatIsToCorrectInTheProjectWithExitStatusOneAndWritesNothing(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	problems := projectToCorrect(t, checkout)
+	root := recordPath("")
+	before := gittest.Git(t, root, "log", "--format=%H") + gittest.Git(t, root, "status", "--porcelain")
+
+	asText, stderr, status := runXP(t, checkout, "check")
+	asJSON, _, jsonStatus := runXP(t, checkout, "check", "--project", "feature-a", "--output", "json")
+
+	if want := "Project feature-a\n" + problems; asText != want || stderr != "" || status != 1 {
+		t.Errorf("xp check: printed\n%s\nerror output %q, exit status %d; want\n%s\nnothing and 1", asText, stderr, status, want)
+	}
+	answer := decode(t, asJSON)
+	if found, _ := answer["problems"].([]any); answer["project"] != "feature-a" || len(found) != 2 || jsonStatus != 1 {
+		t.Errorf("xp check --output json: printed %s, exit status %d; want the two problems and 1", asJSON, jsonStatus)
+	}
+	if after := gittest.Git(t, root, "log", "--format=%H") + gittest.Git(t, root, "status", "--porcelain"); after != before {
+		t.Errorf("the repository of the records went from\n%s\nto\n%s", before, after)
+	}
+}
+
+func TestCheckOfAProjectWithNothingToCorrectSaysSoInOneSentenceWithExitStatusZero(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+
+	stdout, stderr, status := runXP(t, checkout, "check")
+
+	if want := "There is nothing to correct in the records of project feature-a.\n"; stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp check: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+	if asJSON := decode(t, mustRun(t, checkout, "check", "--output", "json")); len(asJSON) != 2 || asJSON["problems"] == nil {
+		t.Errorf("xp check --output json printed %v, want the project and an empty list", asJSON)
+	}
+}
+
+func TestCheckIsNotHeldBackByABrokenFileOfTheProject(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	if err := os.WriteFile(recordPath("feature-a/project.md"), []byte("no fields"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, status := runXP(t, checkout, "check")
+
+	if !strings.Contains(stdout, recordPath("feature-a/project.md")+":1: the file must start with a line ---") || stderr != "" || status != 1 {
+		t.Errorf("xp check: printed %q, error output %q, exit status %d; want the file of the project to correct, nothing and 1", stdout, stderr, status)
+	}
+}

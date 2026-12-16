@@ -24,6 +24,7 @@ The label of a project cannot be a word of the command line: a verb, a type, a s
 
   mcp                                start the MCP server over standard input and output
   backlog                            print the open backlog of the project
+  check                              list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
   list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
@@ -75,6 +76,7 @@ type subcommand func(args []string, stdout io.Writer) error
 var subcommands = map[string]subcommand{
 	"mcp":     serveMCP,
 	"backlog": printBacklog,
+	"check":   checkRecords,
 	"list":    list,
 	"show":    showItem,
 	"create":  create,
@@ -149,7 +151,7 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 	if errors.As(err, &asked) {
 		return printCommandHelp(name, asked, stdout)
 	}
-	if errors.Is(err, errStartLost) || errors.Is(err, errMergeOpen) {
+	if errors.Is(err, errStartLost) || errors.Is(err, errMergeOpen) || errors.Is(err, errToCorrect) {
 		return 1
 	}
 	var wrongUse misuse

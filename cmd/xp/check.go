@@ -1,0 +1,47 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"io"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+)
+
+func checkRecords(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("check", flag.ContinueOnError)
+	project := projectFlag(flags)
+	output := outputFlag(flags)
+	if err := parse(flags, args); err != nil {
+		return err
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
+	}
+	check, err := workspace.Check(*project)
+	if err != nil {
+		return err
+	}
+	if err := writeRecord(stdout, *output, check, func() error { return writeCheck(stdout, check) }); err != nil {
+		return err
+	}
+	if len(check.Problems) > 0 {
+		return errToCorrect
+	}
+	return nil
+}
+
+// errToCorrect makes the command fail with nothing more to print: what is to correct is its answer.
+var errToCorrect = errors.New("the records have something to correct")
+
+func writeCheck(w io.Writer, check core.Check) error {
+	out := printer{w: w}
+	if len(check.Problems) == 0 {
+		out.printf("There is nothing to correct in the records of project %s.\n", check.Project)
+		return out.err
+	}
+	out.printf("Project %s\n", check.Project)
+	writeProblems(&out, check.Problems)
+	return out.err
+}
