@@ -52,5 +52,5 @@ with the status saying so and which decision replaced it.
   example).
 - A decision affected by an implementation (implemented, invalidated, changed) has its status
   and its consequences updated in the same commit or pull request.
-- A decision born from a spike kept outside the repository carries the conclusion written in
-  it, because the reader of the repository cannot open the spike.
+- A decision born from a spike carries the conclusion written in it, because the reader of the
+  repository cannot open the spike.

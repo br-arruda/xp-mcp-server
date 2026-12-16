@@ -22,8 +22,7 @@ and do not talk to the client; the navigator receives your report.
 - Make one commit per cycle, unless the request forbids it.
 - Do not touch the records: do not call the xp server, and do not change the contract, the
   decisions or the project document. Do not push, do not open a pull request and do not act
-  outside the repository, except in a folder the request names, such as the directory of a
-  spike kept outside it.
+  outside the repository, except in the folder of a spike that the request names.
 
 ## Report
 

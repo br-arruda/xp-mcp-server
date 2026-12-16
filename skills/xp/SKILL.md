@@ -1,6 +1,6 @@
 ---
 name: xp
-description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review a story, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's local database instead of backlog files.
+description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review a story, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's own git repository instead of backlog files in the project.
 ---
 
 # XP — coordinating the work
@@ -18,8 +18,9 @@ one describes backlog files, this one prevails: the backlog lives in the xp serv
 ## Starting or resuming
 
 1. Read the project's instructions (`AGENTS.md` or `CLAUDE.md`).
-2. Call `read_backlog`. If the server answers that there is no open project, the project is
-   new to it: see "A new project" in [references/records.md](references/records.md).
+2. Call `read_backlog`. If the server answers that there is no project, the repository is new to
+   it: see "A new project" in [references/records.md](references/records.md). Tell the user what
+   `problems`, `already_started` and `remote` say, as that file explains.
 3. Read only what the next activity needs. The project document, the contract, the decisions
    and the code come in when the table below or the chosen activity asks for them.
 4. Find the work in progress, the last point reached, the authorizations already given and
@@ -50,9 +51,9 @@ Do not impose a rigid sequence of phases. A gap blocks a change only when it aff
 behaviour, its safety or its validation. A local bug does not require redoing the vision, and
 a spike does not require a final architecture. Keep the choices already confirmed.
 
-In the backlog, prefer the item in progress, then the first pending item in the order of its
-iteration. An item in progress is resumed without changing its status. Do not start items
-that are postponed, blocked by a dependency or only proposed.
+In the backlog, take the item that `next` names, unless the user names another. One already in
+progress is resumed without changing its status, when it is yours. An item under `waiting`
+depends on others that are not done: do not start it unless the user asks.
 
 **Signs of a spike.** Propose one, with its uncertainties and a time box, when the next
 decision or estimate depends on something nobody has done or checked: whether it can be done;
@@ -89,7 +90,7 @@ approval) and ask about each, or say that nothing waits.
 ## Rules of the records
 
 - One source of truth for each record. The backlog is in the server; what governs the code is
-  in files. Never keep a second copy of either.
+  in files of the project. Never keep a second copy of either.
 - Tell apart a proposal, an accepted decision, an implementation and a verified result.
 - An item is pending, in progress, done or discarded. An abandoned item is discarded, with a
   reason, and never marked as done, not even to finish the iteration.
@@ -104,12 +105,12 @@ Where each record lives, and how to use the server, is in
 
 | When | File |
 |---|---|
-| Any read or write of a record; a new project; what the server refuses | [references/records.md](references/records.md) |
+| Any read or write of a record; a new project; a refusal, a conflict, a problem in a file | [references/records.md](references/records.md) |
 | The why of the project | [references/vision.md](references/vision.md) |
 | Layers, technologies and how they talk | [references/architecture.md](references/architecture.md) |
 | How to use the frontend framework already chosen | [references/frontend.md](references/frontend.md) |
 | An idea that is not yet a story | [references/refinement.md](references/refinement.md) |
-| Stories, acceptance, points, breakdown, order | [references/planning-game.md](references/planning-game.md) |
+| Stories, acceptance, points, breakdown, priority, dependencies | [references/planning-game.md](references/planning-game.md) |
 | Implementing, fixing, a new idea in the middle of the work | [references/code.md](references/code.md) |
 | You talk to the user: delegating and checking | [references/navigator.md](references/navigator.md) |
 | You received a request from a navigator | [references/writer.md](references/writer.md) |

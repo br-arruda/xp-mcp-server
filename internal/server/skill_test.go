@@ -50,8 +50,7 @@ func TestTheSkillCitesEveryToolOfTheServerAndNoOther(t *testing.T) {
 		}
 	}
 	for name := range registered {
-		// The skill tells of the remote when its text for the records in git is written.
-		if _, found := cited[name]; !found && name != "sync_records" {
+		if _, found := cited[name]; !found {
 			t.Errorf("the server registers %q, a tool the skill never cites", name)
 		}
 	}
@@ -59,7 +58,7 @@ func TestTheSkillCitesEveryToolOfTheServerAndNoOther(t *testing.T) {
 
 var (
 	inlineCode = regexp.MustCompile("`([^`\n]+)`")
-	toolName   = regexp.MustCompile(`\b(?:create|read|change|close)_[a-z0-9_]*[a-z0-9]\b`)
+	toolName   = regexp.MustCompile(`\b(?:create|read|change|close|sync)_[a-z0-9_]*[a-z0-9]\b`)
 )
 
 func citedTools(t *testing.T, folder string) map[string][]string {

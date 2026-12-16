@@ -64,8 +64,8 @@ approval; the phases are not repeated approvals.
    refactor only to silence the warning.
 5. **Commit** is one cycle. The message states the intent ("a user cannot sign up with a
    duplicated email"), not the action ("fix validation"). If it does not fit in one sentence,
-   the cycle was too large. When the project has a commit convention, follow it; the
-   description still states the intent.
+   the cycle was too large. When the project has a commit convention, follow it, also in how a
+   commit names its story; the description still states the intent.
 
 A cycle that is too large: propose breaking it before starting. A slow test is a sign of
 coupling: point it out. Run the tests at each change and the whole suite before integrating.
@@ -91,13 +91,12 @@ Infrastructure has its own shape of the cycle: [infra.md](infra.md).
 
 ## An item of the backlog
 
-Resume the item in progress or take the first pending one in the order of its iteration, or
-the one the user names. Present its label, title, acceptance criteria and points, set it to
-`in_progress` when it is pending, and run one TDD cycle per behaviour. When it is finished
-and its review approved it ([review.md](review.md)), set it to `done` and show the progress
-of the iteration. If it was the last one open, deliver the report of the iteration and go on
-to [closing.md](closing.md). New scope in the middle of the way becomes a new story; come back
-to the focus. Changing the status and writing the records belongs to the navigator; the
+Take the item that `next` of `read_backlog` names, or the one the user names. Present its number,
+title, acceptance criteria and points, set it to `in_progress` when it is pending, and run one
+TDD cycle per behaviour. When it is finished and its review approved it ([review.md](review.md)),
+set it to `done` and show the progress of the iteration. If it was the last one open, deliver the
+report of the iteration and go on to [closing.md](closing.md). New scope in the middle of the way
+becomes a new story; come back to the focus. Changing the status and writing the records belongs to the navigator; the
 cycles, to the writer.
 
 ## A new idea in the middle of the work
@@ -108,6 +107,6 @@ decides). Estimate 1, 2, 3, 5, 8 or 13 and judge the impact (code affected, risk
 contract):
 
 - **1 or 2 and low impact:** create the story and run a TDD cycle now.
-- **3 to 8 or moderate impact:** create the story at the end of the iteration and treat it as
-  an item of the backlog.
+- **3 to 8 or moderate impact:** create the story in the iteration, with the priority the user
+  agrees to, and treat it as an item of the backlog.
 - **13 or high impact:** break it into smaller stories before anything else.
