@@ -73,6 +73,13 @@ func TestADependencyThatCannotBeDoneOrACircleLeavesTheItemsInSightWaiting(t *tes
 	}
 }
 
+func TestWhatWaitsForACircleComesAfterTheItemOfItThatItNeeds(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "high 2", " 3", " 2")
+
+	checkOrder(t, workspace, "2[3], 1[2], 3[2]", "")
+}
+
 func TestAnItemInProgressSaysWhatItStillNeedsAndADoneOneNothing(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "1", "", " 1", " 1")
@@ -127,6 +134,25 @@ func TestTheBacklogSaysWhatToTakeNext(t *testing.T) {
 	next(4)
 }
 
+func TestAnItemWithAProblemInItsFileIsNeverTheNextOne(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "high 3", "high", "")
+	createSpike(t, workspace, "1", "b")
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	replaceByHand(t, "sample/it01/S001.md", "depends_on: [3]", "depends_on: 3")
+	replaceByHand(t, "sample/it01/S002.md", "status:", "points: many\nstatus:")
+
+	backlog := readBacklog(t, workspace)
+	if backlog.Next != 3 || len(backlog.Iterations[0].Items()) != 4 || len(backlog.Problems) != 2 {
+		t.Errorf("ReadBacklog() = %+v, want story 3 as the next and all the items", backlog)
+	}
+
+	writeByHand(t, "sample/it02/S003.md", "---\ntitle: a\nstatus: pending\n---\n\n## Acceptance criteria\n\na\n")
+	if backlog := readBacklog(t, workspace); backlog.Next != 4 {
+		t.Errorf("ReadBacklog() = %+v, want spike 4 as the next, for two files have the number 3", backlog)
+	}
+}
+
 func TestTheAnswerOfTheBacklogHasOnlyWhatChoosingTheNextItemNeeds(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "1", "", "high 1", "")
@@ -170,6 +196,12 @@ func TestStartingAnItemBeforeWhatItDependsOnIsDoneWarnsAndIsNotRefused(t *testin
 	}
 	if ready := changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress"}); ready.Warning != "" || ready.Needs != nil {
 		t.Errorf("started = %+v, want no warning", ready)
+	}
+	for _, status := range []string{"pending", "in_progress"} {
+		changed := changeStatus(t, workspace, core.StatusChange{Number: "3", Status: status})
+		if (changed.Warning != "") != (status == "in_progress") || len(changed.Needs) != 2 {
+			t.Errorf("%s = %+v, want a warning only when it starts", status, changed)
+		}
 	}
 	version := readItem(t, workspace, "3").Version
 	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})

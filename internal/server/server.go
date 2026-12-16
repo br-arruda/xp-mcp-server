@@ -41,7 +41,7 @@ func New(workingDir, build string) *mcp.Server {
 			"with findings, given when it is concluded. The uncertainties are one markdown text.")
 	addTool(server, found, "read_backlog", readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
-			"is the first in progress, or else the first that is ready; and the open iterations, in the order of their numbers, "+
+			"is the first in progress, or else the first that is ready, and never one with a problem in its file; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready or waiting (for what they depend on): number, title, needs, the numbers of what it depends on and is not done, the "+
 			"points of a story or the time box of a spike, and who started it. An item without type is a story, and one without "+
