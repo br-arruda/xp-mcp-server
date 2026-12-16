@@ -1,0 +1,217 @@
+package records_test
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+const storyByHand = `---
+# asked by the support team
+points: 3   # was 5
+title:   'Retry an upload'
+
+status: in_progress  # since Monday
+reviewers: [ana,   rui]
+origin:
+theme: >-
+  Uploads
+  and downloads
+
+# the store says which one
+position: 10
+started_by:
+  # she knows it
+  ana
+---
+Some text.
+
+## acceptance criteria ##
+
+
+- One  
+- Two
+
+## Notes
+Kept.
+
+` + "```\n## Findings\n```" + `
+
+last line with no end`
+
+func change(t *testing.T, path, content string, edits ...records.Edit) string {
+	t.Helper()
+	changed, err := read(t, sampleTree()).Change(path, []byte(content), edits...)
+	if err != nil {
+		t.Fatalf("Change() error = %v", err)
+	}
+	return string(changed)
+}
+
+func checkReplaced(t *testing.T, before, got, old, replacement string) {
+	t.Helper()
+	if strings.Count(before, old) != 1 {
+		t.Fatalf("%q is not once in the file", old)
+	}
+	if want := strings.Replace(before, old, replacement, 1); got != want {
+		t.Errorf("changed file =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestChangingAFieldChangesOnlyItsLines(t *testing.T) {
+	cases := []struct {
+		name             string
+		edit             records.Edit
+		old, replacement string
+	}{
+		{"keeping the comment beside it", records.SetField("status", "pending"), "status: in_progress  #", "status: pending  #"},
+		{"a number", records.SetField("points", 8), "points: 3   #", "points: 8   #"},
+		{"a text in quotes", records.SetField("title", "Send it"), "title:   'Retry an upload'", "title:   Send it"},
+		{"to a text that needs quotes", records.SetField("title", "a: b"), "'Retry an upload'", "'a: b'"},
+		{"an empty one", records.SetField("origin", "K074"), "origin:\n", "origin: K074\n"},
+		{"a block of lines", records.SetField("theme", "Uploads"), ">-\n  Uploads\n  and downloads\n", "Uploads\n"},
+		{"below a comment of its own", records.SetField("started_by", "rui"), "\n  ana\n", "\n  rui\n"},
+		{"adding one", records.SetField("closed_at", "2026-12-16"), "  ana\n---\n", "  ana\nclosed_at: 2026-12-16\n---\n"},
+		{"removing one", records.RemoveField("points"), "points: 3   # was 5\n", ""},
+		{"removing a block of lines", records.RemoveField("theme"), "theme: >-\n  Uploads\n  and downloads\n", ""},
+		{"removing the last", records.RemoveField("started_by"), "started_by:\n  # she knows it\n  ana\n", ""},
+		{"removing one that is absent", records.RemoveField("closed_at"), "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := change(t, storyPath, storyByHand, c.edit)
+			if c.old == "" {
+				c.old, c.replacement = storyByHand, storyByHand
+			}
+			checkReplaced(t, storyByHand, got, c.old, c.replacement)
+
+			windows := change(t, storyPath, string(withWindowsLineEnds(storyByHand)), c.edit)
+			if want := string(withWindowsLineEnds(got)); windows != want {
+				t.Errorf("with Windows line ends =\n%q\nwant\n%q", windows, want)
+			}
+		})
+	}
+}
+
+func TestATextBesideACommentIsQuotedSoThatTheCommentDoesNotCutIt(t *testing.T) {
+	before := strings.Replace(storyFile, "theme: uploads", `theme: "uploads" # for now`, 1)
+
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "downloads")), `"uploads"`, "'downloads'")
+}
+
+func TestATextInQuotesOnSeveralLinesIsReplacedWholeAndNotTheCommentBelow(t *testing.T) {
+	for _, old := range []string{"\"one \\\"\n  # two\"", "'it''s\n  # two'"} {
+		before := strings.Replace(storyFile, "theme: uploads\n", "theme: "+old+"\n  # it's a comment\n", 1)
+
+		checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "downloads")), old, "downloads")
+		checkReplaced(t, before, change(t, storyPath, before, records.RemoveField("theme")), "theme: "+old+"\n", "")
+	}
+}
+
+func TestATextThatACommentCutIsReplacedWhole(t *testing.T) {
+	before := strings.Replace(storyFile, "theme: uploads", "theme: closes # 12", 1)
+
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "downloads")), "closes # 12", "downloads")
+}
+
+func TestAChangedTitleOfAnyCharactersSurvives(t *testing.T) {
+	for _, title := range hostileTitles {
+		tree := sampleTree()
+		tree[storyPath] = &fstest.MapFile{Data: []byte(change(t, storyPath, storyFile, records.SetField("title", title)))}
+
+		if got := readWithoutProblems(t, tree).Iterations[0].Items[1].Title; got != title {
+			t.Errorf("title = %q, want %q", got, title)
+		}
+	}
+}
+
+func TestSettingsAreChangedByGroup(t *testing.T) {
+	before := "---\n# how we write\nlanguage:\n  mode: user\n# where\nstorage:\n  spikes: {storage: local, path: a/}\n---\nNotes\n"
+
+	got := change(t, projectPath, before, records.SetField("language", records.Language{Mode: "fixed", Language: "Portuguese"}))
+	checkReplaced(t, before, got, "  mode: user\n", "  mode: fixed\n  language: Portuguese\n")
+
+	got = change(t, projectPath, before, records.SetField("sections", map[string]string{"findings": "Descobertas"}))
+	checkReplaced(t, before, got, "path: a/}\n", "path: a/}\nsections:\n  findings: Descobertas\n")
+}
+
+func TestChangingASectionChangesOnlyItsText(t *testing.T) {
+	cases := []struct {
+		name, path, before, section, text, old, replacement string
+	}{
+		{
+			"keeping the empty lines around it", storyPath, storyByHand, "acceptance_criteria", "\n- Three\n\n### More\n",
+			"- One  \n- Two\n", "- Three\n\n### More\n",
+		},
+		{
+			"that is the last, in a file with no end of line", spikePath, strings.TrimSuffix(spikeFile, "\n"), "findings", "Yes.\nIt is.",
+			"It is not.", "Yes.\nIt is.",
+		},
+		{
+			"that is empty", spikePath, strings.Replace(strings.Replace(spikeFile, "done", "pending", 1), "It is not.\n", "", 1), "findings", "Yes.",
+			"## Findings\n\n", "## Findings\n\nYes.\n",
+		},
+		{
+			"that is empty with another after it", spikePath,
+			strings.Replace(spikeFile, "Is a confirmation lost when the line falls?\n\n", "", 1), "uncertainties", "One",
+			"## Uncertainties\n\n", "## Uncertainties\n\nOne\n\n",
+		},
+		{
+			"that is absent", spikePath, "---\ntitle: a\nstatus: pending\nposition: 1\ntime_box: 2h\n---\n## Uncertainties\nOne", "findings", "Yes.",
+			"\nOne", "\nOne\n\n## Findings\n\nYes.\n",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := change(t, c.path, c.before, records.SetSection(c.section, c.text))
+			checkReplaced(t, c.before, got, c.old, c.replacement)
+
+			windows := change(t, c.path, string(withWindowsLineEnds(c.before)), records.SetSection(c.section, c.text))
+			if want := string(withWindowsLineEnds(got)); windows != want {
+				t.Errorf("with Windows line ends =\n%q\nwant\n%q", windows, want)
+			}
+		})
+	}
+}
+
+func TestSeveralEditsAreJudgedTogether(t *testing.T) {
+	before := strings.Replace(strings.Replace(spikeFile, "status: done", "status: in_progress", 1), "\n## Findings\n\nIt is not.\n", "", 1)
+	project := read(t, sampleTree())
+
+	if _, err := project.Change(spikePath, []byte(before), records.SetField("status", "done")); err == nil ||
+		!strings.Contains(err.Error(), `"## Findings" is missing`) {
+		t.Errorf("Change() error = %v, want one that asks for the findings", err)
+	}
+	got := change(t, spikePath, before, records.SetField("status", "done"), records.SetSection("findings", "It is not."))
+	if got != spikeFile {
+		t.Errorf("changed file =\n%s\nwant\n%s", got, spikeFile)
+	}
+}
+
+func TestAChangeThatWouldBreakTheRecordIsRefused(t *testing.T) {
+	cases := []struct {
+		name, before string
+		edit         records.Edit
+		says         string
+	}{
+		{"a status that does not exist", storyFile, records.SetField("status", "doing"), "pending, in_progress, done or discarded"},
+		{"an empty title", storyFile, records.SetField("title", ""), `"title" is empty`},
+		{"a needed field removed", storyFile, records.RemoveField("title"), `"title" is missing`},
+		{"a field that a story does not have", storyFile, records.SetField("time_box", "2h"), `no field "time_box"`},
+		{"a heading in a section", storyFile, records.SetSection("acceptance_criteria", "a\n## b"), "heading of level 2"},
+		{"a fence that does not close", storyFile, records.SetSection("acceptance_criteria", "a\n```\nb"), "does not close"},
+		{"a section that a story does not have", storyFile, records.SetSection("findings", "a"), `no section "findings"`},
+		{"a file that does not parse", "---\ntitle: a: b\n---\n", records.SetField("title", "a"), storyPath + ":2: "},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			changed, err := read(t, sampleTree()).Change(storyPath, []byte(c.before), c.edit)
+
+			if err == nil || !strings.Contains(err.Error(), c.says) || changed != nil {
+				t.Errorf("Change() = %s, %v, want an error with %q", changed, err, c.says)
+			}
+		})
+	}
+}
