@@ -29,7 +29,8 @@ and call `create_project`. When there is more than one, the refusal lists them: 
 - `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its
   items under `in_progress`, `ready` and `waiting`, in the order in which they are to be done. `needs`
   has what an item waits for. An item with no `type` is a story, and one with no `priority` is normal.
-  With no `next`, nothing can be taken now: say why.
+  With no `next`, nothing can be taken now: say why. Under `unknown_status` is what has a status that
+  cannot be read; `problems` says what to correct in its file.
 - `read_item` brings one item whole, with its `version`. Read only the item you will work on.
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`:
   what is after a `>` waits for what is before it, and what no line puts in sequence can go in parallel.

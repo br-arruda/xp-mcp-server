@@ -194,8 +194,9 @@ assistant does.
 4. On the other, clone the repository of your code and run `xp backlog` in it. The records arrive, and the
    project is there: do not create it again.
 
-From then on, each write is sent after it is made, and reading brings what is new. With no network the work
-goes on, and the commits wait:
+From then on, each write is sent after it is made, and a reading brings what is new when the last look at the
+remote was over a minute ago; `xp sync` does it at once. With no network the work goes on, and the commits
+wait:
 
 ```text
 xp: 1 commit waits here to go to the remote: ...
