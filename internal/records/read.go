@@ -104,7 +104,7 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
 		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"],
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
-		Findings: held.sections[findings],
+		Findings: held.sections[findings], closedAtIsWrong: held.wrong["closed_at"],
 	}
 }
 
@@ -198,7 +198,7 @@ func (p *Project) findContradictions() {
 				p.contradicts(item, "the %s is discarded, but iteration %d ended as finished; write ending: ended, and a reason, in the file of the iteration",
 					item.Type, iteration.Number)
 			}
-			if item.Status == "done" && item.ClosedAt == "" {
+			if item.Status == "done" && item.ClosedAt == "" && !item.closedAtIsWrong {
 				p.contradicts(item, "the %s is done, but has no date in the field %q; write when it was done, such as 2026-01-31", item.Type, "closed_at")
 			}
 		}

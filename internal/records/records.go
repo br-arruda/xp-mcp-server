@@ -77,6 +77,8 @@ type Item struct {
 	AcceptanceCriteria   string
 	Uncertainties        string
 	Findings             string
+
+	closedAtIsWrong bool
 }
 
 type Problem struct {

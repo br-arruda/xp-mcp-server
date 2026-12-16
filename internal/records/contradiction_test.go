@@ -48,3 +48,15 @@ func TestWhatContradictsInFilesThatCanBeReadIsToldApartFromTheProblemsOfReading(
 		})
 	}
 }
+
+func TestADateThatIsNotAcceptedIsOneProblemAndNotAlsoADateThatIsMissing(t *testing.T) {
+	for _, date := range []string{"yesterday", "[2026-12-02]"} {
+		tree := sampleTree()
+		tree[storyPath].Data = []byte("---\ntitle: a\nstatus: done\nclosed_at: " + date + "\n---\n## Acceptance criteria\nOne\n")
+
+		project := read(t, tree)
+
+		project.Problems = project.ToCorrect()
+		checkProblems(t, project, []expected{{storyPath, 4, `the field "closed_at"`}})
+	}
+}

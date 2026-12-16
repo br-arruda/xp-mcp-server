@@ -17,6 +17,8 @@ type contents struct {
 	fields    map[string]string
 	sections  map[string]string
 	dependsOn []int
+	// The fields that have a problem of their own, whose value is for that left empty.
+	wrong map[string]bool
 	// Why the file of a project does not tell the names of the sections, when it does not.
 	untold *Problem
 }
@@ -34,7 +36,7 @@ type inspection struct {
 func inspect(file string, content []byte, sections map[string]string) (contents, []Problem) {
 	i := inspection{
 		file: file, schema: schemaOf(file), written: map[string]int{},
-		held: contents{fields: map[string]string{}, sections: map[string]string{}},
+		held: contents{fields: map[string]string{}, sections: map[string]string{}, wrong: map[string]bool{}},
 	}
 	opened, broken := open(content, i.schema.headings(sections))
 	if broken != nil {
@@ -75,7 +77,6 @@ func (i *inspection) report(line int, format string, values ...any) {
 
 func (i *inspection) checkFields(mapping *yaml.Node, accepted []field, prefix string) {
 	lines := map[string]int{}
-	reported := map[string]bool{}
 	for n := 0; n+1 < len(mapping.Content); n += 2 {
 		key, value := mapping.Content[n], mapping.Content[n+1]
 		name, line := prefix+key.Value, key.Line+1
@@ -98,10 +99,10 @@ func (i *inspection) checkFields(mapping *yaml.Node, accepted []field, prefix st
 		default:
 			i.checkValue(key, value, f, name)
 		}
-		reported[key.Value] = len(i.problems) > before
+		i.held.wrong[name] = len(i.problems) > before
 	}
 	for _, f := range accepted {
-		if reported[f.name] || i.held.fields[prefix+f.name] != "" || !f.needed.holds(i.held.fields, prefix) {
+		if i.held.wrong[prefix+f.name] || i.held.fields[prefix+f.name] != "" || !f.needed.holds(i.held.fields, prefix) {
 			continue
 		}
 		state := "missing"
