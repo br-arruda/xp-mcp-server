@@ -26,6 +26,7 @@ type advance struct {
 	Moves []records.Move
 	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
 	Merging, Stages string
+	Conflicts       []string
 }
 
 // content is what is at a path: nothing, when it has no mode.
@@ -334,7 +335,11 @@ func (w writer) settle(a advance) error {
 		}
 	}
 	if a.Merging != "" {
-		if err := errors.Join(os.WriteFile(w.git("MERGE_MSG"), []byte(mergeMessage+"\n"), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
+		message := mergeMessage + "\n\n# Conflicts:\n"
+		for _, file := range a.Conflicts {
+			message += listedConflict + file + "\n"
+		}
+		if err := errors.Join(os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
 			os.WriteFile(w.git("MERGE_HEAD"), []byte(a.Merging+"\n"), 0o600)); err != nil {
 			return err
 		}

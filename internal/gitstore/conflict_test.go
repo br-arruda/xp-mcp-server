@@ -138,6 +138,37 @@ func TestARecordThatTellsOfMarksIsNotTakenForAConflict(t *testing.T) {
 	checkContent(t, here.root, "sample/it01/S003.md", about)
 }
 
+// Git makes the marks longer when the file has another name on each side, and when it joins what was
+// joined before.
+func TestNoMarkOfAnyLengthIsLeftInTheFilesOfTheMerge(t *testing.T) {
+	here, there := inConflict(t)
+	here.Sync()
+	file := filepath.Join(here.root, "acme/repo", story)
+	text := dated("both", "pending", "2026-01-02", "a")
+	for _, mark := range []string{"<<<<<<<< this host:S001.md", ">>>>>>>>> another host", "||||||||", "========", "<<<<<<<", ">>>>>>>\r", "======="} {
+		byHand(t, here.root, story, text+mark+"\n")
+		for _, added := range []bool{false, true} {
+			if added {
+				here.git(t, "add", "--all")
+			}
+			if out := here.Sync(); !strings.Contains(out.Reason, file+" still has the marks of the conflict") {
+				t.Fatalf("Sync() with %q, added %v, = %+v, want it refused", mark, added, out)
+			}
+		}
+	}
+	// This one had no conflict, and the person writes in it meanwhile.
+	heading := titled("two") + "\nA heading\n=======\n\n========\n"
+	byHand(t, here.root, "sample/it01/S002.md", heading+"<<<<<<<< this host\n")
+	byHand(t, here.root, story, text+"\n> quoted\n>>>>>>>not a mark\n")
+	checkSays(t, here.Sync(), 1, "S002.md still has the marks of the conflict")
+	byHand(t, here.root, "sample/it01/S002.md", heading)
+
+	here.mustSync(t)
+
+	there.mustSync(t)
+	checkContent(t, there.root, "sample/it01/S002.md", heading)
+}
+
 func TestAFileTakenOutOnOneSideAndChangedOnTheOtherIsSolvedByWhatIsInTheFolder(t *testing.T) {
 	for _, kept := range []bool{true, false} {
 		here, there, _ := twoHosts(t)

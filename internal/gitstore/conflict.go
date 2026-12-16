@@ -3,6 +3,7 @@ package gitstore
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"regexp"
@@ -12,7 +13,12 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-var markOfConflict = regexp.MustCompile(`^(?:(?:<{7}|>{7}|\|{7})(?: .*)?|={7})\r?$`)
+// The line in the middle is also the one that makes a heading of the line before it, so it tells of a
+// conflict only in a file that had one.
+var (
+	markOfConflict = regexp.MustCompile(`^(?:<{7,}|>{7,}|\|{7,})(?: .*)?\r?$`)
+	middleMark     = regexp.MustCompile(`^={7,}(?: .*)?\r?$`)
+)
 
 // conclude commits the merge that is open, with each file as the person left it in the folder.
 func (s Store) conclude(out *Outcome) error {
@@ -27,11 +33,11 @@ func (s Store) conclude(out *Outcome) error {
 		if at, err := w.position(); err != nil || !at.merging {
 			return err
 		}
-		files, err := w.filesOfMerge()
+		files, conflicts, err := w.filesOfMerge()
 		if err != nil {
 			return err
 		}
-		if err := w.refuseUnsolved(files); err != nil {
+		if err := w.refuseUnsolved(files, conflicts); err != nil {
 			return err
 		}
 		if err := w.addAll(files); err != nil {
@@ -51,7 +57,7 @@ func (w writer) addAll(files []string) error {
 	if err != nil {
 		return err
 	}
-	inIndex := strings.Split(held, "\x00")
+	inIndex := split(held)
 	var paths []string
 	for _, file := range files {
 		if _, err := os.Lstat(w.Path(file)); err == nil || slices.Contains(inIndex, file) {
@@ -64,24 +70,49 @@ func (w writer) addAll(files []string) error {
 	return w.runOn(paths, "add", "--force", "--all")
 }
 
-func (w writer) filesOfMerge() ([]string, error) {
+func (w writer) filesOfMerge() (files, conflicts []string, err error) {
+	if conflicts, err = w.filesInConflict(); err != nil {
+		return nil, nil, err
+	}
 	answer, err := w.run(nil, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD")
+	if err != nil {
+		return nil, nil, err
+	}
+	files = append(split(answer), conflicts...)
+	slices.Sort(files)
+	return slices.Compact(files), conflicts, nil
+}
+
+func split(answer string) []string {
+	return strings.FieldsFunc(answer, func(r rune) bool { return r == 0 })
+}
+
+// filesInConflict counts also those that the person told git were solved, which are only in the message
+// that git, as xp, left for the merge.
+func (w writer) filesInConflict() ([]string, error) {
+	answer, err := w.run(nil, "diff", "--name-only", "--diff-filter=U", "-z")
 	if err != nil {
 		return nil, err
 	}
-	var files []string
-	for file := range strings.SplitSeq(answer, "\x00") {
-		if file != "" && !slices.Contains(files, file) {
+	files := split(answer)
+	message, err := os.ReadFile(w.git("MERGE_MSG"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	for line := range strings.Lines(string(message)) {
+		if file, isFile := strings.CutPrefix(strings.TrimSuffix(line, "\n"), listedConflict); isFile {
 			files = append(files, file)
 		}
 	}
 	return files, nil
 }
 
-func (w writer) refuseUnsolved(files []string) error {
+const listedConflict = "#\t"
+
+func (w writer) refuseUnsolved(files, conflicts []string) error {
 	var left []string
 	for _, file := range files {
-		marked, err := w.hasMarks(file)
+		marked, err := w.hasMarks(file, slices.Contains(conflicts, file))
 		if err != nil {
 			return err
 		}
@@ -117,14 +148,14 @@ func (w writer) refuseUnsolved(files []string) error {
 }
 
 // hasMarks looks only for a line that neither side had, because a record may tell of marks.
-func (w writer) hasMarks(file string) (bool, error) {
+func (w writer) hasMarks(file string, inConflict bool) (bool, error) {
 	now, err := w.look(file)
 	if err != nil || !strings.HasPrefix(now.mode, "100") {
 		return false, err
 	}
 	var marks []string
 	for line := range strings.Lines(string(now.text)) {
-		if line = strings.TrimSuffix(line, "\n"); markOfConflict.MatchString(line) {
+		if line = strings.TrimSuffix(line, "\n"); markOfConflict.MatchString(line) || inConflict && middleMark.MatchString(line) {
 			marks = append(marks, line)
 		}
 	}
