@@ -348,3 +348,19 @@ func TestAProblemIsWrittenWithItsPathAndItsLineWhenThereIsOne(t *testing.T) {
 		t.Errorf("problems = %q and %q", withLine.Error(), without.Error())
 	}
 }
+
+func TestAFolderWithoutItsFileIsToldByWhatItWouldBe(t *testing.T) {
+	tree := fstest.MapFS{
+		projectPath:              {Data: []byte("---\n---\n")},
+		"sample/it06/K074/a.txt": {Data: []byte("a")},
+	}
+
+	project, err := records.Read(tree, "sample")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkProblems(t, project, []expected{
+		{iterationPath, 0, "remove the folder if it is not of an iteration"}, {spikePath, 0, "remove the folder if it is not of a spike"},
+	})
+}
