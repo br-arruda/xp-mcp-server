@@ -1,0 +1,94 @@
+package gitstore_test
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+// manyAtOnce moves two records, takes a file out of one of them and puts new ones in folders that do not exist.
+func manyAtOnce(tree fs.FS) (gitstore.Change, error) {
+	_, err := fs.ReadFile(tree, "sample/it01/K002/old/main.go")
+	return gitstore.Change{
+		Message: "many",
+		Moves:   []records.Move{{From: story, To: "sample/it02/S001.md"}, {From: "sample/it01/K002", To: "sample/it02/K002"}},
+		Removed: []string{"sample/it02/K002/old/main.go"},
+		Files: []records.File{
+			{Path: "sample/it02/K002/src/a/main.go", Content: []byte("new")},
+			{Path: "sample/it01/K003/README.md", Content: []byte(spikeText)}, {Path: "sample/it01/K003/src/main.go", Content: []byte("new")},
+		},
+	}, err
+}
+
+func twoIterationsWithASpike(t *testing.T) (gitstore.Store, string) {
+	t.Helper()
+	store, root := sample(t)
+	mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
+	mustWrite(t, store, "code", "sample/it01/K002/old/main.go", "old")
+	return store, root
+}
+
+func TestManyMovesRemovalsAndNewFoldersAreOneCommit(t *testing.T) {
+	for name, ignored := range map[string]string{"committed": "", "ignored by the person": "main.go\n"} {
+		t.Run(name, func(t *testing.T) {
+			store, root := twoIterationsWithASpike(t)
+			byHand(t, root, ".gitignore", ignored)
+
+			if err := store.Write("sample", manyAtOnce, noAnswer); err != nil {
+				t.Fatalf("Write() error = %v", err)
+			}
+
+			checkCommits(t, root, "many D sample/it01/K002/README.md D sample/it01/K002/old/main.go "+
+				"A sample/it01/K003/README.md A sample/it01/K003/src/main.go D "+story+
+				" A sample/it02/K002/README.md A sample/it02/K002/src/a/main.go A sample/it02/S001.md")
+			if _, err := os.Stat(store.Path("sample/it02/K002/old")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the folder of the file that was removed: %v, want none", err)
+			}
+		})
+	}
+}
+
+func TestManyChangesThatGitRefusesAreAllTakenBack(t *testing.T) {
+	store, root := twoIterationsWithASpike(t)
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		change, err := manyAtOnce(tree)
+		// No command takes this message.
+		change.Message = "a\x00b"
+		return change, err
+	}, noAnswer)
+
+	if err == nil {
+		t.Error("Write() error = nil, want the failure of git")
+	}
+	checkStatus(t, root, "")
+	checkContent(t, root, "sample/it01/K002/old/main.go", "old")
+	if _, err := os.Stat(store.Path("sample/it01/K003")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the new folder: %v, want none", err)
+	}
+}
+
+func TestAFileToRemoveThatChangedMeanwhileIsAskedAgain(t *testing.T) {
+	store, root := twoIterationsWithASpike(t)
+	refusal, asked := errors.New("asked again"), 0
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		if asked++; asked == 2 {
+			return gitstore.Change{}, refusal
+		}
+		change, err := manyAtOnce(tree)
+		byHand(t, root, "sample/it01/K002/old/main.go", "by hand")
+		return change, err
+	}, noAnswer)
+
+	if !errors.Is(err, refusal) {
+		t.Errorf("Write() error = %v, want it to ask again", err)
+	}
+	checkContent(t, root, "sample/it01/K002/old/main.go", "by hand")
+	checkContent(t, root, story, before)
+}

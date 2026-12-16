@@ -70,7 +70,7 @@ func moveToTheOther(tree fs.FS, file, line string) (gitstore.Change, error) {
 	}
 	moved, _, _ := strings.Cut(file, "/")
 	return gitstore.Change{
-		Message: line, Move: &records.Move{From: from + moved, To: to + moved},
+		Message: line, Moves: []records.Move{{From: from + moved, To: to + moved}},
 		Files: []records.File{{Path: to + file, Content: append(content, line...)}},
 	}, err
 }

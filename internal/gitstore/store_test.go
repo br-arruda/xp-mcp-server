@@ -270,7 +270,7 @@ func TestARecordThatThePersonIgnoresIsStillWritten(t *testing.T) {
 	if err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
 		content, err := fs.ReadFile(tree, "sample/it01/S004.md")
 		return gitstore.Change{
-			Message: "move", Move: &records.Move{From: "sample/it01/S004.md", To: "sample/S004.md"},
+			Message: "move", Moves: []records.Move{{From: "sample/it01/S004.md", To: "sample/S004.md"}},
 			Files: []records.File{{Path: "sample/S004.md", Content: append(content, "more\n"...)}},
 		}, err
 	}, noAnswer); err != nil {
@@ -354,7 +354,7 @@ func TestWhatAPersonPutsOrTakesOutWhileItIsWrittenIsNotUndone(t *testing.T) {
 		},
 		"a story put where another moves to": {
 			func() error { return os.WriteFile(store.Path("sample/it02/S001.md"), []byte("by hand"), 0o600) },
-			gitstore.Change{Move: &records.Move{From: story, To: "sample/it02/S001.md"}},
+			gitstore.Change{Moves: []records.Move{{From: story, To: "sample/it02/S001.md"}}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -417,7 +417,7 @@ func TestAMoveTakesTheFolderWholeAndCommitsWhatWasInTheRepository(t *testing.T) 
 	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
 		content, err := fs.ReadFile(tree, "sample/it01/K002/README.md")
 		return gitstore.Change{
-			Message: "move", Move: &records.Move{From: "sample/it01/K002", To: "sample/it02/K002"},
+			Message: "move", Moves: []records.Move{{From: "sample/it01/K002", To: "sample/it02/K002"}},
 			Files: []records.File{{Path: "sample/it02/K002/README.md", Content: append(content, "more\n"...)}},
 		}, err
 	}, noAnswer)
@@ -437,7 +437,7 @@ func TestAWriteThatGitRefusesLeavesTheFilesAndTheIndexAsTheyWere(t *testing.T) {
 	for name, change := range map[string]gitstore.Change{
 		"a new folder": {Files: []records.File{{Path: "sample/it03/iteration.md", Content: []byte("new")}}},
 		"a move": {
-			Move:  &records.Move{From: story, To: "sample/it02/S001.md"},
+			Moves: []records.Move{{From: story, To: "sample/it02/S001.md"}},
 			Files: []records.File{{Path: "sample/it02/S001.md", Content: []byte("moved")}, {Path: "sample/project.md", Content: []byte("changed")}},
 		},
 	} {
@@ -499,7 +499,7 @@ func TestTheUndoOfARefusedMoveLeavesWhatAPersonPutInItsOldPlace(t *testing.T) {
 	beforeTheCommitOfXP(t, "echo mine > "+store.Path(story)+"; exit 1")
 
 	err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
-		return gitstore.Change{Message: "refused", Move: &records.Move{From: story, To: "sample/it01/S009.md"}}, nil
+		return gitstore.Change{Message: "refused", Moves: []records.Move{{From: story, To: "sample/it01/S009.md"}}}, nil
 	}, noAnswer)
 
 	if err == nil {
@@ -770,7 +770,7 @@ func TestNoWriteGoesOverAChangeByHandThatWaits(t *testing.T) {
 		},
 		"a move": {
 			map[string]string{readme: "broken", code: "package main"},
-			gitstore.Change{Move: &records.Move{From: "sample/it01/K002", To: "sample/it02/K002"}}, readme,
+			gitstore.Change{Moves: []records.Move{{From: "sample/it01/K002", To: "sample/it02/K002"}}}, readme,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -815,7 +815,7 @@ func TestNoWriteGoesOverWhatXPWouldNeverCommit(t *testing.T) {
 func TestNoWriteGoesInAFolderThatIsAnotherRepository(t *testing.T) {
 	const readme = "sample/it01/K002/README.md"
 	move := gitstore.Change{
-		Move:  &records.Move{From: "sample/it01/K002", To: "sample/it02/K002"},
+		Moves: []records.Move{{From: "sample/it01/K002", To: "sample/it02/K002"}},
 		Files: []records.File{{Path: "sample/it02/K002/README.md", Content: []byte("by xp")}},
 	}
 	for name, test := range map[string]struct {

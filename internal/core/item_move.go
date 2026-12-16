@@ -57,7 +57,7 @@ func (d *draft) moveTo(item records.Item, iteration int) error {
 	if err != nil {
 		return err
 	}
-	d.change.Move = &move
+	d.change.Moves = append(d.change.Moves, move)
 	for n, file := range d.change.Files {
 		if file.Path == item.Path && item.Path == move.From {
 			d.change.Files[n].Path = move.To
