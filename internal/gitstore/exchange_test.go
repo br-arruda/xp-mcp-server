@@ -716,6 +716,9 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 		"with the index done":         {at: "update-ref -m xp: join HEAD"},
 		"with a part of the files":    {at: "read-tree -i -m", after: func(t *testing.T, here host) { byHand(t, here.root, story, before) }},
 		"with a new file still to do": {at: "read-tree -i -m", after: func(t *testing.T, here host) { here.remove(t, "sample/it01/S003.md") }},
+		"with a number still to follow": {at: "read-tree -i -m", after: func(t *testing.T, here host) {
+			byHand(t, here.root, "sample/it01/S002.md", dependingOn("b", "[3]"))
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			here, there, remote := twoHosts(t)
@@ -723,6 +726,7 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 			mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("three from there"))
 			there.mustExchange(t)
 			mustWrite(t, here.Store, "create", "sample/it01/S003.md", titled("three from here"))
+			mustWrite(t, here.Store, "change", "sample/it01/S002.md", dependingOn("b", "[3]"))
 			byHand(t, here.root, "sample/it01/notes.md", "mine")
 			t.Run("killed", func(t *testing.T) {
 				beforeGit(t, test.at, "kill -9 $PPID; exit 1")
@@ -745,6 +749,7 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 			checkContent(t, here.root, story, titled("from there"))
 			checkContent(t, here.root, "sample/it01/S003.md", titled("three from there"))
 			checkContent(t, here.root, "sample/it01/S004.md", titled("three from here"))
+			checkContent(t, here.root, "sample/it01/S002.md", dependingOn("b", "[4]"))
 			here.mustSync(t)
 			there.mustSync(t)
 			checkContent(t, there.root, "sample/it01/S004.md", titled("three from here"))

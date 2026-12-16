@@ -1,6 +1,7 @@
 package gitstore
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"os"
@@ -98,7 +99,9 @@ type renumbering struct {
 	// Of one project: the greatest number of each kind, here, there and in the folder.
 	lastIteration, lastItem int
 
-	moves   []records.Move
+	moves []records.Move
+	// The tree that has only the moves done.
+	moved   string
 	records []Renumbered
 }
 
@@ -117,7 +120,16 @@ func (w writer) renumber(at position, base string) (commit string, r renumbering
 		}
 	}
 	if len(r.moves) == 0 {
+		r.moved = at.head
 		return at.head, r, nil
+	}
+	if r.moved, err = w.changeTree(at.head, before.difference(r.ours)); err != nil {
+		return "", r, err
+	}
+	for _, project := range r.ours.projects() {
+		if err := r.followNumbers(project); err != nil {
+			return "", r, err
+		}
 	}
 	tree, err := w.changeTree(at.head, before.difference(r.ours))
 	if err != nil {
@@ -183,6 +195,46 @@ func (r *renumbering) give(project, recordType string, from, to int, place, newP
 	r.ours.move(move)
 	r.moves = append(r.moves, move)
 	r.records = append(r.records, Renumbered{Project: project, Type: recordType, From: from, To: to})
+}
+
+// followNumbers gives the new numbers to what the items of this host depend on. What an item has as the
+// base or the other host wrote it was meant for the other item.
+func (r *renumbering) followNumbers(project string) error {
+	numbers := map[int]int{}
+	for _, record := range r.records {
+		if record.Project == project && record.Type != "iteration" {
+			numbers[record.From] = record.To
+		}
+	}
+	if len(numbers) == 0 {
+		return nil
+	}
+	parent := path.Dir(project)
+	_, oldItems := r.base.numbersOf(project)
+	_, items := r.ours.numbersOf(project)
+	for _, number := range slices.Sorted(maps.Keys(items)) {
+		file := path.Join(parent, records.FileAt(items[number]))
+		ours, base := r.ours[file], r.base[path.Join(parent, records.FileAt(oldItems[number]))]
+		if ours == "" || ours == base || ours == r.theirs[file] {
+			continue
+		}
+		mode, object, _ := strings.Cut(ours, " ")
+		_, old, _ := strings.Cut(base, " ")
+		texts, err := r.contents([]string{old, object})
+		if err != nil {
+			return err
+		}
+		followed := records.FollowNumbers(texts[0], texts[1], numbers)
+		if bytes.Equal(followed, texts[1]) {
+			continue
+		}
+		written, err := r.run(followed, "hash-object", "-w", "--stdin")
+		if err != nil {
+			return err
+		}
+		r.ours[file] = mode + " " + strings.TrimSpace(written)
+	}
+	return nil
 }
 
 // The folder also has the numbers of what waits for a correction, and is in no commit.

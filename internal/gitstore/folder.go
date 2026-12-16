@@ -23,7 +23,7 @@ const joinFile = "xp-joining"
 type advance struct {
 	From, Head, Tree string
 	// The records that took another number go first, as folders, with what git does not hold of them; and
-	// Moved is the commit that has only that done, from which each file goes to what it is in Tree.
+	// Moved is the commit or the tree that has only that done, from which each file goes to what it is in Tree.
 	Moves []records.Move
 	Moved string
 	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
