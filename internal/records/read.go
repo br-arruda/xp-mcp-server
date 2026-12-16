@@ -79,7 +79,8 @@ func (p *Project) readItem(tree fs.FS, folder, itemType string, number, iteratio
 		Position: wholeNumber(held.fields["position"]), Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"],
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
 		StartedAt: held.fields["started_at"], StartedBy: held.fields["started_by"], ClosedAt: held.fields["closed_at"],
-		DiscardReason: held.fields["discard_reason"], Origin: held.fields["origin"], Theme: held.fields["theme"],
+		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
+		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"],
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings],
 	}

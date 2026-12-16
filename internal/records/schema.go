@@ -60,7 +60,7 @@ func (n need) holds(values map[string]string, prefix string) bool {
 
 var itemFields = []field{
 	{name: "title", needed: always},
-	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded")},
+	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded", "deleted")},
 	{name: "position", correct: aPosition},
 	{name: "created_at", correct: aDate},
 	{name: "updated_at", correct: aDate},
@@ -68,6 +68,8 @@ var itemFields = []field{
 	{name: "started_by"},
 	{name: "closed_at", correct: aDate},
 	{name: "discard_reason", needed: when("status", "discarded")},
+	{name: "status_before_deletion", needed: when("status", "deleted"), correct: oneOf("pending", "in_progress", "done", "discarded")},
+	{name: "deleted_at", needed: when("status", "deleted"), correct: aDate},
 	{name: "origin"},
 	{name: "theme"},
 }

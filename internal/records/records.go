@@ -53,20 +53,23 @@ type Item struct {
 	Title     string
 	Status    string
 	// Zero is of an item without one, which comes after the others.
-	Position           int
-	Points             int
-	TimeBox            string
-	CreatedAt          string
-	UpdatedAt          string
-	StartedAt          string
-	StartedBy          string
-	ClosedAt           string
-	DiscardReason      string
-	Origin             string
-	Theme              string
-	AcceptanceCriteria string
-	Uncertainties      string
-	Findings           string
+	Position      int
+	Points        int
+	TimeBox       string
+	CreatedAt     string
+	UpdatedAt     string
+	StartedAt     string
+	StartedBy     string
+	ClosedAt      string
+	DiscardReason string
+	// Both are of a deleted item alone.
+	StatusBeforeDeletion string
+	DeletedAt            string
+	Origin               string
+	Theme                string
+	AcceptanceCriteria   string
+	Uncertainties        string
+	Findings             string
 }
 
 type Problem struct {

@@ -234,7 +234,7 @@ func TestAChangeThatWouldBreakTheRecordIsRefused(t *testing.T) {
 		edit         records.Edit
 		says         string
 	}{
-		{"a status that does not exist", storyFile, records.SetField("status", "doing"), "pending, in_progress, done or discarded"},
+		{"a status that does not exist", storyFile, records.SetField("status", "doing"), "pending, in_progress, done, discarded or deleted"},
 		{"an empty title", storyFile, records.SetField("title", ""), `"title" is empty`},
 		{"a needed field removed", storyFile, records.RemoveField("title"), `"title" is missing`},
 		{"a field that a story does not have", storyFile, records.SetField("time_box", "2h"), `no field "time_box"`},

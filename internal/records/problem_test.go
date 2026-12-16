@@ -93,7 +93,7 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 			"fields with values that are not accepted", storyPath,
 			"---\ntitle: [a]\nstatus: doing\nposition: first\npoints: 4\ncreated_at: yesterday\n---\n" + criteria,
 			[]expected{
-				{storyPath, 2, `"title" holds a list`}, {storyPath, 3, "pending, in_progress, done or discarded"},
+				{storyPath, 2, `"title" holds a list`}, {storyPath, 3, "pending, in_progress, done, discarded or deleted"},
 				{storyPath, 4, "whole number"}, {storyPath, 5, "1, 2, 3, 5, 8, 13 or 21"}, {storyPath, 6, "2026-01-31"},
 			},
 		},
