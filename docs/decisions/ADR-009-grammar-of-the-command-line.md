@@ -4,7 +4,8 @@
 **Status:** Accepted — revised in place on 2026-12-15: the type after the flags; the words of
 the command line reserved, so that no label can be one; the flags of the program itself and the
 verb that installs the skill. Revised in place on 2026-12-16: items and iterations are named by their
-number, and only a project has a label; the verbs `sync` and `check`
+number, and only a project has a label; the verbs `sync` and `check`; a flag given more
+than once
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -46,6 +47,9 @@ so a person could not find the name of a record to act on it.
 - `xp install skill` follows the grammar with a type that takes no number, as `settings` does.
   It needs no project and no repository (ADR-010), as `xp edit settings --program`, which is of the host
   (ADR-003).
+- A flag is given only once, and given again it is refused, so that nothing the person wrote is lost in silence.
+  `--program` may be repeated, and so may `--acceptance-criteria` and `--uncertainties`, which hold one
+  markdown text: given more than once, each is an item of a list, in the order given.
 - What a command has to say besides its answer, as what waits to be sent or a number that changed, goes to
   the error output, and into the record with `--output json` or `--output yaml`.
 - The verbs match the tools of the MCP server, which already put the verb first

@@ -21,6 +21,7 @@ const usage = `usage: %[1]s <verb> [type] [flags] <number>
 The verb comes first, then the type of record. For a story or a spike the type may be left out,
 because one number names one story or spike in the whole project: 66, or S066 as its file is named.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
+A flag is given only once, except --acceptance-criteria, --uncertainties and --program.
 
   mcp                                start the MCP server over standard input and output
   backlog                            print the open backlog of the project
@@ -307,14 +308,15 @@ func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path
 func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
 	define(flags)
-	recordType, positional, _ := typed(flags, args, []string{word}, nil)
-	switch {
-	case recordType == "":
-		return nil, false
-	case args[0] == word:
+	if len(args) > 0 && args[0] == word {
 		return args[1:], true
 	}
-	return append(slices.Clone(args[:len(args)-len(positional)-1]), positional...), true
+	// What is wrong in the flags is told by the command that takes them, so here it is not.
+	flags.SetOutput(io.Discard)
+	if flags.Parse(args) != nil || flags.Arg(0) != word {
+		return nil, false
+	}
+	return slices.Concat(args[:len(args)-flags.NArg()], flags.Args()[1:]), true
 }
 
 func showText(args []string, stdout io.Writer) error {
@@ -494,7 +496,36 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	if err != nil {
 		return misuse{err.Error()}
 	}
+	if name := givenTwice(flags, args); name != "" {
+		return invalidValue{"--" + name + " is given more than once; give it only once"}
+	}
 	return nil
+}
+
+var repeatableFlags = []string{"acceptance-criteria", "uncertainties", "program"}
+
+// givenTwice reads again what was already accepted, because the package flag keeps only the last value.
+func givenTwice(flags *flag.FlagSet, args []string) (name string) {
+	seen := map[string]bool{}
+	again := flag.NewFlagSet("", flag.ContinueOnError)
+	again.SetOutput(io.Discard)
+	flags.VisitAll(func(each *flag.Flag) {
+		note := func(string) error {
+			if seen[each.Name] && !slices.Contains(repeatableFlags, each.Name) {
+				name = each.Name
+				return errors.New("given twice")
+			}
+			seen[each.Name] = true
+			return nil
+		}
+		if yesOrNo, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && yesOrNo.IsBoolFlag() {
+			again.BoolFunc(each.Name, "", note)
+			return
+		}
+		again.Func(each.Name, "", note)
+	})
+	_ = again.Parse(args)
+	return name
 }
 
 func checkCount(positional, arguments []string) error {

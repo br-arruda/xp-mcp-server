@@ -294,9 +294,10 @@ xp sync
 ```
 
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
-own, such as `## Notes`. `--project <label>` is for a repository with more than one project. `--output json`
-or `yaml` prints the record for a script. `xp --help` lists the commands, and
-`xp <verb> [type] --help` the flags of one.
+own, such as `## Notes`. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
+an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
+repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
+lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed
 iteration, the lists put a `!` beside its number and say below what to correct, in which file. `xp check` lists
