@@ -76,7 +76,10 @@ func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer fu
 	if err == nil {
 		err = answer(os.DirFS(s.Path()))
 	}
-	return errors.Join(err, lock.Close())
+	if err = errors.Join(err, lock.Close()); err == nil {
+		s.clean()
+	}
+	return err
 }
 
 type writer struct {

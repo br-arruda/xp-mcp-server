@@ -468,12 +468,17 @@ func TestAWriteThatGitRefusesLeavesTheFilesAndTheIndexAsTheyWere(t *testing.T) {
 // What the script does comes after xp wrote the files and before its git commits them.
 func beforeTheCommitOfXP(t *testing.T, script string) {
 	t.Helper()
+	beforeGit(t, "commit --quiet --only", script)
+}
+
+func beforeGit(t *testing.T, command, script string) {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
 	folder := t.TempDir()
-	wrapper := "#!/bin/sh\ncase \"$*\" in *\" commit --quiet --only \"*)\n" + script + "\n;; esac\nexec " + git + " \"$@\"\n"
+	wrapper := "#!/bin/sh\ncase \"$*\" in *\" " + command + " \"*)\n" + script + "\n;; esac\nexec " + git + " \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(folder, "git"), []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -539,6 +544,57 @@ func TestAChangeThatAPersonCommittedFirstIsWritten(t *testing.T) {
 			checkCommits(t, root, want...)
 			checkStatus(t, root, "")
 		})
+	}
+}
+
+func TestGitDecidesWhenToCleanTheRepositoryAfterAWrite(t *testing.T) {
+	store, root := sample(t)
+	packs := func() int {
+		found, err := filepath.Glob(filepath.Join(root, ".git", "objects", "pack", "*.pack"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(found)
+	}
+	gittest.Git(t, root, "repack", "--quiet")
+	mustWrite(t, store, "change", story, before+"one\n")
+	gittest.Git(t, root, "repack", "--quiet")
+	mustWrite(t, store, "change", story, before+"two\n")
+	if packs() != 2 {
+		t.Fatalf("%d packs, want the 2 that git finds few", packs())
+	}
+	gittest.Git(t, root, "config", "gc.autoPackLimit", "1")
+
+	mustWrite(t, store, "change", story, before+"three\n")
+
+	for deadline := time.Now().Add(10 * time.Second); packs() != 1; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d packs, want them joined in one", packs())
+		}
+	}
+	// It ends after it leaves one pack.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(root, ".git", "gc.pid")); err != nil || time.Now().After(deadline) {
+			break
+		}
+	}
+	gittest.Git(t, root, "fsck", "--strict")
+}
+
+func TestNoWriteWaitsForTheCleaning(t *testing.T) {
+	store, _ := sample(t)
+	started := filepath.Join(t.TempDir(), "started")
+	beforeGit(t, "gc --auto", "echo > "+started+"; sleep 3 < /dev/null > /dev/null 2>&1 &")
+	start := time.Now()
+
+	mustWrite(t, store, "change", story, before+"one\n")
+	mustWrite(t, store, "change", story, before+"two\n")
+
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("the writes took %v, want none to wait", took)
+	}
+	if _, err := os.Stat(started); err != nil {
+		t.Errorf("the cleaning did not start: %v", err)
 	}
 }
 

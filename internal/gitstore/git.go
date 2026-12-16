@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// What a configuration, the one of the repository included, could use to change a record, to stop a
-// commit or to leave a git running after it.
+// What a configuration, the one of the repository included, could use to change a record or to stop a
+// commit.
 var neutral = []string{
 	"-c", "commit.gpgSign=false",
 	"-c", "core.hooksPath=" + os.DevNull,
@@ -21,9 +21,10 @@ var neutral = []string{
 	"-c", "core.excludesFile=" + os.DevNull,
 	"-c", "core.fsmonitor=false",
 	"-c", "core.fsync=committed,reference",
-	"-c", "gc.auto=0",
-	"-c", "maintenance.auto=false",
 }
+
+// The cleaning that a commit starts by itself goes on after it, and would hold the lock of xp.
+var withoutCleaning = append(slices.Clone(neutral), "-c", "gc.auto=0", "-c", "maintenance.auto=false")
 
 type gitFailure struct{ command, message string }
 
@@ -63,13 +64,21 @@ func (s Store) initialize() error {
 }
 
 func (w writer) run(stdin []byte, args ...string) (string, error) {
-	cmd := exec.Command("git", append(slices.Clone(neutral), args...)...)
+	cmd := exec.Command("git", append(slices.Clone(withoutCleaning), args...)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)
 	cmd.Env = environment("GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)
 	cmd.Stdin = bytes.NewReader(stdin)
 	// The lock goes along, so that a git that outlives a killed xp still keeps the next one waiting.
 	cmd.ExtraFiles = []*os.File{w.lock}
 	return runCommand(cmd, args[0])
+}
+
+// clean lets git decide, as it does after the commits of a person, and go on by itself. It is for
+// after the lock was given back, and what fails in it is no failure of a write.
+func (s Store) clean() {
+	cmd := exec.Command("git", append(slices.Clone(neutral), "-c", "gc.autoDetach=true", "gc", "--auto", "--quiet")...)
+	cmd.Dir, cmd.Env = s.root, environment("GIT_DIR="+s.git())
+	_ = cmd.Run()
 }
 
 func (w writer) runOn(paths []string, args ...string) error {
