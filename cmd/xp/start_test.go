@@ -75,3 +75,25 @@ func TestSyncWarnsOfAStartThatWasLost(t *testing.T) {
 		t.Errorf("xp sync printed %q and %q with exit status %d, want the warning %q", stdout, stderr, status, want)
 	}
 }
+
+func TestAnotherChangeOfAnItemWhoseStartWasLostIsASuccessWithTheWarning(t *testing.T) {
+	checkout, remote, on := hosts(t)
+	on("laptop")
+	mustRun(t, checkout, "create", "project", "feature-a")
+	mustRun(t, checkout, "create", "iteration", "First")
+	createStory(t, checkout, "One")
+	on("desk")
+	mustRun(t, checkout, "backlog")
+	back := away(t, remote)
+	mustRun(t, checkout, "status", "1", "in_progress")
+	back()
+	on("laptop")
+	mustRun(t, checkout, "status", "1", "in_progress")
+	on("desk")
+
+	stdout, stderr, status := runBuiltXP(t, checkout, "status", "1", "done")
+
+	if status != 0 || stdout != "Story 1 of iteration 1 is now done.\n" || !strings.Contains(stderr, "was already started on laptop") {
+		t.Errorf("xp status printed %q and %q with exit status %d, want the change, the warning and 0", stdout, stderr, status)
+	}
+}

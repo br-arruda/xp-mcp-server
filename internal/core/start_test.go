@@ -240,3 +240,26 @@ func TestTheNoticeOfALostStartOffersNoTakeOverOfWhatIsConcluded(t *testing.T) {
 		})
 	}
 }
+
+func TestAStartThatWasLostInOneProjectIsNotOfTheItemWithTheSameNumberInAnother(t *testing.T) {
+	h, here := startedThere(t)
+	back := h.away(t)
+	if _, err := start(here, "1", readItem(t, here.AsItIsHere(), "1").Version, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	createProject(t, here, "other")
+	_, withoutIteration := here.CreateIteration(core.NewIteration{Project: "other", Title: "First"})
+	other, err := here.CreateStory(core.NewItem{Project: "other", Iteration: "1", Title: "b", AcceptanceCriteria: "- b"})
+	if err != nil || withoutIteration != nil {
+		t.Fatal(err, withoutIteration)
+	}
+	back()
+	here = h.on(t, "here")
+
+	done, err := here.ChangeItemStatus(core.StatusChange{Project: "other", Number: "1", Version: other.Version, Status: "done"})
+
+	checkStarted(t, here, startedOnThere)
+	if err != nil || done.Status != "done" || here.LostStart(done) {
+		t.Errorf("the change of story 1 of another project = %+v (%v), want it done and not taken for a start that was lost", done, err)
+	}
+}
