@@ -133,8 +133,8 @@ func TestAStoryCreatedOfflineWithANumberThatIsTakenIsAnsweredWithTheNewOne(t *te
 		t.Errorf("CreateStory() = %+v, want the story as it is after what arrived", story)
 	}
 	checkNotices(t, here, "your story 1 is now 3, because another host created 1 (project sample; there: commit ")
-	if remote := here.Remote(); len(remote.Renumbered) != 1 || remote.Renumbered[0].Changed.SHA == "" || remote.Renumbered[0].Created.SHA == "" {
-		t.Errorf("renumbered = %+v, want the two commits", remote.Renumbered)
+	if remote := here.Remote(); len(remote.Renumbered) != 1 || remote.Renumbered[0].Changed.SHA == "" || remote.Renumbered[0].Created.SHA == "" || remote.Renumbered[0].Project != "sample" {
+		t.Errorf("renumbered = %+v, want the label of the project and the two commits", remote.Renumbered)
 	}
 	if story := readItem(t, here, "3"); story.Title != "offline" {
 		t.Errorf("the story 3 = %+v, want the one created offline", story)

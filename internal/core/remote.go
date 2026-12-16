@@ -123,7 +123,11 @@ func (w Workspace) untoldNumbers(place config.Place) []Renumbered {
 	given := w.exchanges.given[place]
 	given.Renumbered = untold.Renumbered
 	w.exchanges.given[place] = given
-	return w.storeIn(place).WithCommits(untold.Renumbered)
+	shown := w.storeIn(place).WithCommits(untold.Renumbered)
+	for n := range shown {
+		shown[n].Project = strings.TrimPrefix(shown[n].Project, w.name()+"/")
+	}
+	return shown
 }
 
 // placesOf answers where the project may be; without its label, any place of this repository may have it.
@@ -179,7 +183,7 @@ func waits(out gitstore.Outcome) string {
 func (w Workspace) sayRenumbered(all []Renumbered) []said {
 	var sentences []said
 	for _, one := range all {
-		sentences = append(sentences, said{renumbered: &one, project: strings.TrimPrefix(one.Project, w.name()+"/")})
+		sentences = append(sentences, said{renumbered: &one, project: one.Project})
 	}
 	return sentences
 }
