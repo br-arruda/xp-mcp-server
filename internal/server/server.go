@@ -82,7 +82,9 @@ func New(workingDir, build string) *mcp.Server {
 		"Change the status of one story or spike "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. Concluding a spike, the change to done, needs its findings. Asking for the status the item already has is "+
-			"refused, saying since when it has it and, for an item in progress, who started it when known. An item may start before "+
+			"refused. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
+			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
+			"then says who had it. An item may start before "+
 			"what it depends on is done, and then the answer has a warning that says which: tell the person. It needs the "+
 			"version answered by the last read or change of the item, and answers the next one; when the item changed since, "+
 			"the change is refused and the refusal carries the item as it is now, with its version.")
@@ -345,12 +347,13 @@ type changeItemStatusArguments struct {
 	Reason   string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
 	Findings string `json:"findings,omitempty" jsonschema:"what the spike found out, one markdown text without headings of level 1 or 2; required to conclude a spike, the change to done, and refused for a story or with any other status"`
 	By       string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
+	TakeOver bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
 }
 
 func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
 	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Number: string(in.Number), Version: in.Version, Status: in.Status, Reason: in.Reason,
-		Findings: in.Findings, By: in.By,
+		Findings: in.Findings, By: in.By, TakeOver: in.TakeOver,
 	})
 }
 

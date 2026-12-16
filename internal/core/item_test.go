@@ -257,7 +257,7 @@ func TestWhichStatusChangesAreAllowed(t *testing.T) {
 			case status == "done" || status == "discarded":
 				checkRefused(t, status+" to "+to, err, "story "+number+" is "+status+" since ", "never changes again")
 			case status == to:
-				checkRefused(t, status+" to "+to, err, "story "+number+" is already "+status+" since ")
+				checkRefused(t, status+" to "+to, err, "story "+number+" is already "+strings.ReplaceAll(status, "_", " "), " since ")
 			case err != nil:
 				t.Errorf("%s to %s error = %v, want it allowed", status, to, err)
 			}

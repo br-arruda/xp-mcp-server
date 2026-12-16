@@ -116,13 +116,17 @@ func TestChangeItemStatusReturnsTheItemAsItIsAndWhoStartedItIsShown(t *testing.T
 	var backlog core.Backlog
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 	again := callToolError(t, session, "change_item_status", map[string]any{"number": 1, "version": started.Version, "status": "in_progress"})
+	taken := changeStatus(t, session, 1, map[string]any{"status": "in_progress", "take_over": true, "by": "agent 8"})
+	if taken.StartedBy != "agent 8" || !strings.HasPrefix(taken.TakenFrom, `on laptop, by "agent 7", since `) {
+		t.Errorf("a take over = %+v, want it of agent 8 and taken from agent 7", taken)
+	}
 	discarded := changeStatus(t, session, 1, map[string]any{"status": "discarded", "reason": "Replaced by story 2"})
 	reopened := callToolError(t, session, "change_item_status", map[string]any{"number": 1, "version": discarded.Version, "status": "pending"})
 
 	if started.Status != "in_progress" || started.StartedBy != "agent 7" || started.StartedAt == "" || backlog.Iterations[0].Items()[0].StartedBy != "agent 7" {
 		t.Errorf("started = %+v and backlog = %+v, want it started by agent 7", started, backlog)
 	}
-	if want := "story 1 is already in_progress since " + started.StartedAt + ` by "agent 7"`; !strings.Contains(again, want) {
+	if want := `story 1 is already in progress on laptop, by "agent 7", since `; !strings.Contains(again, want) || !strings.Contains(again, "with take_over in the tool") {
 		t.Errorf("a second start error = %q, want one containing %q", again, want)
 	}
 	if discarded.Status != "discarded" || discarded.DiscardReason != "Replaced by story 2" || discarded.ClosedAt == "" ||

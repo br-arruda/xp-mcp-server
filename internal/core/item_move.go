@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"path"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -29,8 +30,8 @@ func (w Workspace) MoveItem(move ItemMove) (Item, error) {
 			return err
 		}
 		if held.Status != statusPending {
-			return fmt.Errorf("%s %d is %s since %s; only a pending %s changes iteration, because the work "+
-				"started on it belongs to the iteration it was started in", held.Type, held.Number, held.Status, since(held), held.Type)
+			return fmt.Errorf("%s; only a pending %s changes iteration, because the work "+
+				"started on it belongs to the iteration it was started in", strings.TrimSpace(fmt.Sprintf("%s %d is in progress %s", held.Type, held.Number, whoHas(held))), held.Type)
 		}
 		if number == held.Iteration {
 			return fmt.Errorf("%s %d is already in iteration %d", held.Type, held.Number, number)

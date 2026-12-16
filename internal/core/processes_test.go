@@ -130,7 +130,7 @@ func TestTwoProcessesWritingAtOnceLoseNothingAndGiveNoNumberTwice(t *testing.T) 
 }
 
 func TestTwoProcessesWritingFromTheSameVersionAtOnceOnlyOneSucceeds(t *testing.T) {
-	for role, says := range map[string]string{"start": "story 1 is already in_progress since", "change": "changed since version", "write text": `"text":"written"`} {
+	for role, says := range map[string]string{"start": "story 1 is already in progress on laptop, since", "change": "changed since version", "write text": `"text":"written"`} {
 		t.Run(role, func(t *testing.T) {
 			checkout := newCheckout(t)
 			workspace := openWorkspace(t, checkout)

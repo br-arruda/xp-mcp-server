@@ -41,6 +41,23 @@ func TestAMoveOrAStatusChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *t
 	}
 }
 
+func TestAStartFromAReadOlderThanAnotherStartIsToldWhoHasTheItem(t *testing.T) {
+	workspace, _ := storyChangedElsewhere(t)
+	read, err := workspace.ReadItem(core.ItemName{Number: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := changeItemStatus(workspace, read, core.StatusChange{Number: "1", Status: "in_progress"}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = changeItemStatus(workspace, read, core.StatusChange{Number: "1", Status: "in_progress"})
+
+	if err == nil || !strings.HasPrefix(err.Error(), "story 1 is already in progress on laptop, since ") {
+		t.Errorf("a second start error = %v, want who has the story", err)
+	}
+}
+
 func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 	t.Helper()
 	gittest.IsolateFromTheUser(t)

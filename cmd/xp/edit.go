@@ -194,8 +194,8 @@ func changeItem(workspace core.Workspace, read core.Item, change core.ItemChange
 
 // The core refuses a stale version with the item as JSON; a person reads it as xp show prints it.
 func shownIfStale(workspace core.Workspace, read core.Item, project string, err error) error {
-	if err == nil {
-		return nil
+	if _, taken := errors.AsType[core.AlreadyInProgress](err); err == nil || taken {
+		return err
 	}
 	current, readErr := workspace.ReadItem(core.ItemName{Project: project, Number: strconv.Itoa(read.Number)})
 	if readErr != nil || current.Version == read.Version {

@@ -42,8 +42,9 @@ type Item struct {
 
 	// What it depends on and is not done, while it is open.
 	Needs []int `json:"needs,omitempty"`
-	// Only the answer to its start has it.
-	Warning string `json:"warning,omitempty"`
+	// Only the answer to its start has them.
+	Warning   string `json:"warning,omitempty"`
+	TakenFrom string `json:"taken_from,omitempty"`
 
 	// The label of the project, which the answers do not say of each item.
 	Project  string   `json:"-"`

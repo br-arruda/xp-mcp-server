@@ -136,8 +136,49 @@ func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
 	if story.StartedBy != "agent 7" {
 		t.Errorf("story after xp status --by = %+v, want it started by \"agent 7\"", story)
 	}
-	if want := `xp status: story 1 is already in_progress since ` + story.StartedAt + ` by "agent 7"` + "\n"; again != want {
+	at, err := time.Parse(time.RFC3339, story.StartedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := `on laptop, by "agent 7", since ` + at.Local().Format("2006-01-02 15:04")
+	if want := `xp status: story 1 is already in progress ` + who + "; agree with who has it, or take it over with xp status --take-over 1 in_progress, or with take_over in the tool\n"; again != want {
 		t.Errorf("xp status of a story in progress: error output %q, want %q", again, want)
+	}
+
+	taken := mustRun(t, checkout, "status", "--take-over", "1", "in_progress")
+	if want := "Story 1 of iteration 1 is now in_progress.\nIt was taken over from who had it " + who + ".\n"; taken != want {
+		t.Errorf("xp status --take-over printed %q, want %q", taken, want)
+	}
+	_, stderr, _ = runXP(t, checkout, "status", "--take-over", "1", "done")
+	if want := "xp status: --take-over applies only to the change to in_progress\n"; stderr != want {
+		t.Errorf("xp status --take-over 1 done: error output %q, want %q", stderr, want)
+	}
+}
+
+func TestOfTwoCommandsThatStartTheSameStoryAtOnceOneWinsAndTheOtherIsToldWhoHasIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	commands, outputs := make([]*exec.Cmd, 6), make([]strings.Builder, 6)
+	for n := range commands {
+		commands[n] = exec.Command(binary, "status", "1", "in_progress")
+		commands[n].Dir, commands[n].Stdout, commands[n].Stderr = checkout, &outputs[n], &outputs[n]
+		if err := commands[n].Start(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	won := 0
+	for n, command := range commands {
+		if command.Wait() == nil {
+			won++
+		} else if !strings.HasPrefix(outputs[n].String(), "xp status: story 1 is already in progress on laptop, since ") {
+			t.Errorf("a command that lost printed %q, want who has the story", outputs[n].String())
+		}
+	}
+
+	if won != 1 {
+		t.Errorf("%d commands started the story, want one", won)
 	}
 }
 
@@ -426,7 +467,7 @@ func TestMoveTakesAPendingItemToAnotherIterationWithTheRefusalsOfTheTool(t *test
 	}{
 		{[]string{"move", "--iteration", "2", "2"}, []string{`Story 2 is now in iteration 2.`}, nil},
 		{[]string{"move", "3"}, nil, []string{`xp move: moving a story needs --iteration`}},
-		{[]string{"move", "--iteration", "2", "1"}, nil, []string{`xp move: story 1 is in_progress since `}},
+		{[]string{"move", "--iteration", "2", "1"}, nil, []string{`xp move: story 1 is in progress on laptop, since `}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 

@@ -16,16 +16,23 @@ type StatusChange struct {
 	Reason   string
 	Findings string
 	By       string
+	// Starts also what somebody has in progress.
+	TakeOver bool
 }
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
+	takenFrom := ""
 	item, err := w.writeItem(name, findItem, func(d *draft, held records.Item) error {
 		if err := checkStatusChange(held, change); err != nil {
 			return err
 		}
 		if err := w.refuseStale(d, held, change.Version); err != nil {
 			return err
+		}
+		takenFrom = ""
+		if held.Status == statusInProgress && change.Status == statusInProgress {
+			takenFrom = whoHas(held)
 		}
 		d.says(held.Path, change.Status)
 		edits, err := editsOfStatus(change, now())
@@ -34,6 +41,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		}
 		return d.edit(held.Path, edits...)
 	})
+	item.TakenFrom = takenFrom
 	if err == nil && change.Status == statusInProgress && len(item.Needs) > 0 {
 		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
 	}
@@ -84,8 +92,15 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	if err := refuseIfClosed(item); err != nil {
 		return err
 	}
-	if item.Status == change.Status {
-		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, since(item))
+	if item.Status == statusInProgress && change.Status == statusInProgress {
+		if who := whoHas(item); who != "" && !change.TakeOver {
+			return AlreadyInProgress{fmt.Sprintf("%s %d is already in progress %s; %s", item.Type, item.Number, who, howToTakeOver(item.Number))}
+		}
+	} else if item.Status == change.Status {
+		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, item.UpdatedAt)
+	}
+	if change.TakeOver && change.Status != statusInProgress {
+		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
 	}
 	discards := change.Status == statusDiscarded
 	if discards && change.Reason == "" {
@@ -117,14 +132,4 @@ func refuseClosed(itemType string, number int, status, closedAt string) error {
 		return fmt.Errorf("%s %d is %s since %s; a done or discarded %s never changes again", itemType, number, status, closedAt, itemType)
 	}
 	return nil
-}
-
-func since(item records.Item) string {
-	if item.Status == statusInProgress && item.StartedBy != "" {
-		return fmt.Sprintf("%s by %q", item.StartedAt, item.StartedBy)
-	}
-	if item.Status == statusInProgress {
-		return item.StartedAt
-	}
-	return item.UpdatedAt
 }
