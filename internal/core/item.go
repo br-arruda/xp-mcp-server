@@ -60,7 +60,10 @@ type Item struct {
 // one stays valid when one of them is done. The prose outside the sections is left out too: it has a
 // version of its own, that of the text; and so is the code beside the report, which is written apart.
 func versionOfItem(item Item) (string, error) {
-	item.Version, item.Path, item.Problems, item.Needs, item.Code = "", "", nil, nil, nil
+	item.Version, item.Path, item.Problems, item.Needs = "", "", nil, nil
+	if item.Code != nil && item.Code.Commit == "" {
+		item.Code = nil
+	}
 	content, err := json.Marshal(item)
 	return versionOf(content), err
 }

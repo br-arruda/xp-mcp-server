@@ -86,7 +86,7 @@ var storySchema = schema{
 
 var spikeSchema = schema{
 	record:   "spike",
-	fields:   append(slices.Clone(itemFields), field{name: "time_box", needed: always}),
+	fields:   append(slices.Clone(itemFields), field{name: "time_box", needed: always}, field{name: code, correct: aCode}),
 	sections: []neededSection{{uncertainties, always}, {findings, when("status", "done")}},
 }
 

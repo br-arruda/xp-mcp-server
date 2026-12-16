@@ -15,7 +15,9 @@ type StatusChange struct {
 	Status   string
 	Reason   string
 	Findings string
-	By       string
+	// Where a concluded spike has its code in the repository of the code, as records.ParseCode reads it.
+	Code string
+	By   string
 	// Starts also what somebody has in progress.
 	TakeOver bool
 }
@@ -41,6 +43,9 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		edits, err := editsOfStatus(change, now())
 		if err != nil {
 			return err
+		}
+		if change.Code != "" {
+			edits = append(edits, editOfCode(d.project, held, change.Code))
 		}
 		return d.edit(held.Path, edits...)
 	})
@@ -121,6 +126,9 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	}
 	if !concludesASpike && change.Findings != "" {
 		return ArgumentError{Argument: findingsField, After: " applies only to concluding a spike"}
+	}
+	if !concludesASpike && change.Code != "" {
+		return ArgumentError{Argument: "code", After: " applies only to concluding a spike"}
 	}
 	return nil
 }

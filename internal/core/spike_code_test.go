@@ -3,6 +3,7 @@ package core_test
 import (
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -41,5 +42,77 @@ func TestTheCodeBesideTheReportOfASpikeIsAnsweredWithHowToOpenItAndIsNoChangeOfT
 	}
 	if found := fileAfter(t, home, read.Code.Open, "probe/main.go"); found != "package probe\n" {
 		t.Errorf("%s opens %q, want the code", read.Code.Open, found)
+	}
+}
+
+// commitInABranch leaves another branch checked out, where the file is not.
+func commitInABranch(t *testing.T, checkout, branch, file, content string) (commit string) {
+	t.Helper()
+	gittest.Git(t, checkout, "switch", "--quiet", "--create", branch)
+	gittest.WriteFile(t, filepath.Join(checkout, file), content)
+	gittest.Git(t, checkout, "add", "--all")
+	gittest.Git(t, checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "--message", "spike")
+	commit = strings.TrimSpace(gittest.Git(t, checkout, "rev-parse", "--short", "HEAD"))
+	gittest.Git(t, checkout, "switch", "--quiet", "-")
+	return commit
+}
+
+func TestTheCodeInABranchIsKeptWithItsCommitAndOpensWhileAnotherIsCheckedOut(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "sample")
+	createIteration(t, workspace, "First")
+	if _, err := workspace.ChangeSettings(core.SettingsChange{Artifact: "spikes", Storage: "repository", Path: "lab of spikes/", Version: readSettings(t, workspace).Version}); err != nil {
+		t.Fatal(err)
+	}
+	commit := commitInABranch(t, checkout, "spike/probe", "lab of spikes/K001/main.go", "package probe\n")
+	createSpike(t, workspace, "1", "Spike")
+
+	concluded := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done", Findings: "It does.", Code: "spike/probe@" + commit})
+
+	if concluded.Code == nil {
+		t.Fatalf("concluded = %+v, want it with its code", concluded)
+	}
+	want := core.SpikeCode{Folder: "lab of spikes/K001", Branch: "spike/probe", Commit: commit, Open: concluded.Code.Open}
+	if *concluded.Code != want {
+		t.Errorf("the code = %+v, want %+v", *concluded.Code, want)
+	}
+	inside := filepath.Join(checkout, "docs")
+	gittest.WriteFile(t, filepath.Join(inside, "notes.md"), "")
+	for _, dir := range []string{checkout, inside, inside} {
+		if found := fileAfter(t, dir, want.Open, "main.go"); !strings.HasSuffix(found, "\npackage probe\n") {
+			t.Errorf("%s opens %q, want the code", want.Open, found)
+		}
+	}
+	if content := files(t)["acme/repo/sample/it01/K001/README.md"]; !strings.Contains(content, "\ncode: spike/probe@"+commit+":lab of spikes/K001\n") {
+		t.Errorf("the record is %s, want the branch, the commit and the folder in it", content)
+	}
+}
+
+func TestTheCodeOfAnOpenSpikeIsChangedAndTakenAwayAndACommitThatIsNotHereIsKeptAsGiven(t *testing.T) {
+	workspace := newProject(t)
+	createSpike(t, workspace, "1", "Spike")
+	change := func(code string) core.Item {
+		t.Helper()
+		item, err := workspace.ChangeItem(core.ItemChange{Number: "1", Version: readItem(t, workspace, "1").Version, Fields: map[string]any{"code": code}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+
+	given := change("spike/probe@1a2b3c4")
+	elsewhere := change("spike/probe@1a2b3c4:old/place")
+	none := change("")
+
+	if given.Code == nil || *given.Code != (core.SpikeCode{Branch: "spike/probe", Commit: "1a2b3c4", Open: given.Code.Open}) {
+		t.Errorf("the code = %+v, want it with no folder while the setting names none", given.Code)
+	}
+	if elsewhere.Code == nil || elsewhere.Code.Folder != "old/place" || elsewhere.Version == given.Version {
+		t.Errorf("the spike = %+v, want the folder that was given and another version", elsewhere)
+	}
+	if none.Code != nil {
+		t.Errorf("the code = %+v, want none", none.Code)
 	}
 }

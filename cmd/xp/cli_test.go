@@ -201,6 +201,7 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 			`--reason applies only to a discard`},
 		{[]string{"status", "--project", "feature-a", "--findings", "It works.", "1", "done"},
 			`--findings applies only to concluding a spike`},
+		{[]string{"status", "--project", "feature-a", "--code", "spike/probe@1a2b3c4", "1", "done"}, `--code applies only to concluding a spike`},
 		{[]string{"status", "--project", "feature-a", "2", "done"}, `concluding a spike needs --findings`},
 		{[]string{"status", "--project", "feature-a", "2", "discarded"}, `discarding a spike needs --reason`},
 		{[]string{"status", "--project", "feature-a", "1", "finished"},
@@ -649,7 +650,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
 			"the language of the records with \"xp edit settings --mode <repository|user|fixed> [--language <name>] language\", " +
 			"the heading of a section with \"xp edit settings --heading <text> <section>\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
-			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin", "-uncertainties", "-time-box"}},
+			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin", "-uncertainties", "-time-box", "-code"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|iteration] [flags] <number>\n" +
 			"Without --from it opens $EDITOR on the text and writes what was saved. What is in the editor is a file of .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|<section>\n",
@@ -657,7 +658,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"move", "--help"}, "usage: xp move [story|spike] [flags] <number>\n", []string{"-project", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <number>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [story|spike] [flags] <number> <status>\n",
-			[]string{"-project", "-reason", "-findings", "-by"}},
+			[]string{"-project", "-reason", "-findings", "-code", "-by"}},
 		{[]string{"delete", "--help"}, "usage: xp delete [story|spike] [flags] <number>\n", []string{"-project", "-output"}},
 		{[]string{"recover", "--help"}, "usage: xp recover [story|spike] [flags] <number> <status>\n", []string{"-project", "-output"}},
 	} {

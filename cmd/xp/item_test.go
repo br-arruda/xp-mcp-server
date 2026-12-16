@@ -79,6 +79,28 @@ File: /K003/README.md
 Code: /K003
 To open it: cd /K003
 `},
+		"a spike with code in a branch": {core.Item{
+			Type: "spike", Number: 3, Iteration: 1, Title: "Branch", Status: "pending", TimeBox: "2h", Path: "/K003/README.md",
+			Code: &core.SpikeCode{Folder: "spikes/K003", Branch: "spike/probe", Commit: "1a2b3c4", Open: "git"},
+		}, `Spike 3: Branch
+Iteration: 1
+Status: pending
+Time box: 2h
+File: /K003/README.md
+Code: spikes/K003 in the commit 1a2b3c4 of the branch spike/probe
+To open it: git
+`},
+		"a spike with code in a branch and no folder": {core.Item{
+			Type: "spike", Number: 3, Iteration: 1, Title: "Branch", Status: "pending", TimeBox: "2h", Path: "/K003/README.md",
+			Code: &core.SpikeCode{Branch: "spike/probe", Commit: "1a2b3c4", Open: "git"},
+		}, `Spike 3: Branch
+Iteration: 1
+Status: pending
+Time box: 2h
+File: /K003/README.md
+Code: in the commit 1a2b3c4 of the branch spike/probe
+To open it: git
+`},
 		"a pending story whose file has problems": {core.Item{
 			Type: "story", Number: 1, Iteration: 1, Title: "Story one", Status: "pending", Path: "/S001.md",
 			Problems: []string{"/S001.md:3: one", "/S001.md:4: other"},

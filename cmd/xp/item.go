@@ -40,7 +40,7 @@ func writeItem(w io.Writer, item core.Item) error {
 	writeField(&out, "Discard reason", item.DiscardReason)
 	writeField(&out, "File", item.Path)
 	if item.Code != nil {
-		writeField(&out, "Code", item.Code.Folder)
+		writeField(&out, "Code", placeOf(*item.Code))
 		writeField(&out, "To open it", item.Code.Open)
 	}
 	writeSection(&out, "Acceptance criteria", item.AcceptanceCriteria)
@@ -48,6 +48,13 @@ func writeItem(w io.Writer, item core.Item) error {
 	writeSection(&out, "Findings", item.Findings)
 	writeProblems(&out, item.Problems)
 	return out.err
+}
+
+func placeOf(code core.SpikeCode) string {
+	if code.Commit == "" {
+		return code.Folder
+	}
+	return strings.TrimSpace(code.Folder + " in the commit " + code.Commit + " of the branch " + code.Branch)
 }
 
 const inProgress = "in_progress"

@@ -59,9 +59,11 @@ type Item struct {
 	Status    string
 	Points    int
 	// It is empty when the file does not say it, which is the same as normal.
-	Priority      string
-	DependsOn     []int
-	TimeBox       string
+	Priority  string
+	DependsOn []int
+	TimeBox   string
+	// As ParseCode reads it.
+	Code          string
 	CreatedAt     string
 	UpdatedAt     string
 	StartedAt     string

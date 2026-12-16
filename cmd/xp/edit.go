@@ -55,11 +55,14 @@ func editItem(args []string, stdout io.Writer) error {
 	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
 }
 
+const codeUsage = "where a spike has its code in the repository of the code: `<branch>@<commit>`, and :<folder> after it when the folder is not the usual one"
+
 func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fields map[string]any) {
 	project, output, fields = projectFlag(flags), outputFlag(flags), map[string]any{}
 	textFlag(flags, fields, "title", "title", "the new title")
 	storyFlags(flags, fields)
 	spikeFlags(flags, fields)
+	textFlag(flags, fields, "code", "code", codeUsage)
 	commonFlags(flags, fields)
 	return project, output, fields
 }
