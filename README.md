@@ -156,10 +156,10 @@ records, and any other file you put there is yours to commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
-discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. Set `EDITOR` to a
-command that waits until the file is closed, such as `EDITOR="codium --wait"`. What is refused opens
-again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is kept in
-`~/.local/share/xp/.drafts/`.
+discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused
+opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is
+kept in `~/.local/share/xp/.drafts/`. Set `EDITOR` to a command that waits until the file is closed, such as
+`EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
 ### What to back up
 

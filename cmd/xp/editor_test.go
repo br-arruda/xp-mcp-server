@@ -2,12 +2,14 @@ package main_test
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
@@ -341,7 +343,8 @@ func TestARefusedTextThatIsLeftAsItIsStaysInItsFileWithoutTheReason(t *testing.T
 	} {
 		editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1"`, script)
 
-		printed, status := atATerminal(t, checkout, "", "edit 1")
+		// The editor of the test returns at once, so xp waits for Enter.
+		printed, status := atATerminal(t, checkout, "\n", "edit 1")
 
 		checkSeen(t, printed, status, 1, says+"Nothing was written; your text is kept in ")
 		_, kept, _ := strings.Cut(strings.TrimSuffix(printed, "\n"), "kept in ")
@@ -389,5 +392,55 @@ func checkDrafts(t *testing.T, want ...string) {
 	left, err := filepath.Glob(filepath.Join(os.Getenv("HOME"), ".local/share/xp/.drafts/*"))
 	if err != nil || !slices.Equal(left, want) {
 		t.Errorf("the drafts are %v (%v), want %v", left, err, want)
+	}
+}
+
+const waitsForEnter = "The editor returned at once, with nothing changed. When you have saved and closed the file, press Enter here " +
+	"(with an EDITOR that waits, such as \"codium --wait\", there is no need to)."
+
+// enterOnceThere is a person who presses Enter only when a file is there.
+type enterOnceThere struct {
+	path    string
+	pressed bool
+}
+
+func (e *enterOnceThere) Read(p []byte) (int, error) {
+	if e.pressed {
+		return 0, io.EOF
+	}
+	for range 500 {
+		if _, err := os.Stat(e.path); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.pressed = true
+	return copy(p, "\n"), nil
+}
+
+func TestAnEditorThatReturnsAtOnceMakesXPWaitForEnter(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	saved := filepath.Join(t.TempDir(), "saved")
+	standInEditor(t, `(sleep 0.5; sed -i 's/Story one/Edited/' "$1"; touch `+saved+`) > /dev/null 2>&1 &`)
+
+	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit 1")
+
+	checkSeen(t, printed, status, 0, waitsForEnter, "Story 1: Edited\n")
+	checkDrafts(t)
+}
+
+func TestAnEditorThatWasOpenForAWhileMakesNobodyWait(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	standInEditor(t, "sleep 3")
+
+	printed, status := atATerminal(t, checkout, "", "edit 1")
+
+	checkSeen(t, printed, status, 0, "Nothing changed in story 1; nothing was written.\n")
+	if strings.Contains(printed, "Enter") {
+		t.Errorf("xp edit printed %q, want no waiting", printed)
 	}
 }

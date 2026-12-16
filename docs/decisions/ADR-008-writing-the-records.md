@@ -42,6 +42,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   the terminal with the reason above the text, in lines that start with `# xp: ` and are taken out when it is read
   back. It is kept, without them, when the person leaves it as it is, when what refused it is not in the text,
   and where there is no terminal.
+- **An editor that does not wait** is one that returns in less than 3 seconds with nothing changed. In a terminal,
+  xp then waits for Enter before it reads the file.
 
 ## Alternatives considered
 - A lock file created exclusively — rejected because a crash leaves the lock behind.

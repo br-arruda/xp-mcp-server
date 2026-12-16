@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
@@ -70,21 +71,42 @@ func keptText(refusal error, path string) error {
 // openInEditor answers what was saved without the lines of the reason, which leave the file too.
 func openInEditor(path string, text []byte, refused error, named string, stdout io.Writer) ([]byte, error) {
 	reason := reasonOf(refused, named)
-	if err := os.WriteFile(path, append([]byte(reason), text...), 0o600); err != nil {
+	shown := append([]byte(reason), text...)
+	if err := os.WriteFile(path, shown, 0o600); err != nil {
 		return nil, err
 	}
 	run := program.Command(context.Background(), "sh", "-c", os.Getenv("EDITOR")+` "$1"`, "sh", path)
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, stdout, os.Stderr
+	started := time.Now()
 	failed := run.Run()
 	if failed != nil {
 		failed = fmt.Errorf("the editor failed: %w", failed)
 	}
 	saved, err := os.ReadFile(path)
+	if failed == nil && bytes.Equal(saved, shown) && time.Since(started) < atOnce && canAsk() {
+		failed = waitForEnter()
+		saved, err = os.ReadFile(path)
+	}
 	if err != nil || reason == "" {
 		return saved, errors.Join(failed, err)
 	}
 	saved = withoutReason(saved, reason)
 	return saved, errors.Join(failed, os.WriteFile(path, saved, 0o600))
+}
+
+// Less than it takes to read an item and leave, and more than an editor with a window takes to start. One that
+// did not wait may have nothing saved yet, and its text would be taken for one with no change.
+const atOnce = 3 * time.Second
+
+func waitForEnter() error {
+	if _, err := fmt.Fprintln(os.Stderr, "The editor returned at once, with nothing changed. When you have saved and closed the file, press Enter here "+
+		`(with an EDITOR that waits, such as "codium --wait", there is no need to).`); err != nil {
+		return err
+	}
+	if _, err := readLine(os.Stdin); err != nil {
+		return fmt.Errorf("nobody pressed Enter: %w", err)
+	}
+	return nil
 }
 
 const reasonMark = "# xp: "
