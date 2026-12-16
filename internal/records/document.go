@@ -32,6 +32,10 @@ func open(content []byte, headings []string) (document, *Problem) {
 	if strings.HasPrefix(string(content), byteOrderMark) {
 		return d, &Problem{Line: 1, Text: "the file starts with a hidden character, the byte order mark U+FEFF; save it as UTF-8 without it"}
 	}
+	if !utf8.Valid(content) {
+		line := slices.IndexFunc(d.lines, func(line string) bool { return !utf8.ValidString(line) })
+		return d, &Problem{Line: line + 1, Text: "this line has bytes that are not UTF-8 text; save the file as UTF-8"}
+	}
 	if len(d.lines) == 0 || !isMark(d.lines[0]) {
 		return d, &Problem{Line: 1, Text: "the file must start with a line ---, followed by its fields and by another line ---"}
 	}
@@ -53,6 +57,16 @@ func open(content []byte, headings []string) (document, *Problem) {
 	var broken *Problem
 	d.fields, broken = parseFields(strings.Join(d.lines[1:d.closing], ""))
 	return d, broken
+}
+
+// Body answers all that is below the fields, byte by byte.
+func (p Project) Body(file string, content []byte) (string, error) {
+	d, broken := open(content, schemaOf(file).headings(p.Settings.Sections))
+	if broken != nil {
+		broken.Path = file
+		return "", *broken
+	}
+	return strings.Join(d.lines[d.closing+1:], ""), nil
 }
 
 func parseFields(top string) (*yaml.Node, *Problem) {

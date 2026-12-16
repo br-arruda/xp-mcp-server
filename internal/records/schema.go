@@ -107,6 +107,7 @@ var destinationFields = []field{
 var projectSchema = schema{
 	record: "project",
 	fields: []field{
+		{name: "repository"},
 		{name: "language", fields: []field{
 			{name: "mode", needed: always, correct: oneOf("repository", "user", "fixed")},
 			{name: "language", needed: when("mode", "fixed")},
@@ -116,7 +117,6 @@ var projectSchema = schema{
 			{name: "decisions", fields: destinationFields},
 			{name: "contracts", fields: destinationFields},
 			{name: "spikes", fields: destinationFields},
-			{name: "item_texts", fields: destinationFields},
 		}},
 		{name: sectionsField, fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}}},
 	},

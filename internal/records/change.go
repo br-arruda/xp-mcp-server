@@ -24,6 +24,7 @@ const (
 	setField editKind = iota
 	removeField
 	setSection
+	setBody
 )
 
 // SetField writes a text, a number, or a whole group of the settings.
@@ -38,6 +39,11 @@ func RemoveField(name string) Edit {
 // SetSection takes the name xp gives to the section, whatever its heading in the project is.
 func SetSection(name, text string) Edit {
 	return Edit{kind: setSection, name: name, value: text}
+}
+
+// SetBody replaces all that is below the fields, byte by byte.
+func SetBody(text string) Edit {
+	return Edit{kind: setBody, value: text}
 }
 
 // Change applies the edits together, and refuses them all when they would bring a problem that the
@@ -62,6 +68,8 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 			text := withoutEmptyLinesAround(fmt.Sprint(edit.value))
 			texts = append(texts, given{edit.name, text})
 			err = p.setSection(&d, schemaOf(file), edit.name, text)
+		case setBody:
+			err = p.setBody(&d, schemaOf(file), fmt.Sprint(edit.value))
 		}
 		if problem, isProblem := errors.AsType[Problem](err); isProblem && problem.Path == "" {
 			problem.Path = file
@@ -226,6 +234,17 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 		d.endLastLine(newLine)
 	}
 	d.replace(found[n].heading+1, found[n].end, newLine+text+newLine+after)
+	return nil
+}
+
+func (p Project) setBody(d *document, accepted schema, text string) error {
+	if len(accepted.sections) > 0 && p.untold != nil {
+		return p.sectionsUnknown()
+	}
+	if lineEnd(d.lines[d.closing]) == "" {
+		d.lines[d.closing] += lineEnd(d.lines[0])
+	}
+	d.replace(d.closing+1, len(d.lines), text)
 	return nil
 }
 

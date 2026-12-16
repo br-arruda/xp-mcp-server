@@ -18,12 +18,7 @@ func Read(tree fs.FS, label string) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
-	project := Project{Label: label, Path: path.Join(label, projectFile)}
-	held := project.readRecord(tree, project.Path)
-	project.Settings = settingsIn(held.fields)
-	if held.untold != nil {
-		project.Settings.Sections, project.untold = nil, held.untold
-	}
+	project := ReadProject(tree, label)
 	for _, entry := range entries {
 		number, isRight := numberIn(entry.Name(), iterationName, iterationFolder)
 		almost, isAlmost := numberAlmostIn(entry.Name(), almostIteration)
@@ -41,6 +36,17 @@ func Read(tree fs.FS, label string) (Project, error) {
 	slices.SortStableFunc(project.Iterations, func(a, b Iteration) int { return cmp.Compare(a.Number, b.Number) })
 	project.reportRepeatedNumbers()
 	return project, nil
+}
+
+// ReadProject reads the file of the project alone, and none of its iterations.
+func ReadProject(tree fs.FS, label string) Project {
+	project := Project{Label: label, Path: path.Join(label, projectFile)}
+	held := project.readRecord(tree, project.Path)
+	project.Settings = settingsIn(held.fields)
+	if held.untold != nil {
+		project.Settings.Sections, project.untold = nil, held.untold
+	}
+	return project
 }
 
 func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration {
@@ -72,7 +78,16 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 
 func (p *Project) readItem(tree fs.FS, folder, itemType string, number, iteration int) Item {
 	file := itemPath(folder, itemType, number)
-	held := p.readRecord(tree, file)
+	return p.readRecord(tree, file).item(file, itemType, number, iteration)
+}
+
+// ItemWith answers the item as it would be read if its file had this content.
+func (p Project) ItemWith(item Item, content []byte) Item {
+	held, _ := inspect(item.Path, content, p.Settings.Sections)
+	return held.item(item.Path, item.Type, item.Number, item.Iteration)
+}
+
+func (held contents) item(file, itemType string, number, iteration int) Item {
 	return Item{
 		Path: file, Type: itemType, Number: number, Iteration: iteration,
 		Title: held.fields["title"], Status: held.fields["status"],

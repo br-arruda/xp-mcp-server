@@ -16,8 +16,10 @@ type Project struct {
 }
 
 type Settings struct {
-	Language Language
-	Storage  map[string]Destination
+	// The host, the organization and the name of the repository; empty when project.md does not say it.
+	Repository string
+	Language   Language
+	Storage    map[string]Destination
 	// It is nil when project.md does not tell the names, and then no section of a record is read.
 	Sections map[string]string
 }

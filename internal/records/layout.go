@@ -65,6 +65,23 @@ func itemNamed(name string, isFolder bool) (itemType string, number int, isItem 
 	return itemType, number, isItem
 }
 
+// IsRecord says whether a path, from the folder that holds the projects, is the one of a record.
+func IsRecord(file string) bool {
+	parts := strings.Split(file, "/")
+	if len(parts) == 2 {
+		return parts[1] == projectFile
+	}
+	if len(parts) < 3 {
+		return false
+	}
+	if _, isIteration := numberIn(parts[1], iterationName, iterationFolder); !isIteration {
+		return false
+	}
+	isSpike := len(parts) == 4 && parts[3] == spikeFile
+	_, _, isItem := itemNamed(parts[2], isSpike)
+	return isItem && (isSpike || len(parts) == 3) || len(parts) == 3 && parts[2] == iterationFile
+}
+
 func numberAlmostIn(name string, pattern *regexp.Regexp) (int, bool) {
 	return numberIn(name, pattern, func(int) string { return name })
 }

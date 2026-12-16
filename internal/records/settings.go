@@ -4,9 +4,10 @@ import "strings"
 
 func settingsIn(fields map[string]string) Settings {
 	settings := Settings{
-		Language: Language{Mode: fields["language.mode"], Language: fields["language.language"]},
-		Storage:  map[string]Destination{},
-		Sections: map[string]string{},
+		Repository: fields["repository"],
+		Language:   Language{Mode: fields["language.mode"], Language: fields["language.language"]},
+		Storage:    map[string]Destination{},
+		Sections:   map[string]string{},
 	}
 	for id, name := range englishSections {
 		settings.Sections[id] = name
