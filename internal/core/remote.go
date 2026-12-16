@@ -84,6 +84,9 @@ func (w Workspace) refresh(places []config.Place) {
 
 // Remote answers nothing when all is sent and what is here is what the remote has, or when there is none.
 func (w Workspace) Remote() *Remote {
+	if w.exchanges == nil {
+		return nil
+	}
 	remote := Remote{Renumbered: w.exchanges.renumbered, said: w.sayRenumbered(w.exchanges.renumbered)}
 	for _, place := range w.exchanges.places {
 		out := w.exchanges.last[place]

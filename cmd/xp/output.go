@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"slices"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -42,12 +44,17 @@ func writeRecord(w io.Writer, format outputFormat, record any, asText func() err
 	if format == "text" {
 		return asText()
 	}
-	asJSON, err := json.MarshalIndent(record, "", "  ")
+	asJSON, err := core.WithRemote(record, opened.Remote())
 	if err != nil {
 		return err
 	}
+	remoteIsTold = true
 	if format == "json" {
-		_, err = w.Write(append(asJSON, '\n'))
+		var indented bytes.Buffer
+		if err := json.Indent(&indented, asJSON, "", "  "); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(w, indented.String())
 		return err
 	}
 	var generic any

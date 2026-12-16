@@ -129,17 +129,22 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		text, err = w.textOf(d.project, record, written)
 		return err
 	}, func(project records.Project, now newNumbers) error {
-		if len(now) == 0 {
-			return nil
-		}
-		record, err = findTextRecord(project, ItemName{Number: strconv.Itoa(now.of(record.number, record.recordType == iterationType)), Type: change.Type})
-		text.Number, text.Path = record.number, w.pathOf(record.path)
-		return err
+		return w.renumberText(&text, project, now)
 	})
 	if err != nil {
 		return Text{}, err
 	}
 	return text, nil
+}
+
+func (w Workspace) renumberText(text *Text, project records.Project, now newNumbers) error {
+	if len(now) == 0 {
+		return nil
+	}
+	number := now.of(text.Number, text.Type == iterationType)
+	record, err := findTextRecord(project, ItemName{Number: strconv.Itoa(number), Type: text.Type})
+	text.Number, text.Path = record.number, w.pathOf(record.path)
+	return err
 }
 
 // StaleText keeps the current text apart, because a person at the command line is told where it is
