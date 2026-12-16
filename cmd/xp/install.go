@@ -18,6 +18,8 @@ import (
 const (
 	skillType   = "skill"
 	skillMarker = ".installed-by-xp"
+
+	skillNameRule = "up to 64 lower-case letters, digits and hyphens, starting with a letter or a digit"
 )
 
 // What the assistants accept as the name of a skill.
@@ -31,8 +33,7 @@ func install(args []string, stdout io.Writer) error {
 		return misuse{`name what to install, as in "install skill"`}
 	}
 	flags := flag.NewFlagSet("install skill", flag.ContinueOnError)
-	name := flags.String("name", "xp", "the name of the skill and of its folder in both places: up to 64 lower-case letters, "+
-		"digits and hyphens, starting with a letter or a digit")
+	name := flags.String("name", "xp", "the name of the skill and of its folder in both places: "+skillNameRule)
 	err := parse(flags, args[1:])
 	var asked help
 	if errors.As(err, &asked) {
@@ -44,8 +45,7 @@ func install(args []string, stdout io.Writer) error {
 		return err
 	}
 	if !skillName.MatchString(*name) {
-		return misuse{fmt.Sprintf("--name %q is not the name of a skill: up to 64 lower-case letters, digits and hyphens, "+
-			"starting with a letter or a digit", *name)}
+		return misuse{fmt.Sprintf("--name %q is not the name of a skill: %s", *name, skillNameRule)}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

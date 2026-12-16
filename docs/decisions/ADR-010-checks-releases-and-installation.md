@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 **Status:** Accepted — revised in place on 2026-12-15: the analysis moved to SonarQube Cloud, and
-the hook before the push is gone
+the hook before the push is gone, with the analysis run by hand
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the

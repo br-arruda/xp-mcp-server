@@ -1,6 +1,6 @@
 # A single `pre-commit install` in a fresh clone must install every stage this file checks.
 default_install_hook_types: [pre-commit, commit-msg]
-# A hook that names no stage would otherwise run again at the message and at the push.
+# A hook that names no stage would otherwise run again at the message.
 default_stages: [pre-commit]
 
 repos:
@@ -24,11 +24,9 @@ repos:
       # This repository is public: a secret that reaches a commit is published at the push.
       - id: gitleaks
 
-  # The Go checks call the same mise tasks as `mise run check`, so they run the linter version
-  # pinned in `mise.toml` and never disagree with it. They check the whole module, not the files
-  # of a commit, so none takes file names, and each always runs: a deletion or a rename passes no
-  # file to a hook yet can break the build, the lint or the tests, and nothing else would catch it
-  # before the push.
+  # The lint is the mise task `mise run check` runs, so both use the version pinned in `mise.toml`.
+  # It checks the whole module and always runs: a deletion or a rename passes no file to a hook yet
+  # can break the build. The tests run in GitHub Actions.
   - repo: local
     hooks:
       - id: lint

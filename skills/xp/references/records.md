@@ -232,5 +232,7 @@ puts the verb first and the type of record after it: `xp backlog`, `xp list item
 `xp show iteration 2`, `xp show text 7`, `xp show settings`, `xp create story`, `xp edit 7`
 (with flags, or in the person's editor), `xp edit text 7`, `xp edit settings`, `xp move`,
 `xp status`, `xp close iteration`, and the two only the person has, `xp delete` and
-`xp recover`. `xp --help` lists them, and `--output json` or `--output yaml` prints a record
-instead of text. A development build answers as `xp-dev`.
+`xp recover`. `xp install skill` installs this skill, and again after an upgrade replaces it with
+the one of the new version; `xp --version` says which version runs. `xp --help` lists them all, and
+`--output json` or `--output yaml` prints a record instead of text. The build that
+`mise run install-dev` makes from a clone of the server answers as `xp-dev`.
