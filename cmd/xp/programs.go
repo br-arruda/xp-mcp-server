@@ -95,7 +95,7 @@ func ask(name, question string, meanings map[string]string) (string, error) {
 		if err != nil {
 			return "", errors.Join(errors.New("the question was not answered, so nothing was done"), err)
 		}
-		if path, known := meanings[answer]; known {
+		if path, known := meanings[strings.ToLower(answer)]; known {
 			return path, nil
 		}
 		path, err := program.Full(name, answer)

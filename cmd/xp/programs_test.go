@@ -163,17 +163,26 @@ func checkGit(t *testing.T, checkout, path string) {
 	}
 }
 
-func TestTheOtherGitIsUsedWithAYes(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout, folder := gittest.NewCheckout(t, origin), t.TempDir()
-	mustRun(t, checkout, "create", "project", "feature-a")
-	other := anotherGit(t, folder)
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+func TestYesUsesTheOtherGitAndNoKeepsTheConfirmedOneInAnyCase(t *testing.T) {
+	for answer, usesTheOther := range map[string]bool{
+		"y": true, "Y": true, "yes": true, " YES ": true, "n": false, "N": false, "no": false, " No ": false,
+	} {
+		t.Run(answer, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			checkout, folder := gittest.NewCheckout(t, origin), t.TempDir()
+			mustRun(t, checkout, "create", "project", "feature-a")
+			want, other := pathOf(t, "git"), anotherGit(t, folder)
+			if usesTheOther {
+				want = other
+			}
+			t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 
-	seen, status := atATerminal(t, checkout, "y\n", "create iteration First")
+			seen, status := atATerminal(t, checkout, answer+"\n", "create iteration First")
 
-	checkSeen(t, seen, status, 0, "Iteration 1 created.")
-	checkGit(t, checkout, other)
+			checkSeen(t, seen, status, 0, "Iteration 1 created.")
+			checkGit(t, checkout, want)
+		})
+	}
 }
 
 func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
