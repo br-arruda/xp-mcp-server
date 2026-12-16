@@ -210,3 +210,33 @@ func TestWhatIsInProgressOnAnotherHostIsNeverTheNextItem(t *testing.T) {
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
 	next("tower", 0)
 }
+
+func TestTheNoticeOfALostStartOffersNoTakeOverOfWhatIsConcluded(t *testing.T) {
+	for where, notice := range map[string]string{
+		"there": "; it is discarded there, so there is nothing to take over",
+		"here":  "; it is discarded here, so tell who started it there",
+	} {
+		t.Run(where, func(t *testing.T) {
+			h, here := startedThere(t)
+			back := h.away(t)
+			if _, err := start(here, "1", readItem(t, here.AsItIsHere(), "1").Version, false, ""); err != nil {
+				t.Fatal(err)
+			}
+			changeStatus(t, h.on(t, where), core.StatusChange{Number: "1", Status: "discarded", Reason: "a"})
+			back()
+			if _, err := h.on(t, "there").Sync(); err != nil {
+				t.Fatal(err)
+			}
+			here = h.on(t, "here")
+
+			if _, err := here.Sync(); err != nil {
+				t.Fatal(err)
+			}
+
+			checkStarted(t, here, `story 1 (project sample) was already started on there, by "ana", at 2026-12-16 22:32`+notice)
+			if item := readItem(t, here, "1"); item.Status != "discarded" || item.StartedBy != "ana" {
+				t.Errorf("ReadItem() = %+v, want it discarded, with the start of the other host", item)
+			}
+		})
+	}
+}

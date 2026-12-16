@@ -195,10 +195,11 @@ func (m *merged) findLostStart(file string, texts [][]byte) {
 	if !isItem {
 		return
 	}
-	if there, isLost := records.LostStart(texts[0], texts[1], texts[2]); isLost {
+	if lost, isLost := records.LostStart(texts[0], texts[1], texts[2]); isLost {
 		label, _, _ := strings.Cut(inside, "/")
 		m.started = append(m.started, AlreadyStarted{
-			Project: strings.TrimSuffix(file, inside) + label, Type: itemType, Number: number, On: there.On, By: there.By, At: there.At,
+			Project: strings.TrimSuffix(file, inside) + label, Type: itemType, Number: number, On: lost.On, By: lost.By, At: lost.At,
+			Became: lost.Became, BecameHere: lost.Here,
 		})
 	}
 }

@@ -43,13 +43,27 @@ func workIn(text string) work {
 	return w
 }
 
+// Lost is the start that the other side has, and what the item became since on one of the two, if it is in
+// progress no more.
+type Lost struct {
+	Start
+	Became string
+	Here   bool
+}
+
 // LostStart answers the start that the other side has when each side started the item without seeing the
 // other. That one stays, because it is already where every host sees it, whatever the clocks say.
-func LostStart(base, ours, theirs []byte) (there Start, isLost bool) {
+func LostStart(base, ours, theirs []byte) (lost Lost, isLost bool) {
 	before, here, other := workIn(string(base)), workIn(string(ours)), workIn(string(theirs))
 	isLost = here.isStarted && other.isStarted && other.start != Start{} &&
 		here.start != other.start && !here.hasTheStartOf(before) && !other.hasTheStartOf(before)
-	return other.start, isLost
+	lost.Start = other.start
+	if other.status != inProgress {
+		lost.Became = other.status
+	} else if here.status != inProgress {
+		lost.Became, lost.Here = here.status, true
+	}
+	return lost, isLost
 }
 
 func (w work) hasTheStartOf(other work) bool {

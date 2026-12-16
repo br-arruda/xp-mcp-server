@@ -46,7 +46,7 @@ func TestOfTwoStartsTheOneOfTheOtherHostStaysWithWhatEachDidBesidesIt(t *testing
 		if want := string(item("b", test.want, "second")); err != nil || !clean || !sameFields(string(joined), want) {
 			t.Errorf("%s: Join() = %v, %v\n%s\nwant\n%s", name, clean, err, joined, want)
 		}
-		if lost != test.lost || lost && start != there {
+		if lost != test.lost || lost && start.Start != there {
 			t.Errorf("%s: LostStart() = %+v, %v, want %v", name, start, lost, test.lost)
 		}
 	}

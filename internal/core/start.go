@@ -59,9 +59,19 @@ type AlreadyStarted struct {
 func (w Workspace) keepStarted(out gitstore.Outcome) {
 	for _, one := range out.Started {
 		one.Project = strings.TrimPrefix(one.Project, w.name()+"/")
-		w.exchanges.started = append(w.exchanges.started, AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was already started %s; it is not yours: %s",
-			one.Type, one.Number, one.Project, startInWords(one.On, one.By, "at", one.At), howToTakeOver(one.Number))})
+		w.exchanges.started = append(w.exchanges.started, AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was already started %s; %s",
+			one.Type, one.Number, one.Project, startInWords(one.On, one.By, "at", one.At), whatToDo(one))})
 	}
+}
+
+func whatToDo(one gitstore.AlreadyStarted) string {
+	switch {
+	case one.Became == "":
+		return "it is not yours: " + howToTakeOver(one.Number)
+	case one.BecameHere:
+		return "it is " + one.Became + " here, so tell who started it there"
+	}
+	return "it is " + one.Became + " there, so there is nothing to take over"
 }
 
 // AlreadyStarted answers what this host started and is of another, as the commands so far found out.
