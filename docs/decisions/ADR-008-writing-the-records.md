@@ -16,6 +16,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - **What was changed by hand is committed first,** apart from the write: by iteration, with each spike and
   its code in a commit of its own. A record with a problem waits for its correction and holds back no
   other.
+- **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration and a
+  done item with no date are in files that can be read whole, and moving or finishing the item through xp is
+  a way to correct the first.
 - **Nothing done by hand is overwritten with no commit.** Right before a write, git itself is asked about
   the very paths it touches, also ignored ones, and the write is refused when one has a change that
   could not be committed. The content the write was made from is compared with the file again right
@@ -38,6 +41,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   command.
 - The changes by hand inside the commit of the next write — rejected: the history would say that xp made
   them.
+- A contradiction that refuses a write, as a broken file does — rejected: the person would be locked out of
+  the commands that correct it, and what was changed by hand would not be committed.
 - A library of git in place of the program — not adopted: the person uses the same repository with git,
   whose locks and rules xp has to share.
 

@@ -259,6 +259,7 @@ or a spike the type may be left out.
 ```sh
 xp backlog
 xp backlog --sort status,priority
+xp check
 xp list projects
 xp list iterations --status closed
 xp list items
@@ -293,6 +294,10 @@ xp sync
 own, such as `## Notes`. `--project <label>` is for a repository with more than one project. `--output json`
 or `yaml` prints the record for a script. `xp --help` lists the commands, and
 `xp <verb> [type] --help` the flags of one.
+
+The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed
+iteration, the lists put a `!` beside its number and say below what to correct, in which file. `xp check` lists
+all of it, closed iterations included, and exits with 1 when there is something.
 
 Deleting and recovering are only for a person at the terminal: the server offers neither, and answers only that
 the number is of a deleted item. `xp delete` removes no file, and `xp recover` brings the item back with the

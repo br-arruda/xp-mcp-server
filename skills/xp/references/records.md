@@ -47,7 +47,8 @@ the path: run it only with the user's yes.
 
 **`problems`** in an answer names a file, a line and what to correct: somebody edited it by hand. Tell the
 user. These files you correct with your own file tools, when what was meant is clear or the user says
-it; until then the record waits, and the others work as usual.
+it; until then a file that cannot be read whole waits, and the others work as usual. An item that only contradicts
+its iteration can also be corrected with the tools. `xp check` lists them all.
 
 ## Versions
 

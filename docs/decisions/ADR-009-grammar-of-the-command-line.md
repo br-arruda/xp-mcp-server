@@ -4,7 +4,7 @@
 **Status:** Accepted — revised in place on 2026-12-15: the type after the flags; the words of
 the command line reserved, so that no label can be one; the flags of the program itself and the
 verb that installs the skill. Revised in place on 2026-12-16: items and iterations are named by their
-number, and only a project has a label; the verb `sync`
+number, and only a project has a label; the verbs `sync` and `check`
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -39,6 +39,8 @@ so a person could not find the name of a record to act on it.
   type.
 - `xp sync` is a verb with no type: it acts on all the records of the repository (ADR-011). It exits with
   1 while something waits to be sent or a merge is open.
+- `xp check` is a verb with no type: it reads the records of one project, open and closed, lists all that is to
+  correct by hand, and writes nothing. It exits with 1 when there is something, so that a script can tell.
 - The program has flags of its own, read only as its first word: `--help` and `--version`.
   They are not verbs and reserve no word.
 - `xp install skill` follows the grammar with a type that takes no number, as `settings` does.
