@@ -68,6 +68,7 @@ var itemFields = []field{
 	{name: "created_at", correct: aDate},
 	{name: "updated_at", correct: aDate},
 	{name: "started_at", correct: aDate},
+	{name: "started_on"},
 	{name: "started_by"},
 	{name: "closed_at", correct: aDate},
 	{name: "discard_reason", needed: when("status", "discarded")},

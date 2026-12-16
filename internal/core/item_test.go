@@ -198,18 +198,27 @@ func TestTheStatusOfAnItemKeepsWhoStartedItAndWhenAndItsClosing(t *testing.T) {
 
 	started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent: 7"})
 	want := created
-	want.Status, want.StartedBy, want.StartedAt, want.UpdatedAt, want.Version = "in_progress", "agent: 7", started.UpdatedAt, started.UpdatedAt, started.Version
+	want.Status, want.StartedOn, want.StartedBy, want.StartedAt, want.UpdatedAt, want.Version = "in_progress", "laptop", "agent: 7", started.UpdatedAt, started.UpdatedAt, started.Version
 	if !reflect.DeepEqual(started, want) || started.StartedAt == "" {
 		t.Errorf("started = %+v, want %+v", started, want)
 	}
+	if content := files(t)["acme/repo/sample/it01/S001.md"]; !strings.Contains(content, "\nstarted_at: "+started.StartedAt+"\nstarted_on: laptop\nstarted_by: 'agent: 7'\n") {
+		t.Errorf("the file is\n%s\nwant when, where and by whom it was started", content)
+	}
 	returned := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "pending"})
-	if returned.StartedAt != "" || returned.StartedBy != "" || returned.Status != "pending" {
+	if content := files(t)["acme/repo/sample/it01/S001.md"]; strings.Contains(content, "started_") {
+		t.Errorf("the file of what went back to pending is\n%s\nwant no start", content)
+	}
+	if returned.StartedAt != "" || returned.StartedOn != "" || returned.StartedBy != "" || returned.Status != "pending" {
 		t.Errorf("returned to pending = %+v, want no start", returned)
 	}
 	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 8"})
 	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done", By: "agent 9"})
 	if done.StartedBy != "agent 8" || done.StartedAt == "" || done.ClosedAt == "" || done.ClosedAt != done.UpdatedAt {
 		t.Errorf("done = %+v, want it closed, and started by agent 8", done)
+	}
+	if done.StartedOn != "" {
+		t.Errorf("done = %+v, want the host only of what is in progress", done)
 	}
 	if read := readItem(t, workspace, "1"); !reflect.DeepEqual(read, done) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, done)

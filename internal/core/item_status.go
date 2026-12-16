@@ -28,23 +28,9 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 			return err
 		}
 		d.says(held.Path, change.Status)
-		at := now()
-		edits := []records.Edit{records.SetField("status", change.Status), records.SetField("updated_at", at)}
-		switch change.Status {
-		case statusPending:
-			edits = append(edits, records.RemoveField("started_at"), records.RemoveField("started_by"))
-		case statusInProgress:
-			edits = append(edits, records.SetField("started_at", at))
-			if change.By != "" {
-				edits = append(edits, records.SetField("started_by", change.By))
-			}
-		case statusDiscarded:
-			edits = append(edits, records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
-		case statusDone:
-			edits = append(edits, records.SetField("closed_at", at))
-			if change.Findings != "" {
-				edits = append(edits, records.SetSection(findingsField, change.Findings))
-			}
+		edits, err := editsOfStatus(change, now())
+		if err != nil {
+			return err
 		}
 		return d.edit(held.Path, edits...)
 	})
@@ -52,6 +38,31 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
 	}
 	return item, err
+}
+
+func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
+	edits := []records.Edit{records.SetField("status", change.Status), records.SetField("updated_at", at)}
+	switch change.Status {
+	case statusPending:
+		edits = append(edits, records.RemoveField("started_at"), records.RemoveField("started_on"), records.RemoveField("started_by"))
+	case statusInProgress:
+		host, err := hostName()
+		if err != nil {
+			return nil, err
+		}
+		edits = append(edits, records.SetField("started_at", at), records.SetField("started_on", host), records.RemoveField("started_by"))
+		if change.By != "" {
+			edits = append(edits, records.SetField("started_by", change.By))
+		}
+	case statusDiscarded:
+		edits = append(edits, records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
+	case statusDone:
+		edits = append(edits, records.SetField("closed_at", at))
+		if change.Findings != "" {
+			edits = append(edits, records.SetSection(findingsField, change.Findings))
+		}
+	}
+	return edits, nil
 }
 
 func inWords(numbers []int) string {

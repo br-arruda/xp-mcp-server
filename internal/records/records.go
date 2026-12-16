@@ -62,6 +62,7 @@ type Item struct {
 	CreatedAt     string
 	UpdatedAt     string
 	StartedAt     string
+	StartedOn     string
 	StartedBy     string
 	ClosedAt      string
 	DiscardReason string

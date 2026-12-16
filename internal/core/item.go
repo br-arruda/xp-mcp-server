@@ -29,6 +29,7 @@ type Item struct {
 	CreatedAt          string `json:"created_at,omitempty"`
 	UpdatedAt          string `json:"updated_at,omitempty"`
 	StartedAt          string `json:"started_at,omitempty"`
+	StartedOn          string `json:"started_on,omitempty"`
 	StartedBy          string `json:"started_by,omitempty"`
 	ClosedAt           string `json:"closed_at,omitempty"`
 	DiscardReason      string `json:"discard_reason,omitempty"`
@@ -77,6 +78,10 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
 		Needs: planOf(project).needs(held),
 		Path:  w.pathOf(held.Path), Problems: w.problems(problemsOf(project, ofNumber(project, held.Number))),
+	}
+	// Where it was started matters to who wants to know what is taken now.
+	if held.Status == statusInProgress {
+		item.StartedOn = held.StartedOn
 	}
 	version, err := versionOfItem(item)
 	item.Version = version
