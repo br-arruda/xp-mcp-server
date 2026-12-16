@@ -231,11 +231,11 @@ func TestShowIterationDrawsTheTracksOfWhatIsOpenAndItsHelpSaysTheirLimits(t *tes
 		"3       story  normal    ready        -         a\n" +
 		"2       story  normal    waiting      -         a          1\n" +
 		"4       story  normal    waiting      -         a          1, 3\n" +
-		"\nTracks (\">\" is in sequence; a comma, or another line, is in parallel):\n  1, 3 > 2, 4\n"
+		"\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  1 > 2\n  1, 3 > 4\n"
 	if !strings.HasSuffix(shown, "\n\n"+want) {
 		t.Errorf("xp show iteration 1 printed %q, want it to end with %q", shown, want)
 	}
-	if !strings.Contains(help, "NEEDS has exactly what each one waits for") {
+	if !strings.Contains(help, "A number in more than one line is the same item") {
 		t.Errorf("xp show iteration --help printed %q, want the limits of the tracks", help)
 	}
 }

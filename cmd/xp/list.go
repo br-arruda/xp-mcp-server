@@ -174,8 +174,9 @@ func showIteration(args []string, stdout io.Writer) error {
 	err := parse(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "The tracks have only what is open in the iteration. An item after a \">\" waits for one at least of those before it, " +
-			"not always for all: NEEDS has exactly what each one waits for, also in other iterations."
+		asked.note = "The tracks have only what is open in the iteration. What is after a \">\" waits for all that is right before it, also when " +
+			"it does so through an item of another iteration, and what no line puts in sequence can go in parallel. A number in more than one line is the " +
+			"same item, which waits for what is before it in each of them. NEEDS also has what is of other iterations."
 		return asked
 	}
 	if err != nil {
@@ -213,7 +214,7 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 				item.Title, numbers(item.Needs))
 		}
 		if len(iteration.Tracks) > 0 {
-			out.printf("\nTracks (\">\" is in sequence; a comma, or another line, is in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
+			out.printf("\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
 		}
 		writeProblems(out, iteration.Problems)
 	})
