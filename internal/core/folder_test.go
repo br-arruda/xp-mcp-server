@@ -297,7 +297,10 @@ func TestWhatIsGoneIsToldAndMayComeBack(t *testing.T) {
 		t.Fatalf("Gone() = %+v, want %+v", gone, want)
 	}
 	for _, one := range gone {
-		saved = read.BroughtBack(one, saved)
+		var err error
+		if saved, err = read.BroughtBack(one, saved); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if left := read.Gone(saved); len(left) > 0 || saved["it01/S022.md"] != "" || !strings.Contains(saved["it01/S002.md"], "title: Edited") {
 		t.Errorf("after they came back, %+v is gone and the files are %v", left, slices.Sorted(maps.Keys(saved)))
@@ -314,8 +317,9 @@ func TestASpikeIsMovedRenamedOrGoneWithItsCode(t *testing.T) {
 	if len(gone) != 1 || len(gone[0].Files) != 3 || gone[0].RenamedTo != "it01/K044/README.md" {
 		t.Fatalf("Gone() = %+v, want the spike alone, with its new name", gone)
 	}
-	if saved = read.BroughtBack(gone[0], saved); !maps.Equal(saved, read.Files) {
-		t.Errorf("the spike came back as %v", saved)
+	saved, err := read.BroughtBack(gone[0], saved)
+	if err != nil || !maps.Equal(saved, read.Files) {
+		t.Errorf("the spike came back as %v, %v", saved, err)
 	}
 
 	// The person left a part of the code behind, and took another out.
@@ -327,5 +331,52 @@ func TestASpikeIsMovedRenamedOrGoneWithItsCode(t *testing.T) {
 	now := files(t)
 	if now["acme/repo/sample/it02/K004/probe.py"] != "old" || now["acme/repo/sample/it02/K004/new.py"] != "new" || now["acme/repo/sample/it02/K004/lib/a.py"] != "" {
 		t.Errorf("the files are %v, want the code with the spike", slices.Sorted(maps.Keys(now)))
+	}
+}
+
+func TestASpikeThatMovedWithTwoVersionsOfAFileOfItsCodeIsRefusedWithBothPaths(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "")
+	take(saved, "it01/K004/README.md", "it02/K004/README.md")
+	saved["it01/K004/probe.py"], saved["it02/K004/probe.py"] = "edited there", "edited here"
+	saved["it02/K004/lib/a.py"] = saved["it01/K004/lib/a.py"]
+	before := files(t)
+
+	_, err := workspace.ChangeFolder(read, read.Records(saved))
+
+	refused, _ := errors.AsType[core.NotAcceptedIn](err)
+	if want := "it01/K004/probe.py and it02/K004/probe.py are the same file of spike 4, which moves whole, and they are not the same; leave only one of them"; refused["it02/K004/README.md"].Error() != want || len(refused) != 1 {
+		t.Errorf("ChangeFolder() = %v, want %q", err, want)
+	}
+	checkSameFiles(t, before)
+
+	delete(saved, "it01/K004/probe.py")
+	changeFolder(t, workspace, read, saved)
+	if code := files(t)["acme/repo/sample/it02/K004/probe.py"]; code != "edited here" {
+		t.Errorf("the code is %q, want the one that was left", code)
+	}
+}
+
+func TestASpikeDoesNotTakeItsNameBackOverAnotherVersionOfItsCode(t *testing.T) {
+	read, saved := readFolder(t, projectToEdit(t), "1")
+	take(saved, "K004/README.md", "K044/README.md")
+	saved["K044/probe.py"] = "edited"
+
+	_, err := read.BroughtBack(read.Gone(saved)[0], saved)
+
+	checkRefused(t, "BroughtBack()", err, "K044/probe.py and K004/probe.py are the same file")
+}
+
+func TestADeletedSpikeKeepsItsCodeForWhoRecoversIt(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "1")
+	for _, name := range []string{"README.md", "probe.py", "lib/a.py"} {
+		delete(saved, "K004/"+name)
+	}
+
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 deleted")
+
+	if code := files(t)["acme/repo/sample/it01/K004/probe.py"]; code != "old" {
+		t.Errorf("the code is %q, want it as it was", code)
 	}
 }

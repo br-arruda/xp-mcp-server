@@ -98,7 +98,9 @@ func askAboutWhatIsGone(folder core.Folder, saved texts, deleted map[string]bool
 		if deletes {
 			deleted[strings.Join(gone.Files, "\n")] = true
 		} else {
-			saved = folder.BroughtBack(gone, saved)
+			if saved, err = folder.BroughtBack(gone, saved); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return saved, nil

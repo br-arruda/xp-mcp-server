@@ -238,15 +238,14 @@ func (f *folderDraft) changeItem(edit itemEdit) error {
 		if err := f.delete(held); err != nil {
 			return err
 		}
-		f.writeCode(code)
+		// As in any deletion, what is gone stays for who recovers the item.
+		f.writeCode(slices.DeleteFunc(code, func(one fileEdit) bool { return !one.isThere }))
 		record.Done = doneDeleted
 		f.did(record)
 		return nil
 	}
-	if closed := refuseIfClosed(held); closed != nil && len(code) > 0 {
-		if err := f.refuse(edit.saved, f.refusalOfCode(closed, code)); err != nil {
-			return err
-		}
+	if err := f.refuse(edit.saved, f.refusalOfCode(held, code)); err != nil {
+		return err
 	}
 	if content != f.was[edit.read] {
 		record.Changed = whatChanged(f.project, held.Path, []byte(f.was[edit.read]), []byte(content))
@@ -274,10 +273,18 @@ func (f *folderDraft) changeItem(edit itemEdit) error {
 	return nil
 }
 
-func (f *folderDraft) refusalOfCode(closed error, code []fileEdit) error {
+func (f *folderDraft) refusalOfCode(held records.Item, code []fileEdit) error {
+	var refused NotAccepted
 	var files []string
 	for _, one := range code {
 		files = append(files, f.folder.short(one.file))
+		if one.other != "" {
+			refused = append(refused, records.Problem{Text: twoVersions(f.folder.short(one.file), f.folder.short(one.other), held.Number)})
+		}
+	}
+	closed := refuseIfClosed(held)
+	if closed == nil || len(code) == 0 {
+		return refused
 	}
 	return NotAccepted{{Text: closed.Error() + ", nor does its code: put back, or take out, " + strings.Join(files, ", ")}}
 }

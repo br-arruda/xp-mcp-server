@@ -1,6 +1,8 @@
 package core
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
@@ -252,8 +254,9 @@ func createdAt(content string) string {
 	return records.Project{}.ItemWith(records.Item{}, []byte(content)).CreatedAt
 }
 
-// BroughtBack answers what was saved with what is gone as it was, or with its own name again.
-func (f Folder) BroughtBack(gone Gone, saved map[string]string) map[string]string {
+// BroughtBack answers what was saved with what is gone as it was, or with its own name again. It refuses to put one
+// version of a file over another.
+func (f Folder) BroughtBack(gone Gone, saved map[string]string) (map[string]string, error) {
 	all := maps.Clone(saved)
 	if gone.RenamedTo != "" {
 		from, to := gone.RenamedTo, gone.Files[0]
@@ -262,6 +265,9 @@ func (f Folder) BroughtBack(gone Gone, saved map[string]string) map[string]strin
 		}
 		for file, content := range saved {
 			if rest, isIn := strings.CutPrefix(file, from); isIn {
+				if there, isThere := saved[to+rest]; isThere && there != content {
+					return nil, errors.New(twoVersions(file, to+rest, gone.Number))
+				}
 				delete(all, file)
 				all[to+rest] = content
 			}
@@ -272,7 +278,11 @@ func (f Folder) BroughtBack(gone Gone, saved map[string]string) map[string]strin
 			all[file] = f.Files[file]
 		}
 	}
-	return all
+	return all, nil
+}
+
+func twoVersions(one, other string, spike int) string {
+	return fmt.Sprintf("%s and %s are the same file of spike %d, which moves whole, and they are not the same; leave only one of them", one, other, spike)
 }
 
 // fileEdit is a file of the code of a spike, named as it was read.
@@ -280,6 +290,8 @@ type fileEdit struct {
 	file              string
 	was, is           string
 	wasThere, isThere bool
+	// Where the person saved another version of it, in a spike that moved.
+	other string
 }
 
 // codeOfEdit answers what changed in the code beside the report. The code that the person left where the report
@@ -304,11 +316,17 @@ func codeOfEdit(edit itemEdit, was, is map[string]string) []fileEdit {
 	saved := func(one *fileEdit, content string) { one.is, one.isThere = content, true }
 	note(is, from, saved)
 	if edit.moved() {
-		note(is, path.Dir(edit.saved)+"/", saved)
+		to := path.Dir(edit.saved) + "/"
+		note(is, to, func(one *fileEdit, content string) {
+			if one.isThere && one.is != content {
+				one.other = to + strings.TrimPrefix(one.file, from)
+			}
+			saved(one, content)
+		})
 	}
 	var changed []fileEdit
 	for _, name := range slices.Sorted(maps.Keys(code)) {
-		if one := code[name]; one.was != one.is || one.wasThere != one.isThere {
+		if one := code[name]; one.was != one.is || one.wasThere != one.isThere || one.other != "" {
 			changed = append(changed, one)
 		}
 	}
