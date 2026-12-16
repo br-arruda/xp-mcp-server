@@ -8,8 +8,8 @@ place of SQLite with a JSON document; xp gives the numbers; the order is compute
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
-more than one machine, sometimes with no network, and wants the same backlog on all of them. He also
-wants to read and correct a record in any editor, and to know who changed what and when. A database
+more than one machine, sometimes with no network, and wants the same backlog on all of them. They also
+want to read and correct a record in any editor, and to know who changed what and when. A database
 file is none of that: it cannot be opened in an editor, and two copies of it cannot be joined.
 
 ## Decision
@@ -59,15 +59,20 @@ an iteration closes only whole and never reopens.
 ## Alternatives considered
 - SQLite on each host — it was the choice of 0.1.0, and was replaced: the copies of two hosts cannot be
   joined without writing a synchronization, and no editor opens them.
-- A remote libSQL, as Turso — rejected: it needs a service and an account, and the records would still be
-  rows that no editor opens.
-- PostgreSQL — rejected for the same, with a server to keep, and with no write while there is no network.
-- One bare repository, with no files in a folder — rejected: the person could not open, edit or move a
-  record.
-- TOML or JSON files — rejected: most of a record is prose, which would be a quoted text inside them,
-  while markdown is what editors and git hosts show.
-- A strict position for each item — rejected: moving one changes others, two hosts that reorder meet in
-  a conflict, and a position does not say what an item waits for.
+- libSQL or Turso, remote — both were tried on a server of the owner's own, and refused. libSQL worked, but
+  its maintainers moved new work to Turso. The server of Turso that one can host had no authentication and
+  mixed the transactions of two clients. With either, a host with no network could at most read a copy.
+- PostgreSQL — chosen for one day, and left: the records are a few hundred kilobytes of text, and a server
+  to keep, with certificates and a database, asked more than it gave. With no network one could only read.
+  Git was already there, and gives history, joins and writes with no network.
+- A bare repository — recommended by a spike, because it has no working tree to corrupt, and refused because
+  the owner navigates and edits the files with their own tools.
+- TOML on top of the markdown — measured with YAML over some 1,600 real items, and neither lost anything. YAML
+  was chosen because it is what people and tools expect there, and GitHub shows it as a table, while TOML
+  appears as loose lines.
+- Whole files of YAML, TOML or JSON — rejected: the prose inside them is hard to write by hand.
+- A strict position for each item — replaced by priority and dependencies, proposed by the owner, because
+  they say why one comes first.
 - Invariants only in the skills, with the server merely storing — rejected because nothing would prevent
   marking an abandoned story as done.
 - A version counter as a field — rejected: an edit by hand would not raise it; the hash needs no field.

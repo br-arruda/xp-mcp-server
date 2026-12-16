@@ -6,7 +6,7 @@ for the network; no database driver
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
-the owner also wants to look at the backlog without the assistant. He has experience with Go and
+the owner also wants to look at the backlog without the assistant. They have experience with Go and
 with Python and, in an earlier project, already chose Go for the program that runs on every
 machine, because it is a single binary.
 

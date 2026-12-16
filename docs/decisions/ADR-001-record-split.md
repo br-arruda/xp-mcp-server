@@ -10,7 +10,7 @@ The XP methodology kept every record in markdown files inside the repository of 
 changed in two out of every three commits, the history of closed iterations exceeded 1 MB in one of the
 measured projects, and structure written as text tables decayed: the status column showed up in more
 than a dozen shapes. At the same time, the code cites decisions by identifier, and the owner wants to
-keep reading, editing and running texts and spikes in the editor of his choice.
+keep reading, editing and running texts and spikes in the editor of their choice.
 
 Version 0.1.0 answered with a database for the structure and text files beside it for the prose. One
 item was then in two places, the database could not be opened in an editor, and nothing carried it to

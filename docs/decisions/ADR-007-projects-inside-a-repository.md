@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — extends ADR-002 and ADR-004. Revised in place on 2026-12-16: a project is a folder
-with a `project.md`, with no database; closing a project and reading another one are not built
+with a `project.md`, with no database; closing a project and reading another one stay decided, and are not built yet
 
 ## Context
 The earlier decisions treated "project" and "repository" as the same thing. They are not: a
@@ -25,10 +25,10 @@ with a life cycle, and asked for the projects of a repository to be kept apart.
 - The places of the artifacts (ADR-002) and the record language (ADR-005) belong to each project.
   Projects of the same repository may point to the same folders of decisions and contracts, and
   each points to its own project document.
-- A project sees only its own records: no tool and no command shows two at once.
-- Two things decided on 2026-12-13 are not built, and nothing in the files says them: closing a project
-  that has no open iteration, for good, and reading another project with an authorization recorded in
-  the one that reads.
+- A project sees only its own records: today no tool and no command shows two at once.
+- A project with no open iteration can be closed, with a date, and does not reopen. Not built yet.
+- A project can read another with an authorization recorded in the one that reads, created through the
+  command line. Not built yet.
 
 ## Alternatives considered
 - The projects of a repository together, separated only logically — rejected by the owner in favour of
@@ -46,7 +46,7 @@ with a life cycle, and asked for the projects of a repository to be kept apart.
   waits for a write of another, for the time of a commit. A project that needs its own lock, history or
   remote gets a folder of its own in the configuration of the host (ADR-002).
 - Listing the projects reads one small file in each folder.
-- While no project closes, a repository with a finished project and a new one needs the label in each
+- Until closing is built, a repository with a finished project and a new one needs the label in each
   call.
 
 A spike (`spikes/database-per-project/`) had validated one database file for each project, the way of
