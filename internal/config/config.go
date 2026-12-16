@@ -1,0 +1,180 @@
+// Package config reads what the person says, for this host, about where the records are.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+// Place is a repository of records: its folder, and the address of its remote or nothing.
+type Place struct{ Folder, Remote string }
+
+type Config struct {
+	general  Place
+	projects map[string]Place
+}
+
+func (c Config) Of(repository, project string) Place {
+	if place, hasItsOwn := c.projects[repository+"/"+project]; hasItsOwn {
+		return place
+	}
+	return c.general
+}
+
+// AllOf answers, each once, the places where a project of the repository may be.
+func (c Config) AllOf(repository string) []Place {
+	places := []Place{c.general}
+	for _, name := range slices.Sorted(maps.Keys(c.projects)) {
+		place := c.projects[name]
+		if inRepository, _ := splitName(name); inRepository == repository && !slices.Contains(places, place) {
+			places = append(places, place)
+		}
+	}
+	return places
+}
+
+func splitName(name string) (repository, project string) {
+	last := max(strings.LastIndex(name, "/"), 0)
+	return name[:last], strings.TrimPrefix(name[last:], "/")
+}
+
+const example = `write it as in:
+folder = "~/records"
+remote = "git@example.com:acme/records.git"
+
+[projects."acme/repo/sample"]
+folder = "~/other-records"
+remote = "git@example.com:acme/other-records.git"`
+
+type document[Folder, Remote any] struct {
+	Folder   Folder                           `toml:"folder"`
+	Remote   Remote                           `toml:"remote"`
+	Projects map[string]entry[Folder, Remote] `toml:"projects"`
+}
+
+type entry[Folder, Remote any] struct {
+	Folder Folder `toml:"folder"`
+	Remote Remote `toml:"remote"`
+}
+
+// What these types refuse is refused while the file is decoded, when its line is still known. They are
+// structures because the decoder puts a text in a string without asking.
+type (
+	givenFolder struct{ text string }
+	givenRemote struct{ text string }
+)
+
+func (f *givenFolder) UnmarshalText(text []byte) error {
+	f.text = string(text)
+	if f.text != "~" && !strings.HasPrefix(f.text, "~/") && !filepath.IsAbs(f.text) {
+		return fmt.Errorf("the folder %q is relative; write its whole path, from / or from ~/", f.text)
+	}
+	return nil
+}
+
+func (r *givenRemote) UnmarshalText(text []byte) error {
+	if r.text = string(text); r.text == "" {
+		return errors.New("the remote is empty; write its address, or take the key out")
+	}
+	return nil
+}
+
+func (f givenFolder) in(home string) string {
+	if rest, ofHome := strings.CutPrefix(f.text, "~"); ofHome {
+		return filepath.Join(home, rest)
+	}
+	return filepath.Clean(f.text)
+}
+
+func Read(home string) (Config, error) {
+	folder := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(folder) {
+		folder = filepath.Join(home, ".config")
+	}
+	file := filepath.Join(folder, "xp", "config.toml")
+	content, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Config{}, err
+	}
+	// The decoder gives the types below also a number, as a text, and without its line.
+	if err := decode(content, &document[string, string]{}); err != nil {
+		return Config{}, withPlace(file, err, "; "+example)
+	}
+	var written document[givenFolder, givenRemote]
+	if err := decode(content, &written); err != nil {
+		return Config{}, withPlace(file, err, "")
+	}
+	found, err := placesIn(written, home)
+	if err != nil {
+		return Config{}, fmt.Errorf("%s: %w", file, err)
+	}
+	return found, nil
+}
+
+func decode(content []byte, into any) error {
+	return toml.NewDecoder(bytes.NewReader(content)).DisallowUnknownFields().Decode(into)
+}
+
+func withPlace(file string, err error, whatToWrite string) error {
+	text := strings.TrimPrefix(err.Error(), "toml: ")
+	if unknown, isUnknown := errors.AsType[*toml.StrictMissingError](err); isUnknown {
+		err = &unknown.Errors[0]
+		text = fmt.Sprintf("the key %q is unknown", strings.Join(unknown.Errors[0].Key(), "."))
+	}
+	if placed, hasPlace := errors.AsType[*toml.DecodeError](err); hasPlace {
+		line, _ := placed.Position()
+		file = fmt.Sprintf("%s:%d", file, line)
+	}
+	return fmt.Errorf("%s: %s%s", file, text, whatToWrite)
+}
+
+func placesIn(written document[givenFolder, givenRemote], home string) (Config, error) {
+	if written.Folder.text == "" {
+		written.Folder.text = "~/.local/share/xp"
+	}
+	found := Config{general: Place{Folder: written.Folder.in(home), Remote: written.Remote.text}, projects: map[string]Place{}}
+	// A repository has one origin, whoever of its projects says it.
+	remotes := map[string]string{found.general.Folder: found.general.Remote}
+	for _, name := range slices.Sorted(maps.Keys(written.Projects)) {
+		given := written.Projects[name]
+		if err := refuseName(name); err != nil {
+			return Config{}, err
+		}
+		if given.Folder.text == "" {
+			if given.Remote.text != "" {
+				return Config{}, fmt.Errorf("the project %q has a remote and no folder; write the folder of the repository that has this remote", name)
+			}
+			continue
+		}
+		folder := given.Folder.in(home)
+		if known := remotes[folder]; known != "" && given.Remote.text != "" && known != given.Remote.text {
+			return Config{}, fmt.Errorf("the folder %s has two remotes, one of them in the project %q; write the same remote, or another folder", folder, name)
+		}
+		if given.Remote.text != "" {
+			remotes[folder] = given.Remote.text
+		}
+		found.projects[name] = Place{Folder: folder}
+	}
+	found.general.Remote = remotes[found.general.Folder]
+	for name, place := range found.projects {
+		found.projects[name] = Place{Folder: place.Folder, Remote: remotes[place.Folder]}
+	}
+	return found, nil
+}
+
+func refuseName(name string) error {
+	repository, _ := splitName(name)
+	if !strings.Contains(repository, "/") || slices.Contains(strings.Split(name, "/"), "") {
+		return fmt.Errorf(`the project %q is not named by its whole name; write [projects."<organization>/<repository>/<project>"]`, name)
+	}
+	return nil
+}
