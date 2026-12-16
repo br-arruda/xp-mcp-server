@@ -26,7 +26,12 @@ var neutral = []string{
 // The cleaning that a commit starts by itself goes on after it, and would hold the lock of xp.
 var withoutCleaning = append(slices.Clone(neutral), "-c", "gc.auto=0", "-c", "maintenance.auto=false")
 
-type gitFailure struct{ command, message string }
+type gitFailure struct {
+	command, message string
+	// What it answered before it failed, and with which code: a merge with conflicts is one.
+	output string
+	code   int
+}
 
 func (f gitFailure) Error() string { return "git " + f.command + " failed: " + f.message }
 
@@ -73,21 +78,51 @@ func (w writer) setOrigin() error {
 	if err != nil || now == w.remote+"\n" {
 		return err
 	}
-	if _, err := w.run(nil, "config", "--local", "--replace-all", address, w.remote); err != nil || now != "\n" {
+	if _, err := w.run(nil, "config", "--local", "--replace-all", address, w.remote); err != nil {
 		return err
+	}
+	if now != "\n" {
+		return w.forgetRemote()
 	}
 	_, err = w.run(nil, "config", "--local", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
 	return err
 }
 
+// What was received from another address says nothing about this one.
+func (w writer) forgetRemote() error {
+	refs, err := w.run(nil, "for-each-ref", "--format=delete %(refname)", "refs/remotes/origin", knownRefs)
+	if err != nil {
+		return err
+	}
+	if _, err := w.run([]byte(refs), "update-ref", "--no-deref", "--stdin"); err != nil {
+		return err
+	}
+	return os.RemoveAll(w.git(stateFile))
+}
+
 func (w writer) run(stdin []byte, args ...string) (string, error) {
+	return w.runWith(nil, stdin, args...)
+}
+
+func (w writer) runWith(variables []string, stdin []byte, args ...string) (string, error) {
 	cmd := exec.Command("git", append(slices.Clone(withoutCleaning), args...)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)
-	cmd.Env = environment("GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)
+	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)
 	cmd.Stdin = bytes.NewReader(stdin)
 	// The lock goes along, so that a git that outlives a killed xp still keeps the next one waiting.
-	cmd.ExtraFiles = []*os.File{w.lock}
+	if w.lock != nil {
+		cmd.ExtraFiles = []*os.File{w.lock}
+	}
 	return runCommand(cmd, args[0])
+}
+
+// ask answers what git said without the end of its line, and nothing when git has no such thing.
+func (w writer) ask(args ...string) (string, error) {
+	answer, err := w.run(nil, args...)
+	if failure, failed := errors.AsType[gitFailure](err); failed && failure.code == 1 && failure.message == "" {
+		return "", nil
+	}
+	return strings.TrimSuffix(answer, "\n"), err
 }
 
 // clean lets git decide, as it does after the commits of a person, and go on by itself. It is for
@@ -107,8 +142,10 @@ func runCommand(cmd *exec.Cmd, name string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
-	if _, failed := errors.AsType[*exec.ExitError](err); failed {
-		return "", gitFailure{command: name, message: strings.TrimSpace(stderr.String() + stdout.String())}
+	if exit, failed := errors.AsType[*exec.ExitError](err); failed {
+		return "", gitFailure{
+			command: name, message: strings.TrimSpace(stderr.String() + stdout.String()), output: stdout.String(), code: exit.ExitCode(),
+		}
 	}
 	if err != nil {
 		return "", Explain(err)

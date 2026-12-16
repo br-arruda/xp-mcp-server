@@ -1,0 +1,415 @@
+package gitstore
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+const joinFile = "xp-joining"
+
+// advance takes the folder, the index and the branch from one commit to another. It is kept in a file
+// while it is done, so that the next command finishes what a killed one started.
+type advance struct {
+	From, Head, Tree string
+	// The records that took another number go first, as folders, with what git does not hold of them.
+	Moves []records.Move
+	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
+	Merging, Stages string
+}
+
+// content is what is at a path: nothing, when it has no mode.
+type content struct {
+	mode string
+	text []byte
+}
+
+func (c content) is(other content) bool {
+	return c.mode == other.mode && bytes.Equal(c.text, other.text)
+}
+
+const (
+	executable = "100755"
+	link       = "120000"
+	submodule  = "160000"
+	folder     = "040000"
+)
+
+type step struct {
+	file     string
+	old, new content
+}
+
+func (w writer) steps(a advance) ([]step, error) {
+	from, err := w.treeOf(a.From)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := w.run(nil, "diff-tree", "-r", "-z", "--no-renames", from, a.Tree)
+	if err != nil {
+		return nil, err
+	}
+	var steps []step
+	var objects []string
+	parts := strings.Split(answer, "\x00")
+	for n := 0; n+1 < len(parts); n += 2 {
+		fields := strings.Fields(strings.TrimPrefix(parts[n], ":"))
+		if fields[0] == submodule || fields[1] == submodule {
+			continue
+		}
+		steps = append(steps, step{file: parts[n+1], old: content{mode: modeIn(fields[0])}, new: content{mode: modeIn(fields[1])}})
+		objects = append(objects, fields[2], fields[3])
+	}
+	texts, err := w.contents(objects)
+	if err != nil {
+		return nil, err
+	}
+	for n := range steps {
+		steps[n].old.text, steps[n].new.text = texts[2*n], texts[2*n+1]
+	}
+	// A file may take the place of a folder, or the other way round.
+	slices.SortStableFunc(steps, func(a, b step) int { return cmp.Compare(min(len(a.new.mode), 1), min(len(b.new.mode), 1)) })
+	return steps, nil
+}
+
+func modeIn(mode string) string {
+	if strings.Trim(mode, "0") == "" {
+		return ""
+	}
+	return mode
+}
+
+func (w writer) contents(objects []string) ([][]byte, error) {
+	var wanted []string
+	for _, object := range objects {
+		if strings.Trim(object, "0") != "" {
+			wanted = append(wanted, object)
+		}
+	}
+	answer, err := w.run([]byte(strings.Join(wanted, "\n")+"\n"), "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	texts := make([][]byte, len(objects))
+	for n, object := range objects {
+		if strings.Trim(object, "0") == "" {
+			continue
+		}
+		head, rest, _ := strings.Cut(answer, "\n")
+		fields := strings.Fields(head)
+		size, err := strconv.Atoi(fields[len(fields)-1])
+		if err != nil || len(rest) <= size {
+			return nil, fmt.Errorf("git has not the whole content of %s: %s", object, head)
+		}
+		texts[n], answer = []byte(rest[:size]), rest[size+1:]
+	}
+	return texts, nil
+}
+
+func (w writer) look(file string) (content, error) {
+	info, err := os.Lstat(w.Path(file))
+	// A path below what is a file has nothing.
+	if errors.Is(err, fs.ErrNotExist) || err != nil && strings.Contains(err.Error(), "not a directory") {
+		return content{}, nil
+	}
+	if err != nil {
+		return content{}, err
+	}
+	switch {
+	case info.IsDir():
+		return content{mode: folder}, nil
+	case info.Mode()&fs.ModeSymlink != 0:
+		target, err := os.Readlink(w.Path(file))
+		return content{mode: link, text: []byte(target)}, err
+	}
+	mode := "100644"
+	if info.Mode().Perm()&0o100 != 0 {
+		mode = executable
+	}
+	text, err := os.ReadFile(w.Path(file))
+	return content{mode: mode, text: text}, err
+}
+
+// put changes a file only while it is as it was seen, as any write of xp does.
+func (w writer) put(file string, seen, wanted content) error {
+	target, written := w.Path(file), w.git("xp-new")
+	if wanted.mode != "" {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.RemoveAll(written), w.create(written, target, wanted)); err != nil {
+			return err
+		}
+	}
+	if now, err := w.look(file); err != nil || !now.is(seen) {
+		return errors.Join(err, errChangedMeanwhile)
+	}
+	if wanted.mode != "" {
+		return os.Rename(written, target)
+	}
+	if err := os.Remove(target); err != nil {
+		return err
+	}
+	for parent := filepath.Dir(target); parent != filepath.Clean(w.root) && os.Remove(parent) == nil; {
+		parent = filepath.Dir(parent)
+	}
+	return nil
+}
+
+func (w writer) create(written, target string, wanted content) error {
+	if wanted.mode == link {
+		return os.Symlink(string(wanted.text), written)
+	}
+	mode := fs.FileMode(0o600)
+	if info, err := os.Stat(target); err == nil {
+		mode = info.Mode().Perm() &^ 0o111
+	}
+	if wanted.mode == executable {
+		mode |= 0o100
+	}
+	return errors.Join(os.WriteFile(written, wanted.text, 0o600), os.Chmod(written, mode))
+}
+
+func (w writer) advance(a advance) (err error) {
+	steps, err := w.steps(a)
+	if err != nil {
+		return err
+	}
+	seen, err := w.refuseOverHand(a, steps)
+	if err != nil {
+		return err
+	}
+	if err := w.keep(a); err != nil {
+		return err
+	}
+	var undo []func() error
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, back := range slices.Backward(undo) {
+			err = errors.Join(err, unlessChanged(back()))
+		}
+		err = errors.Join(err, os.RemoveAll(w.git(joinFile)))
+	}()
+	for _, move := range a.Moves {
+		if err := renameToNothing(w.Path(move.From), w.Path(move.To)); err != nil {
+			return err
+		}
+		undo = append(undo, func() error { return renameToNothing(w.Path(move.To), w.Path(move.From)) })
+		seen = movedIn(seen, move)
+	}
+	for _, step := range steps {
+		was := seen[step.file]
+		if was.is(step.new) {
+			continue
+		}
+		if err := w.put(step.file, was, step.new); err != nil {
+			return err
+		}
+		undo = append(undo, func() error { return w.put(step.file, step.new, was) })
+	}
+	undo = append(undo, func() error { return w.resetIndex(steps) })
+	return w.settle(a)
+}
+
+func movedIn(seen map[string]content, move records.Move) map[string]content {
+	after := map[string]content{}
+	for file, was := range seen {
+		if inPath(file, move.From) {
+			after[move.To+strings.TrimPrefix(file, move.From)] = was
+		} else if _, came := after[file]; !came {
+			after[file] = was
+		}
+	}
+	return after
+}
+
+func (w writer) resetIndex(steps []step) error {
+	var paths []string
+	for _, step := range steps {
+		paths = append(paths, step.file)
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return w.runOn(paths, "reset", "--quiet")
+}
+
+// What is in the folder and in no commit stays there, so nothing arrives over it.
+func (w writer) refuseOverHand(a advance, steps []step) (map[string]content, error) {
+	uncommitted, err := w.status("--untracked-files=no")
+	if err != nil {
+		return nil, err
+	}
+	dirty := map[string]bool{}
+	for _, entry := range uncommitted {
+		dirty[entry.file] = true
+	}
+	seen := map[string]content{}
+	var change Change
+	for _, step := range steps {
+		now, err := w.look(step.file)
+		if err != nil {
+			return nil, err
+		}
+		if dirty[step.file] || (now.mode == "") != (step.old.mode == "") && (now.mode != folder || step.old.mode != "" || !w.isEmptied(step.file, steps)) {
+			return nil, stuck{fmt.Errorf("%s has a change by hand that xp cannot commit, and what another host wrote has the same file, so nothing arrives; "+
+				"correct the problems that the backlog shows, or move the file, and run xp sync", w.Path(step.file))}
+		}
+		if now.mode == folder {
+			now = content{}
+		}
+		seen[step.file] = now
+		change.Files = append(change.Files, records.File{Path: step.file})
+	}
+	for _, move := range a.Moves {
+		if _, err := os.Lstat(w.Path(move.To)); err == nil {
+			return nil, stuck{fmt.Errorf("%s is in the way of a record that needs another number, so nothing arrives; move it, and run xp sync", w.Path(move.To))}
+		}
+	}
+	if err := w.refuseInsideAnother(change); err != nil {
+		return nil, stuck{err}
+	}
+	return seen, nil
+}
+
+// isEmptied tells whether all that is in a folder leaves it, so that a file may take its place.
+func (w writer) isEmptied(place string, steps []step) bool {
+	err := filepath.WalkDir(w.Path(place), func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		leaves := slices.ContainsFunc(steps, func(step step) bool { return step.new.mode == "" && w.Path(step.file) == file })
+		if !leaves {
+			return errChangedMeanwhile
+		}
+		return nil
+	})
+	return err == nil
+}
+
+func (w writer) keep(a advance) error {
+	kept, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	written := w.git("xp-new")
+	return errors.Join(os.RemoveAll(written), os.WriteFile(written, kept, 0o600), os.Rename(written, w.git(joinFile)))
+}
+
+// settle makes git know what the folder already has. The branch goes last, except for a merge, which
+// is in course only when the rest is there.
+func (w writer) settle(a advance) error {
+	from, err := w.treeOf(a.From)
+	if err != nil {
+		return err
+	}
+	conflicts, err := w.run(nil, "ls-files", "--unmerged")
+	if err != nil {
+		return err
+	}
+	if conflicts == "" {
+		if _, err := w.run(nil, "read-tree", "-i", "-m", from, a.Tree); err != nil {
+			return err
+		}
+		if a.Stages != "" {
+			if _, err := w.run([]byte(a.Stages), "update-index", "-z", "--index-info"); err != nil {
+				return err
+			}
+		}
+		// It fails with conflicts, and only saves git from reading again what did not change.
+		_, _ = w.run(nil, "update-index", "-q", "--unmerged", "--refresh")
+	}
+	if a.Head != a.From {
+		if _, err := w.run(nil, "update-ref", "-m", "xp: join", "HEAD", a.Head, a.From); err != nil {
+			return err
+		}
+	}
+	if a.Merging != "" {
+		if err := errors.Join(os.WriteFile(w.git("MERGE_MSG"), []byte(mergeMessage+"\n"), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
+			os.WriteFile(w.git("MERGE_HEAD"), []byte(a.Merging+"\n"), 0o600)); err != nil {
+			return err
+		}
+	}
+	return os.Remove(w.git(joinFile))
+}
+
+const mergeMessage = "Join of what another host wrote, with its conflicts solved"
+
+// finishJoin goes on with what a killed command started. A file that a person changed since is left as
+// it is, as one more change by hand.
+func (w writer) finishJoin() error {
+	w = w.whole()
+	kept, err := os.ReadFile(w.git(joinFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var a advance
+	if err := json.Unmarshal(kept, &a); err != nil {
+		return fmt.Errorf("%s: %w", w.git(joinFile), err)
+	}
+	head, err := w.ask("rev-parse", "--verify", "--quiet", "HEAD")
+	if err != nil {
+		return err
+	}
+	steps, err := w.steps(a)
+	if err != nil || head != a.From && head != a.Head {
+		// What was started is no more: a person went on from it, or git dropped its objects.
+		return os.Remove(w.git(joinFile))
+	}
+	started := head != a.From
+	if started {
+		a.From = a.Head
+	}
+	for _, move := range a.Moves {
+		_, err := os.Lstat(w.Path(move.To))
+		started = started || err == nil
+	}
+	now := map[string]content{}
+	for _, step := range steps {
+		if now[step.file], err = w.look(step.file); err != nil {
+			return err
+		}
+		started = started || now[step.file].is(step.new)
+	}
+	if !started {
+		return os.Remove(w.git(joinFile))
+	}
+	return w.finish(a, steps)
+}
+
+func (w writer) finish(a advance, steps []step) error {
+	for _, move := range a.Moves {
+		_, gone := os.Lstat(w.Path(move.From))
+		if _, err := os.Lstat(w.Path(move.To)); err == nil || gone != nil {
+			continue
+		}
+		if err := os.Rename(w.Path(move.From), w.Path(move.To)); err != nil {
+			return err
+		}
+	}
+	for _, step := range steps {
+		now, err := w.look(step.file)
+		if err != nil {
+			return err
+		}
+		if now.is(step.new) || now.mode != "" && !now.is(step.old) {
+			continue
+		}
+		if err := w.put(step.file, now, step.new); err != nil {
+			return err
+		}
+	}
+	return w.settle(a)
+}

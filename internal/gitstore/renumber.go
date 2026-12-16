@@ -1,0 +1,222 @@
+package gitstore
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+// entries are the files of a commit, by their paths, each as its mode and its object.
+type entries map[string]string
+
+func (w writer) entriesOf(commit string) (entries, error) {
+	found := entries{}
+	if commit == "" {
+		return found, nil
+	}
+	answer, err := w.run(nil, "ls-tree", "-r", "-z", "--full-tree", "--format=%(objectmode) %(objectname)%x09%(path)", commit)
+	for line := range strings.SplitSeq(strings.TrimSuffix(answer, "\x00"), "\x00") {
+		if object, file, isEntry := strings.Cut(line, "\t"); isEntry {
+			found[file] = object
+		}
+	}
+	return found, err
+}
+
+// numbersOf answers the numbers of a project, each with its place from the folder that holds the project.
+func (e entries) numbersOf(project string) (iterations, items map[int]string) {
+	var files []string
+	for file := range e {
+		if inPath(file, project) {
+			files = append(files, strings.TrimPrefix(file, path.Dir(project)+"/"))
+		}
+	}
+	return records.Numbered(files)
+}
+
+func (e entries) projects() []string {
+	var found []string
+	for _, file := range slices.Sorted(maps.Keys(e)) {
+		project := path.Dir(file)
+		if path.Base(file) == "iteration.md" {
+			project = path.Dir(project)
+		} else if path.Base(file) != "project.md" {
+			continue
+		}
+		// What is inside a project is of it, as the code of a spike that has records of its own.
+		if project != "." && !slices.ContainsFunc(found, func(outer string) bool { return inPath(project, outer) }) {
+			found = append(slices.DeleteFunc(found, func(inner string) bool { return inPath(inner, project) }), project)
+		}
+	}
+	return found
+}
+
+func (e entries) in(place string) entries {
+	found := entries{}
+	for file, object := range e {
+		if inPath(file, place) {
+			found[strings.TrimPrefix(file, place)] = object
+		}
+	}
+	return found
+}
+
+func (e entries) move(move records.Move) (lines string) {
+	for file, object := range maps.Clone(e) {
+		if inPath(file, move.From) {
+			moved := move.To + strings.TrimPrefix(file, move.From)
+			lines += "0 " + noObject + "\t" + file + "\x00" + object + "\t" + moved + "\x00"
+			delete(e, file)
+			e[moved] = object
+		}
+	}
+	return lines
+}
+
+// renumbering gives another number to each record that was created here, and not sent yet, with the
+// number of one that another host created.
+type renumbering struct {
+	writer
+	base, ours, theirs entries
+	// Of one project: the greatest number of each kind, here, there and in the folder.
+	lastIteration, lastItem int
+
+	moves   []records.Move
+	records []Renumbered
+	lines   string
+}
+
+// It answers the commit that says the new numbers, or the one of this host when there is none.
+func (w writer) renumber(at position, base string) (commit string, moves []records.Move, renumbered []Renumbered, err error) {
+	r := renumbering{writer: w}
+	for commit, into := range map[string]*entries{base: &r.base, at.head: &r.ours, at.tip: &r.theirs} {
+		if *into, err = w.entriesOf(commit); err != nil {
+			return "", nil, nil, err
+		}
+	}
+	for _, project := range r.ours.projects() {
+		if err := r.renumberProject(project, base, at.tip); err != nil {
+			return "", nil, nil, err
+		}
+	}
+	if len(r.moves) == 0 {
+		return at.head, nil, nil, nil
+	}
+	tree, err := w.changeTree(at.head, r.lines)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	commit, err = w.commitTree(tree, r.message(), at.head)
+	for n := range r.records {
+		r.records[n].Changed.SHA = commit
+	}
+	return commit, r.moves, r.records, err
+}
+
+func (r renumbering) message() string {
+	var lines []string
+	for _, record := range r.records {
+		lines = append(lines, fmt.Sprintf("%s: %s %d is now %d, because another host created %d",
+			path.Base(record.Project), record.Type, record.From, record.To, record.From))
+	}
+	if len(lines) == 1 {
+		return lines[0]
+	}
+	return fmt.Sprintf("%d records have another number, because another host created theirs\n\n%s", len(lines), strings.Join(lines, "\n"))
+}
+
+func (r *renumbering) renumberProject(project, base, tip string) error {
+	oldIterations, oldItems := r.base.numbersOf(project)
+	ourIterations, _ := r.ours.numbersOf(project)
+	theirIterations, theirItems := r.theirs.numbersOf(project)
+	first := len(r.records)
+	if err := r.findLast(project, theirIterations, theirItems); err != nil {
+		return err
+	}
+	parent := path.Dir(project)
+	for _, number := range slices.Sorted(maps.Keys(ourIterations)) {
+		place, file := path.Join(parent, ourIterations[number]), "/iteration.md"
+		if oldIterations[number] != "" || theirIterations[number] == "" || r.ours[place+file] == r.theirs[place+file] {
+			continue
+		}
+		r.lastIteration++
+		r.give(project, "iteration", number, r.lastIteration, place, records.IterationPlace(place, r.lastIteration))
+	}
+	_, ourItems := r.ours.numbersOf(project)
+	for _, number := range slices.Sorted(maps.Keys(ourItems)) {
+		place, there := path.Join(parent, ourItems[number]), path.Join(parent, theirItems[number])
+		if oldItems[number] != "" || theirItems[number] == "" || place == there && maps.Equal(r.ours.in(place), r.theirs.in(there)) {
+			continue
+		}
+		r.lastItem++
+		itemType := "story"
+		if strings.HasPrefix(path.Base(place), "K") {
+			itemType = "spike"
+		}
+		r.give(project, itemType, number, r.lastItem, place, records.ItemPlace(place, r.lastItem))
+	}
+	if len(r.records) == first {
+		return nil
+	}
+	return r.findCreators(project, base, tip, r.records[first:])
+}
+
+func (r *renumbering) give(project, recordType string, from, to int, place, newPlace string) {
+	move := records.Move{From: place, To: newPlace}
+	r.lines += r.ours.move(move)
+	r.moves = append(r.moves, move)
+	r.records = append(r.records, Renumbered{Project: project, Type: recordType, From: from, To: to})
+}
+
+// The folder also has the numbers of what waits for a correction, and is in no commit.
+func (r *renumbering) findLast(project string, theirIterations, theirItems map[int]string) error {
+	here, err := records.Read(os.DirFS(filepath.Join(r.root, path.Dir(project))), path.Base(project))
+	if err != nil {
+		return err
+	}
+	r.lastIteration, r.lastItem = here.LastNumbers()
+	for number := range theirIterations {
+		r.lastIteration = max(r.lastIteration, number)
+	}
+	for number := range theirItems {
+		r.lastItem = max(r.lastItem, number)
+	}
+	return nil
+}
+
+// findCreators looks for the first commit there that has each number, wherever the record went since.
+func (r *renumbering) findCreators(project, base, tip string, renumbered []Renumbered) error {
+	span := []string{tip}
+	if base != "" {
+		span = append(span, "^"+base)
+	}
+	log, err := r.run(nil, slices.Concat([]string{"-c", "core.quotePath=false", "log", "--no-renames", "--diff-filter=A", "--name-only", "--format=%x01%H"},
+		span, []string{"--", project})...)
+	if err != nil {
+		return err
+	}
+	for commit := range strings.SplitSeq(strings.TrimPrefix(log, "\x01"), "\x01") {
+		lines := strings.Split(strings.TrimSpace(commit), "\n")
+		added := entries{}
+		for _, file := range lines[1:] {
+			added[file] = file
+		}
+		iterations, items := added.numbersOf(project)
+		for n := range renumbered {
+			of := items
+			if renumbered[n].Type == "iteration" {
+				of = iterations
+			}
+			if of[renumbered[n].From] != "" {
+				renumbered[n].Created.SHA = lines[0]
+			}
+		}
+	}
+	return nil
+}

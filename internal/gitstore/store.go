@@ -67,6 +67,11 @@ func (s Store) git(parts ...string) string {
 
 // Read waits for the write in course, so that no read sees half of one.
 func (s Store) Read(read func(fs.FS) error) error {
+	if _, err := os.Stat(s.git(joinFile)); err == nil {
+		if err := s.locked(writer.open); err != nil {
+			return err
+		}
+	}
 	lock, err := takeLock(s.git(lockFile), os.O_RDONLY, syscall.LOCK_SH)
 	if errors.Is(err, fs.ErrNotExist) {
 		return read(os.DirFS(s.Path()))
@@ -81,10 +86,25 @@ func (s Store) Read(read func(fs.FS) error) error {
 // from the files as they are. Plan is asked again when a file changes or another git commits meanwhile.
 // Answer reads the files as the write left them, before another write.
 func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) error {
-	for _, folder := range []string{s.git(), s.Path()} {
-		if err := os.MkdirAll(folder, 0o700); err != nil {
+	if err := os.MkdirAll(s.Path(), 0o700); err != nil {
+		return err
+	}
+	err := s.locked(func(w writer) error {
+		if err := w.write(project, plan); err != nil {
 			return err
 		}
+		return answer(os.DirFS(s.Path()))
+	})
+	if err == nil {
+		s.clean()
+	}
+	return err
+}
+
+// locked does it again when a file changes or another git commits meanwhile.
+func (s Store) locked(act func(writer) error) error {
+	if err := os.MkdirAll(s.git(), 0o700); err != nil {
+		return err
 	}
 	lock, err := takeLock(s.git(lockFile), os.O_RDWR|os.O_CREATE, syscall.LOCK_EX)
 	if err != nil {
@@ -92,17 +112,11 @@ func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer fu
 	}
 	w := writer{Store: s, lock: lock, ignored: map[string]bool{}}
 	for range 10 {
-		if err = w.write(project, plan); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
+		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
 		}
 	}
-	if err == nil {
-		err = answer(os.DirFS(s.Path()))
-	}
-	if err = errors.Join(err, lock.Close()); err == nil {
-		s.clean()
-	}
-	return err
+	return errors.Join(err, lock.Close())
 }
 
 type writer struct {
@@ -114,7 +128,9 @@ type writer struct {
 
 var errChangedMeanwhile = errors.New("the records kept changing while they were being written, and nothing was changed; try again")
 
-func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
+// open makes the repository ready, also after a command that was killed.
+func (w writer) open() error {
+	w = w.whole()
 	if err := w.waitForGit(); err != nil {
 		return err
 	}
@@ -122,6 +138,13 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 		return err
 	}
 	if err := w.setOrigin(); err != nil {
+		return err
+	}
+	return w.finishJoin()
+}
+
+func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
+	if err := w.open(); err != nil {
 		return err
 	}
 	if err := w.refuseUnfinishedWork(); err != nil {
@@ -225,6 +248,9 @@ func (w writer) refuseUnfinishedWork() error {
 		return w.refuseInCourse()
 	}
 	text := "there are conflicts in the records, so nothing was changed; correct each file, take it as solved with git add, and try again:"
+	if _, err := os.Stat(w.git("MERGE_HEAD")); err == nil && w.remote != "" {
+		text = "there is a merge in course in the records, so nothing was changed; correct each file and run xp sync, or leave the merge with git merge --abort in " + w.root + ":"
+	}
 	for file := range strings.SplitSeq(strings.TrimSuffix(conflicts, "\x00"), "\x00") {
 		text += "\n" + filepath.Join(w.root, file)
 	}

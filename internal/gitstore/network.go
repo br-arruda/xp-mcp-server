@@ -1,0 +1,273 @@
+package gitstore
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// They would lead git to another repository, or leave it waiting for an answer.
+var notInherited = []string{
+	"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_NAMESPACE", "GIT_PREFIX", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_SHALLOW_FILE", "GIT_LITERAL_PATHSPECS",
+	"GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "GCM_INTERACTIVE", "LC_ALL",
+}
+
+// overNetwork runs git with the configuration of the person, where the credentials and the way to the
+// remote are, and with nobody to answer a question.
+func (s Store) overNetwork(ctx context.Context, args ...string) error {
+	inherited := slices.DeleteFunc(os.Environ(), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return slices.Contains(notInherited, name)
+	})
+	variables := append(inherited, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
+		"SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never", "GIT_DIR="+s.git(), "GIT_WORK_TREE="+s.root)
+	if ssh := s.sshWithoutQuestions(variables); ssh != "" {
+		variables = append(variables, "GIT_SSH_COMMAND="+ssh)
+	}
+	cmd := exec.CommandContext(ctx, "git", append([]string{
+		"-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+		"-c", "core.fsync=committed,reference",
+	}, args...)...)
+	cmd.Dir, cmd.Env = s.root, variables
+	// Without a terminal, nothing that git starts can ask the person there; and the whole group ends
+	// together, because a connection that hangs is of a child of git.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	// A connection of ssh that is kept for the next command keeps the output of git open.
+	cmd.WaitDelay = time.Second
+	_, err := runCommand(cmd, args[0])
+	if ctx.Err() != nil && cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return errNoAnswer
+	}
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil
+	}
+	return err
+}
+
+var errNoAnswer = errors.New("the remote did not answer in time")
+
+// The options go after the command of the person, so that what it says is kept.
+func (s Store) sshWithoutQuestions(variables []string) string {
+	command := os.Getenv("GIT_SSH_COMMAND")
+	if command == "" {
+		cmd := exec.Command("git", "config", "--get", "core.sshCommand")
+		cmd.Dir, cmd.Env = s.root, variables
+		given, _ := cmd.Output()
+		command = strings.TrimSpace(string(given))
+	}
+	if command == "" && os.Getenv("GIT_SSH") != "" {
+		return ""
+	}
+	if command == "" {
+		command = "ssh"
+	}
+	if path.Base(strings.Fields(command)[0]) != "ssh" {
+		return command
+	}
+	return command + " -o BatchMode=yes"
+}
+
+type rewritten struct{ reason string }
+
+func (r rewritten) Error() string { return r.reason }
+
+// fetch brings what is new, and never forces: when the history of the remote was rewritten, the
+// branch that says where it was stays, and nothing is joined with it.
+func (s Store) fetch(ctx context.Context, at position) error {
+	var err error
+	// The git of a command that was killed, or of a person, may bring the same at the same time.
+	for range 3 {
+		if err = s.overNetwork(ctx, "fetch", "--no-tags", "--no-prune", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=",
+			"origin", "refs/heads/"+at.branch+":"+at.tracking()); !metAnotherGit(err) {
+			break
+		}
+	}
+	failure, failed := errors.AsType[gitFailure](err)
+	switch {
+	case failed && strings.Contains(failure.message, "couldn't find remote ref"):
+		if at.tip == "" && at.known == "" {
+			return nil
+		}
+		return rewritten{fmt.Sprintf("the remote has no longer the branch %s, which this host had already received or sent, so xp neither joins nor sends; "+
+			"if it was emptied on purpose, put there what this host has, with git push origin %s in %s, and run xp sync", at.branch, at.branch, s.root)}
+	case failed && strings.Contains(failure.message, "non-fast-forward"):
+		return s.rewritten(at)
+	case err != nil:
+		return err
+	}
+	return s.refuseRewritten(at)
+}
+
+func (s Store) rewritten(at position) error {
+	return rewritten{fmt.Sprintf("the history of the remote was rewritten, and commits that this host had already received or sent are no longer in it, "+
+		"so xp neither joins nor sends; choose in %[1]s, after git fetch origin: to take what the remote has, git reset --keep origin/%[2]s, which takes the commits that only "+
+		"this host has out of the branch; to put back what this host has, git push --force origin %[2]s; to keep both, "+
+		"git merge --allow-unrelated-histories origin/%[2]s and git push origin %[2]s; and then run xp sync", s.root, at.branch)}
+}
+
+// A person may have fetched by hand, which does force, so a reference of its own tells what xp had
+// seen. It is solved when the person joined the two, or left what was dropped; a remote that was only
+// taken back has nothing to join, and xp would put there again what was taken out.
+func (s Store) refuseRewritten(before position) error {
+	w := s.unlocked()
+	at, err := w.position()
+	if err != nil || at.known == "" || at.known == at.tip {
+		return err
+	}
+	var inside [4]bool
+	for n, pair := range [][2]string{{at.known, at.tip}, {at.known, at.head}, {at.tip, at.known}, {at.tip, at.head}} {
+		if inside[n], err = w.isInside(pair[0], pair[1]); err != nil {
+			return err
+		}
+	}
+	inTip, kept, takenBack, joined := inside[0], inside[1], inside[2], inside[3]
+	if inTip || !kept || joined && !takenBack {
+		return nil
+	}
+	return s.rewritten(before)
+}
+
+var errRemoteIsAhead = errors.New("the remote has what this host has not")
+
+// push says where the remote is expected to be, so that one that was rewound is not taken for one that
+// waits for these commits. What is sent always has in it what is there, so the lease forces nothing.
+func (s Store) push(ctx context.Context, at position) error {
+	branch := "refs/heads/" + at.branch
+	err := s.overNetwork(ctx, "push", "--porcelain", "--no-verify", "--no-signed", "--no-follow-tags", "--recurse-submodules=no",
+		"--force-with-lease="+branch+":"+at.tip, "origin", at.head+":"+branch)
+	if failure, failed := errors.AsType[gitFailure](err); metAnotherGit(err) || failed && strings.Contains(failure.message, "[rejected]") {
+		return errRemoteIsAhead
+	}
+	return err
+}
+
+func metAnotherGit(err error) bool {
+	failure, failed := errors.AsType[gitFailure](err)
+	return failed && slices.ContainsFunc([]string{"cannot lock ref", "failed to update ref", "incorrect old value"}, func(says string) bool {
+		return strings.Contains(failure.message, says)
+	})
+}
+
+var (
+	userInAddress = regexp.MustCompile(`://\S*@`)
+	ofNoUse       = regexp.MustCompile(`(?i)^(warning|hint|from |to |done$|error: failed to push|[^!].* -> )`)
+)
+
+// said answers the first line that says why, without the credentials that the address may have.
+func (s Store) said(err error) string {
+	text := err.Error()
+	if failure, failed := errors.AsType[gitFailure](err); failed {
+		text = failure.message
+		for line := range strings.Lines(failure.message) {
+			line = strings.TrimSpace(line)
+			if line != "" && !ofNoUse.MatchString(line) {
+				text = line
+				break
+			}
+		}
+	}
+	for _, prefix := range []string{"fatal: ", "error: ", "remote: ", "! "} {
+		text = strings.TrimPrefix(text, prefix)
+	}
+	text = userInAddress.ReplaceAllString(text, "://")
+	for _, secret := range s.secrets() {
+		text = strings.ReplaceAll(text, secret, "...")
+	}
+	return strings.TrimRight(strings.Join(strings.Fields(text), " "), ".")
+}
+
+// Git may take an address apart in another place than the person meant, and say a piece of it.
+func (s Store) secrets() []string {
+	scheme, rest, _ := strings.Cut(s.remote, "://")
+	last := strings.LastIndex(rest, "@")
+	if last <= 0 || !strings.HasPrefix(scheme, "http") {
+		return nil
+	}
+	secrets := []string{rest[:last]}
+	for _, piece := range strings.FieldsFunc(rest[:last], func(r rune) bool { return strings.ContainsRune(":/@?#", r) }) {
+		decoded, _ := url.PathUnescape(piece)
+		for _, secret := range []string{piece, decoded} {
+			if len(secret) > 3 {
+				secrets = append(secrets, secret)
+			}
+		}
+	}
+	return secrets
+}
+
+// Commit is one that a person can go and look at; URL is empty when no web address of it is known.
+type Commit struct {
+	SHA string `json:"commit"`
+	URL string `json:"url,omitempty"`
+}
+
+var sshAddress = regexp.MustCompile(`^(?:ssh://(?:[^@/]+@)?([^:/@]+)(?::\d+)?/+|(?:[^@/:]+@)?([^:/@]+):/*)([^/].*)$`)
+
+// The host and the port of ssh do not tell the web address, except where they are known.
+var commitPaths = map[string]string{"github.com": "/commit/", "gitlab.com": "/-/commit/", "bitbucket.org": "/commits/"}
+
+func webAddress(remote, sha string) string {
+	host, repository := "", ""
+	if strings.HasPrefix(remote, "https://") {
+		address, err := url.Parse(remote)
+		if err != nil || address.RawQuery != "" || address.Fragment != "" {
+			return ""
+		}
+		host, repository = address.Host, address.EscapedPath()
+	} else if found := sshAddress.FindStringSubmatch(remote); found != nil {
+		host, repository = found[1]+found[2], found[3]
+		if commitPaths[host] == "" {
+			return ""
+		}
+	}
+	repository = strings.TrimSuffix(strings.Trim(repository, "/"), ".git")
+	// An @ here is of credentials that were not written as an address needs.
+	if host == "" || repository == "" || strings.ContainsAny(repository, "@ ") || strings.Contains(repository, "%40") {
+		return ""
+	}
+	middle := commitPaths[host]
+	if middle == "" {
+		middle = "/commit/"
+	}
+	return "https://" + host + "/" + repository + middle + sha
+}
+
+// networkLock keeps the network step for one command at a time. One that finds it taken goes on, and
+// what it wrote goes with the other, or with the next; only who asked for the step waits for it.
+func (s Store) networkLock(ctx context.Context, wait bool) (*os.File, error) {
+	file, err := os.OpenFile(filepath.Join(s.git(), networkFile), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return file, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			return nil, errors.Join(err, file.Close())
+		}
+		if !wait || ctx.Err() != nil {
+			return nil, errors.Join(errBusy, file.Close())
+		}
+		time.Sleep(retryTime)
+	}
+}
+
+var errBusy = errors.New("another command of xp is at work with the remote now")
+
+func isBinary(content []byte) bool { return bytes.IndexByte(content, 0) >= 0 }
