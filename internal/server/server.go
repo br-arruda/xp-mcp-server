@@ -127,7 +127,9 @@ func New(workingDir, build string) *Server {
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
 			"Each comes with its key, its storage, repository or local, its path as set, of a file for the project document and "+
 			"of a folder for the others, and the path resolved: relative to the root of the repository when the storage is "+
-			"repository, absolute in the folder of the project among the records when it is local. It also answers records, that "+
+			"repository, absolute in the folder of the project among the records when it is local. The spikes are where the code of "+
+			"a new spike goes: in a folder of the spike, as K074, inside that path; or, when local, beside its report, in its own "+
+			"folder among the records, with no path set. It also answers records, that "+
 			"folder, where the configuration of the host says, and the language "+
 			"in which the records are written: its mode, repository for the predominant language of the repository, user for the "+
 			"language of the user, or fixed with the language named as it was written; the server never detects one and never "+
@@ -138,7 +140,7 @@ func New(workingDir, build string) *Server {
 			"records are written, its mode and, for the mode fixed, the language; or the heading of one section of the records, "+
 			"only while no record has it. It answers the settings as read_settings does. A change of a destination moves no "+
 			"file: what is at the old destination stays there, and the answer says so. The server never reads or writes the "+
-			"project document, the decisions, the contracts or the spikes: it only keeps and answers where they are. It needs "+
+			"project document, the decisions, the contracts or the code of a spike: it only keeps and answers where they are. It needs "+
 			"the version answered by read_settings; when the settings changed since, nothing changes and the refusal carries "+
 			"the settings as they are now, with their version.")
 	addTool(server, found, "sync_records", syncRecords,
@@ -509,7 +511,7 @@ type changeSettingsArguments struct {
 	projectArgument
 	Artifact     string `json:"artifact,omitempty" jsonschema:"the artifact whose destination changes: project_document, decisions, contracts or spikes"`
 	Storage      string `json:"storage,omitempty" jsonschema:"repository or local"`
-	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the folder of the project among the records when the storage is local, and staying inside it; of a file for project_document, of a folder for the others"`
+	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the folder of the project among the records when the storage is local, and staying inside it; of a file for project_document, of a folder for the others; none for the spikes when the storage is local"`
 	LanguageMode string `json:"language_mode,omitempty" jsonschema:"the language in which the records are written: repository for the predominant language of the repository, user for the language of the user, fixed for the language named in language"`
 	Language     string `json:"language,omitempty" jsonschema:"the name of the language, only with the mode fixed; kept as written"`
 	Section      string `json:"section,omitempty" jsonschema:"the section whose heading changes: acceptance_criteria, uncertainties or findings"`

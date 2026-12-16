@@ -34,7 +34,7 @@ type Language struct {
 
 type Destination struct {
 	Storage string `yaml:"storage"`
-	Path    string `yaml:"path"`
+	Path    string `yaml:"path,omitempty"`
 }
 
 type Iteration struct {

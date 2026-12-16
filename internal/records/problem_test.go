@@ -137,11 +137,11 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 		},
 		{
 			"settings that are not accepted", projectPath,
-			"---\nlanguage:\n  mode: fixed\nstorage:\n  decision:\n    path: docs/\n  spikes:\n    storage: cloud\nsections: none\n---\n",
+			"---\nlanguage:\n  mode: fixed\nstorage:\n  decision:\n    path: docs/\n  contracts:\n    storage: cloud\nsections: none\n---\n",
 			[]expected{
 				{projectPath, 5, `no field "storage.decision"`}, {projectPath, 8, "repository or local"},
 				{projectPath, 9, `"sections" needs its own fields`},
-				{projectPath, 0, `"language.language" is missing`}, {projectPath, 0, `"storage.spikes.path" is missing`},
+				{projectPath, 0, `"language.language" is missing`}, {projectPath, 0, `"storage.contracts.path" is missing`},
 			},
 		},
 	}

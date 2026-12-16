@@ -108,7 +108,7 @@ func TestASettingsChangeFromAStaleReadIsRefusedShowingTheSettingsAsTheyAreNow(t 
 		t.Fatal(err)
 	}
 
-	_, err = changeReadSettings(workspace, read, core.SettingsChange{Artifact: "spikes", Storage: "local", Path: "spikes/"})
+	_, err = changeReadSettings(workspace, read, core.SettingsChange{Artifact: "spikes", Storage: "local"})
 
 	want := `the settings of project "feature-a" changed since they were read, and nothing was changed; these are the settings now:` +
 		"\n" + strings.TrimSuffix(shown.String(), "\n")

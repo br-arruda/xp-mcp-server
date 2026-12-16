@@ -20,24 +20,24 @@ func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSay
 	var read, changed, again core.Settings
 	callTool(t, session, "read_settings", map[string]any{"project": "feature-a"}, &read)
 	callTool(t, session, "change_settings", map[string]any{
-		"artifact": "spikes", "storage": "local", "path": "code/", "version": read.Version,
+		"artifact": "spikes", "storage": "repository", "path": "lab/", "version": read.Version,
 	}, &changed)
 	callTool(t, session, "read_settings", map[string]any{}, &again)
 
 	folder := filepath.Join(home, ".local/share/xp/acme/sample/feature-a")
-	if len(read.Storage) != 4 || read.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "repository", Path: "spikes/", Resolved: "spikes/"}) ||
+	if len(read.Storage) != 4 || read.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "local", Resolved: filepath.Join(folder, "itNN/KNNN")}) ||
 		read.Sections["findings"] != "Findings" || read.Version == "" {
 		t.Errorf("read_settings returned %+v, want the four artifacts and the headings of the sections", read)
 	}
-	if changed.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "local", Path: "code/", Resolved: filepath.Join(folder, "code")}) ||
+	if changed.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "repository", Path: "lab/", Resolved: "lab/"}) ||
 		!strings.HasPrefix(changed.Moved, "No file was moved") {
-		t.Errorf("change_settings returned %+v, want the spikes under code/ and the sentence that no file was moved", changed)
+		t.Errorf("change_settings returned %+v, want the spikes under lab/ and the sentence that no file was moved", changed)
 	}
 	if again.Moved != "" || !reflect.DeepEqual(again.Storage, changed.Storage) || again.Version != changed.Version {
 		t.Errorf("read_settings after the change returned %+v, want the settings that change_settings answered", again)
 	}
 	stale := callToolError(t, session, "change_settings", map[string]any{
-		"artifact": "spikes", "storage": "local", "path": "spikes/", "version": read.Version,
+		"artifact": "spikes", "storage": "local", "version": read.Version,
 	})
 	if !strings.HasPrefix(stale, `the settings of project "feature-a" changed since version `+read.Version) ||
 		!strings.Contains(stale, `"version":"`+changed.Version+`"`) {

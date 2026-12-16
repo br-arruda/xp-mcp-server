@@ -34,7 +34,7 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 			{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
 			{Artifact: "decisions", Storage: "repository", Path: "docs/decisions/", Resolved: "docs/decisions/"},
 			{Artifact: "contracts", Storage: "repository", Path: "docs/", Resolved: "docs/"},
-			{Artifact: "spikes", Storage: "repository", Path: "spikes/", Resolved: "spikes/"},
+			{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/itNN/KNNN")},
 		},
 	}
 	if !reflect.DeepEqual(settings, want) || settings.Version == "" {
@@ -57,6 +57,25 @@ func TestAChangeSetsOneArtifactAndAnswersTheSettingsSayingNoFileMoved(t *testing
 	}
 	if log := lastCommits(t, "1"); log != "sample: settings changed\n" {
 		t.Errorf("log = %q", log)
+	}
+}
+
+func TestTheCodeOfTheSpikesLivesInTheRepositoryOfTheCodeOrInTheFolderOfEachOne(t *testing.T) {
+	workspace := newProject(t)
+	for _, want := range []core.Destination{
+		{Artifact: "spikes", Storage: "repository", Path: "lab/", Resolved: "lab/"},
+		{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/itNN/KNNN")},
+	} {
+		settings, err := workspace.ChangeSettings(core.SettingsChange{
+			Artifact: "spikes", Storage: want.Storage, Path: want.Path, Version: readSettings(t, workspace).Version,
+		})
+		if err != nil || settings.Storage[3] != want || settings.Problems != nil {
+			t.Errorf("ChangeSettings() = %+v, %v, want %+v", settings, err, want)
+		}
+	}
+	writeByHand(t, "sample/project.md", "---\nstorage:\n  spikes:\n    storage: local\n    path: code/\n---\n")
+	if settings := readSettings(t, workspace); settings.Storage[3].Storage != "local" || settings.Storage[3].Path != "" || settings.Problems != nil {
+		t.Errorf("ReadSettings() with a path that was set before = %+v, want it to be no problem and not answered", settings)
 	}
 }
 
@@ -118,8 +137,9 @@ func TestAChangeOfSettingsIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 	for says, change := range map[string]core.SettingsChange{
 		`the artifact "item_texts" is not one of project_document, decisions, contracts, spikes`: {Artifact: "item_texts", Storage: "local", Path: "a"},
 		`the storage "cloud" is neither repository nor local`:                                    {Artifact: "spikes", Storage: "cloud", Path: "a"},
-		`the path of artifact "spikes" is empty`:                                                 {Artifact: "spikes", Storage: "local"},
-		`the path "../a" leaves its root`:                                                        {Artifact: "spikes", Storage: "local", Path: "../a"},
+		`the path of artifact "spikes" is empty`:                                                 {Artifact: "spikes", Storage: "repository"},
+		`the path "../a" leaves its root`:                                                        {Artifact: "spikes", Storage: "repository", Path: "../a"},
+		"so it takes no path":                                                                    {Artifact: "spikes", Storage: "local", Path: "code/"},
 		`the language mode "any" is not one of repository, user, fixed`:                          {LanguageMode: "any"},
 		"the language mode fixed needs the name of the language":                                 {LanguageMode: "fixed"},
 		"a language is named only with the mode fixed":                                           {LanguageMode: "user", Language: "English"},

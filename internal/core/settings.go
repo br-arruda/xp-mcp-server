@@ -64,7 +64,14 @@ var defaultStorage = []Destination{
 	{Artifact: "project_document", Storage: storageRepository, Path: "docs/project.md"},
 	{Artifact: "decisions", Storage: storageRepository, Path: "docs/decisions/"},
 	{Artifact: "contracts", Storage: storageRepository, Path: "docs/"},
-	{Artifact: "spikes", Storage: storageRepository, Path: "spikes/"},
+	{Artifact: spikesArtifact, Storage: storageLocal},
+}
+
+const spikesArtifact = "spikes"
+
+// The folder of each spike among the records comes from its iteration and its number, so no path is set for it.
+func isBesideItsReport(artifact, storage string) bool {
+	return artifact == spikesArtifact && storage == storageLocal
 }
 
 func (w Workspace) ReadSettings(label string) (settings Settings, err error) {
@@ -86,21 +93,35 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 		settings.Language.Mode = languageRepository
 	}
 	for _, destination := range defaultStorage {
-		if set := held.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" {
+		if set := held.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" || isBesideItsReport(destination.Artifact, set.Storage) {
 			destination.Storage, destination.Path = set.Storage, set.Path
 		}
-		destination.Resolved = destination.Path
-		if destination.Storage == storageLocal {
-			destination.Resolved = w.pathOf(path.Join(project.Label, destination.Path))
+		if isBesideItsReport(destination.Artifact, destination.Storage) {
+			destination.Path = ""
 		}
 		settings.Storage = append(settings.Storage, destination)
 	}
 	content, err := json.Marshal(settings)
 	settings.Version = versionOf(content)
+	// Below is what is of this host, which makes no other version.
+	for n, destination := range settings.Storage {
+		settings.Storage[n].Resolved = w.resolve(project.Label, destination)
+	}
 	settings.Records = w.pathOf(project.Label)
 	settings.Programs = programsNow()
 	settings.Problems = w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
 	return settings, err
+}
+
+func (w Workspace) resolve(label string, destination Destination) string {
+	switch {
+	case isBesideItsReport(destination.Artifact, destination.Storage):
+		return w.pathOf(path.Join(label, "itNN", "KNNN"))
+	case destination.Storage == storageLocal:
+		return w.pathOf(path.Join(label, destination.Path))
+	default:
+		return destination.Path
+	}
 }
 
 type SettingsChange struct {
@@ -222,6 +243,13 @@ func (change SettingsChange) refuseUnacceptedStorage() error {
 	}
 	if change.Storage != storageRepository && change.Storage != storageLocal {
 		return fmt.Errorf("the storage %q is neither repository nor local", change.Storage)
+	}
+	if isBesideItsReport(change.Artifact, change.Storage) {
+		if change.Path != "" {
+			return errors.New("the storage local keeps the code of each spike beside its report, in the folder of the spike among " +
+				"the records, so it takes no path")
+		}
+		return nil
 	}
 	if change.Path == "" {
 		return fmt.Errorf("the path of artifact %q is empty; give a path relative to the root of the repository, or to the "+
