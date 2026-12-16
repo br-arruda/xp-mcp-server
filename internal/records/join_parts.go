@@ -26,10 +26,7 @@ func joinTexts(texts [3]string, lines JoinLines) (string, bool, error) {
 	if !areRecords {
 		return lines(texts[0], texts[1], texts[2])
 	}
-	if _, isLost := LostStart([]byte(texts[0]), []byte(texts[1]), []byte(texts[2])); isLost {
-		versions = withTheirStart(versions, texts)
-	}
-	return joinParts(versions, lines)
+	return joinParts(versions, joinWork(versions, texts), lines)
 }
 
 // style is how the lines of a file end, which is joined apart from what they say.
@@ -167,9 +164,18 @@ func (d document) partsOfBody() []part {
 		part{name: "the last lines", text: strings.Join(d.lines[end:], "")})
 }
 
-func joinParts(versions [3][]part, lines JoinLines) (joined string, clean bool, err error) {
+// A group of fields inside another has no work to join.
+func joinParts(versions [3][]part, work *joinedWork, lines JoinLines) (joined string, clean bool, err error) {
 	clean = true
 	for _, name := range order(versions) {
+		if work != nil && slices.Contains(workFields, name) {
+			text, isClean, err := work.take(name, lines)
+			if err != nil {
+				return "", false, err
+			}
+			joined, clean = joined+text, clean && isClean
+			continue
+		}
 		var found [3]part
 		for n, parts := range versions {
 			if at := slices.IndexFunc(parts, func(p part) bool { return p.name == name }); at >= 0 {
@@ -193,7 +199,7 @@ func joinPart(versions [3]part, lines JoinLines) (string, bool, error) {
 	case ours.text == base.text:
 		return theirs.text, true, nil
 	case len(ours.inner) > 0 && len(theirs.inner) > 0:
-		return joinParts([3][]part{base.inner, ours.inner, theirs.inner}, lines)
+		return joinParts([3][]part{base.inner, ours.inner, theirs.inner}, nil, lines)
 	case ours.text != "" && theirs.text != "" && !ours.isSection:
 		// From nothing, whatever is not the same is a conflict.
 		return lines("", ours.text, theirs.text)

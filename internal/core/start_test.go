@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -301,5 +302,40 @@ func TestAStartThatWasLostInOneProjectIsNotOfTheItemWithTheSameNumberInAnother(t
 	checkStarted(t, here, startedOnThere)
 	if err != nil || done.Status != "done" || here.LostStart(done) {
 		t.Errorf("the change of story 1 of another project = %+v (%v), want it done and not taken for a start that was lost", done, err)
+	}
+}
+
+func TestWhatWasDiscardedOrDeletedThereWithNoStartIsToldToTheHostThatStartedIt(t *testing.T) {
+	for became, end := range map[string]func(core.Workspace) error{
+		"discarded": func(w core.Workspace) error {
+			item, err := w.ReadItem(core.ItemName{Number: "1"})
+			return errors.Join(err, errorOf(w.ChangeItemStatus(core.StatusChange{Number: "1", Version: item.Version, Status: "discarded", Reason: "a"})))
+		},
+		"deleted": func(w core.Workspace) error { return errorOf(w.DeleteItem(core.ItemName{Number: "1"})) },
+	} {
+		t.Run(became, func(t *testing.T) {
+			h := newHosts(t)
+			here := h.on(t, "here")
+			createProject(t, here, "sample")
+			createIteration(t, here, "First")
+			createStory(t, here, "1", "a")
+			readBacklog(t, h.on(t, "there"))
+			back := h.away(t)
+			here = h.on(t, "here")
+			if _, err := start(here, "1", readItem(t, here.AsItIsHere(), "1").Version, false, ""); err != nil {
+				t.Fatal(err)
+			}
+			back()
+			if err := end(h.on(t, "there")); err != nil {
+				t.Fatal(err)
+			}
+			here = h.on(t, "here")
+
+			if _, err := here.Sync(); err != nil {
+				t.Fatal(err)
+			}
+
+			checkStarted(t, here, "story 1 (project sample) was already changed on another host when it was started here; it is "+became+" there, so there is nothing to take over")
+		})
 	}
 }

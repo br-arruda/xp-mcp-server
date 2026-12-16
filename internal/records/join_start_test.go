@@ -62,10 +62,53 @@ func sameFields(a, b string) bool {
 	return true
 }
 
-func TestTwoConclusionsOfWhatEachStartedAreStillAConflict(t *testing.T) {
-	joined, clean, err := records.Join(item("a", pending, "x"), item("a", "status: done\n"+mine, "x"), item("a", "status: discarded\n"+other, "x"), marked)
+func TestTheStatusGoesWithTheDatesAndTheNamesThatComeWithIt(t *testing.T) {
+	gone := "status: deleted\n" + older
+	discarded := "status: discarded\nclosed_at: 2026-12-18\n"
+	for name, test := range map[string]struct {
+		base, ours, theirs, want string
+		lost                     string
+	}{
+		"back to pending there and taken over here":   {going + older, going + mine, pending, going + mine, ""},
+		"started here and concluded there":            {pending, going + mine, closed, closed, "done"},
+		"started here and discarded there":            {pending, going + mine, discarded, discarded, "discarded"},
+		"started here and deleted there":              {pending, going + mine, "status: deleted\n", "status: deleted\n", "deleted"},
+		"taken over here and concluded there":         {going + older, going + mine, closed + older, closed + older, "done"},
+		"taken over here and deleted there":           {going + older, going + mine, gone, gone, "deleted"},
+		"back to pending here and nothing there":      {going + older, pending, going + older, pending, ""},
+		"concluded there and nothing here":            {going + older, going + older, closed + older, closed + older, ""},
+		"the same on both":                            {pending, closed, closed, closed, ""},
+		"concluded here and back to pending there":    {going + older, closed + older, pending, "", ""},
+		"concluded here and taken over there":         {going + older, closed + older, going + other, "", ""},
+		"back to pending here and taken over there":   {going + older, pending, going + other, "", ""},
+		"concluded here and started there":            {pending, closed, going + other, "", ""},
+		"concluded at another time":                   {pending, closed, "status: done\nclosed_at: 2026-12-18\n", "", ""},
+		"each concluded in its way what it started":   {pending, closed + mine, discarded + other, "", "discarded"},
+		"started and concluded here, discarded there": {pending, closed + mine, discarded, "", ""},
+	} {
+		base, ours, theirs := item("a", test.base, "first"), item("b", test.ours, "first"), item("a", test.theirs, "second")
 
-	if want := string(item("a", "<\nstatus: done\n=\nstatus: discarded\n>\n"+other, "x")); err != nil || clean || string(joined) != want {
+		joined, clean, err := records.Join(base, ours, theirs, marked)
+		lost, isLost := records.LostStart(base, ours, theirs)
+
+		want := string(item("b", test.want, "second"))
+		if test.want == "" {
+			want = string(item("b", "<\n"+test.ours+"=\n"+test.theirs+">\n", "second"))
+		}
+		if err != nil || clean != (test.want != "") || !sameFields(string(joined), want) {
+			t.Errorf("%s: Join() = %v, %v\n%s\nwant\n%s", name, clean, err, joined, want)
+		}
+		if isLost != (test.lost != "") || isLost && (lost.Became != test.lost || lost.Here) {
+			t.Errorf("%s: LostStart() = %+v, %v, want it to have become %q", name, lost, isLost, test.lost)
+		}
+	}
+}
+
+func TestWhatIsWrittenByHandInTheLineOfTheStatusGoesWithIt(t *testing.T) {
+	const commented = "status: pending # soon\n"
+	joined, clean, err := records.Join(item("a", pending, "x"), item("b", pending, "x"), item("a", commented, "x"), marked)
+
+	if want := string(item("b", commented, "x")); err != nil || !clean || string(joined) != want {
 		t.Errorf("Join() = %v, %v\n%s\nwant\n%s", clean, err, joined, want)
 	}
 }

@@ -1,19 +1,26 @@
 package records
 
 import (
+	"maps"
 	"slices"
 
 	"go.yaml.in/yaml/v4"
 )
 
-const inProgress = "in_progress"
+const (
+	pending    = "pending"
+	inProgress = "in_progress"
+)
 
 // Start is when an item was started, on which host and by whom, each as far as the file says it.
 type Start struct{ At, On, By string }
 
-var startFields = []string{"field started_at", "field started_on", "field started_by"}
-
-const statusField = "field status"
+// The fields that say where the work on a record is join as one, because a part of one side with a part of the
+// other is what nobody wrote, as an item that is pending and started.
+var (
+	startFields = []string{"field started_at", "field started_on", "field started_by"}
+	workFields  = append([]string{"field status", "field closed_at"}, startFields...)
+)
 
 // work is what one version of a record says of the work on it.
 type work struct {
@@ -35,7 +42,7 @@ func workIn(text string) work {
 		}
 	}
 	w := work{status: fields["status"]}
-	if w.status == "" || w.status == "pending" {
+	if w.status == "" || w.status == pending {
 		return w
 	}
 	w.start = Start{At: fields["started_at"], On: fields["started_on"], By: fields["started_by"]}
@@ -52,11 +59,12 @@ type Lost struct {
 }
 
 // LostStart answers the start that the other side has when each side started the item without seeing the
-// other. That one stays, because it is already where every host sees it, whatever the clocks say.
+// other, or what the other side made of the item that was started here. What is there stays, because it is
+// already where every host sees it, whatever the clocks say.
 func LostStart(base, ours, theirs []byte) (lost Lost, isLost bool) {
 	before, here, other := workIn(string(base)), workIn(string(ours)), workIn(string(theirs))
-	isLost = here.isStarted && other.isStarted && other.start != Start{} &&
-		here.start != other.start && !here.hasTheStartOf(before) && !other.hasTheStartOf(before)
+	isLost = here.isStartedSince(before) && (other.isStartedSince(before) && other.start != here.start && other.start != Start{} ||
+		here.status == inProgress && other.isOver() && other.status != before.status)
 	lost.Start = other.start
 	if other.status != inProgress {
 		lost.Became = other.status
@@ -66,29 +74,70 @@ func LostStart(base, ours, theirs []byte) (lost Lost, isLost bool) {
 	return lost, isLost
 }
 
-func (w work) hasTheStartOf(other work) bool {
-	return w.isStarted == other.isStarted && w.start == other.start
+func (w work) isStartedSince(before work) bool {
+	return w.isStarted && (!before.isStarted || w.start != before.start)
 }
 
-// withTheirStart leaves only the other side with a start. And to be in progress is then where both began,
-// so that what one did after it, as to conclude the item, is taken.
-func withTheirStart(versions [3][]part, texts [3]string) [3][]part {
-	for n := range 2 {
-		versions[n] = slices.DeleteFunc(versions[n], func(p part) bool { return slices.Contains(startFields, p.name) })
-	}
-	for n := range 2 {
-		if workIn(texts[n+1]).status != inProgress {
-			continue
-		}
-		from, to := statusIn(versions[n+1]), statusIn(versions[0])
-		if from >= 0 && to >= 0 {
-			versions[0][to] = versions[n+1][from]
-		}
-		break
-	}
-	return versions
+func (w work) isOver() bool {
+	return slices.Contains([]string{"done", "discarded", "deleted"}, w.status)
 }
 
-func statusIn(parts []part) int {
-	return slices.IndexFunc(parts, func(p part) bool { return p.name == statusField })
+// joinedWork is what the fields of the work say after a join, by the name of each part, or both sides when
+// only a person can choose.
+type joinedWork struct {
+	parts        map[string]string
+	ours, theirs string
+	isShown      bool
+}
+
+func joinWork(versions [3][]part, texts [3]string) *joinedWork {
+	before, here, other := workIn(texts[0]), workIn(texts[1]), workIn(texts[2])
+	base, ours, theirs := workParts(versions[0]), workParts(versions[1]), workParts(versions[2])
+	_, isLost := LostStart([]byte(texts[0]), []byte(texts[1]), []byte(texts[2]))
+	switch {
+	case maps.Equal(ours, theirs), maps.Equal(theirs, base):
+		return &joinedWork{parts: ours}
+	case maps.Equal(ours, base), isLost && here.status == inProgress:
+		return &joinedWork{parts: theirs}
+	case isLost && other.status == inProgress:
+		for _, name := range startFields {
+			ours[name] = theirs[name]
+		}
+		return &joinedWork{parts: ours}
+	case here.status == inProgress && here.isStartedSince(before) && other.isOfNobody():
+		return &joinedWork{parts: ours}
+	}
+	joined := joinedWork{}
+	for _, name := range workFields {
+		joined.ours += ours[name]
+		joined.theirs += theirs[name]
+	}
+	return &joined
+}
+
+// isOfNobody tells of what went back to pending, or was put in progress by hand with nobody in it.
+func (w work) isOfNobody() bool {
+	return w.status == pending || w.status == inProgress && w.start == Start{}
+}
+
+func workParts(parts []part) map[string]string {
+	found := map[string]string{}
+	for _, p := range parts {
+		if slices.Contains(workFields, p.name) {
+			found[p.name] = p.text
+		}
+	}
+	return found
+}
+
+// take answers the text of one part; a conflict comes whole where the first of them is.
+func (j *joinedWork) take(name string, lines JoinLines) (string, bool, error) {
+	if j.parts != nil {
+		return j.parts[name], true, nil
+	}
+	if j.isShown {
+		return "", false, nil
+	}
+	j.isShown = true
+	return lines("", j.ours, j.theirs)
 }
