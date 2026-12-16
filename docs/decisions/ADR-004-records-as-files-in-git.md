@@ -31,6 +31,11 @@ sections. The type, the number and the iteration come from the path alone, so th
 it; the title is a field. The fields and their values are a closed list, and an unknown one is a
 problem to correct, with its file and line.
 
+**The code of a spike.** The field `code`, only of a spike and optional, is
+`<branch>@<commit>:<folder>`, for code in the repository of the code. xp adds the folder, from the setting
+(ADR-002) and the number, when it was not given; it is written because both may be others later. xp never
+checks the commit, and shows it as given. Code beside the report needs no field: xp looks at the folder.
+
 **Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
 

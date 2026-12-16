@@ -11,20 +11,25 @@ its own record in the server.
 3. **Record it:** `create_spike`, with the uncertainties and the time box, before the work
    starts, in the iteration [records.md](records.md) says. Set it to `in_progress` when it
    starts.
-4. **Isolate it:** no spike in production code. Its report and its code stay in its folder among
-   the records (`K074/`, [records.md](records.md)); what it creates to run goes in a disposable
-   place.
+4. **Isolate it:** no spike in production code. Its report stays in its folder among the records
+   (`K074/`), and its code where the setting `spikes` says ([records.md](records.md)); what it creates
+   to run goes in a disposable place.
 5. **The code is disposable.** The goal is learning. Never promote spike code to production.
 6. **What comes out:** the answer to each uncertainty, what was proven, what was left
    **unchecked** (for lack of access, an account or real data) and what this changes in the
    stories. Write it in the text of the spike.
-7. **Conclude it:** set it to `done` with `findings`, the answer in a few sentences,
-   including what was left unchecked. What was left unchecked becomes an acceptance
+7. **Push the code, then conclude.** Beside the report, the write of step 6 commits and sends it:
+   `remote.waiting` in the answer says that it did not go. In the repository of the code, commit it in
+   its branch and, when there is a remote, push it with the user's authorization. When it could not be
+   pushed, say so to the user and in the findings.
+8. **Conclude it:** set it to `done` with `findings`, the answer in a few sentences,
+   including what was left unchecked, and with `code`, the branch and the commit, when the code is in
+   the repository of the code. What was left unchecked becomes an acceptance
    criterion of the story that depends on it. A story that was waiting for the spike is
    created only now, with that criterion. A story that already exists, as when a TDD cycle
    stopped for the spike, goes back to `pending` with the spike in its `depends_on`, and gets
    the criterion with `change_item`.
-8. **Then implement from scratch, with TDD.** The learning guides; the code of the
+9. **Then implement from scratch, with TDD.** The learning guides; the code of the
    experiment does not.
 
 The findings go back to whoever asked for the spike (a refinement, the architecture, the

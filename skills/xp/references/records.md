@@ -62,17 +62,21 @@ your old content: that erases the other change. When the two contradict each oth
 - **Creating.** `create_iteration`, then `create_story` and `create_spike`. A story needs
   `acceptance_criteria`, one markdown text with no heading of level 2, and takes `points` (1, 2, 3,
   5, 8, 13 or 21). A spike needs `uncertainties`, a text like that one, and a `time_box`, such as `2h`.
-  Both take `theme`, `origin`, `priority` and `depends_on`. There are no other fields: the breakdown and
-  the test strategy go in the text.
+  Both take `theme`, `origin`, `priority` and `depends_on`, and a spike also has `code`, below.
+  There are no other fields: the breakdown and the test strategy go in the text.
 - **Order.** Nobody sets a position: the order comes from the status, `priority` (`high`, `normal`, `low`)
   and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with
   its reason; set or change one only with the user's yes.
 - **A spike needs an iteration:** the one being planned, or the open one it serves. With none, as for a
   spike of the vision or of a refinement, create one titled `Exploration` and put there every spike of
   that kind. It is a standing place, and [closing.md](closing.md) does not apply to it.
-- **A spike has a folder,** where its `path` is. Its report is the text of the spike; its code goes beside
-  that file, with your own file tools, and the next write commits it. With a remote it goes there too, so
-  no secret in it.
+- **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where
+  the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the
+  next write commits it and sends it to the remote, so no secret in it. With `repository`, in a folder of
+  the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as
+  `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
+- **Where the code of a spike is:** `code` of `read_item`, with the command that opens it. Tell the user
+  the branch and the commit with the folder, never the folder alone.
 - **Editing.** `change_item`, with only what changes. A section and `depends_on` are replaced whole. An
   empty value, or 0 points, takes a field away. Correct an item this way instead of discarding it.
 - **Moving.** `change_item_iteration` takes a pending item to another open iteration.
@@ -146,12 +150,12 @@ each one lives, in `storage`:
 | `project_document` | Vision and architecture | `docs/project.md` |
 | `decisions` | The folder of the decisions, `ADR-NNN-short-title.md` each | `docs/decisions/` |
 | `contracts` | The folder of the project contract, `contract.md` | `docs/` |
-| `spikes` | Spikes kept in the repository of the code; new ones have their folder among the records | `spikes/` |
+| `spikes` | The code of a new spike | `local`: beside its report, in the folder of the spike |
 
 Use the place the server answers, never the default by heart. With the storage `repository`, `resolved` is
 relative to the root of the checkout you are working in; with `local`, it is an absolute path among the
-records, whose files the server does not commit. The frontend conventions live beside the project
-document, as `frontend.md`. A path the project's instructions set is a reason to change the setting,
+records, whose files the server does not commit, except the code of a spike. The frontend conventions live
+beside the project document, as `frontend.md`. A path the project's instructions set is a reason to change the setting,
 with the user's agreement, not to ignore it.
 
 When a repository accepts no methodology file, set `project_document`, `decisions` and `contracts` to

@@ -140,6 +140,26 @@ updated_at: 2026-12-16T17:54:11.486Z
 Each write of `xp` is a commit, so `git log` there tells what changed and when. The type, the number and the
 iteration come from the path.
 
+### The code of a spike
+
+It goes beside the report, and `xp` commits it with its next write. To keep the code of the next spikes in the
+repository of your code, in a folder of each one such as `spikes/K002/`, run
+`xp edit settings --storage repository --path spikes/ spikes`, and give its branch and its commit when you conclude
+the spike:
+
+```sh
+xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
+```
+
+`xp show 2` says where the code is, and prints a command that opens it, whatever branch is checked out:
+
+```text
+Code: spikes/K002 in the commit 1a2b3c4 of the branch spike/sign-in
+To open it: d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
+```
+
+`xp` does not check the commit. When it came from another machine, run `git fetch` first.
+
 ### Editing by hand
 
 Edit, create and move these files with any editor: a story changes iteration when its file goes to another
@@ -202,9 +222,9 @@ xp edit settings --program git=/usr/bin/git --program sh=/usr/bin/sh
 ```
 
 The settings of a project are among the records. `xp show settings` shows where its project document, its
-decisions and its contracts live, in which language the records are written, the headings of the
-sections, and the programs in use; `xp edit settings` changes them. The server never reads or writes files of your repository: the
-assistant does.
+decisions, its contracts and the code of its spikes live, in which language the records are written, the
+headings of the sections, and the programs in use; `xp edit settings` changes them. The server never reads or
+writes files of your repository: the assistant does.
 
 ### Two machines
 
@@ -283,6 +303,7 @@ xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
 xp status 1 done
 xp status --findings "It does." 2 done
+xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
 xp status --reason "Not wanted" 3 discarded
 xp close iteration 1
 xp close iteration --reason "Signing out was not wanted" 2
