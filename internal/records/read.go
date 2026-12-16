@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Read returns every record the paths name, also one whose file is broken: a field that could not
@@ -29,7 +30,8 @@ func Read(tree fs.FS, label string) (Project, error) {
 		folder := path.Join(label, entry.Name())
 		if !isRight {
 			number = almost
-			project.reportName(folder, iterationFolder(number))
+			right := iterationFolder(number)
+			project.reportName(folder, right, path.Join(label, right))
 		}
 		project.Iterations = append(project.Iterations, project.readIteration(tree, folder, number))
 	}
@@ -67,7 +69,8 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 			iteration.Items = append(iteration.Items, p.readItem(tree, folder, itemType, itemNumber, number))
 		} else if almost, almostNumber := itemAlmostNamed(tree, folder, entry); almost != "" {
 			p.lastItem = max(p.lastItem, almostNumber)
-			p.reportName(path.Join(folder, entry.Name()), almost)
+			name, _, _ := strings.Cut(almost, "/")
+			p.reportName(path.Join(folder, entry.Name()), almost, name)
 		}
 	}
 	slices.SortStableFunc(iteration.Items, func(a, b Item) int {
@@ -135,7 +138,7 @@ func (p *Project) reportItemsOutside(tree fs.FS, folder string, entry fs.DirEntr
 	place := path.Join(folder, entry.Name())
 	if _, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
 		p.lastItem = max(p.lastItem, number)
-		p.Problems = append(p.Problems, Problem{Path: place, Text: "an item outside an iteration is not read; move it into the folder of an iteration"})
+		p.Problems = append(p.Problems, Problem{Path: place, Record: entry.Name(), Text: "an item outside an iteration is not read; move it into the folder of an iteration"})
 		return
 	}
 	if !entry.IsDir() {
@@ -150,8 +153,8 @@ func (p *Project) reportItemsOutside(tree fs.FS, folder string, entry fs.DirEntr
 	}
 }
 
-func (p *Project) reportName(file, right string) {
-	p.Problems = append(p.Problems, Problem{Path: file, Text: fmt.Sprintf(
+func (p *Project) reportName(file, right, record string) {
+	p.Problems = append(p.Problems, Problem{Path: file, Record: record, Text: fmt.Sprintf(
 		"the name is almost the one of a record; rename it to %s, or to a name that does not look like one if it is not a record", right)})
 }
 

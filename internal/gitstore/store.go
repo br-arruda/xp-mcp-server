@@ -114,7 +114,8 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	return w.apply(change, seen.contents)
 }
 
-// A commit would join a merge, or be lost with a commit that no branch holds.
+// A commit would join a merge, be lost with a commit that no branch holds, or take the marks of a
+// conflict for the text of a record.
 func (w writer) refuseUnfinishedWork() error {
 	head, err := os.ReadFile(w.git("HEAD"))
 	if err != nil {
@@ -126,7 +127,15 @@ func (w writer) refuseUnfinishedWork() error {
 	if _, err := os.Stat(w.git("MERGE_HEAD")); err == nil {
 		return fmt.Errorf("there is a merge in course in the repository of the records, %s, so nothing was changed; finish or abort it, and try again", w.root)
 	}
-	return nil
+	conflicts, err := w.run(nil, "diff", "--name-only", "--no-relative", "--diff-filter=U", "-z")
+	if err != nil || conflicts == "" {
+		return err
+	}
+	text := "there are conflicts in the records, so nothing was changed; correct each file, take it as solved with git add, and try again:"
+	for file := range strings.SplitSeq(strings.TrimSuffix(conflicts, "\x00"), "\x00") {
+		text += "\n" + filepath.Join(w.root, file)
+	}
+	return errors.New(text)
 }
 
 // A record with a problem waits for its correction, and holds back no other.
@@ -171,13 +180,17 @@ func (w writer) commitWhatIsNot(project string) error {
 }
 
 // The whole record waits: with its file moved and broken, to commit only that the old one is gone
-// would take the record out of the repository.
+// would take the record out of the repository. The same when its name, or the one of its iteration, is
+// only almost right.
 func withoutBroken(read records.Project, paths []string) []string {
 	broken := map[string]bool{}
 	for _, problem := range read.Problems {
-		broken[records.RecordOf(problem.Path)] = true
+		broken[cmp.Or(problem.Record, records.RecordOf(problem.Path))] = true
 	}
-	return slices.DeleteFunc(paths, func(file string) bool { return broken[records.RecordOf(file)] })
+	return slices.DeleteFunc(paths, func(file string) bool {
+		iteration, _ := records.Place(file)
+		return broken[records.RecordOf(file)] || broken[path.Join(read.Label, iteration)]
+	})
 }
 
 type group struct{ names, paths []string }

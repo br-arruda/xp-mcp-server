@@ -593,6 +593,76 @@ func TestARepositoryInAMergeOrOutOfABranchIsNotWritten(t *testing.T) {
 	checkContent(t, root, story, before)
 }
 
+func TestWhileThereAreConflictsNothingIsWrittenAndTheFilesAreNamed(t *testing.T) {
+	const author = "-c user.name=a -c user.email=a@example.com "
+	for name, conflicting := range map[string]string{
+		"revert":    author + "revert HEAD~1",
+		"stash pop": "stash pop",
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			mustWrite(t, store, "change", story, before+"one\n")
+			byHand(t, root, story, before+"stashed\n")
+			gittest.Git(t, root, append(strings.Fields(author), "stash")...)
+			mustWrite(t, store, "change", story, before+"two\n")
+			command := exec.Command("git", strings.Fields(conflicting)...)
+			command.Dir = root
+			if output, err := command.CombinedOutput(); err == nil {
+				t.Fatalf("no conflict: %s", output)
+			}
+			marked, err := os.ReadFile(store.Path(story))
+			if err != nil || !strings.Contains(string(marked), "<<<<<<<") {
+				t.Fatalf("the story = %q (%v), want marks of a conflict", marked, err)
+			}
+
+			refused := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
+			byHand(t, root, story, before+"two\n")
+			gittest.Git(t, root, "add", "acme/repo/"+story)
+			after := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
+
+			if refused == nil || !strings.Contains(refused.Error(), store.Path(story)) {
+				t.Errorf("Write() error = %v, want it refused with the file in conflict", refused)
+			}
+			if after != nil {
+				t.Errorf("Write() after the conflict was solved error = %v", after)
+			}
+			checkCommits(t, root, "change project M sample/project.md", "change M "+story, "change M "+story)
+		})
+	}
+}
+
+func TestARecordAlmostNamedWaitsWithTheDeletionOfItsRightName(t *testing.T) {
+	for name, test := range map[string]struct{ from, to, status string }{
+		"a story":                      {story, "sample/it01/S1.md", " D acme/repo/" + story + "\n?? acme/repo/sample/it01/S1.md\n"},
+		"a story that moved":           {story, "sample/it02/s001.MD", " D acme/repo/" + story + "\n?? acme/repo/sample/it02/s001.MD\n"},
+		"a story out of its iteration": {story, "sample/S001.md", " D acme/repo/" + story + "\n?? acme/repo/sample/S001.md\n"},
+		"a spike": {
+			"sample/it01/K002", "sample/it01/K2",
+			" D acme/repo/sample/it01/K002/README.md\n?? acme/repo/sample/it01/K2/README.md\n",
+		},
+		"an iteration": {
+			"sample/it01", "sample/it1",
+			" D acme/repo/sample/it01/K002/README.md\n D acme/repo/" + story + "\n D acme/repo/sample/it01/iteration.md\n" +
+				"?? acme/repo/sample/it1/K002/README.md\n?? acme/repo/sample/it1/S001.md\n?? acme/repo/sample/it1/iteration.md\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+			mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
+			if err := os.Rename(store.Path(test.from), store.Path(test.to)); err != nil {
+				t.Fatal(err)
+			}
+			byHand(t, root, "sample/it02/S003.md", before)
+
+			mustWrite(t, store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
+
+			checkCommits(t, root, "change project M sample/project.md", "sample it02: S003 changed by hand A sample/it02/S003.md", "create spike A sample/it01/K002/README.md")
+			checkStatus(t, root, test.status)
+		})
+	}
+}
+
 func leaveLock(t *testing.T, path string, age time.Duration) {
 	t.Helper()
 	then := time.Now().Add(-age)
