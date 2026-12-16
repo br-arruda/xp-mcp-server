@@ -1,0 +1,97 @@
+package gitstore
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// What a configuration, the one of the repository included, could use to change a record, to stop a
+// commit or to leave a git running after it.
+var neutral = []string{
+	"-c", "commit.gpgSign=false",
+	"-c", "core.hooksPath=" + os.DevNull,
+	"-c", "core.autocrlf=false",
+	"-c", "core.attributesFile=" + os.DevNull,
+	"-c", "core.excludesFile=" + os.DevNull,
+	"-c", "core.fsmonitor=false",
+	"-c", "core.fsync=committed,reference",
+	"-c", "gc.auto=0",
+	"-c", "maintenance.auto=false",
+}
+
+type gitFailure struct{ command, message string }
+
+func (f gitFailure) Error() string { return "git " + f.command + " failed: " + f.message }
+
+// Explain says in words what a person has to do when git could not even start.
+func Explain(err error) error {
+	if errors.Is(err, exec.ErrNotFound) {
+		return errors.New("git is not installed, or is not in the PATH; xp keeps the records in a git repository, so install git and try again")
+	}
+	return fmt.Errorf("running git: %w", err)
+}
+
+// A program started from a git hook inherits GIT_DIR and GIT_INDEX_FILE, which win over the
+// repository git was told to use.
+func environment(more ...string) []string {
+	inherited := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
+	return append(append(inherited,
+		"LC_ALL=C",
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_LITERAL_PATHSPECS=1",
+		"GIT_AUTHOR_NAME=xp", "GIT_AUTHOR_EMAIL=xp@localhost",
+		"GIT_COMMITTER_NAME=xp", "GIT_COMMITTER_EMAIL=xp@localhost"), more...)
+}
+
+func (s Store) initialize() error {
+	for _, part := range []string{"HEAD", "refs", "objects/info"} {
+		if _, err := os.Stat(s.git(part)); err != nil {
+			cmd := exec.Command("git", "init", "--quiet", "--template=", "--initial-branch=main", s.root)
+			cmd.Env = environment()
+			_, err := runCommand(cmd, "init")
+			return err
+		}
+	}
+	return nil
+}
+
+func (w writer) run(stdin []byte, args ...string) (string, error) {
+	cmd := exec.Command("git", append(slices.Clone(neutral), args...)...)
+	cmd.Dir = filepath.Join(w.root, w.folder)
+	cmd.Env = environment("GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)
+	cmd.Stdin = bytes.NewReader(stdin)
+	// The lock goes along, so that a git that outlives a killed xp still keeps the next one waiting.
+	cmd.ExtraFiles = []*os.File{w.lock}
+	return runCommand(cmd, args[0])
+}
+
+func (w writer) runOn(paths []string, args ...string) error {
+	_, err := w.run([]byte(strings.Join(paths, "\x00")), append(args, "--pathspec-from-file=-", "--pathspec-file-nul")...)
+	return err
+}
+
+func runCommand(cmd *exec.Cmd, name string) (string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if _, failed := errors.AsType[*exec.ExitError](err); failed {
+		return "", gitFailure{command: name, message: strings.TrimSpace(stderr.String() + stdout.String())}
+	}
+	if err != nil {
+		return "", Explain(err)
+	}
+	return stdout.String(), nil
+}
+
+// Git has no exit code for "another git was faster".
+func lostRace(err error) bool {
+	failure, failed := errors.AsType[gitFailure](err)
+	return failed && (strings.Contains(failure.message, "cannot lock ref") || strings.Contains(failure.message, ".lock': File exists"))
+}

@@ -30,11 +30,13 @@ func NewCheckout(t *testing.T, origin string) string {
 	return checkout
 }
 
-func Git(t *testing.T, dir string, args ...string) {
+func Git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	if output, err := cmd.CombinedOutput(); err != nil {
+	output, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, output)
 	}
+	return string(output)
 }
