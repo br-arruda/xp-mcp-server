@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -63,7 +64,7 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 		}
 	}
 	slices.SortStableFunc(iteration.Items, func(a, b Item) int {
-		return cmp.Or(cmp.Compare(a.Position, b.Position), cmp.Compare(a.Number, b.Number))
+		return cmp.Or(cmp.Compare(a.order(), b.order()), cmp.Compare(a.Number, b.Number))
 	})
 	return iteration
 }
@@ -81,6 +82,13 @@ func (p *Project) readItem(tree fs.FS, folder, itemType string, number, iteratio
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings],
 	}
+}
+
+func (i Item) order() int {
+	if i.Position == 0 {
+		return math.MaxInt
+	}
+	return i.Position
 }
 
 func wholeNumber(text string) int {

@@ -44,12 +44,13 @@ type Iteration struct {
 }
 
 type Item struct {
-	Path               string
-	Type               string
-	Number             int
-	Iteration          int
-	Title              string
-	Status             string
+	Path      string
+	Type      string
+	Number    int
+	Iteration int
+	Title     string
+	Status    string
+	// Zero is of an item without one, which comes after the others.
 	Position           int
 	Points             int
 	TimeBox            string

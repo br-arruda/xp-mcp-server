@@ -94,6 +94,25 @@ func checkPath(t *testing.T, file records.File, err error, path string) {
 	}
 }
 
+func TestANewItemGoesAfterTheLargestPositionAndAfterTheItemsWithoutOne(t *testing.T) {
+	asked := records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"}
+	tree := sampleTree()
+	tree[storyPath].Data = []byte(strings.Replace(storyFile, "position: 2", "position: 40", 1))
+	if file, err := read(t, tree).NewStory(asked); err != nil || !strings.Contains(string(file.Content), "position: 41\n") {
+		t.Errorf("file = %s (%v), want the position 41", file.Content, err)
+	}
+
+	tree[storyPath].Data = []byte(strings.Replace(storyFile, "position: 2\n", "", 1))
+	file, err := read(t, tree).NewStory(asked)
+	if err != nil {
+		t.Fatalf("NewStory() error = %v", err)
+	}
+	tree[file.Path] = &fstest.MapFile{Data: file.Content}
+	if items := readWithoutProblems(t, tree).Iterations[0].Items; items[2].Path != file.Path {
+		t.Errorf("items = %+v, want the new one last", items)
+	}
+}
+
 func TestTheNextNumberCountsBrokenRecordsAndNamesThatAreAlmostRight(t *testing.T) {
 	for path, want := range map[string]string{
 		"sample/it06/S080.md": "sample/it06/S081.md",

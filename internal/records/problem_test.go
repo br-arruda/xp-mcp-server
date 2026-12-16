@@ -71,19 +71,23 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 		},
 		{"a closing mark with text after it", storyPath, "---\ntitle: a\n--- b\n---\n", []expected{{storyPath, 0, "more than one"}}},
 		{"a byte order mark", storyPath, "\ufeff" + storyFile, []expected{{storyPath, 1, "byte order mark"}}},
+		{
+			"a position before the first", storyPath, "---\ntitle: a\nstatus: pending\nposition: 0\n---\n" + criteria,
+			[]expected{{storyPath, 4, "whole number from 1"}},
+		},
 		{"fields that are a list", storyPath, "---\n- title\n---\n", []expected{{storyPath, 2, "name: value"}}},
 		{"fields inside braces", storyPath, "---\n{title: a}\n---\n", []expected{{storyPath, 2, "start of its own line"}}},
 		{"two YAML documents", storyPath, "---\ntitle: a\n...\nstatus: pending\n---\n", []expected{{storyPath, 0, "more than one"}}},
 		{
 			"nothing in it", storyPath, "---\n# nothing\n---\n",
 			[]expected{
-				{storyPath, 0, `"title" is missing`}, {storyPath, 0, `"status" is missing`}, {storyPath, 0, `"position" is missing`},
+				{storyPath, 0, `"title" is missing`}, {storyPath, 0, `"status" is missing`},
 				{storyPath, 0, `"## Acceptance criteria" is missing`},
 			},
 		},
 		{
 			"empty fields", storyPath, "---\ntitle: \"\"\nstatus:\nposition: ~\norigin:\n---\n" + criteria,
-			[]expected{{storyPath, 2, `"title" is empty`}, {storyPath, 3, `"status" is empty`}, {storyPath, 4, `"position" is empty`}},
+			[]expected{{storyPath, 2, `"title" is empty`}, {storyPath, 3, `"status" is empty`}},
 		},
 		{
 			"fields with values that are not accepted", storyPath,

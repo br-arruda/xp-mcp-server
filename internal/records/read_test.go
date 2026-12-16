@@ -2,6 +2,7 @@ package records_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -175,6 +176,22 @@ func TestFilesThatAreNotRecordsAreIgnored(t *testing.T) {
 
 	if len(project.Iterations) != 1 || len(project.Iterations[0].Items) != 2 {
 		t.Errorf("iterations = %+v, want only the records", project.Iterations)
+	}
+}
+
+func TestItemsWithoutAPositionAreReadAfterTheOthersByNumber(t *testing.T) {
+	without := strings.Replace(storyFile, "position: 2\n", "", 1)
+	tree := sampleTree()
+	tree["sample/it06/S010.md"] = &fstest.MapFile{Data: []byte(without)}
+	tree["sample/it06/S002.md"] = &fstest.MapFile{Data: []byte(without)}
+
+	var numbers []int
+	for _, item := range readWithoutProblems(t, tree).Iterations[0].Items {
+		numbers = append(numbers, item.Number)
+	}
+
+	if want := []int{74, 66, 2, 10}; !reflect.DeepEqual(numbers, want) {
+		t.Errorf("items = %v, want %v", numbers, want)
 	}
 }
 

@@ -59,7 +59,7 @@ func (n need) holds(values map[string]string, prefix string) bool {
 var itemFields = []field{
 	{name: "title", needed: always},
 	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded")},
-	{name: "position", needed: always, correct: aWholeNumber},
+	{name: "position", correct: aPosition},
 	{name: "created_at", correct: aDate},
 	{name: "updated_at", correct: aDate},
 	{name: "started_at", correct: aDate},
@@ -158,9 +158,9 @@ func oneOf(accepted ...string) func(string) string {
 	}
 }
 
-func aWholeNumber(value string) string {
-	if _, err := strconv.Atoi(value); err != nil {
-		return "a whole number, such as 3"
+func aPosition(value string) string {
+	if number, err := strconv.Atoi(value); err != nil || number < 1 {
+		return "a whole number from 1, such as 3"
 	}
 	return ""
 }
