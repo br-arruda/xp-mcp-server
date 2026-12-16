@@ -589,9 +589,10 @@ func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T
 		prepare func(t *testing.T)
 		wants   string
 	}{
-		"nothing configured":        {func(*testing.T) {}, "-o BatchMode=yes"},
-		"the configuration of git":  {func(t *testing.T) { t.Setenv("GIT_CONFIG_GLOBAL", config) }, "-F /mine -o BatchMode=yes"},
-		"the variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", ssh+" -i /key") }, "-i /key -o BatchMode=yes"},
+		"nothing configured":            {func(*testing.T) {}, "-o BatchMode=yes"},
+		"the configuration of git":      {func(t *testing.T) { t.Setenv("GIT_CONFIG_GLOBAL", config) }, "-F /mine -o BatchMode=yes"},
+		"a blank variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", "  ") }, "-o BatchMode=yes"},
+		"the variable of the shell":     {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", ssh+" -i /key") }, "-i /key -o BatchMode=yes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := errors.Join(os.WriteFile(config, []byte("[core]\n\tsshCommand = ssh -F /mine\n"), 0o600), os.RemoveAll(said)); err != nil {
@@ -620,8 +621,16 @@ func TestNoCredentialWrittenInTheAddressIsSaidOrKeptByXP(t *testing.T) {
 	}))
 	defer server.Close()
 	place := strings.TrimPrefix(server.URL, "http://") + "/acme/records.git"
-	for _, who := range []string{"me:s3cr3t-word", "s3cr3t-word", "me:s3cr3t%2Dword", "me:s3cr3t-word/1", "me:s3cr3t-word@1"} {
-		address := "http://" + who + "@" + place
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_1", "url.file:///nowhere/records.git?token=s3cr3t-word.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_1", "others:")
+	t.Setenv("GIT_CONFIG_KEY_0", "url.http://me:s3cr3t-word/1@"+place+".insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "records:")
+	for _, address := range []string{
+		"http://me:s3cr3t-word@" + place, "http://s3cr3t-word@" + place, "http://me:s3cr3t%2Dword@" + place, "http://me:s3cr3t-word/1@" + place,
+		"http://me:word@s3cr3t-word@" + place, "records:", "others:", "http://" + place + "?token=s3cr3t-word", "http://" + place + "?a b s3cr3t-word",
+		"file:///nowhere/records.git?token=a%20s3cr3t-word", "/nowhere/records.git?s3cr3t-word",
+	} {
 		here := newHost(t, address)
 		mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
 
@@ -631,6 +640,27 @@ func TestNoCredentialWrittenInTheAddressIsSaidOrKeptByXP(t *testing.T) {
 		if out.Reason == "" || out.Waiting != 1 || strings.Contains(out.Reason+string(left), "s3cr3t") {
 			t.Errorf("with %s the outcome is %+v and what is left %s, want a reason without the credential", address, out, left)
 		}
+	}
+}
+
+// What git says when it, or ssh, takes a piece of the credential for another part of the address.
+func TestNoPieceOfACredentialIsSaid(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	for address, says := range map[string]string{
+		"https://s3cr3t-word/1@git.example.com/acme/records.git":             "fatal: unable to access: Could not resolve host: s3cr3t-word",
+		"https://s3cr3t%2Dword/1@git.example.com/acme/records.git":           "fatal: unable to access: Could not resolve host: s3cr3t-word",
+		"ssh://me:s3cr3t-word@git.example.com/acme/records.git":              "me:s3cr3t-word@git.example.com: Permission denied (publickey).",
+		"ssh://word:s3cr3t-word@git.example.com/acme/records.git":            "s3cr3t-word: no such host",
+		"https://git.example.com/acme/records.git?private_token=s3cr3t-word": "remote: the token s3cr3t-word is not accepted",
+	} {
+		t.Run(address, func(t *testing.T) {
+			beforeGit(t, "fetch", "echo '"+says+"' >&2; exit 128")
+			here := newHost(t, address)
+
+			if out := here.Sync(); out.Reason == "" || strings.Contains(out.Reason, "s3cr3t") {
+				t.Errorf("the outcome is %+v, want a reason without the credential", out)
+			}
+		})
 	}
 }
 

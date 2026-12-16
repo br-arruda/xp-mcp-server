@@ -63,7 +63,7 @@ var errNoAnswer = errors.New("the remote did not answer in time")
 
 // The options go after the command of the person, so that what it says is kept.
 func (s Store) sshWithoutQuestions(variables []string) string {
-	command := os.Getenv("GIT_SSH_COMMAND")
+	command := strings.TrimSpace(os.Getenv("GIT_SSH_COMMAND"))
 	if command == "" {
 		cmd := exec.Command("git", "config", "--get", "core.sshCommand")
 		cmd.Dir, cmd.Env = s.root, variables
@@ -163,8 +163,9 @@ func metAnotherGit(err error) bool {
 }
 
 var (
-	userInAddress = regexp.MustCompile(`://\S*@`)
-	ofNoUse       = regexp.MustCompile(`(?i)^(warning|hint|from |to |done$|error: failed to push|[^!].* -> )`)
+	userInAddress  = regexp.MustCompile(`://\S*@`)
+	queryOfAddress = regexp.MustCompile(`\?[^\s']+`)
+	ofNoUse        = regexp.MustCompile(`(?i)^(warning|hint|from |to |done$|error: failed to push|[^!].* -> )`)
 )
 
 // said answers the first line that says why, without the credentials that the address may have.
@@ -183,29 +184,39 @@ func (s Store) said(err error) string {
 	for _, prefix := range []string{"fatal: ", "error: ", "remote: ", "! "} {
 		text = strings.TrimPrefix(text, prefix)
 	}
-	text = userInAddress.ReplaceAllString(text, "://")
 	for _, secret := range s.secrets() {
 		text = strings.ReplaceAll(text, secret, "...")
 	}
+	// The configuration of the person may put another address in the place of the one of xp.
+	text = userInAddress.ReplaceAllString(text, "://")
+	text = queryOfAddress.ReplaceAllString(text, "?...")
 	return strings.TrimRight(strings.Join(strings.Fields(text), " "), ".")
 }
 
 // Git may take an address apart in another place than the person meant, and say a piece of it.
 func (s Store) secrets() []string {
-	scheme, rest, _ := strings.Cut(s.remote, "://")
-	last := strings.LastIndex(rest, "@")
-	if last <= 0 || !strings.HasPrefix(scheme, "http") {
-		return nil
+	var pieces []string
+	_, rest, _ := strings.Cut(s.remote, "://")
+	if last := strings.LastIndex(rest, "@"); last > 0 {
+		pieces = append(pieces, rest[:last])
+		pieces = append(pieces, strings.FieldsFunc(rest[:last], func(r rune) bool { return strings.ContainsRune(":/@?#", r) })...)
 	}
-	secrets := []string{rest[:last]}
-	for _, piece := range strings.FieldsFunc(rest[:last], func(r rune) bool { return strings.ContainsRune(":/@?#", r) }) {
+	_, query, _ := strings.Cut(s.remote, "?")
+	for part := range strings.SplitSeq(query, "&") {
+		pieces = append(pieces, part[strings.Index(part, "=")+1:])
+	}
+	var secrets []string
+	for _, piece := range pieces {
 		decoded, _ := url.PathUnescape(piece)
 		for _, secret := range []string{piece, decoded} {
+			// One that is shorter is in too many words.
 			if len(secret) > 3 {
 				secrets = append(secrets, secret)
 			}
 		}
 	}
+	// One may be a part of another, which would then be left in half.
+	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
 	return secrets
 }
 
