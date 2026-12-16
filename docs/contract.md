@@ -53,17 +53,16 @@
   branch lands on `master` as it is_
 
 ## Quality
-- **A change reaches `master` only through a pull request whose check passed in GitHub Actions:
-  `mise run check` and the Quality Gate of SonarQube Cloud.**
+- **A change reaches `master` only through a pull request whose jobs `check` and `SonarQube` passed
+  in GitHub Actions, and by a merge commit.**
   _Source: owner's decision 2026-12-15; ADR-010-checks-releases-and-installation_
 
 ## Security
 - **Never cite the name, a link or a path of a private project in anything that goes to git or
   GitHub (files, tests, sample data, commit messages, PRs); use neutral terms and numbers only.**
   _Source: owner's decision 2026-12-13; this repository is public_
-- **Never write a token, or the address of the owner's own Sonar server, in a versioned file; they
-  come from `SONAR_TOKEN` and `SONAR_HOST_URL`, in the environment or in the local `.env`.**
-  _Source: owner's decision 2026-12-14: the repository is public and the server is his own_
+- **Never write a token, or the address of a server of the owner's own, in a versioned file.**
+  _Source: owner's decision 2026-12-14: the repository is public and the servers are his own_
 
 - **In a workflow, pin every action by the full commit of a released version, give each job only
   the permission it needs, and hand a secret to the one step that uses it. Never run the code of
