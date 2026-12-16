@@ -22,8 +22,10 @@ const joinFile = "xp-joining"
 // while it is done, so that the next command finishes what a killed one started.
 type advance struct {
 	From, Head, Tree string
-	// The records that took another number go first, as folders, with what git does not hold of them.
+	// The records that took another number go first, as folders, with what git does not hold of them; and
+	// Moved is the commit that has only that done, from which each file goes to what it is in Tree.
 	Moves []records.Move
+	Moved string
 	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
 	Merging, Stages string
 	Conflicts       []string
@@ -52,7 +54,7 @@ type step struct {
 }
 
 func (w writer) steps(a advance) ([]step, error) {
-	from, err := w.treeOf(a.From)
+	from, err := w.treeOf(a.Moved)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +207,6 @@ func (w writer) advance(a advance) (err error) {
 			return err
 		}
 		undo = append(undo, func() error { return renameToNothing(w.Path(move.To), w.Path(move.From)) })
-		seen = movedIn(seen, move)
 	}
 	for _, step := range steps {
 		was := seen[step.file]
@@ -217,31 +218,32 @@ func (w writer) advance(a advance) (err error) {
 		}
 		undo = append(undo, func() error { return w.put(step.file, step.new, was) })
 	}
-	undo = append(undo, func() error { return w.resetIndex(steps) })
+	undo = append(undo, func() error { return w.resetIndex(a) })
 	return w.settle(a)
 }
 
-func movedIn(seen map[string]content, move records.Move) map[string]content {
-	after := map[string]content{}
-	for file, was := range seen {
-		if inPath(file, move.From) {
-			after[move.To+strings.TrimPrefix(file, move.From)] = was
-		} else if _, came := after[file]; !came {
-			after[file] = was
+// beforeTheMoves answers where a file is while no record was moved yet, or nothing when it is nowhere.
+func (a advance) beforeTheMoves(file string) string {
+	for _, move := range slices.Backward(a.Moves) {
+		if inPath(file, move.To) {
+			file = move.From + strings.TrimPrefix(file, move.To)
+		} else if inPath(file, move.From) {
+			return ""
 		}
 	}
-	return after
+	return file
 }
 
-func (w writer) resetIndex(steps []step) error {
-	var paths []string
-	for _, step := range steps {
-		paths = append(paths, step.file)
+func (w writer) resetIndex(a advance) error {
+	from, err := w.treeOf(a.From)
+	if err != nil {
+		return err
 	}
-	if len(paths) == 0 {
-		return nil
+	changed, err := w.run(nil, "diff-tree", "-r", "-z", "--no-renames", "--name-only", from, a.Tree)
+	if err != nil || changed == "" {
+		return err
 	}
-	return w.runOn(paths, "reset", "--quiet")
+	return w.runOn(split(changed), "reset", "--quiet")
 }
 
 // What is in the folder and in no commit stays there, so nothing arrives over it.
@@ -257,13 +259,17 @@ func (w writer) refuseOverHand(a advance, steps []step) (map[string]content, err
 	seen := map[string]content{}
 	var change Change
 	for _, step := range steps {
-		now, err := w.look(step.file)
+		file := a.beforeTheMoves(step.file)
+		if file == "" {
+			continue
+		}
+		now, err := w.look(file)
 		if err != nil {
 			return nil, err
 		}
-		if dirty[step.file] || (now.mode == "") != (step.old.mode == "") && (now.mode != folder || step.old.mode != "" || !w.isEmptied(step.file, steps)) {
+		if dirty[file] || (now.mode == "") != (step.old.mode == "") && (now.mode != folder || step.old.mode != "" || !w.isEmptied(step.file, steps)) {
 			return nil, stuck{fmt.Errorf("%s has a change by hand that xp cannot commit, and what another host wrote has the same file, so nothing arrives; "+
-				"correct the problems that the backlog shows, or move the file, and run xp sync", w.Path(step.file))}
+				"correct the problems that the backlog shows, or move the file, and run xp sync", w.Path(file))}
 		}
 		if now.mode == folder {
 			now = content{}

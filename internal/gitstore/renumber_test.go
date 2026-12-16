@@ -73,6 +73,28 @@ func TestOfTwoIterationsWithOneNumberTheFolderNotSentYetTakesAnotherNameWithAllT
 	}
 }
 
+// What is the same in both is in no difference between them, and is still of one and of the other.
+func TestOfTwoSpikesWithOneNumberAndTheSameCodeEachKeepsItsOwn(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	for _, h := range []host{there, here} {
+		mustWrite(t, h.Store, "create 3", "sample/it01/K003/README.md", strings.Replace(spikeText, "title: ", "title: "+h.root, 1))
+		byHand(t, h.root, "sample/it01/K003/main.go", "package main\n")
+		byHand(t, h.root, "sample/it01/K003/run.go", map[bool]string{true: "package here\n", false: "package main\n"}[h == here])
+	}
+	there.mustSync(t)
+	byHand(t, here.root, "sample/it01/K003/ignored.log", "mine")
+
+	here.mustSync(t)
+
+	there.mustSync(t)
+	checkSame(t, here, there)
+	for place, code := range map[string]string{"K003": "package main\n", "K004": "package here\n"} {
+		checkContent(t, there.root, "sample/it01/"+place+"/main.go", "package main\n")
+		checkContent(t, there.root, "sample/it01/"+place+"/run.go", code)
+	}
+	checkContent(t, here.root, "sample/it01/K004/ignored.log", "mine")
+}
+
 func TestTwoHostsWithNoCommonHistoryKeepAllTheirRecords(t *testing.T) {
 	first, _, remote := twoHosts(t)
 	second := newHost(t, remote)

@@ -167,7 +167,7 @@ type joined struct {
 func (w writer) computeJoin(at position) (joined, []Renumbered, error) {
 	if at.ahead == 0 {
 		tree, err := w.treeOf(at.tip)
-		return joined{advance: advance{From: at.head, Head: at.tip, Tree: tree}}, nil, err
+		return joined{advance: advance{From: at.head, Moved: at.head, Head: at.tip, Tree: tree}}, nil, err
 	}
 	base, err := w.ask("merge-base", at.head, at.tip)
 	if err != nil {
@@ -185,7 +185,7 @@ func (w writer) computeJoin(at position) (joined, []Renumbered, error) {
 	if err != nil {
 		return joined{}, nil, err
 	}
-	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Conflicts: slices.Sorted(maps.Keys(merged.stages))}, inTwo: merged.inTwo}
+	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: ours, Conflicts: slices.Sorted(maps.Keys(merged.stages))}, inTwo: merged.inTwo}
 	if len(result.Conflicts) > 0 {
 		result.Merging, result.Stages = at.tip, merged.stages.asIndex()
 		return result, r.records, nil
