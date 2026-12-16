@@ -96,6 +96,9 @@ func (p Project) iteration(number int) (Iteration, error) {
 }
 
 func (p Project) create(file string, fields []given, texts ...given) (File, error) {
+	if len(texts) > 0 && p.Settings.Sections == nil {
+		return File{}, p.sectionsUnknown()
+	}
 	accepted := schemaOf(file).fields
 	var out strings.Builder
 	out.WriteString(mark + "\n")
@@ -119,6 +122,10 @@ func (p Project) create(file string, fields []given, texts ...given) (File, erro
 		return File{}, err
 	}
 	return File{Path: file, Content: content}, nil
+}
+
+func (p Project) sectionsUnknown() Problem {
+	return Problem{Path: p.Path, Text: "this file does not tell the names of the sections, so the text of one cannot be written; correct it first"}
 }
 
 // A problem the file already had does not stop a change, or a person could not correct one thing

@@ -3,6 +3,8 @@ package records
 import (
 	"cmp"
 	"fmt"
+	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -14,12 +16,15 @@ const yamlSpaces = " \t\r\n"
 type contents struct {
 	fields   map[string]string
 	sections map[string]string
+	// Only the file of a project tells them.
+	tellsSections bool
 }
 
 type inspection struct {
 	document
 	file     string
 	schema   schema
+	written  map[string]int
 	held     contents
 	problems []Problem
 }
@@ -27,7 +32,7 @@ type inspection struct {
 // The sections are the headings in use in the project, by the name xp gives to each.
 func inspect(file string, content []byte, sections map[string]string) (contents, []Problem) {
 	i := inspection{
-		file: file, schema: schemaOf(file),
+		file: file, schema: schemaOf(file), written: map[string]int{},
 		held: contents{fields: map[string]string{}, sections: map[string]string{}},
 	}
 	opened, broken := open(content, i.schema.headings(sections))
@@ -38,6 +43,10 @@ func inspect(file string, content []byte, sections map[string]string) (contents,
 	i.document = opened
 	i.checkFields(opened.fields, i.schema.fields, "")
 	i.checkSections(sections)
+	if path.Base(file) == projectFile {
+		i.checkSectionNames()
+		i.held.tellsSections = i.sectionsAreTold()
+	}
 	slices.SortStableFunc(i.problems, func(a, b Problem) int {
 		if (a.Line == 0) != (b.Line == 0) {
 			return cmp.Compare(b.Line, a.Line)
@@ -48,6 +57,9 @@ func inspect(file string, content []byte, sections map[string]string) (contents,
 }
 
 func (s schema) headings(names map[string]string) []string {
+	if names == nil {
+		return nil
+	}
 	headings := make([]string, len(s.sections))
 	for n, section := range s.sections {
 		headings[n] = names[section.id]
@@ -74,7 +86,7 @@ func (i *inspection) checkFields(mapping *yaml.Node, accepted []field, prefix st
 			i.report(line, "the field %q is written twice; keep only one", name)
 			continue
 		}
-		lines[key.Value] = line
+		lines[key.Value], i.written[name] = line, line
 		before := len(i.problems)
 		if f.fields != nil {
 			i.checkGroup(value, f, name)
@@ -169,6 +181,9 @@ func (i *inspection) checkSections(names map[string]string) {
 		problem := open.problem()
 		i.report(problem.Line, "%s", problem.Text)
 	}
+	if names == nil {
+		return
+	}
 	for _, wanted := range i.schema.sections {
 		title := "## " + names[wanted.id]
 		first := true
@@ -195,4 +210,37 @@ func (i *inspection) checkSections(names map[string]string) {
 		}
 		i.report(line, "the section %q is %s; write its heading and, below it, its text%s", title, state, wanted.needed.because(""))
 	}
+}
+
+func (i *inspection) checkSectionNames() {
+	names := settingsIn(i.held.fields).Sections
+	ids := slices.Sorted(maps.Keys(names))
+	for n, id := range ids {
+		for _, other := range ids[:n] {
+			if strings.EqualFold(names[id], names[other]) {
+				i.report(max(i.written[sectionsField+"."+id], i.written[sectionsField+"."+other]),
+					"the sections %q and %q have the same name, %q; give another to one of them", other, id, names[id])
+				break
+			}
+		}
+	}
+}
+
+// A group with a name that is not known may be the one of the sections, misspelled.
+func (i *inspection) sectionsAreTold() bool {
+	content := i.fields.Content
+	for n := 0; n < len(content); n += 2 {
+		key, end := content[n], i.closing
+		if n+2 < len(content) {
+			end = content[n+2].Line
+		}
+		if _, known := fieldNamed(i.schema.fields, key.Value); !known && content[n+1].Kind == yaml.MappingNode {
+			return false
+		}
+		isWrong := func(problem Problem) bool { return problem.Line > key.Line && problem.Line <= end }
+		if key.Value == sectionsField && slices.ContainsFunc(i.problems, isWrong) {
+			return false
+		}
+	}
+	return true
 }

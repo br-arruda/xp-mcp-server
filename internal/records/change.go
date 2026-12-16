@@ -63,7 +63,7 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 			texts = append(texts, given{edit.name, text})
 			err = p.setSection(&d, schemaOf(file), edit.name, text)
 		}
-		if problem, isProblem := errors.AsType[Problem](err); isProblem {
+		if problem, isProblem := errors.AsType[Problem](err); isProblem && problem.Path == "" {
 			problem.Path = file
 			return nil, problem
 		}
@@ -197,6 +197,9 @@ func withLineEnds(text, end string) string {
 func (p Project) setSection(d *document, accepted schema, name, text string) error {
 	if !slices.ContainsFunc(accepted.sections, func(s neededSection) bool { return s.id == name }) {
 		return fmt.Errorf("a %s has no section %q", accepted.record, name)
+	}
+	if p.Settings.Sections == nil {
+		return p.sectionsUnknown()
 	}
 	heading, newLine := p.Settings.Sections[name], lineEnd(d.lines[0])
 	text = withLineEnds(text, newLine)

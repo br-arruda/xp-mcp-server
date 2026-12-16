@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"math"
 	"path"
 	"slices"
@@ -20,8 +19,11 @@ func Read(tree fs.FS, label string) (Project, error) {
 		return Project{}, err
 	}
 	project := Project{Label: label, Path: path.Join(label, projectFile)}
-	project.Settings.Sections = maps.Clone(englishSections)
-	project.Settings = settingsIn(project.readRecord(tree, project.Path).fields)
+	held := project.readRecord(tree, project.Path)
+	project.Settings = settingsIn(held.fields)
+	if !held.tellsSections {
+		project.Settings.Sections = nil
+	}
 	for _, entry := range entries {
 		number, isRight := numberIn(entry.Name(), iterationName, iterationFolder)
 		almost, isAlmost := numberAlmostIn(entry.Name(), almostIteration)

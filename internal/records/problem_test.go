@@ -66,7 +66,7 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 		},
 		{"a control character", storyPath, "---\ntitle: \x01\n---\n", []expected{{storyPath, 0, "control characters"}}},
 		{
-			"a line break that only YAML sees", storyPath, "---\nstatus: pending\ntitle: 'a b'\n---\n",
+			"a line break that only YAML sees", storyPath, "---\nstatus: pending\ntitle: 'a\u2028b'\n---\n",
 			[]expected{{storyPath, 3, "U+2028"}},
 		},
 		{"a closing mark with text after it", storyPath, "---\ntitle: a\n--- b\n---\n", []expected{{storyPath, 0, "more than one"}}},
@@ -257,6 +257,39 @@ func TestAnItemOutsideAnIterationIsAProblemAndItsNumberCounts(t *testing.T) {
 		checkProblems(t, project, []expected{{place, 0, "move it into the folder of an iteration"}})
 		created, err := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"})
 		checkPath(t, created, err, "sample/it06/S100.md")
+	}
+}
+
+func TestSectionsThatCannotBeToldAreOneProblemInTheProject(t *testing.T) {
+	portuguese := strings.Replace(storyFile, "Acceptance criteria", "Critérios", 1)
+	for name, c := range map[string]struct {
+		settings string
+		line     int
+		says     string
+	}{
+		"two with the same name":         {"---\nsections:\n  findings: Notas\n  uncertainties: notas\n---\n", 4, "same name"},
+		"one with the name of a default": {"---\nsections:\n  findings: Uncertainties\n---\n", 3, "same name"},
+		"a wrong value":                  {"---\nsections:\n  acceptance_criteria: [Critérios]\n---\n", 3, "holds a list"},
+		"a wrong name":                   {"---\nsections:\n  criteria: Critérios\n---\n", 3, "no field"},
+		"a wrong name of the group":      {"---\nsection:\n  acceptance_criteria: Critérios\n---\n", 2, "no field"},
+		"the group twice":                {"---\nsections:\nsections:\n  findings: a\n---\n", 3, "twice"},
+		"settings that do not parse":     {"---\nsections: a: b\n---\n", 2, "not valid YAML"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tree := sampleTree()
+			tree[projectPath].Data = []byte(c.settings)
+			tree[storyPath].Data = []byte(portuguese)
+			project := read(t, tree)
+
+			checkProblems(t, project, []expected{{projectPath, c.line, c.says}})
+			_, creating := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"})
+			_, changing := project.Change(storyPath, []byte(portuguese), records.SetSection("acceptance_criteria", "a"))
+			for _, err := range []error{creating, changing} {
+				if err == nil || !strings.Contains(err.Error(), projectPath) {
+					t.Errorf("error = %v, want one that names %s", err, projectPath)
+				}
+			}
+		})
 	}
 }
 

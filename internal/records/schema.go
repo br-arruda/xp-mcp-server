@@ -12,6 +12,8 @@ const (
 	acceptanceCriteria = "acceptance_criteria"
 	uncertainties      = "uncertainties"
 	findings           = "findings"
+
+	sectionsField = "sections"
 )
 
 var englishSections = map[string]string{
@@ -114,7 +116,7 @@ var projectSchema = schema{
 			{name: "spikes", fields: destinationFields},
 			{name: "item_texts", fields: destinationFields},
 		}},
-		{name: "sections", fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}}},
+		{name: sectionsField, fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}}},
 	},
 }
 

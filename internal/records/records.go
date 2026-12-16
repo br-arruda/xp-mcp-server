@@ -17,6 +17,7 @@ type Project struct {
 type Settings struct {
 	Language Language
 	Storage  map[string]Destination
+	// It is nil when project.md does not tell the names, and then no section of a record is read.
 	Sections map[string]string
 }
 
