@@ -40,3 +40,22 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAndChangedByFlagsAndInTheEdito
 		t.Errorf("xp edit --depends-on first: error output %q, exit status %d", stderr, status)
 	}
 }
+
+func TestStartingAnItemWithAnOpenDependencyWarnsInEveryOutput(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--depends-on", "1", "Two")
+
+	started := mustRun(t, checkout, "status", "2", "in_progress")
+	mustRun(t, checkout, "status", "2", "pending")
+	asJSON := mustRun(t, checkout, "status", "--output", "json", "2", "in_progress")
+
+	warning := "story 2 was started before what it depends on is done: 1"
+	if want := "Story 2 of iteration 1 is now in_progress.\nWarning: " + warning + "\n"; started != want {
+		t.Errorf("xp status printed %q, want %q", started, want)
+	}
+	if !strings.Contains(asJSON, `"warning": "`+warning+`"`) {
+		t.Errorf("xp status --output json printed %s, want the warning", asJSON)
+	}
+}

@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -19,7 +20,7 @@ type StatusChange struct {
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
-	return w.writeItem(name, findItem, func(d *draft, held records.Item) error {
+	item, err := w.writeItem(name, findItem, func(d *draft, held records.Item) error {
 		if err := checkStatusChange(held, change); err != nil {
 			return err
 		}
@@ -47,6 +48,14 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		}
 		return d.edit(held.Path, edits...)
 	})
+	if err == nil && change.Status == statusInProgress && len(item.Needs) > 0 {
+		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
+	}
+	return item, err
+}
+
+func inWords(numbers []int) string {
+	return strings.Trim(strings.ReplaceAll(fmt.Sprint(numbers), " ", ", "), "[]")
 }
 
 // ArgumentError keeps the name of an argument apart from the rest of its message, so that the

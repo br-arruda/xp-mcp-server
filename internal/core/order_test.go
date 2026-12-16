@@ -149,3 +149,30 @@ func TestTheAnswerOfTheBacklogHasOnlyWhatChoosingTheNextItemNeeds(t *testing.T) 
 		t.Error("the backlog does not say when the spike was created")
 	}
 }
+
+func TestStartingAnItemBeforeWhatItDependsOnIsDoneWarnsAndIsNotRefused(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "", " 1 2 40", " 2")
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
+	read := readItem(t, workspace, "3")
+
+	started := changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "in_progress"})
+
+	if want := "story 3 was started before what it depends on is done: 1, 40"; started.Status != "in_progress" || started.Warning != want {
+		t.Errorf("started = %+v, want the warning %q", started, want)
+	}
+	if !reflect.DeepEqual(read.Needs, []int{1, 40}) || read.Warning != "" || readItem(t, workspace, "3").Warning != "" {
+		t.Errorf("ReadItem() = %+v, want what it needs and no warning", read)
+	}
+	if ready := changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress"}); ready.Warning != "" || ready.Needs != nil {
+		t.Errorf("started = %+v, want no warning", ready)
+	}
+	version := readItem(t, workspace, "3").Version
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
+	if now := readItem(t, workspace, "3"); now.Version != version || !reflect.DeepEqual(now.Needs, []int{40}) {
+		t.Errorf("ReadItem() = %+v, want the version %s, as nothing of it changed", now, version)
+	}
+	if done := changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"}); done.Warning != "" {
+		t.Errorf("done = %+v, want no warning", done)
+	}
+}

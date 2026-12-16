@@ -33,3 +33,14 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAndChangedByTheTools(t *testin
 		t.Errorf("change_item error = %q, want the accepted priorities", refusal)
 	}
 }
+
+func TestChangeItemStatusWarnsOfAnItemStartedBeforeWhatItDependsOn(t *testing.T) {
+	session := newSession(t)
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "a", "acceptance_criteria": "a", "depends_on": []any{1}}, &struct{}{})
+
+	started := changeStatus(t, session, 2, map[string]any{"status": "in_progress"})
+
+	if started.Status != "in_progress" || !strings.Contains(started.Warning, "before what it depends on is done: 1") {
+		t.Errorf("change_item_status returned %+v, want it started, with a warning", started)
+	}
+}

@@ -359,8 +359,12 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now %s.\n",
-		capitalized(item.Type), item.Number, item.Iteration, item.Status))
+	warning := ""
+	if item.Warning != "" {
+		warning = "Warning: " + item.Warning + "\n"
+	}
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now %s.\n%s",
+		capitalized(item.Type), item.Number, item.Iteration, item.Status, warning))
 }
 
 func changeIteration(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {

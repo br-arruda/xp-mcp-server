@@ -59,7 +59,7 @@ func New(workingDir, build string) *mcp.Server {
 			"each group by priority and number. tracks draws what is open, with > for what goes in sequence and a comma, or another "+
 			"line, for what can go in parallel; needs, in each item, has exactly what it waits for. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
-		"Read one story or spike "+projectFound+", whatever its status: its fields, its sections (the acceptance criteria of "+
+		"Read one story or spike "+projectFound+", whatever its status: its fields, needs (what it depends on and is not done), its sections (the acceptance criteria of "+
 			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
 	addTool(server, found, "read_text", readText,
@@ -80,7 +80,8 @@ func New(workingDir, build string) *mcp.Server {
 		"Change the status of one story or spike "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. Concluding a spike, the change to done, needs its findings. Asking for the status the item already has is "+
-			"refused, saying since when it has it and, for an item in progress, who started it when known. It needs the "+
+			"refused, saying since when it has it and, for an item in progress, who started it when known. An item may start before "+
+			"what it depends on is done, and then the answer has a warning that says which: tell the person. It needs the "+
 			"version answered by the last read or change of the item, and answers the next one; when the item changed since, "+
 			"the change is refused and the refusal carries the item as it is now, with its version.")
 	addTool(server, found, "change_item", changeItem,

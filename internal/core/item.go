@@ -39,14 +39,21 @@ type Item struct {
 	StatusBeforeDeletion string `json:"status_before_deletion,omitempty"`
 	DeletedAt            string `json:"deleted_at,omitempty"`
 
+	// What it depends on and is not done, while it is open.
+	Needs []int `json:"needs,omitempty"`
+	// Only the answer to its start has it.
+	Warning string `json:"warning,omitempty"`
+
 	Path     string   `json:"path"`
 	Problems []string `json:"problems,omitempty"`
 	Version  string   `json:"version"`
 }
 
-// The prose outside the sections is left out of the version: it has one of its own, that of the text.
+// What an item needs is left out of the version, because it comes from the others: what was read of this
+// one stays valid when one of them is done. The prose outside the sections is left out too: it has a
+// version of its own, that of the text.
 func versionOfItem(item Item) (string, error) {
-	item.Version, item.Path, item.Problems = "", "", nil
+	item.Version, item.Path, item.Problems, item.Needs = "", "", nil, nil
 	content, err := json.Marshal(item)
 	return versionOf(content), err
 }
@@ -65,7 +72,8 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Uncertainties: held.Uncertainties, Findings: held.Findings,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
-		Path: w.pathOf(held.Path), Problems: w.problems(problemsOf(project, ofNumber(project, held.Number))),
+		Needs: planOf(project).needs(held),
+		Path:  w.pathOf(held.Path), Problems: w.problems(problemsOf(project, ofNumber(project, held.Number))),
 	}
 	version, err := versionOfItem(item)
 	item.Version = version
