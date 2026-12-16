@@ -3,18 +3,20 @@
 > Active rules every agent must follow.
 
 ## Business
-- **Never guess the project: with more than one project open and no label given, refuse and list
-  the open ones.**
+- **Never guess the project: with more than one project in the repository and no label given, refuse and
+  list them.**
   _Source: ADR-007-projects-inside-a-repository_
 - **Only the pilot project is modified by the migration; the other projects used as reference are
   read-only.**
   _Source: owner's decision 2026-12-13_
-
 - **Every tool that changes a story or a spike requires the version the caller read, and with a
-  stale one changes nothing and answers the current item; a command that edits, reorders or
+  stale one changes nothing and answers the current item; a command that edits, moves or
   changes the status follows the same rule, reading the version itself. Deleting and recovering
   take no version.**
-  _Source: owner's decision 2026-12-14; ADR-004-sqlite-per-project-with-json-document_
+  _Source: owner's decision 2026-12-14; ADR-004-records-as-files-in-git_
+- **Never start an item that another has in progress without `take_over`, and give it only with the yes of
+  the person.**
+  _Source: ADR-011-exchange-between-hosts_
 
 ## Infra
 - **Never create a version tag by hand: the release job creates it on `master` from the commits
@@ -22,20 +24,38 @@
   _Source: owner's decision 2026-12-15; ADR-010-checks-releases-and-installation_
 
 ## Integrations
-- **The server never opens a network connection; the projection in issues is published by the
-  skill, with the body the server hands over.**
-  _Source: ADR-002-storage-configuration, ADR-003-single-local-program-in-go_
+- **xp uses the network only through `git`, and only to reach the remote that the `config.toml` of the host
+  gives; it talks to no other service.**
+  _Source: ADR-003-single-local-program-in-go, ADR-011-exchange-between-hosts_
+- **A write never fails because of the network: what could not be sent waits, and the answer says so.**
+  _Source: ADR-011-exchange-between-hosts_
+- **Never use the network while holding the lock of the records.**
+  _Source: ADR-008-writing-the-records, ADR-011-exchange-between-hosts_
+- **Never choose in silence between what two hosts changed differently: it is a conflict, for a person to
+  solve in the files.**
+  _Source: ADR-011-exchange-between-hosts_
+- **Never join with, nor force a push over, a remote whose history was rewritten; refuse, and say what the
+  person can choose.**
+  _Source: ADR-011-exchange-between-hosts_
 
 ## Architecture
-- **Structure lives in the database and prose lives in files: the server never interprets the
-  content of a text file and never stores long text or code in the database.**
+- **Take the type, the number and the iteration of a record from its path alone; never write them in the
+  file.**
+  _Source: ADR-004-records-as-files-in-git_
+- **xp reads the fields and the sections an item needs; it keeps every other heading and text of a record as
+  it is, and gives it no meaning.**
   _Source: ADR-001-record-split_
-- **The server never reads or writes files of the repository; for a destination inside the
-  repository it returns a path relative to the repository root.**
+- **Every write of the records is one commit, under the lock, with only the paths it changed.**
+  _Source: ADR-008-writing-the-records_
+- **Nothing done by hand is overwritten with no commit: right before a write, ask git about the very paths it
+  touches, and refuse when one has a change that was not committed.**
+  _Source: ADR-008-writing-the-records_
+- **A file that cannot be read whole hides no other: show what could be read, and say the file, the line and
+  what to correct.**
+  _Source: ADR-004-records-as-files-in-git_
+- **The server never reads or writes files of the repository of the code; for a destination inside it, it
+  returns a path relative to its root.**
   _Source: ADR-006-finding-the-repository_
-- **Open every write connection to a database with WAL, a busy timeout and immediate
-  transactions.**
-  _Source: ADR-007-projects-inside-a-repository_
 
 ## Convention
 - **Write everything in this repository in English: code, names, messages, tool descriptions,
@@ -63,6 +83,9 @@
   _Source: owner's decision 2026-12-13; this repository is public_
 - **Never write a token, or the address of a server of the owner's own, in a versioned file.**
   _Source: owner's decision 2026-12-14: the repository is public and the servers are his own_
+- **Never show a credential: take it out of the address of the remote of the records, and of what git says
+  about it, in every message and answer.**
+  _Source: ADR-011-exchange-between-hosts_
 
 - **In a workflow, pin every action by the full commit of a released version, give each job only
   the permission it needs, and hand a secret to the one step that uses it. Never run the code of
@@ -78,6 +101,6 @@
 - **No tool of the MCP server deletes or recovers a record, nor answers the content of a deleted
   one; only the command line does.**
   _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of
-  sight; ADR-004-sqlite-per-project-with-json-document_
+  sight; ADR-004-records-as-files-in-git_
 
 ## Revoked

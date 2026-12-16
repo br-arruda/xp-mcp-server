@@ -5,17 +5,21 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 
 # Vocabulary
 
-- **Repository:** the git repository, identified by its `origin`.
+- **Repository:** the git repository of the code, identified by its `origin`.
+- **Records:** the projects, iterations, stories and spikes, one markdown file each, in a git repository
+  of their own, outside the checkout.
+- **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, recorded inside a repository. A repository may
   have several, at the same time or in sequence.
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes
-  out of a planning game. The skill also keeps one, labelled `discovery`, for the spikes that
-  come before any planning.
+  out of a planning game. The skill also keeps one for the spikes that come before any planning.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
-- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with a discovery.
+- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings.
   It is an item of an iteration, next to the stories, and not a kind of story.
-- **Label:** the visible identifier of a record. The label of a story or a spike is unique in the
-  project, so it names one item whatever its iteration; iterations have their own labels.
+- **Item:** a story or a spike.
+- **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md` or
+  74 for `K074/`. xp gives it. Iterations have their own numbers, and a project has a **label**.
+- **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
 
 # Vision
 
@@ -35,13 +39,12 @@ Measurements from projects that use the methodology:
 
 ## Solution
 
-An MCP server with one local database per project keeps the structure of the work in progress
-(iterations, stories, spikes, reviews and technical debts, with status, dates, order and links),
-read and updated one
-item at a time. The long text of each item lives in an ordinary file outside the repository, which
-the database points to. What governs the code (decisions, contracts and the project document)
-stays in files inside the repository. Spike code lives in the repository when it accepts it, and
-in the same local path as the texts when it does not.
+An MCP server and a command line keep the records of the work in progress (iterations, stories and
+spikes, with status, dates, priority, dependencies and their prose) as markdown files in a git
+repository of their own, read and updated one item at a time. Each change is a commit. The person may
+write the same files with any editor. With a remote, the records follow the person to other machines,
+and work goes on with no network. What governs the code (decisions, contracts and the project document)
+stays in files inside the repository of the code.
 
 ## Users
 
@@ -56,15 +59,16 @@ today the author and a friend; later, anyone who wants to try it.
 
 ## Constraints
 
-- The databases live on each machine, outside the checkout.
-- Every text and all code in the records can be opened in the user's own editor.
+- The records live on each machine, outside the checkout, and every command works with no network.
+- Every record can be read and corrected in the user's own editor.
+- The records are exchanged only with the remote the user gives, which may be private while the code is
+  public.
 - Only one repository of the author takes part as the pilot; the other reference projects are
   for comparison and are not modified.
 - Others: to be defined.
 
 ## Out of scope
 
-- Syncing the database between machines.
 - A web interface for the records.
 - Serving the methodology's procedures from the server.
 
@@ -73,8 +77,8 @@ today the author and a friend; later, anyone who wants to try it.
 ## System type
 
 A single local program with no network service and two modes: an MCP server over standard input
-and output, started by the assistant, and a command line. A skill ships with it and tells the
-assistant how to use the server.
+and output, started by the assistant, and a command line. It runs the `git` of the machine. A skill
+ships with it and tells the assistant how to use the server.
 
 ## Layers
 
@@ -90,11 +94,10 @@ assistant how to use the server.
 - **Technology:** Go, in the same binary.
 - **Runs on:** the user's terminal.
 - **Responsibility:** give the person at the terminal what the tools give the assistant, over the
-  same records and under the same rules (list, show, create, edit, reorder, change status and
-  close), in text made for reading, JSON or YAML; delete and recover a record, which the MCP
-  server does not; change the project settings and authorize one project to read another; say
-  which build it is and install the skill it carries. The binary is named `xp`, and one of its
-  subcommands starts the MCP server.
+  same records and under the same rules (list, show, create, edit, move, change status, close and
+  sync), in text made for reading, JSON or YAML; delete and recover a record, which the MCP
+  server does not; change the project settings; say which build it is and install the skill it
+  carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
 - **Talks to:** the core.
 
 ### Skill
@@ -111,18 +114,19 @@ assistant how to use the server.
 - **Technology:** Go.
 - **Runs on:** inside the binary.
 - **Responsibility:** identify the repository once, at start, from the working directory and the
-  git `origin`; choose the project by its label, or the only open one; enforce the methodology's
-  invariants; validate the document of each record type; and resolve the paths of the storage
-  configuration, relative to the repository root when they are inside the repository.
-- **Talks to:** the database and the text files.
+  git `origin`; choose the project by its label, or the only one; enforce the methodology's
+  invariants; compute the order and what is next; say what a person has to correct in which file; and
+  resolve the places of the artifacts, relative to the repository root when they are inside it.
+- **Talks to:** the records, through the store; the `config.toml` of the host, which it only reads.
 
-### Database
-- **Technology:** SQLite, one file per project, with a cgo-free driver.
-- **Runs on:** `~/.local/share/xp/<organization>/<repository>/<project>/xp.db`, written with WAL, a
-  busy timeout and immediate transactions.
-- **Responsibility:** keep the structure of the work in progress (project, iterations, stories,
-  spikes, reviews, technical debts and links) in fixed columns plus one JSON document per record.
-- **Talks to:** the core.
+### Store of the records
+- **Technology:** markdown with YAML front matter, in a git repository, through the `git` program.
+- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder
+  for each project: `<organization>/<repository>/<project>/`.
+- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by
+  hand; send the records to the remote and join what other hosts wrote, item by item, with conflicts
+  left for the person.
+- **Talks to:** the core; the remote, over the network, after the write.
 
 ### Delivery
 - **Technology:** GitHub Actions, the Sonar scan action, GoReleaser and `svu`.
@@ -130,23 +134,22 @@ assistant how to use the server.
 - **Responsibility:** run the checks a person runs and the Sonar analysis; from `master`, when
   the commits bring a `feat` or a `fix`, compute the version, tag it and publish the release
   with its archives, checksums and notes (ADR-010).
-- **Talks to:** GitHub and SonarQube Cloud. The program itself still opens no connection.
+- **Talks to:** GitHub and SonarQube Cloud.
 
-### Files
-- **Technology:** markdown and code, in ordinary files.
-- **Runs on:** the project's local folder and folders of the repository, as the storage
-  configuration says.
-- **Responsibility:** keep the long text of each item, the spikes and what governs the code (the
-  project document, decisions and contracts).
-- **Talks to:** the core creates and reads item texts whole, without interpreting them, and never
-  touches the files of the repository; the skills and the user read and write those directly.
+### Files of the code
+- **Technology:** markdown, in ordinary files.
+- **Runs on:** folders of the repository of the code, or of the project among the records, as its settings
+  say.
+- **Responsibility:** keep what governs the code: the project document, decisions and contracts.
+- **Talks to:** the core never touches them; the skills and the user read and write them directly.
 
 ## External integrations
 
 | Service | Purpose | How it connects |
 |---------|---------|-----------------|
-| Git | Identify the repository from its `origin` | Runs `git` in the working directory, once at start |
-| GitHub Issues | Optional projection of the backlog, one issue per iteration | The server does not connect: it hands over the issue body, and the skill publishes it |
+| Git | Identify the repository from its `origin`; keep the records | Runs `git` in the working directory, once at start, and in the repository of the records |
+| Remote of the records, optional | Carry the records between hosts | `git`, with the configuration and the credentials of the person, after each write and when a read is due |
+| GitHub Issues | Optional projection of the backlog, one issue per iteration; not built | The server does not connect: a skill publishes it |
 
 ## Diagram
 
@@ -159,18 +162,18 @@ flowchart LR
         cli["Command line"]
         core["Core"]
     end
-    db[("Project SQLite")]
-    texts["Item texts"]
-    repo["Repository: project document, decisions, contracts, spikes"]
+    records[("Records: markdown files in a git repository")]
+    remote[("Remote of the records")]
+    repo["Repository of the code: project document, decisions, contracts"]
 
     assistant -- "standard input and output" --> mcp
     user -- "terminal" --> cli
     mcp --> core
     cli --> core
-    core --> db
-    core --> texts
+    core --> records
+    records <-- "git, when there is network" --> remote
     assistant -- "reads and writes" --> repo
-    user -- "editor" --> texts
+    user -- "editor" --> records
     user -- "editor" --> repo
 ```
 
@@ -178,13 +181,14 @@ flowchart LR
 
 | Decision | Subject |
 |---|---|
-| [ADR-001](decisions/ADR-001-record-split.md) | Split of the records between repository, database and local files |
-| [ADR-002](decisions/ADR-002-storage-configuration.md) | Storage configuration per project |
+| [ADR-001](decisions/ADR-001-record-split.md) | Split between the repository of the code and the repository of the records |
+| [ADR-002](decisions/ADR-002-storage-configuration.md) | Where the records are, and where each artifact lives |
 | [ADR-003](decisions/ADR-003-single-local-program-in-go.md) | Single local program in Go |
-| [ADR-004](decisions/ADR-004-sqlite-per-project-with-json-document.md) | SQLite per project, with fixed columns and a JSON document |
+| [ADR-004](decisions/ADR-004-records-as-files-in-git.md) | The records are markdown files in a git repository |
 | [ADR-005](decisions/ADR-005-record-language-setting.md) | Record language as a project setting |
 | [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, and staying out of its files |
 | [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
-| [ADR-008](decisions/ADR-008-opening-the-project-database.md) | Opening the project database |
+| [ADR-008](decisions/ADR-008-writing-the-records.md) | Writing the records on one host |
 | [ADR-009](decisions/ADR-009-grammar-of-the-command-line.md) | The grammar of the command line |
 | [ADR-010](decisions/ADR-010-checks-releases-and-installation.md) | Checks, releases and installation |
+| [ADR-011](decisions/ADR-011-exchange-between-hosts.md) | The exchange of the records between hosts |

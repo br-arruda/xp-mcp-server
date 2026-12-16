@@ -76,4 +76,4 @@ from `master` with a changelog, and for the installation with mise from the rele
   the skill is assembled in, and can leave it with files missing while one of them says it was
   installed; a run alone afterwards repairs it. Kept as a limit by the owner's decision of
   2026-12-15: nobody runs two at once.
-- `install` and `skill` are words of the command line, reserved as labels (ADR-009).
+- `install` and `skill` are words of the command line, reserved, so no project has them as its label (ADR-009).

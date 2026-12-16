@@ -3,61 +3,63 @@
 **Date:** 2026-12-15
 **Status:** Accepted — revised in place on 2026-12-15: the type after the flags; the words of
 the command line reserved, so that no label can be one; the flags of the program itself and the
-verb that installs the skill
+verb that installs the skill. Revised in place on 2026-12-16: items and iterations are named by their
+number, and only a project has a label; the verb `sync`
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
 `status`, `close`, `delete`, `recover`. It mostly put the verb first, without a stated rule:
 `create` named a type, `close` assumed an iteration, and nothing listed what is done or closed,
-so a person could not find the label of a record to act on it. Texts and settings are about to
-become commands too, and a second way of closing (a project) is planned.
+so a person could not find the name of a record to act on it.
 
 ## Decision
-- A command is `xp <verb> [type] [flags] <label>`: the verb first, then the type of record.
-- The type is required where the label alone does not say what is meant: in `list` and `create`,
-  and for an iteration or a project in any verb (`xp show iteration 3`, `xp close iteration 3`).
-- For a story or a spike the type may be left out, because one label names one story or spike
+- A command is `xp <verb> [type] [flags] <number>`: the verb first, then the type of record.
+- The type is required where the number alone does not say what is meant: in `list` and `create`,
+  and for an iteration in any verb (`xp show iteration 3`, `xp close iteration 3`).
+- For a story or a spike the type may be left out, because one number names one story or spike
   in the whole project: `xp show 12`, `xp edit 12`, `xp status 12 done`. Given, it is checked
-  against the record.
-- In the verbs that take a label (`show`, `edit`, `move`, `status`, `close`, `delete`,
-  `recover`) the type may also come after the flags, right before the label (`xp show --output
+  against the record. The number may be written as the file is named, `S012`, `K012` or `it03`, and then
+  the letter is checked too.
+- In the verbs that take a number (`show`, `edit`, `move`, `status`, `close`, `delete`,
+  `recover`) the type may also come after the flags, right before the number (`xp show --output
   yaml story 12`): flags come before what is not a flag, and a person adds the type where the
-  label is. `create` and `list`, where the type is required, take it right after the verb.
+  number is. `create` and `list`, where the type is required, take it right after the verb.
+- `create` takes no number, since xp gives it, but the title; `create project` takes the label.
 - `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`.
 - New kinds of record enter as types, not as verbs: the text of an item and the settings of a
   project are read with `show` and changed with `edit`. `text` goes before the type and the
-  label of the record it belongs to (`xp show text 12`, `xp edit text iteration 3`).
-- `settings` is a type that takes no label, since a project has one set of them.
-- The words of the command line are reserved: no project, iteration, story or spike can be
-  created with a label equal to one of them, through a tool or through the command line. They
-  are the verbs, the type words in the singular and in the plural, the status values and the
-  names of the artifacts of the settings; the refusal lists them. The comparison is exact, so
-  `Story` or `settings-2` is an ordinary label. So a type word is always a type, nothing tells
-  a type from a label by counting arguments, and a reserved word where a label is expected,
-  with no type right before it, is a wrong use. Decided by the owner on 2026-12-15, after a
-  review found `settings` meaning the settings in one verb and a story of that label in another.
-- `xp backlog` stays as a named view, the open work in order; it is not a type.
+  number of the record it belongs to (`xp show text 12`, `xp edit text iteration 3`).
+- `settings` is a type that takes no number, since a project has one set of them.
+- The words of the command line are reserved: no project can be created with a label equal to one of
+  them, through a tool or through the command line. They are the verbs, the type words in the singular
+  and in the plural, the status values and the names in the settings; the refusal lists them. The
+  comparison is exact, so `Story` or `settings-2` is an ordinary label. So a type word is always a
+  type, and a reserved word where a number is expected is a wrong use.
+- `xp backlog` stays as a named view, the open work in the order in which it is to be done; it is not a
+  type.
+- `xp sync` is a verb with no type: it acts on all the records of the repository (ADR-011). It exits with
+  1 while something waits to be sent or a merge is open.
 - The program has flags of its own, read only as its first word: `--help` and `--version`.
   They are not verbs and reserve no word.
-- `xp install skill` follows the grammar with a type that takes no label, as `settings` does.
+- `xp install skill` follows the grammar with a type that takes no number, as `settings` does.
   It is the one command that needs no project and no repository (ADR-010).
+- What a command has to say besides its answer, as what waits to be sent or a number that changed, goes to
+  the error output, and into the record with `--output json` or `--output yaml`.
 - The verbs match the tools of the MCP server, which already put the verb first
-  (`create_story`, `read_item`, `close_iteration`).
+  (`create_story`, `read_item`, `close_iteration`, `sync_records`).
 
 ## Alternatives considered
 - The type always required, as in `kubectl` — rejected because the person would type `story`
-  in every command for a label that already names one record.
+  in every command for a number that already names one record.
 - The record first and its verbs after, as in `docker` — rejected: it pays when each kind of
   record has verbs of its own, and here the same few verbs serve almost every kind; the help
   would repeat them under each record, and the command line would stop mirroring the tools.
+- Labels chosen by the person for items and iterations, as in 0.1.0 — replaced by the numbers of ADR-004,
+  which are also the names of the files.
 
 ## Consequences
-- `xp close <label>` becomes `xp close iteration <label>`; the listing of deleted items moves
-  from `xp backlog` to `xp list`.
-- A record that an earlier build labelled with a reserved word is not migrated: the tools still
-  read and change it by its label, and the command line takes it as a label only right after
-  its type, where the next word is the label whatever it is (`xp show story story`), or as the
-  value of a flag that names a record (`--iteration`, `--before`, `--project`).
-- A verb, a type, a status or an artifact added later takes a word away from the labels; a test
-  fails when the command line gains a word that is not reserved.
+- The listing of deleted items is in `xp list`, not in `xp backlog`.
+- A verb, a type, a status or an artifact added later takes a word away from the labels of projects; a
+  test fails when the command line gains a word that is not reserved. A project created before keeps
+  its label, and is named with `--project`.
 - A verb that serves only one kind (`move`, `status`, `recover`) still reads as the others.

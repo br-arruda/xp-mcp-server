@@ -1,0 +1,87 @@
+# ADR-004 — The records are markdown files in a git repository
+
+**Date:** 2026-12-13
+**Status:** Accepted — revised in place on 2026-12-14: the spike is its own record type; a write to an
+item requires the version that was read; a deleted item is a status, set and undone only at the command
+line. Revised in place on 2026-12-16, with another title and file name: markdown files in git take the
+place of SQLite with a JSON document; xp gives the numbers; the order is computed
+
+## Context
+Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
+more than one machine, sometimes with no network, and wants the same backlog on all of them. He also
+wants to read and correct a record in any editor, and to know who changed what and when. A database
+file is none of that: it cannot be opened in an editor, and two copies of it cannot be joined.
+
+## Decision
+**Where.** The records are in an ordinary git repository, `~/.local/share/xp/` unless the configuration
+says another (ADR-002). A repository may hold the projects of many repositories of code:
+
+```text
+<organization>/<repository>/<project>/
+  project.md
+  it06/
+    iteration.md
+    S066.md
+    K074/
+      README.md
+```
+
+**What a record is.** One markdown file, with YAML front matter for the fields and headings for the
+sections. The type, the number and the iteration come from the path alone, so they cannot contradict
+it; the title is a field. The fields and their values are a closed list, and an unknown one is a
+problem to correct, with its file and line.
+
+**Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
+gives the next number at creation; nobody chooses it. The commands and the tools take the number.
+
+**A person is a writer too.** A record may be edited, created or moved with any editor. xp judges the
+state it finds and points at what to correct; a broken file hides no other, and is shown with what could
+be read of it.
+
+**The order is computed.** An item has a `priority` (high, normal or low) and `depends_on`, the numbers
+of what has to be done before it. The backlog has, in this order, what is in progress, what is ready and
+what waits, each group by priority and number, and says which item is `next`. An iteration shows its
+tracks: what goes in sequence, and so what can go in parallel.
+
+**Versions.** Every answer of an item carries a version, a short hash of what it holds. A tool that
+changes the item takes the version of the caller's last read; when the item is another by then, nothing
+changes and the answer has the item as it is now.
+
+**Deletion.** Deleting a story or a spike sets the status `deleted` and keeps the file, with the status it
+had and the date. It is left out of every list and count, and its number stays taken. Only the command
+line deletes, lists the deleted and recovers; a recovery gives back the status the item had, and a
+closed iteration takes back only what agrees with it.
+
+**The methodology's invariants** are enforced by xp at each write: a number is never reused, a done or
+discarded item never changes again, a discard requires a reason, a spike is concluded with its findings,
+an iteration closes only whole and never reopens.
+
+## Alternatives considered
+- SQLite on each host — it was the choice of 0.1.0, and was replaced: the copies of two hosts cannot be
+  joined without writing a synchronization, and no editor opens them.
+- A remote libSQL, as Turso — rejected: it needs a service and an account, and the records would still be
+  rows that no editor opens.
+- PostgreSQL — rejected for the same, with a server to keep, and with no write while there is no network.
+- One bare repository, with no files in a folder — rejected: the person could not open, edit or move a
+  record.
+- TOML or JSON files — rejected: most of a record is prose, which would be a quoted text inside them,
+  while markdown is what editors and git hosts show.
+- A strict position for each item — rejected: moving one changes others, two hosts that reorder meet in
+  a conflict, and a position does not say what an item waits for.
+- Invariants only in the skills, with the server merely storing — rejected because nothing would prevent
+  marking an abandoned story as done.
+- A version counter as a field — rejected: an edit by hand would not raise it; the hash needs no field.
+- Deletion as a tool of the MCP server — rejected by the owner because of the risk: an assistant must
+  not be able to take a record out of sight, nor to bring one back.
+- A recovery to any status — rejected because a done item would be left without its date, or a concluded
+  spike without its findings.
+
+## Consequences
+- Every file of a project is read at each command; there is no index to go out of date.
+- The invariants hold for what xp writes. A person can write anything by hand, and xp shows as a problem
+  only what it can see in the files as they are.
+- Two callers that read the same item and both write: the second is refused and has to read again and
+  merge. Every write to an item costs one read before it.
+- A number in the prose of a record, such as "see 66", is text: xp changes only `depends_on` when a
+  number changes (ADR-011).
+- The records of 0.1.0 are not read, and nothing migrates them; their files stay where they are.

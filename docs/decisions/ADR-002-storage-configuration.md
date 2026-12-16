@@ -1,42 +1,38 @@
-# ADR-002 — Storage configuration per project
+# ADR-002 — Where the records are, and where each artifact lives
 
 **Date:** 2026-12-13
-**Status:** Accepted — revised in place on 2026-12-14: until the server answers where each artifact
-lives, the skill carries the default paths. Revised in place on 2026-12-15: the server answers and
-changes the configuration; the texts of the items are kept only in the local folder
+**Status:** Accepted — revised in place on 2026-12-15: the server answers and changes the
+configuration. Revised in place on 2026-12-16: a file of each host says where the records are and their
+remote; the settings of a project are in its `project.md`; the texts of the items left the settings,
+since they are in the records
 
 ## Context
-Projects differ in where each artifact may live: some repositories accept folders for decisions
-and spikes, some accept no methodology file at all, and some mirror the backlog in GitHub issues.
-Today this configuration is a section in the agent instructions, inside the repository itself,
-which already requires writing to it.
+Projects differ in where each artifact may live: some repositories accept folders for decisions and
+spikes, some accept no methodology file at all, and some mirror the backlog in GitHub issues. Hosts
+differ too: one person keeps the records of work and of home in different places, or sends only some of
+them to a remote.
 
 ## Decision
-- Each project has a storage configuration kept in the project database and served by the
-  server (`read_settings`, `change_settings`, `xp show settings`, `xp edit settings`). The skills
-  ask the server where each artifact lives. A project with nothing set answers the defaults
-  below, and only what was changed is kept.
-- The server identifies the project from the git `origin`.
-- Each kind of file (project document, decisions, contracts, spikes, item texts) has its own
-  destination: a folder in the repository or a local folder outside it. The server answers a
-  place in the repository as a path relative to its root, and a local one as an absolute path in
-  the folder of the project.
-- The server only keeps and answers the places of the project document, the decisions, the
-  contracts and the spikes; it never reads or writes those files.
-- The texts of the items are the files the server itself reads and writes, so they are kept only
-  in the local folder of the project: the server never reads or writes files of the repository
-  (ADR-006). Their path inside that folder can change. Decided by the owner on 2026-12-15; a
-  text versioned in the repository is to be refined together with the remote destinations.
-- Changing a destination moves no file. When the path of the item texts changes, every record
-  that has a file at the place it had by default gets that place recorded (ADR-001), so no text
-  goes out of sight; only texts created afterwards go under the new path.
-- The structure of the backlog always lives in the database. GitHub Issues is only a projection,
-  one issue per iteration, never the source.
-- The server does not talk to GitHub: it hands over the finished issue body, and the skill
-  publishes it.
-- The configuration is changed through a server tool or the command line.
+Two configurations, by who they belong to.
 
-Defaults for a new project:
+**Of the host:** `~/.config/xp/config.toml`, or `xp/config.toml` in `XDG_CONFIG_HOME`, written by the
+person and only read by xp.
+- `folder` is the repository of the records; without it, `~/.local/share/xp`. `remote` is the address
+  of its remote; without it, the records stay on this host.
+- `[projects."<organization>/<repository>/<project>"]` gives another `folder`, with its own `remote`,
+  to one project.
+- It is read again at each command and at each call of a tool. What is wrong in it is refused with its
+  line, and xp never falls back to the default place.
+- The address of the remote becomes the `origin` of the repository of the records.
+
+**Of the project:** `project.md`, among the records, answered and changed by `read_settings`,
+`change_settings`, `xp show settings` and `xp edit settings`, so every host has the same. What is not
+written there has its default.
+- Each artifact (project document, decisions, contracts, spikes) has a destination: a folder of the
+  repository of the code, answered as a path relative to its root, or `local`, in the folder of the
+  project among the records, answered as an absolute path.
+- The server only keeps and answers these places; it never reads or writes those files.
+- Changing a destination moves no file, and the answer says so.
 
 | Artifact | Destination | Path |
 |---|---|---|
@@ -44,27 +40,28 @@ Defaults for a new project:
 | Decisions | repository | `docs/decisions/` |
 | Contracts | repository | `docs/` |
 | Spikes | repository | `spikes/` |
-| Item texts | local | `iterations/` |
-| Backlog projection | none | |
+
+GitHub Issues can only be a projection of the backlog, one issue per iteration, never its source. The
+server does not talk to GitHub: a skill publishes it. No projection exists yet.
 
 ## Alternatives considered
-- Keep the section in the agent instructions — rejected because it requires writing to the
-  repository, which is what some projects do not allow.
-- An issue as the source of the backlog — rejected because the server would have to query GitHub
-  on every read, with network and credentials, and the database would stop being the source.
-- The server publishing the issues — rejected to keep it free of network and credentials.
-- Configuration in a hand-editable TOML file — rejected because it puts structure back into
-  text, which the server would have to validate.
+- A section in the agent instructions — rejected because it requires writing to the repository of the
+  code, which is what some projects do not allow.
+- The folder and the remote in `project.md` — they say where to find that file, so they cannot be in it.
+- The settings of a project in the file of the host — rejected: each host would need the same copy.
+- An issue as the source of the backlog — rejected because every read would need the network and
+  credentials.
+- The server publishing the issues — rejected to keep it free of the credentials of GitHub.
+
+TOML was refused for the settings of a project on 2026-12-13, because xp would have to check a text
+written by hand. It is the format of the file of the host, which is written only by hand, is small, and
+takes comments.
 
 ## Consequences
-- A repository that accepts nothing has every destination set to "local"; there is no separate
-  rule for that case.
-- The history of the items is not versioned in git for now: their texts stay local.
-- The path of the item texts must be a folder: one that is or passes through a file is refused.
-- The configuration is checked when it is changed through the server, not when it is read: one
-  changed in the database by hand is used as it is, and can take the texts out of the folder of
-  the project.
-- A path of the item texts inside the folder of one iteration can make two records share a file.
-- An existing project keeps its current paths by changing only the configuration.
-- The projection in issues depends on the skill publishing it; the server does not know whether
-  it was published.
+- A repository that accepts nothing has every destination set to `local`; there is no separate rule for
+  that case. xp commits only records, so whoever puts other files in that folder commits them.
+- An assistant that does not forward `XDG_CONFIG_HOME` to the server, as Codex (ADR-006), makes the
+  server and the command line read different files.
+- Changing `folder` moves no record: what is in the old place is no longer seen until it is moved.
+- The setting `spikes` still answers a folder of the repository of the code, while the record of a
+  spike has its own folder among the records (ADR-001).
