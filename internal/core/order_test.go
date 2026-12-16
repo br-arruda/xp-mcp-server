@@ -29,7 +29,7 @@ func checkOrder(t *testing.T, workspace core.Workspace, want ...string) {
 	var got []string
 	for _, iteration := range readBacklog(t, workspace).Iterations {
 		var items []string
-		for _, item := range iteration.Items {
+		for _, item := range iteration.Items() {
 			items = append(items, strings.TrimSuffix(fmt.Sprintf("%d%v", item.Number, item.Needs), "[]"))
 		}
 		got = append(got, strings.Join(items, ", "))
@@ -133,19 +133,23 @@ func TestTheAnswerOfTheBacklogHasOnlyWhatChoosingTheNextItemNeeds(t *testing.T) 
 	createSpike(t, workspace, "1", "b")
 	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
 	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress", By: "agent 7"})
+	createStories(t, workspace, "1", "")
+	replaceByHand(t, "sample/it01/S005.md", "status: pending", "status: waiting")
 
 	backlog := readBacklog(t, workspace)
+	backlog.Problems = nil
 
 	answered, err := json.Marshal(backlog)
-	want := `{"project":"sample","next":4,"iterations":[{"number":1,"title":"First","done_items":1,"items":[` +
-		`{"number":4,"type":"spike","title":"b","priority":"normal","time_box":"2h","started_by":"agent 7","state":"in_progress"},` +
-		`{"number":1,"type":"story","title":"a","priority":"normal","state":"ready"},` +
-		`{"number":2,"type":"story","title":"a","priority":"high","needs":[1],"state":"waiting"}]},` +
+	want := `{"project":"sample","next":4,"iterations":[{"number":1,"title":"First","done_items":1,` +
+		`"in_progress":[{"number":4,"title":"b","time_box":"2h","started_by":"agent 7","type":"spike"}],` +
+		`"ready":[{"number":1,"title":"a"}],` +
+		`"waiting":[{"number":2,"title":"a","needs":[1],"priority":"high"}],` +
+		`"unknown_status":[{"number":5,"title":"a"}]},` +
 		`{"number":2,"title":"Second","done_items":0}]}`
 	if err != nil || string(answered) != want {
 		t.Errorf("the backlog is answered as\n%s (%v), want\n%s", answered, err, want)
 	}
-	if created := backlog.Iterations[0].Items[0].CreatedAt; created == "" {
+	if created := backlog.Iterations[0].InProgress[0].CreatedAt; created == "" {
 		t.Error("the backlog does not say when the spike was created")
 	}
 }

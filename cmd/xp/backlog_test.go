@@ -8,17 +8,22 @@ import (
 )
 
 func sampleBacklog() core.Backlog {
-	line := func(number int, itemType, title, priority string, points int, timeBox string, needs ...int) core.ItemLine {
-		return core.ItemLine{Number: number, Type: itemType, Title: title, Priority: priority, Points: points, TimeBox: timeBox, Needs: needs}
+	line := func(number int, title string, points int, timeBox string, needs ...int) core.ItemLine {
+		return core.ItemLine{Number: number, Title: title, Points: points, TimeBox: timeBox, Needs: needs}
 	}
 	return core.Backlog{Project: "feature-a", Next: 78, Iterations: []core.BacklogIteration{
-		{Number: 6, Title: "The records in git", DoneItems: 3, Items: []core.BacklogItem{
-			{ItemLine: line(78, "story", "Remote, offline first", "normal", 5, ""), State: "in_progress", CreatedAt: "2026-12-16T10:00:00.000Z"},
-			{ItemLine: line(84, "story", "Priority and dependencies", "high", 1, ""), State: "ready", CreatedAt: "2026-12-14T10:00:00.000Z"},
-			{ItemLine: line(9, "spike", "Worktrees", "low", 0, "2h"), State: "ready", CreatedAt: "2026-12-15"},
-			{ItemLine: line(83, "story", "Skill and decisions", "high", 0, "", 84, 9), State: "waiting", CreatedAt: "2026-12-16T09:00:00.000Z"},
-			{ItemLine: line(85, "story", "", "normal", 3, "")},
-		}},
+		{Number: 6, Title: "The records in git", DoneItems: 3,
+			InProgress: []core.BacklogItem{
+				{ItemLine: line(78, "Remote, offline first", 5, ""), State: "in_progress", CreatedAt: "2026-12-16T10:00:00.000Z"},
+			},
+			Ready: []core.BacklogItem{
+				{ItemLine: line(84, "Priority and dependencies", 1, ""), Priority: "high", State: "ready", CreatedAt: "2026-12-14T10:00:00.000Z"},
+				{ItemLine: line(9, "Worktrees", 0, "2h"), Type: "spike", Priority: "low", State: "ready", CreatedAt: "2026-12-15"},
+			},
+			Waiting: []core.BacklogItem{
+				{ItemLine: line(83, "Skill and decisions", 0, "", 84, 9), Priority: "high", State: "waiting", CreatedAt: "2026-12-16T09:00:00.000Z"},
+			},
+			UnknownStatus: []core.BacklogItem{{ItemLine: line(85, "", 3, "")}}},
 		{Number: 7, Title: "Nothing open", DoneItems: 1},
 	}}
 }
@@ -26,7 +31,7 @@ func sampleBacklog() core.Backlog {
 func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, sampleBacklog()); err != nil {
+	if err := writeBacklog(&out, sampleBacklog(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -51,7 +56,7 @@ Iteration 7: Nothing open    1 of 1 done
 func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}); err != nil {
+	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -71,16 +76,16 @@ func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *tes
 		"title":           "85 84 78 83 9",
 		"needs":           "9 78 84 85 83",
 	} {
-		backlog := sampleBacklog()
+		items := sampleBacklog().Iterations[0].Items()
 		var order sortOrder
 
 		if err := order.Set(given); err != nil {
 			t.Fatal(err)
 		}
-		order.sort(backlog)
+		order.sort(items)
 
 		var got []string
-		for _, item := range backlog.Iterations[0].Items {
+		for _, item := range items {
 			got = append(got, numbers([]int{item.Number}))
 		}
 		if strings.Join(got, " ") != want {

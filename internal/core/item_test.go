@@ -299,7 +299,7 @@ func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing
 	if broken.Title != "Broken" || !reflect.DeepEqual(broken.Problems, []string{problem}) {
 		t.Errorf("ReadItem() = %+v, want it with the problem %q", broken, problem)
 	}
-	if len(backlog.Iterations[0].Items) != 2 || !reflect.DeepEqual(backlog.Problems, []string{problem}) || !strings.Contains(text.Text, "It works.") {
+	if len(backlog.Iterations[0].Items()) != 2 || !reflect.DeepEqual(backlog.Problems, []string{problem}) || !strings.Contains(text.Text, "It works.") {
 		t.Errorf("ReadBacklog() = %+v, want both stories and the problem", backlog)
 	}
 	before := files(t)

@@ -146,7 +146,7 @@ func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
 		t.Errorf("ReadProjects() = %+v, %v, want sample with the problem of its file", projects, err)
 	}
 	backlog, err := workspace.ReadBacklog("sample")
-	if err != nil || len(backlog.Iterations) != 2 || len(backlog.Iterations[0].Items) != 1 || len(backlog.Problems) != 1 {
+	if err != nil || len(backlog.Iterations) != 2 || len(backlog.Iterations[0].Items()) != 1 || len(backlog.Problems) != 1 {
 		t.Errorf("ReadBacklog() = %+v, %v, want its records and the problem", backlog, err)
 	}
 	settings, err := workspace.ReadSettings("sample")

@@ -109,9 +109,9 @@ func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testi
 	all, err := workspace.ReadItems(core.ItemFilter{})
 
 	want := core.Items{Project: "sample", Items: []core.ListedItem{
-		{Iteration: 1, Status: "pending", ItemLine: core.ItemLine{Type: "spike", Number: 3, Title: "Still open", Priority: "normal", TimeBox: "2h"}},
-		{Iteration: 1, Status: "done", ItemLine: core.ItemLine{Type: "story", Number: 2, Title: "Done", Priority: "normal"}},
-		{Iteration: 2, Status: "pending", ItemLine: core.ItemLine{Type: "story", Number: 1, Title: "Later", Priority: "normal"}},
+		{Iteration: 1, Status: "pending", Type: "spike", Priority: "normal", ItemLine: core.ItemLine{Number: 3, Title: "Still open", TimeBox: "2h"}},
+		{Iteration: 1, Status: "done", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 2, Title: "Done"}},
+		{Iteration: 2, Status: "pending", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 1, Title: "Later"}},
 	}}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadItems() = %+v, %v, want %+v", all, err, want)
@@ -147,7 +147,7 @@ func TestAnIterationThatCannotBeReadIsInTheBacklogWithItsItemsAndTakesNoOther(t 
 
 	backlog := readBacklog(t, workspace)
 
-	if len(backlog.Iterations) != 2 || len(backlog.Iterations[0].Items) != 1 || len(backlog.Problems) != 1 {
+	if len(backlog.Iterations) != 2 || len(backlog.Iterations[0].Items()) != 1 || len(backlog.Problems) != 1 {
 		t.Errorf("ReadBacklog() = %+v, want the broken iteration with its story and its problem", backlog)
 	}
 	_, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "a"})

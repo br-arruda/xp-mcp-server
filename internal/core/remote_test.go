@@ -69,7 +69,7 @@ func TestTheRecordsOfOneHostArriveInAnotherThatHasNone(t *testing.T) {
 	checkNotices(t, here)
 
 	there := h.on(t, "there")
-	if backlog := readBacklog(t, there); len(backlog.Iterations) != 1 || len(backlog.Iterations[0].Items) != 1 {
+	if backlog := readBacklog(t, there); len(backlog.Iterations) != 1 || len(backlog.Iterations[0].Items()) != 1 {
 		t.Errorf("ReadBacklog() = %+v, want what the other host wrote", backlog)
 	}
 	checkNotices(t, there)

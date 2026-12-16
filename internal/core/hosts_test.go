@@ -97,7 +97,7 @@ func (m *manyHosts) act(name string) {
 	}
 	var items []core.BacklogItem
 	for _, iteration := range backlog.Iterations {
-		items = append(items, iteration.Items...)
+		items = append(items, iteration.Items()...)
 	}
 	action := m.random.IntN(16)
 	if len(items) < 3 || action < 3 && m.items < 10+m.written/3 {

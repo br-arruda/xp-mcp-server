@@ -201,8 +201,12 @@ func printBacklog(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	order.sort(backlog)
-	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog) })
+	for _, iteration := range backlog.Iterations {
+		for _, state := range [][]core.BacklogItem{iteration.InProgress, iteration.Ready, iteration.Waiting, iteration.UnknownStatus} {
+			order.sort(state)
+		}
+	}
+	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order) })
 }
 
 func showItem(args []string, stdout io.Writer) error {

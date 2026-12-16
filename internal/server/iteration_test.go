@@ -33,10 +33,8 @@ func TestReadBacklogReturnsTheOpenIterationsWithWhatIsOpenAndTheCountsOfTheRest(
 	}
 	want := map[string]any{"project": "feature-a", "next": float64(3), "iterations": []any{map[string]any{
 		"number": float64(1), "title": "First", "done_items": float64(1),
-		"items": []any{
-			map[string]any{"type": "story", "number": float64(3), "title": "Story", "priority": "normal", "state": "in_progress", "points": float64(3)},
-			map[string]any{"type": "story", "number": float64(4), "title": "Story", "priority": "normal", "state": "ready", "points": float64(3)},
-		},
+		"in_progress": []any{map[string]any{"number": float64(3), "title": "Story", "points": float64(3)}},
+		"ready":       []any{map[string]any{"number": float64(4), "title": "Story", "points": float64(3)}},
 	}}}
 	if !reflect.DeepEqual(backlog, want) {
 		t.Errorf("read_backlog returned %v, want %v", backlog, want)
@@ -91,10 +89,10 @@ func TestTheIterationsAreReadOpenAndClosedWithNothingOfADeletedItem(t *testing.T
 		listed[1].Status != "open" || listed[1].PendingItems != 1 {
 		t.Errorf("read_iterations returned %+v, want one finished and one open with their counts", iterations)
 	}
-	if want := []core.ListedItem{{Iteration: 1, Status: "done", ItemLine: core.ItemLine{Type: "story", Number: 1, Title: "Only", Priority: "normal"}}}; closed.Title != "First" || closed.ClosedAt == "" || !reflect.DeepEqual(closed.Items, want) {
+	if want := []core.ListedItem{{Iteration: 1, Status: "done", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 1, Title: "Only"}}}; closed.Title != "First" || closed.ClosedAt == "" || !reflect.DeepEqual(closed.Items, want) {
 		t.Errorf("read_iteration 1 returned %+v, want it closed with the items %+v", closed, want)
 	}
-	if want := []core.ListedItem{{Iteration: 2, Status: "pending", ItemLine: core.ItemLine{Type: "spike", Number: 3, Title: "Next", Priority: "normal", TimeBox: "2h"}}}; open.Status != "open" || !reflect.DeepEqual(open.Items, want) {
+	if want := []core.ListedItem{{Iteration: 2, Status: "pending", Type: "spike", Priority: "normal", ItemLine: core.ItemLine{Number: 3, Title: "Next", TimeBox: "2h"}}}; open.Status != "open" || !reflect.DeepEqual(open.Items, want) {
 		t.Errorf("read_iteration 2 returned %+v, want it open with the items %+v", open, want)
 	}
 	if want := `iteration 9 does not exist in project "feature-a"`; unknown != want {

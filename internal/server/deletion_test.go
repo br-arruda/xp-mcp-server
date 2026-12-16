@@ -72,7 +72,7 @@ func TestEveryToolAnswersOnlyThatTheNumberBelongsToADeletedItem(t *testing.T) {
 	}
 	var backlog core.Backlog
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
-	if items := backlog.Iterations[0].Items; len(items) != 1 || items[0].Number != 2 {
+	if items := backlog.Iterations[0].Items(); len(items) != 1 || items[0].Number != 2 {
 		t.Errorf("read_backlog items = %+v, want only the story not deleted", items)
 	}
 }

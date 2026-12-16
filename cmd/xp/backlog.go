@@ -22,8 +22,8 @@ type column struct {
 
 var columns = []column{
 	{"number", func(item core.BacklogItem) string { return strconv.Itoa(item.Number) }, byNumber},
-	{"priority", func(item core.BacklogItem) string { return item.Priority }, func(a, b core.BacklogItem) int {
-		return cmp.Compare(slices.Index(core.Priorities, a.Priority), slices.Index(core.Priorities, b.Priority))
+	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
+		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
 	}},
 	{"status", func(item core.BacklogItem) string { return orDash(strings.ReplaceAll(item.State, "_", " ")) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.States, a.State), slices.Index(core.States, b.State))
@@ -39,6 +39,8 @@ var columns = []column{
 		return slices.Compare(a.Needs, b.Needs)
 	}},
 }
+
+func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, "normal") }
 
 func byNumber(a, b core.BacklogItem) int { return cmp.Compare(a.Number, b.Number) }
 
@@ -96,35 +98,36 @@ func columnNames() string {
 	return strings.Join(names[:last], ", ") + " or " + names[last]
 }
 
-func (o sortOrder) sort(backlog core.Backlog) {
+func (o sortOrder) sort(items []core.BacklogItem) {
 	if len(o) == 0 {
 		return
 	}
-	for _, iteration := range backlog.Iterations {
-		slices.SortStableFunc(iteration.Items, func(a, b core.BacklogItem) int {
-			for _, column := range o {
-				if order := column.compare(a, b); order != 0 {
-					return order
-				}
+	slices.SortStableFunc(items, func(a, b core.BacklogItem) int {
+		for _, column := range o {
+			if order := column.compare(a, b); order != 0 {
+				return order
 			}
-			return byNumber(a, b)
-		})
-	}
+		}
+		return byNumber(a, b)
+	})
 }
 
-func writeBacklog(w io.Writer, backlog core.Backlog) error {
+// The table has the items of every state together; the other formats keep the states apart.
+func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder) error {
 	return writeTable(w, func(out *printer) {
 		out.printf("Project %s\n", backlog.Project)
 		if len(backlog.Iterations) == 0 {
 			out.printf("\nThere is no open iteration in this project.\n")
 		}
 		for _, iteration := range backlog.Iterations {
-			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+len(iteration.Items))
-			if len(iteration.Items) > 0 {
+			items := iteration.Items()
+			order.sort(items)
+			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+len(items))
+			if len(items) > 0 {
 				out.printf("\n")
 				writeRow(out, func(c column) string { return strings.ToUpper(c.name) })
 			}
-			for _, item := range iteration.Items {
+			for _, item := range items {
 				writeRow(out, func(c column) string { return c.text(item) })
 			}
 		}

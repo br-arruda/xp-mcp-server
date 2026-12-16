@@ -18,19 +18,40 @@ type Backlog struct {
 	Problems   []string           `json:"problems,omitempty"`
 }
 
+// BacklogIteration has the items by their state, which so is said only once.
 type BacklogIteration struct {
-	Number    int           `json:"number"`
-	Title     string        `json:"title,omitempty"`
-	DoneItems int           `json:"done_items"`
-	Items     []BacklogItem `json:"items,omitempty"`
+	Number     int           `json:"number"`
+	Title      string        `json:"title,omitempty"`
+	DoneItems  int           `json:"done_items"`
+	InProgress []BacklogItem `json:"in_progress,omitempty"`
+	Ready      []BacklogItem `json:"ready,omitempty"`
+	Waiting    []BacklogItem `json:"waiting,omitempty"`
+	// What has a status that cannot be read; problems says why.
+	UnknownStatus []BacklogItem `json:"unknown_status,omitempty"`
+}
+
+// Items answers those of every state, in the order in which they are to be done.
+func (i BacklogIteration) Items() []BacklogItem {
+	return slices.Concat(i.InProgress, i.Ready, i.Waiting, i.UnknownStatus)
+}
+
+func (i *BacklogIteration) add(item BacklogItem) {
+	group := &i.UnknownStatus
+	switch item.State {
+	case statusInProgress:
+		group = &i.InProgress
+	case stateReady:
+		group = &i.Ready
+	case stateWaiting:
+		group = &i.Waiting
+	}
+	*group = append(*group, item)
 }
 
 // ItemLine is what every list has of an item.
 type ItemLine struct {
-	Number   int    `json:"number"`
-	Type     string `json:"type"`
-	Title    string `json:"title,omitempty"`
-	Priority string `json:"priority"`
+	Number int    `json:"number"`
+	Title  string `json:"title,omitempty"`
 	// What an open item depends on and is not done.
 	Needs     []int  `json:"needs,omitempty"`
 	Points    int    `json:"points,omitempty"`
@@ -40,17 +61,31 @@ type ItemLine struct {
 
 func (p plan) line(item records.Item) ItemLine {
 	return ItemLine{
-		Number: item.Number, Type: item.Type, Title: item.Title, Priority: priorityOf(item), Needs: p.needs(item),
+		Number: item.Number, Title: item.Title, Needs: p.needs(item),
 		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy,
 	}
 }
 
 type BacklogItem struct {
 	ItemLine
-	// in_progress, ready or waiting; nothing, when the status cannot be read.
-	State string `json:"state,omitempty"`
-	// Only a person looks at it, in the table.
+	// Nothing for a story and for the normal priority, which most items have.
+	Type     string `json:"type,omitempty"`
+	Priority string `json:"priority,omitempty"`
+	// What only the table for a person says in each item: in_progress, ready, waiting or, when the status
+	// cannot be read, nothing; and the date.
+	State     string `json:"-"`
 	CreatedAt string `json:"-"`
+}
+
+func (p plan) backlogItem(item records.Item) BacklogItem {
+	listed := BacklogItem{ItemLine: p.line(item), State: p.state(item), CreatedAt: item.CreatedAt}
+	if item.Type != storyType {
+		listed.Type = item.Type
+	}
+	if item.Priority != normalPriority {
+		listed.Priority = item.Priority
+	}
+	return listed
 }
 
 // What is not known to be closed is listed, so that a status that cannot be read hides nothing.
@@ -66,7 +101,7 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 			iteration := BacklogIteration{Number: held.Number, Title: held.Title, DoneItems: itemsIn(held, statusDone)}
 			for _, item := range plan.inOrder(held.Items) {
 				if !slices.Contains([]string{statusDone, statusDiscarded}, item.Status) {
-					iteration.Items = append(iteration.Items, BacklogItem{ItemLine: plan.line(item), State: plan.state(item), CreatedAt: item.CreatedAt})
+					iteration.add(plan.backlogItem(item))
 				}
 			}
 			backlog.Iterations = append(backlog.Iterations, iteration)
@@ -80,9 +115,9 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 func nextIn(iterations []BacklogIteration) int {
 	for _, state := range []string{statusInProgress, stateReady} {
 		for _, iteration := range iterations {
-			n := slices.IndexFunc(iteration.Items, func(item BacklogItem) bool { return item.State == state })
+			n := slices.IndexFunc(iteration.Items(), func(item BacklogItem) bool { return item.State == state })
 			if n >= 0 {
-				return iteration.Items[n].Number
+				return iteration.Items()[n].Number
 			}
 		}
 	}
@@ -181,6 +216,8 @@ type Items struct {
 
 type ListedItem struct {
 	ItemLine
+	Type      string `json:"type"`
+	Priority  string `json:"priority"`
 	Iteration int    `json:"iteration"`
 	Status    string `json:"status"`
 }
@@ -218,7 +255,9 @@ func (p plan) list(iteration records.Iteration, filter ItemFilter) []ListedItem 
 	for _, item := range p.inOrder(iteration.Items) {
 		if (filter.Type == "" || item.Type == filter.Type) &&
 			(filter.Status == "" || item.Status == filter.Status) {
-			listed = append(listed, ListedItem{ItemLine: p.line(item), Iteration: item.Iteration, Status: item.Status})
+			listed = append(listed, ListedItem{
+				ItemLine: p.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
+			})
 		}
 	}
 	return listed

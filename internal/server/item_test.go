@@ -40,7 +40,7 @@ func TestARecordBrokenByHandIsAnsweredWithWhatToCorrect(t *testing.T) {
 	refusal := callToolError(t, session, "change_item_status", map[string]any{"number": 1, "version": read.Version, "status": "done"})
 
 	if len(read.Problems) != 1 || !strings.HasPrefix(read.Problems[0], path+":") || !reflect.DeepEqual(backlog.Problems, read.Problems) ||
-		len(backlog.Iterations[0].Items) != 1 {
+		len(backlog.Iterations[0].Items()) != 1 {
 		t.Errorf("read_item returned %+v and read_backlog %+v, want both with the problem of %s", read, backlog, path)
 	}
 	if !strings.Contains(refusal, "corrected by hand first") {
@@ -119,7 +119,7 @@ func TestChangeItemStatusReturnsTheItemAsItIsAndWhoStartedItIsShown(t *testing.T
 	discarded := changeStatus(t, session, 1, map[string]any{"status": "discarded", "reason": "Replaced by story 2"})
 	reopened := callToolError(t, session, "change_item_status", map[string]any{"number": 1, "version": discarded.Version, "status": "pending"})
 
-	if started.Status != "in_progress" || started.StartedBy != "agent 7" || started.StartedAt == "" || backlog.Iterations[0].Items[0].StartedBy != "agent 7" {
+	if started.Status != "in_progress" || started.StartedBy != "agent 7" || started.StartedAt == "" || backlog.Iterations[0].Items()[0].StartedBy != "agent 7" {
 		t.Errorf("started = %+v and backlog = %+v, want it started by agent 7", started, backlog)
 	}
 	if want := "story 1 is already in_progress since " + started.StartedAt + ` by "agent 7"`; !strings.Contains(again, want) {
@@ -165,7 +165,7 @@ func TestChangeItemPositionMovesAPendingItemAndReadBacklogShowsItThere(t *testin
 	}
 	var order []string
 	for _, iteration := range backlog.Iterations {
-		for _, listed := range iteration.Items {
+		for _, listed := range iteration.Items() {
 			order = append(order, fmt.Sprint(iteration.Number, ":", listed.Number))
 		}
 	}
