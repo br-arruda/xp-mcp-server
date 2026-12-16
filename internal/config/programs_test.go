@@ -44,6 +44,10 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 			"[programs] # of xp\nsh = \"/bin/sh\"\n# the good one\ngit   = \"/new/git\" # chosen\ndeclined = [\"/x/git\", \n  \"/y/git\", # no\n]\n\n" + mine[strings.Index(mine, "["):],
 		},
 		"a header at the end, and an empty list": {"[programs]", "[programs]\ngit = \"/new/git\"\nsh = \"/bin/sh\"\ndeclined = [\"/x/git\"]\n"},
+		"the same words in a later table": {
+			"[programs]\nps = \"/bin/ps\"\n\n[projects.\"acme/repo/sample\"]\nfolder = \"/a\"\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
+			"[programs]\ngit = \"/new/git\"\nsh = \"/bin/sh\"\ndeclined = [\"/x/git\"]\nps = \"/bin/ps\"\n\n[projects.\"acme/repo/sample\"]\nfolder = \"/a\"\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
+		},
 		"already there": {
 			"[programs]\ndeclined = [ ]\nsh = \"/bin/sh\"\ngit = \"/new/git\"\n",
 			"[programs]\ndeclined = [\"/x/git\" ]\nsh = \"/bin/sh\"\ngit = \"/new/git\"\n",
@@ -63,6 +67,7 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 				}
 			}
 			choice := read(t, home).Programs
+			delete(choice.Kept, "ps")
 			if !maps.Equal(choice.Kept, map[string]string{"git": "/new/git", "sh": "/bin/sh"}) || !slices.Contains(choice.Declined, "/x/git") {
 				t.Errorf("Read() answers %+v, want what was kept", choice)
 			}
