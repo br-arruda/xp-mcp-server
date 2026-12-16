@@ -826,6 +826,51 @@ func TestNoWriteGoesOverWhatXPWouldNeverCommit(t *testing.T) {
 	checkCommits(t, root, "create story A "+story)
 }
 
+func TestNoWriteGoesInAFolderThatIsAnotherRepository(t *testing.T) {
+	const readme = "sample/it01/K002/README.md"
+	move := gitstore.Change{
+		Move:  &records.Move{From: "sample/it01/K002", To: "sample/it02/K002"},
+		Files: []records.File{{Path: "sample/it02/K002/README.md", Content: []byte("by xp")}},
+	}
+	for name, test := range map[string]struct {
+		folder string
+		change gitstore.Change
+	}{
+		"the spike":                  {"sample/it01/K002", gitstore.Change{Files: []records.File{{Path: readme, Content: []byte("by xp")}}}},
+		"the spike that moves":       {"sample/it01/K002", move},
+		"the iteration it goes to":   {"sample/it02", move},
+		"the folder of the projects": {"", gitstore.Change{Files: []records.File{{Path: readme, Content: []byte("by xp")}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := newStore(t)
+			byHand(t, root, readme, spikeText)
+			byHand(t, root, "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+			gittest.Git(t, "", "init", "--quiet", store.Path(test.folder))
+
+			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				_, err := fs.ReadFile(tree, readme)
+				return test.change, err
+			}, noAnswer)
+
+			if err == nil || !strings.Contains(err.Error(), store.Path(test.folder)+" is a git repository of its own") {
+				t.Errorf("Write() error = %v, want it refused with %s", err, store.Path(test.folder))
+			}
+			checkContent(t, root, readme, spikeText)
+		})
+	}
+}
+
+func TestARecordCommittedBeforeItsFolderBecameAnotherRepositoryIsStillWritten(t *testing.T) {
+	store, root := sample(t)
+	const readme = "sample/it01/K002/README.md"
+	mustWrite(t, store, "create spike", readme, spikeText)
+	gittest.Git(t, "", "init", "--quiet", store.Path("sample/it01/K002"))
+
+	mustWrite(t, store, "change spike", readme, spikeText+"more\n")
+
+	checkCommits(t, root, "change spike M "+readme)
+}
+
 func TestWhatAPersonSavesBeforeThePlanReadsItIsCommittedFirst(t *testing.T) {
 	store, root := sample(t)
 	asked := 0

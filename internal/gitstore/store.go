@@ -139,6 +139,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if change.Move == nil && len(change.Files) == 0 {
 		return nil
 	}
+	if err := w.refuseInsideAnother(change); err != nil {
+		return err
+	}
 	if err := w.refuseOver(waiting, change); err != nil {
 		return err
 	}
@@ -173,6 +176,29 @@ func (w writer) refuseOver(waiting []string, change Change) error {
 	}
 	if again {
 		return errChangedMeanwhile
+	}
+	return nil
+}
+
+// Git says nothing of a file in a folder that is another repository, and takes none from there, unless
+// it already had something of that folder.
+func (w writer) refuseInsideAnother(change Change) error {
+	for _, file := range change.Files {
+		for _, place := range []string{file.Path, change.sourceOf(file)} {
+			for folder := w.Path(path.Dir(place)); folder != filepath.Clean(w.root); folder = filepath.Dir(folder) {
+				if _, err := os.Stat(filepath.Join(folder, ".git")); err != nil {
+					continue
+				}
+				held, err := w.run(nil, "ls-files", "-z", "--", folder)
+				if err != nil {
+					return err
+				}
+				if held == "" {
+					return fmt.Errorf("%s is a git repository of its own, whose files cannot be committed with the records, so nothing was "+
+						"changed; move or remove the .git in it, and try again", folder)
+				}
+			}
+		}
 	}
 	return nil
 }
