@@ -119,12 +119,22 @@ func TestAFieldEndsWhereItsLastLineEnds(t *testing.T) {
 	before = "---\n" + storage + "# a comment\nlanguage:\n  mode: user\n  # below\n---\n"
 	checkReplaced(t, before, change(t, projectPath, before, records.RemoveField("storage")), storage, "")
 	checkReplaced(t, before, change(t, projectPath, before, records.RemoveField("language")), "language:\n  mode: user\n", "")
+
+	sections := "sections: {findings: çãéçãé, uncertainties: \"a\n  # b\"}\n"
+	before = "---\n" + sections + "# a comment\n---\n"
+	checkReplaced(t, before, change(t, projectPath, before, records.RemoveField("sections")), sections, "")
 }
 
 func TestAccentsDoNotMoveTheCommentBesideAText(t *testing.T) {
 	before := strings.Replace(storyFile, "theme: uploads", `theme: "çãé # 1"  # não é`, 1)
 
 	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "ü")), `"çãé # 1"`, "'ü'")
+}
+
+func TestACommentThatTheTextRepeatsStaysAsItIs(t *testing.T) {
+	before := strings.Replace(storyFile, "theme: uploads", `theme: "a # b"  # b`, 1)
+
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "c")), `"a # b"`, "'c'")
 }
 
 func TestACommentBesideTheNameStaysWhenTheValueBelowRepeatsIt(t *testing.T) {

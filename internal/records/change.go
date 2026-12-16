@@ -104,14 +104,12 @@ func (d *document) endOf(n int) int {
 		end = d.fields.Content[n+2].Line
 	}
 	last := d.fields.Content[n+1]
-	if quoted := quotedText.FindString(d.from(last)); quoted != "" {
-		return last.Line + 1 + strings.Count(quoted, "\n")
-	}
 	for len(last.Content) > 0 {
 		last = last.Content[len(last.Content)-1]
 	}
+	first := last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
 	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
-	for ; end > last.Line+1; end-- {
+	for ; end > first; end-- {
 		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
 		if !isBlock {
 			line = strings.TrimLeft(line, yamlSpaces)
@@ -149,7 +147,7 @@ func (d *document) setField(accepted schema, name string, value any) error {
 	node, end := d.fields.Content[n+1], d.endOf(n)
 	comment := d.commentBeside(n, f, end)
 	written, err := f.write(text, comment != "")
-	before := string([]rune(d.lines[node.Line])[:node.Column-1])
+	before := d.lines[node.Line][:node.Column-1]
 	if strings.HasSuffix(before, ":") {
 		before += " "
 	}
