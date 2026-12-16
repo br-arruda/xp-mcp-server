@@ -156,7 +156,11 @@ func (i *inspection) joinedItem(value *yaml.Node) int {
 }
 
 func (i *inspection) checkSections(names map[string]string) {
-	found := i.sections()
+	found, open := i.sections()
+	if open != nil && len(i.schema.sections) > 0 {
+		problem := open.problem()
+		i.report(problem.Line, "%s", problem.Text)
+	}
 	for _, wanted := range i.schema.sections {
 		title := "## " + names[wanted.id]
 		first := true
@@ -175,9 +179,11 @@ func (i *inspection) checkSections(names map[string]string) {
 		if i.held.sections[wanted.id] != "" || !wanted.needed.holds(i.held.fields, "") {
 			continue
 		}
-		state := "missing"
-		if !first {
-			state = "empty"
+		state := "empty"
+		if first && open != nil {
+			continue
+		} else if first {
+			state = "missing"
 		}
 		i.report(line, "the section %q is %s; write its heading and, below it, its text%s", title, state, wanted.needed.because(""))
 	}

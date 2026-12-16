@@ -122,9 +122,11 @@ func (p Project) create(file string, fields []given, texts ...given) (File, erro
 func (p Project) refuse(file string, content []byte, before []Problem, texts []given) error {
 	held, problems := inspect(file, content, p.Settings.Sections)
 	for _, text := range texts {
-		if wanted := withoutEmptyLinesAround(text.text); wanted != "" && held.sections[text.name] != wanted {
-			return Problem{Path: file, Text: fmt.Sprintf("the text of the section %q would not be read back whole: "+
-				"it has a heading of level 2, which starts another section, or a code fence that does not close; use headings of level 3",
+		wanted := withoutEmptyLinesAround(text.text)
+		_, open := sectionsIn(splitLines(wanted), 0)
+		if wanted != "" && (open != nil || held.sections[text.name] != wanted) {
+			return Problem{Path: file, Text: fmt.Sprintf("the text of the section %q cannot be written: "+
+				"it has a heading of level 2, which starts another section, or a block, such as a code fence, that does not close; use headings of level 3",
 				"## "+p.Settings.Sections[text.name])}
 		}
 	}

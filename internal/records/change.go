@@ -2,6 +2,7 @@ package records
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -62,6 +63,10 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 			text := withoutEmptyLinesAround(fmt.Sprint(edit.value))
 			texts = append(texts, given{edit.name, text})
 			err = p.setSection(&d, schemaOf(file), edit.name, text)
+		}
+		if problem, isProblem := errors.AsType[Problem](err); isProblem {
+			problem.Path = file
+			return nil, problem
 		}
 		if err != nil {
 			return nil, err
@@ -196,8 +201,11 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 	}
 	heading, newLine := p.Settings.Sections[name], lineEnd(d.lines[0])
 	text = withLineEnds(text, newLine)
-	found := d.sections()
+	found, open := d.sections()
 	n := slices.IndexFunc(found, func(s section) bool { return s.isNamed(heading) })
+	if open != nil && (n < 0 || found[n].end == len(d.lines)) {
+		return open.problem()
+	}
 	if n < 0 {
 		d.endLastLine(newLine)
 		d.replace(len(d.lines), len(d.lines), newLine+"## "+heading+newLine+newLine+text+newLine)

@@ -1,14 +1,26 @@
 package records
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
-var (
-	headingLine = regexp.MustCompile(`^ {0,3}##(?:[ \t]+(.*?))?(?:[ \t]+#+)?\s*$`)
-	fenceLine   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*?)\\s*$")
-)
+// Only the blocks are parsed, without the headings that are underlined: they do not end a section.
+var blocks = parser.NewParser(parser.WithBlockParsers(
+	util.Prioritized(parser.NewThematicBreakParser(), 200),
+	util.Prioritized(parser.NewListParser(), 300),
+	util.Prioritized(parser.NewListItemParser(), 400),
+	util.Prioritized(parser.NewCodeBlockParser(), 500),
+	util.Prioritized(parser.NewATXHeadingParser(), 600),
+	util.Prioritized(parser.NewFencedCodeBlockParser(), 700),
+	util.Prioritized(parser.NewBlockquoteParser(), 800),
+	util.Prioritized(parser.NewHTMLBlockParser(), 900),
+	util.Prioritized(parser.NewParagraphParser(), 1000),
+))
 
 type section struct {
 	name    string
@@ -16,48 +28,46 @@ type section struct {
 	end     int
 }
 
-func (d document) sections() []section {
+// openBlock is a code fence, or HTML such as a comment, that takes in all that comes after it.
+type openBlock struct {
+	line int
+	what string
+}
+
+func (b openBlock) problem() Problem {
+	return Problem{Line: b.line + 1, Text: "the " + b.what + " that opens on this line never closes, and takes in every section after it; close it"}
+}
+
+func (d document) sections() ([]section, *openBlock) {
+	return sectionsIn(d.lines, d.closing+1)
+}
+
+// A heading is added at the end of the text: when it is not read back, the last block is open.
+func sectionsIn(lines []string, first int) ([]section, *openBlock) {
+	body := strings.Join(lines[first:], "")
+	source := []byte(body + "\n\n## end\n")
+	root := blocks.Parse(text.NewReader(source))
+	lineOf := func(node ast.Node) int { return first + strings.Count(body[:min(node.Pos(), len(body))], "\n") }
 	var found []section
-	fence := ""
-	for n := d.closing + 1; n < len(d.lines); n++ {
-		if fence != "" {
-			if closes(d.lines[n], fence) {
-				fence = ""
-			}
+	for node := root.FirstChild(); node != nil; node = node.NextSibling() {
+		heading, isHeading := node.(*ast.Heading)
+		if !isHeading || heading.Level != 2 || heading.Pos() >= len(body) {
 			continue
 		}
-		if fence = opensFence(d.lines[n]); fence != "" {
-			continue
+		if len(found) > 0 {
+			found[len(found)-1].end = lineOf(node)
 		}
-		if name, isHeading := headingOf(d.lines[n]); isHeading {
-			if len(found) > 0 {
-				found[len(found)-1].end = n
-			}
-			found = append(found, section{name: name, heading: n, end: len(d.lines)})
-		}
+		found = append(found, section{name: string(heading.Lines().Value(source)), heading: lineOf(node), end: len(lines)})
 	}
-	return found
-}
-
-func headingOf(line string) (string, bool) {
-	found := headingLine.FindStringSubmatch(line)
-	if found == nil {
-		return "", false
+	last := root.LastChild()
+	if last.Pos() >= len(body) {
+		return found, nil
 	}
-	return found[1], true
-}
-
-func opensFence(line string) string {
-	found := fenceLine.FindStringSubmatch(line)
-	if found == nil || found[1][0] == '`' && strings.Contains(found[2], "`") {
-		return ""
+	what := "code fence"
+	if last.Kind() == ast.KindHTMLBlock {
+		what = "HTML"
 	}
-	return found[1]
-}
-
-func closes(line, fence string) bool {
-	found := fenceLine.FindStringSubmatch(line)
-	return found != nil && found[2] == "" && strings.HasPrefix(found[1], fence)
+	return found, &openBlock{line: lineOf(last), what: what}
 }
 
 func (s section) isNamed(name string) bool {
