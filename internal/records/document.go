@@ -11,7 +11,10 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-const mark = "---"
+const (
+	mark          = "---"
+	byteOrderMark = "\ufeff"
+)
 
 // YAML ends a line at them and nothing else does, so its lines would not be the ones of the file.
 const hiddenBreaks = "\r\u0085\u2028\u2029"
@@ -26,6 +29,9 @@ type document struct {
 
 func open(content []byte, headings []string) (document, *Problem) {
 	d := document{lines: splitLines(string(content))}
+	if strings.HasPrefix(string(content), byteOrderMark) {
+		return d, &Problem{Line: 1, Text: "the file starts with a hidden character, the byte order mark U+FEFF; save it as UTF-8 without it"}
+	}
 	if len(d.lines) == 0 || !isMark(d.lines[0]) {
 		return d, &Problem{Line: 1, Text: "the file must start with a line ---, followed by its fields and by another line ---"}
 	}

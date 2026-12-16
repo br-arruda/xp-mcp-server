@@ -69,6 +69,8 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 			"a line break that only YAML sees", storyPath, "---\nstatus: pending\ntitle: 'a b'\n---\n",
 			[]expected{{storyPath, 3, "U+2028"}},
 		},
+		{"a closing mark with text after it", storyPath, "---\ntitle: a\n--- b\n---\n", []expected{{storyPath, 0, "more than one"}}},
+		{"a byte order mark", storyPath, "\ufeff" + storyFile, []expected{{storyPath, 1, "byte order mark"}}},
 		{"fields that are a list", storyPath, "---\n- title\n---\n", []expected{{storyPath, 2, "name: value"}}},
 		{"fields inside braces", storyPath, "---\n{title: a}\n---\n", []expected{{storyPath, 2, "start of its own line"}}},
 		{"two YAML documents", storyPath, "---\ntitle: a\n...\nstatus: pending\n---\n", []expected{{storyPath, 0, "more than one"}}},
@@ -172,8 +174,8 @@ func TestTheSilentTrapsOfYAMLAreProblems(t *testing.T) {
 		want         []expected
 	}{
 		{"a text cut by a comment", "title: closes #12 and # 13\n", []expected{{storyPath, 2, `"title" is cut`}}},
-		{"a comment beside the name, with the value below", "title: a\norigin:   # why\n  K074\n", nil},
 		{"a text that is all a comment", "title: a\norigin: #12\n", []expected{{storyPath, 3, `"origin" is cut`}}},
+		{"a comment beside the name, with the value below", "title: a\norigin:   # why\n  K074\n", nil},
 		{"a text on two lines cut by a comment", "title: a\n  b # c\n", []expected{{storyPath, 2, `"title" is cut`}}},
 		{"a comment after a quoted text", "title: 'a # b' # c\n", nil},
 		{"a list item joined to the text above", "title: a\n  b\n\n  - c\n", []expected{{storyPath, 5, "joined"}}},
