@@ -43,9 +43,9 @@ func TestStartingWhatIsInProgressIsRefusedSayingWhoHasItAndHowToTakeItOver(t *te
 		t.Setenv("XP_HOST", host)
 		for number, want := range map[string]string{
 			"1": `story 1 is already in progress on laptop, by "agent 7", since 2026-12-16 22:32; agree with who has it, ` +
-				"or take it over with xp status --take-over 1 in_progress, or with take_over in the tool",
+				"or, with the yes of the person, take it over with xp status --take-over 1 in_progress, or with take_over in the tool",
 			"2": "spike 2 is already in progress on laptop, since 2026-12-16 22:32; agree with who has it, " +
-				"or take it over with xp status --take-over 2 in_progress, or with take_over in the tool",
+				"or, with the yes of the person, take it over with xp status --take-over 2 in_progress, or with take_over in the tool",
 		} {
 			_, err := start(workspace, number, readItem(t, workspace, number).Version, false, "")
 			if err == nil || err.Error() != want {
@@ -112,7 +112,7 @@ func startedThere(t *testing.T) (h hosts, here core.Workspace) {
 }
 
 const startedOnThere = `story 1 (project sample) was already started on there, by "ana", at 2026-12-16 22:32; it is not yours: agree with who has it, ` +
-	"or take it over with xp status --take-over 1 in_progress, or with take_over in the tool"
+	"or, with the yes of the person, take it over with xp status --take-over 1 in_progress, or with take_over in the tool"
 
 func checkStarted(t *testing.T, workspace core.Workspace, want ...string) {
 	t.Helper()

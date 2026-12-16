@@ -47,7 +47,7 @@ func localTime(text string) string {
 }
 
 func howToTakeOver(number int) string {
-	return fmt.Sprintf("agree with who has it, or take it over with xp status --take-over %d in_progress, or with take_over in the tool", number)
+	return fmt.Sprintf("agree with who has it, or, with the yes of the person, take it over with xp status --take-over %d in_progress, or with take_over in the tool", number)
 }
 
 // AlreadyStarted is an item that was started here when another host had already started it.

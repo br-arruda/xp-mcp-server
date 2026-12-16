@@ -141,7 +141,7 @@ func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
 		t.Fatal(err)
 	}
 	who := `on laptop, by "agent 7", since ` + at.Local().Format("2006-01-02 15:04")
-	if want := `xp status: story 1 is already in progress ` + who + "; agree with who has it, or take it over with xp status --take-over 1 in_progress, or with take_over in the tool\n"; again != want {
+	if want := `xp status: story 1 is already in progress ` + who + "; agree with who has it, or, with the yes of the person, take it over with xp status --take-over 1 in_progress, or with take_over in the tool\n"; again != want {
 		t.Errorf("xp status of a story in progress: error output %q, want %q", again, want)
 	}
 
