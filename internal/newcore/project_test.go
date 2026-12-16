@@ -1,0 +1,187 @@
+package core_test
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	core "github.com/br-arruda/xp-mcp-server/internal/newcore"
+)
+
+func TestCreatingAProjectCreatesTheRepositoryUnderHomeAndItsFile(t *testing.T) {
+	workspace := newWorkspace(t)
+
+	project, err := workspace.CreateProject("feature-a")
+
+	if want := (core.Project{Label: "feature-a", Path: pathOf("feature-a")}); err != nil || project != want {
+		t.Errorf("CreateProject() = %+v, %v, want %+v", project, err, want)
+	}
+	want := map[string]string{"acme/repo/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n"}
+	checkSameFiles(t, want)
+	if log := lastCommits(t, "9"); log != "feature-a: created\n" {
+		t.Errorf("log = %q, want the creation alone", log)
+	}
+	if _, err := os.Stat(os.Getenv("XDG_DATA_HOME")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("XDG_DATA_HOME was used: %v", err)
+	}
+}
+
+func TestCreatingTheSameProjectAgainReturnsTheSameOneAndWritesNothing(t *testing.T) {
+	workspace := newWorkspace(t)
+	first, _ := workspace.CreateProject("feature-a")
+	log := lastCommits(t, "9")
+
+	again, err := workspace.CreateProject("feature-a")
+
+	if err != nil || again != first || lastCommits(t, "9") != log {
+		t.Errorf("CreateProject() = %+v, %v, want %+v and no commit", again, err, first)
+	}
+}
+
+func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
+	workspace := newWorkspace(t)
+	left := map[string]string{
+		"acme/repo/old/xp.db": "a database", "acme/repo/old/iterations/3/66.md": "a text", "acme/repo/sample/xp.db": "a database",
+		"acme/repo/sample/iterations/6.md": "a text",
+	}
+	for path, content := range left {
+		writeByHand(t, "../../"+path, content)
+	}
+	if _, err := workspace.ReadBacklog(""); err == nil || !strings.Contains(err.Error(), "create one first") {
+		t.Errorf("ReadBacklog() error = %v, want that there is no project", err)
+	}
+
+	createProject(t, workspace, "sample")
+	createIteration(t, workspace, "First")
+
+	now := files(t)
+	for path, content := range left {
+		if now[path] != content {
+			t.Errorf("%s = %q, want it as it was left", path, now[path])
+		}
+	}
+	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != "acme/repo/sample/it01/iteration.md\nacme/repo/sample/project.md\n" {
+		t.Errorf("files of the repository = %q, want the records alone", tracked)
+	}
+	checkRefused(t, "ReadBacklog() of a folder without its file", errorOf(workspace.ReadBacklog("old")), `project "old" does not exist`)
+}
+
+func TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder(t *testing.T) {
+	workspace := newWorkspace(t)
+	for _, label := range []string{"ação", "with space", "100%?#[a]*", ":(top)"} {
+		createProject(t, workspace, label)
+		if _, err := workspace.CreateIteration(core.NewIteration{Project: label, Title: "First"}); err != nil {
+			t.Errorf("CreateIteration() in %q error = %v", label, err)
+		}
+		if _, err := os.Stat(pathOf(label + "/it01/iteration.md")); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestALabelThatCannotNameAProjectCreatesNothing(t *testing.T) {
+	workspace := newWorkspace(t)
+	for label, says := range map[string]string{
+		"": "it is empty", "a/b": "path separator", ".git": "starts with a dot", "settings": "is a word of the command line; a label cannot be any of: mcp, backlog",
+		"deleted": "is a word of the command line", "findings": "is a word of the command line",
+	} {
+		checkRefused(t, "CreateProject("+label+")", errorOf(workspace.CreateProject(label)), says)
+	}
+	checkSameFiles(t, map[string]string{})
+}
+
+func TestALabelNearAWordOfTheCommandLineIsAnOrdinaryLabel(t *testing.T) {
+	workspace := newWorkspace(t)
+	for _, label := range []string{"Settings", "settings-2", "itens"} {
+		createProject(t, workspace, label)
+	}
+}
+
+func TestWithMoreThanOneProjectAndNoLabelTheyAreListedAndOneIsUsedByItsLabel(t *testing.T) {
+	workspace := newWorkspace(t)
+	createProject(t, workspace, "feature-b")
+	createProject(t, workspace, "feature-a")
+
+	checkRefused(t, "CreateIteration()", errorOf(workspace.CreateIteration(core.NewIteration{Title: "First"})), `"feature-a", "feature-b"`)
+	checkRefused(t, "CreateIteration()", errorOf(workspace.CreateIteration(core.NewIteration{Project: "other", Title: "First"})), `project "other" does not exist`)
+	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-b", Title: "First"}); err != nil {
+		t.Errorf("CreateIteration() in feature-b error = %v", err)
+	}
+	if _, inB := files(t)["acme/repo/feature-b/it01/iteration.md"]; !inB || len(files(t)) != 3 {
+		t.Errorf("files = %v, want one iteration, in feature-b", files(t))
+	}
+}
+
+func TestAProjectOfAnotherHostIsNeitherChosenNorReusedAndIsListedWithItsProblem(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	createProject(t, openWorkspace(t, checkout), "feature-a")
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@other.example:acme/repo.git")
+	workspace := openWorkspace(t, checkout)
+	const says = `project "feature-a" belongs to the repository example.com/acme/repo, not to other.example/acme/repo`
+
+	checkRefused(t, "ReadBacklog()", errorOf(workspace.ReadBacklog("")), "no open project")
+	checkRefused(t, "ReadBacklog(feature-a)", errorOf(workspace.ReadBacklog("feature-a")), says)
+	checkRefused(t, "CreateProject(feature-a)", errorOf(workspace.CreateProject("feature-a")), says)
+	want := core.Projects{Projects: []core.ListedProject{{Label: "feature-a", Problems: []string{says}}}}
+	if projects, err := workspace.ReadProjects(); err != nil || !reflect.DeepEqual(projects, want) {
+		t.Errorf("ReadProjects() = %+v, %v, want %+v", projects, err, want)
+	}
+}
+
+func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Kept in sight")
+	createProject(t, workspace, "other")
+	writeByHand(t, "sample/project.md", "---\nlanguage: user\n---\n")
+	problem := pathOf("sample/project.md") + `:2: the field "language" needs its own fields below it`
+
+	projects, err := workspace.ReadProjects()
+	if err != nil || len(projects.Projects) != 2 || len(projects.Projects[0].Problems) != 0 || len(projects.Projects[1].Problems) != 1 ||
+		!strings.HasPrefix(projects.Projects[1].Problems[0], problem) {
+		t.Errorf("ReadProjects() = %+v, %v, want sample with the problem of its file", projects, err)
+	}
+	backlog, err := workspace.ReadBacklog("sample")
+	if err != nil || len(backlog.Iterations) != 2 || len(backlog.Iterations[0].Items) != 1 || len(backlog.Problems) != 1 {
+		t.Errorf("ReadBacklog() = %+v, %v, want its records and the problem", backlog, err)
+	}
+	settings, err := workspace.ReadSettings("sample")
+	if err != nil || len(settings.Problems) != 1 || len(settings.Storage) != 4 {
+		t.Errorf("ReadSettings() = %+v, %v, want the defaults and the problem", settings, err)
+	}
+	checkRefused(t, "ChangeSettings()", errorOf(workspace.ChangeSettings(core.SettingsChange{
+		Project: "sample", LanguageMode: "user", Version: settings.Version,
+	})), "corrected by hand first", "sample/project.md:2: ")
+}
+
+func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	t.Chdir(t.TempDir())
+	var workspace core.Workspace
+	for call, err := range map[string]error{
+		"CreateProject": errorOf(workspace.CreateProject("feature-a")), "ReadProjects": errorOf(workspace.ReadProjects()),
+		"CreateIteration": errorOf(workspace.CreateIteration(core.NewIteration{Title: "First"})),
+	} {
+		checkRefused(t, call, err, "not opened with OpenWorkspace")
+	}
+	checkout := gittest.NewCheckout(t, origin)
+	t.Setenv("HOME", "")
+	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "HOME is not set")
+	for _, dir := range []string{home, "."} {
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+			t.Errorf("%s holds %v (%v), want nothing", dir, entries, err)
+		}
+	}
+}
+
+func TestWithoutGitTheErrorSaysToInstallIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	t.Setenv("PATH", filepath.Join(t.TempDir(), "none"))
+
+	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "git is not installed")
+}

@@ -1,0 +1,270 @@
+package core
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+const (
+	criteriaField      = "acceptance_criteria"
+	uncertaintiesField = "uncertainties"
+	findingsField      = "findings"
+)
+
+// They are the names xp gives to the sections; a project may give others to their headings.
+var sectionNames = []string{criteriaField, uncertaintiesField, findingsField}
+
+type Settings struct {
+	Project  string        `json:"project"`
+	Storage  []Destination `json:"storage"`
+	Language Language      `json:"language"`
+	// The heading of each section, by the name xp gives to it.
+	Sections map[string]string `json:"sections,omitempty"`
+	Problems []string          `json:"problems,omitempty"`
+	Version  string            `json:"version"`
+	// Only a change of destination sets it, so that its caller cannot miss that the files stayed.
+	Moved string `json:"moved,omitempty"`
+}
+
+type Destination struct {
+	Artifact string `json:"artifact"`
+	Storage  string `json:"storage"`
+	Path     string `json:"path"`
+	Resolved string `json:"resolved"`
+}
+
+type Language struct {
+	Mode     string `json:"mode"`
+	Language string `json:"language,omitempty"`
+}
+
+const (
+	storageRepository = "repository"
+	storageLocal      = "local"
+
+	languageRepository = "repository"
+	languageUser       = "user"
+	languageFixed      = "fixed"
+)
+
+var defaultStorage = []Destination{
+	{Artifact: "project_document", Storage: storageRepository, Path: "docs/project.md"},
+	{Artifact: "decisions", Storage: storageRepository, Path: "docs/decisions/"},
+	{Artifact: "contracts", Storage: storageRepository, Path: "docs/"},
+	{Artifact: "spikes", Storage: storageRepository, Path: "spikes/"},
+}
+
+func (w Workspace) ReadSettings(label string) (settings Settings, err error) {
+	err = w.read(label, func(project records.Project, _ fs.FS) error {
+		settings, err = w.answerSettings(project)
+		return err
+	})
+	return settings, err
+}
+
+// What project.md does not say has a default, so a project with nothing set answers them all.
+func (w Workspace) answerSettings(project records.Project) (Settings, error) {
+	held := project.Settings
+	settings := Settings{
+		Project: project.Label, Sections: held.Sections,
+		Language: Language{Mode: held.Language.Mode, Language: held.Language.Language},
+	}
+	if settings.Language.Mode == "" {
+		settings.Language.Mode = languageRepository
+	}
+	for _, destination := range defaultStorage {
+		if set := held.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" {
+			destination.Storage, destination.Path = set.Storage, set.Path
+		}
+		destination.Resolved = destination.Path
+		if destination.Storage == storageLocal {
+			destination.Resolved = w.store.Path(project.Label, filepath.FromSlash(destination.Path))
+		}
+		settings.Storage = append(settings.Storage, destination)
+	}
+	content, err := json.Marshal(settings)
+	settings.Version = versionOf(content)
+	settings.Problems = w.problems(problemsOf(project, func(path string) bool { return path == project.Path }))
+	return settings, err
+}
+
+type SettingsChange struct {
+	Project      string
+	Artifact     string
+	Storage      string
+	Path         string
+	LanguageMode string
+	Language     string
+	Section      string
+	Heading      string
+	Version      string
+}
+
+const nothingMoved = "No file was moved: what is at the old destination stays there."
+
+func (w Workspace) ChangeSettings(change SettingsChange) (settings Settings, err error) {
+	if err := change.refuseUnaccepted(); err != nil {
+		return Settings{}, err
+	}
+	err = w.write(change.Project, func(d *draft) error {
+		current, err := w.answerSettings(d.project)
+		if err != nil {
+			return err
+		}
+		if change.Version != current.Version {
+			return StaleSettings{Current: current, Read: change.Version}
+		}
+		return d.changeSettings(change)
+	}, func(project records.Project) error {
+		settings, err = w.answerSettings(project)
+		return err
+	})
+	if err == nil && change.changesStorage() {
+		settings.Moved = nothingMoved
+	}
+	return settings, err
+}
+
+func (d *draft) changeSettings(change SettingsChange) error {
+	held := d.project.Settings
+	d.says(d.project.Path, "settings changed")
+	switch {
+	case change.changesLanguage():
+		return d.edit(d.project.Path, records.SetField("language", records.Language{Mode: change.LanguageMode, Language: change.Language}))
+	case change.changesStorage():
+		storage := maps.Clone(held.Storage)
+		storage[change.Artifact] = records.Destination{Storage: change.Storage, Path: change.Path}
+		return d.edit(d.project.Path, records.SetField("storage", storage))
+	default:
+		if err := d.refuseBroken(d.project.Path); err != nil {
+			return err
+		}
+		if err := d.refuseSectionInUse(change); err != nil {
+			return err
+		}
+		sections := maps.Clone(held.Sections)
+		sections[change.Section] = change.Heading
+		return d.edit(d.project.Path, records.SetField("sections", sections))
+	}
+}
+
+// The records keep the heading they have, so under another name their texts would not be found.
+func (d *draft) refuseSectionInUse(change SettingsChange) error {
+	heading := d.project.Settings.Sections[change.Section]
+	if strings.EqualFold(heading, change.Heading) {
+		return nil
+	}
+	var using []string
+	for _, item := range allItems(d.project) {
+		texts := map[string]string{criteriaField: item.AcceptanceCriteria, uncertaintiesField: item.Uncertainties, findingsField: item.Findings}
+		if texts[change.Section] != "" {
+			using = append(using, fmt.Sprint(item.Number))
+		}
+	}
+	if len(using) == 0 {
+		return nil
+	}
+	return fmt.Errorf("the heading of the section %s is already %q in the records %s, whose texts would not be found under another, so "+
+		"nothing was changed; name the sections before the first record, or correct the headings and project.md together by hand",
+		change.Section, "## "+heading, strings.Join(using, ", "))
+}
+
+func (change SettingsChange) changesLanguage() bool {
+	return change.LanguageMode != "" || change.Language != ""
+}
+
+func (change SettingsChange) changesStorage() bool {
+	return change.Artifact != "" || change.Storage != "" || change.Path != ""
+}
+
+func (change SettingsChange) changesSection() bool {
+	return change.Section != "" || change.Heading != ""
+}
+
+func (change SettingsChange) refuseUnaccepted() error {
+	const one = "give one change: an artifact with its storage and its path, or the language mode, with the language when the mode is fixed, " +
+		"or a section with its heading"
+	switch kinds := [3]bool{change.changesStorage(), change.changesLanguage(), change.changesSection()}; kinds {
+	case [3]bool{true, false, false}:
+		return change.refuseUnacceptedStorage()
+	case [3]bool{false, true, false}:
+		return change.refuseUnacceptedLanguage()
+	case [3]bool{false, false, true}:
+		return change.refuseUnacceptedSection()
+	default:
+		return errors.New(one)
+	}
+}
+
+// Whether the file or the folder exists is not checked, because xp never reads or writes them.
+func (change SettingsChange) refuseUnacceptedStorage() error {
+	var artifacts []string
+	for _, destination := range defaultStorage {
+		artifacts = append(artifacts, destination.Artifact)
+	}
+	if !slices.Contains(artifacts, change.Artifact) {
+		return fmt.Errorf("the artifact %q is not one of %s", change.Artifact, strings.Join(artifacts, ", "))
+	}
+	if change.Storage != storageRepository && change.Storage != storageLocal {
+		return fmt.Errorf("the storage %q is neither repository nor local", change.Storage)
+	}
+	if change.Path == "" {
+		return fmt.Errorf("the path of artifact %q is empty; give a path relative to the root of the repository, or to the "+
+			"folder of the project when the storage is local", change.Artifact)
+	}
+	if !filepath.IsLocal(filepath.FromSlash(change.Path)) {
+		return fmt.Errorf("the path %q leaves its root; give a path relative to the root of the repository, or to the "+
+			"folder of the project when the storage is local, that stays inside it", change.Path)
+	}
+	return nil
+}
+
+func (change SettingsChange) refuseUnacceptedLanguage() error {
+	modes := []string{languageRepository, languageUser, languageFixed}
+	if !slices.Contains(modes, change.LanguageMode) {
+		return fmt.Errorf("the language mode %q is not one of %s", change.LanguageMode, strings.Join(modes, ", "))
+	}
+	if change.LanguageMode == languageFixed && change.Language == "" {
+		return errors.New("the language mode fixed needs the name of the language in which the records are written")
+	}
+	if change.LanguageMode != languageFixed && change.Language != "" {
+		return fmt.Errorf("a language is named only with the mode fixed; the mode %q takes none", change.LanguageMode)
+	}
+	return nil
+}
+
+func (change SettingsChange) refuseUnacceptedSection() error {
+	if !slices.Contains(sectionNames, change.Section) {
+		return fmt.Errorf("the section %q is not one of %s", change.Section, strings.Join(sectionNames, ", "))
+	}
+	if change.Heading == "" {
+		return fmt.Errorf("the heading of the section %q is empty; give the text its heading has in the records", change.Section)
+	}
+	return nil
+}
+
+// StaleSettings keeps the current settings apart so that the command line shows them to a person as
+// it prints them, rather than as JSON, as the refusal does for an assistant.
+type StaleSettings struct {
+	Current Settings
+	Read    string
+}
+
+// The current settings go whole into the refusal so that the caller merges its change into them and
+// tries again without another read.
+func (e StaleSettings) Error() string {
+	content, err := json.Marshal(e.Current)
+	if err != nil {
+		return err.Error()
+	}
+	return fmt.Sprintf("the settings of project %q changed since version %s was read, and nothing was changed; merge your "+
+		"change into the settings as they are now, below, and try again with their version:\n%s", e.Current.Project, e.Read, content)
+}
