@@ -24,7 +24,7 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 	if err != nil {
 		return Workspace{}, err
 	}
-	store := gitstore.New(filepath.Join(home, ".local", "share", "xp"), repository.Organization+"/"+repository.Name)
+	store := gitstore.New(filepath.Join(home, ".local", "share", "xp"), repository.Organization+"/"+repository.Name, "")
 	return Workspace{repository: repository, store: store}, nil
 }
 

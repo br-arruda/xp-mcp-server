@@ -20,11 +20,12 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-type Store struct{ root, folder string }
+type Store struct{ root, folder, remote string }
 
-// New takes the root of the repository and, inside it, the folder where the paths of the records start.
-func New(root, folder string) Store {
-	return Store{root: root, folder: folder}
+// New takes the root of the repository, the folder in it where the paths of the records start, and the
+// address that its origin must have; with an empty one, the remotes are left alone.
+func New(root, folder, remote string) Store {
+	return Store{root: root, folder: folder, remote: remote}
 }
 
 // Change is what a write asks for; with neither a file nor a move, nothing is written.
@@ -118,6 +119,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 		return err
 	}
 	if err := w.initialize(); err != nil {
+		return err
+	}
+	if err := w.setOrigin(); err != nil {
 		return err
 	}
 	if err := w.refuseUnfinishedWork(); err != nil {

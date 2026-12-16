@@ -63,6 +63,23 @@ func (s Store) initialize() error {
 	return nil
 }
 
+func (w writer) setOrigin() error {
+	if w.remote == "" {
+		return nil
+	}
+	const address = "remote.origin.url"
+	// The default makes a missing one an empty answer, and not a failure.
+	now, err := w.run(nil, "config", "--local", "--default=", "--get", address)
+	if err != nil || now == w.remote+"\n" {
+		return err
+	}
+	if _, err := w.run(nil, "config", "--local", "--replace-all", address, w.remote); err != nil || now != "\n" {
+		return err
+	}
+	_, err = w.run(nil, "config", "--local", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+	return err
+}
+
 func (w writer) run(stdin []byte, args ...string) (string, error) {
 	cmd := exec.Command("git", append(slices.Clone(withoutCleaning), args...)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)

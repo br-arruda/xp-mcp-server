@@ -25,7 +25,7 @@ const (
 func newStore(t *testing.T) (gitstore.Store, string) {
 	t.Helper()
 	root := filepath.Join(gittest.IsolateFromTheUser(t), "records")
-	return gitstore.New(root, "acme/repo"), root
+	return gitstore.New(root, "acme/repo", ""), root
 }
 
 func noAnswer(fs.FS) error { return nil }
@@ -944,6 +944,32 @@ func TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone(t *testing.T) 
 		if info, err := os.Stat(store.Path(path)); err != nil || info.Mode() != want {
 			t.Errorf("mode of %s = %v (%v), want %v", path, info.Mode(), err, want)
 		}
+	}
+}
+
+func TestTheRemoteThatIsGivenIsTheOriginAndWithoutOneTheRemotesAreLeftAlone(t *testing.T) {
+	without, root := sample(t)
+	const first, second = "git@example.com:acme/records.git", "https://example.com/acme/records.git"
+	remotes := func() string { return gittest.Git(t, root, "config", "--get-regexp", `^remote\.`) }
+	gittest.Git(t, root, "remote", "add", "backup", "/backup")
+	const backup = "remote.backup.url /backup\nremote.backup.fetch +refs/heads/*:refs/remotes/backup/*\n"
+
+	mustWrite(t, gitstore.New(root, "acme/repo", first), "write", story, before+"1\n")
+	if got, want := remotes(), backup+"remote.origin.url "+first+"\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\n"; got != want {
+		t.Errorf("remotes = %q, want %q", got, want)
+	}
+
+	gittest.Git(t, root, "config", "--add", "remote.origin.url", "/another")
+	gittest.Git(t, root, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+	mustWrite(t, gitstore.New(root, "acme/repo", second), "write", story, before+"2\n")
+	want := backup + "remote.origin.fetch +refs/heads/main:refs/remotes/origin/main\nremote.origin.url " + second + "\n"
+	if got := remotes(); got != want {
+		t.Errorf("remotes = %q, want only the address changed, %q", got, want)
+	}
+
+	mustWrite(t, without, "write", story, before+"3\n")
+	if got := remotes(); got != want {
+		t.Errorf("remotes = %q, want them left alone, %q", got, want)
 	}
 }
 
