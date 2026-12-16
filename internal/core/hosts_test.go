@@ -34,7 +34,7 @@ type manyHosts struct {
 }
 
 func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
-	rounds, seed := 40, uint64(1)
+	rounds, seed := 40, uint64(3)
 	if asked, err := strconv.Atoi(os.Getenv("CORE_TEST_ROUNDS")); err == nil {
 		rounds = asked
 	}
@@ -228,12 +228,16 @@ func (m *manyHosts) create(name string, backlog core.Backlog, isStory bool) {
 	iteration := fmt.Sprint(backlog.Iterations[m.random.IntN(len(backlog.Iterations))].Number)
 	m.items++
 	mark := fmt.Sprintf("item-%d-", m.items)
-	var err error
+	workspace := m.as(name).AsItIsHere()
+	dependsOn, err := m.lastItem(workspace, mark)
+	if err != nil {
+		m.Fatal(err)
+	}
 	if isStory {
-		_, err = m.as(name).CreateStory(core.NewItem{Iteration: iteration, Title: mark, AcceptanceCriteria: "- It works."})
+		_, err = workspace.CreateStory(core.NewItem{Iteration: iteration, Title: mark, DependsOn: dependsOn, AcceptanceCriteria: "- It works."})
 	} else {
 		var spike core.Item
-		spike, err = m.as(name).CreateSpike(core.NewItem{Iteration: iteration, Title: mark, Uncertainties: "- Does it?", TimeBox: "2h"})
+		spike, err = workspace.CreateSpike(core.NewItem{Iteration: iteration, Title: mark, DependsOn: dependsOn, Uncertainties: "- Does it?", TimeBox: "2h"})
 		if err == nil {
 			m.append(filepath.Join(filepath.Dir(spike.Path), "main.go"), "package main\n\nfunc main() {}\n")
 		}
@@ -242,6 +246,18 @@ func (m *manyHosts) create(name string, backlog core.Backlog, isStory bool) {
 		m.Fatal(err)
 	}
 	m.words[mark] = mark
+}
+
+// lastItem is the one whose number is most likely to change at the next join, for the new one to depend on.
+func (m *manyHosts) lastItem(workspace core.Workspace, mark string) ([]string, error) {
+	m.Helper()
+	items, err := workspace.ReadItems(core.ItemFilter{})
+	if err != nil || len(items.Items) == 0 {
+		return nil, err
+	}
+	last := slices.MaxFunc(items.Items, func(a, b core.ListedItem) int { return a.Number - b.Number })
+	m.needs[mark] = append(m.needs[mark], markOfItem.FindString(last.Title))
+	return []string{fmt.Sprint(last.Number)}, nil
 }
 
 func (m *manyHosts) append(path, text string) {
