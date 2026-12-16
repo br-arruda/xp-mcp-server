@@ -39,6 +39,7 @@ func Read(tree fs.FS, label string) (Project, error) {
 		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(len(RecordOf(b.Path)), len(RecordOf(a.Path))))
 	})
 	project.reportRepeatedNumbers()
+	project.findContradictions()
 	return project, nil
 }
 
@@ -174,4 +175,23 @@ func (p *Project) reportRepeated(seen map[int]string, number int, file string) {
 		return
 	}
 	seen[number] = file
+}
+
+func (p *Project) findContradictions() {
+	for _, iteration := range p.Iterations {
+		for _, item := range iteration.Items {
+			isOpen := item.Status == "pending" || item.Status == "in_progress"
+			if isOpen && iteration.Status == "closed" {
+				p.contradicts(item, "the %s is %s, but iteration %d is closed; finish it, discard it or move it to an open iteration, "+
+					"or open the iteration again in its file", item.Type, item.Status, iteration.Number)
+			}
+			if item.Status == "done" && item.ClosedAt == "" {
+				p.contradicts(item, "the %s is done, but has no date in the field %q; write when it was done, such as 2026-01-31", item.Type, "closed_at")
+			}
+		}
+	}
+}
+
+func (p *Project) contradicts(item Item, format string, values ...any) {
+	p.Contradictions = append(p.Contradictions, Problem{Path: item.Path, Text: fmt.Sprintf(format, values...)})
 }

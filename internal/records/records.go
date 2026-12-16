@@ -9,6 +9,9 @@ type Project struct {
 	Settings   Settings
 	Iterations []Iteration
 	Problems   []Problem
+	// What the files say one against the other, or a record against itself, when all of it could be read: it
+	// is shown as the problems are, and refuses no write, for the write may be what corrects it.
+	Contradictions []Problem
 
 	// It also counts the names that are almost right, whose numbers would come back when corrected.
 	lastItem int
