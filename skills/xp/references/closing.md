@@ -11,7 +11,8 @@ An item whose content is wrong is not discarded: correct it with `change_item`.
 
 ## An iteration with nothing left open
 
-Only when **no** item is still pending or in progress: all are done or discarded. An
+Only when **no** item is still pending or in progress: all are done or discarded. Each blocked one
+needs the answer of the client first ([review.md](review.md), "The end of the iteration"). An
 iteration with code delivers its report first ([review.md](review.md)). The iteration
 `Exploration` ([records.md](records.md)) is never closed: it receives the next spike.
 

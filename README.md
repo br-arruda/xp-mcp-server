@@ -367,7 +367,7 @@ xp: 1 commit waits here to go to the remote: ...
 
 **Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and
 says to remove it; removing it there removes it on every machine. Version 0.5.0 does not see the bugs, says nothing of
-them, and gives their numbers again to new items.
+them, and gives their numbers again to new items; it also takes `blocked` for a mistake, as the field `code` above.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
@@ -410,6 +410,9 @@ xp show --output json 1
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
 xp edit --depends-on 1,2 3
+xp edit --blocked "The mail server is not ready" 3
+xp list items --status blocked
+xp edit --blocked "" 3
 xp edit iteration 1
 xp edit project
 xp edit text 1
@@ -467,6 +470,12 @@ where, and what was expected. While it is open it comes before the rest of the b
 interrupts. Its findings, which `xp edit --findings` writes on the way, say what was ruled out and how, and, under
 `### Root cause`, what made it happen, apart from the symptom; without that it is not done. When the cause is outside the
 project there is no commit, and the result says so.
+
+An item that waits for something outside the backlog, such as a person, another machine or a service, is blocked with
+`xp edit --blocked <reason>`, or with `blocked: <reason>` among its fields in the editor; what waits for another item has
+`--depends-on`. It keeps its status, pending or in progress, and `xp` adds since when. The backlog and the lists show it as
+`blocked`, with the reason below the table, and it is not started until `xp edit --blocked ""` takes the block away. It is
+still open, so its iteration does not close and what depends on it waits. Its end takes the block away too.
 
 An item is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
 when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to

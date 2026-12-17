@@ -41,7 +41,7 @@ splitting or encoding it. Only when the user says that it is no secret, write `g
 ## Reading
 
 - `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its
-  items under `in_progress`, `ready` and `waiting`, in the order in which they are to be done, the bugs first. `needs`
+  items under `in_progress`, `ready`, `blocked` and `waiting`, in the order in which they are to be done, the bugs first. `needs`
   has what an item waits for. With no `next`, nothing can be taken now: say why. `waiting_validations`
   counts the criteria that only the user can validate; `criteria: client` lists them, and `all` every
   criterion not met.
@@ -106,6 +106,9 @@ erases the other change. When the two contradict each other, ask the user.
   they validated it, with the day in `validated_on`. Take out one that will not be met, with the reason in `decisions`.
 - **Finishing.** `done`, with the `result`, when every criterion is marked. A spike and a bug have `findings` too.
 - **Giving up.** `discarded`, with `reason`. Stopping: back to `pending`.
+- **Blocking.** An item that waits for something outside the backlog (a person, a machine, a service), in progress too:
+  `change_item` with `blocked`, the reason. What waits for another item has `depends_on`. An empty `blocked` takes it
+  away, with the user's yes; so does the end of the item.
 - **Closing.** `close_iteration`, when nothing in it is open; [closing.md](closing.md) says what comes first.
 
 ## The texts

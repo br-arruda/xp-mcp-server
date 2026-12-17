@@ -26,6 +26,7 @@ one describes backlog files, this one prevails: the backlog lives in the xp serv
    it: see "A new project" in [references/records.md](references/records.md). Tell the user what
    `problems`, `already_started` and `remote` say, as that file explains.
    With `waiting_validations`, read them with `criteria: client` and ask the user about each, as "What needs the client" says.
+   Ask too whether each item under `blocked` still is.
 3. Read only what the next activity needs. The project document, the contract, the decisions
    and the code come in when the table below or the chosen activity asks for them.
 4. Find the work in progress, the last point reached, the authorizations already given and
@@ -58,7 +59,8 @@ a spike does not require a final architecture. Keep the choices already confirme
 
 In the backlog, take the item that `next` names, unless the user names another. One already in
 progress is resumed without changing its status, when it is yours. An item under `waiting`
-depends on others that are not done: do not start it unless the user asks.
+depends on others that are not done: do not start it unless the user asks. One under `blocked` waits for
+something outside the backlog: do not start it before the user says that the wait is over.
 
 **Signs of a spike.** Propose one, with its uncertainties and a time box, when the next
 decision or estimate depends on something nobody has done or checked: whether it can be done;

@@ -24,6 +24,7 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 - **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md`, 74 for
   `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
 - **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
+- **Blocked:** an open item, pending or in progress, that waits for something outside the backlog, with the reason.
 
 # Vision
 

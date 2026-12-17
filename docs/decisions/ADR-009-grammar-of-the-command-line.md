@@ -8,7 +8,7 @@ number, and only a project has a label; the verbs `sync` and `check`; a flag giv
 than once.
 Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
 the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places; `list criteria`,
-which alone among the lists takes a number; the type `bug`
+which alone among the lists takes a number; the type `bug`; `edit --blocked`
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -63,6 +63,9 @@ so a person could not find the name of a record to act on it.
   with their places in the section, from 1, and `--validated-on 2026-12-17` for the ones of `--met` that only the client
   validates (ADR-004). `status` does not mark: a mark in the same command as `done` would be one given to get past the refusal.
   `change_item` has the same names.
+- An item is blocked with `edit`, and no verb of its own: `xp edit --blocked "The service is down" 12`, and `--blocked ""` takes the
+  block away, as an empty value does with the other fields. `--status blocked` narrows the lists to it, though it is no status
+  (ADR-004), and so `status` does not take it.
 - `xp edit iteration 3` and `xp edit project` open a folder with all its records. `project` takes no number and no
   label there: as in every command, `--project` names it when there is more than one.
 - `settings` is a type that takes no number, since a project has one set of them.

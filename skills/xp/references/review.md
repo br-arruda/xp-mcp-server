@@ -86,6 +86,10 @@ Delegating the review is part of this procedure, like delegating the writing.
 
 ## The end of the iteration
 
+When only blocked items are left, take each to the client, with its reason and since when, and ask: is it
+concluded, discarded with a reason, moved to another iteration (one in progress goes back to `pending`
+first) or kept waiting? One kept waiting keeps the iteration open.
+
 When the last item is done, run the whole suite, the lint and the types once more over the
 set. Then have the set read once, for what only shows with the stories side by side:
 

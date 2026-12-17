@@ -7,7 +7,8 @@ line. Revised in place on 2026-12-16, with another title and file name: markdown
 place of SQLite with a JSON document; xp gives the numbers; the order is computed. Revised in place on
 2026-12-17: an item is done only with its result, and with its decisions or the word that there were none; an
 acceptance criterion is a box to tick, and a story is done only with all of them met; what is left to validate is
-listed in one view, and the backlog counts what waits for the person; the bug is an item of its own
+listed in one view, and the backlog counts what waits for the person; the bug is an item of its own; an open item
+may be blocked
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
@@ -94,6 +95,20 @@ and xp marks by its place.
   `read_backlog` count in one line the criteria of `(client)` not met, so that neither the person nor the assistant of a new
   session misses them, and say nothing when there are none.
 
+**The block.** An item that waits for something outside the backlog (a person, another machine, a service) has two fields:
+`blocked`, the reason, and `blocked_at`, the date, which xp writes. What waits for another item is said by `depends_on` alone.
+
+- It is no status: the item stays pending or in progress, and so goes back to where it was by itself. The lists show
+  it as `blocked` in the place of that, and are narrowed to it.
+- A reason is needed: an empty value takes both fields away, a blank one is refused, and so is the field left empty in a file.
+  Another reason keeps the date of the first.
+- It is never `next`, also when it is a bug or in progress, and its start is refused with the reason, also with `take_over`. To go on,
+  the block is taken away first, with the yes of the person; no flag starts it in one step.
+- It is open: it keeps its iteration from closing, and what depends on it waits. `done` and `discarded` are accepted and take
+  the block away, because the answer of the person ended it; git has what it was. In a closed item, where a join of two hosts may
+  leave the fields, they say nothing.
+- What a bug interrupts does not name it, because it cannot be resumed.
+
 **Numbers.** Stories, spikes and bugs share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
 
@@ -102,7 +117,7 @@ state it finds and points at what to correct; a broken file hides no other, and 
 be read of it.
 
 **The order is computed.** An item has a `priority` (high, normal or low) and `depends_on`, the numbers
-of what has to be done before it. The backlog has, in this order, what is in progress, what is ready and
+of what has to be done before it. The backlog has, in this order, what is in progress, what is ready, what is blocked and
 what waits, each group by priority and number, with the open bugs before all that, and says which item is `next`. An iteration shows its
 tracks: what goes in sequence, and so what can go in parallel.
 
@@ -154,6 +169,7 @@ every acceptance criterion met, an iteration closes only whole and never reopens
   join with what other hosts have open.
 - A criterion that is given up marked as such in its place — rejected: the decisions already say why, and the section
   says what the story is.
+- Blocked as a fifth status — rejected: the item would not know whether to go back to pending or to in progress.
 - A bug as a story with a theme, or with a section more — rejected: it has its own path, and comes first.
 - The root cause as a section of its own, or as an argument of its own — rejected: it belongs to the findings,
   and one text is the simplest thing to give and to read.
@@ -166,6 +182,7 @@ every acceptance criterion met, an iteration closes only whole and never reopens
 - Every file of a project is read at each command; there is no index to go out of date.
 - xp 0.4.0 reads the boxes as text of the criteria and changes none by itself. It also concludes a story with one not
   met, so every host needs the new version for the rule to hold.
+- xp 0.5.0 takes the two fields of a block for a mistake, and does not write to that item, so every host needs the new version.
 - The invariants hold for what xp writes. A person can write anything by hand, and xp shows as a problem
   only what it can see in the files as they are.
 - Two callers that read the same item and both write: the second is refused and has to read again and
