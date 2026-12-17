@@ -427,7 +427,7 @@ xp sync
 xp setup
 ```
 
-`xp show` prints all that is in the file, and `--only` the sections that you name, by their headings.
+`xp show` prints all the text of the file, and `--only` the sections that you name, by their headings.
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
 own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
