@@ -4,11 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"charm.land/lipgloss/v2"
 	escapes "github.com/charmbracelet/x/ansi"
@@ -18,7 +16,7 @@ const permalink = "https://example.com/acme/sample/blob/9f2c41d7be0835a6c1d24e7f
 
 func styledIn(t *testing.T, width int, markdown string) string {
 	t.Helper()
-	shown, err := styled(visible(markdown), width, func() string { return "" })
+	shown, err := styled(visible(markdown), width, func() (string, error) { return "", nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +341,7 @@ func TestACodeHasTheColorsOfItsLanguageOnlyWhenTheBackgroundIsKnown(t *testing.T
 	asked := 0
 	shown := map[string]string{}
 	for _, background := range []string{"", "dark", "light"} {
-		got, err := styled(goCode, 40, func() string { asked++; return background })
+		got, err := styled(goCode, 40, func() (string, error) { asked++; return background, nil })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -358,7 +356,7 @@ func TestACodeHasTheColorsOfItsLanguageOnlyWhenTheBackgroundIsKnown(t *testing.T
 	if asked != 3 {
 		t.Errorf("the background was asked %d times for 3 texts with code, want once each", asked)
 	}
-	if _, err := styled("# No code\n\nNone.\n", 40, func() string { t.Error("the background was asked for a text with no code"); return "" }); err != nil {
+	if _, err := styled("# No code\n\nNone.\n", 40, func() (string, error) { t.Error("the background was asked for a text with no code"); return "", nil }); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -380,7 +378,7 @@ func TestTheBackgroundIsForcedThenGivenByTheEnvironmentThenAsked(t *testing.T) {
 	} {
 		environment := map[string]string{"XP_STYLE": one.style, "COLORFGBG": one.colorfgbg}
 		asked := false
-		got := backgroundOf(func(name string) string { return environment[name] }, func() (color.Color, error) {
+		got, _ := backgroundOf(func(name string) string { return environment[name] }, func() (color.Color, error) {
 			asked = true
 			if one.answer == nil {
 				return nil, errors.New("no answer")
@@ -393,37 +391,34 @@ func TestTheBackgroundIsForcedThenGivenByTheEnvironmentThenAsked(t *testing.T) {
 	}
 }
 
-func TestTheTerminalIsAskedForItsBackgroundForAShortTime(t *testing.T) {
-	for answer, want := range map[string]string{
-		"\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b[?62;22c": "light",
-		"\x1b]11;rgb:0000/0000/0000\a\x1b[?62;22c":     "dark",
-		"\x1b[?62;22c": "",
-		"":             "",
+func TestATableRightAfterALineOfTextIsApartFromIt(t *testing.T) {
+	for given, want := range map[string]string{
+		"> Measured:\n> | A | B |\n> |---|---|\n> | 1 | 2 |\n": "  │ Measured:\n  │\n  │ A │ B\n  │ ──┼──\n  │ 1 │ 2\n",
+		"- Measured:\n  | A | B |\n  |---|---|\n  | 1 | 2 |\n": "  • Measured:\n\n    A │ B\n    ──┼──\n    1 │ 2\n",
 	} {
-		in, terminal, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
+		if got := seenIn(t, 60, given); !strings.Contains(got, want) {
+			t.Errorf("%q is seen as\n%s\nwant\n%s", given, got, want)
 		}
-		asked, question, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		go func() {
-			read := make([]byte, 64)
-			n, _ := asked.Read(read)
-			if string(read[:n]) == "\x1b]11;?\a\x1b[c" {
-				_, _ = terminal.WriteString(answer)
-			}
-		}()
-		start := time.Now()
-		background, err := askedBackground(in, question, 200*time.Millisecond)
-		took := time.Since(start)
+	}
+}
 
-		if got := ofBackground(background, err); got != want || took > 300*time.Millisecond {
-			t.Errorf("with the answer %q the background is %q after %v, want %q within the limit", answer, got, took, want)
+func TestAnEmptyLineOfACodeHasNoSpaces(t *testing.T) {
+	for _, background := range []string{"", "dark"} {
+		got, err := styled("```go\na := 1\n\nb := 2\n```\n\n> ```\n> a\n>\n> b\n> ```\n\n- Code:\n\n  ```go\n  a := 1\n\n  b := 2\n  ```\n", 60, func() (string, error) { return background, nil })
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, file := range []*os.File{in, terminal, asked, question} {
-			_ = file.Close()
+		for line := range strings.SplitSeq(escapes.Strip(got), "\n") {
+			if strings.HasSuffix(line, " ") {
+				t.Errorf("with the background %q there is the line %q", background, line)
+			}
 		}
+	}
+}
+
+func TestAStyleThatXPDoesNotKnowIsRefusedWithTheOnesItKnows(t *testing.T) {
+	_, err := backgroundOf(func(name string) string { return map[string]string{"XP_STYLE": "Dark"}[name] }, noQuestion)
+	if err == nil || err.Error() != `XP_STYLE is "Dark"; give dark, light or none` {
+		t.Errorf("XP_STYLE=Dark gave the error %v, want it refused with the values it takes", err)
 	}
 }

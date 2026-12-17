@@ -25,11 +25,11 @@ import (
 
 // shownAt has the style only at a terminal that shows colors to a person who wants them.
 func shownAt(out io.Writer, markdown string) (string, error) {
-	return shownWith(out, markdown, func() string { return backgroundOfTheTerminal(out) })
+	return shownWith(out, markdown, func() (string, error) { return backgroundOfTheTerminal(out) })
 }
 
 // shownWith is for where the terminal is not asked, as below a form, which reads the terminal itself.
-func shownWith(out io.Writer, markdown string, background func() string) (string, error) {
+func shownWith(out io.Writer, markdown string, background func() (string, error)) (string, error) {
 	markdown = visible(markdown)
 	if !isTerminal(out) || os.Getenv("NO_COLOR") != "" {
 		return markdown, nil
@@ -62,19 +62,21 @@ type styling struct {
 	nested []grid
 	// The lines of the codes, which glamour has only by their places, so that it neither breaks nor changes them.
 	code       []string
-	background func() string
+	background func() (string, error)
 }
 
 const margin = 2
 
-func styled(markdown string, width int, background func() string) (string, error) {
-	asked := ""
+func styled(markdown string, width int, background func() (string, error)) (string, error) {
+	var asked string
+	var refused error
 	isAsked := false
-	once := func() string {
+	once := func() (string, error) {
 		if !isAsked {
-			asked, isAsked = background(), true
+			asked, refused = background()
+			isAsked = true
 		}
-		return asked
+		return asked, refused
 	}
 	// With no width, glamour breaks no line: it would break an address too.
 	renderer, err := glamour.NewTermRenderer(glamour.WithStyles(styleOfBothBackgrounds()), glamour.WithWordWrap(0))
@@ -103,9 +105,9 @@ func (s *styling) visit(node ast.Node, entering bool) (ast.WalkStatus, error) {
 	case *ast.Text:
 		s.rewriteText(found)
 	case *ast.FencedCodeBlock:
-		s.placeCode(found.Lines(), string(found.Language(s.source)))
+		return ast.WalkContinue, s.placeCode(found.Lines(), string(found.Language(s.source)))
 	case *ast.CodeBlock:
-		s.placeCode(found.Lines(), "")
+		return ast.WalkContinue, s.placeCode(found.Lines(), "")
 	case *ast.HTMLBlock:
 		s.rewrite(found.Lines(), ofHTML.Replace)
 		if found.HasClosure() {
@@ -176,7 +178,7 @@ func (s *styling) rewriteText(found *ast.Text) {
 	s.rewrite(segments(found.Segment), asMeant)
 	if found.HardLineBreak() {
 		s.prose.WriteString(lineIsBroken)
-	} else if found.SoftLineBreak() {
+	} else if found.SoftLineBreak() && found.NextSibling() != nil {
 		s.prose.WriteString(lineGoesOn)
 	}
 }
@@ -184,12 +186,12 @@ func (s *styling) rewriteText(found *ast.Text) {
 // endParagraph parts the paragraphs of one item of a list, which glamour puts together.
 func (s *styling) endParagraph(node ast.Node) {
 	isApart := func(one ast.Node) bool {
-		return one != nil && (one.Kind() == ast.KindParagraph || one.Kind() == extended.KindTable)
+		return one != nil && (one.Kind() == ast.KindParagraph || one.Kind() == ast.KindTextBlock || one.Kind() == extended.KindTable)
 	}
 	if !isApart(node) || node.Parent().Kind() != ast.KindListItem || !isApart(node.NextSibling()) {
 		return
 	}
-	if node.Kind() == ast.KindParagraph {
+	if node.Kind() != extended.KindTable {
 		end := node.Lines().At(node.Lines().Len() - 1).Stop
 		s.prose.Write(s.source[s.taken:end])
 		s.taken = end
@@ -203,13 +205,17 @@ var (
 	placeOfCode = regexp.MustCompile(codePlace + `(\d+)`)
 )
 
-func (s *styling) placeCode(lines *text.Segments, language string) {
+func (s *styling) placeCode(lines *text.Segments, language string) error {
 	var code strings.Builder
 	for _, line := range lines.Sliced(0, lines.Len()) {
 		code.Write(line.Value(s.source))
 	}
 	shown := strings.Split(strings.TrimSuffix(code.String(), "\n"), "\n")
-	if background := s.background(); background != "" {
+	background, err := s.background()
+	if err != nil {
+		return err
+	}
+	if background != "" {
 		shown = colored(code.String(), language, background)
 	}
 	first := len(s.code)
@@ -218,13 +224,21 @@ func (s *styling) placeCode(lines *text.Segments, language string) {
 		first++
 		return codePlace + strconv.Itoa(first-1) + "\n"
 	})
+	return nil
 }
 
 func (s *styling) codeInPlace(line string) string {
-	return placeOfCode.ReplaceAllStringFunc(line, func(place string) string {
-		number, _ := strconv.Atoi(strings.TrimPrefix(place, codePlace))
-		return s.code[number]
-	})
+	lines := strings.Split(line, "\n")
+	for n, one := range lines {
+		lines[n] = placeOfCode.ReplaceAllStringFunc(one, func(place string) string {
+			number, _ := strconv.Atoi(strings.TrimPrefix(place, codePlace))
+			return s.code[number]
+		})
+		if escapes.Strip(lines[n]) != escapes.Strip(one) && strings.TrimSpace(escapes.Strip(lines[n])) == strings.TrimSpace(escapes.Strip(one[:strings.Index(one, codePlace)])) {
+			lines[n] = strings.TrimRight(escapes.Strip(lines[n]), " ")
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func segments(all ...text.Segment) *text.Segments {

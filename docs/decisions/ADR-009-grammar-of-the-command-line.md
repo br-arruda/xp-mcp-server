@@ -113,12 +113,13 @@ so a person could not find the name of a record to act on it.
   - A code has the colors of its language, by `chroma`, only when the background is known: `XP_STYLE` (`dark`, `light` or `none`),
     then the last field of `COLORFGBG`, then the answer of the terminal. It is asked only when the text has a code, when the input and
     the output are both the terminal, and never under the form of `create`, which reads the terminal itself; never in a pipe or by
-    `xp mcp`. The question goes with the one of the attributes of the device, which every terminal answers, so that one with no answer
-    for the background ends it at once; one that answers neither is waited for 200 ms, and lipgloss, which waits 2 s, is not used for it.
-    With no answer the code has no colors. The styles are `modus-vivendi` and `modus-operandi`, the ones of chroma with the most
-    contrast on a dark and on a light background, without their own background. Measured at a pseudo-terminal: `xp show` of an item
-    with a code took 26 ms when the terminal answered, 25 ms when it answered only the attributes, as tmux with no client, and 228 ms
-    when it answered nothing; the answer is read by xp and is not left as typed text.
+    `xp mcp`. `lipgloss` asks for it together with the attributes of the device, which every terminal answers, and reads until that
+    answer, so that nothing of it is left on the screen or in the input; one that answers nothing at all is waited for 2 s on the input
+    and 2 s on the output. With no answer for the background the code has no colors. An `XP_STYLE` of another value is refused with the
+    three. The styles are `modus-vivendi` and `modus-operandi`, the ones of chroma with the most contrast on a dark and on a light
+    background, without their own background. Measured at a pseudo-terminal, `xp show` of an item with a code: 27 ms when the terminal
+    answered at once, 276 ms when it answered after 250 ms, 24 ms when it answered only the attributes, as tmux with no client, and
+    4 s when it answered nothing.
   - An address, a path and the lines of a code are not broken. What is wider than the window goes on in the next row by the terminal
     itself, which copies it whole; one of `http`, `https` or `mailto` can also be clicked where the terminal knows how.
   - What is seen is what a reader of markdown shows: escapes and entities are resolved in a text, and not inside a code.

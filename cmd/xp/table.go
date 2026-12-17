@@ -32,6 +32,10 @@ func (s *styling) lay(found *extended.Table) error {
 	if found.Parent().Kind() != ast.KindDocument {
 		marks := strings.TrimSuffix(strings.TrimRight(string(s.source[lineStart:start]), " "), "|")
 		s.prose.Write(s.source[s.taken : lineStart+len(marks)])
+		if previous := found.PreviousSibling(); previous != nil && (previous.Kind() == ast.KindParagraph || previous.Kind() == ast.KindTextBlock) {
+			// A blank line of the container ends the paragraph, which would otherwise go on in the place of the table.
+			s.prose.WriteString("\n" + marks)
+		}
 		s.prose.WriteString(tablePlace + strconv.Itoa(len(s.nested)))
 		s.nested = append(s.nested, laid)
 		s.taken = end + max(0, strings.Index(string(s.source[end:]), "\n"))
