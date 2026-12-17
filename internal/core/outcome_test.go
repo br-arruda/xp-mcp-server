@@ -163,6 +163,7 @@ func TestALinkToTheRepositoriesHasTheFullCommitAndTheOthersAreFree(t *testing.T)
 		"https://example.com/acme/repo/blob/" + fullSHA + "/a.go#L10-L20", "https://example.com/acme/repo/commit/" + fullSHA + ".",
 		"https://records.example.com/acme/records/tree/" + fullSHA, "https://example.com/acme/repo/pull/13", "https://example.com/acme/repo/issues/2",
 		"https://example.com/acme/repo/-/raw/" + fullSHA + "/a", "**https://example.com/acme/repo/blame/" + fullSHA + "/a**", "https://example.com/acme/repo/commit/" + fullSHA + ".patch",
+		"_https://example.com/acme/repo/commit/" + fullSHA + "_", "https://example.com/acme/repo/commit/" + fullSHA + "'s",
 		"https://docs.example.org/blob/main/a", "https://example.com/acme/repository/blob/main/a", "[a](https://example.com/acme/repo/-/blob/" + fullSHA + "/a)",
 	} {
 		if _, err := changeFields(workspace, t, "1", map[string]any{"decisions": "- One: " + link, "result": link}); err != nil {

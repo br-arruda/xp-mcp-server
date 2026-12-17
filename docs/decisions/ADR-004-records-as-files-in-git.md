@@ -42,8 +42,8 @@ conversation. So an item has the section `Decisions`, each with its reason, writ
 `Result`, what came out; a spike keeps its findings, with the detail. They are given with the change to `done`, or
 are already in the file. When there was no decision, the field `decisions: none` says so, and there is no such section: a
 reader tells it from one that was forgotten. The evidence in both is permalinks: a link to a file, a folder or a
-commit of the repository of the code, or of the one of the records, is refused without a full commit. Other links
-are free. A commit of the repository of the code that is named with no link is refused too, with the link to put
+commit of the repository of the code, or of the one of the records, is refused without a full commit, in the forms that GitHub
+and GitLab give to it. Other links are free. A commit of the repository of the code that is named with no link is refused too, with the link to put
 there, when git knows it and the repository has a web address: an assistant wrote the bare numbers. The field and
 the section together are a problem to correct by hand, also after two hosts are joined. What was there before a write is not judged, and what is done without these sections is no problem: an
 item that is done never changes.

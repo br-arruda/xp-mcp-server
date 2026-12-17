@@ -11,8 +11,8 @@ import (
 )
 
 var (
-	// What may come after it is the end of a sentence, or a form that GitHub gives to a commit.
-	fullCommit = regexp.MustCompile(`(?i)^([0-9a-f]{40}|[0-9a-f]{64})(\.patch|\.diff)?[^\w-]*$`)
+	// A branch may begin with such a name, and then goes on with a letter, a digit or a hyphen; the text around a link does not.
+	fullCommit = regexp.MustCompile(`(?i)^([0-9a-f]{40}|[0-9a-f]{64})(\.patch|\.diff)?([^0-9a-z-]|$)`)
 	anyLink    = regexp.MustCompile(`\[[^\]]*\]\([^)]*\)|https?://[^\s<>()]+`)
 	// It may be the name of a commit, which git tells.
 	hexadecimal = regexp.MustCompile(`(?i)\b[0-9a-f]{7,64}\b`)
