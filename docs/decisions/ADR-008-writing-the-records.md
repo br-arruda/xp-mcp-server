@@ -45,14 +45,15 @@ saved after it looked. The records must be readable at every moment, and nobody'
   The searches (secrets, private keys, large files, marks of a conflict in a merge) see every file; what rewrites sees only
   markdown, and no code of a spike. The rules of markdown that complain most and cannot correct are off, so that the
   hooks accept every file that xp writes. So are those whose correction changes what a text says, and not only its
-  form, as they correct what nobody looks at again: each rule with a correction was tried, and the text compared as it is shown. Installing the hooks downloads programs and makes each write slower, so the person
-  is asked, on each machine (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before
-  they are installed, so a failure of the network leaves no hook that would stop a commit. They count as in place only when the person accepted
+  form, as they correct what nobody looks at again: each rule with a correction was tried, and the text compared as it is
+  shown. Installing the hooks downloads programs and makes each write slower, so the person is asked, on each machine
+  (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before they are installed, so a
+  failure of the network leaves no hook that would stop a commit. They count as in place only when the person accepted
   them and the hook that git would run there, with their configuration, is the one of pre-commit; with a `core.hooksPath`
-  of the person they are not installed, because pre-commit refuses to with one. A yes given before holds for what xp writes
-  also then. Nor do they count with a `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothing in a commit
-  made by hand, and `xp setup` says so. Who creates the repository is
-  told once about `xp setup`; no tool of the server runs it.
+  of the person they are not installed, because pre-commit refuses to with one. A yes given before holds for what xp
+  writes also then, and the hooks are downloaded for it. Nor do they count with a
+  `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothing in a commit made by hand, and `xp setup`
+  says so. Who creates the repository is told once about `xp setup`; no tool of the server runs it.
 - **What xp writes goes through the hooks, where the person accepted them.** xp still commits with no hook of git. It
   calls `pre-commit run` itself, before it changes anything, in a repository apart inside `.git`, which has only the
   files of the write: in its one commit as they were, and then staged as they would be. So a hook sees what it sees in
@@ -74,7 +75,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
   - Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds
     at most in all, less than what another xp waits for the lock. Only `xp setup` downloads, also another version that the configuration came to ask for; with
     `--decline-hooks` it runs none.
-  - Not seen: a secret in a binary file, or in the name of a file or of a project.
+  - Not seen: a secret in a binary file, or in the name of a file or of a project, and what the person has the searches
+    pass over, with `GITLEAKS_CONFIG` or with a `.gitleaks.toml`, a `.gitleaksignore` or a `.gitattributes` at the root of
+    the records.
   - Measured with the real hooks on one Linux machine: 0.9 s for a creation or an edit, which takes 0.06 s without
     them; 1.9 s when the markdown is corrected; 1.9 s for a folder with 100 stories changed, 3.3 s with all corrected; 1.8 s when something changed
     by hand goes first. Before this, a run of all the hooks was measured at about 0.9 s, and the search for secrets

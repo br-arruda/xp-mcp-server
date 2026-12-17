@@ -202,11 +202,12 @@ never writes over a file that is there; one that you deleted it writes again. Wh
 only on this machine.
 
 Then it asks about the hooks of [pre-commit](https://pre-commit.com/#install), which refuse a secret, a private key, a
-large file and, while a merge is concluded, the marks of a conflict, and correct the markdown, in the commits that you make there by hand and in
-those of `xp`. They are installed on each machine, only with your yes: about 600 MB are downloaded, and each commit takes
-about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`, and `xp setup` asks again after a no, or when git
-does not run them any more. With a `core.hooksPath` of your own, it says where that is set and installs nothing; when you had
-said yes before, `xp` goes on checking what it writes. With `color.ui` or `color.diff` set to `always`, the hooks find no secret in
+large file and, while a merge is concluded, the marks of a conflict, and correct the markdown, in the commits that you
+make there by hand and in those of `xp`. They are installed on each machine, only with your yes: about 600 MB are
+downloaded, and each commit takes about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`,
+and `xp setup` asks again after a no, or when git does not run them any more. With a `core.hooksPath` of your own, it
+says where that is set and does not install the hook of git; when you had said yes before, it still downloads the hooks,
+and `xp` goes on checking what it writes. With `color.ui` or `color.diff` set to `always`, the hooks find no secret in
 your own commits, and it says so.
 With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the remote,
 and `xp setup` has only the hooks to ask about.
@@ -223,7 +224,8 @@ changed by hand stops every write of `xp` in that project, and `xp sync`, until 
 markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot
 correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses
 the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in
-a binary file, or in the name of a file or of a project.
+a binary file, or in the name of a file or of a project, nor one that you hide from them, with `GITLEAKS_CONFIG`
+set or with a `.gitleaks.toml`, a `.gitleaksignore` or a `.gitattributes` at the root of the records.
 
 When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and
 `xp` says why: `xp setup` downloads what is missing, and `xp setup --decline-hooks` goes on without them.
