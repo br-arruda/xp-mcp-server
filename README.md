@@ -97,15 +97,38 @@ Spike 2 created in iteration 1.
 $ xp create story --iteration 1 --acceptance-criteria "- A visitor signs out." --points 1 --depends-on 1 "Sign out"
 Story 3 created in iteration 1.
 $ xp backlog
-Project website
 
-Iteration 1: First release    0 of 3 done
+   Project website
 
-  NUMBER  TYPE  PRIORITY  STATUS   ESTIMATE  CREATED     TITLE             NEEDS
-  2       K     high      ready    2h        2026-12-16  Sign-in provider
-  1       S     normal    ready    3 points  2026-12-16  Sign in
-  3       S     normal    waiting  1 point   2026-12-16  Sign out          1
+  1 validation waits for you:  xp list criteria --client
+
+  ## Iteration 1: First release
+
+  0 of 3 done
+
+  NUMBER │ TYPE │ PRIORITY │ STATUS  │ ESTIMATE │ CREATED    │ TITLE            │ NEEDS
+  ───────┼──────┼──────────┼─────────┼──────────┼────────────┼──────────────────┼──────
+  2      │ K    │ high     │ ready   │ 2h       │ 2026-12-16 │ Sign-in provider │
+  1      │ S    │ normal   │ ready   │ 3 points │ 2026-12-16 │ Sign in          │
+  3      │ S    │ normal   │ waiting │ 1 point  │ 2026-12-16 │ Sign out         │ 1
 ```
+
+This is how a terminal shows it, with colors and at its width: in a narrow one the titles wrap and the headers are short, and
+where not even that fits each row becomes lines such as `TITLE: Sign in`. In a pipe, in a file, or with `NO_COLOR` set, what
+the commands that read print is plain markdown, to paste in an issue or a pull request:
+
+```markdown
+## Iteration 1: First release
+
+0 of 3 done
+
+| NUMBER | TYPE | PRIORITY | STATUS  | ESTIMATE | CREATED    | TITLE            | NEEDS |
+| ------ | ---- | -------- | ------- | -------- | ---------- | ---------------- | ----- |
+| 2      | K    | high     | ready   | 2h       | 2026-12-16 | Sign-in provider |       |
+```
+
+A link, a path and the lines of a code are never broken by `xp`, so they are copied whole. What a terminal would obey in a text,
+which may have come from another machine, is shown as a symbol, such as `␛`.
 
 The type is the letter that starts the name of the file: `S` is a story, `K` a spike and `B` a bug.
 
@@ -250,7 +273,8 @@ line and what to write, and the other records work as usual:
 
 ```text
 To correct by hand:
-  /home/ana/.local/share/xp/acme/sample/website/it01/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
+
+• /home/ana/.local/share/xp/acme/sample/website/it01/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only

@@ -8,7 +8,8 @@ number, and only a project has a label; the verbs `sync` and `check`; a flag giv
 than once.
 Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
 the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places; `list criteria`,
-which alone among the lists takes a number; the type `bug`; `edit --blocked`; the questions of `create`
+which alone among the lists takes a number; the type `bug`; `edit --blocked`; the questions of `create`;
+what is read is markdown, with style at a terminal
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -101,6 +102,20 @@ so a person could not find the name of a record to act on it.
   markdown text: given more than once, each is an item of a list, in the order given.
 - What a command has to say besides its answer, as what waits to be sent or a number that changed, goes to
   the error output, and into the record with `--output json` or `--output yaml`.
+- What a command that reads prints as text is markdown, with headings, tables and lists: `backlog`, `show`, `list`, `check`, and the item
+  or the settings that `edit` shows after a change. The sentences of a write, the refusals, the help and what opens in the editor are not.
+  - In a pipe, in a file, with `NO_COLOR` or in a terminal with no colors it is the markdown itself, with its tables aligned. The text of a
+    record goes as it is in the file. A title, or another text of one line, is escaped when it has a mark that markdown would take;
+    its code and its addresses stay.
+  - At a terminal it has style, at the width of the window. In a table of items only the title shrinks, to 24 columns. With less room come
+    the short headers, then no lines between the columns, and then each row as `COLUMN: value`, so that no column is cut.
+  - The colors are read on a light and on a dark background; those of the tables are the ones that the person gave to the terminal. It is not
+    asked for its background: one that does not answer holds the command, and a late answer ends in the next line that the person types.
+  - An address, a path and the lines of a code are not broken. What is wider than the window goes on in the next row by the terminal
+    itself, which copies it whole; an address can also be clicked where the terminal knows how.
+  - What a terminal would obey in a text is shown, as `␛` or `<U+202E>`, and not passed on, in the markdown too; at a terminal also what an entity
+    such as `&#27;` would become. With `--output json` or `yaml` nothing changes.
+  - The places of the criteria in `list criteria` are written out and not a numbered list, because markdown counts the items by itself.
 - The verbs match the tools of the MCP server, which already put the verb first
   (`create_story`, `read_item`, `close_iteration`, `sync_records`).
 - The server keeps `read_text` beside `read_item` and `read_iteration`, which the command line has as one `show`,
@@ -121,6 +136,10 @@ so a person could not find the name of a record to act on it.
 - `xp show text`, which printed the text alone and exactly as it is — removed: two commands so alike made the
   person guess which one had what. It is no value of `--only` either, because a section may be called `Text`, and
   because `xp edit text` already opens the exact text and writes it back, and `show` prints the path of the file.
+
+- Asking the terminal for its background, with a limit of time — rejected: a short limit fails over a slow connection, and the colors
+  that serve both cost nothing.
+- Hiding the address behind the text of a link — rejected: where a terminal has no links it would be lost.
 
 ## Consequences
 - The listing of deleted items is in `xp list`, not in `xp backlog`.
