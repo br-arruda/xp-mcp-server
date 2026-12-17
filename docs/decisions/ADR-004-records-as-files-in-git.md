@@ -56,13 +56,14 @@ and xp marks by its place.
 - A criterion is an item of a list at the first level of the section, also of one with numbers, and the places follow
   the order of the section. What is nested in it, boxes too, is its detail. Prose around a list is no criterion, and a
   section with no list is one.
-- A box is what GitHub reads as one. A criterion with none is not met, and gets its box when xp writes that section: at
+- A box is what GitHub reads as one, so there is none outside a list. A criterion with none is not met, and gets its box when xp writes that section: at
   the creation, at a mark, at an edit of the criteria. No reading writes one, nor does a change of another field, and the
   records were not rewritten at once. Nothing of a closed item is judged or changed.
 - One that only the person can validate starts with `(client)`. Marked, it keeps the day: `- [x] (client, 2026-12-17) ...`.
   A mark without the day is refused, also in a whole text that an assistant gives. What the person ticks in an editor
-  needs no day: it is their hand.
-- `done` is refused while one is not met, naming each. One that will not be met is taken out, with the reason in the
+  needs no day: it is their hand. An edit that takes `(client)` out, followed by another that ticks the criterion, is not
+  refused: the history shows both.
+- `done` is refused while one is not met, naming each, and of a story with no criterion. One that will not be met is taken out, with the reason in the
   decisions. The uncertainties of a spike have no boxes: its findings answer them.
 
 **Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
