@@ -147,6 +147,9 @@ func (w writer) commitAllByHand() error {
 	if err != nil || len(changed)+len(root) == 0 {
 		return err
 	}
+	if err := w.commitRootTakenOut(); err != nil {
+		return err
+	}
 	projects, err := w.projectsInFolder()
 	if err != nil {
 		return err

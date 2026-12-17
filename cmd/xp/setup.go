@@ -47,7 +47,7 @@ func setUpRecords(args []string, stdout io.Writer) error {
 	}
 	// What was done before the hooks is told also when they fail.
 	refused := answer.settle(&setup)
-	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup) }), refused)
+	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup, refused == nil) }), refused)
 }
 
 func (a hooksAnswer) settle(setup *core.Setup) error {
@@ -61,19 +61,30 @@ func (a hooksAnswer) settle(setup *core.Setup) error {
 	if err != nil {
 		return err
 	}
+	why, err := setup.WhyNoHooks()
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		return a.cannot(setup, why+", and run "+a.command+" again")
+	}
 	if found.State == program.Missing {
-		return a.withoutPreCommit(found, setup)
+		return a.cannot(setup, a.withoutPreCommit(found))
+	}
+	about := setup.AboutTheHooks()
+	if setup.WereAccepted() {
+		about = "You accepted the hooks of the records on this machine, but git does not run them in your own commits: its hook there is gone, or is another one. What xp writes is still checked.\n" + about
 	}
 	if !a.accept && !canAsk() {
 		command := a.command + " --accept-hooks"
 		if found.Kept == "" {
 			command = howToConfirm(found) + " && " + command
 		}
-		setup.Left = append(setup.Left, setup.AboutTheHooks()+"\nThe hooks were not installed, because there is no terminal to ask at. To install them, only with the yes of the person: "+command)
+		setup.Left = append(setup.Left, about+"\nThe hooks were not installed, because there is no terminal to ask at. To install them, only with the yes of the person: "+command)
 		return nil
 	}
 	if !a.accept {
-		if accepted, err := askYesOrNo(setup.AboutTheHooks() + "\nInstall them on this machine? [y/N] "); err != nil {
+		if accepted, err := askYesOrNo(about + "\nInstall them on this machine? [y/N] "); err != nil {
 			return err
 		} else if !accepted {
 			return setup.DeclineHooks()
@@ -91,17 +102,21 @@ func (a hooksAnswer) settle(setup *core.Setup) error {
 	return nil
 }
 
-func (a hooksAnswer) withoutPreCommit(found program.Finding, setup *core.Setup) error {
-	text := "there is no pre-commit on this machine, so the hooks were not installed; install it, as with pipx install pre-commit or brew install pre-commit " +
-		"(https://pre-commit.com/#install), and run " + a.command + " again"
-	if found.Kept != "" {
-		text = "the hooks were not installed: " + found.Err().Error()
-	}
+// cannot fails only for who said yes, because the rest was done.
+func (a hooksAnswer) cannot(setup *core.Setup, text string) error {
 	if a.accept {
 		return errors.New(text)
 	}
 	setup.Left = append(setup.Left, text)
 	return nil
+}
+
+func (a hooksAnswer) withoutPreCommit(found program.Finding) string {
+	if found.Kept != "" {
+		return "the hooks were not installed: " + found.Err().Error()
+	}
+	return "there is no pre-commit on this machine, so the hooks were not installed; install it, as with pipx install pre-commit or brew install pre-commit " +
+		"(https://pre-commit.com/#install), and run " + a.command + " again"
 }
 
 func confirmPreCommit(found program.Finding) error {
@@ -124,7 +139,7 @@ func howToConfirm(found program.Finding) string {
 	return "xp edit settings " + program.Flag(found.Name, found.Found)
 }
 
-func writeSetup(stdout io.Writer, setup core.Setup) error {
+func writeSetup(stdout io.Writer, setup core.Setup, isWhole bool) error {
 	var lines []string
 	lines = append(lines, setup.Done...)
 	for _, one := range setup.InPlace {
@@ -133,7 +148,7 @@ func writeSetup(stdout io.Writer, setup core.Setup) error {
 	for _, one := range setup.Left {
 		lines = append(lines, capitalized(one))
 	}
-	if len(setup.Done)+len(setup.Left) == 0 {
+	if isWhole && len(setup.Done)+len(setup.Left) == 0 {
 		lines = append(lines, "All is in place.")
 	}
 	_, err := fmt.Fprintln(stdout, strings.Join(lines, "\n"))

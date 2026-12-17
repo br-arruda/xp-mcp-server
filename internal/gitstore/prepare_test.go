@@ -20,12 +20,12 @@ const (
 
 func prepare(t *testing.T, store gitstore.Store, want ...string) {
 	t.Helper()
-	written, err := store.Prepare()
+	prepared, err := store.Prepare()
 	if err != nil {
 		t.Fatalf("Prepare() error = %v", err)
 	}
-	if !slices.Equal(written, want) {
-		t.Errorf("Prepare() = %v, want %v", written, want)
+	if !slices.Equal(prepared.Written, want) {
+		t.Errorf("Prepare() = %+v, want %v", prepared, want)
 	}
 }
 
@@ -162,4 +162,85 @@ func TestTheHooksHaveFixedVersionsAndOnlyThoseOfMarkdownRewriteFiles(t *testing.
 	if want := []string{"end-of-file-fixer v6.0.0", "trailing-whitespace v6.0.0", "markdownlint-cli2 v0.20.0"}; !slices.Equal(seeMarkdown, want) {
 		t.Errorf("only the markdown of the records is seen by %v, want %v", seeMarkdown, want)
 	}
+}
+
+func ignoreHooksFile(t *testing.T, root string) {
+	t.Helper()
+	gittest.WriteFile(t, filepath.Join(root, ".git/info/exclude"), hooksFile+"\n")
+}
+
+func TestTheFilesOfTheHooksThatThePersonIgnoresStayOnlyHere(t *testing.T) {
+	for name, ignore := range map[string]func(t *testing.T, root string){
+		"by a rule of the repository": ignoreHooksFile,
+		"by the .gitignore":           func(t *testing.T, root string) { writeRules(t, root, hooksFile+"\n") },
+		"by a rule for all their repositories": func(t *testing.T, root string) {
+			config := filepath.Join(t.TempDir(), "config")
+			gittest.WriteFile(t, config, "[core]\nexcludesFile = "+config+".ignore\n")
+			gittest.WriteFile(t, config+".ignore", hooksFile+"\n")
+			t.Setenv("GIT_CONFIG_GLOBAL", config)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, _, remote := twoHosts(t)
+			ignore(t, here.root)
+			gittest.WriteFile(t, filepath.Join(here.root, hooksFile), "mine: PRIVATE\n")
+
+			mustWrite(t, here.Store, "more", story, titled("more"))
+			here.mustSync(t)
+			prepared, err := here.Prepare()
+			here.mustSync(t)
+
+			if err != nil || !slices.Equal(prepared.Written, []string{markdownFile}) || !slices.Equal(prepared.Ignored, []string{hooksFile}) {
+				t.Errorf("Prepare() = %+v (%v), want only %s written and %s ignored", prepared, err, markdownFile, hooksFile)
+			}
+			if strings.Contains(gittest.Git(t, remote, "cat-file", "--batch-all-objects", "--batch"), "PRIVATE") {
+				t.Error("the remote has what the person ignores")
+			}
+			checkContent(t, here.root, "../../"+hooksFile, "mine: PRIVATE\n")
+		})
+	}
+}
+
+func TestAFileOfTheHooksTakenOutOfGitByThePersonGoesOutAndStaysInTheFolder(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.mustSync(t)
+	there.mustSync(t)
+	ignoreHooksFile(t, here.root)
+	gittest.Git(t, here.root, "rm", "--quiet", "--cached", hooksFile)
+
+	here.mustSync(t)
+	there.mustSync(t)
+
+	if _, err := os.Stat(filepath.Join(here.root, hooksFile)); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(filepath.Join(there.root, hooksFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the other host still has it (%v)", err)
+	}
+	checkStatus(t, here.root, "")
+}
+
+func TestAReadingWritesNoRulesBecauseOfAFileThatThePersonIgnores(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	withoutRules(t, here.root)
+	ignoreHooksFile(t, here.root)
+	gittest.WriteFile(t, filepath.Join(here.root, hooksFile), "mine\n")
+
+	here.mustExchange(t)
+
+	checkCommits(t, here.root, "by a person D .gitignore")
+}
+
+func TestAFileThatThePersonIgnoresIsNotLostWhenAnotherHostSendsOne(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	ignoreHooksFile(t, here.root)
+	gittest.WriteFile(t, filepath.Join(here.root, hooksFile), "mine\n")
+	prepare(t, there.Store, hooksFile, markdownFile)
+	there.mustSync(t)
+
+	out := here.Sync()
+
+	checkSays(t, out, 0, hooksFile)
+	checkContent(t, here.root, "../../"+hooksFile, "mine\n")
 }

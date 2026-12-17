@@ -196,12 +196,15 @@ has it. Change that password or key where it is used.
 
 `xp setup` completes the repository of the records, or creates it: the `.gitignore` above, `.pre-commit-config.yaml` and
 `.markdownlint.yaml`. The first write that creates the repository reminds you of it. Run again, it changes nothing, and it
-never writes over a file that is there; one that you deleted it writes again.
+never writes over a file that is there; one that you deleted it writes again. When git ignores one of the last two, it stays
+only on this machine.
 
 Then it asks about the hooks of [pre-commit](https://pre-commit.com/#install), which refuse a secret, a private key, a
 large file and the marks of a conflict, and correct the markdown, in the commits that you make there by hand and in
 those of `xp`. They are installed on each machine, only with your yes: about 600 MB are downloaded, and each commit takes
-about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`, and `xp setup` asks again after a no.
+about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`, and `xp setup` asks again after a no, or when git
+does not run them any more. With a `core.hooksPath` of your own, it says where that is set and installs nothing; when you had
+said yes before, `xp` goes on checking what it writes.
 With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the remote,
 and `xp setup` has only the hooks to ask about.
 
@@ -402,7 +405,7 @@ xp setup
 ```
 
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
-own, such as `## Notes`. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
+own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.

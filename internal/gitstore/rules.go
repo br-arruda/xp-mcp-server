@@ -49,6 +49,9 @@ func isDefault(name string, text []byte) bool {
 // What is in the folder is committed as it is; only where there is nothing the default is written.
 func (w writer) commitRoot(asked bool) (written []string, err error) {
 	w = w.whole()
+	if err := w.commitRootTakenOut(); err != nil {
+		return nil, err
+	}
 	for _, file := range rootFiles {
 		there, err := w.look(file.name)
 		if err != nil {
@@ -105,9 +108,38 @@ func (w writer) commitRootFile(file rootFile) error {
 	return w.commit(paths, message)
 }
 
-// A file may ignore itself, and what it keeps out still has to stay out when another one arrives.
+// The rules may ignore themselves, and what they keep out still has to stay out when others arrive. The other files,
+// when the person ignores them, are only of this host.
 func (w writer) changedAtRoot() ([]uncommitted, error) {
-	return w.status(append([]string{"--ignored", "--"}, RootFiles()...)...)
+	changed, err := w.status(append([]string{"--ignored", "--"}, RootFiles()...)...)
+	if err != nil || len(changed) == 0 {
+		return nil, err
+	}
+	ignored, err := w.ignoredAtRoot()
+	return slices.DeleteFunc(changed, func(entry uncommitted) bool { return slices.Contains(ignored, entry.file) }), err
+}
+
+func (w writer) ignoredAtRoot() ([]string, error) {
+	var names []string
+	for _, file := range rootFiles {
+		if !file.comesBack {
+			names = append(names, file.name)
+		}
+	}
+	return w.ignoredIn(w.root, w.there(names))
+}
+
+func (w writer) commitRootTakenOut() error {
+	answer, err := w.run(nil, append([]string{"diff", "--cached", "--name-only", "--diff-filter=D", "--no-renames", "-z", "--"}, RootFiles()...)...)
+	if err != nil || answer == "" {
+		return err
+	}
+	ignored, err := w.ignoredAtRoot()
+	if err != nil {
+		return err
+	}
+	out := slices.DeleteFunc(split(answer), func(file string) bool { return !slices.Contains(ignored, file) })
+	return w.takeOut(out, "The "+strings.Join(out, " and the ")+" of the records taken out by hand")
 }
 
 func (s Store) Exists() bool {
@@ -115,9 +147,12 @@ func (s Store) Exists() bool {
 	return err == nil
 }
 
-// Prepare completes the repository with what is missing, because a person asked for it, and answers the files that
-// it wrote. It leaves nothing to tell about the creation.
-func (s Store) Prepare() (written []string, err error) {
+// Prepared are the files that Prepare wrote, and those that the person ignores, which go to no other host.
+type Prepared struct{ Written, Ignored []string }
+
+// Prepare completes the repository with what is missing, because a person asked for it. It leaves nothing to tell
+// about the creation.
+func (s Store) Prepare() (done Prepared, err error) {
 	err = s.locked(func(w writer) error {
 		w = w.whole()
 		if err := w.open(); err != nil {
@@ -128,11 +163,14 @@ func (s Store) Prepare() (written []string, err error) {
 		}
 		// What a try that is done again wrote was written too.
 		now, err := w.commitRoot(true)
-		written = append(written, now...)
+		done.Written = append(done.Written, now...)
+		if err == nil {
+			done.Ignored, err = w.ignoredAtRoot()
+		}
 		return err
 	})
 	if err != nil {
-		return written, err
+		return done, err
 	}
-	return written, s.Told(Notices{Created: true})
+	return done, s.Told(Notices{Created: true})
 }

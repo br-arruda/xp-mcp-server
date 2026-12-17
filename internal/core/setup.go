@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
@@ -27,12 +28,16 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 	if w.repository == (Repository{}) {
 		return Setup{}, errNotOpened
 	}
-	if label == "" && len(w.config.AllOf(w.name())) > 1 {
-		chosen, err := w.chooseHere(label)
-		if err != nil {
+	// To look for the project may bring the records of another host, and so create the repository.
+	places, existed := w.config.AllOf(w.name()), map[string]bool{}
+	for _, place := range places {
+		existed[place.Folder] = w.storeIn(place).Exists()
+	}
+	if label != "" || len(places) > 1 {
+		var err error
+		if label, err = w.chooseHere(label); err != nil {
 			return Setup{}, err
 		}
-		label = chosen
 	}
 	place := w.config.Of(w.name(), label)
 	setup := Setup{Folder: place.Folder, store: w.storeIn(place), accepted: w.config.Hooks[place.Folder]}
@@ -41,28 +46,34 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 	if err != nil {
 		return Setup{}, err
 	}
-	if repository := "the repository of the records in " + place.Folder; setup.store.Exists() {
+	if repository := "the repository of the records in " + place.Folder; existed[place.Folder] {
 		setup.InPlace = append(setup.InPlace, repository)
 	} else {
 		setup.Done = append(setup.Done, "Created "+repository)
 	}
 	// Another host may have the files already.
 	w.keep(place, setup.store.ExchangeNow())
-	written, err := setup.store.Prepare()
+	prepared, err := setup.store.Prepare()
 	if err != nil {
 		return Setup{}, err
 	}
 	missing := map[string]bool{}
-	for _, file := range written {
+	said := func(file string) string {
+		if slices.Contains(prepared.Ignored, file) {
+			return file + ", which git ignores, so it stays only on this machine"
+		}
+		return file
+	}
+	for _, file := range prepared.Written {
 		missing[file] = true
-		setup.Done = append(setup.Done, "Wrote "+file)
+		setup.Done = append(setup.Done, "Wrote "+said(file))
 	}
 	for _, file := range gitstore.RootFiles() {
 		if !missing[file] {
-			setup.InPlace = append(setup.InPlace, file)
+			setup.InPlace = append(setup.InPlace, said(file))
 		}
 	}
-	if len(written) > 0 {
+	if len(prepared.Written) > 0 {
 		w.exchange(place)
 	}
 	if !downloaded {
@@ -92,7 +103,7 @@ Python and Node that they need, about 600 MB, to its cache. From then on each wr
 the markdown is corrected.`, s.Folder)
 }
 
-// HasHooks answers whether the person accepted the hooks and they are installed.
+// HasHooks answers whether the person accepted the hooks and git runs them.
 func (s *Setup) HasHooks() bool {
 	has := s.accepted && s.store.HasHooks()
 	if has {
@@ -100,6 +111,22 @@ func (s *Setup) HasHooks() bool {
 	}
 	return has
 }
+
+// WhyNoHooks says what keeps the hooks from being installed, or nothing.
+func (s Setup) WhyNoHooks() (string, error) {
+	elsewhere, err := s.store.HooksElsewhere()
+	if err != nil || elsewhere == "" {
+		return "", err
+	}
+	why := "git would not run the hooks of the records, because a setting gives another folder for all hooks: " + elsewhere
+	if s.accepted {
+		why += "; your own commits are not looked at, while xp goes on checking what it writes"
+	}
+	return why + "; take it out, as with git config --global --unset core.hooksPath when it is of all your repositories", nil
+}
+
+// WereAccepted is for hooks that git does not run, because what it runs was changed after the yes.
+func (s Setup) WereAccepted() bool { return s.accepted }
 
 // AcceptHooks keeps the answer only when the hooks are installed, so that it is never of what does not run.
 func (s *Setup) AcceptHooks() error {

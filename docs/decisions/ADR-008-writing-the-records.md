@@ -40,11 +40,16 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - **Hooks of git are offered, never imposed.** `xp setup` completes the root with `.pre-commit-config.yaml`, whose hooks
   have fixed versions, and `.markdownlint.yaml`, by the same rules of the `.gitignore`: never over what a person wrote,
   committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted.
+  When the person ignores them they are only of that host: unlike the `.gitignore`, they keep no secret out, so xp
+  commits neither, and `xp setup` says so.
   The searches (secrets, private keys, large files, marks of a conflict) see every file; what rewrites sees only
   markdown, and no code of a spike. The rules of markdown that only complain, and cannot correct, are off, so that the
   hooks accept every file that xp writes. Installing the hooks downloads programs and makes each write slower, so the person
   is asked, on each machine (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before
-  they are installed, so a failure of the network leaves no hook that would stop a commit. Who creates the repository is
+  they are installed, so a failure of the network leaves no hook that would stop a commit. They count as in place only when the person accepted
+  them and the hook that git would run there, with their configuration, is the one of pre-commit; with a `core.hooksPath`
+  of the person they are not installed, because pre-commit refuses to with one. A yes given before holds for what xp writes
+  also then. Who creates the repository is
   told once about `xp setup`; no tool of the server runs it.
 - **What xp writes goes through the hooks, where the person accepted them.** xp still commits with no hook of git. It
   calls `pre-commit run` itself, before it changes anything, in a repository apart inside `.git`, which has only the
