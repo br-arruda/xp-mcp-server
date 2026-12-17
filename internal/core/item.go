@@ -61,7 +61,7 @@ type Item struct {
 	// All the text of the file, which only the command line prints: an assistant asks for it apart.
 	Sections []Section `json:"-"`
 	// There may be sections that could not be read.
-	IsTextUnread bool `json:"-"`
+	IsUnreadable bool `json:"-"`
 }
 
 // What an item needs is left out of the version, because it comes from the others: what was read of this
@@ -94,7 +94,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Needs: planOf(project).needs(held), Code: w.codeOf(held),
 		Path: w.pathOf(held.Path), Problems: w.problems(concerning(project.ToCorrect(), ofNumber(project, held.Number))),
 	}
-	item.Sections, item.IsTextUnread = w.sectionsOfItem(project, held)
+	item.Sections, item.IsUnreadable = w.sectionsOfItem(project, held)
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {
 		item.StartedOn = held.StartedOn

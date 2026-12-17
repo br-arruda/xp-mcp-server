@@ -131,6 +131,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
 		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready or waiting, in_progress, done or discarded")
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
+		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open; "+sectionNamesUsage)
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
 		if err := parse(flags, args); err != nil {
 			return err
@@ -147,15 +148,23 @@ func itemList(plural, itemType, noun string) subcommand {
 		if err != nil {
 			return err
 		}
-		return writeRecord(stdout, *output, items, func() error { return writeItems(stdout, items, noun) })
+		write := writeItems
+		if filter.Only != "" {
+			write = writeItemsWithSections
+		}
+		return writeRecord(stdout, *output, items, func() error { return write(stdout, items, noun) })
 	}
+}
+
+func writeNothingToList(out *printer, noun string) {
+	out.printf("There is no %s to list in this project.\n", noun)
 }
 
 func writeItems(w io.Writer, items core.Items, noun string) error {
 	return writeTable(w, func(out *printer) {
 		out.printf("Project %s\n\n", items.Project)
 		if len(items.Items) == 0 {
-			out.printf("There is no %s to list in this project.\n", noun)
+			writeNothingToList(out, noun)
 		} else {
 			out.printf("NUMBER\tTYPE\tITERATION\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}
@@ -212,12 +221,12 @@ func showIteration(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	iteration, err := workspace.ReadIteration(*project, flags.Arg(0))
+	iteration, err := workspace.ReadIteration(*project, flags.Arg(0), "")
 	if err != nil {
 		return err
 	}
 	if *only != "" {
-		return shown{iterationType, iteration.Number, iteration.Title, "", iteration.Problems, iteration.Sections, iteration.IsTextUnread}.write(stdout, *output, *only)
+		return shown{iterationType, iteration.Number, iteration.Title, "", iteration.Problems, iteration.Sections, iteration.IsUnreadable}.write(stdout, *output, *only)
 	}
 	record := struct {
 		core.WholeIteration

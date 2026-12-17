@@ -1,6 +1,8 @@
 package core
 
 import (
+	"cmp"
+	"fmt"
 	"io/fs"
 	"path"
 	"slices"
@@ -227,10 +229,12 @@ type WholeIteration struct {
 	Problems          []string `json:"problems,omitempty"`
 	// Both as in an item.
 	Sections     []Section `json:"-"`
-	IsTextUnread bool      `json:"-"`
+	IsUnreadable bool      `json:"-"`
 }
 
-func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
+// ReadIteration answers each item with the sections asked for, if any, as ReadItems does, and then nothing of what is to
+// be done.
+func (w Workspace) ReadIteration(project, given, only string) (WholeIteration, error) {
 	number, err := parseIterationNumber(given)
 	if err != nil {
 		return WholeIteration{}, err
@@ -243,12 +247,16 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 		}
 		whole.Project, whole.Iteration = project.Label, w.answerIteration(held)
 		plan := planOf(project)
-		whole.Items = plan.list(held, ItemFilter{})
-		whole.Tracks = plan.tracksOf(project, held)
-		whole.Proposals = proposalsIn(project, held)
+		if whole.Items, err = w.list(project, plan.inOrder(held.Items), only); err != nil {
+			return err
+		}
+		if only == "" {
+			whole.Tracks = plan.tracksOf(project, held)
+			whole.Proposals = proposalsIn(project, held)
+		}
 		whole.IsUnjudged = len(project.Problems) > 0
 		whole.IsBrokenElsewhere = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) < len(project.Problems)
-		whole.Sections, whole.IsTextUnread = w.sectionsOf(project, held.Path)
+		whole.Sections, whole.IsUnreadable = w.sectionsOf(project, held.Path)
 		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})
@@ -263,6 +271,9 @@ type ItemFilter struct {
 	Created   Days
 	// Of what is done or discarded.
 	Closed Days
+	// The names of the sections to answer, with commas. With them the items are in the order in which they were done, and
+	// then what is open.
+	Only string
 }
 
 type Items struct {
@@ -277,13 +288,18 @@ type ListedItem struct {
 	Priority  string `json:"priority"`
 	Iteration int    `json:"iteration"`
 	Status    string `json:"status"`
+	ChosenSections
+	// Those asked for that it does not have, by the names that were given.
+	MissingSections []string `json:"missing_sections,omitempty"`
+	// There may be sections, and problems says what to correct.
+	IsUnreadable bool `json:"is_unreadable,omitempty"`
 }
 
 func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
 		return Items{}, unknownStatus("item", filter.Status, itemStatuses)
 	}
-	items := Items{Items: []ListedItem{}}
+	var items Items
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
 		items.Project, items.Problems = project.Label, w.problems(project.ToCorrect())
 		iterations := project.Iterations
@@ -299,23 +315,74 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 			iterations = []records.Iteration{only}
 		}
 		plan := planOf(project)
+		var chosen []records.Item
 		for _, iteration := range iterations {
-			items.Items = append(items.Items, plan.list(iteration, filter)...)
+			chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), filter.leavesOut)...)
 		}
-		return nil
+		var err error
+		items.Items, err = w.list(project, chosen, filter.Only)
+		return err
 	})
 	return items, err
 }
 
-func (p plan) list(iteration records.Iteration, filter ItemFilter) []ListedItem {
-	listed := []ListedItem{}
-	for _, item := range p.inOrder(iteration.Items) {
-		if (filter.Type == "" || item.Type == filter.Type) &&
-			(filter.Status == "" || item.Status == filter.Status) && filter.Created.have(item.CreatedAt) && filter.Closed.have(item.ClosedAt) {
-			listed = append(listed, ListedItem{
-				ItemLine: p.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
-			})
+func (f ItemFilter) leavesOut(item records.Item) bool {
+	return f.Type != "" && item.Type != f.Type || f.Status != "" && item.Status != f.Status ||
+		!f.Created.have(item.CreatedAt) || !f.Closed.have(item.ClosedAt)
+}
+
+func (w Workspace) list(project records.Project, items []records.Item, only string) ([]ListedItem, error) {
+	plan := planOf(project)
+	if only != "" {
+		items = asTheyWereDone(items)
+	}
+	listed := make([]ListedItem, len(items))
+	for n, item := range items {
+		listed[n] = ListedItem{
+			ItemLine: plan.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
 		}
 	}
-	return listed
+	if only == "" {
+		return listed, nil
+	}
+	return listed, w.addSections(project, items, listed, only)
+}
+
+func (w Workspace) addSections(project records.Project, items []records.Item, listed []ListedItem, only string) error {
+	var all []Section
+	ofItem := make([][]Section, len(items))
+	for n, item := range items {
+		sections, isUnreadable := w.sectionsOfItem(project, item)
+		// A heading with nothing below it says nothing.
+		ofItem[n] = slices.DeleteFunc(sections, func(section Section) bool { return section.Text == "" })
+		listed[n].IsUnreadable = isUnreadable
+		all = append(all, ofItem[n]...)
+	}
+	known := slices.Clone(all)
+	for _, name := range sectionNames {
+		known = append(known, Section{Name: name, Heading: project.Settings.Sections[name]})
+	}
+	names, err := NamesOfSections(only, known, func(name string) error {
+		return fmt.Errorf("no story or spike chosen has a section %q; they have %s", name, cmp.Or(Headings(all), "none"))
+	})
+	if err != nil {
+		return err
+	}
+	for n := range listed {
+		listed[n].ChosenSections = ChooseSections(ofItem[n], names)
+		if !listed[n].IsUnreadable {
+			listed[n].MissingSections = missing(names, ofItem[n])
+		}
+	}
+	return nil
+}
+
+func missing(names []string, sections []Section) []string {
+	var absent []string
+	for _, name := range names {
+		if !slices.ContainsFunc(sections, func(section Section) bool { return section.IsNamed(name) }) {
+			absent = append(absent, name)
+		}
+	}
+	return absent
 }

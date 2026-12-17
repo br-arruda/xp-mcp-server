@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"maps"
 	"os"
 	"reflect"
 	"regexp"
@@ -144,6 +145,128 @@ func TestEveryListIsNarrowedByTheLocalDaysOfTheCreationAndOfTheConclusionBothEnd
 	_, stderr, status := runXP(t, checkout, "list", "items", "--closed-since", "yesterday")
 	if want := `xp list: invalid value "yesterday" for flag -closed-since: give a day as 2026-12-17` + "\n"; stderr != want || status != 2 {
 		t.Errorf("xp list items --closed-since yesterday: error output %q, exit status %d; want %q and 2", stderr, status, want)
+	}
+}
+
+// projectWithOutcomes has in iteration 1 the stories 1, done last, 3, open, and 5, discarded, and the spike 2, done first; and
+// in iteration 2 the spike 4, done between them.
+func projectWithOutcomes(t *testing.T, checkout string) {
+	t.Helper()
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, workspace, "feature-a")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story open")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	mustRun(t, checkout, "create", "spike", "--iteration", "2", "--uncertainties", "Why?", "--time-box", "1h", "Spike two")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story out")
+	mustRun(t, checkout, "status", "--decisions", "- Files, because an editor opens them.", "--result", "It signs\tin.", "1", "done")
+	mustRun(t, checkout, "status", "--findings", "It does.", "--decisions", "none", "--result", "A report.", "2", "done")
+	mustRun(t, checkout, "status", "--findings", "Because.", "--decisions", "none", "--result", "Another.", "4", "done")
+	mustRun(t, checkout, "status", "--reason", "Not needed", "5", "discarded")
+	setField(t, recordPath("feature-a/it01/S001.md"), "closed_at", "2026-12-17T10:00:00.000Z")
+	setField(t, recordPath("feature-a/it01/K002/README.md"), "closed_at", "2026-12-15T10:00:00.000Z")
+	setField(t, recordPath("feature-a/it02/K004/README.md"), "closed_at", "2026-12-16T10:00:00.000Z")
+	setField(t, recordPath("feature-a/it01/S005.md"), "closed_at", "2026-12-14T10:00:00.000Z")
+}
+
+func TestAListOfSectionsHasTheItemsInTheOrderInWhichTheyWereDoneAndThenWhatIsOpen(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithOutcomes(t, checkout)
+	const (
+		project = "Project feature-a\n"
+		first   = "\n# Spike 2: Spike one\n"
+		last    = "\n# Story 1: Story one\n"
+	)
+
+	for _, run := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"items", "--only", "decisions,result", "--iteration", "1"}, project +
+			first + "\n## Decisions\n\nnone\n\n## Result\n\nA report.\n" +
+			last + "\n## Decisions\n\n- Files, because an editor opens them.\n\n## Result\n\nIt signs\tin.\n" +
+			"\n# Story 3: Story open (ready)\n\nIt has no \"decisions\" and no \"result\".\n" +
+			"\n# Story 5: Story out (discarded)\n\nIt has no \"decisions\" and no \"result\".\n"},
+		{[]string{"items", "--only", "decisions", "--iteration", "1", "--status", "done"}, project +
+			first + "\n## Decisions\n\nnone\n" + last + "\n## Decisions\n\n- Files, because an editor opens them.\n"},
+		{[]string{"spikes", "--only", "findings"}, project +
+			first + "\n## Findings\n\nIt does.\n" + "\n# Spike 4: Spike two\n\n## Findings\n\nBecause.\n"},
+		{[]string{"spikes", "--only", "Findings", "--closed-since", "2026-12-16"}, project + "\n# Spike 4: Spike two\n\n## Findings\n\nBecause.\n"},
+		{[]string{"stories", "--only", "result", "--iteration", "2"}, project + "\nThere is no story to list in this project.\n"},
+	} {
+		if listed := mustRun(t, checkout, append([]string{"list"}, run.args...)...); listed != run.want {
+			t.Errorf("xp list %q printed\n%s\nwant\n%s", run.args, listed, run.want)
+		}
+	}
+}
+
+func TestAnItemDoneBeforeThereWereDecisionsAndResultsSaysThatItHasNone(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	story := recordPath("feature-a/it01/S001.md")
+	setField(t, story, "status", "done\nclosed_at: 2026-12-01")
+	changeBody(t, story, storyText+"\n## Result\n\n## Notes, by hand\n\nSlow.\n")
+
+	for only, want := range map[string]string{
+		"decisions,result":                       "\nIt has no \"decisions\" and no \"result\".\n",
+		"result, notes by hand":                  "",
+		"notes, by hand":                         "\n## Notes, by hand\n\nSlow.\n",
+		"Acceptance-criteria, result, decisions": "\n## Acceptance criteria\n\nIt works.\n\nIt has no \"result\" and no \"decisions\".\n",
+	} {
+		printed, stderr, status := runXP(t, checkout, "list", "items", "--only", only)
+		if want == "" {
+			if refused := `xp list: no story or spike chosen has a section "notes by hand"; they have "Acceptance criteria", "Notes, by hand"` + "\n"; printed != "" || stderr != refused || status != 1 {
+				t.Errorf("xp list items --only %q printed %q, error output %q, exit status %d; want nothing, %q and 1", only, printed, stderr, status, refused)
+			}
+			continue
+		}
+		if want = "Project feature-a\n\n# Story 1: Story one\n" + want; printed != want {
+			t.Errorf("xp list items --only %q printed\n%s\nwant\n%s", only, printed, want)
+		}
+	}
+}
+
+func TestAListOfSectionsSaysWhichFileCouldNotBeReadAndNotThatItHasNoSection(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	story := recordPath("feature-a/it01/S001.md")
+	writeFile(t, story, "No fields."+storyText)
+
+	listed := mustRun(t, checkout, "list", "items", "--only", "result")
+	asJSON := decode(t, mustRun(t, checkout, "list", "items", "--only", "result", "--output", "json"))["items"].([]any)[0].(map[string]any)
+
+	if strings.Contains(listed, "It has no") || !strings.Contains(listed, "\n\nIts sections cannot be read; what to correct in its file is below.\n\nTo correct by hand:\n  "+story+":1: ") {
+		t.Errorf("xp list items --only printed\n%s\nwant that the sections of story 1 cannot be read, and what to correct", listed)
+	}
+	if asJSON["is_unreadable"] != true || asJSON["missing_sections"] != nil {
+		t.Errorf("xp list items --only --output json answered %v, want its text unread and no section missing", asJSON)
+	}
+}
+
+func TestAListOfSectionsForAProgramHasTheItemsOfTheListWithTheirSections(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithOutcomes(t, checkout)
+	changeBody(t, recordPath("feature-a/it01/S003.md"), storyText+"\n## Notes\n\nSlow.\n")
+
+	for _, format := range []string{"json", "yaml"} {
+		answer := decodeOutput(t, format, mustRun(t, checkout, "list", "stories", "--only", "result,notes", "--output", format))
+
+		item := func(number float64, title, status string, more map[string]any) any {
+			all := map[string]any{"number": number, "title": title, "type": "story", "priority": "normal", "iteration": 1.0, "status": status}
+			maps.Copy(all, more)
+			return all
+		}
+		want := map[string]any{"project": "feature-a", "items": []any{
+			item(1, "Story one", "done", map[string]any{"points": 2.0, "result": "It signs\tin.", "missing_sections": []any{"notes"}}),
+			item(3, "Story open", "pending", map[string]any{"other_sections": []any{map[string]any{"heading": "Notes", "text": "Slow."}}, "missing_sections": []any{"result"}}),
+			item(5, "Story out", "discarded", map[string]any{"missing_sections": []any{"result", "notes"}}),
+		}}
+		if !reflect.DeepEqual(answer, want) {
+			t.Errorf("xp list stories --only --output %s answered\n%v\nwant\n%v", format, answer, want)
+		}
 	}
 }
 

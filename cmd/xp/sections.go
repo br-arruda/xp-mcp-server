@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -26,8 +27,10 @@ func withoutField(sections []core.Section) []core.Section {
 }
 
 func onlyFlag(flags *flag.FlagSet) *string {
-	return flags.String("only", "", "print only these `sections` below the title, by their headings or by the names that xp gives them, such as decisions,result")
+	return flags.String("only", "", "print only these `sections` below the title, "+sectionNamesUsage)
 }
+
+const sectionNamesUsage = "by their headings or by the names that xp gives them, such as decisions,result"
 
 // shown is what is printed of any record when only some of its sections are asked for.
 type shown struct {
@@ -36,84 +39,81 @@ type shown struct {
 	title, version string
 	problems       []string
 	sections       []core.Section
-	isTextUnread   bool
+	isUnreadable   bool
 }
 
 func (s shown) write(w io.Writer, format outputFormat, only string) error {
-	var err error
-	if s.sections, err = s.named(only); err != nil {
+	names, err := core.NamesOfSections(only, s.sections, s.hasNo)
+	if err != nil {
 		return err
 	}
-	return writeRecord(w, format, s.record(), func() error {
+	chosen := core.ChooseSections(s.sections, names)
+	record := struct {
+		Type   string `json:"type"`
+		Number int    `json:"number"`
+		Title  string `json:"title"`
+		// It goes with the sections, because a change of them needs it.
+		Version  string   `json:"version,omitempty"`
+		Problems []string `json:"problems,omitempty"`
+		core.ChosenSections
+	}{s.recordType, s.number, s.title, s.version, s.problems, chosen}
+	return writeRecord(w, format, record, func() error {
 		out := printer{w: w}
 		out.printf("%s %d: %s\n", capitalized(s.recordType), s.number, s.title)
-		writeSections(&out, s.sections)
+		writeSections(&out, chosen.InOrder)
 		writeProblems(&out, s.problems)
 		return out.err
 	})
 }
 
-// The version goes with the sections, because a change of them needs it.
-func (s shown) record() map[string]any {
-	record := map[string]any{"type": s.recordType, "number": s.number, "title": s.title}
-	if s.version != "" {
-		record["version"] = s.version
-	}
-	if len(s.problems) > 0 {
-		record["problems"] = s.problems
-	}
-	for _, section := range s.sections {
-		if section.HasField {
-			record[section.Name] = section.Text
-		}
-	}
-	if others := withoutField(s.sections); len(others) > 0 {
-		record["other_sections"] = others
-	}
-	return record
-}
-
-func (s shown) named(only string) ([]core.Section, error) {
-	// A heading may have a comma of its own.
-	names := []string{only}
-	if !slices.ContainsFunc(s.sections, func(section core.Section) bool { return isNamed(section, only) }) {
-		names = strings.Split(only, ",")
-	}
-	for _, name := range names {
-		if !slices.ContainsFunc(s.sections, func(section core.Section) bool { return isNamed(section, name) }) {
-			return nil, s.hasNo(strings.TrimSpace(name))
-		}
-	}
-	var chosen []core.Section
-	for _, section := range s.sections {
-		if slices.ContainsFunc(names, func(name string) bool { return isNamed(section, name) }) {
-			chosen = append(chosen, section)
-		}
-	}
-	return chosen, nil
-}
-
-func isNamed(section core.Section, name string) bool {
-	name = strings.TrimSpace(name)
-	return name != "" && (strings.EqualFold(section.Heading, name) || strings.EqualFold(section.Name, strings.ReplaceAll(name, "-", "_")))
-}
-
 func (s shown) hasNo(name string) error {
-	if s.isTextUnread {
+	if s.isUnreadable {
 		command := "xp show"
 		if s.recordType == iterationType {
 			command += " " + iterationType
 		}
 		return fmt.Errorf("the sections of %s %d cannot be read; %s %d says what to correct in its file", s.recordType, s.number, command, s.number)
 	}
-	var there []string
-	for _, section := range s.sections {
-		if section.Heading != "" {
-			there = append(there, fmt.Sprintf("%q", section.Heading))
-		}
-	}
-	if len(there) == 0 {
+	there := core.Headings(s.sections)
+	if there == "" {
 		return fmt.Errorf("%s %d has no section %q, nor any other", s.recordType, s.number, name)
 	}
-	return fmt.Errorf("%s %d has no section %q; it has %s", s.recordType, s.number, name, strings.Join(there, ", "))
+	return fmt.Errorf("%s %d has no section %q; it has %s", s.recordType, s.number, name, there)
+}
+
+// The title is a heading, as those of the sections of its item are, so that each item stands out from the one before.
+func writeItemsWithSections(w io.Writer, items core.Items, noun string) error {
+	out := printer{w: w}
+	out.printf("Project %s\n", items.Project)
+	if len(items.Items) == 0 {
+		out.printf("\n")
+		writeNothingToList(&out, noun)
+	}
+	for _, item := range items.Items {
+		out.printf("\n# %s %d: %s%s\n", capitalized(item.Type), item.Number, item.Title, unlessDone(item))
+		writeSections(&out, item.InOrder)
+		if item.IsUnreadable {
+			out.printf("\nIts sections cannot be read; what to correct in its file is below.\n")
+		}
+		if len(item.MissingSections) > 0 {
+			out.printf("\nIt has no %s.\n", quoted(item.MissingSections, " and no "))
+		}
+	}
+	writeProblems(&out, items.Problems)
+	return out.err
+}
+
+func unlessDone(item core.ListedItem) string {
+	if item.Status == "done" {
+		return ""
+	}
+	return " (" + stateInWords(item.State) + ")"
+}
+
+func quoted(names []string, between string) string {
+	quotes := make([]string, len(names))
+	for n, name := range names {
+		quotes[n] = strconv.Quote(name)
+	}
+	return strings.Join(quotes, between)
 }

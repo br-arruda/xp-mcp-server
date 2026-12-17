@@ -59,7 +59,7 @@ func TestNothingIsJudgedWhileAFileOfTheProjectHasAProblem(t *testing.T) {
 			breakByHand(t)
 
 			checkProposals(t, workspace)
-			if whole, err := workspace.ReadIteration("", "1"); err != nil || whole.Proposals != nil {
+			if whole, err := workspace.ReadIteration("", "1", ""); err != nil || whole.Proposals != nil {
 				t.Errorf("iteration 1: proposals = %q (%v), want none", whole.Proposals, err)
 			}
 		})
@@ -178,7 +178,7 @@ func TestAnIterationHasTheProposalsThatTouchItsItems(t *testing.T) {
 		"2": {between, "5 depends on 3, which was discarded; take 3 out of what 5 depends on, or put another in its place",
 			"6 is low, and nothing open depends on it; it may leave iteration 2"},
 	} {
-		if whole, err := workspace.ReadIteration("", number); err != nil || !reflect.DeepEqual(whole.Proposals, want) {
+		if whole, err := workspace.ReadIteration("", number, ""); err != nil || !reflect.DeepEqual(whole.Proposals, want) {
 			t.Errorf("iteration %s: proposals = %q (%v), want %q", number, whole.Proposals, err, want)
 		}
 	}
@@ -191,7 +191,7 @@ func TestADependencyInALaterIterationIsSaidInBothIterations(t *testing.T) {
 	want := []string{"1 is in iteration 1, but depends on 2, which is in iteration 2; move 1 to iteration 2, move 2 to iteration 1, or take 2 out of what 1 depends on"}
 
 	for _, number := range []string{"1", "2"} {
-		if whole, err := workspace.ReadIteration("", number); err != nil || !reflect.DeepEqual(whole.Proposals, want) {
+		if whole, err := workspace.ReadIteration("", number, ""); err != nil || !reflect.DeepEqual(whole.Proposals, want) {
 			t.Errorf("iteration %s: proposals = %q (%v), want %q", number, whole.Proposals, err, want)
 		}
 	}

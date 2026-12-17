@@ -134,7 +134,7 @@ func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testi
 	}
 	checkRefused(t, "ReadItems()", errorOf(workspace.ReadItems(core.ItemFilter{Status: "open"})), `unknown item status "open"`)
 	checkRefused(t, "ReadItems()", errorOf(workspace.ReadItems(core.ItemFilter{Iteration: "7"})), "iteration 7 does not exist")
-	whole, err := workspace.ReadIteration("", "1")
+	whole, err := workspace.ReadIteration("", "1", "")
 	if err != nil || whole.Project != "sample" || whole.Title != "First" || !reflect.DeepEqual(whole.Items, all.Items[:2]) {
 		t.Errorf("ReadIteration() = %+v, %v, want it with its two items", whole, err)
 	}
@@ -152,7 +152,7 @@ func TestAnIterationThatCannotBeReadIsInTheBacklogWithItsItemsAndTakesNoOther(t 
 	}
 	_, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "a"})
 	checkRefused(t, "CreateStory()", err, "corrected by hand first", "it01/iteration.md:3: ")
-	whole, err := workspace.ReadIteration("", "2")
+	whole, err := workspace.ReadIteration("", "2", "")
 	if err != nil || len(whole.Problems) != 0 {
 		t.Errorf("ReadIteration(2) = %+v, %v, want no problem of the other", whole, err)
 	}

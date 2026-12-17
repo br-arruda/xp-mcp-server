@@ -87,7 +87,7 @@ func TestAnItemInProgressSaysWhatItStillNeedsAndADoneOneNothing(t *testing.T) {
 	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "in_progress"})
 	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
 
-	whole, err := workspace.ReadIteration("", "1")
+	whole, err := workspace.ReadIteration("", "1", "")
 
 	var got []string
 	for _, item := range whole.Items {

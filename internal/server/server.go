@@ -383,7 +383,7 @@ type readIterationArguments struct {
 }
 
 func readIteration(workspace core.Workspace, in readIterationArguments) (core.WholeIteration, error) {
-	return workspace.ReadIteration(in.Project, string(in.Number))
+	return workspace.ReadIteration(in.Project, string(in.Number), "")
 }
 
 type readItemArguments struct {
