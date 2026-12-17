@@ -156,6 +156,9 @@ func checkOutcome(item records.Item, change StatusChange) error {
 		}
 		return nil
 	}
+	if err := refuseNotMet(item); err != nil {
+		return err
+	}
 	needs := "concluding a " + item.Type + " needs "
 	if item.Result == "" && change.Result == "" {
 		return ArgumentError{Before: needs, Argument: resultField, After: ": in a few lines, what came out, with permalinks as the only evidence"}

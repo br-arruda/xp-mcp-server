@@ -16,6 +16,28 @@ func createStoryWith(t *testing.T, workspace core.Workspace, criteria string) co
 	return story
 }
 
+func TestDoneIsRefusedNamingEachCriterionNotMetAndHowToGoOn(t *testing.T) {
+	workspace := newProject(t)
+	long := strings.Repeat("very ", 40) + "long."
+	createStoryWith(t, workspace, "- [x] One.\n- Two "+long+"\n  - [x] Nested.\n- (client) Three.")
+	before := files(t)
+
+	_, err := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It works."})
+
+	checkRefused(t, "done", err, "story 1 cannot be done while these acceptance criteria are not met:\n  2. Two very", "very...\n  3. (client) Three.\n",
+		"change_item or xp edit", "ask them", "in the decisions")
+	if strings.Contains(err.Error(), "One.") || strings.Contains(err.Error(), long) {
+		t.Errorf("done error = %q, want only the first words of the ones not met", err)
+	}
+	checkSameFiles(t, before)
+
+	replaceByHand(t, "sample/it01/S001.md", "[ ] (client) Three", "[x] (client) Three")
+	replaceByHand(t, "sample/it01/S001.md", "[ ] Two", "[x] Two")
+	if done, err := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It works."}); err != nil || done.Status != "done" {
+		t.Errorf("done = %+v, %v, want what the person ticked by hand to be enough", done, err)
+	}
+}
+
 func TestACriterionWithNoBoxCountsAsNotMetAndOnlyAWriteOfTheCriteriaGivesItOne(t *testing.T) {
 	workspace := newProject(t)
 	writeByHand(t, "sample/it01/S001.md", "---\ntitle: Old\nstatus: pending\n---\n\n## Acceptance criteria\n\n- One.\n- Two.\n")
@@ -30,6 +52,8 @@ func TestACriterionWithNoBoxCountsAsNotMetAndOnlyAWriteOfTheCriteriaGivesItOne(t
 	if content := files(t)[storyFile]; !strings.Contains(content, "\n- One.\n- Two.\n") {
 		t.Errorf("after other changes the file is\n%s\nwant the criteria as they were", content)
 	}
+	_, err := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It works."})
+	checkRefused(t, "done", err, "\n  1. One.\n  2. Two.\n")
 	if edited, err := changeFields(workspace, t, "1", map[string]any{"acceptance_criteria": "- One.\n- [x] Two."}); err != nil || edited.AcceptanceCriteria != "- [ ] One.\n- [x] Two." {
 		t.Errorf("ChangeItem() = %+v, %v, want a box in each", edited, err)
 	}
