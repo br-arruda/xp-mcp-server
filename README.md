@@ -212,12 +212,14 @@ your own commits, and it says so.
 With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the
 remote, and `xp setup` has only the hooks to ask about.
 
-Your yes is for the files at the root of the records as you saw them, all but the `.gitignore`: a hook in
+Your yes is for the files at the root of the records as you saw them, the two above and any other that git tracks there,
+all but the `.gitignore`: a hook in
 `.pre-commit-config.yaml` is a command that runs on your machine, `.markdownlint-cli2.cjs` is a program, and
 `.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may hide a secret. When one is new, changed or gone, by a sync or
 by hand, `xp` runs no hook and refuses to write until you run `xp setup`, which shows what changed in each file and asks
 again; `git commit` by hand runs the hooks all the same. Reading goes on, and `xp sync` brings what is new and keeps here
-what you changed by hand. `--accept-hooks` accepts only what `xp setup` already showed.
+what you changed by hand. `--accept-hooks` accepts only what `xp setup` already showed. A file that git does not track, as
+a `.DS_Store` or a `.env`, came from no other machine: `xp` does not ask about it, and the hooks that it runs do not see it.
 
 With them, what `xp` writes is checked before it is written. A write that they refuse changes nothing, and says the file,
 the line and the rule, never the secret:
@@ -231,12 +233,13 @@ changed by hand stops every write of `xp` in that project, and `xp sync`, until 
 markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot
 correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses
 the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in
-a binary file, or in the name of a file or of a project. The rules of gitleaks are those of the files at the root: in what
-`xp` writes, `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` do not count. The same names beside the code of a spike are only
+a binary file, or in the name of a file or of a project. For rules of your own, commit a `.gitleaks.toml` at the root and
+accept it: in what `xp` writes, one that is not committed, `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` do not count. The same names beside the code of a spike are only
 code.
 
 When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and
-`xp` says why: `xp setup` downloads what is missing, and `xp setup --decline-hooks` goes on without them.
+`xp` says why. When it says that they took too long, try again first, since the first run after a download is slower.
+`xp setup` downloads what is missing, and `xp setup --decline-hooks` goes on without them.
 
 ### Editing by hand
 

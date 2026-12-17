@@ -59,8 +59,11 @@ saved after it looked. The records must be readable at every moment, and nobody'
   They travel by the remote and the hooks run with them: a hook in `.pre-commit-config.yaml` is a command,
   `.markdownlint-cli2.cjs` is a program, a script may be what a hook calls, and `.gitleaks.toml`, `.gitleaksignore` or
   `.gitattributes` may blind the search of secrets. So one that came from another host would act here with nobody looking.
+  - They are the ones that git tracks at the root, also when a rule ignores them, and the two that `xp setup` writes. A
+    stray file came from no other host, so it is not compared, and the check does not copy it, so it cannot act there.
   - A copy of each as it was accepted is in `.git/xp-hooks` of the records, which goes to no remote, so that `xp setup`
-    shows by its name what changed in each. One that is not text, or has more than 50 KB, is said by name and size.
+    shows by its name what changed in each. git compares them outside the repository, where no attribute that arrived, such
+    as `ident`, has it show other than what the file has. One that is not text, or has more than 50 KB, is said by name and size.
   - While one is new, changed or gone, by a sync or by hand, xp runs no hook, downloads nothing, and refuses every
     write, also the commit of what was changed by hand; readings go on. The check compares what it copied, and not the
     folder, so a file that changes meanwhile does not enter.
@@ -68,7 +71,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
     is said; with nothing changed by hand, all that waits was checked and goes.
   - `xp setup` asks before it commits anything, also with a merge open, which could not be concluded otherwise. When
     nobody accepted yet, it shows what is different from what xp writes. `--accept-hooks` accepts only what was shown
-    before, kept in `.git/xp-hooks-shown`, because a sync may bring another between the question and the yes. What is
+    before, kept in `.git/xp-hooks-shown`, because a sync may bring another between the question and the yes. For the same
+    reason pre-commit downloads by the kept copy, and not by the file at the root. What is
     shown is data of another host, so what a terminal would obey is written out.
   - With no `.pre-commit-config.yaml` nothing runs, and a write is refused as with hooks that cannot run. xp does not
     control the hook of git in a commit by hand.
@@ -97,7 +101,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   - What was changed by hand and is refused stops the writes of its project and the exchange, and no reading. The
     person takes the secret out, or writes `gitleaks:allow` in a line that has none.
   - Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds
-    at most in all, less than what another xp waits for the lock. Only `xp setup` downloads, also another version that the configuration came to ask for; with
+    at most in all, less than what another xp waits for the lock. The refusal for the time says first to try again,
+    because the first run after a download is slower. Only `xp setup` downloads, also another version that the configuration came to ask for; with
     `--decline-hooks` it runs none.
   - Not seen: a secret in a binary file, or in the name of a file or of a project, and what the files at the root that
     the person accepted have the searches pass over.
