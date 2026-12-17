@@ -122,6 +122,10 @@ func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T
 		"S002.md is gone. Delete story 2, as xp delete does, or bring it back? [d to delete, Enter to bring back] ",
 		"S003.md has another name, S033.md, and xp gives the names. Give it its name back, or delete story 3 and make a new one from S033.md? [d to delete, Enter to bring back] ",
 		"Story 1 changed: title.\nStory 2 is now deleted.\n")
+	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(os.Getenv("HOME"), ".local/share/xp/.drafts/feature-a-iteration-1-"))
+	if where < 0 || where > strings.Index(printed, "Gone from the code") || strings.Count(printed, "what you saved is in") != 1 {
+		t.Errorf("what was seen is\n%s\nwant it to say where the copy is, once, before the first question", printed)
+	}
 	if strings.Count(printed, "S002.md is gone") != 2 || strings.Contains(printed, "created") {
 		t.Errorf("what was seen is\n%s\nwant the second question twice, and nothing created", printed)
 	}

@@ -51,7 +51,7 @@ func editFolder(command string, args, arguments []string, stdout io.Writer) erro
 		named = fmt.Sprintf("%s %d", iterationType, folder.Iteration)
 		record = named
 	}
-	deleted := map[string]bool{}
+	asked := answers{deleted: map[string]bool{}}
 	return editing{
 		opened: folder.Files, named: named, otherwise: `change each item with the flags of "xp edit <number>"`, stdout: stdout,
 		draft: func() (string, error) {
@@ -59,7 +59,7 @@ func editFolder(command string, args, arguments []string, stdout io.Writer) erro
 			return path, errors.Join(err, sayLeftOut(folder.Others))
 		},
 		keep:   folder.Records,
-		settle: func(saved texts) (texts, error) { return askAboutWhatIsGone(folder, saved, deleted) },
+		settle: func(path string, saved texts) (texts, error) { return asked.aboutWhatIsGone(folder, path, saved) },
 		write: func(saved texts) (func() error, error) {
 			edited, err := workspace.ChangeFolder(folder, saved)
 			return func() error {
@@ -77,8 +77,14 @@ func sayLeftOut(others []string) error {
 	return err
 }
 
-// askAboutWhatIsGone asks once about each record: what the person deleted stays so when the folder opens again.
-func askAboutWhatIsGone(folder core.Folder, saved texts, deleted map[string]bool) (texts, error) {
+// answers has the files that the person deleted, which stay so when the folder opens again.
+type answers struct {
+	deleted   map[string]bool
+	toldWhere bool
+}
+
+// aboutWhatIsGone says first where the copy is, for who leaves at the question, with no ending that says it.
+func (a *answers) aboutWhatIsGone(folder core.Folder, path string, saved texts) (texts, error) {
 	var files []string
 	all := folder.Gone(saved)
 	for _, gone := range all {
@@ -88,15 +94,21 @@ func askAboutWhatIsGone(folder core.Folder, saved texts, deleted map[string]bool
 		return nil, errors.New("these files are gone or have another name, and there is no terminal to ask whether to delete or to bring back: " + strings.Join(files, ", "))
 	}
 	for _, gone := range all {
-		if deleted[strings.Join(gone.Files, "\n")] {
+		if a.deleted[strings.Join(gone.Files, "\n")] {
 			continue
+		}
+		if gone.Type != "" && !a.toldWhere {
+			if _, err := fmt.Fprintf(os.Stderr, "Nothing is written yet; what you saved is in %s\n", path); err != nil {
+				return nil, err
+			}
+			a.toldWhere = true
 		}
 		deletes, err := askToDelete(gone)
 		if err != nil {
 			return nil, err
 		}
 		if deletes {
-			deleted[strings.Join(gone.Files, "\n")] = true
+			a.deleted[strings.Join(gone.Files, "\n")] = true
 		} else {
 			if saved, err = folder.BroughtBack(gone, saved); err != nil {
 				return nil, err

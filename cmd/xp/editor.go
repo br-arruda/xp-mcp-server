@@ -33,7 +33,7 @@ type editing struct {
 	keep func(saved map[string]core.File) map[string]core.File
 	// It settles with the person, before the text is compared, what only they can decide. What it answers goes to
 	// the files.
-	settle func(saved texts) (texts, error)
+	settle func(path string, saved texts) (texts, error)
 	write  func(saved texts) (printed func() error, err error)
 	stdout io.Writer
 }
@@ -131,7 +131,7 @@ func (e editing) open(path string, text texts, refused error) (texts, error) {
 	if err = errors.Join(failed, err); err != nil || e.settle == nil {
 		return saved, err
 	}
-	settled, err := e.settle(saved)
+	settled, err := e.settle(path, saved)
 	if err != nil {
 		return nil, err
 	}
