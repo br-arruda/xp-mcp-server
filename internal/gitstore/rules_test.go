@@ -1,6 +1,7 @@
 package gitstore_test
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -242,5 +243,54 @@ func TestAHostUsesTheRulesThatTheRemoteAlreadyHas(t *testing.T) {
 	checkCommits(t, third.root, "more M "+story, "by a person M .gitignore")
 	if now := rulesIn(t, third.root); now != "*.mine\n" {
 		t.Errorf("the rules are %q, want the ones of the remote", now)
+	}
+}
+
+func TestTwoHostsThatGetTheRulesAtTheSameTimeJoinAndTheOnesOfAPersonStay(t *testing.T) {
+	for name, rules := range map[string]string{"default": "", "of a person": "*.mine\n"} {
+		for _, ofThePersonHere := range []bool{true, false} {
+			t.Run(name, func(t *testing.T) {
+				here, there, _ := twoHosts(t)
+				withoutRules(t, here.root)
+				here.mustExchange(t)
+				there.mustExchange(t)
+				person, other := here, there
+				if !ofThePersonHere {
+					person, other = there, here
+				}
+				if rules != "" {
+					writeRules(t, person.root, rules)
+					commitByPerson(t, person.root, ".gitignore")
+				}
+				mustWrite(t, person.Store, "more", story, titled("more"))
+				mustWrite(t, other.Store, "more", "sample/it01/S002.md", titled("more"))
+
+				here.mustExchange(t)
+				there.mustExchange(t)
+				here.mustExchange(t)
+
+				checkSame(t, here, there)
+				if now := rulesIn(t, here.root); rules != "" && now != rules || now == "" {
+					t.Errorf("the rules are %q, want the ones of the person, or the default when there are none", now)
+				}
+			})
+		}
+	}
+}
+
+func TestTwoHostsThatStartedWithNoNetworkJoinWithOneFileOfRules(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	remote := newRemote(t)
+	here, there := newHost(t, remote), newHost(t, remote)
+	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
+	mustWrite(t, there.Store, "create project", "another/project.md", "---\n---\n")
+
+	here.mustExchange(t)
+	there.mustExchange(t)
+	here.mustSync(t)
+
+	checkSame(t, here, there)
+	if _, err := os.Stat(filepath.Join(here.root, ".gitignore")); errors.Is(err, os.ErrNotExist) {
+		t.Error("the rules are gone")
 	}
 }
