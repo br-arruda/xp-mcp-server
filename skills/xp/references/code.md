@@ -75,22 +75,23 @@ Infrastructure has its own shape of the cycle: [infra.md](infra.md).
 
 ## Bug cycle
 
-A reported defect is a bug in the records, also in the middle of another item: it comes first. A
-defect of a story not yet done belongs to that story.
+A reported defect is a bug in the records, in the iteration being worked on, also in the middle of
+another item: it comes first. A defect of a story not yet done belongs to that story. The navigator
+writes the records, the findings from the report of the writer.
 
 1. **Evidence:** ask only what is missing, one question at a time: the message, where, what was
    expected. Call `create_bug`, with no secrets, and start it. What `to_resume` names stays as it is:
    tell the user.
 2. **Investigate:** state hypotheses in order of probability: "the problem is in X because Y".
-   Reproduce, preferably with an automated test. Write in `findings`, with `change_item`, as you go:
-   what was ruled out, and how.
+   Reproduce, preferably with an automated test; ask when it does not clearly match the report. The
+   `findings` say what was ruled out, and how.
 3. **Cause:** last in the findings, under `### Root cause` (or its name in `read_settings`), apart from
    the symptom. One not proven is said as a hypothesis.
 4. **Fix with TDD:** the test that captures the bug fails first; then the minimum fix and the whole
    suite. Point out bad design that caused it; refactoring beyond the scope has to be agreed. With the
    cause outside the project there is no commit, and the result says so.
 5. **Conclude:** `done`, or `discarded` when it was no bug or nobody can reproduce it. Suggest
-   recording a rule that it revealed ([contract.md](contract.md)). Then go back to what `to_resume` names.
+   recording a decision or a rule that it revealed ([decisions.md](decisions.md), [contract.md](contract.md)). Then go back to what `to_resume` names.
 
 ## An item of the backlog
 

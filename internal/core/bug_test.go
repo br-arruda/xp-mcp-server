@@ -316,3 +316,23 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 		t.Errorf("read = %+v, want nothing of it in the records, nor in the version", read)
 	}
 }
+
+func TestALowBugIsNotProposedToLeaveItsIterationBecauseItComesFirst(t *testing.T) {
+	workspace := newProject(t)
+	createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "low"})
+	createStories(t, workspace, "1", "low")
+
+	checkProposals(t, workspace, "2 is low, and nothing open depends on it; it may leave iteration 1")
+}
+
+func TestOneRootCauseWithSomethingBelowItIsEnoughWhenTheHeadingIsRepeated(t *testing.T) {
+	workspace := newProject(t)
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+
+	done, err := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It connects.",
+		Findings: "### Root cause\n\n### Root cause\n\nThe port was wrong."})
+
+	if err != nil || done.Status != "done" {
+		t.Errorf("done = %+v, %v, want the bug done", done, err)
+	}
+}

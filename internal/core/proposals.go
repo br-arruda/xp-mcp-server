@@ -156,10 +156,11 @@ func movesBetween(item, needed records.Item) string {
 	return moves
 }
 
-// What is in progress stays, because an item changes iteration only before it is started.
+// What is in progress stays, because an item changes iteration only before it is started, and so does a bug, because it
+// comes before all the rest.
 func (j *judgement) judgeStay(item records.Item) {
 	isNeeded := slices.ContainsFunc(j.open, func(other int) bool { return j.waits[other][item.Number] })
-	if priorityOf(item) == lowPriority && item.Status == statusPending && !isNeeded {
+	if item.Type != bugType && priorityOf(item) == lowPriority && item.Status == statusPending && !isNeeded {
 		j.propose([]int{item.Number}, "%d is low, and nothing open depends on it; it may leave iteration %d", item.Number, item.Iteration)
 	}
 }

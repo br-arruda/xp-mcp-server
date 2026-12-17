@@ -184,7 +184,9 @@ func (p Project) HasRootCause(findings string) bool {
 			continue
 		}
 		next, isAnother := heading.NextSibling().(*ast.Heading)
-		return heading.NextSibling() != nil && (!isAnother || next.Level > heading.Level)
+		if heading.NextSibling() != nil && (!isAnother || next.Level > heading.Level) {
+			return true
+		}
 	}
 	return false
 }
