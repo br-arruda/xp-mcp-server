@@ -43,3 +43,15 @@ func TestTheFindingsOfABugAreWrittenOnTheWayAndDoneAsksForTheRootCause(t *testin
 		t.Errorf("change_item_status returned %+v, want the bug done with what was found", done)
 	}
 }
+
+func TestTheAnswerToTheStartOfABugNamesWhatItInterrupts(t *testing.T) {
+	session := newSession(t)
+	changeStatus(t, session, 1, map[string]any{"status": "in_progress"})
+	callTool(t, session, "create_bug", map[string]any{"iteration": 1, "title": "It stops", "evidence": "It says no."}, &struct{}{})
+
+	started := changeStatus(t, session, 2, map[string]any{"status": "in_progress"})
+
+	if want := `Interrupted, and to be resumed when bug 2 is closed: story 1, "Only"`; started.ToResume != want {
+		t.Errorf("change_item_status says %q, want %q", started.ToResume, want)
+	}
+}

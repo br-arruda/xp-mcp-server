@@ -38,7 +38,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	if change.Status == statusInProgress {
 		w.BringNow(change.Project)
 	}
-	takenFrom := ""
+	takenFrom, toResume := "", ""
 	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
 		if err := checkStatusChange(d.project, held, change); err != nil {
 			return err
@@ -50,6 +50,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		if held.Status == statusInProgress && change.Status == statusInProgress {
 			takenFrom = whoHas(held)
 		}
+		toResume = resumptionAround(d.project, held, change.Status)
 		d.says(held.Path, change.Status)
 		edits, err := editsOfStatus(change, now())
 		if err != nil {
@@ -60,14 +61,41 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		}
 		return d.edit(held.Path, edits...)
 	})
-	if err != nil || change.Status != statusInProgress || w.LostStart(item) {
+	if err != nil || change.Status == statusInProgress && w.LostStart(item) {
 		return item, err
+	}
+	item.ToResume = toResume
+	if change.Status != statusInProgress {
+		return item, nil
 	}
 	item.TakenFrom = takenFrom
 	if len(item.Needs) > 0 {
 		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
 	}
 	return item, err
+}
+
+// resumptionAround answers what else is in progress on this host when a bug starts or is closed, for the person to come
+// back to it, or nothing.
+func resumptionAround(project records.Project, changed records.Item, status string) string {
+	if changed.Type != bugType || status == statusPending {
+		return ""
+	}
+	here, _ := hostName()
+	var others []string
+	for _, item := range planOf(project).inOrder(allItems(project)) {
+		if item.Status == statusInProgress && item.Number != changed.Number && !isElsewhere(item.StartedOn, here) {
+			others = append(others, fmt.Sprintf("%s %d, %q", item.Type, item.Number, item.Title))
+		}
+	}
+	if len(others) == 0 {
+		return ""
+	}
+	when := "To be resumed, now that bug %d is closed: %s"
+	if status == statusInProgress {
+		when = "Interrupted, and to be resumed when bug %d is closed: %s"
+	}
+	return fmt.Sprintf(when, changed.Number, strings.Join(others, "; "))
 }
 
 func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {

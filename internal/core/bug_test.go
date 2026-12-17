@@ -266,3 +266,49 @@ func TestABugThatWasNotOneIsDiscardedWithItsReasonAndKeepsItsFindings(t *testing
 		t.Errorf("discarded = %+v, want it with its findings", kept)
 	}
 }
+
+func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Ours")
+	createSpike(t, workspace, "2", "Ours too")
+	createStory(t, workspace, "1", "Of the desk")
+	createStory(t, workspace, "1", "Pending")
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	start := func(number string) core.Item {
+		t.Helper()
+		return changeStatus(t, workspace, core.StatusChange{Number: number, Status: "in_progress"})
+	}
+	if alone := start("5"); alone.ToResume != "" {
+		t.Errorf("the start of the only item in progress says %q, want nothing", alone.ToResume)
+	}
+	changeStatus(t, workspace, core.StatusChange{Number: "5", Status: "pending"})
+	for _, number := range []string{"1", "2"} {
+		if story := start(number); story.ToResume != "" {
+			t.Errorf("the start of %s says %q, want nothing, because it is no bug", number, story.ToResume)
+		}
+	}
+	t.Setenv("XP_HOST", "desk")
+	start("3")
+	t.Setenv("XP_HOST", "laptop")
+	before := files(t)["acme/repo/sample/it01/S001.md"]
+
+	started := start("5")
+	done, err := conclude(workspace, t, core.StatusChange{Number: "5", Findings: found, Decisions: "none", Result: "It connects."})
+	start("6")
+	discarded := changeStatus(t, workspace, core.StatusChange{Number: "6", Status: "discarded", Reason: "Not one"})
+
+	const ours = `story 1, "Ours"; spike 2, "Ours too"`
+	if want := "Interrupted, and to be resumed when bug 5 is closed: " + ours; started.ToResume != want {
+		t.Errorf("the start says %q, want %q", started.ToResume, want)
+	}
+	if want := "To be resumed, now that bug 5 is closed: " + ours; err != nil || done.ToResume != want {
+		t.Errorf("done says %q, %v, want %q", done.ToResume, err, want)
+	}
+	if want := "To be resumed, now that bug 6 is closed: " + ours; discarded.ToResume != want {
+		t.Errorf("discarded says %q, want %q", discarded.ToResume, want)
+	}
+	if read := readItem(t, workspace, "5"); read.ToResume != "" || read.Version != done.Version || files(t)["acme/repo/sample/it01/S001.md"] != before {
+		t.Errorf("read = %+v, want nothing of it in the records, nor in the version", read)
+	}
+}

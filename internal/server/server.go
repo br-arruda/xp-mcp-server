@@ -108,7 +108,7 @@ func New(workingDir, build string) *Server {
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
 			"then says who had it. An item may start before "+
-			"what it depends on is done, and then the answer has a warning that says which: tell the person. "+staleVersion)
+			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", changeItem,
 		"Change the title, the fields or the sections of one story, spike or bug "+projectFound+", and return it as it is after the "+
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+

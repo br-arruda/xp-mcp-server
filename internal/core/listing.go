@@ -160,8 +160,7 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 	for _, isBug := range []bool{true, false} {
 		for _, state := range []string{statusInProgress, stateReady} {
 			n := slices.IndexFunc(items, func(item BacklogItem) bool {
-				isElsewhere := item.StartedOn != "" && item.StartedOn != here
-				return item.isOpenBug() == isBug && item.State == state && !isElsewhere &&
+				return item.isOpenBug() == isBug && item.State == state && !isElsewhere(item.StartedOn, here) &&
 					len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
@@ -171,6 +170,9 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 	}
 	return 0
 }
+
+// isElsewhere is of another host; what nobody is known to have may be of this one.
+func isElsewhere(startedOn, here string) bool { return startedOn != "" && startedOn != here }
 
 func itemsIn(iteration records.Iteration, status string) int {
 	count := 0

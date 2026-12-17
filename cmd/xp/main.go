@@ -402,6 +402,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if item.Warning != "" {
 		more += "Warning: " + item.Warning + "\n"
 	}
+	if item.ToResume != "" {
+		more += item.ToResume + ".\n"
+	}
 	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now %s.\n%s",
 		capitalized(item.Type), item.Number, item.Iteration, item.Status, more))
 }

@@ -65,3 +65,18 @@ func TestABugIsConcludedAtTheCommandLineWithItsRootCause(t *testing.T) {
 		t.Errorf("xp status done printed %q", done)
 	}
 }
+
+func TestTheStartAndTheEndOfABugPrintWhatItInterrupts(t *testing.T) {
+	checkout := projectWithABug(t)
+	mustRun(t, checkout, "status", "1", "in_progress")
+
+	started := mustRun(t, checkout, "status", "2", "in_progress")
+	discarded := mustRun(t, checkout, "status", "--reason", "Not one", "2", "discarded")
+
+	if want := "Bug 2 of iteration 1 is now in_progress.\nInterrupted, and to be resumed when bug 2 is closed: story 1, \"Story one\".\n"; started != want {
+		t.Errorf("xp status in_progress printed %q, want %q", started, want)
+	}
+	if want := "Bug 2 of iteration 1 is now discarded.\nTo be resumed, now that bug 2 is closed: story 1, \"Story one\".\n"; discarded != want {
+		t.Errorf("xp status discarded printed %q, want %q", discarded, want)
+	}
+}
