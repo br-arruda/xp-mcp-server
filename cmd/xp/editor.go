@@ -142,6 +142,9 @@ func (e editing) open(path string, text texts, refused error) (texts, error) {
 func (e editing) read(path string, reasons map[string]string) (texts, error) {
 	saved := texts{}
 	err := filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
+		if err == nil && file == path && entry.Type() != e.opens() {
+			return fs.ErrNotExist
+		}
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}
@@ -171,31 +174,34 @@ func (e editing) read(path string, reasons map[string]string) (texts, error) {
 }
 
 func (e editing) kind() string {
-	if _, alone := e.opened[""]; alone {
-		return "file"
+	if e.opens() == fs.ModeDir {
+		return "folder"
 	}
-	return "folder"
+	return "file"
+}
+
+// opens answers the type of the draft. With another, such as a link, the draft is gone.
+func (e editing) opens() fs.FileMode {
+	if _, alone := e.opened[""]; alone {
+		return 0
+	}
+	return fs.ModeDir
 }
 
 // putTexts writes only what is not there as it should be, so that an editor that is still open sees no other
 // change.
 func putTexts(path string, there, wanted texts) error {
 	for file, content := range wanted {
-		target := filepath.Join(path, filepath.FromSlash(file))
 		if now, isThere := there[file]; isThere && now == content {
 			continue
 		}
-		mode := fs.FileMode(0o600)
-		if content.Executable {
-			mode = 0o700
-		}
-		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.WriteFile(target, []byte(content.Text), mode), os.Chmod(target, mode)); err != nil {
+		if err := writeInDraft(path, file, content); err != nil {
 			return err
 		}
 	}
 	for file := range there {
 		if _, stays := wanted[file]; !stays {
-			if err := os.Remove(filepath.Join(path, filepath.FromSlash(file))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := removeFromDraft(path, file); err != nil {
 				return err
 			}
 		}
@@ -220,7 +226,7 @@ func removeDraft(path string, read texts) error {
 				return fs.SkipDir
 			}
 		case entry.IsDir():
-			folders = append(folders, file)
+			folders = append(folders, name)
 		default:
 			left = append(left, name)
 		}
@@ -231,7 +237,7 @@ func removeDraft(path string, read texts) error {
 	}
 	// What is not empty stays.
 	for _, folder := range slices.Backward(folders) {
-		_ = os.Remove(folder)
+		_ = removeFromDraft(path, folder)
 	}
 	if len(left) == 0 {
 		return nil

@@ -282,3 +282,48 @@ func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
 		t.Errorf("xp edit iteration printed %q", stdout)
 	}
 }
+
+func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
+	const gone, linked = `rm -r "$1/K004/lib"; `, `ln -s "$HOME/mine/lib" "$1/K004/lib"; `
+	for name, test := range map[string]struct {
+		script, answers string
+		status          int
+		says, leaves    []string
+	}{
+		"a file, brought back":   {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"`, "\n", 0, []string{"Nothing changed"}, nil},
+		"a file, deleted":        {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"`, "d\n", 0, []string{"Spike 4 changed: code", "and kept in ", ": K004/probe.py\n"}, []string{"K004/probe.py"}},
+		"a file, not answered":   {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"`, "", 1, []string{keptIn}, []string{"K004/probe.py"}},
+		"a folder, brought back": {gone + linked, "\n", 0, []string{"Nothing changed"}, nil},
+		"a folder, deleted":      {gone + linked, "d\n", 0, []string{"Spike 4 changed: code", ": K004/lib\n"}, []string{"K004/lib"}},
+		"a folder inside the copy": {`mv "$1/K004/lib" "$1/K004/other"; ln -s other "$1/K004/lib"`, "\n", 0,
+			[]string{"Spike 4 changed: code"}, nil},
+		"a new link":              {`ln -s "$HOME/mine" "$1/mine"`, "\n", 0, []string{"Nothing changed", ": mine\n"}, []string{"mine"}},
+		"the folder of the copy":  {`rm -r "$1"; ln -s "$HOME/mine" "$1"`, "", 1, []string{"gone when the editor closed"}, nil},
+		"a file refused and then": {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"; sed -i 's/points: 2/points: 4/' "$1/S001.md"`, "\n", 1, []string{keptIn}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			checkout := projectToEdit(t)
+			mustWrite(t, recordPath("feature-a/it01/K004/lib/a.py"), "a")
+			mine := filepath.Join(os.Getenv("HOME"), "mine")
+			mustWrite(t, filepath.Join(mine, "lib/a.py"), "a")
+			mustWrite(t, filepath.Join(mine, "probe.py"), "mine")
+			mustWrite(t, filepath.Join(mine, "S001.md"), "mine")
+			standInEditor(t, `printf '%s' "$1" > "$HOME/opened"; `+test.script)
+
+			printed, status := atATerminal(t, checkout, test.answers, "edit iteration 1")
+
+			checkSeen(t, printed, status, test.status, test.says...)
+			for file, want := range map[string]string{"lib/a.py": "a", "probe.py": "mine", "S001.md": "mine"} {
+				if content := mustRead(t, filepath.Join(mine, file)); content != want {
+					t.Errorf("%s outside the copy is %q, want %q", file, content, want)
+				}
+			}
+			for _, file := range test.leaves {
+				path := filepath.Join(mustRead(t, filepath.Join(os.Getenv("HOME"), "opened")), file)
+				if info, err := os.Lstat(path); err != nil || info.Mode()&fs.ModeSymlink == 0 {
+					t.Errorf("%s in the copy: %v (%v), want the link", file, info, err)
+				}
+			}
+		})
+	}
+}

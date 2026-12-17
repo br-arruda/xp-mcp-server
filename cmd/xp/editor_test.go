@@ -473,3 +473,33 @@ func TestAnEditorThatWasOpenForAWhileMakesNobodyWait(t *testing.T) {
 		t.Errorf("xp edit printed %q, want no waiting", printed)
 	}
 }
+
+func TestAnItemFileThatBecameALinkIsGoneAndItsTargetStays(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mine := filepath.Join(os.Getenv("HOME"), "mine.md")
+	for name, scripts := range map[string][]string{
+		"at once":                           {`ln -sf ` + mine + ` "$1"`},
+		"after a refusal, with its text in": {`sed -i 's/points: 2/points: 4/; s/It works/It is edited/' "$1"`, `ln -sf ` + mine + ` "$1"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mustWrite(t, mine, "mine")
+			editorOfManyOpenings(t, scripts...)
+
+			printed, status := atATerminal(t, checkout, "", "edit 1")
+
+			checkSeen(t, printed, status, 1, "the file was gone when the editor closed")
+			if content := mustRead(t, mine); content != "mine" {
+				t.Errorf("the target of the link is %q", content)
+			}
+			if len(scripts) == 1 {
+				return
+			}
+			_, path, _ := strings.Cut(strings.TrimSpace(printed), keptIn)
+			if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || !strings.Contains(mustRead(t, path), "It is edited") {
+				t.Errorf("the copy is %v (%v), want a file with the text that was refused", info, err)
+			}
+		})
+	}
+}
