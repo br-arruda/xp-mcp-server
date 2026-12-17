@@ -114,7 +114,7 @@ so a person could not find the name of a record to act on it.
   - An address, a path and the lines of a code are not broken. What is wider than the window goes on in the next row by the terminal
     itself, which copies it whole; an address can also be clicked where the terminal knows how.
   - What a terminal would obey in a text is shown, as `␛` or `<U+202E>`, and not passed on, in the markdown too; at a terminal also what an entity
-    such as `&#27;` would become. With `--output json` or `yaml` nothing changes.
+    such as `&#27;` would become. The data of `--output` is shown so only at a terminal; in a pipe or a file its bytes stay as they are.
   - The places of the criteria in `list criteria` are written out and not a numbered list, because markdown counts the items by itself.
 - What is a table is also answered with `--output csv` or `tsv`: `backlog` and the lists of projects, iterations and items, with `--deleted`
   too. Anything else refuses the two with the reason, `--only` included, and the help of each command has only the formats it takes.
@@ -126,7 +126,7 @@ so a person could not find the name of a record to act on it.
   - TSV has the same quotes, the form that Python and the spreadsheets read. `cut` and `awk` know neither quotes nor escapes, and read right
     every cell with no tab, quote or end of line.
   - The numbers of `needs` have a space between them, which needs no quotes in either; with a comma a spreadsheet may read a decimal number.
-  - A text goes as it is, also its control characters and what a spreadsheet takes for a formula, and at a terminal too.
+  - A text goes as it is, also its control characters and what a spreadsheet takes for a formula; only a terminal gets the control characters shown.
   - What is to correct goes to the error output, for it has no place in a table, and the exit status stays 0, as in the list.
 - The verbs match the tools of the MCP server, which already put the verb first
   (`create_story`, `read_item`, `close_iteration`, `sync_records`).

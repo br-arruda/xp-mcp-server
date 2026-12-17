@@ -101,7 +101,7 @@ ships with it and tells the assistant how to use the server.
 - **Runs on:** the user's terminal.
 - **Responsibility:** give the person at the terminal what the tools give the assistant, over the
   same records and under the same rules (list, show, check, create, edit, move, change status, close
-  and sync), in text made for reading, JSON or YAML; delete and recover a record, which the MCP
+  and sync), in text made for reading, JSON or YAML, and the lists in CSV or TSV; delete and recover a record, which the MCP
   server does not; change the project settings; say which build it is and install the skill it
   carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
 - **Talks to:** the core.

@@ -38,7 +38,7 @@ func writeList(w io.Writer, format outputFormat, record any, inSheet sheet, prob
 		return writeRecord(w, format, record, asText)
 	}
 	toCorrect = problems
-	err := inSheet.write(w, format)
+	err := writeData(w, func(data io.Writer) error { return inSheet.write(data, format) })
 	answerIsLost = err != nil
 	return err
 }

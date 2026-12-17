@@ -65,10 +65,26 @@ func printf(w io.Writer, format string, args ...any) func() error {
 func writeRecord(w io.Writer, format outputFormat, record any, asText func() error) error {
 	write := asText
 	if format != "text" {
-		write = func() error { return writeForAProgram(w, format, record) }
+		write = func() error {
+			return writeData(w, func(data io.Writer) error { return writeForAProgram(data, format, record) })
+		}
 	}
 	err := write()
 	noticesAreTold, answerIsLost = format != "text" && err == nil, err != nil
+	return err
+}
+
+// writeData keeps every byte for a program. At a terminal there is none to read it, and a text could command it.
+func writeData(w io.Writer, write func(io.Writer) error) error {
+	var data strings.Builder
+	if err := write(&data); err != nil {
+		return err
+	}
+	printed := data.String()
+	if isTerminal(w) {
+		printed = visible(printed)
+	}
+	_, err := io.WriteString(w, printed)
 	return err
 }
 

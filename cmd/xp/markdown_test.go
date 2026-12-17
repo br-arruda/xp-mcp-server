@@ -45,6 +45,30 @@ func TestWhatATerminalWouldObeyIsShownAndNotPassedOnAlsoInAPipe(t *testing.T) {
 	}
 }
 
+func TestTheDataForAProgramShowsWhatATerminalWouldObeyOnlyWhenItIsPrintedAtOne(t *testing.T) {
+	checkout := projectWithHostileTexts(t)
+	t.Setenv("TERM", "xterm-256color")
+	setField(t, recordPath("feature-a/it01/S001.md"), "title", `"Story \e\x7f\u009b\u202eone"`)
+
+	for format, title := range map[string]struct{ piped, seen string }{
+		"json": {"Story \\u001b\x7f\u009b\u202eone", "Story \\u001b␡<U+009B><U+202E>one"},
+		"yaml": {"Story \\e\\x7F\\x9B\u202eone", "Story \\e\\x7F\\x9B<U+202E>one"},
+		"csv":  {"Story \x1b\x7f\u009b\u202eone", "Story ␛␡<U+009B><U+202E>one"},
+		"tsv":  {"Story \x1b\x7f\u009b\u202eone", "Story ␛␡<U+009B><U+202E>one"},
+	} {
+		args := []string{"list", "items", "--output", format}
+		piped := mustRun(t, checkout, args...)
+		seen, status := atATerminal(t, checkout, "", strings.Join(args, " "))
+
+		if !strings.Contains(piped, title.piped) {
+			t.Errorf("xp %v in a pipe printed %q, want %q", args, piped, title.piped)
+		}
+		if want := strings.Replace(piped, title.piped, title.seen, 1); seen != want || status != 0 {
+			t.Errorf("xp %v at a terminal printed %q, exit status %d; want %q and 0", args, seen, status, want)
+		}
+	}
+}
+
 func TestTheStyleIsOnlyAtATerminalOfAPersonWhoWantsColors(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
