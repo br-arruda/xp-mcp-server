@@ -396,6 +396,9 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 		return EditedRecord{}, refused
 	}
 	written := f.project.ItemWith(item, content)
+	if err := f.refuseEvidence(records.Item{}, written, f.is[file].Text); err != nil {
+		return EditedRecord{}, err
+	}
 	if err := f.workspace.refuseOldDependencies(f.project.Label, records.Item{}, written); err != nil {
 		return EditedRecord{}, err
 	}

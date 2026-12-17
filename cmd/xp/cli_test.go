@@ -199,6 +199,12 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 			`--findings applies only to concluding a spike`},
 		{[]string{"status", "--project", "feature-a", "--code", "spike/probe@1a2b3c4", "1", "done"}, `--code applies only to concluding a spike`},
 		{[]string{"status", "--project", "feature-a", "2", "done"}, `concluding a spike needs --findings`},
+		{[]string{"status", "--project", "feature-a", "--decisions", "none", "1", "done"},
+			`concluding a story needs --result: in a few lines, what came out, with permalinks as the only evidence`},
+		{[]string{"status", "--project", "feature-a", "--result", "It is kept.", "1", "done"},
+			`concluding a story needs --decisions: each decision taken on the way, in a line or two, with its reason, or the word none when there were none`},
+		{[]string{"status", "--project", "feature-a", "--decisions", "none", "--result", "https://example.com/acme/sample/tree/main", "1", "done"},
+			`the link https://example.com/acme/sample/tree/main goes to "main", which may show another thing later; put there the full commit, of 40 characters`},
 		{[]string{"status", "--project", "feature-a", "2", "discarded"}, `discarding a spike needs --reason`},
 		{[]string{"status", "--project", "feature-a", "1", "finished"},
 			`unknown story status "finished"; use one of "pending", "in_progress", "done", "discarded"`},
@@ -443,7 +449,7 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 		t.Errorf("xp edit --points 4: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, refused)
 	}
 	runXP(t, checkout, "status", "1", "in_progress")
-	runXP(t, checkout, "status", "1", "done")
+	runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	_, stderr, status = runXP(t, checkout, "edit", "--title", "Late", "1")
 	if !strings.HasPrefix(stderr, `xp edit: story 1 is done since `) || status != 1 {
 		t.Errorf("xp edit of a done story: error output %q, exit status %d; want the refusal of the core and 1", stderr, status)
@@ -566,7 +572,7 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}
 
-	concluded, stderr, status := runXP(t, checkout, "status", "--findings", "It works.", "2", "done")
+	concluded, stderr, status := runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "--findings", "It works.", "2", "done")
 	if want := `Spike 2 of iteration 1 is now done.` + "\n"; concluded != want || stderr != "" || status != 0 {
 		t.Errorf("xp status --findings: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			concluded, stderr, status, want)

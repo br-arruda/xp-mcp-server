@@ -15,6 +15,9 @@ type StatusChange struct {
 	Status   string
 	Reason   string
 	Findings string
+	// What is already in the item does not have to be given again.
+	Decisions string
+	Result    string
 	// Where a concluded spike has its code in the repository of the code, as records.ParseCode reads it.
 	Code string
 	By   string
@@ -80,6 +83,12 @@ func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
 		if change.Findings != "" {
 			edits = append(edits, records.SetSection(findingsField, change.Findings))
 		}
+		if change.Decisions != "" {
+			edits = append(edits, editsOfDecisions(change.Decisions)...)
+		}
+		if change.Result != "" {
+			edits = append(edits, records.SetSection(resultField, change.Result))
+		}
 	}
 	return edits, nil
 }
@@ -129,6 +138,29 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	}
 	if !concludesASpike && change.Code != "" {
 		return ArgumentError{Argument: "code", After: " applies only to concluding a spike"}
+	}
+	return checkOutcome(item, change)
+}
+
+func checkOutcome(item records.Item, change StatusChange) error {
+	if change.Status != statusDone {
+		for name, given := range map[string]string{decisionsField: change.Decisions, resultField: change.Result} {
+			if given != "" {
+				return ArgumentError{Argument: name, After: " applies only to the change to done; change the item to write it before"}
+			}
+		}
+		return nil
+	}
+	needs := "concluding a " + item.Type + " needs "
+	if item.Result == "" && change.Result == "" {
+		return ArgumentError{Before: needs, Argument: resultField, After: ": in a few lines, what came out, with permalinks as the only evidence"}
+	}
+	if item.Decisions == "" && change.Decisions == "" {
+		return ArgumentError{Before: needs, Argument: decisionsField,
+			After: ": each decision taken on the way, in a line or two, with its reason, or the word " + records.NoDecisions + " when there were none"}
+	}
+	if change.Decisions == records.NoDecisions && item.Decisions != "" && item.Decisions != records.NoDecisions {
+		return ArgumentError{Argument: decisionsField, After: fmt.Sprintf(" says that there were none, and %s %d has some; leave it out to keep them", item.Type, item.Number)}
 	}
 	return nil
 }

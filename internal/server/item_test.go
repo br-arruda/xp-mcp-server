@@ -3,6 +3,7 @@ package server_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"strings"
@@ -103,6 +104,11 @@ func TestAChangeWithAStaleVersionIsRefusedAnsweringTheCurrentItemWithItsVersion(
 
 func changeStatus(t *testing.T, session *mcp.ClientSession, number int, arguments map[string]any) core.Item {
 	t.Helper()
+	if arguments["status"] == "done" {
+		outcome := map[string]any{"decisions": "none", "result": "It is kept."}
+		maps.Copy(outcome, arguments)
+		arguments = outcome
+	}
 	arguments["number"], arguments["version"] = number, readItem(t, session, number).Version
 	var changed core.Item
 	callTool(t, session, "change_item_status", arguments, &changed)

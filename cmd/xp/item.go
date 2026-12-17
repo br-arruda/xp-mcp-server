@@ -46,6 +46,8 @@ func writeItem(w io.Writer, item core.Item) error {
 	writeSection(&out, "Acceptance criteria", item.AcceptanceCriteria)
 	writeSection(&out, "Uncertainties", item.Uncertainties)
 	writeSection(&out, "Findings", item.Findings)
+	writeSection(&out, "Decisions", item.Decisions)
+	writeSection(&out, "Result", item.Result)
 	writeProblems(&out, item.Problems)
 	return out.err
 }

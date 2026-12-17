@@ -111,7 +111,8 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
 		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"],
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
-		Findings: held.sections[findings], closedAtIsWrong: held.wrong["closed_at"],
+		Findings: held.sections[findings], Decisions: cmp.Or(held.sections[decisions], held.fields[decisions]), Result: held.sections[result],
+		closedAtIsWrong: held.wrong["closed_at"],
 	}
 }
 
@@ -189,8 +190,7 @@ func (p Project) ToCorrect() []Problem {
 func (p *Project) findContradictions() {
 	for _, iteration := range p.Iterations {
 		for _, item := range iteration.Items {
-			isOpen := item.Status == "pending" || item.Status == "in_progress"
-			if isOpen && iteration.Status == "closed" {
+			if isOpen(item.Status) && iteration.Status == "closed" {
 				move := " or"
 				if item.Status == "in_progress" {
 					move = ", or put it back to pending and then"

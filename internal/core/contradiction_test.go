@@ -69,7 +69,7 @@ func TestAnItemThatContradictsIsWrittenAsAnyOtherSoThatItCanBeCorrected(t *testi
 			if err != nil {
 				return err
 			}
-			return errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: item.Version, Status: "done"}))
+			return errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: item.Version, Status: "done", Decisions: "none", Result: "It is kept."}))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

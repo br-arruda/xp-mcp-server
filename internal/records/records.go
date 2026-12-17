@@ -79,6 +79,9 @@ type Item struct {
 	AcceptanceCriteria   string
 	Uncertainties        string
 	Findings             string
+	// NoDecisions when somebody said that there were none, and nothing when nobody said.
+	Decisions string
+	Result    string
 
 	closedAtIsWrong bool
 }

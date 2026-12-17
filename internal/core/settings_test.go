@@ -29,7 +29,7 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 	}
 	want := core.Settings{
 		Programs: settings.Programs, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
-		Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "uncertainties": "Uncertainties", "findings": "Findings"},
+		Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "uncertainties": "Uncertainties", "findings": "Findings", "decisions": "Decisions", "result": "Result"},
 		Storage: []core.Destination{
 			{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
 			{Artifact: "decisions", Storage: "repository", Path: "docs/decisions/", Resolved: "docs/decisions/"},
@@ -135,16 +135,16 @@ func TestAChangeOfSettingsIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 	before := files(t)
 	version := readSettings(t, workspace).Version
 	for says, change := range map[string]core.SettingsChange{
-		`the artifact "item_texts" is not one of project_document, decisions, contracts, spikes`: {Artifact: "item_texts", Storage: "local", Path: "a"},
-		`the storage "cloud" is neither repository nor local`:                                    {Artifact: "spikes", Storage: "cloud", Path: "a"},
-		`the path of artifact "spikes" is empty`:                                                 {Artifact: "spikes", Storage: "repository"},
-		`the path "../a" leaves its root`:                                                        {Artifact: "spikes", Storage: "repository", Path: "../a"},
-		"so it takes no path":                                                                    {Artifact: "spikes", Storage: "local", Path: "code/"},
-		`the language mode "any" is not one of repository, user, fixed`:                          {LanguageMode: "any"},
-		"the language mode fixed needs the name of the language":                                 {LanguageMode: "fixed"},
-		"a language is named only with the mode fixed":                                           {LanguageMode: "user", Language: "English"},
-		`the section "notes" is not one of acceptance_criteria, uncertainties, findings`:         {Section: "notes", Heading: "Notes"},
-		`the heading of the section "findings" is empty`:                                         {Section: "findings"},
+		`the artifact "item_texts" is not one of project_document, decisions, contracts, spikes`:            {Artifact: "item_texts", Storage: "local", Path: "a"},
+		`the storage "cloud" is neither repository nor local`:                                               {Artifact: "spikes", Storage: "cloud", Path: "a"},
+		`the path of artifact "spikes" is empty`:                                                            {Artifact: "spikes", Storage: "repository"},
+		`the path "../a" leaves its root`:                                                                   {Artifact: "spikes", Storage: "repository", Path: "../a"},
+		"so it takes no path":                                                                               {Artifact: "spikes", Storage: "local", Path: "code/"},
+		`the language mode "any" is not one of repository, user, fixed`:                                     {LanguageMode: "any"},
+		"the language mode fixed needs the name of the language":                                            {LanguageMode: "fixed"},
+		"a language is named only with the mode fixed":                                                      {LanguageMode: "user", Language: "English"},
+		`the section "notes" is not one of acceptance_criteria, uncertainties, findings, decisions, result`: {Section: "notes", Heading: "Notes"},
+		`the heading of the section "findings" is empty`:                                                    {Section: "findings"},
 		"give one change": {},
 		"give one change: an artifact with its storage": {Section: "findings", Heading: "a", LanguageMode: "user"},
 	} {

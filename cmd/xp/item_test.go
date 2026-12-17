@@ -63,7 +63,7 @@ File: /S009.md
 		"a concluded spike": {core.Item{
 			Type: "spike", Number: 2, Iteration: 1, Title: "Worktrees", Status: "done",
 			StartedAt: "2026-12-14T10:00:00.000Z", ClosedAt: "2026-12-14T11:00:00.000Z",
-			TimeBox: "2h", Path: "/K002/README.md", Uncertainties: "Does it work?", Findings: "It works.",
+			TimeBox: "2h", Path: "/K002/README.md", Uncertainties: "Does it work?", Findings: "It works.", Decisions: "none", Result: "It is kept.",
 		}, `Spike 2: Worktrees
 Iteration: 1
 Status: done
@@ -77,6 +77,12 @@ Does it work?
 
 Findings:
 It works.
+
+Decisions:
+none
+
+Result:
+It is kept.
 `},
 		"a spike with code beside its report": {core.Item{
 			Type: "spike", Number: 3, Iteration: 1, Title: "Beside", Status: "pending", TimeBox: "2h", Path: "/K003/README.md",

@@ -151,7 +151,7 @@ func TestAChangeThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 		{story, "acceptance_criteria", "", `"## Acceptance criteria" is empty`},
 		{story, "acceptance_criteria", []any{"a"}, `"acceptance_criteria" must be one text or number`},
 		{story, "time_box", "2h", `the field "time_box" of a story is not changed here`},
-		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, theme, origin"},
+		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, theme, origin, decisions, result"},
 		{story, "type", "spike", `the field "type" of a story is not changed here`},
 		{story, "started_by", "me", `the field "started_by" of a story is not changed here`},
 		{spike, "time_box", "", `"time_box" is missing`},
@@ -253,9 +253,11 @@ func TestWhichStatusChangesAreAllowed(t *testing.T) {
 			if status != "pending" {
 				changeStatus(t, workspace, core.StatusChange{Number: number, Status: status, Reason: reasons[status]})
 			}
-			_, err := workspace.ChangeItemStatus(core.StatusChange{
-				Number: number, Version: readItem(t, workspace, number).Version, Status: to, Reason: reasons[to],
-			})
+			change := core.StatusChange{Number: number, Version: readItem(t, workspace, number).Version, Status: to, Reason: reasons[to]}
+			if to == "done" {
+				change.Decisions, change.Result = "none", "It is kept."
+			}
+			_, err := workspace.ChangeItemStatus(change)
 			switch {
 			case status == "done" || status == "discarded":
 				checkRefused(t, status+" to "+to, err, "story "+number+" is "+status+" since ", "never changes again")

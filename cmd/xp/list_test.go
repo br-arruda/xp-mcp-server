@@ -14,7 +14,7 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	runXP(t, checkout, "status", "1", "done")
+	runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	runXP(t, checkout, "create", "iteration", "Second")
 	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
 	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "--depends-on", "2", "Story three")
@@ -51,7 +51,7 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 	runXP(t, checkout, "create", "iteration", "Second")
 	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
 	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story three")
-	runXP(t, checkout, "status", "1", "done")
+	runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	runXP(t, checkout, "delete", "4")
 
 	for _, run := range []struct {
@@ -185,7 +185,7 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 	checkout := gittest.NewCheckout(t, origin)
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
-	runXP(t, checkout, "status", "1", "done")
+	runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	runXP(t, checkout, "status", "--reason", "Not needed", "2", "discarded")
 	runXP(t, checkout, "create", "iteration", "Second")
 	closed, err := workspace.CloseIteration(core.IterationClosing{Number: "1", Reason: "Spike 2 was not needed"})

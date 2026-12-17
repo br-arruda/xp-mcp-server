@@ -68,6 +68,8 @@ func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fiel
 	storyFlags(flags, fields)
 	spikeFlags(flags, fields)
 	textFlag(flags, fields, "code", "code", codeUsage)
+	textFlag(flags, fields, "decisions", "decisions", `all the decisions taken on the way, each with its reason, or "none"`)
+	textFlag(flags, fields, "result", "result", "what came out, in a few lines")
 	commonFlags(flags, fields)
 	return project, output, fields
 }

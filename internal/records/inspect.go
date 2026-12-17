@@ -201,6 +201,10 @@ func (i *inspection) checkSections(names map[string]string) {
 			if !s.isNamed(names[wanted.id]) {
 				continue
 			}
+			if !first && wanted.needed == (need{}) && !isOpen(i.held.fields["status"]) {
+				// It was free text when the item was closed, and a closed item is not corrected.
+				continue
+			}
 			if !first {
 				i.report(s.heading+1, "the section %q is written twice; join the two", title)
 				continue
@@ -220,6 +224,8 @@ func (i *inspection) checkSections(names map[string]string) {
 		i.report(line, "the section %q is %s; write its heading and, below it, its text%s", title, state, wanted.needed.because(""))
 	}
 }
+
+func isOpen(status string) bool { return status == "pending" || status == "in_progress" }
 
 func (i *inspection) checkSectionNames() {
 	names := settingsIn(i.held.fields).Sections

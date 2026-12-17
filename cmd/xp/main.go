@@ -394,6 +394,8 @@ func changeStatus(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
 	findings := flags.String("findings", "", "what the spike found out, one markdown text; needed to conclude a spike")
+	decisions := flags.String("decisions", "", `the decisions taken on the way, each with its reason, or "none"; needed for done, unless the item has them`)
+	result := flags.String("result", "", "what came out, in a few lines; needed for done, unless the item has it")
 	code := flags.String("code", "", codeUsage+"; only to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
 	takeOver := flags.Bool("take-over", false, "start also what is already in progress, after you agreed with who has it")
@@ -413,7 +415,8 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
-		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings, Code: *code, By: *by, TakeOver: *takeOver,
+		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings,
+		Decisions: *decisions, Result: *result, Code: *code, By: *by, TakeOver: *takeOver,
 	})
 	if err != nil {
 		return err

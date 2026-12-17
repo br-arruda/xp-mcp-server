@@ -18,8 +18,8 @@ type ItemChange struct {
 }
 
 var changeableFields = map[string][]string{
-	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin"},
-	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin"},
+	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin", "decisions", "result"},
+	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin", "decisions", "result"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
@@ -68,6 +68,8 @@ func editsOf(project records.Project, held records.Item, fields map[string]any) 
 			return nil, fmt.Errorf("the field %q must be one text or number, not a list or a group", name)
 		}
 		switch {
+		case name == decisionsField:
+			edits = append(edits, editsOfDecisions(text)...)
 		case slices.Contains(sectionNames, name):
 			edits = append(edits, records.SetSection(name, text))
 		case text == "":
@@ -79,6 +81,14 @@ func editsOf(project records.Project, held records.Item, fields map[string]any) 
 		}
 	}
 	return edits, nil
+}
+
+// editsOfDecisions leaves a field in the place of the section when there were none.
+func editsOfDecisions(text string) []records.Edit {
+	if text == records.NoDecisions {
+		return []records.Edit{records.SetSection(decisionsField, ""), records.SetField(decisionsField, text)}
+	}
+	return []records.Edit{records.RemoveField(decisionsField), records.SetSection(decisionsField, text)}
 }
 
 // dependenciesIn answers nothing for what is not a list.

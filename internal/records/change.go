@@ -208,7 +208,8 @@ func withLineEnds(text, end string) string {
 }
 
 func (p Project) setSection(d *document, accepted schema, name, text string) error {
-	if !slices.ContainsFunc(accepted.sections, func(s neededSection) bool { return s.id == name }) {
+	wanted := slices.IndexFunc(accepted.sections, func(s neededSection) bool { return s.id == name })
+	if wanted < 0 {
 		return fmt.Errorf("a %s has no section %q", accepted.record, name)
 	}
 	if p.untold != nil {
@@ -223,6 +224,12 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 		if n < 0 || problem.Line > found[n].heading && problem.Line <= found[n].end {
 			return problem
 		}
+	}
+	if text == "" && accepted.sections[wanted].needed == (need{}) {
+		if n >= 0 {
+			d.removeSection(found[n])
+		}
+		return nil
 	}
 	if n < 0 {
 		d.endLastLine(newLine)
@@ -242,6 +249,14 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 	}
 	d.replace(found[n].heading+1, found[n].end, newLine+text+newLine+after)
 	return nil
+}
+
+func (d *document) removeSection(s section) {
+	first := s.heading
+	if s.end == len(d.lines) {
+		_, first = withoutEmpty(d.lines, d.closing+1, s.heading)
+	}
+	d.lines = slices.Delete(d.lines, first, s.end)
 }
 
 func (p Project) setBody(d *document, accepted schema, text string) error {

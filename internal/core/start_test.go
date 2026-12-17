@@ -292,7 +292,7 @@ func TestAStartThatWasLostInOneProjectIsNotOfTheItemWithTheSameNumberInAnother(t
 	back()
 	here = h.on(t, "here")
 
-	done, err := here.ChangeItemStatus(core.StatusChange{Project: "other", Number: "1", Version: other.Version, Status: "done"})
+	done, err := here.ChangeItemStatus(core.StatusChange{Project: "other", Number: "1", Version: other.Version, Status: "done", Decisions: "none", Result: "It is kept."})
 
 	checkStarted(t, here, startedOnThere)
 	if err != nil || done.Status != "done" || here.LostStart(done) {

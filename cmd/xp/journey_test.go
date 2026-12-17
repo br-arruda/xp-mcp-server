@@ -28,10 +28,13 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 		{[]string{"show", "2"}, "Spike 2: Spike one\nIteration: 1\nStatus: pending\nTime box: 1h\n" + spike + "\nUncertainties:\nDoes it work?"},
 		{[]string{"edit", "--title", "Story one, edited", "--acceptance-criteria", "It still works.", "1"},
 			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\nAcceptance criteria:\nIt still works."},
+		{[]string{"edit", "--decisions", "- Two words, because one was not clear.", "1"},
+			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\n" + story +
+				"\nAcceptance criteria:\nIt still works.\n\nDecisions:\n- Two words, because one was not clear."},
 		{[]string{"status", "1", "in_progress"}, `Story 1 of iteration 1 is now in_progress.`},
 		{[]string{"status", "2", "in_progress"}, `Spike 2 of iteration 1 is now in_progress.`},
-		{[]string{"status", "1", "done"}, `Story 1 of iteration 1 is now done.`},
-		{[]string{"status", "--findings", "It works.", "2", "done"}, `Spike 2 of iteration 1 is now done.`},
+		{[]string{"status", "--result", "It is kept.", "1", "done"}, `Story 1 of iteration 1 is now done.`},
+		{[]string{"status", "--decisions", "none", "--result", "It is kept.", "--findings", "It works.", "2", "done"}, `Spike 2 of iteration 1 is now done.`},
 		{[]string{"close", "iteration", "1"}, `Iteration 1 is now closed, finished.`},
 		{[]string{"backlog"}, "Project feature-a\n\nThere is no open iteration in this project."},
 	} {

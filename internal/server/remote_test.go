@@ -134,7 +134,7 @@ func TestAChangeOfTheTextKeepsWhatAnotherHostSentSinceItWasRead(t *testing.T) {
 	var text, kept core.Text
 	callTool(t, session, "read_text", map[string]any{"number": 1}, &text)
 	on("there")
-	callTool(t, session, "change_text", map[string]any{"number": 1, "append": true, "text": "\n## Decisions\n\nFrom there.\n"}, &struct{}{})
+	callTool(t, session, "change_text", map[string]any{"number": 1, "append": true, "text": "\n## Notes\n\nFrom there.\n"}, &struct{}{})
 	on("here")
 	if err := os.Remove(filepath.Join(folder, "here", ".local/share/xp/.git/xp-exchange")); err != nil {
 		t.Fatal(err)

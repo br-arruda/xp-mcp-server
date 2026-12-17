@@ -216,7 +216,7 @@ func fetchedLongAgo(t *testing.T) {
 }
 
 func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *testing.T) {
-	const decisions = "\n## Decisions\n\nBy b.\n"
+	const notes = "\n## Notes\n\nBy b.\n"
 	for name, test := range map[string]struct {
 		byB, byA []string
 		// Of a.
@@ -225,7 +225,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 	}{
 		"the whole text": {
 			byB: []string{"edit", "text", "--append", "--from", "theirs.md", "1"}, byA: []string{"edit", "text", "--from", "mine.md", "1"},
-			kept: []string{"By a.", "## Decisions\n\nBy b."},
+			kept: []string{"By a.", "## Notes\n\nBy b."},
 		},
 		"a section": {
 			byB: []string{"edit", "--acceptance-criteria", "by b", "1"}, byA: []string{"edit", "--acceptance-criteria", "by a", "1"},
@@ -237,7 +237,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 		},
 		"the text in the editor": {
 			byB: []string{"edit", "text", "--append", "--from", "theirs.md", "1"}, byA: []string{"edit", "text", "1"},
-			kept: []string{"by a", "## Decisions\n\nBy b."},
+			kept: []string{"by a", "## Notes\n\nBy b."},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -248,7 +248,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 			createStory(t, checkout, "One")
 			text := mustRun(t, checkout, "show", "text", "1")
 			mustWrite(t, filepath.Join(checkout, "mine.md"), strings.Replace(text, "It works.", "It works.\n\nBy a.", 1))
-			mustWrite(t, filepath.Join(checkout, "theirs.md"), decisions)
+			mustWrite(t, filepath.Join(checkout, "theirs.md"), notes)
 			on("b")
 			mustRun(t, checkout, "backlog")
 			mustRun(t, checkout, test.byB...)

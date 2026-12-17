@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -83,8 +84,12 @@ func readItem(t *testing.T, workspace core.Workspace, number string) core.Item {
 	return item
 }
 
+// changeStatus gives to what is done the outcome that the change left out.
 func changeStatus(t *testing.T, workspace core.Workspace, change core.StatusChange) core.Item {
 	t.Helper()
+	if change.Status == "done" {
+		change.Decisions, change.Result = cmp.Or(change.Decisions, "none"), cmp.Or(change.Result, "It is kept.")
+	}
 	change.Version = readItem(t, workspace, change.Number).Version
 	item, err := workspace.ChangeItemStatus(change)
 	if err != nil {

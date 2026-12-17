@@ -165,7 +165,7 @@ func TestEachAdviceOfAProposalIsTakenByXPAndEndsIt(t *testing.T) {
 	dependOn := func(number, needed string) []string { return []string{"edit", "--depends-on", needed, number} }
 	prioritize := func(number, priority string) []string { return []string{"edit", "--priority", priority, number} }
 	discard := func(number string) []string { return []string{"status", "--reason", "a", number, "discarded"} }
-	remove, finish := []string{"delete", "1"}, []string{"status", "1", "done"}
+	remove, finish := []string{"delete", "1"}, []string{"status", "--decisions", "none", "--result", "It is kept.", "1", "done"}
 	later := [][]string{move("1", "2"), story("1", "--depends-on", "1")}
 	for name, c := range map[string]struct {
 		before   [][]string
@@ -256,7 +256,7 @@ func TestCheckIsNotHeldBackByABrokenFileOfTheProject(t *testing.T) {
 
 func TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt(t *testing.T) {
 	move := []string{"move", "--iteration", "2", "1"}
-	finish := []string{"status", "1", "done"}
+	finish := []string{"status", "--decisions", "none", "--result", "It is kept.", "1", "done"}
 	discard := []string{"status", "--reason", "Not wanted", "1", "discarded"}
 	for state, c := range map[string]struct {
 		says    string

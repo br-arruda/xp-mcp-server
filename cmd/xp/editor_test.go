@@ -87,7 +87,7 @@ func TestEditWithoutFieldFlagsAndWithoutAnEditorRefusesSayingToSetItOrToUseTheFl
 }
 
 func TestADoneOrDiscardedItemOpensAndOnlyItsProseIsWritten(t *testing.T) {
-	for status, flags := range map[string][]string{"done": nil, "discarded": {"--reason", "Obsolete"}} {
+	for status, flags := range map[string][]string{"done": {"--decisions", "none", "--result", "It is kept."}, "discarded": {"--reason", "Obsolete"}} {
 		t.Run(status, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
 			checkout := gittest.NewCheckout(t, origin)

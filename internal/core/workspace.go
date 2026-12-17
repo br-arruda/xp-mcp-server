@@ -140,7 +140,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		if err != nil {
 			return gitstore.Change{}, err
 		}
-		d := draft{project: project, tree: tree}
+		d := draft{project: project, tree: tree, linked: w.linkedRepositories(chosen)}
 		if err := plan(&d); err != nil {
 			return gitstore.Change{}, w.withWholePaths(err)
 		}

@@ -36,6 +36,9 @@ type Item struct {
 	AcceptanceCriteria string `json:"acceptance_criteria,omitempty"`
 	Uncertainties      string `json:"uncertainties,omitempty"`
 	Findings           string `json:"findings,omitempty"`
+	// The word none when there were none.
+	Decisions string `json:"decisions,omitempty"`
+	Result    string `json:"result,omitempty"`
 
 	// Where the code of a spike is, when it has any.
 	Code *SpikeCode `json:"code,omitempty"`
@@ -81,7 +84,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
-		Uncertainties: held.Uncertainties, Findings: held.Findings,
+		Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
 		Needs: planOf(project).needs(held), Code: w.codeOf(held),
 		Path: w.pathOf(held.Path), Problems: w.problems(concerning(project.ToCorrect(), ofNumber(project, held.Number))),

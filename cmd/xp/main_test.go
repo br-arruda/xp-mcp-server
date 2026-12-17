@@ -166,7 +166,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	started := decode(t, callTool(t, session, "change_item_status",
 		map[string]any{"number": 1, "version": created["version"], "status": "in_progress"}))
 	done := decode(t, callTool(t, session, "change_item_status",
-		map[string]any{"number": 1, "version": started["version"], "status": "done"}))
+		map[string]any{"number": 1, "version": started["version"], "status": "done", "decisions": "none", "result": "It is kept."}))
 	closed := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"number": 1}))
 	printed, stderr, status := runBuiltXP(t, checkout, "backlog")
