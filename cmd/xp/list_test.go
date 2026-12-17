@@ -185,8 +185,8 @@ func TestAListOfSectionsHasTheItemsInTheOrderInWhichTheyWereDoneAndThenWhatIsOpe
 		{[]string{"items", "--only", "decisions,result", "--iteration", "1"}, project +
 			first + "\n## Decisions\n\nnone\n\n## Result\n\nA report.\n" +
 			last + "\n## Decisions\n\n- Files, because an editor opens them.\n\n## Result\n\nIt signs\tin.\n" +
-			"\n# Story 3: Story open (ready)\n\nIt has no \"decisions\" and no \"result\".\n" +
-			"\n# Story 5: Story out (discarded)\n\nIt has no \"decisions\" and no \"result\".\n"},
+			"\n# Story 3: Story open (ready)\n" +
+			"\n# Story 5: Story out (discarded)\n"},
 		{[]string{"items", "--only", "decisions", "--iteration", "1", "--status", "done"}, project +
 			first + "\n## Decisions\n\nnone\n" + last + "\n## Decisions\n\n- Files, because an editor opens them.\n"},
 		{[]string{"spikes", "--only", "findings"}, project +

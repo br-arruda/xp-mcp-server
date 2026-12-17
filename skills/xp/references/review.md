@@ -105,10 +105,11 @@ a writer and checked by you, or a note; none of them fails the delivery or reope
 defect of behaviour met on the way is a fix like any other and goes through the review of a
 story. Without subagents, do the reading yourself and say so to the client.
 
-Then deliver the report below and go on to [closing.md](closing.md) and to the pull request. Write its
-description from `read_iteration` with `item_sections: decisions,result`: what came out and what was
-decided in each item, with the links. Before the merge, tell the client the command that
-shows it: `xp list items --only decisions,result --iteration <number>`.
+Then deliver the report below and go on to [closing.md](closing.md) and to the pull request. Write
+its description from `read_iteration` with `item_sections: decisions,result`: what came out and
+what was decided in each item, with the links, but no link to private records in a public
+repository. Before the merge, tell the client the command that shows it: `xp list items --only
+decisions,result --iteration <number>`.
 
 ## Delivery report
 

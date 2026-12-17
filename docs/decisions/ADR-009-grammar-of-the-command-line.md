@@ -44,7 +44,7 @@ so a person could not find the name of a record to act on it.
   verb, because their filters choose the items.
   - In place of the table there is each item, its title as a heading, with the sections asked for. The order is the one
     in which they were done, the oldest first, then what is open, then what was discarded; these two say their state.
-  - An item that lacks a section says so and is no refusal, unlike in `show`, because few lists have it in all. Refused is
+  - A done item that lacks a section says so and is no refusal, unlike in `show`, because few lists have it in all. Refused is
     a name that no item chosen has and that is none of the settings.
   - With `--output json` or `yaml`, each item has the fields of the list and the sections as `show` has them, with
     `missing_sections`, and `is_unreadable` when its file cannot be read.

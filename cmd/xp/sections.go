@@ -95,7 +95,8 @@ func writeItemsWithSections(w io.Writer, items core.Items, noun string) error {
 		if item.IsUnreadable {
 			out.printf("\nIts sections cannot be read; what to correct in its file is below.\n")
 		}
-		if len(item.MissingSections) > 0 {
+		// Of what is not done, its state already tells why.
+		if item.Status == "done" && len(item.MissingSections) > 0 {
 			out.printf("\nIt has no %s.\n", quoted(item.MissingSections, " and no "))
 		}
 	}
