@@ -10,6 +10,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"go.yaml.in/yaml/v4"
 )
 
 const (
@@ -125,5 +126,40 @@ func TestARepositoryThatWasCreatedIsToldOnceAndNotAfterPrepare(t *testing.T) {
 	prepare(t, other, ".gitignore", hooksFile, markdownFile)
 	if notices, _ := other.Untold(); notices.Created {
 		t.Error("it is told after who prepared it")
+	}
+}
+
+func TestTheHooksHaveFixedVersionsAndOnlyThoseOfMarkdownRewriteFiles(t *testing.T) {
+	store, root := sample(t)
+	prepare(t, store, hooksFile, markdownFile)
+	content, err := os.ReadFile(filepath.Join(root, hooksFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hooks struct {
+		Repos []struct {
+			Rev   string
+			Hooks []struct{ ID, Files, Exclude string }
+		}
+	}
+	if err := yaml.Unmarshal(content, &hooks); err != nil {
+		t.Fatal(err)
+	}
+	var seeAll, seeMarkdown []string
+	for _, repo := range hooks.Repos {
+		for _, hook := range repo.Hooks {
+			name := hook.ID + " " + repo.Rev
+			if hook.Files == `\.md$` && strings.Contains(hook.Exclude, `K\d+/`) {
+				seeMarkdown = append(seeMarkdown, name)
+			} else if hook.Files+hook.Exclude == "" {
+				seeAll = append(seeAll, name)
+			}
+		}
+	}
+	if want := []string{"gitleaks v8.30.1", "detect-private-key v6.0.0", "check-added-large-files v6.0.0", "check-merge-conflict v6.0.0"}; !slices.Equal(seeAll, want) {
+		t.Errorf("every file is seen by %v, want %v", seeAll, want)
+	}
+	if want := []string{"end-of-file-fixer v6.0.0", "trailing-whitespace v6.0.0", "markdownlint-cli2 v0.20.0"}; !slices.Equal(seeMarkdown, want) {
+		t.Errorf("only the markdown of the records is seen by %v, want %v", seeMarkdown, want)
 	}
 }

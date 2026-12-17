@@ -75,10 +75,11 @@ type document[Folder, Remote, Program any] struct {
 }
 
 type programs[Program any] struct {
-	Git      Program   `toml:"git"`
-	Ps       Program   `toml:"ps"`
-	Sh       Program   `toml:"sh"`
-	Declined []Program `toml:"declined"`
+	Git       Program   `toml:"git"`
+	Ps        Program   `toml:"ps"`
+	Sh        Program   `toml:"sh"`
+	PreCommit Program   `toml:"pre-commit"`
+	Declined  []Program `toml:"declined"`
 }
 
 type entry[Folder, Remote any] struct {
@@ -169,7 +170,7 @@ func parse(file string, content []byte, home string) (Config, error) {
 
 func choiceIn(written programs[givenProgram], home string) program.Choice {
 	choice := program.Choice{Kept: map[string]string{}}
-	for name, given := range map[string]givenProgram{"git": written.Git, "ps": written.Ps, "sh": written.Sh} {
+	for name, given := range map[string]givenProgram{"git": written.Git, "ps": written.Ps, "sh": written.Sh, program.PreCommit: written.PreCommit} {
 		if given.text != "" {
 			choice.Kept[name] = given.in(home)
 		}

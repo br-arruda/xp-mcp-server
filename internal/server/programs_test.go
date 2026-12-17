@@ -43,7 +43,7 @@ func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirme
 	callTool(t, session, "create_project", map[string]any{"label": "feature-b"}, &struct{}{})
 	var settings core.Settings
 	callTool(t, session, "read_settings", map[string]any{"project": "feature-a"}, &settings)
-	if want := (core.Program{Name: "git", Path: git, Confirmed: true}); len(settings.Programs) != 3 || settings.Programs[0] != want {
+	if want := (core.Program{Name: "git", Path: git, Confirmed: true}); len(settings.Programs) != 4 || settings.Programs[0] != want {
 		t.Errorf("read_settings answers the programs %+v, want first %+v", settings.Programs, want)
 	}
 }

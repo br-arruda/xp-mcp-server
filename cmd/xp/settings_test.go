@@ -20,13 +20,13 @@ const sections = "SECTION              HEADING\nacceptance_criteria  Acceptance 
 // programsOfTheTest is how the programs are shown where only git was confirmed.
 func programsOfTheTest(t *testing.T) string {
 	t.Helper()
-	shown := "\nPROGRAM  CONFIRMED  PATH\n"
-	for _, name := range []string{"git", "ps", "sh"} {
+	shown := "\nPROGRAM     CONFIRMED  PATH\n"
+	for _, name := range []string{"git", "ps", "sh", "pre-commit"} {
 		path, err := exec.LookPath(name)
 		if err != nil {
 			path = "not found"
 		}
-		shown += fmt.Sprintf("%-7s  %-9s  %s\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], path)
+		shown += fmt.Sprintf("%-10s  %-9s  %s\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], path)
 	}
 	return shown
 }
@@ -74,7 +74,9 @@ func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenO
 	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("folder = \"~/records\"\n"+gittest.Programs(t)), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	mustRun(t, checkout, "create", "project", "feature-a")
+	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
+		t.Fatal(stderr)
+	}
 
 	if shown, want := mustRun(t, checkout, "show", "settings"), "\nRecords: "+home+"/records/acme/sample/feature-a\n"; !strings.Contains(shown, want) {
 		t.Errorf("xp show settings printed %q, want %q", shown, want)

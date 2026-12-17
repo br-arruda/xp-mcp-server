@@ -92,25 +92,45 @@ func setUp(label string) error {
 	return core.ConfirmPrograms(chosen)
 }
 
-// ask repeats the question until the answer is one of those that have a meaning, or a path that can be executed.
+// ask takes one of the answers that have a meaning, or a path that can be executed.
 func ask(name, question string, meanings map[string]string) (string, error) {
-	for {
-		if _, err := fmt.Fprint(os.Stderr, question); err != nil {
-			return "", err
-		}
-		answer, err := readLine(os.Stdin)
-		if err != nil {
-			return "", errors.Join(errors.New("the question was not answered, so nothing was done"), err)
-		}
+	return askUntil(question, func(answer string) (string, error) {
 		if path, known := meanings[strings.ToLower(answer)]; known {
 			return path, nil
 		}
-		path, err := program.Full(name, answer)
+		return program.Full(name, answer)
+	})
+}
+
+func askYesOrNo(question string) (bool, error) {
+	return askUntil(question, func(answer string) (bool, error) {
+		switch strings.ToLower(answer) {
+		case "y", "yes":
+			return true, nil
+		case "", "n", "no":
+			return false, nil
+		}
+		return false, errors.New("answer y or n")
+	})
+}
+
+// askUntil repeats the question until the answer is taken.
+func askUntil[T any](question string, take func(answer string) (T, error)) (T, error) {
+	var nothing T
+	for {
+		if _, err := fmt.Fprint(os.Stderr, question); err != nil {
+			return nothing, err
+		}
+		answer, err := readLine(os.Stdin)
+		if err != nil {
+			return nothing, errors.Join(errors.New("the question was not answered, so nothing was done"), err)
+		}
+		taken, err := take(answer)
 		if err == nil {
-			return path, nil
+			return taken, nil
 		}
 		if _, err := fmt.Fprintln(os.Stderr, err); err != nil {
-			return "", err
+			return nothing, err
 		}
 	}
 }

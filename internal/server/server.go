@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,7 +25,8 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
-	`"program_notices" says that another git was found: tell the person, and choose only with their yes.`
+	`"program_notices" says that another git was found: tell the person, and choose only with their yes. ` +
+	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them.`
 
 const projectFound = "of a project of this repository"
 
@@ -211,7 +213,7 @@ func withNotices(refusal error, workspace core.Workspace) error {
 	if remote := workspace.Remote(); remote != nil {
 		texts = append(texts, remote.Notices...)
 	}
-	return errors.New(strings.Join(append(texts, program.Notices()...), "\n"))
+	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices()), "\n"))
 }
 
 // answer is what a tool gives, with what there is to say besides it.
@@ -248,6 +250,7 @@ func answerSchema[Out any]() *jsonschema.Schema {
 		delete(schema.Properties, "deleted_at")
 	}
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
+	schema.Properties["setup_notices"] = schemaOf[[]string](nil)
 	schema.Properties["already_started"] = schemaOf[[]core.AlreadyStarted](nil)
 	if reflect.TypeFor[Out]() != reflect.TypeFor[core.Synced]() {
 		schema.Properties["remote"] = schemaOf[core.Remote](nil)
