@@ -54,8 +54,8 @@ type CriteriaFilter struct {
 }
 
 func (w Workspace) ReadCriteriaLeft(filter CriteriaFilter) (CriteriaLeft, error) {
-	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
-		return CriteriaLeft{}, unknownStatus("item", filter.Status, itemStatuses)
+	if filter.Status != "" && !slices.Contains(listedStatuses, filter.Status) {
+		return CriteriaLeft{}, unknownStatus("item", filter.Status, listedStatuses)
 	}
 	left := CriteriaLeft{Items: []ItemWithCriteria{}}
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
@@ -99,8 +99,8 @@ func (f CriteriaFilter) choose(project records.Project) ([]records.Item, error) 
 	var chosen []records.Item
 	for _, iteration := range iterations {
 		chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), func(item records.Item) bool {
-			isOfStatus := item.Status == f.Status || f.Status == "" && (number != 0 || item.IsOpen())
-			return number != 0 && item.Number != number || !isOfStatus
+			isChosen := isOfStatus(item, f.Status) || f.Status == "" && (number != 0 || item.IsOpen())
+			return number != 0 && item.Number != number || !isChosen
 		})...)
 	}
 	return chosen, nil

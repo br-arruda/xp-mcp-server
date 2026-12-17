@@ -85,7 +85,7 @@ func resumptionAround(project records.Project, changed records.Item, status stri
 	here, _ := hostName()
 	var others []string
 	for _, item := range planOf(project).inOrder(allItems(project)) {
-		if item.Status == statusInProgress && item.Number != changed.Number && !isElsewhere(item.StartedOn, here) {
+		if item.Status == statusInProgress && !item.IsBlocked() && item.Number != changed.Number && !isElsewhere(item.StartedOn, here) {
 			others = append(others, fmt.Sprintf("%s %d, %q", item.Type, item.Number, item.Title))
 		}
 	}
@@ -156,6 +156,10 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 	} else if item.Status == change.Status {
 		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, LocalTime(item.UpdatedAt))
 	}
+	if change.Status == statusInProgress && item.IsBlocked() {
+		return fmt.Errorf(`%s %d is %s; to start it, take the block away first, with the yes of the person: xp edit --blocked "" %[2]d, or change_item with "blocked" empty`,
+			item.Type, item.Number, blockInWords(item))
+	}
 	if change.TakeOver && change.Status != statusInProgress {
 		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
 	}
@@ -173,6 +177,14 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 		return err
 	}
 	return checkOutcome(item, change)
+}
+
+func blockInWords(item records.Item) string {
+	since := ""
+	if item.BlockedAt != "" {
+		since = " since " + LocalTime(item.BlockedAt)
+	}
+	return "blocked" + since + ": " + item.Blocked
 }
 
 func checkFindings(project records.Project, item records.Item, change StatusChange) error {

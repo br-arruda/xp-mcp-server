@@ -9,6 +9,7 @@ import (
 
 const (
 	stateReady   = "ready"
+	stateBlocked = "blocked"
 	stateWaiting = "waiting"
 
 	normalPriority = "normal"
@@ -18,7 +19,7 @@ const (
 // Priorities and States are in the order in which a list has them.
 var (
 	Priorities = []string{"high", normalPriority, lowPriority}
-	States     = []string{statusInProgress, stateReady, stateWaiting, "", statusDone, statusDiscarded}
+	States     = []string{statusInProgress, stateReady, stateBlocked, stateWaiting, "", statusDone, statusDiscarded}
 )
 
 func priorityOf(item records.Item) string { return cmp.Or(item.Priority, normalPriority) }
@@ -51,9 +52,11 @@ func (p plan) needs(item records.Item) []int {
 	return open
 }
 
-// state is the status, with what is pending told apart by whether it can start.
+// state is the status, with what is blocked told apart, and what is pending by whether it can start.
 func (p plan) state(item records.Item) string {
 	switch {
+	case item.IsBlocked():
+		return stateBlocked
 	case item.Status != statusPending:
 		return item.Status
 	case len(p.needs(item)) == 0:
@@ -73,7 +76,7 @@ func (p plan) inOrder(items []records.Item) []records.Item {
 		slices.SortStableFunc(groups[state], func(a, b records.Item) int {
 			return cmp.Or(cmp.Compare(slices.Index(Priorities, priorityOf(a)), slices.Index(Priorities, priorityOf(b))), cmp.Compare(a.Number, b.Number))
 		})
-		if state == stateWaiting {
+		if state == stateBlocked || state == stateWaiting {
 			groups[state] = afterWhatTheyNeed(groups[state])
 		}
 		ordered = append(ordered, groups[state]...)

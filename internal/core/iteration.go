@@ -131,7 +131,11 @@ func refuseOpenItems(iteration records.Iteration) error {
 	var open []string
 	for _, item := range iteration.Items {
 		if item.IsOpen() {
-			open = append(open, fmt.Sprintf("%s %d (%s)", item.Type, item.Number, item.Status))
+			why := ""
+			if item.IsBlocked() {
+				why = ", " + blockInWords(item)
+			}
+			open = append(open, fmt.Sprintf("%s %d (%s%s)", item.Type, item.Number, item.Status, why))
 		}
 	}
 	if len(open) == 0 {

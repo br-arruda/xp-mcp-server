@@ -129,3 +129,153 @@ func TestANewFileOfAFolderMayBeBlocked(t *testing.T) {
 		t.Errorf("the new item = %+v, want it blocked since now", nine)
 	}
 }
+
+func TestWhatIsBlockedIsApartInTheBacklogNeverTheNextAndHoldsBackWhatDependsOnIt(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "high", "", " 1", "low")
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress"})
+	for _, number := range []string{"1", "4", "5"} {
+		block(t, workspace, number, machine)
+	}
+
+	backlog := readBacklog(t, workspace)
+
+	if backlog.Next != 2 {
+		t.Errorf("next = %d, want 2, the only one that is ready", backlog.Next)
+	}
+	first := backlog.Iterations[0]
+	var got []string
+	for _, item := range first.Blocked {
+		got = append(got, fmt.Sprintf("%d %s %q on %q: %s", item.Number, item.State, item.Status, item.StartedOn, item.Blocked))
+		if item.BlockedAt == "" {
+			t.Errorf("%d has no date", item.Number)
+		}
+	}
+	want := []string{`5 blocked "" on "": ` + machine, `1 blocked "" on "": ` + machine, `4 blocked "in_progress" on "laptop": ` + machine}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocked =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if len(first.InProgress) != 0 || len(first.Ready) != 1 || len(first.Waiting) != 1 || first.OpenItems != 5 {
+		t.Errorf("iteration = %+v, want each item in one group", first)
+	}
+	checkOrder(t, workspace, "5, 2, 1, 4, 3[1]", "")
+	iterations, err := workspace.ReadIterations(core.IterationFilter{Status: "open"})
+	if err != nil || iterations.Iterations[0].BlockedItems != 3 || iterations.Iterations[0].StartedItems != 0 || iterations.Iterations[0].ReadyItems != 1 ||
+		iterations.Iterations[0].PendingItems != 4 || iterations.Iterations[0].InProgressItems != 1 {
+		t.Errorf("ReadIterations() = %+v, %v, want the blocked ones apart, and the counts of each status", iterations, err)
+	}
+}
+
+func TestABlockedItemIsNotStartedUntilItsBlockIsTakenAway(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "")
+	start := func(number string, takeOver bool) (core.Item, error) {
+		return workspace.ChangeItemStatus(core.StatusChange{Number: number, Version: readItem(t, workspace, number).Version, Status: "in_progress", TakeOver: takeOver})
+	}
+	if _, err := start("2", false); err != nil {
+		t.Fatal(err)
+	}
+	blocked := block(t, workspace, "1", machine)
+	block(t, workspace, "2", machine)
+	before := files(t)
+
+	_, pending := start("1", false)
+	_, taken := start("2", true)
+
+	checkRefused(t, "in_progress", pending, "story 1 is blocked since "+core.LocalTime(blocked.BlockedAt)+": "+machine, "with the yes of the person", `xp edit --blocked "" 1`, "change_item")
+	checkRefused(t, "in_progress", taken, "story 2 is blocked since")
+	checkSameFiles(t, before)
+	block(t, workspace, "1", "")
+	if started, err := start("1", false); err != nil || started.Status != "in_progress" {
+		t.Errorf("started = %+v, %v, want it in progress", started, err)
+	}
+}
+
+func TestTheListsAreNarrowedToWhatIsBlocked(t *testing.T) {
+	workspace := newProject(t)
+	for _, title := range []string{"a", "b", "c"} {
+		if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: title, AcceptanceCriteria: "- a"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "in_progress"})
+	block(t, workspace, "1", machine)
+	block(t, workspace, "3", machine)
+	for status, want := range map[string]string{"blocked": "1 3", "pending": "2 1", "in_progress": "3"} {
+		items, err := workspace.ReadItems(core.ItemFilter{Status: status})
+		var got []string
+		for _, item := range items.Items {
+			got = append(got, fmt.Sprint(item.Number))
+		}
+		if err != nil || strings.Join(got, " ") != want {
+			t.Errorf("ReadItems(%s) = %v, %v, want %s", status, got, err, want)
+		}
+	}
+	left, err := workspace.ReadCriteriaLeft(core.CriteriaFilter{Status: "blocked"})
+	if err != nil || len(left.Items) != 2 || left.Items[0].State != "blocked" {
+		t.Errorf("ReadCriteriaLeft(blocked) = %+v, %v, want 1 and 3", left, err)
+	}
+	_, unknown := workspace.ReadItems(core.ItemFilter{Status: "waiting"})
+	checkRefused(t, "ReadItems()", unknown, `"pending", "in_progress", "done", "discarded", "blocked"`)
+}
+
+func TestABlockedItemKeepsItsIterationFromClosingAndTheRefusalSaysWhy(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "a")
+	blocked := block(t, workspace, "1", machine)
+
+	_, err := workspace.CloseIteration(core.IterationClosing{Number: "1"})
+
+	checkRefused(t, "CloseIteration()", err, "story 1 (pending, blocked since "+core.LocalTime(blocked.BlockedAt)+": "+machine+")")
+}
+
+func TestTheEndOfABugDoesNotNameWhatIsBlockedToBeResumed(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "")
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	block(t, workspace, "1", machine)
+
+	if bug := changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "in_progress"}); bug.ToResume != `Interrupted, and to be resumed when bug 3 is closed: story 2, "a"` {
+		t.Errorf("the start says %q, want only what can be resumed", bug.ToResume)
+	}
+}
+
+func TestABlockOfOneHostAndAnotherChangeOfTheOtherAreBothKept(t *testing.T) {
+	h := newHosts(t)
+	here := h.on(t, "here")
+	createProject(t, here, "sample")
+	createIteration(t, here, "First")
+	createStories(t, here, "1", "", "", "")
+	there := h.on(t, "there")
+	readBacklog(t, there)
+	back := h.away(t)
+	for _, number := range []string{"1", "2", "3"} {
+		block(t, there, number, machine)
+	}
+	here = h.on(t, "here")
+	if _, err := changeFields(here, t, "1", map[string]any{"priority": "high"}); err != nil {
+		t.Fatal(err)
+	}
+	changeStatus(t, here, core.StatusChange{Number: "2", Status: "in_progress"})
+	changeStatus(t, here, core.StatusChange{Number: "3", Status: "done"})
+	back()
+	for _, name := range []string{"there", "here"} {
+		if _, err := h.on(t, name).Sync(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	here = h.on(t, "here")
+	if one := readItem(t, here, "1"); one.Priority != "high" || one.Blocked != machine || one.BlockedAt == "" {
+		t.Errorf("1 = %+v, want both changes", one)
+	}
+	if two := readItem(t, here, "2"); two.Status != "in_progress" || two.StartedOn != "here" || two.Blocked != machine {
+		t.Errorf("2 = %+v, want it in progress and blocked", two)
+	}
+	if three := readItem(t, here, "3"); three.Status != "done" || three.Blocked != "" || len(three.Problems) > 0 {
+		t.Errorf("3 = %+v, want it done, and so with no block", three)
+	}
+}

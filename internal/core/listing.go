@@ -32,7 +32,9 @@ type BacklogIteration struct {
 	DoneItems  int           `json:"done_items"`
 	InProgress []BacklogItem `json:"in_progress,omitempty"`
 	Ready      []BacklogItem `json:"ready,omitempty"`
-	Waiting    []BacklogItem `json:"waiting,omitempty"`
+	// Also what is in progress, with its status.
+	Blocked []BacklogItem `json:"blocked,omitempty"`
+	Waiting []BacklogItem `json:"waiting,omitempty"`
 	// What has a status that cannot be read; problems says why.
 	UnknownStatus []BacklogItem `json:"unknown_status,omitempty"`
 	// Those of every type, also when only one is shown.
@@ -41,7 +43,7 @@ type BacklogIteration struct {
 
 // Items answers those of every state, in the order in which they are to be done.
 func (i BacklogIteration) Items() []BacklogItem {
-	return bugsFirst(slices.Concat(i.InProgress, i.Ready, i.Waiting, i.UnknownStatus), BacklogItem.isOpenBug)
+	return bugsFirst(slices.Concat(i.InProgress, i.Ready, i.Blocked, i.Waiting, i.UnknownStatus), BacklogItem.isOpenBug)
 }
 
 func (i *BacklogIteration) add(item BacklogItem) {
@@ -51,6 +53,8 @@ func (i *BacklogIteration) add(item BacklogItem) {
 		group = &i.InProgress
 	case stateReady:
 		group = &i.Ready
+	case stateBlocked:
+		group = &i.Blocked
 	case stateWaiting:
 		group = &i.Waiting
 	}
@@ -70,7 +74,10 @@ type ItemLine struct {
 	StartedOn string `json:"started_on,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
 	StartedAt string `json:"started_at,omitempty"`
-	// The status as a list for a person has it, with ready or waiting in place of pending; nothing, when
+	// Only of an open item: what it waits for outside the backlog, and since when.
+	Blocked   string `json:"blocked,omitempty"`
+	BlockedAt string `json:"blocked_at,omitempty"`
+	// The status as a list for a person has it, with ready, blocked or waiting in its place; nothing, when
 	// the status cannot be read.
 	State string `json:"-"`
 	// Only a table marks the item; the other answers have problems, which names its file.
@@ -86,6 +93,9 @@ func (p plan) line(item records.Item) ItemLine {
 	if item.Status == statusInProgress {
 		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt
 	}
+	if item.IsBlocked() {
+		line.Blocked, line.BlockedAt = item.Blocked, item.BlockedAt
+	}
 	return line
 }
 
@@ -94,6 +104,8 @@ type BacklogItem struct {
 	// Nothing for a story and for the normal priority, which most items have.
 	Type     string `json:"type,omitempty"`
 	Priority string `json:"priority,omitempty"`
+	// Only of a blocked item in progress, which its group does not tell.
+	Status string `json:"status,omitempty"`
 	// Only a person looks at it, in the table.
 	CreatedAt string `json:"-"`
 }
@@ -107,6 +119,9 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 	}
 	if item.Priority != normalPriority {
 		listed.Priority = item.Priority
+	}
+	if item.IsBlocked() && item.Status == statusInProgress {
+		listed.Status = item.Status
 	}
 	return listed
 }
@@ -206,8 +221,10 @@ type ListedIteration struct {
 	InProgressItems int `json:"in_progress_items"`
 	DoneItems       int `json:"done_items"`
 	DiscardedItems  int `json:"discarded_items"`
-	// The pending ones, as a list for a person tells them apart.
+	// The open ones by their state, as a list for a person tells them apart.
+	StartedItems int `json:"-"`
 	ReadyItems   int `json:"-"`
+	BlockedItems int `json:"-"`
 	WaitingItems int `json:"-"`
 }
 
@@ -232,7 +249,8 @@ func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
 					Iteration: w.answerIteration(held), PendingItems: itemsIn(held, statusPending),
 					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
 					DiscardedItems: itemsIn(held, statusDiscarded),
-					ReadyItems:     plan.count(held, stateReady), WaitingItems: plan.count(held, stateWaiting),
+					StartedItems:   plan.count(held, statusInProgress), ReadyItems: plan.count(held, stateReady),
+					BlockedItems: plan.count(held, stateBlocked), WaitingItems: plan.count(held, stateWaiting),
 				})
 			}
 		}
@@ -323,8 +341,8 @@ type ListedItem struct {
 }
 
 func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
-	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
-		return Items{}, unknownStatus("item", filter.Status, itemStatuses)
+	if filter.Status != "" && !slices.Contains(listedStatuses, filter.Status) {
+		return Items{}, unknownStatus("item", filter.Status, listedStatuses)
 	}
 	var items Items
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
@@ -354,7 +372,7 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 }
 
 func (f ItemFilter) leavesOut(item records.Item) bool {
-	return f.Type != "" && item.Type != f.Type || f.Status != "" && item.Status != f.Status ||
+	return f.Type != "" && item.Type != f.Type || f.Status != "" && !isOfStatus(item, f.Status) ||
 		!f.Created.have(item.CreatedAt) || !f.Closed.have(item.ClosedAt)
 }
 
