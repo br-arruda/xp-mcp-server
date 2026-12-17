@@ -36,11 +36,20 @@ func iterationFolder(number int) string {
 	return fmt.Sprintf("it%02d", number)
 }
 
-func itemName(itemType string, number int) string {
+// LetterOf answers the letter that the names of the items of a type start with.
+func LetterOf(itemType string) string {
 	if itemType == spike {
-		return fmt.Sprintf("K%03d", number)
+		return "K"
 	}
-	return fmt.Sprintf("S%03d.md", number)
+	return "S"
+}
+
+func itemName(itemType string, number int) string {
+	name := fmt.Sprintf("%s%03d", LetterOf(itemType), number)
+	if itemType == spike {
+		return name
+	}
+	return name + ".md"
 }
 
 func itemPath(folder, itemType string, number int) string {

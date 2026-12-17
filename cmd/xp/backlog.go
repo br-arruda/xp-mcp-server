@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type column struct {
@@ -22,7 +23,7 @@ type column struct {
 
 var columns = []column{
 	{"number", func(item core.BacklogItem) string { return numberOf(item.ItemLine) }, byNumber},
-	{"type", func(item core.BacklogItem) string { return typeLetters[typeOf(item)] }, func(a, b core.BacklogItem) int {
+	{"type", func(item core.BacklogItem) string { return records.LetterOf(typeOf(item)) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(itemTypeWords, typeOf(a)), slices.Index(itemTypeWords, typeOf(b)))
 	}},
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
@@ -42,9 +43,6 @@ var columns = []column{
 		return slices.Compare(a.Needs, b.Needs)
 	}},
 }
-
-// The letters are those of the names of the files.
-var typeLetters = map[string]string{"story": "S", "spike": "K"}
 
 func typeOf(item core.BacklogItem) string { return cmp.Or(item.Type, "story") }
 
@@ -136,7 +134,7 @@ func (f *typeFilter) String() string { return string(*f) }
 
 func (f *typeFilter) Set(value string) error {
 	for _, word := range itemTypeWords {
-		if value == word || value == typeLetters[word] {
+		if value == word || value == records.LetterOf(word) {
 			*f = typeFilter(word)
 			return nil
 		}
