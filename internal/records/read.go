@@ -190,7 +190,7 @@ func (p Project) ToCorrect() []Problem {
 func (p *Project) findContradictions() {
 	for _, iteration := range p.Iterations {
 		for _, item := range iteration.Items {
-			if isOpen(item.Status) && iteration.Status == "closed" {
+			if IsOpen(item.Status) && iteration.Status == "closed" {
 				move := " or"
 				if item.Status == "in_progress" {
 					move = ", or put it back to pending and then"

@@ -35,11 +35,7 @@ func TestReadBacklogCountsTheValidationsOfThePersonAndListsTheCriteriaLeftWhenAs
 	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "a", "acceptance_criteria": "- [x] One.\n- (client) Two.\n- Three."}, &struct{}{})
 	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "b", "acceptance_criteria": "- Four.", "depends_on": []int{2}}, &struct{}{})
 
-	type backlog struct {
-		core.Backlog
-		Criteria []core.StoryWithCriteria `json:"criteria"`
-	}
-	var plain, ofClient, all backlog
+	var plain, ofClient, all core.Backlog
 	callTool(t, session, "read_backlog", map[string]any{}, &plain)
 	callTool(t, session, "read_backlog", map[string]any{"criteria": "client"}, &ofClient)
 	callTool(t, session, "read_backlog", map[string]any{"criteria": "all"}, &all)

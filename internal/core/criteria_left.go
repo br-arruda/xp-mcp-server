@@ -36,6 +36,8 @@ type CriterionLeft struct {
 	Place      int    `json:"place"`
 	Text       string `json:"text"`
 	IsOfClient bool   `json:"is_of_client,omitempty"`
+	// A day written by hand beside the mark of the client, which a criterion not met may still have.
+	ValidatedOn string `json:"validated_on,omitempty"`
 }
 
 // CriteriaFilter with nothing chooses the open stories of the open iterations; an item given is chosen whatever its status
@@ -92,15 +94,11 @@ func (f CriteriaFilter) choose(project records.Project) ([]records.Item, error) 
 	var chosen []records.Item
 	for _, iteration := range iterations {
 		chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), func(item records.Item) bool {
-			isOfStatus := item.Status == f.Status || f.Status == "" && (number != 0 || isOpen(item))
+			isOfStatus := item.Status == f.Status || f.Status == "" && (number != 0 || item.IsOpen())
 			return item.Type != storyType || number != 0 && item.Number != number || !isOfStatus
 		})...)
 	}
 	return chosen, nil
-}
-
-func isOpen(item records.Item) bool {
-	return item.Status == statusPending || item.Status == statusInProgress
 }
 
 // criteriaLeft keeps the order of the items given after their iteration, how many wait for each and its priority.
@@ -118,7 +116,7 @@ func (p plan) criteriaLeft(project records.Project, items []records.Item, ofClie
 			case c.IsMet:
 				story.Met++
 			case c.IsOfClient || !ofClient:
-				story.NotMet = append(story.NotMet, CriterionLeft{Place: c.Place, Text: c.Text, IsOfClient: c.IsOfClient})
+				story.NotMet = append(story.NotMet, CriterionLeft{Place: c.Place, Text: c.Text, IsOfClient: c.IsOfClient, ValidatedOn: c.ValidatedOn})
 			}
 		}
 		if len(story.NotMet) > 0 {
@@ -137,7 +135,7 @@ func (p plan) waitingFor(project records.Project) map[int]int {
 	needs := p.needsOfAll(project)
 	waiting := map[int]int{}
 	for _, item := range allItems(project) {
-		if isOpen(item) {
+		if item.IsOpen() {
 			for number := range reachedFrom(item.Number, needs) {
 				if number != item.Number {
 					waiting[number]++

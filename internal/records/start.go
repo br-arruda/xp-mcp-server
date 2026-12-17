@@ -106,7 +106,12 @@ func (w work) undoes(other, before work) bool {
 
 func (w work) isConcluded() bool { return w.status == "done" || w.status == "discarded" }
 
-func (w work) isOpen() bool { return w.status == pending || w.status == inProgress }
+func (w work) isOpen() bool { return IsOpen(w.status) }
+
+// IsOpen is of a status that is still to be done, pending or in progress.
+func IsOpen(status string) bool { return status == pending || status == inProgress }
+
+func (i Item) IsOpen() bool { return IsOpen(i.Status) }
 
 func (w work) isOver() bool {
 	return slices.Contains([]string{"done", "discarded", "deleted"}, w.status)

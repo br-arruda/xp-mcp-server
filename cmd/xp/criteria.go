@@ -55,7 +55,10 @@ func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 		out.printf("\n")
 		for _, c := range story.NotMet {
 			client := ""
-			if c.IsOfClient {
+			switch {
+			case c.ValidatedOn != "":
+				client = "(client, " + c.ValidatedOn + ") "
+			case c.IsOfClient:
 				client = "(client) "
 			}
 			out.printf("  %d. %s%s\n", c.Place, client, c.Text)

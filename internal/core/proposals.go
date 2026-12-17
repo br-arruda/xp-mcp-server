@@ -61,7 +61,7 @@ func judgementOf(project records.Project) judgement {
 	for _, iteration := range project.Iterations {
 		for _, item := range iteration.Items {
 			j.items[item.Number] = item
-			if iteration.Status != statusClosed && (item.Status == statusPending || item.Status == statusInProgress) {
+			if iteration.Status != statusClosed && item.IsOpen() {
 				j.open = append(j.open, item.Number)
 			}
 		}

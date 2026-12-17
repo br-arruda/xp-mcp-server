@@ -90,7 +90,7 @@ sh [/usr/bin/sh]:
 Project "website" created.
 $ xp create iteration "First release"
 Iteration 1 created.
-$ xp create story --iteration 1 --acceptance-criteria "- A visitor signs in." --points 3 "Sign in"
+$ xp create story --iteration 1 --acceptance-criteria "- A visitor signs in by a link in the mail." --acceptance-criteria "- (client) The mail reads well." --acceptance-criteria "- An old link is refused." --points 3 "Sign in"
 Story 1 created in iteration 1.
 $ xp create spike --iteration 1 --uncertainties "- Does the provider send a refresh token?" --time-box 2h --priority high "Sign-in provider"
 Spike 2 created in iteration 1.
@@ -327,7 +327,7 @@ writes files of your repository: the assistant does.
 
 ### Two machines
 
-Update `xp` on every machine before using this version on one: 0.4.0 shows `decisions: none` as a field to remove.
+Every machine that shares the records runs the same version of `xp`: an older one does not keep the rules of a newer one.
 
 1. Create an empty private repository, with no README, where your `git` can push without a question, by an
    SSH key or a credential helper.
@@ -420,7 +420,8 @@ xp status --by "ana" 1 in_progress
 xp edit --decisions "- No password, because the mail is enough." 1
 xp edit --met 1,3 1
 xp edit --not-met 3 1
-xp edit --met 2 --validated-on 2026-12-17 1
+xp list criteria --client
+xp edit --met 2,3 --validated-on 2026-12-17 1
 xp status --result "A visitor signs in." 1 done
 xp status --findings "It does." --decisions none --result "The mail goes out." 2 done
 xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done

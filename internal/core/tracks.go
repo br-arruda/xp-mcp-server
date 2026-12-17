@@ -14,8 +14,7 @@ func (p plan) tracksOf(project records.Project, iteration records.Iteration) []s
 	needs := p.needsOfAll(project)
 	var numbers []int
 	for _, item := range p.inOrder(iteration.Items) {
-		isOpen := item.Status == statusPending || item.Status == statusInProgress
-		if isOpen && !slices.Contains(numbers, item.Number) {
+		if item.IsOpen() && !slices.Contains(numbers, item.Number) {
 			numbers = append(numbers, item.Number)
 		}
 	}

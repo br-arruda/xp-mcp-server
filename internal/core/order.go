@@ -44,7 +44,7 @@ func planOf(project records.Project) plan {
 func (p plan) needs(item records.Item) []int {
 	var open []int
 	for _, number := range item.DependsOn {
-		if !p.done[number] && (item.Status == statusPending || item.Status == statusInProgress) {
+		if !p.done[number] && item.IsOpen() {
 			open = append(open, number)
 		}
 	}

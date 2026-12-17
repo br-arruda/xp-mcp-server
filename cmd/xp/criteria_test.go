@@ -97,3 +97,15 @@ func TestListCriteriaPrintsWhatIsLeftFirstWhatHoldsOthersBackAndTheBacklogCounts
 		t.Errorf("xp backlog with no validation waiting printed %q, want no line of them", backlog)
 	}
 }
+
+func TestListCriteriaPrintsTheMarkOfTheClientAsItIsWritten(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "edit", "--acceptance-criteria", "- [ ] (client, 2026-12-01) Seen once, then not.", "1")
+
+	stdout, stderr, status := runXP(t, checkout, "list", "criteria")
+	if !strings.Contains(stdout, "\n  1. (client, 2026-12-01) Seen once, then not.\n") || stderr != "" || status != 0 {
+		t.Errorf("xp list criteria: printed %q, error output %q, exit status %d; want the mark with its day", stdout, stderr, status)
+	}
+}

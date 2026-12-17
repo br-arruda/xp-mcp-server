@@ -203,7 +203,7 @@ func (i *inspection) checkSections(names map[string]string) {
 			if !s.isNamed(names[wanted.id]) {
 				continue
 			}
-			if !first && wanted.needed == (need{}) && !isOpen(i.held.fields["status"]) {
+			if !first && wanted.needed == (need{}) && !IsOpen(i.held.fields["status"]) {
 				// It was free text when the item was closed, and a closed item is not corrected. One more is another item.
 				i.held.repeated++
 				continue
@@ -236,8 +236,6 @@ func (i *inspection) checkDecisions(heading string) {
 			decisions, NoDecisions, "## "+heading)
 	}
 }
-
-func isOpen(status string) bool { return status == "pending" || status == "in_progress" }
 
 func (i *inspection) checkSectionNames() {
 	names := settingsIn(i.held.fields).Sections

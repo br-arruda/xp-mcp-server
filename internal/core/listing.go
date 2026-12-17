@@ -19,8 +19,10 @@ type Backlog struct {
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
 	// The acceptance criteria that only the person can validate and that are not met, of the open stories.
-	WaitingValidations int      `json:"waiting_validations,omitempty"`
-	Problems           []string `json:"problems,omitempty"`
+	WaitingValidations int `json:"waiting_validations,omitempty"`
+	// Only when asked for, from the same reading as the count.
+	Criteria []StoryWithCriteria `json:"criteria,omitempty"`
+	Problems []string            `json:"problems,omitempty"`
 }
 
 // BacklogIteration has the items by their state, which so is said only once.
@@ -109,6 +111,14 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 
 // What is not known to be closed is listed, so that a status that cannot be read hides nothing.
 func (w Workspace) ReadBacklog(project string) (Backlog, error) {
+	return w.ReadBacklogWithCriteria(project, "")
+}
+
+// ReadBacklogWithCriteria answers also the criteria left: none, those of the client, or all.
+func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, error) {
+	if !slices.Contains([]string{"", "client", "all"}, criteria) {
+		return Backlog{}, ArgumentError{Argument: "criteria", After: fmt.Sprintf(" is %q; give client or all", criteria)}
+	}
 	var backlog Backlog
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
 		backlog.Project, backlog.Problems = project.Label, w.problems(project.ToCorrect())
@@ -127,6 +137,11 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 		}
 		backlog.Next = nextIn(project, backlog.Iterations)
 		backlog.WaitingValidations = plan.validationsWaiting(project)
+		if criteria != "" {
+			chosen, err := CriteriaFilter{}.choose(project)
+			backlog.Criteria = plan.criteriaLeft(project, chosen, criteria == "client")
+			return err
+		}
 		return nil
 	})
 	return backlog, err

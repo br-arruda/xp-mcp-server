@@ -375,21 +375,8 @@ type readBacklogArguments struct {
 	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of the open stories, by iteration, and in each first those that hold back the most items"`
 }
 
-type backlogWithCriteria struct {
-	core.Backlog
-	Criteria []core.StoryWithCriteria `json:"criteria,omitempty"`
-}
-
-func readBacklog(workspace core.Workspace, in readBacklogArguments) (backlogWithCriteria, error) {
-	if !slices.Contains([]string{"", "client", "all"}, in.Criteria) {
-		return backlogWithCriteria{}, core.ArgumentError{Argument: "criteria", After: fmt.Sprintf(" is %q; give client or all", in.Criteria)}
-	}
-	backlog, err := workspace.ReadBacklog(in.Project)
-	if err != nil || in.Criteria == "" {
-		return backlogWithCriteria{Backlog: backlog}, err
-	}
-	left, err := workspace.ReadCriteriaLeft(core.CriteriaFilter{Project: in.Project, OfClient: in.Criteria == "client"})
-	return backlogWithCriteria{backlog, left.Items}, err
+func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlog, error) {
+	return workspace.ReadBacklogWithCriteria(in.Project, in.Criteria)
 }
 
 func readIterations(workspace core.Workspace, in projectArgument) (core.Iterations, error) {
