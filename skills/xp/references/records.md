@@ -55,8 +55,7 @@ splitting or encoding it. Only when the user says that it is no secret, write `g
   included. Read it only for the other prose, such as notes or a review, or to replace the text.
 - `read_settings` answers where the artifacts live and the language of the records; see below.
 
-The user, another session or another machine may change a record at any time: read it again before
-relying on what you read earlier.
+Anyone may change a record at any time: read it again before relying on it.
 
 **`program_notices`** in an answer, or a refusal that names a program that is gone, has the command that confirms
 the path: run it only with the user's yes.
@@ -70,42 +69,43 @@ in a closed iteration can also be corrected with the tools, as its problem says.
 
 A tool that changes an item, a text or the settings takes the `version` of your last read, and answers
 the next one. When the record changed since, nothing is written and the refusal carries it as it is now.
-Merge your change into that content and call again with its version. Never send the new version with
-your old content: that erases the other change. When the two contradict each other, ask the user.
+Merge your change into that content and call again with its version; your old content with the new version
+erases the other change. When the two contradict each other, ask the user.
 
 ## Writing
 
-- **Creating.** `create_iteration`, then `create_story` and `create_spike`. There are no fields besides
-  the ones these tools take: the breakdown and the test strategy go in the text.
-- **Order.** Nobody sets a position: the order comes from the status, `priority` (`high`, `normal`, `low`)
+- **Creating.** `create_iteration`, then `create_story` and `create_spike`. Each acceptance criterion is an
+  item of a list, and gets a box. One that only the user can validate starts with `(client)`.
+- **Order.** It comes from the status, `priority` (`high`, `normal`, `low`)
   and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with
   its reason; set or change one only with the user's yes.
-- **A spike needs an iteration:** the one being planned, or the open one it serves. With none, as for a
-  spike of the vision or of a refinement, create one titled `Exploration` and put there every spike of
-  that kind. It is a standing place, and [closing.md](closing.md) does not apply to it.
+- **A spike needs an iteration:** the one being planned, or the open one it serves. With none, as for one of
+  the vision or of a refinement, use or create one titled `Exploration`, which is never closed.
 - **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where
   the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the
-  next write commits it and sends it to the remote, so its `.gitignore` comes first
+  next write commits and sends it, so its `.gitignore` comes first
   ([spike.md](spike.md)). With `repository`, in a folder of
   the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as
   `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
-- **Where the code of a spike is:** `code` of `read_item`, with the command that opens it. Tell the user
-  the branch and the commit with the folder, never the folder alone.
+- **Where the code of a spike is:** `code` of `read_item`. Tell the user the branch and the commit too, never the
+  folder alone.
 - **Editing.** `change_item`, with only what changes. A section and `depends_on` are replaced whole. An
   empty value, or 0 points, takes a field away. Correct an item this way instead of discarding it.
 - **Moving.** `change_item_iteration` takes a pending item to another open iteration.
 - **Starting.** `change_item_status` to `in_progress`, with `by` saying who you are. The server adds the
   machine. A warning says when the item starts before what it depends on: tell the user.
-- **Resuming.** An item in progress is started by somebody. When the user asked for it, or the conversation
-  shows that it is yours, go on without changing the status. Otherwise the refusal says on which machine,
-  by whom and since when: tell the user, and take another item. Use `take_over` only with their yes to
-  taking over that item.
+- **Resuming.** When the user asked for an item in progress, or the conversation shows that it is yours, go on
+  without changing the status. Otherwise the refusal says who has it: tell the user, and take another item. Use
+  `take_over` only with their yes to taking over that item.
 - **Deciding.** As soon as you decide, before you go on, write it with `change_item`, in `decisions`; never leave
   it for `done`. Worth it is what the user chose or has to know, an alternative that was refused, or what would
   surprise who comes later, not what the criteria or the code already say. One that governs the code is
   also recorded there ([decisions.md](decisions.md)).
-- **Finishing.** `done`, with the `result`, when the acceptance is met and verified. A spike has `findings` too.
-- **Giving up.** `discarded`, with `reason`. Stopping without finishing: back to `pending`.
+- **Marking a criterion.** `change_item` with `met`, its place from 1, as soon as you verified it: one by
+  one, never all at the end. `not_met` undoes it. Mark one of `(client)` only when the user, whom you ask, says that
+  they validated it, with the day in `validated_on`. Take out one that will not be met, with the reason in `decisions`.
+- **Finishing.** `done`, with the `result`, when every criterion is marked. A spike has `findings` too.
+- **Giving up.** `discarded`, with `reason`. Stopping: back to `pending`.
 - **Closing.** `close_iteration`, when nothing in it is open; [closing.md](closing.md) says what comes first.
 
 ## The texts
@@ -118,7 +118,7 @@ Use headings of level 2; the server gives them no meaning.
   sections the item needs stay, each under its heading.
 - **Adding to the end.** `change_text` with `append: true` and no version, for what only accumulates: a
   lesson, `Reviewed up to <short hash> on YYYY-MM-DD`. Start it with a
-  heading of level 2 of its own, and the server puts an empty line before it: what would change a section of
+  heading of level 2 of its own: what would change a section of
   the item is refused, and goes with `change_item`.
 - A done or discarded item and a closed iteration still take text, outside the sections of the item.
 - Write through the tools, not in the files, except for code of a spike, problems and conflicts.
@@ -144,7 +144,7 @@ An answer tells you what matters, and you tell the user:
 
 ## What the server refuses
 
-A refusal is information about the state of the work, not an obstacle to get around. Besides what is above:
+Besides what is above:
 
 - A change of an item that is done or discarded.
 - Moving an item in progress; anything created in, or moved to, a closed iteration.
@@ -195,8 +195,7 @@ always speak the user's language, and leave the program's own words as they are.
 ## For the person at the terminal
 
 The same binary is a command line over the same records: `xp backlog`, `xp show 7`, `xp show iteration 2`,
-`xp edit 7` for the whole file, `xp edit iteration 2` for the folder, `xp status`, `xp sync`, and what
-only the person has, `xp delete` and `xp recover`. The files can also be opened and edited in any
-editor. `xp --help` lists the commands.
+`xp edit 7` for the whole file, `xp edit iteration 2` for the folder, `xp sync`, and what only the person
+has, `xp delete` and `xp recover`. Any editor opens the files too. `xp --help` lists the commands.
 After an upgrade, the command that the first lines of `SKILL.md` give replaces this skill with the one of
 the new version. A development build answers as `xp-dev`.
