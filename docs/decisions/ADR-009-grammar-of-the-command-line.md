@@ -8,7 +8,7 @@ number, and only a project has a label; the verbs `sync` and `check`; a flag giv
 than once.
 Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
 the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places; `list criteria`,
-which alone among the lists takes a number; the type `bug`; `edit --blocked`
+which alone among the lists takes a number; the type `bug`; `edit --blocked`; the questions of `create`
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -31,6 +31,11 @@ so a person could not find the name of a record to act on it.
 - A bug has no verb and no flag of its own but `--evidence`, in `create bug` and `edit`. Its root cause is in the text of
   `--findings`, under its heading, which `edit` takes while the bug is open and `status` at `done`.
 - `create` takes no number, since xp gives it, but the title; `create project` takes the label.
+- `create story`, `spike` and `bug` with nothing after them ask for each field, at a terminal only. With something given they
+  ask only with `--interactive`, and fill it in, so that a command that lacks something is refused and never waits; at a terminal the refusal
+  names the flag. Where there is no terminal nothing is asked, also with the flag.
+  - A form has no rule of its own: each answer is checked as the creation would, and the item is shown as it would be written.
+  - Giving up exits with 130, as a program stopped with Ctrl+C, so that a script tells it from a refusal.
 - `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`, `bugs`, `criteria`.
 - `xp list criteria` takes `--iteration`, `--status` of the item and `--client`, and may end with the number of one story or bug,
   as the other verbs do: `xp list criteria --client 12`. It is a list, and no flag of `show`, because with no number it
