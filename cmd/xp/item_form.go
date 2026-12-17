@@ -16,64 +16,88 @@ import (
 
 // itemForm asks for the fields of a new item. What it takes, and why not, is for the rules of the core.
 type itemForm struct {
-	itemType string
-	rules    core.ItemRules
-	asked    *core.NewItem
+	*person
+	workspace core.Workspace
+	itemType  string
+	create    func(core.NewItem) (core.Item, error)
+	rules     core.ItemRules
+	asked     *core.NewItem
 	// What was asked for before the person answered anything.
 	opened core.NewItem
 	// The ones that exist, for the fields whose answers are among them.
 	iterations, items []huh.Option[string]
 	// Why a value that was given is not among the ones to choose.
 	refused map[string]string
-	draft   func() (string, error)
+	// Why the item was not created, although the person confirmed it.
+	failed error
 }
 
-// askItem answers the item that the person saw whole and confirmed.
-func (p *person) askItem(workspace core.Workspace, itemType string, given core.NewItem) (core.NewItem, error) {
-	rules, err := workspace.RulesOfNew(itemType, given.Project)
-	if err != nil {
-		return core.NewItem{}, err
-	}
-	form := itemForm{itemType: itemType, rules: rules, asked: &given, refused: map[string]string{}, draft: func() (string, error) {
-		return workspace.NewDraft(rules.Project(), "new "+itemType)
+// createAsked creates the item that the person saw whole and confirmed.
+func (p *person) createAsked(workspace core.Workspace, itemType string, given core.NewItem, create func(core.NewItem) (core.Item, error)) (created core.Item, err error) {
+	form := itemForm{person: p, workspace: workspace, itemType: itemType, asked: &given, create: func(asked core.NewItem) (core.Item, error) {
+		created, err = create(asked)
+		return created, err
 	}}
-	if err := form.readChoices(workspace); err != nil {
-		return core.NewItem{}, err
+	if err := form.readChoices(); err != nil {
+		return core.Item{}, err
 	}
-	for {
-		if err := p.answer(form.whole(), form.hasChanged); err != nil {
-			return core.NewItem{}, err
-		}
-		item, err := rules.Preview(given)
-		if err != nil {
-			return core.NewItem{}, err
-		}
-		var shown strings.Builder
-		if err := writeItem(&shown, item); err != nil {
-			return core.NewItem{}, err
-		}
-		if _, err := fmt.Fprintf(p.out, "\n%s\n", visible(shown.String())); err != nil {
-			return core.NewItem{}, err
-		}
-		const create, change, giveUp = "create", "change", "give up"
-		decision := create
-		if err := p.answer(huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Create this "+itemType+"?").Options(
-			huh.NewOption("Create it", create), huh.NewOption("Change something", change), huh.NewOption("Give up", giveUp),
-		).Value(&decision))), form.hasChanged); err != nil {
-			return core.NewItem{}, err
-		}
+	form.opened = given
+	if err := p.answer(form.questions(), form.hasChanged); err != nil {
+		return core.Item{}, err
+	}
+	return created, nil
+}
+
+func (f *itemForm) questions() step { return step{form: f.whole(), next: f.confirmation} }
+
+func (f *itemForm) confirmation() (step, error) {
+	item, err := f.rules.Preview(*f.asked)
+	if err != nil {
+		return f.again(err), nil
+	}
+	f.failed, f.refused = nil, nil
+	var shown strings.Builder
+	if err := writeItem(&shown, item); err != nil {
+		return step{}, err
+	}
+	const create, change, giveUp = "create", "change", "give up"
+	decision := create
+	question := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Create this "+f.itemType+"?").Options(
+		huh.NewOption("Create it", create), huh.NewOption("Change something", change), huh.NewOption("Give up", giveUp),
+	).Value(&decision)))
+	return step{above: "\n" + visible(shown.String()), form: question, next: func() (step, error) {
 		switch decision {
-		case create:
-			return given, nil
+		case change:
+			return f.questions(), nil
 		case giveUp:
-			return core.NewItem{}, errGaveUp
+			return step{}, errGaveUp
 		}
+		if _, err := f.create(*f.asked); err != nil {
+			return f.again(err), nil
+		}
+		return step{}, nil
+	}}, nil
+}
+
+// again asks with the answers as they are. What refused them may have changed the choices too, and where these
+// cannot be read the ones from before stay.
+func (f *itemForm) again(refusal error) step {
+	f.failed = refusal
+	now := *f
+	if err := now.readChoices(); err == nil {
+		*f = now
 	}
+	return f.questions()
 }
 
 // readChoices leaves in the fields with fixed values only what is among the ones to choose.
-func (f *itemForm) readChoices(workspace core.Workspace) error {
-	backlog, err := workspace.ReadBacklog(f.rules.Project())
+func (f *itemForm) readChoices() error {
+	rules, err := f.workspace.RulesOfNew(f.itemType, f.asked.Project)
+	if err != nil {
+		return err
+	}
+	f.rules, f.iterations, f.items, f.refused = rules, nil, nil, map[string]string{}
+	backlog, err := f.workspace.ReadBacklog(f.rules.Project())
 	if err != nil {
 		return err
 	}
@@ -104,22 +128,21 @@ func (f *itemForm) readChoices(workspace core.Workspace) error {
 	f.asked.DependsOn = nil
 	for _, one := range given {
 		for _, number := range f.check("depends_on", func(n *core.NewItem) { n.DependsOn = []string{one} }).DependsOn {
-			f.dependOn(workspace, number)
+			f.dependOn(number)
 		}
 	}
-	f.opened = *f.asked
 	return nil
 }
 
 // dependOn also takes what is done or does not exist yet, as the rules do.
-func (f *itemForm) dependOn(workspace core.Workspace, number int) {
+func (f *itemForm) dependOn(number int) {
 	value := strconv.Itoa(number)
 	f.asked.DependsOn = append(f.asked.DependsOn, value)
 	if slices.ContainsFunc(f.items, func(one huh.Option[string]) bool { return one.Value == value }) {
 		return
 	}
 	title := "not in the records yet"
-	if item, err := workspace.ReadItem(core.ItemName{Project: f.rules.Project(), Number: value}); err == nil {
+	if item, err := f.workspace.ReadItem(core.ItemName{Project: f.rules.Project(), Number: value}); err == nil {
 		title = item.Title
 	}
 	// First, so that it is seen without going through the others.
@@ -146,18 +169,21 @@ func (f *itemForm) whole() *huh.Form {
 		return slices.Contains(needed, name) || name == "points" && f.itemType != "story" ||
 			name == "acceptance_criteria" && f.itemType != "bug" || name == "depends_on" && len(f.items) == 0
 	})
-	group := func(title string, names []string) *huh.Group {
+	group := func(title string, names []string, refused ...string) *huh.Group {
 		var fields []huh.Field
-		var refused []string
 		for _, name := range names {
 			fields = append(fields, f.field(name))
-			if why := f.refused[name]; why != "" {
+			if why := f.refused[name]; why != "" && (f.failed == nil || why != visibleInALine(f.failed.Error())) {
 				refused = append(refused, why)
 			}
 		}
 		return huh.NewGroup(fields...).Title(title).Description(strings.Join(refused, "\n"))
 	}
-	return huh.NewForm(group("New "+f.itemType, needed), group("New "+f.itemType+": optional", optional))
+	var failed []string
+	if f.failed != nil {
+		failed = []string{"Not created: " + visible(f.failed.Error())}
+	}
+	return huh.NewForm(group("New "+f.itemType, needed, failed...), group("New "+f.itemType+": optional", optional))
 }
 
 func (f *itemForm) field(name string) huh.Field {
@@ -234,6 +260,7 @@ func (f *itemForm) lines(title, description string, of fieldOf) huh.Field {
 	text := keep(of(f.asked), shownInLines)
 	return &editableText{
 		Text: huh.NewText().Title(title).Description(description + "; Tab goes on").Lines(5).ExternalEditor(hasEditor()).Accessor(text).Validate(f.accepts(of, text)),
-		text: text, named: "the text of the new " + f.itemType, draft: f.draft,
+		text: text, named: "the text of the new " + f.itemType, lend: f.lend,
+		draft: func() (string, error) { return f.workspace.NewDraft(f.rules.Project(), "new "+f.itemType) },
 	}
 }

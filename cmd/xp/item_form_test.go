@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"runtime"
@@ -26,9 +27,11 @@ import (
 // waits: each key comes after all that the one before it made happen.
 type presses struct {
 	t     *testing.T
-	left  []tea.KeyPressMsg
+	left  []tea.Msg
 	model tea.Model
 	done  bool
+	// What happens elsewhere while the person reads the question about the creation.
+	meanwhile func()
 	// All that was seen, with the form as it was after each key.
 	seen strings.Builder
 }
@@ -39,21 +42,30 @@ var keyNames = map[string]tea.Key{
 	"ctrl+c": {Code: 'c', Mod: tea.ModCtrl}, "ctrl+d": {Code: 'd', Mod: tea.ModCtrl}, "ctrl+e": {Code: 'e', Mod: tea.ModCtrl}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl},
 }
 
+const pasted = "- Two\r\n- Three"
+
 func answeredWith(t *testing.T, keys string) *presses {
 	t.Helper()
 	p := &presses{t: t}
 	for _, one := range regexp.MustCompile(`(?s)<[a-z+]+>|.`).FindAllString(keys, -1) {
+		if one == "<paste>" {
+			p.left = append(p.left, tea.PasteMsg{Content: pasted})
+			continue
+		}
 		pressed, isNamed := keyNames[strings.Trim(one, "<>")]
 		if !isNamed {
 			pressed = tea.Key{Text: one, Code: []rune(one)[0]}
 		}
 		p.left = append(p.left, tea.KeyPressMsg(pressed))
 	}
-	xp.AnswerForms(t, &p.seen, p.run)
+	xp.AnswerForms(t, p.run, &p.seen)
 	return p
 }
 
 func (p *presses) run(model tea.Model) error {
+	if p.model != nil {
+		p.t.Error("there is a second program, which the first may take a key from")
+	}
 	p.model, p.done = model, false
 	p.follow(model.Init())
 	p.send(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -71,7 +83,14 @@ func (p *presses) run(model tea.Model) error {
 	return nil
 }
 
-func (p *presses) look() { p.seen.WriteString(ansi.Strip(p.model.View().Content) + "\n") }
+func (p *presses) look() {
+	shown := ansi.Strip(p.model.View().Content)
+	p.seen.WriteString(shown + "\n")
+	if happens := p.meanwhile; happens != nil && strings.Contains(shown, "Create this") {
+		p.meanwhile = nil
+		happens()
+	}
+}
 
 func (p *presses) send(msg tea.Msg) {
 	if p.done {
@@ -92,15 +111,7 @@ func (p *presses) follow(cmd tea.Cmd) {
 		p.done = true
 		return
 	}
-	// The types of a sequence and of a program to run have no name outside their package.
-	if run := reflect.ValueOf(msg); run.Kind() == reflect.Struct && run.Type().String() == "tea.execMsg" {
-		held := reflect.New(run.Type()).Elem()
-		held.Set(run)
-		program := *(*tea.ExecCommand)(held.FieldByName("cmd").Addr().UnsafePointer())
-		closed := *(*tea.ExecCallback)(held.FieldByName("fn").Addr().UnsafePointer())
-		p.send(closed(program.Run()))
-		return
-	}
+	// The type of a sequence has no name outside its package.
 	if all := reflect.ValueOf(msg); all.Kind() == reflect.Slice && all.Type().Elem() == reflect.TypeFor[tea.Cmd]() {
 		for n := range all.Len() {
 			p.follow(all.Index(n).Interface().(tea.Cmd))
@@ -294,6 +305,59 @@ func TestWhoDoesNotGiveUpAfterAllGoesOnWithWhatWasWritten(t *testing.T) {
 	}
 }
 
+func TestARefusalAtTheCreationGoesBackToTheFormWithEverythingFilledIn(t *testing.T) {
+	const theRest = "<enter><enter><enter><enter><enter>"
+	for _, test := range []struct{ name, keys, says, want string }{
+		{"iteration closed", "Sign in<enter>One<tab><down><down><enter>" + theRest + "<enter>" + "<enter><tab><enter>" + theRest + "<enter>",
+			"iteration 3 is closed", "Story 3 created in iteration 2.\n"},
+		{"records that cannot be written", "Sign in<enter>One<tab><enter>" + theRest + "<enter>" + "<enter><tab><enter>" + theRest + "<enter>",
+			"no space left", "Story 3 created in iteration 2.\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checkout := projectToAskIn(t)
+			mustRun(t, checkout, "create", "iteration", "Third")
+			person := answeredWith(t, test.keys)
+			person.meanwhile = func() {
+				if test.name == "iteration closed" {
+					if _, stderr, status := runBuiltXP(t, checkout, "close", "iteration", "3"); status != 0 {
+						t.Fatal(stderr)
+					}
+					return
+				}
+				once := filepath.Join(t.TempDir(), "failed")
+				gittest.BeforeGit(t, "commit", "[ -e '"+once+"' ] || { touch '"+once+"'; echo 'no space left' >&2; exit 1; }")
+			}
+
+			stdout, _, status := runXP(t, checkout, "create", "story")
+
+			person.checkSeen(test.says)
+			if _, back, _ := strings.Cut(person.seen.String(), "Not created: "); strings.Count(strings.Split(back, "Title")[0], test.says) != 1 {
+				t.Errorf("the refusal is not said once:\n%s", strings.Split(back, "Title")[0])
+			}
+			if stdout != test.want || status != 0 {
+				t.Fatalf("printed %q, exit status %d; what was seen ends with\n%s", stdout, status, person.end())
+			}
+			if got := readItem(t, checkout, "3"); got.Title != "Sign in" || got.AcceptanceCriteria != "- [ ] One" {
+				t.Errorf("created %+v", got)
+			}
+		})
+	}
+}
+
+func TestALongTextGoesOnAndALineEndOfAnotherSystemIsOne(t *testing.T) {
+	checkout := projectToAskIn(t)
+	standInEditor(t, `printf -- '- Zero\r\n- One\r\n' > "$1"`)
+	lines := strings.Repeat("<enter>- x", 120)
+	person := answeredWith(t, "Sign in<enter><ctrl+e><enter><paste>"+lines+"<tab><enter>"+"<enter><enter><enter><enter><enter>"+"<enter>")
+
+	_, _, status := runXP(t, checkout, "create", "story")
+
+	want := "- [ ] Zero\n- [ ] One\n- [ ] Two\n- [ ] Three" + strings.Repeat("\n- [ ] x", 120)
+	if got := readItem(t, checkout, "3").AcceptanceCriteria; status != 0 || got != want {
+		t.Errorf("exit status %d, with the criteria\n%q\nwant\n%q; what was seen ends with\n%s", status, got, want, person.end())
+	}
+}
+
 func TestAnItemThatIsOnlyConfirmedIsTheOneThatTheFlagsCreate(t *testing.T) {
 	checkout := projectToAskIn(t)
 	const text = "- One:\n\n  ```\n  \tgo\n  ```\n"
@@ -359,6 +423,13 @@ func TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag(t *testing.T) {
 	}
 	if seen, status := atATerminal(t, checkout, "", "create story < /dev/null"); status != 2 || !strings.Contains(seen, "needs <title>\n") {
 		t.Errorf("with the input of a program: %q, exit status %d", seen, status)
+	}
+	for _, kind := range []string{"dumb", ""} {
+		t.Setenv("TERM", kind)
+		seen, status := atATerminal(t, checkout, "", "create story --interactive")
+		if want := `--interactive cannot draw at a terminal with TERM="` + kind + `"; leave it out, and give`; status != 2 || !strings.Contains(seen, want) {
+			t.Errorf("with TERM=%q: %q, exit status %d; want %q and 2", kind, seen, status, want)
+		}
 	}
 	checkNothingCreated(t, checkout)
 }
@@ -449,6 +520,23 @@ func TestAnEditorThatFailsIsToldInTheFormWhichKeepsTheText(t *testing.T) {
 	if got := readItem(t, checkout, "3"); stdout != "Story 3 created in iteration 2.\n" || got.AcceptanceCriteria != "- [ ] One" {
 		t.Errorf("printed %q, and the criteria are %q", stdout, got.AcceptanceCriteria)
 	}
+}
+
+func TestAnEditorThatTakesTheFileAwayLeavesTheTextInTheForm(t *testing.T) {
+	checkout := projectToAskIn(t)
+	standInEditor(t, `rm "$1"`)
+	person := answeredWith(t, "Sign in<enter>One<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter>"+"<enter>")
+
+	runXP(t, checkout, "create", "story")
+
+	person.checkSeen("the file was gone when the editor closed; the text here is the one from before")
+	if strings.Contains(person.seen.String(), "kept in") {
+		t.Errorf("it says where the text is kept, and no file is there:\n%s", person.end())
+	}
+	if got := readItem(t, checkout, "3"); got.AcceptanceCriteria != "- [ ] One" {
+		t.Errorf("the criteria are %q", got.AcceptanceCriteria)
+	}
+	checkDrafts(t)
 }
 
 func TestAtATerminalTheFormIsShownLeavesItsPlaceToTheEditorAndComesBack(t *testing.T) {

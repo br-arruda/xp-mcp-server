@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"io"
 	"os"
 	"slices"
 
@@ -14,8 +13,11 @@ import (
 
 // person answers the forms at a terminal.
 type person struct {
-	out io.Writer
 	run func(tea.Model) error
+	// What goes above the form, and stays there.
+	print func(...any) tea.Cmd
+	// It gives the terminal to another program until that one ends.
+	lend func(tea.ExecCommand, tea.ExecCallback) tea.Cmd
 }
 
 // findPerson answers nobody where a form cannot be shown or answered.
@@ -23,7 +25,7 @@ var findPerson = func() *person {
 	if !canAsk() || !isTerminal(os.Stderr) {
 		return nil
 	}
-	return &person{out: os.Stderr, run: func(shown tea.Model) error {
+	return &person{print: tea.Println, lend: tea.Exec, run: func(shown tea.Model) error {
 		_, err := tea.NewProgram(shown, tea.WithOutput(os.Stderr)).Run()
 		return err
 	}}
@@ -31,17 +33,25 @@ var findPerson = func() *person {
 
 var errGaveUp = errors.New("given up; nothing was created")
 
-// answer asks before the person loses what changed.
-func (p *person) answer(form *huh.Form, hasChanged func() bool) error {
-	dressed(form)
-	form.SubmitCmd, form.CancelCmd = tea.Quit, tea.Quit
-	if err := p.run(&page{form: form, hasChanged: hasChanged}); err != nil && !errors.Is(err, tea.ErrInterrupted) {
+// step is one form of a dialogue. With no form, the dialogue is over.
+type step struct {
+	above string
+	form  *huh.Form
+	next  func() (step, error)
+}
+
+// answer asks, before the person loses what changed. One program has all the steps, because a second one could
+// lose the first key to the reader that the one before it left behind.
+func (p *person) answer(first step, hasChanged func() bool) error {
+	shown := &page{person: p, step: first, hasChanged: hasChanged}
+	err := p.run(shown)
+	if shown.isOver {
+		return shown.err
+	}
+	if err != nil && !errors.Is(err, tea.ErrInterrupted) {
 		return err
 	}
-	if form.State != huh.StateCompleted {
-		return errGaveUp
-	}
-	return nil
+	return errGaveUp
 }
 
 func dressed(form *huh.Form) *huh.Form {
@@ -76,77 +86,121 @@ func plainTheme(isDark bool) *huh.Styles {
 	return theme
 }
 
-// page gives to a form the keys that huh does not, and asks before it is given up.
+// page gives to a form the keys that huh does not, asks before it is given up, and goes on to the next one.
 type page struct {
-	form       *huh.Form
+	*person
+	step
 	hasChanged func() bool
 	size       tea.WindowSizeMsg
 	// The question about giving up, while it is on the screen, and its answer.
 	leaving *huh.Form
 	leaves  bool
+	isOver  bool
+	err     error
 }
 
-var giveUpKey = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+func (p *page) Init() tea.Cmd { return p.start(p.form) }
 
-func (p *page) Init() tea.Cmd { return p.form.Init() }
+func (p *page) start(form *huh.Form) tea.Cmd {
+	start := dressed(form).Init()
+	if p.size.Width == 0 {
+		return start
+	}
+	_, sized := form.Update(p.size)
+	return tea.Batch(start, sized)
+}
 
 func (p *page) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if size, isSize := msg.(tea.WindowSizeMsg); isSize {
-		p.size = size
+	if p.isOver {
+		return p, nil
+	}
+	switch got := msg.(type) {
+	case tea.WindowSizeMsg:
+		p.size = got
+	case tea.PasteMsg:
+		msg = tea.PasteMsg{Content: withOneLineEnd(got.Content)}
 	}
 	if p.leaving != nil {
 		return p, p.updateLeaving(msg)
 	}
 	if pressed, isKey := msg.(tea.KeyPressMsg); isKey {
 		switch {
-		case key.Matches(pressed, formKeys().Quit), isEsc(pressed) && !hasUseFor(p.form, pressed):
-			if p.hasChanged() {
-				return p, p.askToLeave()
-			}
-			msg = giveUpKey
+		case isQuit(pressed), isEsc(pressed) && !hasUseFor(p.form, pressed):
+			return p, p.leave()
 		case hasNoOption(p.form) && key.Matches(pressed, key.NewBinding(key.WithKeys("up", "down", "ctrl+p", "ctrl+n", "ctrl+u"))):
 			return p, nil
 		}
 	}
 	_, cmd := p.form.Update(msg)
+	if p.form.State == huh.StateCompleted {
+		return p, p.goOn()
+	}
 	return p, cmd
 }
 
-func (p *page) askToLeave() tea.Cmd {
+// What comes next is found here, with the keys waiting, so that none of them goes to the form that was answered.
+func (p *page) goOn() tea.Cmd {
+	next, err := p.next()
+	if err != nil || next.form == nil {
+		return p.end(err)
+	}
+	p.step = next
+	if next.above == "" {
+		return p.start(next.form)
+	}
+	return tea.Batch(p.print(next.above), p.start(next.form))
+}
+
+func (p *page) end(err error) tea.Cmd {
+	p.isOver, p.err = true, err
+	return tea.Quit
+}
+
+func (p *page) leave() tea.Cmd {
+	if !p.hasChanged() {
+		return p.end(errGaveUp)
+	}
 	p.leaves = false
-	p.leaving = dressed(huh.NewForm(huh.NewGroup(huh.NewSelect[bool]().Title("Give up? What you wrote is lost").
-		Options(huh.NewOption("Go on", false), huh.NewOption("Give up", true)).Value(&p.leaves))))
-	start := p.leaving.Init()
-	_, sized := p.leaving.Update(p.size)
-	return tea.Batch(start, sized)
+	p.leaving = huh.NewForm(huh.NewGroup(huh.NewSelect[bool]().Title("Give up? What you wrote is lost").
+		Options(huh.NewOption("Go on", false), huh.NewOption("Give up", true)).Value(&p.leaves)))
+	return p.start(p.leaving)
 }
 
 func (p *page) updateLeaving(msg tea.Msg) tea.Cmd {
-	if pressed, isKey := msg.(tea.KeyPressMsg); isKey && isEsc(pressed) && !hasUseFor(p.leaving, pressed) {
-		p.leaving = nil
-		return nil
+	if pressed, isKey := msg.(tea.KeyPressMsg); isKey {
+		switch {
+		case isQuit(pressed):
+			return p.end(errGaveUp)
+		case isEsc(pressed) && !hasUseFor(p.leaving, pressed):
+			p.leaving = nil
+			return nil
+		}
 	}
 	if _, isSize := msg.(tea.WindowSizeMsg); isSize {
 		p.form.Update(msg)
 	}
 	_, cmd := p.leaving.Update(msg)
-	switch {
-	case p.leaving.State == huh.StateNormal:
-		return cmd
-	case p.leaving.State == huh.StateAborted || p.leaves:
-		_, cmd = p.form.Update(giveUpKey)
+	if p.leaving.State == huh.StateNormal {
 		return cmd
 	}
 	p.leaving = nil
+	if p.leaves {
+		return p.end(errGaveUp)
+	}
 	return nil
 }
 
 func (p *page) View() tea.View {
-	if p.leaving != nil && p.form.State == huh.StateNormal {
+	switch {
+	case p.isOver:
+		return tea.NewView("")
+	case p.leaving != nil:
 		return tea.NewView(p.leaving.View())
 	}
 	return tea.NewView(p.form.View())
 }
+
+func isQuit(pressed tea.KeyPressMsg) bool { return key.Matches(pressed, formKeys().Quit) }
 
 func isEsc(pressed tea.KeyPressMsg) bool {
 	return key.Matches(pressed, key.NewBinding(key.WithKeys("esc")))

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"testing"
 
@@ -14,8 +15,18 @@ var CopySkill = &copySkill
 var InZone = inZone
 
 // AnswerForms has the forms answered by a test, in place of a person at a terminal.
-func AnswerForms(t *testing.T, out io.Writer, run func(tea.Model) error) {
+func AnswerForms(t *testing.T, run func(tea.Model) error, printed io.Writer) {
 	before := findPerson
-	findPerson = func() *person { return &person{out: out, run: run} }
+	findPerson = func() *person {
+		return &person{
+			run: run,
+			print: func(shown ...any) tea.Cmd {
+				return func() tea.Msg { _, _ = fmt.Fprintln(printed, shown...); return nil }
+			},
+			lend: func(program tea.ExecCommand, after tea.ExecCallback) tea.Cmd {
+				return func() tea.Msg { return after(program.Run()) }
+			},
+		}
+	}
 	t.Cleanup(func() { findPerson = before })
 }

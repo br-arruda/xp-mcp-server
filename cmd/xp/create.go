@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -142,12 +143,14 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	if err != nil {
 		return err
 	}
+	var item core.Item
 	if asked != nil {
-		if request, err = asked.askItem(workspace, itemType, request); err != nil {
-			return err
-		}
+		item, err = asked.createAsked(workspace, itemType, request, func(confirmed core.NewItem) (core.Item, error) {
+			return create(workspace, confirmed)
+		})
+	} else {
+		item, err = create(workspace, request)
 	}
-	item, err := create(workspace, request)
 	if _, isMissing := errors.AsType[core.MissingField](err); isMissing {
 		return fmt.Errorf("%w%s", err, howToBeAsked)
 	}
@@ -162,6 +165,9 @@ const titleArgument = "<title>"
 
 func nobodyToAsk(missing []string) error {
 	says := "--interactive asks at a terminal, and there is none here"
+	if canAsk() {
+		says = fmt.Sprintf("--interactive cannot draw at a terminal with TERM=%q", os.Getenv("TERM"))
+	}
 	if len(missing) == 0 {
 		return invalidValue{says + "; leave it out, since nothing is missing"}
 	}

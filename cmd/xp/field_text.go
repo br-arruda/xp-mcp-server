@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 )
@@ -20,7 +22,9 @@ func keep(text *string, shownAs func(string) string) *fieldText {
 	return kept
 }
 
-func (k *fieldText) open(text string) { *k.text, k.came, k.cameAs = text, text, k.shownAs(text) }
+func (k *fieldText) open(text string) {
+	*k.text, k.came, k.cameAs = text, text, k.shownAs(withOneLineEnd(text))
+}
 
 func (k *fieldText) behind(shown string) string {
 	if shown == k.cameAs {
@@ -29,8 +33,11 @@ func (k *fieldText) behind(shown string) string {
 	return shown
 }
 
-func (k *fieldText) Get() string      { return *k.text }
+func (k *fieldText) Get() string      { return withOneLineEnd(*k.text) }
 func (k *fieldText) Set(shown string) { *k.text = k.behind(shown) }
+
+// The fields of bubbles take each of the two characters of a line end of Windows for a line end.
+func withOneLineEnd(text string) string { return strings.ReplaceAll(text, "\r\n", "\n") }
 
 func shownInALine(text string) string {
 	field := textinput.New()
