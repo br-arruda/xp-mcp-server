@@ -305,7 +305,12 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 			here := h.on(t, "here")
 			createProject(t, here, "sample")
 			createIteration(t, here, "First")
-			readBacklog(t, h.on(t, "there"))
+			// On a slow machine, what a command sends or brings by itself may not be done in its 10 seconds.
+			for _, name := range []string{"here", "there"} {
+				if _, err := h.on(t, name).Sync(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			back := h.away(t)
 			for _, name := range []string{"there", "here"} {
 				workspace := h.on(t, name)
