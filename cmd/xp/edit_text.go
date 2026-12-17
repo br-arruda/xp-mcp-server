@@ -84,7 +84,7 @@ func editTextInEditor(workspace core.Workspace, name core.ItemName, change core.
 		write: func(saved texts) (func() error, error) {
 			change.Text = saved[""].Text
 			text, err := changeReadText(workspace, read, change)
-			return func() error { return writeText(stdout, output, text) }, err
+			return func() error { return writeText(stdout, output, text) }, core.OfText(err, change.Text)
 		},
 	}.run()
 }

@@ -60,7 +60,7 @@ type FileChange struct {
 // ChangeItemFile refuses with NotAccepted what the person can correct in the content.
 func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
-	return w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
+	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
 		if err := refuseBrokenItem(d.project, held); err != nil {
 			return err
 		}
@@ -75,6 +75,7 @@ func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
 		d.says(held.Path, whatChanged(d.project, held.Path, current, []byte(change.Content))+" changed")
 		return w.writeContent(d, held, current, []byte(change.Content))
 	})
+	return item, OfText(err, change.Content)
 }
 
 func (w Workspace) writeContent(d *draft, held records.Item, current, content []byte) error {

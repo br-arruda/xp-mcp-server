@@ -38,6 +38,9 @@ func setUpRecords(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if answer.decline {
+		workspace = workspace.WithoutHooks()
+	}
 	setup, err := workspace.SetUp(*project)
 	if err != nil {
 		return err

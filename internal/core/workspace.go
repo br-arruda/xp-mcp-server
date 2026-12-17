@@ -16,6 +16,8 @@ type Workspace struct {
 	config     config.Config
 	exchanges  *exchanges
 	asItIsHere bool
+	// The person is turning the hooks off.
+	withoutHooks bool
 }
 
 var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
@@ -55,7 +57,7 @@ func (w Workspace) Repository() Repository { return w.repository }
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
 
 func (w Workspace) storeIn(place config.Place) gitstore.Store {
-	return gitstore.New(place.Folder, w.name(), place.Remote)
+	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(w.config.Hooks[place.Folder] && !w.withoutHooks)
 }
 
 func (w Workspace) storeOf(label string) gitstore.Store {
@@ -77,6 +79,12 @@ func (w Workspace) identity() string {
 // exchange that follows the write joins the two.
 func (w Workspace) AsItIsHere() Workspace {
 	w.asItIsHere = true
+	return w
+}
+
+// WithoutHooks answers the workspace for who turns the hooks off, which has to work also when they cannot run.
+func (w Workspace) WithoutHooks() Workspace {
+	w.withoutHooks = true
 	return w
 }
 

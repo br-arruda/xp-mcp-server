@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 )
 
-// PreCommit is called only by xp setup, so no other command asks about it.
+// PreCommit is called only for who accepted the hooks of the records, which is when its path is confirmed.
 const PreCommit = "pre-commit"
 
 // Names are the programs that xp calls.

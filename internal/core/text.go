@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"reflect"
 	"strconv"
 
@@ -140,10 +141,10 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 					"such as ## Notes, or change the section with its version", record.recordType, record.number)
 			}
 		}
-		text, err = w.textOf(d.project, record, written)
-		return err
+		return nil
 	}, func(project records.Project, now newNumbers) error {
-		return w.renumberText(&text, project, now)
+		text, err = w.writtenText(project, change.Type, now.of(record.number, change.Type == iterationType))
+		return err
 	})
 	if err != nil {
 		return Text{}, err
@@ -151,14 +152,17 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 	return text, nil
 }
 
-func (w Workspace) renumberText(text *Text, project records.Project, now newNumbers) error {
-	if len(now) == 0 {
-		return nil
+// What is in the file is what the hooks left there, and may be joined with what another host wrote.
+func (w Workspace) writtenText(project records.Project, recordType string, number int) (Text, error) {
+	record, err := findTextRecord(project, ItemName{Number: strconv.Itoa(number), Type: recordType})
+	if err != nil {
+		return Text{}, err
 	}
-	number := now.of(text.Number, text.Type == iterationType)
-	record, err := findTextRecord(project, ItemName{Number: strconv.Itoa(number), Type: text.Type})
-	text.Number, text.Path = record.number, w.pathOf(record.path)
-	return err
+	content, err := os.ReadFile(w.pathOf(record.path))
+	if err != nil {
+		return Text{}, err
+	}
+	return w.textOf(project, record, content)
 }
 
 // StaleText keeps the current text apart, because a person at the command line is told where it is

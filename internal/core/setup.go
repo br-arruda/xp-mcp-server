@@ -36,6 +36,11 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 	}
 	place := w.config.Of(w.name(), label)
 	setup := Setup{Folder: place.Folder, store: w.storeIn(place), accepted: w.config.Hooks[place.Folder]}
+	// What is changed by hand goes through the hooks, so they come first when there are files that say which.
+	downloaded, err := w.downloadHooks(setup)
+	if err != nil {
+		return Setup{}, err
+	}
 	if repository := "the repository of the records in " + place.Folder; setup.store.Exists() {
 		setup.InPlace = append(setup.InPlace, repository)
 	} else {
@@ -60,16 +65,31 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 	if len(written) > 0 {
 		w.exchange(place)
 	}
-	return setup, nil
+	if !downloaded {
+		_, err = w.downloadHooks(setup)
+	}
+	return setup, err
+}
+
+// downloadHooks brings what an accepted configuration has come to need, as with another version of a hook.
+func (w Workspace) downloadHooks(setup Setup) (done bool, err error) {
+	if !setup.accepted || w.withoutHooks || !setup.store.HasHooksFile() {
+		return false, nil
+	}
+	if err := setup.store.DownloadHooks(); err != nil {
+		return false, fmt.Errorf("the hooks that the person accepted cannot run: %w\ntry again; or, to write without them from now on, only with the yes of the person: xp setup --decline-hooks", err)
+	}
+	return true, nil
 }
 
 // AboutTheHooks is what the person is told before they answer.
 func (s Setup) AboutTheHooks() string {
-	return fmt.Sprintf(`The hooks look at every commit of the records in %s on this machine, also at those of xp. As xp writes them, they refuse
+	return fmt.Sprintf(`The hooks look at what is committed to the records in %s on this machine, by you and by xp. As xp writes them, they refuse
 a secret, a private key, a new file of more than 500 KB and the marks of a conflict, and correct the markdown: xp commits the
-correction with the write, and a commit of yours stops, for you to add it.
+correction with the write, and a commit of yours stops, for you to add it. What they refuse, xp does not write.
 To install them, pre-commit downloads gitleaks, pre-commit-hooks and markdownlint-cli2 from GitHub, with the packages of Go,
-Python and Node that they need, about 600 MB, to its cache. From then on each write takes about a second longer.`, s.Folder)
+Python and Node that they need, about 600 MB, to its cache. From then on each write takes about a second longer, or two when
+the markdown is corrected.`, s.Folder)
 }
 
 // HasHooks answers whether the person accepted the hooks and they are installed.

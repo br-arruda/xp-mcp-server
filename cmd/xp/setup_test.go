@@ -83,7 +83,8 @@ func TestSetupPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllI
 	if seen != want || status != 0 {
 		t.Errorf("the second time printed %q with exit status %d, want %q", seen, status, want)
 	}
-	checkCalls(t, calls, root+" install-hooks", root+" install")
+	// The configuration may have changed since, and need another version of a hook.
+	checkCalls(t, calls, root+" install-hooks", root+" install", root+" install-hooks")
 }
 
 func TestANoToTheHooksIsKeptAndAskedAgainOnlyBySetup(t *testing.T) {

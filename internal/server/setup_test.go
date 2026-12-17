@@ -26,3 +26,21 @@ func TestTheAnswerOfTheWriteThatCreatesTheRepositoryTellsOnceAboutSetup(t *testi
 		t.Errorf("the notices are %q and then %q, want one about xp setup, and no more", first.Notices, second.Notices)
 	}
 }
+
+func TestAToolThatWritesASecretIsRefusedWithTheFileTheLineAndTheRule(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, origin))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	gittest.AcceptHooks(t)
+
+	refusal := callToolError(t, session, "create_iteration", map[string]any{"title": gittest.Secret})
+
+	for _, part := range []string{"feature-a/it01/iteration.md:2: ", "rule false-rule", "take it out", "only when the person says"} {
+		if !strings.Contains(refusal, part) {
+			t.Errorf("the refusal is %q, want %q in it", refusal, part)
+		}
+	}
+	if strings.Contains(refusal, gittest.Secret) {
+		t.Errorf("the secret is in %q", refusal)
+	}
+}
