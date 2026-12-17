@@ -77,7 +77,8 @@ func New(workingDir, build string) *Server {
 			"started it and, of one in progress, on which host and when), in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
-			"sequence can go in parallel. Changes nothing.")
+			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
+			"is wrong, and a change is for the client to decide. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
 		"Read one story or spike "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria of "+
 			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+

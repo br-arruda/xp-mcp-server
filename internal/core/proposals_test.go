@@ -153,3 +153,21 @@ func TestWhatIsLowAndNothingOpenDependsOnMayLeaveItsIteration(t *testing.T) {
 		"7 is low, and nothing open depends on it; it may leave iteration 2",
 		"9 is low, and nothing open depends on it; it may leave iteration 2")
 }
+
+func TestAnIterationHasTheProposalsThatTouchItsItems(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "low", "")
+	createStories(t, workspace, "2", "high 1", " 3", "low")
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "discarded", Reason: "a"})
+	between := "1 is normal, but is needed by 4 (high); raise 1 or lower 4"
+
+	for number, want := range map[string][]string{
+		"1": {between, "2 is low, and nothing open depends on it; it may leave iteration 1"},
+		"2": {between, "5 depends on 3, which was discarded; take 3 out of what 5 depends on, or put another in its place",
+			"6 is low, and nothing open depends on it; it may leave iteration 2"},
+	} {
+		if whole, err := workspace.ReadIteration("", number); err != nil || !reflect.DeepEqual(whole.Proposals, want) {
+			t.Errorf("iteration %s: proposals = %q (%v), want %q", number, whole.Proposals, err, want)
+		}
+	}
+}

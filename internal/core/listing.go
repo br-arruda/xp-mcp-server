@@ -207,8 +207,10 @@ type WholeIteration struct {
 	Iteration
 	Items []ListedItem `json:"items"`
 	// What goes in sequence and what can go in parallel, as in 78, 69 > 71, where 71 waits for both.
-	Tracks   []string `json:"tracks,omitempty"`
-	Problems []string `json:"problems,omitempty"`
+	Tracks []string `json:"tracks,omitempty"`
+	// Those of the check that touch an item of the iteration.
+	Proposals []string `json:"proposals,omitempty"`
+	Problems  []string `json:"problems,omitempty"`
 }
 
 func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
@@ -226,6 +228,7 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 		plan := planOf(project)
 		whole.Items = plan.list(held, ItemFilter{})
 		whole.Tracks = plan.tracksOf(project, held)
+		whole.Proposals = proposalsIn(project, held)
 		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})

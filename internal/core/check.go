@@ -18,7 +18,7 @@ func (w Workspace) Check(project string) (Check, error) {
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
 		check.Project = project.Label
 		check.Problems = append(check.Problems, w.problems(project.ToCorrect())...)
-		check.Proposals = proposalsOf(project)
+		check.Proposals = textsOf(proposalsOf(project))
 		return nil
 	})
 	return check, err
