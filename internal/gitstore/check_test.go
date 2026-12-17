@@ -70,7 +70,7 @@ func TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule(t 
 		says []string
 	}{
 		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{story + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
-		"a private key":        {"\n" + key(), []string{story + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml"}},
+		"a private key":        {"\n" + key(), []string{story + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml, and run xp setup"}},
 		"a large file":         {strings.Repeat("a\n", 300*1024), []string{"sample/it01/S002.md: the file has 600 KB, more than the 500 KB"}},
 		"a hook of the person": {"\nFOREIGN\n", []string{"the hook of-the-person says:\n" + ofRepository + story + " is foreign"}},
 	} {
@@ -172,7 +172,7 @@ func TestACorrectionOfAHookOfThePersonThatChangesWhatXPReadsRefusesTheWrite(t *t
 
 	err := write(store, "more", story, strings.Replace(before, "title: a", "title: aTIDY", 1))
 
-	checkHooksRefuse(t, root, err, "changes in "+ofRepository+story+" what xp reads there", "nothing was written")
+	checkHooksRefuse(t, root, err, "changes in "+ofRepository+story+" what xp reads there; correct it in .pre-commit-config.yaml, and run xp setup", "nothing was written")
 	checkContent(t, root, story, before)
 }
 
@@ -333,7 +333,7 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 		}, "did not end in"},
 		"they never agree": {func(t *testing.T, _, preCommit string) {
 			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"\n")
-		}, "go on changing the files"},
+		}, "go on changing the files, each time that they run; correct them in .pre-commit-config.yaml, and run xp setup"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root, preCommit := withHooks(t)

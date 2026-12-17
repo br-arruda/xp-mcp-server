@@ -70,6 +70,8 @@ func couldNotRun(reason string) error {
 		"\nxp setup writes and downloads what they need; to write without them from now on, only with the yes of the person: xp setup --decline-hooks"}
 }
 
+const correctHooks = hooksFile + ", and run xp setup, which asks the person about the change"
+
 // checked is a file as a commit would leave it, and as it is before.
 type checked struct {
 	file          string
@@ -135,7 +137,7 @@ func (w writer) checkAsGiven(ctx context.Context, files []checked) error {
 	}
 	for _, c := range files {
 		if now, err := w.look(c.file); err != nil || !now.is(c.after) {
-			return errors.Join(err, couldNotRun("one that is not of xp setup changes in "+c.file+" what xp reads there"))
+			return errors.Join(err, couldNotRun("one that is not of xp setup changes in "+c.file+" what xp reads there; correct it in "+correctHooks))
 		}
 	}
 	return nil
@@ -255,7 +257,7 @@ func (w writer) runHooks(ctx context.Context, files []checked, skip ...string) e
 			skip = append(skip, one.hook)
 		}
 	}
-	return couldNotRun("they go on changing the files, each time that they run")
+	return couldNotRun("they go on changing the files, each time that they run; correct them in " + correctHooks)
 }
 
 func (w writer) runHooksOnce(ctx context.Context, skip []string) ([]failure, error) {
@@ -367,7 +369,7 @@ func (f failure) problems(texts map[string]string) []records.Problem {
 	case "detect-private-key":
 		for _, at := range privateKey.FindAllStringSubmatch(f.output, -1) {
 			problem := records.Problem{Path: at[1], Text: "this is a private key (detect-private-key); take it out; " +
-				"only when the person says that it is none, add the file to an exclude of that hook in .pre-commit-config.yaml"}
+				"only when the person says that it is none, add the file to an exclude of that hook in " + correctHooks}
 			if key := keyLine.FindStringIndex(texts[at[1]]); key != nil {
 				problem.Line = 1 + strings.Count(texts[at[1]][:key[0]], "\n")
 			}
