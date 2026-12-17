@@ -140,6 +140,41 @@ func linesOfCode(root ast.Node, lines []string, lineAt func(int) int) map[int]bo
 	return code
 }
 
+// Section is one of those that the text of a record has, with its heading as it is in the file.
+type Section struct {
+	// The one xp gives to the section that has the heading, or nothing.
+	Name    string
+	Heading string
+	Text    string
+}
+
+// Sections answers all the text of a record in its order, starting with what is before any heading, and whether
+// the file could be read.
+func (p Project) Sections(file string, content []byte) (sections []Section, isRead bool) {
+	d, broken := open(content, schemaOf(file).headings(p.Settings.Sections))
+	if broken != nil {
+		return nil, false
+	}
+	found := d.outline().sections
+	before := len(d.lines)
+	if len(found) > 0 {
+		before = found[0].heading
+	}
+	if first, end := withoutEmpty(d.lines, d.closing+1, before); first < end {
+		sections = append(sections, Section{Text: plainText(strings.Join(d.lines[first:end], ""))})
+	}
+	for _, s := range found {
+		section := Section{Heading: s.name, Text: d.read(s)}
+		for name, heading := range p.Settings.Sections {
+			if s.isNamed(heading) {
+				section.Name = name
+			}
+		}
+		sections = append(sections, section)
+	}
+	return sections, true
+}
+
 func (s section) isNamed(name string) bool {
 	return strings.EqualFold(s.name, name)
 }

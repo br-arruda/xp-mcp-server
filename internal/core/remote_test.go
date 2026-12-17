@@ -357,7 +357,7 @@ func TestANumberThatChangedInOneProjectIsRefusedInNoOther(t *testing.T) {
 	}
 	create := func(host, label string) {
 		t.Helper()
-		story := core.NewItem{Project: label, Iteration: "1", Title: "from " + host, AcceptanceCriteria: "- It works."}
+		story := core.NewItem{Project: label, Iteration: "1", Title: "from " + host, AcceptanceCriteria: "- [x] It works."}
 		if _, err := h.on(t, host).CreateStory(story); err != nil {
 			t.Fatal(err)
 		}

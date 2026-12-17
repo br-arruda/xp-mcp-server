@@ -343,7 +343,7 @@ func (m *manyHosts) create(name string, backlog core.Backlog, isStory bool) {
 		m.Fatal(err)
 	}
 	if isStory {
-		_, err = workspace.CreateStory(core.NewItem{Iteration: iteration, Title: mark, DependsOn: dependsOn, AcceptanceCriteria: "- It works."})
+		_, err = workspace.CreateStory(core.NewItem{Iteration: iteration, Title: mark, DependsOn: dependsOn, AcceptanceCriteria: "- [x] It works."})
 	} else {
 		var spike core.Item
 		spike, err = workspace.CreateSpike(core.NewItem{Iteration: iteration, Title: mark, DependsOn: dependsOn, Uncertainties: "- Does it?", TimeBox: "2h"})

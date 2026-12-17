@@ -31,9 +31,9 @@ func TestEveryReadingPointsToWhatContradictsInTheRecords(t *testing.T) {
 
 	backlog := readBacklog(t, workspace)
 	items, itemsErr := workspace.ReadItems(core.ItemFilter{})
-	iterations, iterationsErr := workspace.ReadIterations("", "")
-	first, firstErr := workspace.ReadIteration("", "1")
-	second, secondErr := workspace.ReadIteration("", "2")
+	iterations, iterationsErr := workspace.ReadIterations(core.IterationFilter{})
+	first, firstErr := workspace.ReadIteration("", "1", "")
+	second, secondErr := workspace.ReadIteration("", "2", "")
 
 	for _, err := range []error{itemsErr, iterationsErr, firstErr, secondErr} {
 		if err != nil {
@@ -69,7 +69,7 @@ func TestAnItemThatContradictsIsWrittenAsAnyOtherSoThatItCanBeCorrected(t *testi
 			if err != nil {
 				return err
 			}
-			return errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: item.Version, Status: "done"}))
+			return errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: item.Version, Status: "done", Decisions: "none", Result: "It is kept."}))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

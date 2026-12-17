@@ -159,7 +159,7 @@ func TestANoticeThatCouldNotBeWrittenIsToldAgain(t *testing.T) {
 func TestAnotherChangeOfAnItemWhoseStartWasLostIsASuccessWithTheWarning(t *testing.T) {
 	checkout := startedOffline(t)
 
-	stdout, stderr, status := runBuiltXP(t, checkout, "status", "1", "done")
+	stdout, stderr, status := runBuiltXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 
 	if status != 0 || stdout != "Story 1 of iteration 1 is now done.\n" || !strings.Contains(stderr, "was already started on laptop") {
 		t.Errorf("xp status printed %q and %q with exit status %d, want the change, the warning and 0", stdout, stderr, status)

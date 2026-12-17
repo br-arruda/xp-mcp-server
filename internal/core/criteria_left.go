@@ -1,0 +1,157 @@
+package core
+
+import (
+	"cmp"
+	"io/fs"
+	"slices"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+// CriteriaLeft has the stories with acceptance criteria not met, by iteration, and in each first the ones that hold back the
+// most open items, of any iteration.
+type CriteriaLeft struct {
+	Project  string              `json:"project"`
+	Items    []StoryWithCriteria `json:"items"`
+	Problems []string            `json:"problems,omitempty"`
+}
+
+type StoryWithCriteria struct {
+	Number    int    `json:"number"`
+	Title     string `json:"title"`
+	Iteration int    `json:"iteration"`
+	Priority  string `json:"priority"`
+	Status    string `json:"status"`
+	// Of all its criteria, also when only those of the client are listed.
+	Met   int `json:"met"`
+	Total int `json:"total"`
+	// How many open items wait for it, directly or through others.
+	WaitingItems int             `json:"waiting_items"`
+	NotMet       []CriterionLeft `json:"not_met"`
+	// The status as a list for a person has it.
+	State string `json:"-"`
+}
+
+type CriterionLeft struct {
+	Place      int    `json:"place"`
+	Text       string `json:"text"`
+	IsOfClient bool   `json:"is_of_client,omitempty"`
+	// A day written by hand beside the mark of the client, which a criterion not met may still have.
+	ValidatedOn string `json:"validated_on,omitempty"`
+}
+
+// CriteriaFilter with nothing chooses the open stories of the open iterations; an item given is chosen whatever its status
+// and its iteration, unless they are given too.
+type CriteriaFilter struct {
+	Project   string
+	Iteration string
+	Status    string
+	Item      string
+	// Only what starts with (client).
+	OfClient bool
+}
+
+func (w Workspace) ReadCriteriaLeft(filter CriteriaFilter) (CriteriaLeft, error) {
+	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
+		return CriteriaLeft{}, unknownStatus("item", filter.Status, itemStatuses)
+	}
+	left := CriteriaLeft{Items: []StoryWithCriteria{}}
+	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
+		left.Project, left.Problems = project.Label, w.problems(project.ToCorrect())
+		chosen, err := filter.choose(project)
+		if err == nil {
+			left.Items = planOf(project).criteriaLeft(project, chosen, filter.OfClient)
+		}
+		return err
+	})
+	return left, err
+}
+
+func (f CriteriaFilter) choose(project records.Project) ([]records.Item, error) {
+	iterations := slices.DeleteFunc(slices.Clone(project.Iterations), func(iteration records.Iteration) bool {
+		return f.Item == "" && iteration.Status == statusClosed
+	})
+	if f.Iteration != "" {
+		number, err := parseIterationNumber(f.Iteration)
+		if err != nil {
+			return nil, err
+		}
+		only, err := findIteration(project, number)
+		if err != nil {
+			return nil, err
+		}
+		iterations = []records.Iteration{only}
+	}
+	number := 0
+	if f.Item != "" {
+		item, err := findItem(project, ItemName{Number: f.Item, Type: storyType})
+		if err != nil {
+			return nil, err
+		}
+		number = item.Number
+	}
+	plan := planOf(project)
+	var chosen []records.Item
+	for _, iteration := range iterations {
+		chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), func(item records.Item) bool {
+			isOfStatus := item.Status == f.Status || f.Status == "" && (number != 0 || item.IsOpen())
+			return item.Type != storyType || number != 0 && item.Number != number || !isOfStatus
+		})...)
+	}
+	return chosen, nil
+}
+
+// criteriaLeft keeps the order of the items given after their iteration, how many wait for each and its priority.
+func (p plan) criteriaLeft(project records.Project, items []records.Item, ofClient bool) []StoryWithCriteria {
+	waiting := p.waitingFor(project)
+	listed := []StoryWithCriteria{}
+	for _, item := range items {
+		criteria := item.Criteria()
+		story := StoryWithCriteria{
+			Number: item.Number, Title: item.Title, Iteration: item.Iteration, Priority: priorityOf(item), Status: item.Status,
+			Total: len(criteria), WaitingItems: waiting[item.Number], State: p.state(item),
+		}
+		for _, c := range criteria {
+			switch {
+			case c.IsMet:
+				story.Met++
+			case c.IsOfClient || !ofClient:
+				story.NotMet = append(story.NotMet, CriterionLeft{Place: c.Place, Text: c.Text, IsOfClient: c.IsOfClient, ValidatedOn: c.ValidatedOn})
+			}
+		}
+		if len(story.NotMet) > 0 {
+			listed = append(listed, story)
+		}
+	}
+	slices.SortStableFunc(listed, func(a, b StoryWithCriteria) int {
+		return cmp.Or(cmp.Compare(a.Iteration, b.Iteration), cmp.Compare(b.WaitingItems, a.WaitingItems),
+			cmp.Compare(slices.Index(Priorities, a.Priority), slices.Index(Priorities, b.Priority)))
+	})
+	return listed
+}
+
+// waitingFor answers, by number, how many open items wait for each, directly or through others.
+func (p plan) waitingFor(project records.Project) map[int]int {
+	needs := p.needsOfAll(project)
+	waiting := map[int]int{}
+	for _, item := range allItems(project) {
+		if item.IsOpen() {
+			for number := range reachedFrom(item.Number, needs) {
+				if number != item.Number {
+					waiting[number]++
+				}
+			}
+		}
+	}
+	return waiting
+}
+
+// validationsWaiting counts the criteria of the client not met in the open stories of the open iterations.
+func (p plan) validationsWaiting(project records.Project) int {
+	chosen, _ := CriteriaFilter{}.choose(project)
+	count := 0
+	for _, story := range p.criteriaLeft(project, chosen, true) {
+		count += len(story.NotMet)
+	}
+	return count
+}

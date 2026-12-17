@@ -200,7 +200,7 @@ Um
 		Language: records.Language{Mode: "fixed", Language: "Portuguese"},
 		Storage:  map[string]records.Destination{"decisions": {Storage: "repository", Path: "docs/decisions/"}},
 		Sections: map[string]string{
-			"acceptance_criteria": "Critérios de aceite", "uncertainties": "Uncertainties", "findings": "Findings",
+			"acceptance_criteria": "Critérios de aceite", "uncertainties": "Uncertainties", "findings": "Findings", "decisions": "Decisions", "result": "Result",
 		},
 	}
 	if !reflect.DeepEqual(project.Settings, want) {

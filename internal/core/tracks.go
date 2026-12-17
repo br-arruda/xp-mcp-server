@@ -11,18 +11,23 @@ import (
 // right before it, and what no line puts in sequence, with the numbers that are in more than one line
 // followed from one to the other, can go in parallel. The last line has the items that are tied to no other.
 func (p plan) tracksOf(project records.Project, iteration records.Iteration) []string {
-	needs := map[int][]int{}
-	for _, item := range allItems(project) {
-		needs[item.Number] = append(needs[item.Number], p.needs(item)...)
-	}
+	needs := p.needsOfAll(project)
 	var numbers []int
 	for _, item := range p.inOrder(iteration.Items) {
-		isOpen := item.Status == statusPending || item.Status == statusInProgress
-		if isOpen && !slices.Contains(numbers, item.Number) {
+		if item.IsOpen() && !slices.Contains(numbers, item.Number) {
 			numbers = append(numbers, item.Number)
 		}
 	}
 	return drawTracks(numbers, sequenceOf(numbers, needs))
+}
+
+// needsOfAll answers, by number, what each item needs; two files with one number need what both do.
+func (p plan) needsOfAll(project records.Project) map[int][]int {
+	needs := map[int][]int{}
+	for _, item := range allItems(project) {
+		needs[item.Number] = append(needs[item.Number], p.needs(item)...)
+	}
+	return needs
 }
 
 // sequence answers, for each item, those that come before it, directly or not.

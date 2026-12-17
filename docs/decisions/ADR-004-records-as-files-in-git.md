@@ -4,7 +4,10 @@
 **Status:** Accepted — revised in place on 2026-12-14: the spike is its own record type; a write to an
 item requires the version that was read; a deleted item is a status, set and undone only at the command
 line. Revised in place on 2026-12-16, with another title and file name: markdown files in git take the
-place of SQLite with a JSON document; xp gives the numbers; the order is computed
+place of SQLite with a JSON document; xp gives the numbers; the order is computed. Revised in place on
+2026-12-17: an item is done only with its result, and with its decisions or the word that there were none; an
+acceptance criterion is a box to tick, and a story is done only with all of them met; what is left to validate is
+listed in one view, and the backlog counts what waits for the person
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
@@ -36,6 +39,42 @@ problem to correct, with its file and line.
 (ADR-002) and the number, when it was not given; it is written because both may be others later. xp never
 checks the commit, and shows it as given. Code beside the report needs no field: xp looks at the folder.
 
+**The decisions and the result.** A decision that mattered to the owner was once left in the text of a
+conversation. So an item has the section `Decisions`, each with its reason, written when it is taken, and
+`Result`, what came out; a spike keeps its findings, with the detail. They are given with the change to `done`, or
+are already in the file. When there was no decision, the field `decisions: none` says so, and there is no such section: a
+reader tells it from one that was forgotten. The evidence in both is permalinks: a link to a file, a folder or a
+commit of the repository of the code, or of the one of the records, is refused without a full commit, in the forms that GitHub
+and GitLab give to it. Other links are free. A commit of the repository of the code that is named with no link is refused too, with the link to put
+there, when git knows it and the repository has a web address: an assistant wrote the bare numbers. The field and
+the section together are a problem to correct by hand, also after two hosts are joined. What was there before a write is not judged, and what is done without these sections is no problem: an
+item that is done never changes.
+
+**The acceptance criteria.** A validation asked of the owner was once lost among other subjects, and the story was
+marked as done without it. So a criterion is a task of markdown, `- [ ]` or `- [x]`, that a person ticks in any editor
+and xp marks by its place.
+
+- A criterion is an item of a list at the first level of the section, also of one with numbers, and the places follow
+  the order of the section. What is nested in it, boxes too, is its detail. Prose around a list is no criterion, and a
+  section with no list is one.
+- A box is what GitHub reads as one, so there is none outside a list. A criterion with none is not met, and gets its box when xp writes that section: at
+  the creation, at a mark, at an edit of the criteria. No reading writes one, nor does a change of another field, and the
+  records were not rewritten at once. Nothing of a closed item is judged or changed.
+- One that only the person can validate starts with `(client)`. Marked, it keeps the day: `- [x] (client, 2026-12-17) ...`.
+  A mark without the day, or with one after today, is refused, also in a whole text that an assistant gives, where a
+  criterion is matched with the one before it by its words and by its place. Any other start of `(client` is refused at the
+  write, with its form. What the person ticks in an editor
+  needs no day: it is their hand. An edit that takes `(client)` out, followed by another that ticks the criterion, is not
+  refused: the history shows both.
+- `done` is refused while one is not met, naming each, and of a story with no criterion. One that will not be met is taken out, with the reason in the
+  decisions. The uncertainties of a spike have no boxes: its findings answer them.
+- What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`: the criteria not met of the open stories of
+  the open iterations, each story with how many are met. The iterations come in their order, and in each first the stories that
+  hold back the most open items of any iteration, directly or through others, then the priority, then the order of the backlog;
+  a done item holds nothing back. Across iterations it would put the refinements of a later one before the work of the first. `xp backlog` and
+  `read_backlog` count in one line the criteria of `(client)` not met, so that neither the person nor the assistant of a new
+  session misses them, and say nothing when there are none.
+
 **Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
 
@@ -66,8 +105,9 @@ line deletes, lists the deleted and recovers; a recovery gives back the status t
 closed iteration takes back only what agrees with it.
 
 **The methodology's invariants** are enforced by xp at each write: a number is never reused, a done or
-discarded item never changes again, a discard requires a reason, a spike is concluded with its findings,
-an iteration closes only whole and never reopens.
+discarded item never changes again, a discard requires a reason, a spike is concluded with its findings, an
+item is done only with its result, and with its decisions or the word that there were none, a story only with
+every acceptance criterion met, an iteration closes only whole and never reopens.
 
 ## Alternatives considered
 - SQLite on each host — it was the choice of 0.1.0, and was replaced: the copies of two hosts cannot be
@@ -89,6 +129,12 @@ an iteration closes only whole and never reopens.
 - Invariants only in the skills, with the server merely storing — rejected because nothing would prevent
   marking an abandoned story as done.
 - A version counter as a field — rejected: an edit by hand would not raise it; the hash needs no field.
+- An empty section `Decisions`, or one with a sentence, for an item that had none — rejected: the field says it in
+  one word that xp can check.
+- All the criteria rewritten with boxes at once — rejected: it would be a change of every record that nobody asked for, to
+  join with what other hosts have open.
+- A criterion that is given up marked as such in its place — rejected: the decisions already say why, and the section
+  says what the story is.
 - Deletion as a tool of the MCP server — rejected by the owner because of the risk: an assistant must
   not be able to take a record out of sight, nor to bring one back.
 - A recovery to any status — rejected because a done item would be left without its date, or a concluded
@@ -96,6 +142,8 @@ an iteration closes only whole and never reopens.
 
 ## Consequences
 - Every file of a project is read at each command; there is no index to go out of date.
+- xp 0.4.0 reads the boxes as text of the criteria and changes none by itself. It also concludes a story with one not
+  met, so every host needs the new version for the rule to hold.
 - The invariants hold for what xp writes. A person can write anything by hand, and xp shows as a problem
   only what it can see in the files as they are.
 - Two callers that read the same item and both write: the second is refused and has to read again and

@@ -21,3 +21,22 @@ func InstantOf(text string) time.Time {
 	at, _ := time.ParseInLocation(time.DateOnly, text, time.Local)
 	return at
 }
+
+// Days are those of this host from one to another, as 2026-12-17; an end that is not given is open.
+type Days struct{ Since, Until string }
+
+// The days are compared as they are written, because where the clock changes at midnight a day does not start at 00:00.
+func (d Days) have(text string) bool {
+	if d == (Days{}) {
+		return true
+	}
+	at, err := time.Parse(time.RFC3339, text)
+	day := at.Local().Format(time.DateOnly)
+	if err != nil {
+		if _, err := time.Parse(time.DateOnly, text); err != nil {
+			return false
+		}
+		day = text
+	}
+	return day >= d.Since && (d.Until == "" || day <= d.Until)
+}

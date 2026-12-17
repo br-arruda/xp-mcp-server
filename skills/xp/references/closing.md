@@ -23,9 +23,8 @@ iteration with code delivers its report first ([review.md](review.md)). The iter
    [records.md](records.md)):
    - **Finished** when every item is done; **ended** when at least one was discarded, with
      "Ended on <date>, by the owner's decision", the reason and what still stands.
-   - **What was learned, whole:** why each decision was that one, what almost went wrong. This
-     is what makes the record worth more than the git log. Summarizing it throws away exactly
-     that part.
+   - **What was learned, whole:** what almost went wrong, and what is of no single item, whose
+     decisions and result are not repeated. Summarizing it throws away what the git log does not have.
    - The commit that integrated the iteration, once there is one.
 4. Call `close_iteration` with the number of the iteration. When an item was discarded, the
    server asks for `reason`: what was not delivered and why, in a sentence or two, or which

@@ -48,7 +48,7 @@ func TestNoToolDeletesOrRecoversAndAStatusChangeRefusesDeletedAsAnUnknownStatus(
 
 func TestEveryToolAnswersOnlyThatTheNumberBelongsToADeletedItem(t *testing.T) {
 	session, checkout := newSessionIn(t)
-	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Kept", "acceptance_criteria": "It works."}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Kept", "acceptance_criteria": "- [x] It works."}, &struct{}{})
 	version := readItem(t, session, 1).Version
 	deleteAtTheCommandLine(t, checkout, "1")
 	locked := `1 is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`

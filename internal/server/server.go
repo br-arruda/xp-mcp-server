@@ -32,6 +32,8 @@ A person may change the files by hand: "problems" in an answer says what has to 
 
 const projectFound = "of a project of this repository"
 
+const staleVersion = "When the item changed since its version was read, nothing changes, and the refusal carries it as it is now, with its version."
+
 type Server struct {
 	*mcp.Server
 	answers *answers
@@ -56,100 +58,84 @@ func New(workingDir, build string) *Server {
 		"Create an iteration, open, in a project of this repository, and return it with the number it was given.")
 	addTool(server, found, "create_story", createStory,
 		"Create a story, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
-			"What it depends on may be in any iteration, and may still not exist. The acceptance criteria are one markdown text.")
+			"What it depends on may be in any iteration, and may still not exist.")
 	addTool(server, found, "create_spike", createSpike,
 		"Create a spike, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
 			"What it depends on may be in any iteration, and may still not exist. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
-			"with findings, given when it is concluded. The uncertainties are one markdown text.")
+			"with findings, given when it is concluded.")
 	addTool(server, found, "read_backlog", readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
 			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done and with the others, in the order in which they are to be done, under in_progress, "+
-			"ready or waiting (for what they depend on), or under unknown_status when the status cannot be read: number, title, needs, the numbers of what it depends on and is not done, the "+
-			"points of a story or the time box of a spike, and of what is in progress on which host, by whom and since when it was started. An item without type is a story, and one without "+
+			"ready or waiting (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
-			"and problems says what to correct in its file. Changes nothing.")
+			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
+			"tell them at the start, and ask, with criteria client. Changes nothing.")
 	addTool(server, found, "read_iterations", readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
 			"dates, how it ended and the reason when closed, the path of its file, and how many of its stories and spikes are "+
 			"pending, in progress, done and discarded. Changes nothing.")
 	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, and all its stories and spikes, done and discarded included (type, number, title, "+
-			"status, priority, what an open one needs that is not done, the points of a story or the time box of a spike, who "+
-			"started it and, of one in progress, on which host and when), in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
+			"closed, the path of its file, and all its stories and spikes, done and discarded included, in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
 			"is wrong, and a change is for the client to decide. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
 		"Read one story or spike "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria of "+
-			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
+			"a story, the uncertainties and the findings of a spike, the decisions and the result of both), the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
 	addTool(server, found, "read_text", readText,
 		"Read the text of one story, spike or iteration "+projectFound+": all that is below the fields in its file, with the "+
-			"sections of an item (the acceptance criteria, for one) and any other prose, such as the context, the refinement "+
-			"and the results of an item, or the review and the lessons of an iteration. It answers the project, the type and "+
-			"the number of the record, the absolute path of the file, the text as it is in the file, and its version. A done "+
-			"or discarded item and a closed iteration are still read. Changes nothing.")
+			"sections of an item and any other prose, such as the context of an item, or the review and the lessons of an iteration. "+
+			"It answers also the absolute path of the file, and the version that change_text needs. Changes nothing.")
 	addTool(server, found, "change_text", changeText,
 		"Write the text of one story, spike or iteration "+projectFound+", the one that read_text reads, and answer what "+
-			"read_text answers for the new text. Given the version answered by read_text, the text given replaces the whole "+
-			"text; when the text changed since, by another agent or by a person in an editor, nothing is written and the "+
-			"refusal carries the text as it is now, with its version, to merge into and try again. Given append instead, the "+
-			"text given is added to the end of the text, after one empty line unless a list or a table goes on, with no version; start it with a heading of its own, because what "+
+			"read_text answers for the new text. With the version answered by read_text, the text given replaces the whole "+
+			"text; when it changed since, by another agent or by a person in an editor, nothing is written and the "+
+			"refusal carries the text as it is now, with its version, to merge into and try again. With append, the "+
+			"text given goes to the end, after one empty line unless a list or a table goes on; start it with a heading of its own, because what "+
 			"would change a section of the item is refused. The sections an item needs have to "+
-			"stay, each under its heading. A done or discarded item and a closed iteration still have their text written, "+
-			"except in the sections of the item.")
+			"stay, each under its heading. Of a done or discarded item the text is still written, except in its sections, and so is that of a closed iteration.")
 	addTool(server, found, "change_item_status", changeItemStatus,
 		"Change the status of one story or spike "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
-			"again. Concluding a spike, the change to done, needs its findings. Asking for the status the item already has is "+
-			"refused. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
+			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
 			"then says who had it. An item may start before "+
-			"what it depends on is done, and then the answer has a warning that says which: tell the person. It needs the "+
-			"version answered by the last read or change of the item, and answers the next one; when the item changed since, "+
-			"the change is refused and the refusal carries the item as it is now, with its version.")
+			"what it depends on is done, and then the answer has a warning that says which: tell the person. "+staleVersion)
 	addTool(server, found, "change_item", changeItem,
 		"Change the title, the fields or the sections of one story or spike "+projectFound+", and return it as it is after the "+
-			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. It "+
-			"needs the version answered by the read the change is based on; when the item changed since, the change is refused "+
-			"and the refusal carries the item as it is now, with its version. The number, the type and the fields the server "+
-			"writes never change, and a done or discarded item is never edited.")
+			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+
+			"A done or discarded item is never edited. "+staleVersion)
 	addTool(server, found, "change_item_iteration", changeItemIteration,
 		"Take one pending story or spike "+projectFound+" to another open iteration, with its file, or with its whole folder "+
 			"when it is a spike, and return it as it is after the move. An item in progress stays in its iteration, and a done or "+
-			"discarded one never moves. It needs the version answered by the last read or change of the item; when the item "+
-			"changed since, the move is refused and the refusal carries the item as it is now, with its version. The place of an "+
-			"item in its iteration is not set: it comes from its status, its priority and what it depends on.")
+			"discarded one never moves. The place of an "+
+			"item in its iteration is not set: it comes from its status, its priority and what it depends on. "+staleVersion)
 	addTool(server, found, "close_iteration", closeIteration,
 		"Close an iteration "+projectFound+", and return it without its items: with the date of the closing and how it ended: "+
-			"finished when every story and spike of it is done, ended when at least one was discarded, which needs the reason; "+
-			"a reason with nothing discarded is refused. It is refused while a story or spike of it is pending or in progress, "+
+			"finished when every story and spike of it is done, ended when at least one was discarded. It is refused while a story or spike of it is pending or in progress, "+
 			"naming each. A closed iteration is no longer listed by read_backlog, receives no story or spike and never reopens; "+
 			"its items are still read with read_item.")
 	addTool(server, found, "read_settings", readSettings,
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
 			"Each comes with its key, its storage, repository or local, its path as set, of a file for the project document and "+
 			"of a folder for the others, and the path resolved: relative to the root of the repository when the storage is "+
-			"repository, absolute in the folder of the project among the records when it is local. The spikes are where the code of "+
-			"a new spike goes: in a folder of the spike, as K074, inside that path; or, when local, beside its report, in its own "+
-			"folder among the records, with no path set. It also answers records, that "+
-			"folder, where the configuration of the host says, and the language "+
-			"in which the records are written: its mode, repository for the predominant language of the repository, user for the "+
-			"language of the user, or fixed with the language named as it was written; the server never detects one and never "+
-			"translates. And it answers sections, the heading each section of the records has in their files, the programs that xp calls on this host and whether the person confirmed them, and the version "+
+			"repository, absolute among the records when it is local. The spikes are where the code of "+
+			"a new spike goes: in a folder of the spike, as K074, inside that path; or, when local, beside its report, with no path set. "+
+			"It also answers records, the folder of the project among the records; the language "+
+			"in which they are written, which the server never detects or translates; sections, the heading of each in their files; "+
+			"the programs that xp calls on this host and whether the person confirmed them; and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
 	addTool(server, found, "change_settings", changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
-			"records are written, its mode and, for the mode fixed, the language; or the heading of one section of the records, "+
+			"records are written; or the heading of one section of the records, "+
 			"only while no record has it. It answers the settings as read_settings does. A change of a destination moves no "+
-			"file: what is at the old destination stays there, and the answer says so. The server never reads or writes the "+
-			"project document, the decisions, the contracts or the code of a spike: it only keeps and answers where they are. It needs "+
-			"the version answered by read_settings; when the settings changed since, nothing changes and the refusal carries "+
-			"the settings as they are now, with their version.")
+			"file: what is at the old destination stays there, and the answer says so. When the settings changed since the version, nothing changes and the refusal carries "+
+			"them as they are now, with their version.")
 	addTool(server, found, "sync_records", syncRecords,
 		"Send the records of this repository to their remote and bring what other hosts wrote, now, whatever the last failure; "+
 			"it is xp sync, and the other tools already do the same by themselves when it is time to. It answers what was done. "+
@@ -163,18 +149,19 @@ func New(workingDir, build string) *Server {
 type foundRepository struct {
 	workingDir string
 	finding    sync.Mutex
-	repository core.Repository
+	// Nothing while it is not found.
+	workspace *core.Workspace
 }
 
 func (f *foundRepository) open() (core.Workspace, error) {
 	f.finding.Lock()
 	defer f.finding.Unlock()
-	if f.repository != (core.Repository{}) {
-		return core.WorkspaceOf(f.repository)
+	if f.workspace != nil {
+		return f.workspace.Again()
 	}
 	workspace, err := core.OpenWorkspace(f.workingDir)
 	if err == nil {
-		f.repository = workspace.Repository()
+		f.workspace = &workspace
 	}
 	return workspace, err
 }
@@ -349,7 +336,7 @@ type createStoryArguments struct {
 	projectArgument
 	Iteration          number `json:"iteration" jsonschema:"number of the iteration the story belongs to"`
 	Title              string `json:"title" jsonschema:"title of the story"`
-	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, one markdown text without headings of level 2"`
+	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, each an item of a markdown list, without headings of level 2; each gets a box. One that only the person can validate starts with (client)"`
 	Points             int    `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
 	Theme              string `json:"theme,omitempty" jsonschema:"theme the story belongs to"`
 	priorityArguments
@@ -383,21 +370,31 @@ func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, 
 	})
 }
 
-func readBacklog(workspace core.Workspace, in projectArgument) (core.Backlog, error) {
-	return workspace.ReadBacklog(in.Project)
+type readBacklogArguments struct {
+	projectArgument
+	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of the open stories, by iteration, and in each first those that hold back the most items"`
+}
+
+func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlog, error) {
+	return workspace.ReadBacklogWithCriteria(in.Project, in.Criteria)
 }
 
 func readIterations(workspace core.Workspace, in projectArgument) (core.Iterations, error) {
-	return workspace.ReadIterations(in.Project, "")
+	return workspace.ReadIterations(core.IterationFilter{Project: in.Project})
 }
 
-type readIterationArguments struct {
+type iterationArguments struct {
 	projectArgument
 	Number number `json:"number" jsonschema:"number of the iteration"`
 }
 
+type readIterationArguments struct {
+	iterationArguments
+	ItemSections string `json:"item_sections,omitempty" jsonschema:"such as decisions,result: answer these sections of each item too, in the order in which the items were done, and no tracks or proposals"`
+}
+
 func readIteration(workspace core.Workspace, in readIterationArguments) (core.WholeIteration, error) {
-	return workspace.ReadIteration(in.Project, string(in.Number))
+	return workspace.ReadIteration(in.Project, string(in.Number), in.ItemSections)
 }
 
 type readItemArguments struct {
@@ -422,8 +419,8 @@ func readText(workspace core.Workspace, in readTextArguments) (core.Text, error)
 type changeTextArguments struct {
 	readTextArguments
 	Text    string `json:"text" jsonschema:"the whole new text, or what is added to its end with append"`
-	Version string `json:"version,omitempty" jsonschema:"the version of the text answered by read_text or by the last change_text; required unless append is given"`
-	Append  bool   `json:"append,omitempty" jsonschema:"add the text to the end of the text instead of replacing it, with no version"`
+	Version string `json:"version,omitempty" jsonschema:"the version of the text answered by read_text or by the last change_text; required unless append is given, and refused with it"`
+	Append  bool   `json:"append,omitempty" jsonschema:"add the text to the end instead"`
 }
 
 func changeText(workspace core.Workspace, in changeTextArguments) (core.Text, error) {
@@ -439,16 +436,19 @@ type changeItemStatusArguments struct {
 	Version  string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
 	Status   string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
-	Findings string `json:"findings,omitempty" jsonschema:"what the spike found out, one markdown text without headings of level 2; required to conclude a spike, the change to done, and refused for a story or with any other status"`
-	Code     string `json:"code,omitempty" jsonschema:"where a spike that is concluded has its code in the repository of the code, after it was pushed: <branch>@<commit>, as spike/probe@1a2b3c4; the server adds the folder of the setting, and :<folder> after it names another. Code beside the report needs none"`
-	By       string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
-	TakeOver bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
+	Findings string `json:"findings,omitempty" jsonschema:"of a spike, required for done: what was discovered, with the detail it needs, one markdown text without headings of level 2"`
+	// What is right for these two is said here once, and change_item refers to it.
+	Decisions string `json:"decisions,omitempty" jsonschema:"for done, required unless the item has them, and then refused: each decision taken on the way, in a line or two, with its reason; or none, when there were none. The evidence is only permalinks, with the full commit, to the code or the records, also where a commit is named; no output of commands"`
+	Result    string `json:"result,omitempty" jsonschema:"for done, required unless the item has it, and then refused: what came out, in a few lines, without repeating the findings; evidence as in decisions"`
+	Code      string `json:"code,omitempty" jsonschema:"where a spike that is concluded has its code in the repository of the code, after it was pushed: <branch>@<commit>, as spike/probe@1a2b3c4; the server adds the folder of the setting, and :<folder> after it names another. Code beside the report needs none"`
+	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
+	TakeOver  bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
 }
 
 func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
 	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Number: string(in.Number), Version: in.Version, Status: in.Status, Reason: in.Reason,
-		Findings: in.Findings, Code: in.Code, By: in.By, TakeOver: in.TakeOver,
+		Findings: in.Findings, Decisions: in.Decisions, Result: in.Result, Code: in.Code, By: in.By, TakeOver: in.TakeOver,
 	})
 }
 
@@ -457,7 +457,12 @@ type changeItemArguments struct {
 	Version            string   `json:"version" jsonschema:"the version of the item as it was read"`
 	Title              *string  `json:"title,omitempty" jsonschema:"the new title"`
 	AcceptanceCriteria *string  `json:"acceptance_criteria,omitempty" jsonschema:"of a story: the new acceptance criteria, whole"`
+	Met                []int    `json:"met,omitempty" jsonschema:"of a story: the places, from 1, of the acceptance criteria that were verified"`
+	NotMet             []int    `json:"not_met,omitempty" jsonschema:"the places of the ones that are not met after all"`
+	ValidatedOn        string   `json:"validated_on,omitempty" jsonschema:"the day, as 2026-12-17, on which the person validated the ones in met that start with (client); only when they said so"`
 	Uncertainties      *string  `json:"uncertainties,omitempty" jsonschema:"of a spike: the new uncertainties, whole"`
+	Decisions          *string  `json:"decisions,omitempty" jsonschema:"all the decisions so far, the new one included, as change_item_status takes them"`
+	Result             *string  `json:"result,omitempty" jsonschema:"the result, whole, as change_item_status takes it"`
 	Points             *int     `json:"points,omitempty" jsonschema:"of a story: the new estimate; 0 takes it away"`
 	TimeBox            *string  `json:"time_box,omitempty" jsonschema:"of a spike: the new time box"`
 	Code               *string  `json:"code,omitempty" jsonschema:"of a spike: where its code is in the repository of the code, <branch>@<commit> or <branch>@<commit>:<folder>; empty takes it away"`
@@ -471,6 +476,7 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	fields := map[string]any{}
 	for name, given := range map[string]*string{
 		"title": in.Title, "acceptance_criteria": in.AcceptanceCriteria, "uncertainties": in.Uncertainties,
+		"decisions": in.Decisions, "result": in.Result,
 		"time_box": in.TimeBox, "code": in.Code, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority,
 	} {
 		if given != nil {
@@ -486,7 +492,10 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 			fields["points"] = nil
 		}
 	}
-	return workspace.ChangeItem(core.ItemChange{Project: in.Project, Number: string(in.Number), Version: in.Version, Fields: fields})
+	return workspace.ChangeItem(core.ItemChange{
+		Project: in.Project, Number: string(in.Number), Version: in.Version, Fields: fields,
+		Marks: core.Marks{Met: in.Met, NotMet: in.NotMet, ValidatedOn: in.ValidatedOn},
+	})
 }
 
 type changeItemIterationArguments struct {
@@ -502,7 +511,7 @@ func changeItemIteration(workspace core.Workspace, in changeItemIterationArgumen
 }
 
 type closeIterationArguments struct {
-	readIterationArguments
+	iterationArguments
 	Reason string `json:"reason,omitempty" jsonschema:"required when a story or spike of the iteration was discarded, and refused otherwise: what was not delivered and why, or that the discarded item was replaced by another"`
 }
 
@@ -524,7 +533,7 @@ type changeSettingsArguments struct {
 	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the folder of the project among the records when the storage is local, and staying inside it; of a file for project_document, of a folder for the others; none for the spikes when the storage is local"`
 	LanguageMode string `json:"language_mode,omitempty" jsonschema:"the language in which the records are written: repository for the predominant language of the repository, user for the language of the user, fixed for the language named in language"`
 	Language     string `json:"language,omitempty" jsonschema:"the name of the language, only with the mode fixed; kept as written"`
-	Section      string `json:"section,omitempty" jsonschema:"the section whose heading changes: acceptance_criteria, uncertainties or findings"`
+	Section      string `json:"section,omitempty" jsonschema:"the section whose heading changes: acceptance_criteria, uncertainties, findings, decisions or result"`
 	Heading      string `json:"heading,omitempty" jsonschema:"the text of the heading of the section in the files, without the marks"`
 	Version      string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
 }

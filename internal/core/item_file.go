@@ -83,11 +83,14 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		return err
 	}
 	edited := d.project.ItemWith(held, content)
+	if err := d.refuseEvidence(held, edited, string(content)); err != nil {
+		return err
+	}
 	if err := w.refuseOldDependencies(d.project.Label, held, edited); err != nil {
 		return err
 	}
 	if !reflect.DeepEqual(edited, held) {
-		edits := []records.Edit{records.SetField("updated_at", now())}
+		edits := append(editsOfCriteria(held, edited), records.SetField("updated_at", now()))
 		if edited.Code != "" && edited.Code != held.Code {
 			edits = append(edits, editOfCode(d.project, held, edited.Code))
 		}
@@ -175,7 +178,7 @@ func changesOfXP(commands map[string]string, number int, current, content []byte
 	return refused
 }
 
-// The criteria, the uncertainties and the findings are part of the text, as they are for who changes it alone.
+// The sections of the item are part of the text, as they are for who changes it alone.
 func whatChanged(project records.Project, file string, current, content []byte) string {
 	var names []string
 	for _, change := range records.FieldsChanged(current, content) {

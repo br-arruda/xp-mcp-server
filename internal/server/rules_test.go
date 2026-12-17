@@ -36,17 +36,17 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 		},
 		"a story with points as text": {
 			projects: []string{"feature-a"},
-			tool:     "create_story", args: map[string]any{"iteration": "1", "title": "Spike", "acceptance_criteria": "It works.", "points": "Spike 2h"},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "title": "Spike", "acceptance_criteria": "- [x] It works.", "points": "Spike 2h"},
 			want: `/properties/points`,
 		},
 		"a story with points out of the scale": {
 			projects: []string{"feature-a"},
-			tool:     "create_story", args: map[string]any{"iteration": "1", "title": "Four", "acceptance_criteria": "It works.", "points": 4},
+			tool:     "create_story", args: map[string]any{"iteration": "1", "title": "Four", "acceptance_criteria": "- [x] It works.", "points": 4},
 			want: "1, 2, 3, 5, 8, 13 or 21",
 		},
 		"a story for an iteration that does not exist": {
 			projects: []string{"feature-a"},
-			tool:     "create_story", args: map[string]any{"iteration": "9", "title": "Lost", "acceptance_criteria": "It works."},
+			tool:     "create_story", args: map[string]any{"iteration": "9", "title": "Lost", "acceptance_criteria": "- [x] It works."},
 			want: `iteration 9 does not exist`,
 		},
 		"read_backlog with no project": {

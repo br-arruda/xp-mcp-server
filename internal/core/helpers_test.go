@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -58,7 +59,7 @@ func createIteration(t *testing.T, workspace core.Workspace, title string) core.
 
 func createStory(t *testing.T, workspace core.Workspace, iteration, title string) core.Item {
 	t.Helper()
-	story, err := workspace.CreateStory(core.NewItem{Iteration: iteration, Title: title, AcceptanceCriteria: "- It works."})
+	story, err := workspace.CreateStory(core.NewItem{Iteration: iteration, Title: title, AcceptanceCriteria: "- [x] It works."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +84,18 @@ func readItem(t *testing.T, workspace core.Workspace, number string) core.Item {
 	return item
 }
 
+// fieldsOf leaves out the text, which has a version of its own.
+func fieldsOf(item core.Item) core.Item {
+	item.Sections = nil
+	return item
+}
+
+// changeStatus gives to what is done the outcome that the change left out.
 func changeStatus(t *testing.T, workspace core.Workspace, change core.StatusChange) core.Item {
 	t.Helper()
+	if change.Status == "done" {
+		change.Decisions, change.Result = cmp.Or(change.Decisions, "none"), cmp.Or(change.Result, "It is kept.")
+	}
 	change.Version = readItem(t, workspace, change.Number).Version
 	item, err := workspace.ChangeItemStatus(change)
 	if err != nil {

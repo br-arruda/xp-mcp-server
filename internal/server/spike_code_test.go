@@ -19,7 +19,7 @@ func TestTheToolsTakeTheCodeOfASpikeAndAnswerWhereItIsAndTheBacklogDoesNot(t *te
 	var backlog map[string]any
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 	callTool(t, session, "change_item_status", map[string]any{
-		"number": 2, "version": changed.Version, "status": "done", "findings": "It does.", "code": "spike/probe@5d6e7f8:old",
+		"number": 2, "version": changed.Version, "status": "done", "findings": "It does.", "decisions": "none", "result": "It is kept.", "code": "spike/probe@5d6e7f8:old",
 	}, &concluded)
 	callTool(t, session, "create_spike", map[string]any{"iteration": 1, "title": "Beside", "uncertainties": "a", "time_box": "1h"}, &beside)
 	gittest.WriteFile(t, filepath.Join(filepath.Dir(beside.Path), "main.go"), "package probe\n")

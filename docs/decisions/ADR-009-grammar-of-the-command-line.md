@@ -6,7 +6,9 @@ the command line reserved, so that no label can be one; the flags of the program
 verb that installs the skill. Revised in place on 2026-12-16: items and iterations are named by their
 number, and only a project has a label; the verbs `sync` and `check`; a flag given more
 than once.
-Revised in place on 2026-12-17: the verb `setup`
+Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
+the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places; `list criteria`,
+which alone among the lists takes a number
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -27,10 +29,38 @@ so a person could not find the name of a record to act on it.
   yaml story 12`): flags come before what is not a flag, and a person adds the type where the
   number is. `create` and `list`, where the type is required, take it right after the verb.
 - `create` takes no number, since xp gives it, but the title; `create project` takes the label.
-- `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`.
-- New kinds of record enter as types, not as verbs: the text of an item and the settings of a
-  project are read with `show` and changed with `edit`. `text` goes before the type and the
-  number of the record it belongs to (`xp show text 12`, `xp edit text iteration 3`).
+- `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`, `criteria`.
+- `xp list criteria` takes `--iteration`, `--status` of the story and `--client`, and may end with the number of one story,
+  as the other verbs do: `xp list criteria --client 12`. It is a list, and no flag of `show`, because with no number it
+  goes through all the open stories; the other lists take no number, since their filters already choose the items.
+- New kinds of record enter as types, not as verbs: the settings of a project are read with `show` and
+  changed with `edit`. `text` is a type only of `edit`, and goes before the type and the number of the record
+  it belongs to (`xp edit text iteration 3`).
+- There is one way of showing a record: `xp show 12` and `xp show iteration 3` print what it is and its state,
+  and then all its text, in the order and with the headings of the file. `--only` chooses sections, and the title
+  stays: `xp show --only decisions,result 12`. Several names go in one value, with commas, as in `--sort`. A name is
+  the heading in the file or the one that the settings give to the section (`acceptance_criteria`, also with a
+  hyphen), in any case; one that is of no section is refused with the ones there are. With `--output json` or `yaml`, a
+  section with no field of its own is in `other_sections`, and `--only` keeps the type, the number, the title and
+  the version.
+- `xp list items`, `stories` and `spikes` take `--only` with the same names, and it is the view of what came out:
+  `xp list items --only decisions,result --iteration 9`, `xp list spikes --only findings`. It is a flag of the lists, and no
+  verb, because their filters choose the items.
+  - In place of the table there is each item, its title as a heading, with the sections asked for. The order is the one
+    in which they were done, the oldest first, then what is open, then what was discarded; these two say their state.
+  - A done item that lacks a section says so and is no refusal, unlike in `show`, because few lists have it in all. Refused is
+    a name that no item chosen has and that is none of the settings.
+  - With `--output json` or `yaml`, each item has the fields of the list and the sections as `show` has them, with
+    `missing_sections`, and `is_unreadable` when its file cannot be read.
+  - `read_iteration` answers the same with `item_sections`, and then no tracks or proposals. The name is another because
+    `--only` in `xp show iteration` is of the text of the iteration itself.
+- The lists of iterations and of items take `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, with a day as
+  `2026-12-17`, of this host and included. Closed is what is done or discarded, as the field `closed_at` says; with
+  `--status done` only the first. `--deleted` takes no filter.
+- The acceptance criteria are marked with `edit`, and no verb of their own: `xp edit --met 1,3 12` and `xp edit --not-met 2 12`,
+  with their places in the section, from 1, and `--validated-on 2026-12-17` for the ones of `--met` that only the client
+  validates (ADR-004). `status` does not mark: a mark in the same command as `done` would be one given to get past the refusal.
+  `change_item` has the same names.
 - `xp edit iteration 3` and `xp edit project` open a folder with all its records. `project` takes no number and no
   label there: as in every command, `--project` names it when there is more than one.
 - `settings` is a type that takes no number, since a project has one set of them.
@@ -61,6 +91,11 @@ so a person could not find the name of a record to act on it.
   the error output, and into the record with `--output json` or `--output yaml`.
 - The verbs match the tools of the MCP server, which already put the verb first
   (`create_story`, `read_item`, `close_iteration`, `sync_records`).
+- The server keeps `read_text` beside `read_item` and `read_iteration`, which the command line has as one `show`,
+  because an assistant pays for what it reads. Measured on 2026-12-17 at four characters a token: of a story with
+  long notes, `read_item` answers 422 tokens and `read_text` 1308; of a small one, 88 and 75. Most work needs only
+  the first. `read_text` alone has the text byte by byte with the version that `change_text` takes. `read_iteration`
+  answers 119 with the items, and the text of the same iteration, 237, is read only to review or to close it.
 
 ## Alternatives considered
 - The type always required, as in `kubectl` — rejected because the person would type `story`
@@ -70,6 +105,10 @@ so a person could not find the name of a record to act on it.
   would repeat them under each record, and the command line would stop mirroring the tools.
 - Labels chosen by the person for items and iterations, as in 0.1.0 — replaced by the numbers of ADR-004,
   which are also the names of the files.
+
+- `xp show text`, which printed the text alone and exactly as it is — removed: two commands so alike made the
+  person guess which one had what. It is no value of `--only` either, because a section may be called `Text`, and
+  because `xp edit text` already opens the exact text and writes it back, and `show` prints the path of the file.
 
 ## Consequences
 - The listing of deleted items is in `xp list`, not in `xp backlog`.

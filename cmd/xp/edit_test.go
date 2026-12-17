@@ -17,7 +17,7 @@ func TestAChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 
 	_, err := changeItem(workspace, read, core.ItemChange{Number: "1", Fields: map[string]any{"title": "Mine"}})
 
-	if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\nAcceptance criteria:\nIt works.") {
+	if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\n## Acceptance criteria\n\n- [x] It works.") {
 		t.Errorf("changeItem() from a stale read = %v, want %q", err, changedElsewhere)
 	}
 	if story, _ := workspace.ReadItem(core.ItemName{Number: "1"}); story.Title != "Changed elsewhere" {
@@ -32,7 +32,7 @@ func TestAMoveOrAStatusChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *t
 	_, started := changeItemStatus(workspace, read, core.StatusChange{Number: "1", Status: "in_progress"})
 
 	for name, err := range map[string]error{"changeIteration()": moved, "changeItemStatus()": started} {
-		if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\nAcceptance criteria:\nIt works.") {
+		if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\n## Acceptance criteria\n\n- [x] It works.") {
 			t.Errorf("%s from a stale read = %v, want %q", name, err, changedElsewhere)
 		}
 	}
@@ -75,7 +75,7 @@ func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 		t.Fatal(err)
 	}
 	read, err := workspace.CreateStory(core.NewItem{
-		Iteration: "1", Title: "Story one", AcceptanceCriteria: "It works.",
+		Iteration: "1", Title: "Story one", AcceptanceCriteria: "- [x] It works.",
 	})
 	if err != nil {
 		t.Fatal(err)

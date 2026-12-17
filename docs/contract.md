@@ -18,6 +18,9 @@
 - **Never start an item that another has in progress without `take_over`, and give it only with the yes of
   the person.**
   _Source: ADR-011-exchange-between-hosts_
+- **Never mark as met an acceptance criterion that only the person can validate, one that starts with `(client)`, without
+  their word that they validated it and the day on which they did.**
+  _Source: ADR-004-records-as-files-in-git_
 
 ## Infra
 - **Never create a version tag by hand: the release job creates it on `master` from the commits

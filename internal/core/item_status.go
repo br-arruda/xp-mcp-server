@@ -15,6 +15,9 @@ type StatusChange struct {
 	Status   string
 	Reason   string
 	Findings string
+	// What is already in the item is not given again.
+	Decisions string
+	Result    string
 	// Where a concluded spike has its code in the repository of the code, as records.ParseCode reads it.
 	Code string
 	By   string
@@ -24,6 +27,11 @@ type StatusChange struct {
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
+	for _, given := range []*string{&change.Decisions, &change.Result} {
+		if strings.TrimSpace(*given) == "" {
+			*given = ""
+		}
+	}
 	if change.Status == statusInProgress {
 		w.BringNow(change.Project)
 	}
@@ -80,6 +88,12 @@ func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
 		if change.Findings != "" {
 			edits = append(edits, records.SetSection(findingsField, change.Findings))
 		}
+		if change.Decisions != "" {
+			edits = append(edits, editsOfDecisions(change.Decisions)...)
+		}
+		if change.Result != "" {
+			edits = append(edits, records.SetSection(resultField, change.Result))
+		}
 	}
 	return edits, nil
 }
@@ -130,7 +144,42 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	if !concludesASpike && change.Code != "" {
 		return ArgumentError{Argument: "code", After: " applies only to concluding a spike"}
 	}
+	return checkOutcome(item, change)
+}
+
+func checkOutcome(item records.Item, change StatusChange) error {
+	if change.Status != statusDone {
+		for name, given := range map[string]string{decisionsField: change.Decisions, resultField: change.Result} {
+			if given != "" {
+				return ArgumentError{Argument: name, After: " applies only to the change to done; change the item to write it before"}
+			}
+		}
+		return nil
+	}
+	if err := refuseNotMet(item); err != nil {
+		return err
+	}
+	needs := "concluding a " + item.Type + " needs "
+	if item.Result == "" && change.Result == "" {
+		return ArgumentError{Before: needs, Argument: resultField, After: ": in a few lines, what came out, with permalinks as the only evidence"}
+	}
+	if item.Decisions == "" && change.Decisions == "" {
+		return ArgumentError{Before: needs, Argument: decisionsField,
+			After: ": each decision taken on the way, in a line or two, with its reason, or the word " + records.NoDecisions + " when there were none"}
+	}
+	if change.Result != "" && item.Result != "" {
+		return wouldReplace(item, resultField)
+	}
+	if change.Decisions != "" && item.Decisions != "" && !isNone(item.Decisions) {
+		return wouldReplace(item, decisionsField)
+	}
 	return nil
+}
+
+// wouldReplace refuses what may be only the last part of what was written on the way.
+func wouldReplace(item records.Item, name string) error {
+	return ArgumentError{Argument: name, After: fmt.Sprintf(" would replace what %s %d already has; leave it out to keep that, "+
+		"or write it whole before, with change_item or xp edit", item.Type, item.Number)}
 }
 
 func refuseIfClosed(item records.Item) error {

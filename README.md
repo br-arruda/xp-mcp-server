@@ -90,7 +90,7 @@ sh [/usr/bin/sh]:
 Project "website" created.
 $ xp create iteration "First release"
 Iteration 1 created.
-$ xp create story --iteration 1 --acceptance-criteria "- A visitor signs in." --points 3 "Sign in"
+$ xp create story --iteration 1 --acceptance-criteria "- A visitor signs in by a link in the mail." --acceptance-criteria "- (client) The mail reads well." --acceptance-criteria "- An old link is refused." --points 3 "Sign in"
 Story 1 created in iteration 1.
 $ xp create spike --iteration 1 --uncertainties "- Does the provider send a refresh token?" --time-box 2h --priority high "Sign-in provider"
 Spike 2 created in iteration 1.
@@ -140,7 +140,7 @@ updated_at: 2026-12-16T17:54:11.486Z
 
 ## Acceptance criteria
 
-- A visitor signs out.
+- [ ] A visitor signs out.
 ```
 
 The dates are in UTC there, and `xp` shows them in the local time of the machine.
@@ -156,7 +156,7 @@ repository of your code, in a folder of each one such as `spikes/K002/`, run
 the spike:
 
 ```sh
-xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
+xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
 ```
 
 `xp show 2` says where the code is, and prints a command that opens it, whatever branch is checked out:
@@ -327,6 +327,8 @@ writes files of your repository: the assistant does.
 
 ### Two machines
 
+Every machine that shares the records runs the same version of `xp`: an older one does not keep the rules of a newer one.
+
 1. Create an empty private repository, with no README, where your `git` can push without a question, by an
    SSH key or a credential helper.
 2. On each machine, write its address in `~/.config/xp/config.toml`:
@@ -393,9 +395,15 @@ xp list projects
 xp list iterations --status closed
 xp list items
 xp list stories --iteration 1 --status done
+xp list items --only decisions,result --iteration 1
+xp list spikes --only findings --closed-since 2026-12-01 --closed-until 2026-12-17
+xp list criteria
+xp list criteria --client
+xp list criteria --iteration 1 3
 xp show 1
 xp show iteration 1
-xp show text 1
+xp show --only decisions,result 1
+xp show iteration --only review 1
 xp show --output json 1
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
@@ -409,9 +417,14 @@ xp edit settings --storage local --path docs/ contracts
 xp edit settings --mode fixed --language English language
 xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
-xp status 1 done
-xp status --findings "It does." 2 done
-xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
+xp edit --decisions "- No password, because the mail is enough." 1
+xp edit --met 1,3 1
+xp edit --not-met 3 1
+xp list criteria --client
+xp edit --met 2,3 --validated-on 2026-12-17 1
+xp status --result "A visitor signs in." 1 done
+xp status --findings "It does." --decisions none --result "The mail goes out." 2 done
+xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
 xp status --reason "Not wanted" 3 discarded
 xp close iteration 1
 xp close iteration --reason "Signing out was not wanted" 2
@@ -423,11 +436,30 @@ xp sync
 xp setup
 ```
 
+`xp show` prints all the text of the file, and `--only` the sections that you name, by their headings.
+In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions
+and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by
+`--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and
+`--closed-until`, where closed is done or discarded.
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
 own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
+
+Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them
+met. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box
+gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it
+without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions.
+`xp list criteria` prints the criteria not met of the open stories, with how many of each story are met, by iteration and in each first the stories
+that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which
+`xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one story.
+
+A story or a spike is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
+when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to
+a file or a commit of your repository, or of the one of the records, has to carry the full commit, and a commit of your
+repository is named by its link. When your project already gives the name `Result` or `Decisions` to another
+section, such as the findings, `xp` says what to write under `sections` in `project.md`.
 
 The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed
 iteration, the lists put a `!` beside its number and say below what to correct, in which file. `xp check` lists

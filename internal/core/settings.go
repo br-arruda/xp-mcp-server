@@ -18,10 +18,12 @@ const (
 	criteriaField      = "acceptance_criteria"
 	uncertaintiesField = "uncertainties"
 	findingsField      = "findings"
+	decisionsField     = "decisions"
+	resultField        = "result"
 )
 
 // They are the names xp gives to the sections; a project may give others to their headings.
-var sectionNames = []string{criteriaField, uncertaintiesField, findingsField}
+var sectionNames = []string{criteriaField, uncertaintiesField, findingsField, decisionsField, resultField}
 
 type Settings struct {
 	Project string `json:"project"`
@@ -192,8 +194,11 @@ func (d *draft) refuseSectionInUse(change SettingsChange) error {
 	}
 	var using []string
 	for _, item := range allItems(d.project) {
-		texts := map[string]string{criteriaField: item.AcceptanceCriteria, uncertaintiesField: item.Uncertainties, findingsField: item.Findings}
-		if texts[change.Section] != "" {
+		texts := map[string]string{
+			criteriaField: item.AcceptanceCriteria, uncertaintiesField: item.Uncertainties, findingsField: item.Findings,
+			decisionsField: item.Decisions, resultField: item.Result,
+		}
+		if text := texts[change.Section]; text != "" && text != records.NoDecisions {
 			using = append(using, fmt.Sprint(item.Number))
 		}
 	}

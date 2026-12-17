@@ -28,10 +28,10 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
   check                              list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
-  list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
-  show [story|spike]                 print a story or a spike whole
-  show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel
-  show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
+  list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
+  list criteria                      list the acceptance criteria not met of the open stories, by iteration, and in each first those of the stories that hold back the most open items
+  show [story|spike]                 print a story or a spike whole, or only the sections that --only names
+  show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel, or only the sections that --only names
   show settings                      print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
@@ -261,19 +261,18 @@ func showItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, iterationType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return showIteration(rest, stdout)
 	}
-	if rest, named := withoutType(args, textType, func(flags *flag.FlagSet) { textFlags(flags) }); named {
-		return showText(rest, stdout)
+	if _, named := withoutType(args, textType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
+		return invalidValue{`there is no "show text": "xp show [story|spike|iteration] <number>" prints all the text, and --only the sections that it names`}
 	}
 	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
 		return showSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
-	project, output, deleted := showFlags(flags)
+	project, output, only, deleted := showFlags(flags)
 	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = `An iteration is shown with "xp show iteration <number>", ` +
-			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <number>", ` +
 			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings".`
 		return asked
 	}
@@ -292,11 +291,18 @@ func showItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+	if *only != "" {
+		return shown{item.Type, item.Number, item.Title, item.Version, item.Problems, item.Sections, item.IsUnreadable}.write(stdout, *output, *only)
+	}
+	record := struct {
+		core.Item
+		OtherSections []core.Section `json:"other_sections,omitempty"`
+	}{item, withoutField(item.Sections)}
+	return writeRecord(stdout, *output, record, func() error { return writeItem(stdout, item) })
 }
 
-func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, deleted *bool) {
-	return projectFlag(flags), outputFlag(flags), flags.Bool("deleted", false, "print a deleted story or spike")
+func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, only *string, deleted *bool) {
+	return projectFlag(flags), outputFlag(flags), onlyFlag(flags), flags.Bool("deleted", false, "print a deleted story or spike")
 }
 
 var textTypeWords = []string{"story", "spike", iterationType}
@@ -307,10 +313,6 @@ const (
 	textType      = "text"
 	settingsType  = "settings"
 )
-
-func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
-	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file")
-}
 
 // The words "iteration", "project", "text" and "settings" are the type of what is shown or edited, so like any type
 // they may come before or after the flags.
@@ -326,41 +328,6 @@ func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest [
 		return nil, false
 	}
 	return slices.Concat(args[:len(args)-flags.NArg()], flags.Args()[1:]), true
-}
-
-func showText(args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("show text", flag.ContinueOnError)
-	project, output, path := textFlags(flags)
-	recordType, positional, err := parseTyped(flags, args, textTypeWords, numberArgument)
-	if err != nil {
-		return err
-	}
-	outputGiven := false
-	flags.Visit(func(given *flag.Flag) { outputGiven = outputGiven || given.Name == "output" })
-	if *path && outputGiven {
-		return misuse{"--path prints only the path, so it takes no --output"}
-	}
-	workspace, err := openWorkspace()
-	if err != nil {
-		return err
-	}
-	name := core.ItemName{Project: *project, Number: positional[0], Type: recordType}
-	if *path {
-		textPath, err := workspace.TextPath(name)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(stdout, textPath)
-		return err
-	}
-	text, err := workspace.ReadText(name)
-	if err != nil {
-		return err
-	}
-	return writeRecord(stdout, *output, text, func() error {
-		_, err := io.WriteString(stdout, text.Text)
-		return err
-	})
 }
 
 func moveItem(args []string, stdout io.Writer) error {
@@ -394,6 +361,8 @@ func changeStatus(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
 	findings := flags.String("findings", "", "what the spike found out, one markdown text; needed to conclude a spike")
+	decisions := flags.String("decisions", "", `the decisions taken on the way, each with its reason, or "none", and a commit named by its link; needed for done, and only when the item does not have them`)
+	result := flags.String("result", "", "what came out, in a few lines, and a commit named by its link; needed for done, and only when the item does not have it")
 	code := flags.String("code", "", codeUsage+"; only to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
 	takeOver := flags.Bool("take-over", false, "start also what is already in progress, after you agreed with who has it")
@@ -413,7 +382,8 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
-		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings, Code: *code, By: *by, TakeOver: *takeOver,
+		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings,
+		Decisions: *decisions, Result: *result, Code: *code, By: *by, TakeOver: *takeOver,
 	})
 	if err != nil {
 		return err

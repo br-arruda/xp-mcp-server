@@ -36,6 +36,9 @@ type Item struct {
 	AcceptanceCriteria string `json:"acceptance_criteria,omitempty"`
 	Uncertainties      string `json:"uncertainties,omitempty"`
 	Findings           string `json:"findings,omitempty"`
+	// The word none when there were none.
+	Decisions string `json:"decisions,omitempty"`
+	Result    string `json:"result,omitempty"`
 
 	// Where the code of a spike is, when it has any.
 	Code *SpikeCode `json:"code,omitempty"`
@@ -54,6 +57,11 @@ type Item struct {
 	Path     string   `json:"path"`
 	Problems []string `json:"problems,omitempty"`
 	Version  string   `json:"version"`
+
+	// All the text of the file, which only the command line prints: an assistant asks for it apart.
+	Sections []Section `json:"-"`
+	// There may be sections that could not be read.
+	IsUnreadable bool `json:"-"`
 }
 
 // What an item needs is left out of the version, because it comes from the others: what was read of this
@@ -81,11 +89,12 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
-		Uncertainties: held.Uncertainties, Findings: held.Findings,
+		Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
 		Needs: planOf(project).needs(held), Code: w.codeOf(held),
 		Path: w.pathOf(held.Path), Problems: w.problems(concerning(project.ToCorrect(), ofNumber(project, held.Number))),
 	}
+	item.Sections, item.IsUnreadable = w.sectionsOfItem(project, held)
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {
 		item.StartedOn = held.StartedOn

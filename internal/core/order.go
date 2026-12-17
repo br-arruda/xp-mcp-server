@@ -44,7 +44,7 @@ func planOf(project records.Project) plan {
 func (p plan) needs(item records.Item) []int {
 	var open []int
 	for _, number := range item.DependsOn {
-		if !p.done[number] && (item.Status == statusPending || item.Status == statusInProgress) {
+		if !p.done[number] && item.IsOpen() {
 			open = append(open, number)
 		}
 	}
@@ -109,4 +109,19 @@ func inCircle(items []records.Item) int {
 		at = firstNeeded(items[at], items)
 	}
 	return at
+}
+
+// asTheyWereDone has then what is open, in the order that it had, and last what was discarded.
+func asTheyWereDone(items []records.Item) []records.Item {
+	group := func(item records.Item) int {
+		return slices.Index([]bool{item.Status == statusDone, item.Status != statusDiscarded, true}, true)
+	}
+	ordered := slices.Clone(items)
+	slices.SortStableFunc(ordered, func(a, b records.Item) int {
+		if group(a) != group(b) || group(a) == 1 {
+			return cmp.Compare(group(a), group(b))
+		}
+		return cmp.Or(InstantOf(a.ClosedAt).Compare(InstantOf(b.ClosedAt)), cmp.Compare(a.Number, b.Number))
+	})
+	return ordered
 }

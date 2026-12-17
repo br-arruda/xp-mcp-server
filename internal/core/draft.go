@@ -14,9 +14,10 @@ import (
 
 // draft gathers what one write changes in the records it read.
 type draft struct {
-	project records.Project
-	tree    fs.FS
-	change  gitstore.Change
+	project   records.Project
+	tree      fs.FS
+	change    gitstore.Change
+	workspace Workspace
 }
 
 // The log is read by iteration, and searched by the name of an item.
@@ -37,6 +38,13 @@ func (d *draft) edit(file string, edits ...records.Edit) error {
 	changed, err := d.project.Change(file, content, edits...)
 	if err != nil {
 		return ofWhatWasGiven(err)
+	}
+	for _, held := range allItems(d.project) {
+		if held.Path == file {
+			if err := d.refuseEvidence(held, d.project.ItemWith(held, changed), ""); err != nil {
+				return err
+			}
+		}
 	}
 	d.change.Files = append(d.change.Files, records.File{Path: file, Content: changed})
 	return nil

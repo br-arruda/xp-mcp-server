@@ -267,16 +267,17 @@ func TestSectionsThatCannotBeToldAreOneProblemInTheProject(t *testing.T) {
 		line     int
 		says     string
 	}{
-		"two with the same name":         {"---\nsections:\n  findings: Notas\n  uncertainties: notas\n---\n", 4, "same name"},
-		"one with the name of a default": {"---\nsections:\n  findings: Uncertainties\n---\n", 3, "same name"},
-		"a wrong value":                  {"---\nsections:\n  acceptance_criteria: [Critérios]\n---\n", 3, "holds a list"},
-		"a wrong name":                   {"---\nsections:\n  criteria: Critérios\n---\n", 3, "no field"},
-		"a wrong name of the group":      {"---\nsection:\n  acceptance_criteria: Critérios\n---\n", 2, "no field"},
-		"a section outside the group":    {"---\nacceptance_criteria: Critérios\n---\n", 2, "no field"},
-		"a name that starts with #":      {"---\nsections:\n  findings: '#1'\n---\n", 3, "cannot be a heading"},
-		"a name that ends in #":          {"---\nsections:\n  findings: 'Notas #'\n---\n", 3, "cannot be a heading"},
-		"the group twice":                {"---\nsections:\nsections:\n  findings: a\n---\n", 3, "twice"},
-		"settings that do not parse":     {"---\nsections: a: b\n---\n", 2, "not valid YAML"},
+		"two with the same name":                       {"---\nsections:\n  findings: Notas\n  uncertainties: notas\n---\n", 4, "same name"},
+		"one with the name of a default":               {"---\nsections:\n  findings: Uncertainties\n---\n", 3, "same name"},
+		"one of before with the name of a new default": {"---\nsections:\n  findings: Result\n---\n", 3, `give another to one of them under sections, such as "result: Another name"`},
+		"a wrong value":                                {"---\nsections:\n  acceptance_criteria: [Critérios]\n---\n", 3, "holds a list"},
+		"a wrong name":                                 {"---\nsections:\n  criteria: Critérios\n---\n", 3, "no field"},
+		"a wrong name of the group":                    {"---\nsection:\n  acceptance_criteria: Critérios\n---\n", 2, "no field"},
+		"a section outside the group":                  {"---\nacceptance_criteria: Critérios\n---\n", 2, "no field"},
+		"a name that starts with #":                    {"---\nsections:\n  findings: '#1'\n---\n", 3, "cannot be a heading"},
+		"a name that ends in #":                        {"---\nsections:\n  findings: 'Notas #'\n---\n", 3, "cannot be a heading"},
+		"the group twice":                              {"---\nsections:\nsections:\n  findings: a\n---\n", 3, "twice"},
+		"settings that do not parse":                   {"---\nsections: a: b\n---\n", 2, "not valid YAML"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tree := sampleTree()

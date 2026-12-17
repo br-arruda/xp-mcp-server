@@ -384,5 +384,5 @@ func (w writer) commitAt(sha string, onRemote bool) Commit {
 	if !onRemote {
 		return Commit{SHA: short}
 	}
-	return Commit{SHA: short, URL: webAddress(w.remote, sha)}
+	return Commit{SHA: short, URL: WebAddress(w.remote, sha)}
 }

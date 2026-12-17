@@ -7,7 +7,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-const storyText = "\n## Acceptance criteria\n\nIt works.\n"
+const storyText = "\n## Acceptance criteria\n\n- [x] It works.\n"
 
 func TestReadTextAnswersTheTextOfAStoryOrOfAnIterationWithItsPathAndVersion(t *testing.T) {
 	session := newSession(t)

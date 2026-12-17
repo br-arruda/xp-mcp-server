@@ -13,6 +13,8 @@ import (
 
 type Workspace struct {
 	repository Repository
+	// Where git is asked about the repository of the code.
+	workingDir string
 	config     config.Config
 	exchanges  *exchanges
 	asItIsHere bool
@@ -31,12 +33,12 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 	if err != nil {
 		return Workspace{}, err
 	}
-	return WorkspaceOf(repository)
+	return Workspace{repository: repository, workingDir: workingDir}.Again()
 }
 
-// WorkspaceOf reads the configuration as it is now, so who holds the repository for long calls it again
+// Again opens the same workspace: it reads the configuration as it is now, so who holds it for long calls this
 // before each use, and never writes where the records are no more.
-func WorkspaceOf(repository Repository) (Workspace, error) {
+func (w Workspace) Again() (Workspace, error) {
 	read, err := readConfig()
 	if err != nil {
 		return Workspace{}, err
@@ -46,13 +48,10 @@ func WorkspaceOf(repository Repository) (Workspace, error) {
 		return Workspace{}, gitstore.Explain(err)
 	}
 	return Workspace{
-		repository: repository, config: read,
+		repository: w.repository, workingDir: w.workingDir, config: read,
 		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
 	}, nil
 }
-
-// Repository answers what OpenWorkspace found, for who opens it again with WorkspaceOf.
-func (w Workspace) Repository() Repository { return w.repository }
 
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
 
@@ -140,7 +139,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		if err != nil {
 			return gitstore.Change{}, err
 		}
-		d := draft{project: project, tree: tree}
+		d := draft{project: project, tree: tree, workspace: w}
 		if err := plan(&d); err != nil {
 			return gitstore.Change{}, w.withWholePaths(err)
 		}

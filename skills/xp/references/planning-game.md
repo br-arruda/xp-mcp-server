@@ -16,8 +16,8 @@ impact may stay `To be defined`.
 Use the stories already asked for and ask only about the scope still undefined. Do not invent
 stories. For each one, agree on:
 
-- **Acceptance criteria** that can be verified. A vague story gets questions of clarity
-  before any estimate.
+- **Acceptance criteria** that can be verified; `(client)` starts one that only the client can.
+  A vague story gets questions before any estimate.
 - **Points:** 1 trivial, 2 simple, 3 medium, 5 complex, 8 very complex, 13 too large
   (propose breaking it), 21 the most the server takes.
   With no ground to estimate because the story depends on something nobody has done or

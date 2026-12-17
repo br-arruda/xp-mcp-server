@@ -15,7 +15,7 @@ import (
 func withHooks(t *testing.T, workspace core.Workspace) core.Workspace {
 	t.Helper()
 	gittest.AcceptHooks(t)
-	with, err := core.WorkspaceOf(workspace.Repository())
+	with, err := workspace.Again()
 	if err != nil {
 		t.Fatal(err)
 	}

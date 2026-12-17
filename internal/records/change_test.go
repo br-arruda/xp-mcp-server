@@ -175,8 +175,8 @@ func TestChangingASectionChangesOnlyItsText(t *testing.T) {
 		name, path, before, section, text, old, replacement string
 	}{
 		{
-			"keeping the empty lines around it", storyPath, storyByHand, "acceptance_criteria", "\n- Three\n\n### More\n",
-			"- One  \n- Two\n", "- Three\n\n### More\n",
+			"keeping the empty lines around it", storyPath, storyByHand, "acceptance_criteria", "\n- [ ] Three\n\n### More\n",
+			"- One  \n- Two\n", "- [ ] Three\n\n### More\n",
 		},
 		{
 			"that is the last, in a file with no end of line", spikePath, strings.TrimSuffix(spikeFile, "\n"), "findings", "Yes.\nIt is.",

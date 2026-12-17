@@ -25,6 +25,7 @@ one describes backlog files, this one prevails: the backlog lives in the xp serv
 2. Call `read_backlog`. If the server answers that there is no project, the repository is new to
    it: see "A new project" in [references/records.md](references/records.md). Tell the user what
    `problems`, `already_started` and `remote` say, as that file explains.
+   With `waiting_validations`, read them with `criteria: client` and ask the user about each, as "What needs the client" says.
 3. Read only what the next activity needs. The project document, the contract, the decisions
    and the code come in when the table below or the chosen activity asks for them.
 4. Find the work in progress, the last point reached, the authorizations already given and

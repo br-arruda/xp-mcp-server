@@ -62,7 +62,7 @@ func (w Workspace) ChangeFolder(folder Folder, saved map[string]File) (Edited, e
 	var done []EditedRecord
 	var created map[string]string
 	err := w.write(folder.Project, folder.namedIn(saved), func(d *draft) error {
-		f := folderDraft{draft: d, workspace: w, folder: folder, was: folder.whole(folder.Files), is: folder.whole(saved), refused: NotAcceptedIn{}, created: map[string]string{}}
+		f := folderDraft{draft: d, folder: folder, was: folder.whole(folder.Files), is: folder.whole(saved), refused: NotAcceptedIn{}, created: map[string]string{}}
 		if err := f.plan(); err != nil {
 			return err
 		}
@@ -125,11 +125,10 @@ func (f Folder) namedIn(saved map[string]File) named {
 // folderDraft has the files of a folder by their whole paths.
 type folderDraft struct {
 	*draft
-	workspace Workspace
-	folder    Folder
-	was, is   map[string]File
-	refused   NotAcceptedIn
-	done      []EditedRecord
+	folder  Folder
+	was, is map[string]File
+	refused NotAcceptedIn
+	done    []EditedRecord
 	// Where the person put each new item, by the place that xp gave it.
 	created  map[string]string
 	messages []string
@@ -396,13 +395,18 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 		return EditedRecord{}, refused
 	}
 	written := f.project.ItemWith(item, content)
+	if err := f.refuseEvidence(records.Item{}, written, f.is[file].Text); err != nil {
+		return EditedRecord{}, err
+	}
 	if err := f.workspace.refuseOldDependencies(f.project.Label, records.Item{}, written); err != nil {
 		return EditedRecord{}, err
 	}
+	edits := editsOfCriteria(records.Item{}, written)
 	if written.Code != "" {
-		if content, err = f.project.Change(item.Path, content, editOfCode(f.project, item, written.Code)); err != nil {
-			return EditedRecord{}, err
-		}
+		edits = append(edits, editOfCode(f.project, item, written.Code))
+	}
+	if content, err = f.project.Change(item.Path, content, edits...); err != nil {
+		return EditedRecord{}, err
 	}
 	f.change.Files = append(f.change.Files, records.File{Path: item.Path, Content: content})
 	if isSpike(file) {

@@ -82,7 +82,7 @@ func editTextInEditor(workspace core.Workspace, name core.ItemName, change core.
 		opened: texts{"": {Text: read.Text}}, named: "the text of " + record, otherwise: "give the text with --from", stdout: stdout,
 		draft: func() (string, error) { return workspace.NewDraft(read.Project, record) },
 		write: func(saved texts) (func() error, error) {
-			change.Text = saved[""].Text
+			change.Text, change.ByHand = saved[""].Text, true
 			text, err := changeReadText(workspace, read, change)
 			return func() error { return writeText(stdout, output, text) }, core.OfText(err, change.Text)
 		},

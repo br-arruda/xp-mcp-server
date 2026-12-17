@@ -16,6 +16,8 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings.
   It is an item of an iteration, next to the stories, and not a kind of story.
+- **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the
+  way, with the reason, and what came out.
 - **Item:** a story or a spike.
 - **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md` or
   74 for `K074/`. xp gives it. Iterations have their own numbers, and a project has a **label**.

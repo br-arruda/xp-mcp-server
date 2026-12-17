@@ -16,7 +16,7 @@ func TestTheCodeOfASpikeIsGivenWhileItIsOpenOrWhenItIsConcludedAndShownInEveryFo
 	mustRun(t, checkout, "edit", "settings", "--storage", "repository", "--path", "spikes/", "spikes")
 
 	edited := mustRun(t, checkout, "edit", "--code", "spike/probe@1a2b3c4", "2")
-	concluded := mustRun(t, checkout, "status", "--findings", "It works.", "--code", "spike/probe@5d6e7f8", "2", "done")
+	concluded := mustRun(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "--findings", "It works.", "--code", "spike/probe@5d6e7f8", "2", "done")
 
 	if want := "\nCode: spikes/K002 in the commit 1a2b3c4 of the branch spike/probe\n"; !strings.Contains(edited, want) {
 		t.Errorf("xp edit --code printed %q, want %q", edited, want)

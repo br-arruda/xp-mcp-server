@@ -11,6 +11,9 @@ const (
 	acceptanceCriteria = "acceptance_criteria"
 	uncertainties      = "uncertainties"
 	findings           = "findings"
+	// The section, or the field that says in its place that there were none.
+	decisions = "decisions"
+	result    = "result"
 
 	sectionsField = "sections"
 	dependsOn     = "depends_on"
@@ -20,7 +23,12 @@ var englishSections = map[string]string{
 	acceptanceCriteria: "Acceptance criteria",
 	uncertainties:      "Uncertainties",
 	findings:           "Findings",
+	decisions:          "Decisions",
+	result:             "Result",
 }
+
+// NoDecisions says that an item is known to have had no decision, so it is not a section that was forgotten.
+const NoDecisions = "none"
 
 type schema struct {
 	record   string
@@ -76,18 +84,22 @@ var itemFields = []field{
 	{name: "deleted_at", needed: when("status", "deleted"), correct: aDate},
 	{name: "origin"},
 	{name: "theme"},
+	{name: decisions, correct: noDecisions},
 }
+
+// Only who concludes an item is asked for them: the items that were done before there were these sections have none.
+var outcomeSections = []neededSection{{id: decisions}, {id: result}}
 
 var storySchema = schema{
 	record:   "story",
 	fields:   append(slices.Clone(itemFields), field{name: "points", correct: oneOf("1", "2", "3", "5", "8", "13", "21")}),
-	sections: []neededSection{{acceptanceCriteria, always}},
+	sections: append([]neededSection{{acceptanceCriteria, always}}, outcomeSections...),
 }
 
 var spikeSchema = schema{
 	record:   "spike",
 	fields:   append(slices.Clone(itemFields), field{name: "time_box", needed: always}, field{name: code, correct: aCode}),
-	sections: []neededSection{{uncertainties, always}, {findings, when("status", "done")}},
+	sections: append([]neededSection{{uncertainties, always}, {findings, when("status", "done")}}, outcomeSections...),
 }
 
 var iterationSchema = schema{
@@ -127,7 +139,7 @@ var projectSchema = schema{
 			{name: "contracts", fields: destinationFields},
 			{name: "spikes", fields: spikesFields},
 		}},
-		{name: sectionsField, fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}}},
+		{name: sectionsField, fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}, {name: decisions}, {name: result}}},
 	},
 }
 
@@ -169,6 +181,13 @@ func oneOf(accepted ...string) func(string) string {
 		}
 		return correction
 	}
+}
+
+func noDecisions(value string) string {
+	if value == NoDecisions {
+		return ""
+	}
+	return NoDecisions + ", or take the field out and write the decisions in their section"
 }
 
 func aDate(value string) string {

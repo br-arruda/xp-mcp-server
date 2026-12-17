@@ -130,7 +130,7 @@ func (w Workspace) CloseIteration(closing IterationClosing) (iteration Iteration
 func refuseOpenItems(iteration records.Iteration) error {
 	var open []string
 	for _, item := range iteration.Items {
-		if item.Status == statusPending || item.Status == statusInProgress {
+		if item.IsOpen() {
 			open = append(open, fmt.Sprintf("%s %d (%s)", item.Type, item.Number, item.Status))
 		}
 	}

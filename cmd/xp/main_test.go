@@ -73,7 +73,7 @@ func TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneL
 	for _, line := range strings.Split(blocks[2], "\n") {
 		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	want := "mcp|backlog|check|list projects|list iterations|list items|stories|spikes|show [story|spike]|show iteration|show text [story|spike|iteration]|show settings|" +
+	want := "mcp|backlog|check|list projects|list iterations|list items|stories|spikes|list criteria|show [story|spike]|show iteration|show settings|" +
 		"create project|create iteration|create story|create spike|edit [story|spike]|edit text [story|spike|iteration]|edit iteration|edit project|edit settings|move [story|spike]|" +
 		"status [story|spike]|close iteration|delete [story|spike]|recover [story|spike]|sync|setup|install skill"
 	if blocks[0] != "usage: xp <verb> [type] [flags] <number>" || !strings.Contains(blocks[1], "type may be left out") ||
@@ -94,7 +94,7 @@ func TestServersStartedInTheCheckoutAndInALinkedWorktreeAnswerForTheSameProjects
 	inWorktree := startServer(t, worktree)
 	story := callTool(t, inWorktree, "create_story", map[string]any{
 		"iteration": "1", "title": "From the worktree",
-		"acceptance_criteria": "It works.",
+		"acceptance_criteria": "- [x] It works.",
 	})
 
 	if !strings.Contains(story, `"status":"pending"`) || !strings.Contains(story, `"title":"From the worktree"`) {
@@ -159,14 +159,14 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	created := decode(t, callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "title": "Journey",
-		"acceptance_criteria": "It works.", "points": 2,
+		"acceptance_criteria": "- [x] It works.", "points": 2,
 	}))
 
 	pending := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
 	started := decode(t, callTool(t, session, "change_item_status",
 		map[string]any{"number": 1, "version": created["version"], "status": "in_progress"}))
 	done := decode(t, callTool(t, session, "change_item_status",
-		map[string]any{"number": 1, "version": started["version"], "status": "done"}))
+		map[string]any{"number": 1, "version": started["version"], "status": "done", "decisions": "none", "result": "It is kept."}))
 	closed := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"number": 1}))
 	printed, stderr, status := runBuiltXP(t, checkout, "backlog")
@@ -206,7 +206,7 @@ func TestAToolThatReadAnItemBeforeAPersonEditedItIsRefusedWithTheCurrentItemAndK
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "title": "Before",
-		"acceptance_criteria": "It works.", "points": 2,
+		"acceptance_criteria": "- [x] It works.", "points": 2,
 	})
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"number": 1}))
 	if _, stderr, status := runXP(t, checkout, "edit", "--points", "5", "1"); status != 0 {
@@ -236,7 +236,7 @@ func TestAToolReadingAnItemDeletedAtTheCommandLineAnswersOnlyThatItsNumberIsOfAD
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": "1", "title": "Unwanted", "acceptance_criteria": "It works.",
+		"iteration": "1", "title": "Unwanted", "acceptance_criteria": "- [x] It works.",
 	})
 	if _, stderr, status := runXP(t, checkout, "delete", "1"); status != 0 {
 		t.Fatalf("xp delete: error output %q, exit status %d", stderr, status)
@@ -259,7 +259,7 @@ func decode(t *testing.T, text string) map[string]any {
 	return decoded
 }
 
-func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWritesTheMergeThatXPShowTextPrints(t *testing.T) {
+func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWritesTheMerge(t *testing.T) {
 	for _, journey := range []struct {
 		name, recordType, file, before string
 		byPerson                       func(t *testing.T) []string
@@ -297,11 +297,8 @@ func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWri
 			checkBody(t, recordPath("feature-a/it01/"+journey.file), journey.before+"Person.\n")
 			merged := journey.before + "Person.\nAssistant.\n"
 			callTool(t, session, "change_text", withText(record, merged, current["version"]))
-			printed, stderr, status := runBuiltXP(t, checkout, "show", "text", journey.recordType, "1")
 
-			if printed != merged || stderr != "" || status != 0 {
-				t.Errorf("xp show text: printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, merged)
-			}
+			checkBody(t, recordPath("feature-a/it01/"+journey.file), merged)
 		})
 	}
 }

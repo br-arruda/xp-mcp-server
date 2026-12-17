@@ -51,7 +51,7 @@ func away(t *testing.T, remote string) (back func()) {
 
 func createStory(t *testing.T, checkout, title string, more ...string) (stdout, stderr string) {
 	t.Helper()
-	stdout, stderr, status := runBuiltXP(t, checkout, append(append([]string{"create", "story"}, more...), "--iteration", "1", "--acceptance-criteria", "It works.", title)...)
+	stdout, stderr, status := runBuiltXP(t, checkout, append(append([]string{"create", "story"}, more...), "--iteration", "1", "--acceptance-criteria", "- [x] It works.", title)...)
 	if status != 0 {
 		t.Fatalf("xp create story: exit status %d, %s", status, stderr)
 	}
@@ -216,7 +216,7 @@ func fetchedLongAgo(t *testing.T) {
 }
 
 func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *testing.T) {
-	const decisions = "\n## Decisions\n\nBy b.\n"
+	const notes = "\n## Notes\n\nBy b.\n"
 	for name, test := range map[string]struct {
 		byB, byA []string
 		// Of a.
@@ -225,7 +225,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 	}{
 		"the whole text": {
 			byB: []string{"edit", "text", "--append", "--from", "theirs.md", "1"}, byA: []string{"edit", "text", "--from", "mine.md", "1"},
-			kept: []string{"By a.", "## Decisions\n\nBy b."},
+			kept: []string{"By a.", "## Notes\n\nBy b."},
 		},
 		"a section": {
 			byB: []string{"edit", "--acceptance-criteria", "by b", "1"}, byA: []string{"edit", "--acceptance-criteria", "by a", "1"},
@@ -237,7 +237,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 		},
 		"the text in the editor": {
 			byB: []string{"edit", "text", "--append", "--from", "theirs.md", "1"}, byA: []string{"edit", "text", "1"},
-			kept: []string{"by a", "## Decisions\n\nBy b."},
+			kept: []string{"by a", "## Notes\n\nBy b."},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -246,9 +246,9 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 			mustRun(t, checkout, "create", "project", "feature-a")
 			mustRun(t, checkout, "create", "iteration", "First")
 			createStory(t, checkout, "One")
-			text := mustRun(t, checkout, "show", "text", "1")
+			_, text := splitRecord(t, recordPath("feature-a/it01/S001.md"))
 			mustWrite(t, filepath.Join(checkout, "mine.md"), strings.Replace(text, "It works.", "It works.\n\nBy a.", 1))
-			mustWrite(t, filepath.Join(checkout, "theirs.md"), decisions)
+			mustWrite(t, filepath.Join(checkout, "theirs.md"), notes)
 			on("b")
 			mustRun(t, checkout, "backlog")
 			mustRun(t, checkout, test.byB...)
@@ -293,7 +293,7 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWriteExceptToStartAnItem(t
 		{"edit", "--title", "Other", "1"}, {"edit", "--points", "3", "1"}, {"edit", "1"}, {"edit", "text", "--append", "--from", "more.md", "1"},
 		{"edit", "text", "--from", "mine.md", "2"}, {"edit", "text", "iteration", "--from", "mine.md", "1"},
 		{"edit", "settings", "--mode", "user", "language"}, {"move", "--iteration", "2", "2"}, {"status", "1", "in_progress"}, {"status", "--take-over", "1", "in_progress"}, {"status", "1", "pending"}, {"delete", "1"}, {"recover", "1", "pending"},
-		{"close", "iteration", "3"}, {"create", "iteration", "Fourth"}, {"create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Three"},
+		{"close", "iteration", "3"}, {"create", "iteration", "Fourth"}, {"create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Three"},
 	} {
 		fetchedLongAgo(t)
 		if err := os.WriteFile(called, nil, 0o600); err != nil {

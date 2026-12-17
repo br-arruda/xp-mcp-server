@@ -19,7 +19,7 @@ are written cannot be fixed by the methodology.
 - The program's own text (names, messages, tool descriptions, status values) is English whatever
   the setting says.
 - The names of the fields in a file are English. The headings of the sections that xp reads (acceptance
-  criteria, uncertainties, findings) are a setting of the project, changed only while no record has
+  criteria, uncertainties, findings, decisions, result) are a setting of the project, changed only while no record has
   the old one.
 - For the construction of this project, the language is English.
 

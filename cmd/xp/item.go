@@ -43,9 +43,7 @@ func writeItem(w io.Writer, item core.Item) error {
 		writeField(&out, "Code", placeOf(*item.Code))
 		writeField(&out, "To open it", item.Code.Open)
 	}
-	writeSection(&out, "Acceptance criteria", item.AcceptanceCriteria)
-	writeSection(&out, "Uncertainties", item.Uncertainties)
-	writeSection(&out, "Findings", item.Findings)
+	writeSections(&out, item.Sections)
 	writeProblems(&out, item.Problems)
 	return out.err
 }
@@ -86,12 +84,6 @@ func numbers(all []int) string {
 func writeField(out *printer, name, value string) {
 	if value != "" {
 		out.printf("%s: %s\n", name, value)
-	}
-}
-
-func writeSection(out *printer, name, text string) {
-	if text != "" {
-		out.printf("\n%s:\n%s\n", name, text)
 	}
 }
 

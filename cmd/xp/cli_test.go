@@ -199,6 +199,14 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 			`--findings applies only to concluding a spike`},
 		{[]string{"status", "--project", "feature-a", "--code", "spike/probe@1a2b3c4", "1", "done"}, `--code applies only to concluding a spike`},
 		{[]string{"status", "--project", "feature-a", "2", "done"}, `concluding a spike needs --findings`},
+		{[]string{"status", "--project", "feature-a", "--decisions", "none", "1", "done"},
+			`concluding a story needs --result: in a few lines, what came out, with permalinks as the only evidence`},
+		{[]string{"status", "--project", "feature-a", "--decisions", "none", "--result", "  ", "1", "done"},
+			`concluding a story needs --result: in a few lines, what came out, with permalinks as the only evidence`},
+		{[]string{"status", "--project", "feature-a", "--result", "It is kept.", "1", "done"},
+			`concluding a story needs --decisions: each decision taken on the way, in a line or two, with its reason, or the word none when there were none`},
+		{[]string{"status", "--project", "feature-a", "--decisions", "none", "--result", "https://example.com/acme/sample/tree/main", "1", "done"},
+			`the link https://example.com/acme/sample/tree/main goes to "main", which may show another thing later; put there the full commit, of 40 characters`},
 		{[]string{"status", "--project", "feature-a", "2", "discarded"}, `discarding a spike needs --reason`},
 		{[]string{"status", "--project", "feature-a", "1", "finished"},
 			`unknown story status "finished"; use one of "pending", "in_progress", "done", "discarded"`},
@@ -230,10 +238,11 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"status", "story", "1", "done", "extra"}, "xp status: needs <number> <status>"},
 		{[]string{"close", "1"}, `xp close: name the type of what to close, as in "close iteration <number>"`},
 		{[]string{"close"}, `xp close: name the type of what to close, as in "close iteration <number>"`},
-		{[]string{"list"}, "xp list: needs projects, iterations, items, stories or spikes"},
-		{[]string{"list", "tasks"}, `xp list: unknown kind "tasks"; use projects, iterations, items, stories or spikes`},
+		{[]string{"list"}, "xp list: needs projects, iterations, items, stories, spikes or criteria"},
+		{[]string{"list", "tasks"}, `xp list: unknown kind "tasks"; use projects, iterations, items, stories, spikes or criteria`},
 		{[]string{"list", "projects", "--project", "feature-a"}, "xp list: flag provided but not defined: -project"},
-		{[]string{"list", "items", "--deleted", "--status", "done"}, "xp list: --deleted lists every deleted one; it takes neither --iteration nor --status"},
+		{[]string{"list", "items", "--deleted", "--status", "done"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
+		{[]string{"list", "items", "--deleted", "--closed-since", "2026-12-17"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
 		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
 		{[]string{"status", "1"}, "xp status: needs <number> <status>"},
 		{[]string{"status", "1", "done", "extra"}, "xp status: needs <number> <status>"},
@@ -336,7 +345,7 @@ func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-b")
 
 	story, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "1")
-	if want := "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\nAcceptance criteria:\nIt works.\n"; story != want || stderr != "" || status != 0 {
+	if want := "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
 		t.Errorf("xp show 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", story, stderr, status, want)
 	}
 	spike, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "2")
@@ -391,13 +400,13 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 			[]string{`Story 1 created in iteration 1.`}, nil},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainties", "Does it work?", "--time-box", "2h", "Worktrees"},
 			[]string{`Spike 2 created in iteration 1.`}, nil},
-		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "--points", "4", "Four"}, nil,
+		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "--points", "4", "Four"}, nil,
 			[]string{`xp create: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`}},
 		{[]string{"create", "story", "--iteration", "1", "No criteria"}, nil,
 			[]string{`xp create: the story is missing the field "acceptance_criteria"`}},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainties", "Why?", "No time box"}, nil,
 			[]string{`xp create: the spike is missing the field "time_box"`}},
-		{[]string{"create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Elsewhere"}, nil,
+		{[]string{"create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Elsewhere"}, nil,
 			[]string{`xp create: iteration 2 does not exist in project "feature-a"`}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
@@ -410,12 +419,12 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 	}
 	story, _, _ := runXP(t, checkout, "show", "1")
 	want := "Story 1: Command line\nIteration: 1\nStatus: pending\nPoints: 13\nTheme: CLI\nOrigin: review\n" +
-		"File: " + recordPath("feature-a/it01/S001.md") + "\n\nAcceptance criteria:\n- It shows.\n- It edits.\n"
+		"File: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
 	if story != want {
 		t.Errorf("xp show 1 printed %q, want %q", story, want)
 	}
 	spike, _, _ := runXP(t, checkout, "show", "2")
-	want = "Spike 2: Worktrees\nIteration: 1\nStatus: pending\nTime box: 2h\nFile: " + recordPath("feature-a/it01/K002/README.md") + "\n\nUncertainties:\nDoes it work?\n"
+	want = "Spike 2: Worktrees\nIteration: 1\nStatus: pending\nTime box: 2h\nFile: " + recordPath("feature-a/it01/K002/README.md") + "\n\n## Uncertainties\n\nDoes it work?\n"
 	if spike != want {
 		t.Errorf("xp show S1 printed %q, want %q", spike, want)
 	}
@@ -429,9 +438,9 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- It shows.\n- It edits.",
 		"--points", "2", "--theme", "CLI", "Command line")
 
-	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "It moves.", "--points", "3", "1")
+	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "- [x] It moves.", "--points", "3", "1")
 
-	want := "Story 1: Terminal\nIteration: 1\nStatus: pending\nPoints: 3\nTheme: CLI\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\nAcceptance criteria:\nIt moves.\n"
+	want := "Story 1: Terminal\nIteration: 1\nStatus: pending\nPoints: 3\nTheme: CLI\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
 	}
@@ -443,7 +452,7 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 		t.Errorf("xp edit --points 4: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, refused)
 	}
 	runXP(t, checkout, "status", "1", "in_progress")
-	runXP(t, checkout, "status", "1", "done")
+	runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	_, stderr, status = runXP(t, checkout, "edit", "--title", "Late", "1")
 	if !strings.HasPrefix(stderr, `xp edit: story 1 is done since `) || status != 1 {
 		t.Errorf("xp edit of a done story: error output %q, exit status %d; want the refusal of the core and 1", stderr, status)
@@ -454,8 +463,8 @@ func TestMoveTakesAPendingItemToAnotherIterationWithTheRefusalsOfTheTool(t *test
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story two")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story three")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story three")
 	runXP(t, checkout, "create", "iteration", "Second")
 	runXP(t, checkout, "status", "1", "in_progress")
 
@@ -533,7 +542,7 @@ func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 		t.Fatal(err)
 	}
 	_, err = workspace.CreateStory(core.NewItem{
-		Project: project, Iteration: "1", Title: "Story one", AcceptanceCriteria: "It works.", Points: 2,
+		Project: project, Iteration: "1", Title: "Story one", AcceptanceCriteria: "- [x] It works.", Points: 2,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -566,7 +575,7 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}
 
-	concluded, stderr, status := runXP(t, checkout, "status", "--findings", "It works.", "2", "done")
+	concluded, stderr, status := runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "--findings", "It works.", "2", "done")
 	if want := `Spike 2 of iteration 1 is now done.` + "\n"; concluded != want || stderr != "" || status != 0 {
 		t.Errorf("xp status --findings: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			concluded, stderr, status, want)
@@ -621,11 +630,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"check", "--help"}, "usage: xp check [flags]\n", []string{"-project", "-output"}},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
 		{[]string{"show", "--help"}, "usage: xp show [story|spike] [flags] <number>\nAn iteration is shown with \"xp show iteration <number>\", " +
-			"the text of a story, a spike or an iteration with \"xp show text [story|spike|iteration] <number>\", " +
 			"and where the records and each artifact of the project live, the language of the records and their sections with \"xp show settings\".\n",
-			[]string{"-project", "-output", "-deleted"}},
+			[]string{"-project", "-output", "-only", "-deleted"}},
 		{[]string{"show", "settings", "--help"}, "usage: xp show settings [flags]\n", []string{"-project", "-output"}},
-		{[]string{"show", "text", "--help"}, "usage: xp show text [story|spike|iteration] [flags] <number>\n", []string{"-project", "-output", "-path"}},
 		{[]string{"create", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"list", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"close", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
@@ -634,7 +641,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"list", "items", "--help"}, "usage: xp list items [flags]\n", []string{"-project", "-output", "-iteration", "-status", "-deleted"}},
 		{[]string{"list", "stories", "--help"}, "usage: xp list stories [flags]\n", []string{"-iteration", "-status", "-deleted"}},
 		{[]string{"list", "spikes", "--help"}, "usage: xp list spikes [flags]\n", []string{"-iteration", "-status", "-deleted"}},
-		{[]string{"show", "iteration", "--help"}, "usage: xp show iteration [flags] <number>\n", []string{"-project", "-output"}},
+		{[]string{"show", "iteration", "--help"}, "usage: xp show iteration [flags] <number>\n", []string{"-project", "-output", "-only"}},
 		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <title>\n", []string{"-project"}},
 		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <title>\n",

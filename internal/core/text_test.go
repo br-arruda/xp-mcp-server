@@ -10,7 +10,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-const storyText = "\n## Acceptance criteria\n\n- It works.\n"
+const storyText = "\n## Acceptance criteria\n\n- [x] It works.\n"
 
 func TestTheTextOfARecordIsAllThatIsBelowItsFields(t *testing.T) {
 	workspace := newProject(t)
@@ -49,7 +49,7 @@ func TestATextIsReplacedOrAddedToByteForByteWithoutChangingTheFields(t *testing.
 	if err != nil || added.Text != replaced+"\n\n## More\n" || added != readText(t, workspace, core.ItemName{Number: "1"}) {
 		t.Errorf("ChangeText() with append = %+v, %v, want %q", added, err, replaced+"\n\n## More\n")
 	}
-	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, item) {
+	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(fieldsOf(now), fieldsOf(item)) {
 		t.Errorf("item = %+v, want it and its version as before, %+v", now, item)
 	}
 	if log := lastCommits(t, "1"); log != "sample it01: S001 text changed\n" {
@@ -97,7 +97,7 @@ func TestATextKeepsTheSectionsTheRecordNeeds(t *testing.T) {
 	if _, err := workspace.ChangeText(core.TextChange{Number: "1", Version: version, Text: changed}); err != nil {
 		t.Fatal(err)
 	}
-	if criteria := readItem(t, workspace, "1").AcceptanceCriteria; criteria != "- It works twice." {
+	if criteria := readItem(t, workspace, "1").AcceptanceCriteria; criteria != "- [x] It works twice." {
 		t.Errorf("criteria = %q, want the ones of the text", criteria)
 	}
 }
@@ -116,7 +116,7 @@ func TestTheTextOfWhatIsClosedIsStillWrittenButNotTheSectionsOfAnItem(t *testing
 	if notes != nil || review != nil {
 		t.Errorf("ChangeText() of notes and of a review errors = %v and %v, want both written", notes, review)
 	}
-	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, done) {
+	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(fieldsOf(now), fieldsOf(done)) {
 		t.Errorf("item = %+v, want it as it was done, %+v", now, done)
 	}
 }
@@ -137,7 +137,7 @@ func TestWhatIsAddedToTheEndWithNoVersionNeverChangesASectionOfAnOpenItem(t *tes
 			t.Errorf("ChangeText() of %s with a heading of its own error = %v", number, err)
 		}
 	}
-	if now := []core.Item{readItem(t, workspace, "1"), readItem(t, workspace, "2")}; !reflect.DeepEqual(now, []core.Item{story, spike}) {
+	if now := []core.Item{fieldsOf(readItem(t, workspace, "1")), fieldsOf(readItem(t, workspace, "2"))}; !reflect.DeepEqual(now, []core.Item{fieldsOf(story), fieldsOf(spike)}) {
 		t.Errorf("items = %+v, want them as before", now)
 	}
 }
@@ -149,8 +149,8 @@ func TestAFileThatIsNotUTF8IsNeitherAnsweredNorWrittenAndItsPathIsKnown(t *testi
 
 	checkRefused(t, "ReadText()", errorOf(workspace.ReadText(core.ItemName{Number: "1"})), "S001.md:10: ", "not UTF-8")
 	checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "a"})), "not UTF-8")
-	if path, err := workspace.TextPath(core.ItemName{Number: "1"}); err != nil || path != pathOf("sample/it01/S001.md") {
-		t.Errorf("TextPath() = %q, %v", path, err)
+	if path := readItem(t, workspace, "1").Path; path != pathOf("sample/it01/S001.md") {
+		t.Errorf("the path of the item = %q", path)
 	}
 }
 

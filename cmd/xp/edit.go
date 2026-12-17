@@ -25,6 +25,7 @@ func editItem(args []string, stdout io.Writer) error {
 	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project, output, fields := editFlags(flags)
+	marks := marksFlags(flags)
 	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
@@ -45,14 +46,14 @@ func editItem(args []string, stdout io.Writer) error {
 		return err
 	}
 	name := core.ItemName{Project: *project, Number: positional[0], Type: itemType}
-	if len(fields) == 0 {
+	if len(fields) == 0 && marks.AreNone() {
 		return editInEditor(workspace, name, *output, stdout)
 	}
 	read, err := workspace.ReadItem(name)
 	if err != nil {
 		return err
 	}
-	change := core.ItemChange{Project: *project, Number: positional[0], Fields: fields}
+	change := core.ItemChange{Project: *project, Number: positional[0], Fields: fields, Marks: *marks}
 	item, err := changeItem(workspace, read, change)
 	if err != nil {
 		return err
@@ -68,8 +69,30 @@ func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fiel
 	storyFlags(flags, fields)
 	spikeFlags(flags, fields)
 	textFlag(flags, fields, "code", "code", codeUsage)
+	textFlag(flags, fields, "decisions", "decisions", `all the decisions taken on the way, each with its reason, or "none"`)
+	textFlag(flags, fields, "result", "result", "what came out, in a few lines")
 	commonFlags(flags, fields)
 	return project, output, fields
+}
+
+func marksFlags(flags *flag.FlagSet) *core.Marks {
+	marks := &core.Marks{}
+	placesFlag := func(name, usage string, places *[]int) {
+		flags.Func(name, usage, func(value string) error {
+			for _, text := range strings.Split(value, ",") {
+				place, err := strconv.Atoi(strings.TrimSpace(text))
+				if err != nil {
+					return errors.New(`give the places of the criteria in their section, such as "1,3"`)
+				}
+				*places = append(*places, place)
+			}
+			return nil
+		})
+	}
+	placesFlag("met", `mark as met the acceptance criteria in these places, from 1, such as "1,3"`, &marks.Met)
+	placesFlag("not-met", "mark as not met the acceptance criteria in these places", &marks.NotMet)
+	flags.StringVar(&marks.ValidatedOn, "validated-on", "", "the `day`, as 2026-12-17, on which the client validated the criteria of --met that start with (client)")
+	return marks
 }
 
 func editInEditor(workspace core.Workspace, name core.ItemName, output outputFormat, stdout io.Writer) error {

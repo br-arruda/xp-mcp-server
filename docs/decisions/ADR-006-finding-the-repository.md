@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — extends ADR-002 and ADR-003. Revised in place on 2026-12-16: the file of the host
-says where the records are, and `XDG_CONFIG_HOME` is followed to find that file
+says where the records are, and `XDG_CONFIG_HOME` is followed to find that file. Revised in place on 2026-12-17: git is asked about the commits that an item names
 
 ## Context
 ADR-002 says the server identifies its target from the git `origin`, which assumes the server
@@ -24,6 +24,8 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
 - Outside a git repository, or without an `origin`, the server refuses with an error that says
   what is missing and creates nothing. An `origin` that cannot name the repository is refused without
   showing its address, which may have a credential.
+- xp asks the git of the repository whether what looks like a commit, in the decisions or the result of an item, is
+  one (ADR-004). It brings nothing by the network for that.
 - The server never reads or writes files of the repository. For destinations inside the
   repository it returns paths relative to the repository root, and the assistant resolves them
   in the checkout it is in.

@@ -24,7 +24,7 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 	}
 	wantStory := core.Item{
 		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Points: 3, Theme: "uploads",
-		Origin: "a person", AcceptanceCriteria: "- One\n- Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
+		Origin: "a person", AcceptanceCriteria: "- [ ] One\n- [ ] Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
 		Project: "sample", Path: pathOf("sample/it01/S001.md"), Version: story.Version,
 	}
 	wantSpike := core.Item{
@@ -32,7 +32,7 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 		Uncertainties: "It may not be.", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
 		Project: "sample", Path: pathOf("sample/it01/K002/README.md"), Version: spike.Version,
 	}
-	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) {
+	if !reflect.DeepEqual(fieldsOf(story), wantStory) || !reflect.DeepEqual(fieldsOf(spike), wantSpike) {
 		t.Errorf("created =\n%+v\n%+v\nwant\n%+v\n%+v", story, spike, wantStory, wantSpike)
 	}
 	if _, err := time.Parse(time.RFC3339, story.CreatedAt); err != nil || len(story.Version) != 16 {
@@ -119,10 +119,10 @@ func TestAChangeTouchesOnlyWhatIsGivenAndAnEmptyFieldIsTakenAway(t *testing.T) {
 		"title": "b", "acceptance_criteria": "Two\n\n### More\n", "points": float64(5), "theme": nil, "origin": "a person",
 	}})
 
-	want := created
-	want.Title, want.AcceptanceCriteria, want.Points, want.Theme, want.Origin = "b", "Two\n\n### More", 5, "", "a person"
+	want := fieldsOf(created)
+	want.Title, want.AcceptanceCriteria, want.Points, want.Theme, want.Origin = "b", "- [ ] Two\n\n  ### More", 5, "", "a person"
 	want.UpdatedAt, want.Version = changed.UpdatedAt, changed.Version
-	if err != nil || !reflect.DeepEqual(changed, want) || changed.Version == created.Version {
+	if err != nil || !reflect.DeepEqual(fieldsOf(changed), want) || changed.Version == created.Version {
 		t.Errorf("ChangeItem() = %+v, %v, want %+v with another version", changed, err, want)
 	}
 	if read := readItem(t, workspace, "1"); !reflect.DeepEqual(read, changed) {
@@ -151,7 +151,7 @@ func TestAChangeThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 		{story, "acceptance_criteria", "", `"## Acceptance criteria" is empty`},
 		{story, "acceptance_criteria", []any{"a"}, `"acceptance_criteria" must be one text or number`},
 		{story, "time_box", "2h", `the field "time_box" of a story is not changed here`},
-		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, theme, origin"},
+		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, theme, origin, decisions, result"},
 		{story, "type", "spike", `the field "type" of a story is not changed here`},
 		{story, "started_by", "me", `the field "started_by" of a story is not changed here`},
 		{spike, "time_box", "", `"time_box" is missing`},
@@ -253,9 +253,11 @@ func TestWhichStatusChangesAreAllowed(t *testing.T) {
 			if status != "pending" {
 				changeStatus(t, workspace, core.StatusChange{Number: number, Status: status, Reason: reasons[status]})
 			}
-			_, err := workspace.ChangeItemStatus(core.StatusChange{
-				Number: number, Version: readItem(t, workspace, number).Version, Status: to, Reason: reasons[to],
-			})
+			change := core.StatusChange{Number: number, Version: readItem(t, workspace, number).Version, Status: to, Reason: reasons[to]}
+			if to == "done" {
+				change.Decisions, change.Result = "none", "It is kept."
+			}
+			_, err := workspace.ChangeItemStatus(change)
 			switch {
 			case status == "done" || status == "discarded":
 				checkRefused(t, status+" to "+to, err, "story "+number+" is "+status+" since ", "never changes again")

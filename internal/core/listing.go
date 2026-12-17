@@ -1,6 +1,8 @@
 package core
 
 import (
+	"cmp"
+	"fmt"
 	"io/fs"
 	"path"
 	"slices"
@@ -16,7 +18,11 @@ type Backlog struct {
 	// is ready, of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
-	Problems   []string           `json:"problems,omitempty"`
+	// The acceptance criteria that only the person can validate and that are not met, of the open stories.
+	WaitingValidations int `json:"waiting_validations,omitempty"`
+	// Only when asked for, from the same reading as the count.
+	Criteria []StoryWithCriteria `json:"criteria,omitempty"`
+	Problems []string            `json:"problems,omitempty"`
 }
 
 // BacklogIteration has the items by their state, which so is said only once.
@@ -105,6 +111,14 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 
 // What is not known to be closed is listed, so that a status that cannot be read hides nothing.
 func (w Workspace) ReadBacklog(project string) (Backlog, error) {
+	return w.ReadBacklogWithCriteria(project, "")
+}
+
+// ReadBacklogWithCriteria answers also the criteria left: none, those of the client, or all.
+func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, error) {
+	if !slices.Contains([]string{"", "client", "all"}, criteria) {
+		return Backlog{}, ArgumentError{Argument: "criteria", After: fmt.Sprintf(" is %q; give client or all", criteria)}
+	}
 	var backlog Backlog
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
 		backlog.Project, backlog.Problems = project.Label, w.problems(project.ToCorrect())
@@ -122,6 +136,12 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 			backlog.Iterations = append(backlog.Iterations, iteration)
 		}
 		backlog.Next = nextIn(project, backlog.Iterations)
+		backlog.WaitingValidations = plan.validationsWaiting(project)
+		if criteria != "" {
+			chosen, err := CriteriaFilter{}.choose(project)
+			backlog.Criteria = plan.criteriaLeft(project, chosen, criteria == "client")
+			return err
+		}
 		return nil
 	})
 	return backlog, err
@@ -182,16 +202,23 @@ type ListedIteration struct {
 	WaitingItems int `json:"-"`
 }
 
-func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
-	if status != "" && !slices.Contains(iterationStatuses, status) {
-		return Iterations{}, unknownStatus(iterationType, status, iterationStatuses)
+type IterationFilter struct {
+	Project string
+	Status  string
+	Created Days
+	Closed  Days
+}
+
+func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
+	if filter.Status != "" && !slices.Contains(iterationStatuses, filter.Status) {
+		return Iterations{}, unknownStatus(iterationType, filter.Status, iterationStatuses)
 	}
 	iterations := Iterations{Iterations: []ListedIteration{}}
-	err := w.read(project, func(project records.Project, _ fs.FS) error {
+	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
 		iterations.Project, iterations.Problems = project.Label, w.problems(project.ToCorrect())
 		plan := planOf(project)
 		for _, held := range project.Iterations {
-			if status == "" || held.Status == status {
+			if (filter.Status == "" || held.Status == filter.Status) && filter.Created.have(held.CreatedAt) && filter.Closed.have(held.ClosedAt) {
 				iterations.Iterations = append(iterations.Iterations, ListedIteration{
 					Iteration: w.answerIteration(held), PendingItems: itemsIn(held, statusPending),
 					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
@@ -218,9 +245,14 @@ type WholeIteration struct {
 	// One of those files is not of the iteration, and so is not in its problems.
 	IsBrokenElsewhere bool     `json:"-"`
 	Problems          []string `json:"problems,omitempty"`
+	// Both as in an item.
+	Sections     []Section `json:"-"`
+	IsUnreadable bool      `json:"-"`
 }
 
-func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
+// ReadIteration answers each item with the sections asked for, if any, as ReadItems does, and then nothing of what is to
+// be done.
+func (w Workspace) ReadIteration(project, given, only string) (WholeIteration, error) {
 	number, err := parseIterationNumber(given)
 	if err != nil {
 		return WholeIteration{}, err
@@ -233,11 +265,16 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 		}
 		whole.Project, whole.Iteration = project.Label, w.answerIteration(held)
 		plan := planOf(project)
-		whole.Items = plan.list(held, ItemFilter{})
-		whole.Tracks = plan.tracksOf(project, held)
-		whole.Proposals = proposalsIn(project, held)
+		if whole.Items, err = w.list(project, plan.inOrder(held.Items), only); err != nil {
+			return err
+		}
+		if only == "" {
+			whole.Tracks = plan.tracksOf(project, held)
+			whole.Proposals = proposalsIn(project, held)
+		}
 		whole.IsUnjudged = len(project.Problems) > 0
 		whole.IsBrokenElsewhere = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) < len(project.Problems)
+		whole.Sections, whole.IsUnreadable = w.sectionsOf(project, held.Path)
 		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})
@@ -249,6 +286,12 @@ type ItemFilter struct {
 	Type      string
 	Iteration string
 	Status    string
+	Created   Days
+	// Of what is done or discarded.
+	Closed Days
+	// The names of the sections to answer, with commas. With them the items are in the order in which they were done, and
+	// then what is open.
+	Only string
 }
 
 type Items struct {
@@ -263,13 +306,18 @@ type ListedItem struct {
 	Priority  string `json:"priority"`
 	Iteration int    `json:"iteration"`
 	Status    string `json:"status"`
+	ChosenSections
+	// Those asked for that it does not have, by the names that were given.
+	MissingSections []string `json:"missing_sections,omitempty"`
+	// There may be sections, and problems says what to correct.
+	IsUnreadable bool `json:"is_unreadable,omitempty"`
 }
 
 func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
 		return Items{}, unknownStatus("item", filter.Status, itemStatuses)
 	}
-	items := Items{Items: []ListedItem{}}
+	var items Items
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
 		items.Project, items.Problems = project.Label, w.problems(project.ToCorrect())
 		iterations := project.Iterations
@@ -285,23 +333,74 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 			iterations = []records.Iteration{only}
 		}
 		plan := planOf(project)
+		var chosen []records.Item
 		for _, iteration := range iterations {
-			items.Items = append(items.Items, plan.list(iteration, filter)...)
+			chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), filter.leavesOut)...)
 		}
-		return nil
+		var err error
+		items.Items, err = w.list(project, chosen, filter.Only)
+		return err
 	})
 	return items, err
 }
 
-func (p plan) list(iteration records.Iteration, filter ItemFilter) []ListedItem {
-	listed := []ListedItem{}
-	for _, item := range p.inOrder(iteration.Items) {
-		if (filter.Type == "" || item.Type == filter.Type) &&
-			(filter.Status == "" || item.Status == filter.Status) {
-			listed = append(listed, ListedItem{
-				ItemLine: p.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
-			})
+func (f ItemFilter) leavesOut(item records.Item) bool {
+	return f.Type != "" && item.Type != f.Type || f.Status != "" && item.Status != f.Status ||
+		!f.Created.have(item.CreatedAt) || !f.Closed.have(item.ClosedAt)
+}
+
+func (w Workspace) list(project records.Project, items []records.Item, only string) ([]ListedItem, error) {
+	plan := planOf(project)
+	if only != "" {
+		items = asTheyWereDone(items)
+	}
+	listed := make([]ListedItem, len(items))
+	for n, item := range items {
+		listed[n] = ListedItem{
+			ItemLine: plan.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
 		}
 	}
-	return listed
+	if only == "" {
+		return listed, nil
+	}
+	return listed, w.addSections(project, items, listed, only)
+}
+
+func (w Workspace) addSections(project records.Project, items []records.Item, listed []ListedItem, only string) error {
+	var all []Section
+	ofItem := make([][]Section, len(items))
+	for n, item := range items {
+		sections, isUnreadable := w.sectionsOfItem(project, item)
+		// A heading with nothing below it says nothing.
+		ofItem[n] = slices.DeleteFunc(sections, func(section Section) bool { return section.Text == "" })
+		listed[n].IsUnreadable = isUnreadable
+		all = append(all, ofItem[n]...)
+	}
+	known := slices.Clone(all)
+	for _, name := range sectionNames {
+		known = append(known, Section{Name: name, Heading: project.Settings.Sections[name]})
+	}
+	names, err := NamesOfSections(only, known, func(name string) error {
+		return fmt.Errorf("no story or spike chosen has a section %q; they have %s", name, cmp.Or(Headings(all), "none"))
+	})
+	if err != nil {
+		return err
+	}
+	for n := range listed {
+		listed[n].ChosenSections = ChooseSections(ofItem[n], names)
+		if !listed[n].IsUnreadable {
+			listed[n].MissingSections = missing(names, ofItem[n])
+		}
+	}
+	return nil
+}
+
+func missing(names []string, sections []Section) []string {
+	var absent []string
+	for _, name := range names {
+		if !slices.ContainsFunc(sections, func(section Section) bool { return section.IsNamed(name) }) {
+			absent = append(absent, name)
+		}
+	}
+	return absent
 }

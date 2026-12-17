@@ -17,6 +17,8 @@ type contents struct {
 	fields    map[string]string
 	sections  map[string]string
 	dependsOn []int
+	// How many sections of a closed item are not read, because another has the same name.
+	repeated int
 	// The fields that have a problem of their own, whose value is for that left empty.
 	wrong map[string]bool
 	// Why the file of a project does not tell the names of the sections, when it does not.
@@ -201,6 +203,11 @@ func (i *inspection) checkSections(names map[string]string) {
 			if !s.isNamed(names[wanted.id]) {
 				continue
 			}
+			if !first && wanted.needed == (need{}) && !IsOpen(i.held.fields["status"]) {
+				// It was free text when the item was closed, and a closed item is not corrected. One more is another item.
+				i.held.repeated++
+				continue
+			}
 			if !first {
 				i.report(s.heading+1, "the section %q is written twice; join the two", title)
 				continue
@@ -219,6 +226,15 @@ func (i *inspection) checkSections(names map[string]string) {
 		}
 		i.report(line, "the section %q is %s; write its heading and, below it, its text%s", title, state, wanted.needed.because(""))
 	}
+	i.checkDecisions(names[decisions])
+}
+
+// The field and the section may come from two hosts, or from a person.
+func (i *inspection) checkDecisions(heading string) {
+	if i.held.fields[decisions] != "" && i.held.sections[decisions] != "" {
+		i.report(i.written[decisions], "the field %q says %s, and the section %q has some; take out the one that is wrong",
+			decisions, NoDecisions, "## "+heading)
+	}
 }
 
 func (i *inspection) checkSectionNames() {
@@ -233,8 +249,12 @@ func (i *inspection) checkSectionNames() {
 		}
 		for _, other := range ids[:n] {
 			if strings.EqualFold(names[id], names[other]) {
+				unset := id
+				if line > 0 {
+					unset = other
+				}
 				i.report(max(line, i.written[sectionsField+"."+other]),
-					"the sections %q and %q have the same name, %q; give another to one of them", other, id, names[id])
+					"the sections %q and %q have the same name, %q; give another to one of them under sections, such as %q", other, id, names[id], unset+": Another name")
 				break
 			}
 		}

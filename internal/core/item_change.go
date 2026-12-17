@@ -15,11 +15,12 @@ type ItemChange struct {
 	Version string
 	// Only what is given changes; an empty value takes the field away.
 	Fields map[string]any
+	Marks  Marks
 }
 
 var changeableFields = map[string][]string{
-	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin"},
-	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin"},
+	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin", "decisions", "result"},
+	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin", "decisions", "result"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
@@ -28,16 +29,37 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		if err := refuseIfClosed(held); err != nil {
 			return err
 		}
-		edits, err := editsOf(d.project, held, change.Fields)
-		if err != nil {
-			return err
-		}
+		// The places of the criteria are those of the version that was read.
 		if err := w.refuseStale(d, held, change.Version); err != nil {
 			return err
 		}
-		d.says(held.Path, strings.ReplaceAll(strings.Join(slices.Sorted(maps.Keys(change.Fields)), ", "), "_", " ")+" changed")
+		fields, err := change.Marks.withMarks(held, change.Fields)
+		if err != nil {
+			return err
+		}
+		edits, err := editsOf(d.project, held, fields)
+		if err != nil {
+			return err
+		}
+		if criteria, isGiven := change.Fields[criteriaField].(string); isGiven {
+			if err := refuseNotSaid(held.AcceptanceCriteria, criteria); err != nil {
+				return err
+			}
+		}
+		d.says(held.Path, change.what())
 		return d.edit(held.Path, append(edits, records.SetField("updated_at", now()))...)
 	})
+}
+
+func (c ItemChange) what() string {
+	var what []string
+	if len(c.Fields) > 0 {
+		what = append(what, strings.ReplaceAll(strings.Join(slices.Sorted(maps.Keys(c.Fields)), ", "), "_", " ")+" changed")
+	}
+	if !c.Marks.AreNone() {
+		what = append(what, c.Marks.String())
+	}
+	return strings.Join(what, ", ")
 }
 
 func editsOf(project records.Project, held records.Item, fields map[string]any) ([]records.Edit, error) {
@@ -68,6 +90,8 @@ func editsOf(project records.Project, held records.Item, fields map[string]any) 
 			return nil, fmt.Errorf("the field %q must be one text or number, not a list or a group", name)
 		}
 		switch {
+		case name == decisionsField:
+			edits = append(edits, editsOfDecisions(text)...)
 		case slices.Contains(sectionNames, name):
 			edits = append(edits, records.SetSection(name, text))
 		case text == "":
@@ -79,6 +103,18 @@ func editsOf(project records.Project, held records.Item, fields map[string]any) 
 		}
 	}
 	return edits, nil
+}
+
+// editsOfDecisions leaves a field in the place of the section when there were none.
+func editsOfDecisions(text string) []records.Edit {
+	if isNone(text) {
+		return []records.Edit{records.SetSection(decisionsField, ""), records.SetField(decisionsField, records.NoDecisions)}
+	}
+	return []records.Edit{records.RemoveField(decisionsField), records.SetSection(decisionsField, text)}
+}
+
+func isNone(decisions string) bool {
+	return strings.EqualFold(strings.TrimSpace(decisions), records.NoDecisions)
 }
 
 // dependenciesIn answers nothing for what is not a list.

@@ -9,10 +9,9 @@ two parts, read by two different readers:
   the request checks what it imagined and shares the blind spots of the request; the reviewer
   did not write it.
 
-The behaviour is not attacked a second time at the end of the iteration. A defect found at
-its story costs one correction; found at the end, it costs a second pass over everything. What
-the end keeps is one reading of the set, for what no single story shows ("The end of the
-iteration", below).
+The behaviour is not attacked again at the end of the iteration, where a defect costs a second
+pass over everything. What the end keeps is one reading of the set, for what no single story
+shows ("The end of the iteration", below).
 
 ## When
 
@@ -66,15 +65,15 @@ with the instruction to read it first. Write the request in the language of the 
 ask for the report in it. Label the delegation with the iteration and the story, as
 [navigator.md](navigator.md) says for the writer.
 
-Without subagents, do the attack yourself in the main conversation, after the acceptance, and
-tell the client that one reader did both.
+Without subagents, do the attack yourself, after the acceptance, and tell the client that one
+reader did both.
 
 Delegating the review is part of this procedure, like delegating the writing.
 
 ## After the verdict
 
-1. Check each defect before it counts: repeat the run, or open the line. The report of the
-   reviewer is a statement of the reviewer, as the report of the writer is of the writer.
+1. Check each defect before it counts: repeat the run, or open the line. The report is
+   only a statement.
 2. **Failed:** the defects that stand go to the same writer, each with what it breaks and how
    to reproduce it. Then the reviewer reads again only what changed.
 3. **Failed a second time:** stop, and take it to the client: what the problem is, the
@@ -97,25 +96,29 @@ set. Then have the set read once, for what only shows with the stories side by s
   a later story left behind;
 - leftovers no story owns.
 
-It is a reading, not a second attack: the reader does not look for a sequence of steps that
-breaks a rule, and gives no verdict. Delegate it to a reviewer with a clean context, as in
-"Who reviews", with the range of the whole iteration, the stories one line each, and this list
-in place of "What the reviewer attacks". Label it with the iteration and "reading of the set".
+It is a reading, not a second attack, and gives no verdict. Delegate it as in "Who reviews",
+with the range of the whole iteration, the stories one line each, and this list in place of
+"What the reviewer attacks". Label it with the iteration and "reading of the set".
 
 Check each finding as you check a defect. One that stands becomes a correction, delegated to
 a writer and checked by you, or a note; none of them fails the delivery or reopens a story. A
 defect of behaviour met on the way is a fix like any other and goes through the review of a
 story. Without subagents, do the reading yourself and say so to the client.
 
-Then deliver the report below and go on to [closing.md](closing.md) and to the pull request.
+Then deliver the report below and go on to [closing.md](closing.md) and to the pull request. Write
+its description from `read_iteration` with `item_sections: decisions,result`: what came out and
+what was decided in each item, with the links, but no link to private records in a public
+repository. Before the merge, tell the client the command that shows it: `xp list items --only
+decisions,result --iteration <number>`.
 
 ## Delivery report
 
 At most 15 lines, with no command output and no narrative of the process:
 
-1. What changed in the behaviour, in the user's language, per story.
+1. What changed, in one line per story with its number, in the user's language: what the
+   items have is not repeated.
 2. How to check it, in one step (a command, an address or an action).
-3. Decisions that depend on the user, each written as a proposal.
+3. Decisions that still depend on the user, each written as a proposal.
 4. Risks and what was not verified.
 5. Up to three excerpts of the code worth reading (`file:line`), only when there is a reason.
 
