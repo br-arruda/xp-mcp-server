@@ -21,7 +21,7 @@ func TestEditMarksTheCriteriaByTheirPlacesAndPrintsThemWithTheirMarks(t *testing
 		status         int
 	}{
 		{[]string{"edit", "--met", "1, 2", "1"}, "\n- [x] One.\n- [x] Two.\n- [ ] (client) Three.\n", "", 0},
-		{[]string{"edit", "--not-met", "2", "--title", "Edited", "1"}, "Story 1: Edited\n", "", 0},
+		{[]string{"edit", "--not-met", "2", "--title", "Edited", "1"}, "# Story 1: Edited\n", "", 0},
 		{[]string{"status", "--decisions", "none", "--result", "It is kept.", "1", "done"}, "", "xp status: story 1 cannot be done while these acceptance criteria are not met:\n  2. Two.\n  3. (client) Three.\n", 1},
 		{[]string{"edit", "--met", "2,3", "1"}, "", "xp edit: only the person can validate what starts with (client):\n  3. (client) Three.\nAsk them, and only with their yes give --validated-on, the day on which they validated it\n", 1},
 		{[]string{"edit", "--met", "2,3", "--validated-on", "2026-12-17", "1"}, "\n- [x] One.\n- [x] Two.\n- [x] (client, 2026-12-17) Three.\n", "", 0},
@@ -74,13 +74,13 @@ func TestListCriteriaPrintsWhatIsLeftFirstWhatHoldsOthersBackAndTheBacklogCounts
 		args []string
 		want string
 	}{
-		{[]string{"list", "criteria"}, "Project feature-a\n\n" +
-			"Story 1: Story one\n  Iteration 1, ready, normal priority; 1 of 3 met; 1 item waits for it\n  2. Two.\n  3. (client) Three.\n\n" +
-			"Story 2: Story two\n  Iteration 1, ready, high priority; 0 of 1 met\n  1. (client) Four.\n"},
-		{[]string{"list", "criteria", "--client", "--status", "pending", "--iteration", "1", "S001"}, "Project feature-a\n\n" +
-			"Story 1: Story one\n  Iteration 1, ready, normal priority; 1 of 3 met; 1 item waits for it\n  3. (client) Three.\n"},
-		{[]string{"list", "criteria", "3"}, "Project feature-a\n\nNo acceptance criterion chosen is left to meet.\n"},
-		{[]string{"backlog"}, "Project feature-a\n\n2 validations wait for you: xp list criteria --client\n"},
+		{[]string{"list", "criteria"}, "# Project feature-a\n\n" +
+			"## Story 1: Story one\n\nIteration 1, ready, normal priority; 1 of 3 met; 1 item waits for it\n\n- **2.** Two.\n- **3.** (client) Three.\n\n" +
+			"## Story 2: Story two\n\nIteration 1, ready, high priority; 0 of 1 met\n\n- **1.** (client) Four.\n"},
+		{[]string{"list", "criteria", "--client", "--status", "pending", "--iteration", "1", "S001"}, "# Project feature-a\n\n" +
+			"## Story 1: Story one\n\nIteration 1, ready, normal priority; 1 of 3 met; 1 item waits for it\n\n- **3.** (client) Three.\n"},
+		{[]string{"list", "criteria", "3"}, "# Project feature-a\n\nNo acceptance criterion chosen is left to meet.\n"},
+		{[]string{"backlog"}, "# Project feature-a\n\n2 validations wait for you: `xp list criteria --client`\n"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 		if !strings.HasPrefix(stdout, run.want) || stderr != "" || status != 0 {
@@ -105,7 +105,7 @@ func TestListCriteriaPrintsTheMarkOfTheClientAsItIsWritten(t *testing.T) {
 	mustRun(t, checkout, "edit", "--acceptance-criteria", "- [ ] (client, 2026-12-01) Seen once, then not.", "1")
 
 	stdout, stderr, status := runXP(t, checkout, "list", "criteria")
-	if !strings.Contains(stdout, "\n  1. (client, 2026-12-01) Seen once, then not.\n") || stderr != "" || status != 0 {
+	if !strings.Contains(stdout, "\n- **1.** (client, 2026-12-01) Seen once, then not.\n") || stderr != "" || status != 0 {
 		t.Errorf("xp list criteria: printed %q, error output %q, exit status %d; want the mark with its day", stdout, stderr, status)
 	}
 }

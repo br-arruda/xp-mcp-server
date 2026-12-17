@@ -20,10 +20,10 @@ func TestTheTypeOfAStoryOrASpikeMayComeBeforeItsLabelAndIsCheckedAgainstTheRecor
 		stdout, stderr string
 		status         int
 	}{
-		{[]string{"show", "story", "1"}, "Story 1: Story one\n", "", 0},
+		{[]string{"show", "story", "1"}, "# Story 1: Story one\n", "", 0},
 		{[]string{"show", "story", "--output", "yaml", "1"}, "number: 1\n", "", 0},
 		{[]string{"show", "spike", "1"}, "", `xp show: 1 is a story, not a spike` + "\n", 1},
-		{[]string{"edit", "spike", "--title", "Spike one, edited", "2"}, "Spike 2: Spike one, edited\n", "", 0},
+		{[]string{"edit", "spike", "--title", "Spike one, edited", "2"}, "# Spike 2: Spike one, edited\n", "", 0},
 		{[]string{"edit", "story", "--title", "Renamed", "2"}, "", `xp edit: 2 is a spike, not a story` + "\n", 1},
 		{[]string{"move", "story", "--iteration", "2", "3"}, `Story 3 is now in iteration 2.` + "\n", "", 0},
 		{[]string{"move", "spike", "3"}, "", `xp move: 3 is a story, not a spike` + "\n", 1},
@@ -31,7 +31,7 @@ func TestTheTypeOfAStoryOrASpikeMayComeBeforeItsLabelAndIsCheckedAgainstTheRecor
 		{[]string{"status", "spike", "1", "done"}, "", `xp status: 1 is a story, not a spike` + "\n", 1},
 		{[]string{"delete", "spike", "3"}, "", `xp delete: 3 is a story, not a spike` + "\n", 1},
 		{[]string{"delete", "story", "3"}, `Story 3 of iteration 2 is now deleted; it was pending.` + "\n", "", 0},
-		{[]string{"show", "story", "--deleted", "3"}, "Story 3: Story two\n", "", 0},
+		{[]string{"show", "story", "--deleted", "3"}, "# Story 3: Story two\n", "", 0},
 		{[]string{"recover", "spike", "3", "pending"}, "", `xp recover: 3 is a story, not a spike` + "\n", 1},
 		{[]string{"recover", "story", "3", "pending"}, `Story 3 of iteration 2 is back, pending.` + "\n", "", 0},
 	} {
@@ -54,7 +54,7 @@ func TestALabelThatIsAWordOfTheCommandLineIsRefusedAtCreationAndTheHelpSaysSo(t 
 	if stdout != "" || !strings.HasPrefix(stderr, want) || status != 1 {
 		t.Errorf("xp create project list: printed %q, error output %q, exit status %d; want nothing, %q... and 1", stdout, stderr, status, want)
 	}
-	if listed := mustRun(t, checkout, "list", "projects"); listed != "There is no project in this repository.\n" {
+	if listed := mustRun(t, checkout, "list", "projects"); listed != "# Projects\n\nThere is no project in this repository.\n" {
 		t.Errorf("xp list projects printed %q, want none", listed)
 	}
 	if help := mustRun(t, checkout, "create", "project", "--help"); !strings.Contains(help, "A label cannot be a word of the command line") {

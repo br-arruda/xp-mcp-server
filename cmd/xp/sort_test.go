@@ -28,7 +28,7 @@ func TestXPBacklogHasTheComputedOrderAndSortGivesAnother(t *testing.T) {
 	for want, args := range map[string][]string{"3 4 1 2": nil, "2 4 1 3": {"--sort", "priority"}, "1 2 3 4": {"--sort", "number"}} {
 		table := mustRun(t, checkout, append([]string{"backlog"}, args...)...)
 
-		if got := numbers(table, `(?m)^  (\d) `); got != want {
+		if got := numbers(table, `(?m)^\| (\d) `); got != want {
 			t.Errorf("xp backlog %v printed %q, want the order %s", args, table, want)
 		}
 	}

@@ -58,7 +58,7 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+	return writeRecord(stdout, *output, item, inMarkdown(stdout, func(w io.Writer) error { return writeItem(w, item) }))
 }
 
 const codeUsage = "where a spike has its code in the repository of the code: `<branch>@<commit>`, and :<folder> after it when the folder is not the usual one"
@@ -110,7 +110,7 @@ func editInEditor(workspace core.Workspace, name core.ItemName, output outputFor
 		write: func(saved texts) (func() error, error) {
 			item, err := workspace.ChangeItemFile(core.FileChange{Project: name.Project, Number: name.Number, Read: read.Content, Content: saved[""].Text})
 			return func() error {
-				return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+				return writeRecord(stdout, output, item, inMarkdown(stdout, func(w io.Writer) error { return writeItem(w, item) }))
 			}, err
 		},
 	}.run()
@@ -136,5 +136,5 @@ func shownIfStale(workspace core.Workspace, read core.Item, project string, err 
 		return err
 	}
 	return fmt.Errorf("%s %d changed since it was read, and nothing was changed; this is the %s now:\n%s",
-		current.Type, current.Number, current.Type, strings.TrimSuffix(shown.String(), "\n"))
+		current.Type, current.Number, current.Type, strings.TrimSuffix(visible(shown.String()), "\n"))
 }

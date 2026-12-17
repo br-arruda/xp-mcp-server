@@ -31,10 +31,10 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	want := "Project feature-a\n\nIteration 1: First    0 of 1 done\n\n" +
-		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
-		"  1       S     normal    ready   2 points  " + today() + "  Story one\n"
-	if stdout != want || stderr != "" || status != 0 {
+	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 1 done\n\n" +
+		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | S | normal | ready | 2 points | " + today() + " | Story one | |\n"
+	if unpadded(stdout) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout, stderr, status, want)
 	}
@@ -59,7 +59,7 @@ func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testi
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	if want := "Project feature-a\n\nThere is no open iteration in this project.\n"; stdout != want || stderr != "" || status != 0 {
+	if want := "# Project feature-a\n\nThere is no open iteration in this project.\n"; stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 }
@@ -308,7 +308,7 @@ func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.
 		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
 	}
 	backlog, stderr, status := runXP(t, worktree, "backlog")
-	if !strings.Contains(backlog, "  1       S     normal    in progress  2 points  ") || stderr != "" || status != 0 {
+	if !strings.Contains(unpadded(backlog), "| 1 | S | normal | in progress | 2 points |") || stderr != "" || status != 0 {
 		t.Errorf("xp backlog from a linked worktree: printed %q, error output %q, exit status %d; want the story in progress",
 			backlog, stderr, status)
 	}
@@ -345,11 +345,11 @@ func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-b")
 
 	story, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "1")
-	if want := "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
+	if want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
 		t.Errorf("xp show 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", story, stderr, status, want)
 	}
 	spike, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "2")
-	if !strings.HasPrefix(spike, "Spike 2: Spike one\n") || !strings.Contains(spike, "Time box: 30min\n") || stderr != "" || status != 0 {
+	if !strings.HasPrefix(spike, "# Spike 2: Spike one\n") || !strings.Contains(spike, "- **Time box:** 30min\n") || stderr != "" || status != 0 {
 		t.Errorf("xp show S1: printed %q, error output %q, exit status %d; want the spike", spike, stderr, status)
 	}
 	_, stderr, status = runXP(t, checkout, "show", "--project", "feature-a", "9")
@@ -381,7 +381,7 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 		}
 	}
 	backlog, _, _ := runXP(t, checkout, "backlog", "--project", "feature-b")
-	if !strings.Contains(backlog, "Iteration 1: Second    0 of 0 done\n") {
+	if !strings.Contains(backlog, "\n## Iteration 1: Second\n\n0 of 0 done\n") {
 		t.Errorf("xp backlog --project feature-b printed %q, want the iteration created by xp create iteration", backlog)
 	}
 }
@@ -418,13 +418,13 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 		}
 	}
 	story, _, _ := runXP(t, checkout, "show", "1")
-	want := "Story 1: Command line\nIteration: 1\nStatus: pending\nPoints: 13\nTheme: CLI\nOrigin: review\n" +
-		"File: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
+	want := "# Story 1: Command line\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 13\n- **Theme:** CLI\n- **Origin:** review\n" +
+		"- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
 	if story != want {
 		t.Errorf("xp show 1 printed %q, want %q", story, want)
 	}
 	spike, _, _ := runXP(t, checkout, "show", "2")
-	want = "Spike 2: Worktrees\nIteration: 1\nStatus: pending\nTime box: 2h\nFile: " + recordPath("feature-a/it01/K002/README.md") + "\n\n## Uncertainties\n\nDoes it work?\n"
+	want = "# Spike 2: Worktrees\n\n- **Iteration:** 1\n- **Status:** pending\n- **Time box:** 2h\n- **File:** " + recordPath("feature-a/it01/K002/README.md") + "\n\n## Uncertainties\n\nDoes it work?\n"
 	if spike != want {
 		t.Errorf("xp show S1 printed %q, want %q", spike, want)
 	}
@@ -440,7 +440,7 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "- [x] It moves.", "--points", "3", "1")
 
-	want := "Story 1: Terminal\nIteration: 1\nStatus: pending\nPoints: 3\nTheme: CLI\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
+	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **Theme:** CLI\n- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
 	}
@@ -484,7 +484,7 @@ func TestMoveTakesAPendingItemToAnotherIterationWithTheRefusalsOfTheTool(t *test
 		}
 	}
 	backlog, _, _ := runXP(t, checkout, "backlog")
-	order := regexp.MustCompile(`(?m)^  (\d) +S +normal`).FindAllStringSubmatch(backlog, -1)
+	order := regexp.MustCompile(`(?m)^\| (\d) +\| S +\| normal`).FindAllStringSubmatch(backlog, -1)
 	var numbers []string
 	for _, match := range order {
 		numbers = append(numbers, match[1])
@@ -567,11 +567,11 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 	addSpike(t, workspace, "feature-a")
 
 	backlog, stderr, status := runXP(t, checkout, "backlog")
-	want := "Project feature-a\n\nIteration 1: First    0 of 2 done\n\n" +
-		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
-		"  1       S     normal    ready   2 points  " + today() + "  Story one\n" +
-		"  2       K     normal    ready   30min     " + today() + "  Spike one\n"
-	if backlog != want || stderr != "" || status != 0 {
+	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 2 done\n\n" +
+		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | S | normal | ready | 2 points | " + today() + " | Story one | |\n" +
+		"| 2 | K | normal | ready | 30min | " + today() + " | Spike one | |\n"
+	if unpadded(backlog) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}
 
@@ -723,4 +723,10 @@ func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testi
 				run.args, err, stdout.String(), stderr.String(), run.exitStatus, run.stderr)
 		}
 	}
+}
+
+// unpadded has the tables of what was printed with no alignment, whose spaces depend on the widest cell.
+func unpadded(printed string) string {
+	printed = regexp.MustCompile(`-{3,} \|`).ReplaceAllString(printed, "--- |")
+	return regexp.MustCompile(` +\|`).ReplaceAllString(printed, " |")
 }

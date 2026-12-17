@@ -165,7 +165,7 @@ func TestWithNoTerminalWhatIsGoneIsRefusedAndTheCopyIsKept(t *testing.T) {
 			t.Errorf("the copy has\n%s\nwant what was saved", text)
 		}
 	}
-	if stdout := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(stdout, "Story 1: Story one\n") {
+	if stdout := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(stdout, "# Story 1: Story one\n") {
 		t.Errorf("xp show printed %q, want it as it was", stdout)
 	}
 }

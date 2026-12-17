@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -157,39 +155,34 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 
 // The table has the items of every state together; the other formats keep the states apart.
 func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter) error {
-	return writeTable(w, func(out *printer) {
-		out.printf("Project %s\n%s", backlog.Project, validationsLine(backlog.WaitingValidations))
-		if len(backlog.Iterations) == 0 {
-			out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
-		}
-		for _, iteration := range backlog.Iterations {
-			items := iteration.Items()
-			order.sort(items)
-			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
-			if len(items) > 0 {
-				out.printf("\n")
-				writeRow(out, func(c column) string { return strings.ToUpper(c.name) })
-			}
-			for _, item := range items {
-				writeRow(out, func(c column) string { return c.text(item) })
-			}
-			lines := make([]core.ItemLine, len(items))
-			for n, item := range items {
-				lines[n] = item.ItemLine
-			}
-			writeInProgress(out, "  ", lines)
-			writeBlocked(out, "  ", lines)
-		}
-		writeProblems(out, backlog.Problems)
-	})
-}
-
-func writeRow(out *printer, text func(column) string) {
-	cells := make([]string, len(columns))
-	for n, c := range columns {
-		cells[n] = text(c)
+	out := printer{w: w}
+	out.printf("# Project %s\n%s", inline(backlog.Project), validationsLine(backlog.WaitingValidations))
+	if len(backlog.Iterations) == 0 {
+		out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
 	}
-	out.printf("  %s\n", strings.Join(cells, "\t"))
+	for _, iteration := range backlog.Iterations {
+		items := iteration.Items()
+		order.sort(items)
+		out.printf("\n## Iteration %d: %s\n\n%d of %d done\n", iteration.Number, inline(iteration.Title), iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
+		headers, rows := make([]string, len(columns)), make([][]string, len(items))
+		lines := make([]core.ItemLine, len(items))
+		for n, c := range columns {
+			headers[n] = strings.ToUpper(c.name)
+			for row, item := range items {
+				rows[row] = append(rows[row], c.text(item))
+			}
+		}
+		for n, item := range items {
+			lines[n] = item.ItemLine
+		}
+		if len(items) > 0 {
+			out.table(headers, rows)
+		}
+		writeInProgress(&out, lines)
+		writeBlocked(&out, lines)
+	}
+	writeProblems(&out, backlog.Problems)
+	return out.err
 }
 
 func estimate(item core.ItemLine) string {
@@ -203,33 +196,13 @@ func estimate(item core.ItemLine) string {
 }
 
 func writeProblems(out *printer, problems []string) {
-	if len(problems) > 0 {
-		out.printf("\nTo correct by hand:\n  %s\n", strings.ReplaceAll(strings.Join(problems, "\n"), "\n", "\n  "))
-	}
+	out.list("**To correct by hand:**", inEachLine(problems))
 }
 
-var spacesAtTheEnd = regexp.MustCompile(`(?m) +$`)
-
-func writeTable(w io.Writer, write func(out *printer)) error {
-	var aligned strings.Builder
-	table := tabwriter.NewWriter(&aligned, 0, 0, 2, ' ', 0)
-	out := printer{w: table}
-	write(&out)
-	if err := errors.Join(out.err, table.Flush()); err != nil {
-		return err
+func inEachLine(texts []string) []string {
+	lines := make([]string, len(texts))
+	for n, each := range texts {
+		lines[n] = inline(each)
 	}
-	// The last column is empty in most rows.
-	_, err := io.WriteString(w, spacesAtTheEnd.ReplaceAllString(aligned.String(), ""))
-	return err
-}
-
-type printer struct {
-	w   io.Writer
-	err error
-}
-
-func (p *printer) printf(format string, args ...any) {
-	if p.err == nil {
-		_, p.err = fmt.Fprintf(p.w, format, args...)
-	}
+	return lines
 }

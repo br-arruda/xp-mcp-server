@@ -24,9 +24,9 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAndChangedByFlagsAndInTheEdito
 	cleared := mustRun(t, checkout, "edit", "--priority", "", "--depends-on", "", "3")
 
 	for shown, want := range map[string]string{
-		created: "Priority: high\nDepends on: 1, 2\n", edited: "Priority: low\nDepends on: 2\n", inEditor: "Priority: normal\nDepends on: 1, 2\n",
+		created: "- **Priority:** high\n- **Depends on:** 1, 2\n", edited: "- **Priority:** low\n- **Depends on:** 2\n", inEditor: "- **Priority:** normal\n- **Depends on:** 1, 2\n",
 	} {
-		if !strings.Contains(shown, "Status: pending\n"+want) {
+		if !strings.Contains(shown, "- **Status:** pending\n"+want) {
 			t.Errorf("xp printed %q, want %q", shown, want)
 		}
 	}

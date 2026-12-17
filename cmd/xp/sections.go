@@ -57,13 +57,13 @@ func (s shown) write(w io.Writer, format outputFormat, only string) error {
 		Problems []string `json:"problems,omitempty"`
 		core.ChosenSections
 	}{s.recordType, s.number, s.title, s.version, s.problems, chosen}
-	return writeRecord(w, format, record, func() error {
+	return writeRecord(w, format, record, inMarkdown(w, func(w io.Writer) error {
 		out := printer{w: w}
-		out.printf("%s %d: %s\n", capitalized(s.recordType), s.number, s.title)
+		out.printf("# %s %d: %s\n", capitalized(s.recordType), s.number, inline(s.title))
 		writeSections(&out, chosen.InOrder)
 		writeProblems(&out, s.problems)
 		return out.err
-	})
+	}))
 }
 
 func (s shown) hasNo(name string) error {
@@ -84,13 +84,12 @@ func (s shown) hasNo(name string) error {
 // The title is a heading, as those of the sections of its item are, so that each item stands out from the one before.
 func writeItemsWithSections(w io.Writer, items core.Items, noun string) error {
 	out := printer{w: w}
-	out.printf("Project %s\n", items.Project)
+	out.printf("# Project %s\n", inline(items.Project))
 	if len(items.Items) == 0 {
-		out.printf("\n")
 		writeNothingToList(&out, noun)
 	}
 	for _, item := range items.Items {
-		out.printf("\n# %s %d: %s%s\n", capitalized(item.Type), item.Number, item.Title, unlessDone(item))
+		out.printf("\n# %s %d: %s%s\n", capitalized(item.Type), item.Number, inline(item.Title), inline(unlessDone(item)))
 		writeSections(&out, item.InOrder)
 		if item.IsUnreadable {
 			out.printf("\nIts sections cannot be read; what to correct in its file is below.\n")

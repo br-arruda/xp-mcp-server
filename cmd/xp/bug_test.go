@@ -21,16 +21,16 @@ func projectWithABug(t *testing.T) (checkout string) {
 func TestABugIsCreatedListedAndChosenByItsTypeItsLetterAndItsPlural(t *testing.T) {
 	checkout := projectWithABug(t)
 
-	rows := "\n  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE     NEEDS\n  2       B     normal    ready   -         " + today() + "  It stops\n"
+	rows := "\n| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 2 | B | normal | ready | - | " + today() + " | It stops | |\n"
 	for _, given := range []string{"bug", "B"} {
-		if got := mustRun(t, checkout, "backlog", "--type", given); !strings.HasSuffix(got, rows) {
+		if got := unpadded(mustRun(t, checkout, "backlog", "--type", given)); !strings.HasSuffix(got, rows) {
 			t.Errorf("xp backlog --type %s printed\n%s\nwant\n%s", given, got, rows)
 		}
 	}
-	if got := mustRun(t, checkout, "list", "bugs"); !strings.Contains(got, "\n2       bug   1 ") || strings.Contains(got, "Story one") {
+	if got := unpadded(mustRun(t, checkout, "list", "bugs")); !strings.Contains(got, "\n| 2 | bug | 1 |") || strings.Contains(got, "Story one") {
 		t.Errorf("xp list bugs printed\n%s\nwant only the bug", got)
 	}
-	if got := mustRun(t, checkout, "show", "bug", "B002"); !strings.HasPrefix(got, "Bug 2: It stops\n") || !strings.HasSuffix(got, "\n## Evidence\n\nIt says no.\n") {
+	if got := mustRun(t, checkout, "show", "bug", "B002"); !strings.HasPrefix(got, "# Bug 2: It stops\n") || !strings.HasSuffix(got, "\n## Evidence\n\nIt says no.\n") {
 		t.Errorf("xp show bug B002 printed\n%s\nwant the bug with its evidence", got)
 	}
 	if got := mustRun(t, checkout, "edit", "--evidence", "It says never.", "2"); !strings.HasSuffix(got, "\n## Evidence\n\nIt says never.\n") {

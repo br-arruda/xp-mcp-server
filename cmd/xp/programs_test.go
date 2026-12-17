@@ -121,7 +121,7 @@ func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testin
 	_, command, _ := strings.Cut(stderr, "with: xp ")
 	command, _, _ = strings.Cut(command, "; ")
 	// It is of the host, so it needs no repository.
-	if shown := mustRun(t, t.TempDir(), strings.Fields(command)...); !strings.Contains(shown, "git         yes        "+git+"\n") {
+	if shown := mustRun(t, t.TempDir(), strings.Fields(command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
 		t.Errorf("xp %s printed %q, want git confirmed", command, shown)
 	}
 	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
@@ -166,7 +166,7 @@ func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
 
 func checkGit(t *testing.T, checkout, path string) {
 	t.Helper()
-	if shown := mustRun(t, checkout, "show", "settings"); !strings.Contains(shown, "git         yes        "+path+"\n") {
+	if shown := unpadded(mustRun(t, checkout, "show", "settings")); !strings.Contains(shown, "| git | yes | "+path+" |\n") {
 		t.Errorf("xp show settings printed %q, want git at %s", shown, path)
 	}
 }

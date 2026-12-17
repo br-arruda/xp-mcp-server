@@ -23,12 +23,12 @@ func TestShowPrintsWhatARecordIsAndThenAllItsTextInTheOrderOfTheFile(t *testing.
 	edited := mustRun(t, checkout, "edit", "--points", "2", "1")
 	shownIteration := mustRun(t, checkout, "show", "iteration", "1")
 
-	want := "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nFile: " + story + "\n\n" + wholeText
+	want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + story + "\n\n" + wholeText
 	if shown != want || edited != want {
 		t.Errorf("xp show 1 printed\n%s\nand xp edit\n%s\nwant both\n%s", shown, edited, want)
 	}
-	if want := "\n1       story  normal    ready   2         Story one\n\n"; !strings.HasPrefix(shownIteration, "Iteration 1: First\nStatus: open\n") ||
-		!strings.Contains(shownIteration, want) || !strings.HasSuffix(shownIteration, "\n\n## Review\n\nReviewed\tup to 1a2b3c4.\n") {
+	if want := "\n| 1 | story | normal | ready | 2 | Story one | |\n\n"; !strings.HasPrefix(shownIteration, "# Iteration 1: First\n\n- **Status:** open\n") ||
+		!strings.Contains(unpadded(shownIteration), want) || !strings.HasSuffix(shownIteration, "\n\n## Review\n\nReviewed\tup to 1a2b3c4.\n") {
 		t.Errorf("xp show iteration 1 printed\n%s\nwant its state, its items and then its text", shownIteration)
 	}
 }
@@ -75,7 +75,7 @@ func TestOnlyTheSectionsNamedArePrintedBelowTheTitle(t *testing.T) {
 	mustRun(t, checkout, "edit", "settings", "--heading", "Outcome", "result")
 	changeBody(t, recordPath("feature-a/it01/S001.md"), strings.Replace(wholeText, "## Result", "## Outcome", 1))
 	changeBody(t, recordPath("feature-a/it01/iteration.md"), "## Goal\n\nSpeed.\n\n## Review\n\nReviewed.\n\n## Outcome\n\nFast.\n")
-	const story, iteration = "Story 1: Story one\n", "Iteration 1: First\n"
+	const story, iteration = "# Story 1: Story one\n", "# Iteration 1: First\n"
 
 	for _, run := range []struct {
 		args []string
@@ -156,7 +156,7 @@ func TestOnlyTheSectionsOfAFileWithSomethingToCorrectStillSayWhat(t *testing.T) 
 
 	shown := mustRun(t, checkout, "show", "--only", "acceptance-criteria", "1")
 
-	if !strings.Contains(shown, "Again.\n\nTo correct by hand:\n  "+story+":") {
+	if !strings.Contains(shown, "Again.\n\n**To correct by hand:**\n\n- "+story+":") {
 		t.Errorf("xp show --only printed\n%s\nwant also what to correct", shown)
 	}
 }

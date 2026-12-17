@@ -202,7 +202,7 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 	if solved := mustRun(t, checkout, "sync"); !strings.Contains(solved, "the merge was concluded\n") || !strings.Contains(solved, "went to the remote\n") {
 		t.Errorf("xp sync after the correction printed %q", solved)
 	}
-	if shown := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(shown, "Story 1: there\n") {
+	if shown := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(shown, "# Story 1: there\n") {
 		t.Errorf("xp show printed %q, want the story as it was solved", shown)
 	}
 }

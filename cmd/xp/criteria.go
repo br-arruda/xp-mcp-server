@@ -4,6 +4,7 @@ import (
 	"flag"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -32,19 +33,19 @@ func listCriteria(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, left, func() error { return writeCriteriaLeft(stdout, left) })
+	return writeRecord(stdout, *output, left, inMarkdown(stdout, func(w io.Writer) error { return writeCriteriaLeft(w, left) }))
 }
 
-// The criteria stay out of a table, whose tabs and spaces at the end of a line would change them.
+// The place of a criterion is written out, because markdown counts by itself the items of a list with numbers.
 func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 	out := printer{w: w}
-	out.printf("Project %s\n", left.Project)
+	out.printf("# Project %s\n", inline(left.Project))
 	if len(left.Items) == 0 {
 		out.printf("\nNo acceptance criterion chosen is left to meet.\n")
 	}
 	for _, item := range left.Items {
-		out.printf("\n%s %d: %s\n  Iteration %d, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, item.Title, item.Iteration,
-			stateWithReason(item.State, item.Blocked, item.BlockedAt), item.Priority, item.Met, item.Total)
+		out.printf("\n## %s %d: %s\n\nIteration %d, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, inline(item.Title), item.Iteration,
+			inline(stateWithReason(item.State, item.Blocked, item.BlockedAt)), item.Priority, item.Met, item.Total)
 		switch item.WaitingItems {
 		case 0:
 		case 1:
@@ -52,7 +53,7 @@ func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 		default:
 			out.printf("; %d items wait for it", item.WaitingItems)
 		}
-		out.printf("\n")
+		out.printf("\n\n")
 		for _, c := range item.NotMet {
 			client := ""
 			switch {
@@ -61,7 +62,7 @@ func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 			case c.IsOfClient:
 				client = "(client) "
 			}
-			out.printf("  %d. %s%s\n", c.Place, client, c.Text)
+			out.printf("- **%d.** %s%s\n", c.Place, client, strings.ReplaceAll(c.Text, "\n", "\n  "))
 		}
 	}
 	writeProblems(&out, left.Problems)
@@ -74,7 +75,7 @@ func validationsLine(count int) string {
 	case 0:
 		return ""
 	case 1:
-		return "\n1 validation waits for you: xp list criteria --client\n"
+		return "\n1 validation waits for you: `xp list criteria --client`\n"
 	}
-	return "\n" + strconv.Itoa(count) + " validations wait for you: xp list criteria --client\n"
+	return "\n" + strconv.Itoa(count) + " validations wait for you: `xp list criteria --client`\n"
 }

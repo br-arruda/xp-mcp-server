@@ -30,7 +30,7 @@ func showSettings(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, settings, func() error { return writeSettings(stdout, settings) })
+	return writeRecord(stdout, *output, settings, inMarkdown(stdout, func(w io.Writer) error { return writeSettings(w, settings) }))
 }
 
 func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputFormat, change *core.SettingsChange, programs map[string]string) {
@@ -89,12 +89,12 @@ func editSettings(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, settings, func() error {
-		if err := writeSettings(stdout, settings); err != nil || settings.Moved == "" {
+	return writeRecord(stdout, *output, settings, inMarkdown(stdout, func(w io.Writer) error {
+		if err := writeSettings(w, settings); err != nil || settings.Moved == "" {
 			return err
 		}
-		return printf(stdout, "\n%s\n", settings.Moved)()
-	})
+		return printf(w, "\n%s\n", inline(settings.Moved))()
+	}))
 }
 
 func changeReadSettings(workspace core.Workspace, read core.Settings, change core.SettingsChange) (core.Settings, error) {
@@ -109,35 +109,29 @@ func changeReadSettings(workspace core.Workspace, read core.Settings, change cor
 		return core.Settings{}, err
 	}
 	return core.Settings{}, fmt.Errorf("the settings of project %q changed since they were read, and nothing was changed; "+
-		"these are the settings now:\n%s", stale.Current.Project, strings.TrimSuffix(shown.String(), "\n"))
+		"these are the settings now:\n%s", stale.Current.Project, strings.TrimSuffix(visible(shown.String()), "\n"))
 }
 
 func writeSettings(w io.Writer, settings core.Settings) error {
-	err := writeTable(w, func(out *printer) {
-		out.printf("Project %s\n\nRecords: %s\n\nARTIFACT\tSTORAGE\tPATH\tRESOLVED\n", settings.Project, settings.Records)
-		for _, destination := range settings.Storage {
-			out.printf("%s\t%s\t%s\t%s\n", destination.Artifact, destination.Storage, destination.Path, destination.Resolved)
-		}
-	})
-	if err != nil {
-		return err
+	out := printer{w: w}
+	out.printf("# Project %s\n\n", inline(settings.Project))
+	out.field("Records", settings.Records)
+	var destinations, headings [][]string
+	for _, one := range settings.Storage {
+		destinations = append(destinations, []string{one.Artifact, one.Storage, one.Path, one.Resolved})
 	}
+	out.table([]string{"ARTIFACT", "STORAGE", "PATH", "RESOLVED"}, destinations)
 	language := settings.Language.Mode
 	if settings.Language.Language != "" {
 		language += ", " + settings.Language.Language
 	}
-	err = writeTable(w, func(out *printer) {
-		out.printf("\nLanguage of the records: %s\n\nSECTION\tHEADING\n", language)
-		for _, section := range slices.Sorted(maps.Keys(settings.Sections)) {
-			out.printf("%s\t%s\n", section, settings.Sections[section])
-		}
-		writeProblems(out, settings.Problems)
-	})
-	if err != nil {
-		return err
+	out.printf("\n")
+	out.field("Language of the records", language)
+	for _, section := range slices.Sorted(maps.Keys(settings.Sections)) {
+		headings = append(headings, []string{section, settings.Sections[section]})
 	}
-	return writeTable(w, func(out *printer) {
-		out.printf("\n")
-		writePrograms(out, settings.Programs)
-	})
+	out.table([]string{"SECTION", "HEADING"}, headings)
+	writeProblems(&out, settings.Problems)
+	writePrograms(&out, settings.Programs)
+	return out.err
 }

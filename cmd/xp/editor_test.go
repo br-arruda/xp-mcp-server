@@ -37,7 +37,7 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
-	want := "Story 1: Edited\nIteration: 1\nStatus: pending\nPoints: 2\nOrigin: review\nFile: " + recordPath("feature-a/it01/S001.md") +
+	want := "# Story 1: Edited\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **Origin:** review\n- **File:** " + recordPath("feature-a/it01/S001.md") +
 		"\n\n## Acceptance criteria\n\n- [x] It is edited.\n- [ ] It is fast.\n\n## Notes\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0",
@@ -319,7 +319,7 @@ func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
 
-	checkSeen(t, printed, status, 0, "Story 1: Edited\n")
+	checkSeen(t, printed, status, 0, "# Story 1: Edited\n")
 	refused := strings.NewReplacer("points: 2", "points: 4", "It works", "It is edited").Replace(before) + "# xp: mine\n"
 	if want := reasonAbove + "# xp: line 6: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n" + refused; seen(2) != want {
 		t.Errorf("the second opening showed\n%s\nwant\n%s", seen(2), want)
@@ -458,7 +458,7 @@ func TestAnEditorThatReturnsAtOnceMakesXPWaitForEnter(t *testing.T) {
 	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit 1")
 
 	checkSeen(t, printed, status, 0, "The editor returned at once, with nothing changed. When you have saved and closed "+mustRead(t, opened)+
-		", press Enter here (with an EDITOR that waits, such as \"codium --wait\", there is no need to).\n", "Story 1: Edited\n")
+		", press Enter here (with an EDITOR that waits, such as \"codium --wait\", there is no need to).\n", "# Story 1: Edited\n")
 	checkDrafts(t)
 }
 

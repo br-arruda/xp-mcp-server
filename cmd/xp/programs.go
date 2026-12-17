@@ -178,14 +178,16 @@ func confirmPrograms(given map[string]string, output outputFormat, stdout io.Wri
 	record := struct {
 		Programs []core.Program `json:"programs"`
 	}{programs}
-	return writeRecord(stdout, output, record, func() error {
-		return writeTable(stdout, func(out *printer) { writePrograms(out, programs) })
-	})
+	return writeRecord(stdout, output, record, inMarkdown(stdout, func(w io.Writer) error {
+		out := printer{w: w}
+		writePrograms(&out, programs)
+		return out.err
+	}))
 }
 
 func writePrograms(out *printer, programs []core.Program) {
-	out.printf("PROGRAM\tCONFIRMED\tPATH\n")
-	var problems string
+	var problems []string
+	var rows [][]string
 	for _, one := range programs {
 		confirmed, path := "no", one.Path
 		if one.Confirmed {
@@ -194,10 +196,13 @@ func writePrograms(out *printer, programs []core.Program) {
 		if path == "" {
 			path = "not found"
 		}
-		out.printf("%s\t%s\t%s\n", one.Name, confirmed, path)
+		rows = append(rows, []string{one.Name, confirmed, path})
 		if one.Path != "" && one.Problem != "" {
-			problems += one.Problem + "\n"
+			problems = append(problems, one.Problem)
 		}
 	}
-	out.printf("%s", problems)
+	out.table([]string{"PROGRAM", "CONFIRMED", "PATH"}, rows)
+	for _, problem := range problems {
+		out.printf("\n%s\n", inline(problem))
+	}
 }

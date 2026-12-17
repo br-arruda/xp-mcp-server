@@ -261,7 +261,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 			order.sort(*state)
 		}
 	}
-	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order, only) })
+	return writeRecord(stdout, *output, backlog, inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only) }))
 }
 
 func showItem(args []string, stdout io.Writer) error {
@@ -305,7 +305,7 @@ func showItem(args []string, stdout io.Writer) error {
 		core.Item
 		OtherSections []core.Section `json:"other_sections,omitempty"`
 	}{item, withoutField(item.Sections)}
-	return writeRecord(stdout, *output, record, func() error { return writeItem(stdout, item) })
+	return writeRecord(stdout, *output, record, inMarkdown(stdout, func(w io.Writer) error { return writeItem(w, item) }))
 }
 
 func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, only *string, deleted *bool) {

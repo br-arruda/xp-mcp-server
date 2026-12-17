@@ -215,7 +215,7 @@ func TestWhatWasGivenIsFilledInAndCanBeChangedAlsoAfterTheItemIsShown(t *testing
 	if stdout != "Story 3 created in iteration 1.\n" || stderr != "" || status != 0 {
 		t.Fatalf("printed %q, error output %q, exit status %d; what was seen ends with\n%s", stdout, stderr, status, person.end())
 	}
-	person.checkSeen("Story: Sign in now\nIteration: 1\nStatus: pending\nPriority: high\nDepends on: 9, 1\nPoints: 5\nTheme: Access\nOrigin: A talk\n\n"+
+	person.checkSeen("# Story: Sign in now\n\n- **Iteration:** 1\n- **Status:** pending\n- **Priority:** high\n- **Depends on:** 9, 1\n- **Points:** 5\n- **Theme:** Access\n- **Origin:** A talk\n\n"+
 		"## Acceptance criteria\n\n- [ ] One\n- [ ] Two\n", "9: not in the records yet", "Story: Other\n")
 	if got := readItem(t, checkout, "3"); got.Title != "Other" || got.Points != 5 || !reflect.DeepEqual(got.DependsOn, []int{9, 1}) || got.AcceptanceCriteria != "- [ ] One\n- [ ] Two" {
 		t.Errorf("created %+v", got)

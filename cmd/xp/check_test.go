@@ -18,9 +18,9 @@ func projectToCorrect(t *testing.T, checkout string) (problems string) {
 	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story three")
 	replaceInFile(t, recordPath("feature-a/it01/iteration.md"), "status: open", "status: closed\nending: finished")
 	replaceInFile(t, recordPath("feature-a/it02/S003.md"), "status: pending", "status: waiting")
-	return "\nTo correct by hand:\n" +
-		"  " + recordPath("feature-a/it02/S003.md") + `:3: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted` + "\n" +
-		"  " + recordPath("feature-a/it01/S001.md") + ": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, " +
+	return "\n**To correct by hand:**\n\n- " +
+		recordPath("feature-a/it02/S003.md") + `:3: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted` + "\n" +
+		"- " + recordPath("feature-a/it01/S001.md") + ": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, " +
 		"or open the iteration again in its file\n"
 }
 
@@ -40,21 +40,21 @@ func TestTheTablesMarkInTheRowTheItemThatHasSomethingToCorrect(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	problems := projectToCorrect(t, checkout)
 
-	items := mustRun(t, checkout, "list", "items")
-	iteration := mustRun(t, checkout, "show", "iteration", "1")
-	backlog := mustRun(t, checkout, "backlog")
+	items := unpadded(mustRun(t, checkout, "list", "items"))
+	iteration := unpadded(mustRun(t, checkout, "show", "iteration", "1"))
+	backlog := unpadded(mustRun(t, checkout, "backlog"))
 
-	if want := "Project feature-a\n\n" +
-		"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE        NEEDS\n" +
-		"1 !     story  1          normal    ready   2         Story one\n" +
-		"2       story  2          normal    ready   -         Story two\n" +
-		"3 !     story  2          normal    -       -         Story three\n" + problems; items != want {
+	if want := "# Project feature-a\n\n" +
+		"| NUMBER | TYPE | ITERATION | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 ! | story | 1 | normal | ready | 2 | Story one | |\n" +
+		"| 2 | story | 2 | normal | ready | - | Story two | |\n" +
+		"| 3 ! | story | 2 | normal | - | - | Story three | |\n" + problems; items != want {
 		t.Errorf("xp list items printed\n%s\nwant\n%s", items, want)
 	}
-	if !strings.Contains(iteration, "\n1 !  ") {
+	if !strings.Contains(iteration, "\n| 1 ! |") {
 		t.Errorf("xp show iteration 1 printed\n%s\nwant story 1 marked", iteration)
 	}
-	if !strings.Contains(backlog, "\n  2       S     normal ") || !strings.Contains(backlog, "\n  3 !     S     normal ") || !strings.HasSuffix(backlog, problems) {
+	if !strings.Contains(backlog, "\n| 2 | S | normal |") || !strings.Contains(backlog, "\n| 3 ! | S | normal |") || !strings.HasSuffix(backlog, problems) {
 		t.Errorf("xp backlog printed\n%s\nwant story 3 marked, and story 2 not", backlog)
 	}
 }
@@ -70,7 +70,7 @@ func TestCheckListsAllThatIsToCorrectInTheProjectWithExitStatusOneAndWritesNothi
 	asJSON, _, jsonStatus := runXP(t, checkout, "check", "--project", "feature-a", "--output", "json")
 
 	unjudged := "\nThe priorities and the dependencies are judged once the files above are right.\n"
-	if want := "Project feature-a\n" + problems + unjudged; asText != want || stderr != "" || status != 1 {
+	if want := "# Project feature-a\n" + problems + unjudged; asText != want || stderr != "" || status != 1 {
 		t.Errorf("xp check: printed\n%s\nerror output %q, exit status %d; want\n%s\nnothing and 1", asText, stderr, status, want)
 	}
 	answer := decode(t, asJSON)
@@ -103,7 +103,7 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	projectWithAStory(t, checkout, "feature-a")
 	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "--priority", "high", "--depends-on", "1", "Story two")
 	proposal := "1 is normal, but is needed by 2 (high); raise 1 or lower 2"
-	toThinkAbout := "\nTo think about:\n  " + proposal + "\n"
+	toThinkAbout := "\n**To think about:**\n\n- " + proposal + "\n"
 
 	alone := mustRun(t, checkout, "check")
 	asJSON := decode(t, mustRun(t, checkout, "check", "--output", "json"))
@@ -122,7 +122,7 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	if found, _ := asJSON["proposals"].([]any); len(found) != 1 || found[0] != proposal {
 		t.Errorf("xp check --output json printed %v, want the proposal", asJSON)
 	}
-	if !strings.Contains(both, "\nTo correct by hand:\n") || !strings.HasSuffix(both, toThinkAbout) || status != 1 {
+	if !strings.Contains(both, "\n**To correct by hand:**\n\n- ") || !strings.HasSuffix(both, toThinkAbout) || status != 1 {
 		t.Errorf("xp check: printed\n%s\nexit status %d; want what is to correct, then\n%s\nand 1", both, status, toThinkAbout)
 	}
 }
@@ -142,11 +142,11 @@ func TestWhileAFileHasAProblemOneLineBelowItIsInPlaceOfWhatToThinkAbout(t *testi
 	sound := mustRun(t, checkout, "show", "iteration", "1")
 
 	for command, printed := range map[string]string{"check": check, "show iteration 2": broken} {
-		if !strings.Contains(printed, "\nTo correct by hand:\n") || !strings.HasSuffix(printed, unjudged) || strings.Contains(printed, "To think about") {
+		if !strings.Contains(printed, "\n**To correct by hand:**\n\n- ") || !strings.HasSuffix(printed, unjudged) || strings.Contains(printed, "To think about") {
 			t.Errorf("xp %s printed\n%s\nwant what is to correct, and then only\n%s", command, printed, unjudged)
 		}
 	}
-	elsewhere := "\nThe priorities and the dependencies are judged once every file of the project is right; run xp check, which shows what to correct.\n"
+	elsewhere := "\nThe priorities and the dependencies are judged once every file of the project is right; run `xp check`, which shows what to correct.\n"
 	if !strings.HasSuffix(sound, elsewhere) || strings.Contains(sound, "To correct by hand") || strings.Contains(sound, "To think about") || status != 1 {
 		t.Errorf("xp show iteration 1 printed\n%s\nwant it to end with\n%s; xp check ended with %d, want 1", sound, elsewhere, status)
 	}
@@ -231,7 +231,7 @@ func TestEachAdviceOfAProposalIsTakenByXPAndEndsIt(t *testing.T) {
 				if name == "may leave" {
 					said = c.proposal
 				}
-				if !strings.Contains(before, "\n  "+c.proposal+"\n") || strings.Contains(after, said) {
+				if !strings.Contains(before, "\n- "+c.proposal+"\n") || strings.Contains(after, said) {
 					t.Errorf("xp check printed\n%s\nand after the advice\n%s\nwant %q only in the first", before, after, c.proposal)
 				}
 			})
@@ -309,7 +309,7 @@ func TestAnItemDiscardedInAFinishedIterationIsCorrectedInTheFileOfTheIteration(t
 
 	found, _, status := runXP(t, checkout, "check")
 
-	want := "Project feature-a\n\nTo correct by hand:\n  " + recordPath("feature-a/it01/S001.md") +
+	want := "# Project feature-a\n\n**To correct by hand:**\n\n- " + recordPath("feature-a/it01/S001.md") +
 		": the story is discarded, but iteration 1 ended as finished; write ending: ended, and a reason, in the file of the iteration\n"
 	if found != want || status != 1 {
 		t.Errorf("xp check: printed\n%s\nexit status %d; want\n%s\nand 1", found, status, want)

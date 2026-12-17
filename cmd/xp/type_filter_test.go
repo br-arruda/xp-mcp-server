@@ -24,22 +24,22 @@ func TestBacklogOfOneTypeLeavesOutTheIterationsWithNoneAndCountsTheWholeIteratio
 		t.Fatal(err)
 	}
 
-	if want := "Project feature-a\n\nThere is no open spike in this project.\n"; none != want {
+	if want := "# Project feature-a\n\nThere is no open spike in this project.\n"; none != want {
 		t.Errorf("xp backlog --type spike with no spike printed %q, want %q", none, want)
 	}
-	spikes := "Project feature-a\n\nIteration 1: First    0 of 3 done\n\n" +
-		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
-		"  2       K     normal    ready   30min     " + today() + "  Spike one\n"
-	stories := "Project feature-a\n\nIteration 1: First    0 of 3 done\n\n" +
-		"  NUMBER  TYPE  PRIORITY  STATUS       ESTIMATE  CREATED     TITLE      NEEDS\n" +
-		"  1       S     normal    in progress  2 points  " + today() + "  Story one\n" +
-		"  3       S     normal    waiting      -         " + today() + "  Story two  2\n" +
-		"\n  In progress:\n    1  " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
-		"\nIteration 2: Second    0 of 1 done\n\n" +
-		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE        NEEDS\n" +
-		"  4       S     normal    ready   -         " + today() + "  Story three\n"
+	spikes := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 3 done\n\n" +
+		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 2 | K | normal | ready | 30min | " + today() + " | Spike one | |\n"
+	stories := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 3 done\n\n" +
+		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | S | normal | in progress | 2 points | " + today() + " | Story one | |\n" +
+		"| 3 | S | normal | waiting | - | " + today() + " | Story two | 2 |\n" +
+		"\n**In progress:**\n\n- 1: " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
+		"\n## Iteration 2: Second\n\n0 of 1 done\n\n" +
+		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 4 | S | normal | ready | - | " + today() + " | Story three | |\n"
 	for given, want := range map[string]string{"spike": spikes, "K": spikes, "story": stories, "S": stories} {
-		if got := mustRun(t, checkout, "backlog", "--type", given); got != want {
+		if got := unpadded(mustRun(t, checkout, "backlog", "--type", given)); got != want {
 			t.Errorf("xp backlog --type %s printed\n%s\nwant\n%s", given, got, want)
 		}
 	}

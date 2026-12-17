@@ -193,7 +193,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	if !reflect.DeepEqual(read, done) {
 		t.Errorf("read_item returned %v, want %v", read, done)
 	}
-	if want := "Project feature-a\n\nIteration 1: First    1 of 1 done\n"; printed != want || stderr != "" || status != 0 {
+	if want := "# Project feature-a\n\n## Iteration 1: First\n\n1 of 1 done\n"; printed != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, want)
 	}
 }

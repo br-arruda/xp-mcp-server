@@ -46,7 +46,7 @@ func TestShowBacklogAndTheListOfIterationsWithOutputJSONOrYAMLPrintWhatTheToolsA
 				run.args, stdout, stderr, status, run.want)
 		}
 	}
-	if text, _, _ := runXP(t, checkout, "show", "--output", "text", "1"); !strings.HasPrefix(text, "Story 1: Story one\n") {
+	if text, _, _ := runXP(t, checkout, "show", "--output", "text", "1"); !strings.HasPrefix(text, "# Story 1: Story one\n") {
 		t.Errorf("xp show --output text printed %q, want what xp show prints", text)
 	}
 	_, stderr, status := runXP(t, checkout, "show", "--output", "json", "9")

@@ -33,25 +33,25 @@ func projectWithBlocks(t *testing.T) (checkout, one, two string) {
 func TestWhatIsBlockedIsShownApartWithTheReasonBelowTheTables(t *testing.T) {
 	checkout, one, two := projectWithBlocks(t)
 
-	backlog := mustRun(t, checkout, "backlog")
+	backlog := unpadded(mustRun(t, checkout, "backlog"))
 	items := mustRun(t, checkout, "list", "items", "--status", "blocked")
 	iteration := mustRun(t, checkout, "show", "iteration", "1")
-	iterations := mustRun(t, checkout, "list", "iterations")
+	iterations := unpadded(mustRun(t, checkout, "list", "iterations"))
 	ofType := mustRun(t, checkout, "backlog", "--type", "spike")
 
-	for _, row := range []string{"\n  1       S     normal    blocked  ", "\n  2       S     normal    blocked  ", "\n  3       S     normal    waiting  ",
-		"\n  In progress:\n    1  on laptop, since ", "\n\n  Blocked:\n    1  " + one + "\n    2  " + two + "\n"} {
+	for _, row := range []string{"\n| 1 | S | normal | blocked |", "\n| 2 | S | normal | blocked |", "\n| 3 | S | normal | waiting |",
+		"\n**In progress:**\n\n- 1: on laptop, since ", "\n\n**Blocked:**\n\n- 1: " + one + "\n- 2: " + two + "\n"} {
 		if !strings.Contains(backlog, row) {
 			t.Errorf("xp backlog printed\n%s\nwant %q", backlog, row)
 		}
 	}
-	if !strings.HasSuffix(items, "\n\nBlocked:\n  1  "+one+"\n  2  "+two+"\n") || strings.Contains(items, "Story three") {
+	if !strings.HasSuffix(items, "\n\n**Blocked:**\n\n- 1: "+one+"\n- 2: "+two+"\n") || strings.Contains(items, "Story three") {
 		t.Errorf("xp list items --status blocked printed\n%s\nwant the two with their reasons", items)
 	}
-	if !strings.Contains(iteration, "\n\nBlocked:\n  1  "+one+"\n  2  "+two+"\n") {
+	if !strings.Contains(iteration, "\n\n**Blocked:**\n\n- 1: "+one+"\n- 2: "+two+"\n") {
 		t.Errorf("xp show iteration printed\n%s\nwant the reasons", iteration)
 	}
-	if !strings.Contains(iterations, "IN PROGRESS  READY  BLOCKED  WAITING  DONE") || !strings.Contains(iterations, "  0            0      2        1        0 ") {
+	if !strings.Contains(iterations, "| IN PROGRESS | READY | BLOCKED | WAITING | DONE |") || !strings.Contains(iterations, "| 0 | 0 | 2 | 1 | 0 |") {
 		t.Errorf("xp list iterations printed\n%s\nwant the two blocked apart", iterations)
 	}
 	if strings.Contains(ofType, "Story") {
@@ -67,7 +67,7 @@ func TestTheBlockOfAnItemIsShownAndTakenAwayAtTheCommandLine(t *testing.T) {
 	_, blank, blankStatus := runXP(t, checkout, "edit", "--blocked", " ", "2")
 	free := mustRun(t, checkout, "edit", "--blocked", "", "2")
 
-	if !strings.Contains(shown, "\nStatus: pending\nBlocked: "+two+"\n") {
+	if !strings.Contains(shown, "\n- **Status:** pending\n- **Blocked:** "+two+"\n") {
 		t.Errorf("xp show printed\n%s\nwant the block below the status", shown)
 	}
 	if !strings.HasPrefix(refused, "xp status: story 2 is blocked: "+two+"; to start it, ") || status != 1 {
@@ -90,7 +90,7 @@ func TestTheCriteriaLeftAndTheListsOfSectionsSayWhyAnItemIsBlocked(t *testing.T)
 	sections := mustRun(t, checkout, "list", "items", "--only", "acceptance_criteria")
 	iterations := mustRun(t, checkout, "list", "iterations", "--output", "json")
 
-	if want := "\nStory 2: Story two\n  Iteration 1, blocked: " + two + ", normal priority; 0 of 1 met"; !strings.Contains(criteria, want) {
+	if want := "\n## Story 2: Story two\n\nIteration 1, blocked: " + two + ", normal priority; 0 of 1 met"; !strings.Contains(criteria, want) {
 		t.Errorf("xp list criteria printed\n%s\nwant %q", criteria, want)
 	}
 	for _, part := range []string{`"status": "pending"`, `"blocked": "The other machine is not ready"`, `"blocked_at": "20`} {
@@ -122,7 +122,7 @@ func TestAReasonOfManyLinesIsOneLineBelowTheTable(t *testing.T) {
 	checkout, _, _ := projectWithBlocks(t)
 	mustRun(t, checkout, "edit", "--blocked", "The machine\n    9  is not\tready", "2")
 
-	if printed := mustRun(t, checkout, "backlog"); !strings.Contains(printed, "\n    2  The machine 9 is not ready (since ") {
+	if printed := mustRun(t, checkout, "backlog"); !strings.Contains(printed, "\n- 2: The machine 9 is not ready (since ") {
 		t.Errorf("xp backlog printed\n%s\nwant the reason in one line", printed)
 	}
 }
