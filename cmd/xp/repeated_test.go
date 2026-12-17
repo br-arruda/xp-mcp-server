@@ -37,7 +37,7 @@ func TestCriteriaAndUncertaintiesGivenMoreThanOnceAreAllKeptAsAListInTheirOrder(
 			mustRun(t, checkout, repeated([]string{"edit"}, "--acceptance-criteria", "3")...)
 
 			for number, heading := range map[string]string{"1": "Acceptance criteria", "2": "Uncertainties", "3": "Acceptance criteria"} {
-				if text, want := mustRun(t, checkout, "show", "text", number), "\n## "+heading+"\n\n"+run.want+"\n"; text != want {
+				if text, want := mustRun(t, checkout, "show", "--only", heading, number), "\n\n## "+heading+"\n\n"+run.want+"\n"; !strings.HasSuffix(text, want) {
 					t.Errorf("the text of %s is\n%s\nwant\n%s", number, text, want)
 				}
 			}
@@ -87,8 +87,8 @@ func TestAnyOtherFlagGivenTwiceIsRefusedInEveryCommandNamingIt(t *testing.T) {
 		"show --deleted --deleted=false 1":                       "deleted",
 		"show iteration --output json --output yaml 1":           "output",
 		"show --output json --output yaml iteration 1":           "output",
-		"show text --output json --output yaml 1":                "output",
-		"show --path --path text 1":                              "path",
+		"show --only result --only decisions 1":                  "only",
+		"show iteration --only goal --only review 1":             "only",
 		"show settings --output json --output yaml":              "output",
 		"create project --output json --output yaml b":           "output",
 		"create iteration --project a --project b Next":          "project",

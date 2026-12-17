@@ -73,7 +73,7 @@ func TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneL
 	for _, line := range strings.Split(blocks[2], "\n") {
 		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	want := "mcp|backlog|check|list projects|list iterations|list items|stories|spikes|show [story|spike]|show iteration|show text [story|spike|iteration]|show settings|" +
+	want := "mcp|backlog|check|list projects|list iterations|list items|stories|spikes|show [story|spike]|show iteration|show settings|" +
 		"create project|create iteration|create story|create spike|edit [story|spike]|edit text [story|spike|iteration]|edit iteration|edit project|edit settings|move [story|spike]|" +
 		"status [story|spike]|close iteration|delete [story|spike]|recover [story|spike]|sync|setup|install skill"
 	if blocks[0] != "usage: xp <verb> [type] [flags] <number>" || !strings.Contains(blocks[1], "type may be left out") ||
@@ -259,7 +259,7 @@ func decode(t *testing.T, text string) map[string]any {
 	return decoded
 }
 
-func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWritesTheMergeThatXPShowTextPrints(t *testing.T) {
+func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWritesTheMerge(t *testing.T) {
 	for _, journey := range []struct {
 		name, recordType, file, before string
 		byPerson                       func(t *testing.T) []string
@@ -297,11 +297,8 @@ func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWri
 			checkBody(t, recordPath("feature-a/it01/"+journey.file), journey.before+"Person.\n")
 			merged := journey.before + "Person.\nAssistant.\n"
 			callTool(t, session, "change_text", withText(record, merged, current["version"]))
-			printed, stderr, status := runBuiltXP(t, checkout, "show", "text", journey.recordType, "1")
 
-			if printed != merged || stderr != "" || status != 0 {
-				t.Errorf("xp show text: printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, merged)
-			}
+			checkBody(t, recordPath("feature-a/it01/"+journey.file), merged)
 		})
 	}
 }

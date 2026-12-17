@@ -29,9 +29,8 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
   list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
-  show [story|spike]                 print a story or a spike whole
-  show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel
-  show text [story|spike|iteration]  print the text of a story, a spike or an iteration as it is in the file
+  show [story|spike]                 print a story or a spike whole, or only the sections that --only names
+  show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel, or only the sections that --only names
   show settings                      print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
   create project                     create a project in this repository
   create iteration                   create an open iteration in the project
@@ -261,19 +260,18 @@ func showItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, iterationType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return showIteration(rest, stdout)
 	}
-	if rest, named := withoutType(args, textType, func(flags *flag.FlagSet) { textFlags(flags) }); named {
-		return showText(rest, stdout)
+	if _, named := withoutType(args, textType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
+		return invalidValue{`there is no "show text": "xp show [story|spike|iteration] <number>" prints all the text, and --only the sections that it names`}
 	}
 	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
 		return showSettings(rest, stdout)
 	}
 	flags := flag.NewFlagSet("show", flag.ContinueOnError)
-	project, output, deleted := showFlags(flags)
+	project, output, only, deleted := showFlags(flags)
 	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = `An iteration is shown with "xp show iteration <number>", ` +
-			`the text of a story, a spike or an iteration with "xp show text [story|spike|iteration] <number>", ` +
 			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings".`
 		return asked
 	}
@@ -292,6 +290,9 @@ func showItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if *only != "" {
+		return shown{item.Type, item.Number, item.Title, item.Version, item.Problems, item.Sections}.write(stdout, *output, *only)
+	}
 	record := struct {
 		core.Item
 		OtherSections []core.Section `json:"other_sections,omitempty"`
@@ -299,8 +300,8 @@ func showItem(args []string, stdout io.Writer) error {
 	return writeRecord(stdout, *output, record, func() error { return writeItem(stdout, item) })
 }
 
-func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, deleted *bool) {
-	return projectFlag(flags), outputFlag(flags), flags.Bool("deleted", false, "print a deleted story or spike")
+func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, only *string, deleted *bool) {
+	return projectFlag(flags), outputFlag(flags), onlyFlag(flags), flags.Bool("deleted", false, "print a deleted story or spike")
 }
 
 var textTypeWords = []string{"story", "spike", iterationType}
@@ -311,10 +312,6 @@ const (
 	textType      = "text"
 	settingsType  = "settings"
 )
-
-func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path *bool) {
-	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file")
-}
 
 // The words "iteration", "project", "text" and "settings" are the type of what is shown or edited, so like any type
 // they may come before or after the flags.
@@ -330,41 +327,6 @@ func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest [
 		return nil, false
 	}
 	return slices.Concat(args[:len(args)-flags.NArg()], flags.Args()[1:]), true
-}
-
-func showText(args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("show text", flag.ContinueOnError)
-	project, output, path := textFlags(flags)
-	recordType, positional, err := parseTyped(flags, args, textTypeWords, numberArgument)
-	if err != nil {
-		return err
-	}
-	outputGiven := false
-	flags.Visit(func(given *flag.Flag) { outputGiven = outputGiven || given.Name == "output" })
-	if *path && outputGiven {
-		return misuse{"--path prints only the path, so it takes no --output"}
-	}
-	workspace, err := openWorkspace()
-	if err != nil {
-		return err
-	}
-	name := core.ItemName{Project: *project, Number: positional[0], Type: recordType}
-	if *path {
-		textPath, err := workspace.TextPath(name)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(stdout, textPath)
-		return err
-	}
-	text, err := workspace.ReadText(name)
-	if err != nil {
-		return err
-	}
-	return writeRecord(stdout, *output, text, func() error {
-		_, err := io.WriteString(stdout, text.Text)
-		return err
-	})
 }
 
 func moveItem(args []string, stdout io.Writer) error {

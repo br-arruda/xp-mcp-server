@@ -43,16 +43,6 @@ func (w Workspace) ReadText(name ItemName) (text Text, err error) {
 	return text, err
 }
 
-// The path is answered without reading the text, so that it is known even when the file is broken.
-func (w Workspace) TextPath(name ItemName) (path string, err error) {
-	err = w.read(name.Project, func(project records.Project, _ fs.FS) error {
-		record, err := findTextRecord(project, name)
-		path = w.pathOf(record.path)
-		return err
-	})
-	return path, err
-}
-
 type textRecord struct {
 	recordType string
 	number     int

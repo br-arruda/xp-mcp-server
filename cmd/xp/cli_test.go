@@ -629,11 +629,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"check", "--help"}, "usage: xp check [flags]\n", []string{"-project", "-output"}},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
 		{[]string{"show", "--help"}, "usage: xp show [story|spike] [flags] <number>\nAn iteration is shown with \"xp show iteration <number>\", " +
-			"the text of a story, a spike or an iteration with \"xp show text [story|spike|iteration] <number>\", " +
 			"and where the records and each artifact of the project live, the language of the records and their sections with \"xp show settings\".\n",
-			[]string{"-project", "-output", "-deleted"}},
+			[]string{"-project", "-output", "-only", "-deleted"}},
 		{[]string{"show", "settings", "--help"}, "usage: xp show settings [flags]\n", []string{"-project", "-output"}},
-		{[]string{"show", "text", "--help"}, "usage: xp show text [story|spike|iteration] [flags] <number>\n", []string{"-project", "-output", "-path"}},
 		{[]string{"create", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"list", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"close", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
@@ -642,7 +640,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"list", "items", "--help"}, "usage: xp list items [flags]\n", []string{"-project", "-output", "-iteration", "-status", "-deleted"}},
 		{[]string{"list", "stories", "--help"}, "usage: xp list stories [flags]\n", []string{"-iteration", "-status", "-deleted"}},
 		{[]string{"list", "spikes", "--help"}, "usage: xp list spikes [flags]\n", []string{"-iteration", "-status", "-deleted"}},
-		{[]string{"show", "iteration", "--help"}, "usage: xp show iteration [flags] <number>\n", []string{"-project", "-output"}},
+		{[]string{"show", "iteration", "--help"}, "usage: xp show iteration [flags] <number>\n", []string{"-project", "-output", "-only"}},
 		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <title>\n", []string{"-project"}},
 		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <title>\n",

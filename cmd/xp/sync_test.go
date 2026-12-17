@@ -246,7 +246,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 			mustRun(t, checkout, "create", "project", "feature-a")
 			mustRun(t, checkout, "create", "iteration", "First")
 			createStory(t, checkout, "One")
-			text := mustRun(t, checkout, "show", "text", "1")
+			_, text := splitRecord(t, recordPath("feature-a/it01/S001.md"))
 			mustWrite(t, filepath.Join(checkout, "mine.md"), strings.Replace(text, "It works.", "It works.\n\nBy a.", 1))
 			mustWrite(t, filepath.Join(checkout, "theirs.md"), notes)
 			on("b")

@@ -171,6 +171,7 @@ func showIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("show iteration", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
+	only := onlyFlag(flags)
 	err := parse(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
@@ -189,6 +190,9 @@ func showIteration(args []string, stdout io.Writer) error {
 	iteration, err := workspace.ReadIteration(*project, flags.Arg(0))
 	if err != nil {
 		return err
+	}
+	if *only != "" {
+		return shown{iterationType, iteration.Number, iteration.Title, "", iteration.Problems, iteration.Sections}.write(stdout, *output, *only)
 	}
 	record := struct {
 		core.WholeIteration

@@ -257,7 +257,7 @@ func TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingAndKeepsThePers
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	story := recordPath("feature-a/it01/S001.md")
-	version := decode(t, mustRun(t, checkout, "show", "text", "--output", "json", "1"))["version"].(string)
+	version := versionOfText(t, checkout)
 	standInEditor(t, `printf 'Theirs.\n' >> `+story+`; printf 'Mine.\n' > "$1"`)
 
 	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "text", "1")

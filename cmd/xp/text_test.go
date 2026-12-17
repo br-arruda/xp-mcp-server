@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
@@ -47,83 +48,13 @@ func splitRecord(t *testing.T, path string) (fields, body string) {
 	return fields + "\n---\n", body
 }
 
-func TestShowTextPrintsTheTextExactlyAsItIsSoThatItCanBePiped(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
-	projectWithAStory(t, checkout, "feature-a")
-	content := storyText + "\ttabs, ç\r\nno final newline"
-	changeBody(t, recordPath("feature-a/it01/S001.md"), content)
-	changeBody(t, recordPath("feature-a/it01/iteration.md"), "Lessons.\n")
-
-	for _, run := range []struct {
-		args   []string
-		stdout string
-	}{
-		{[]string{"show", "text", "1"}, content},
-		{[]string{"show", "text", "story", "S001"}, content},
-		{[]string{"show", "text", "iteration", "1"}, "Lessons.\n"},
-	} {
-		stdout, stderr, status := runBuiltXP(t, checkout, run.args...)
-
-		if stdout != run.stdout || stderr != "" || status != 0 {
-			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.stdout)
-		}
+func versionOfText(t *testing.T, checkout string) string {
+	t.Helper()
+	text, err := mustOpen(t, checkout).ReadText(core.ItemName{Number: "1"})
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestShowTextPrintsOnlyThePathOrWhatTheToolAnswersAndTakesTheTypeAfterTheFlags(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
-	projectWithAStory(t, checkout, "feature-a")
-	story, iteration := recordPath("feature-a/it01/S001.md"), recordPath("feature-a/it01/iteration.md")
-	answer := `{
-  "project": "feature-a",
-  "type": "iteration",
-  "number": 1,
-  "path": "` + iteration + `",
-  "text": "",
-  "version": "e3b0c44298fc1c14"
-}
-`
-
-	for _, run := range []struct {
-		args           []string
-		stdout, stderr string
-		status         int
-	}{
-		{[]string{"show", "text", "--path", "1"}, story + "\n", "", 0},
-		{[]string{"show", "text", "--project", "feature-a", "--path", "iteration", "it01"}, iteration + "\n", "", 0},
-		{[]string{"show", "--path", "text", "story", "1"}, story + "\n", "", 0},
-		{[]string{"show", "text", "--output", "json", "iteration", "1"}, answer, "", 0},
-		{[]string{"show", "--output", "json", "text", "iteration", "1"}, answer, "", 0},
-		{[]string{"show", "text", "--output", "yaml", "1"}, "number: 1\npath: " + story + "\nproject: feature-a\ntext: ", "", 0},
-		{[]string{"show", "text", "spike", "1"}, "", "xp show: 1 is a story, not a spike\n", 1},
-	} {
-		stdout, stderr, status := runXP(t, checkout, run.args...)
-
-		if !strings.HasPrefix(stdout, run.stdout) || (run.stdout == "") != (stdout == "") || stderr != run.stderr || status != run.status {
-			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, %q and %d",
-				run.args, stdout, stderr, status, run.stdout, run.stderr, run.status)
-		}
-	}
-}
-
-func TestShowTextRefusesThePathTogetherWithAnOutputFormat(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
-	projectWithAStory(t, checkout, "feature-a")
-
-	for _, args := range [][]string{
-		{"show", "text", "--path", "--output", "json", "1"},
-		{"show", "--output", "text", "text", "--path", "1"},
-	} {
-		stdout, stderr, status := runXP(t, checkout, args...)
-
-		want := "xp show: --path prints only the path, so it takes no --output\n"
-		if stdout != "" || !strings.HasPrefix(stderr, want) || status != 2 {
-			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, %q and 2", args, stdout, stderr, status, want)
-		}
-	}
+	return text.Version
 }
 
 func TestEditTextFromAFileOrTheStandardInputReplacesTheTextOrAppendsToIt(t *testing.T) {
@@ -190,7 +121,7 @@ func TestEditTextFromAFileOfATextChangedMeanwhileWritesNothingAndSaysWhereTheTex
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	story := recordPath("feature-a/it01/S001.md")
-	version := decode(t, mustRun(t, checkout, "show", "text", "--output", "json", "1"))["version"].(string)
+	version := versionOfText(t, checkout)
 	source := filepath.Join(t.TempDir(), "source")
 	if err := syscall.Mkfifo(source, 0o600); err != nil {
 		t.Fatal(err)
