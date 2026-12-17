@@ -12,11 +12,16 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
-// DownloadHooks uses the network, so it is for who holds no lock.
-func (s Store) DownloadHooks() error { return s.preCommit("install-hooks") }
+// DownloadHooks brings what the hooks that the person accepted need. It uses the network, so it is for who holds no lock.
+func (s Store) DownloadHooks() error { return s.downloadHooks(acceptedHooks) }
 
-func (s Store) preCommit(command string) error {
-	cmd := program.Command(context.Background(), program.PreCommit, command)
+// downloadHooks takes the configuration from a copy, because with no lock a sync may change the one at the root.
+func (s Store) downloadHooks(kept string) error {
+	return s.preCommit("install-hooks", "--config", filepath.Join(".git", kept, hooksFile))
+}
+
+func (s Store) preCommit(command string, args ...string) error {
+	cmd := program.Command(context.Background(), program.PreCommit, append([]string{command}, args...)...)
 	cmd.Dir, cmd.Env = s.root, ofThePerson()
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("pre-commit %s failed: %w\n%s", command, err, strings.TrimSpace(string(output)))

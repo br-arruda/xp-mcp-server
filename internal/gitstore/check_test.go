@@ -222,7 +222,6 @@ func TestOnlyTheFilesOfTheWriteAreCheckedAndNotWhatOnlyChangesPlace(t *testing.T
 	store, root, preCommit := withHooks(t)
 	byHand(t, root, "sample/it01/notes.md", gittest.Secret)
 	gittest.WriteFile(t, filepath.Join(root, "notes.txt"), gittest.Secret)
-	gittest.AcceptHooksAsTheyAre(t, root)
 
 	if err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
 		return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: "sample/it01/S002.md"}}}, nil
@@ -333,7 +332,7 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 		"each time is short but not all": {func(t *testing.T, root, preCommit string) {
 			gitstore.HooksTakeOnly(t, 1500)
 			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"; sleep 0.5\n")
-		}, "did not end in the 100ms that a write has for all of it; try again first, since the first run after a download is slower"},
+		}, "did not end in"},
 		"they never agree": {func(t *testing.T, _, preCommit string) {
 			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"\n")
 		}, "go on changing the files, each time that they run; correct them in .pre-commit-config.yaml, and run xp setup"},

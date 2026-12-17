@@ -22,6 +22,7 @@ func TestHooksThatThePersonDidNotAcceptRunForNoWriteAndAReadingGoesOn(t *testing
 	for name, change := range map[string]func(t *testing.T, root string){
 		"another file at the root": func(t *testing.T, root string) {
 			gittest.WriteFile(t, filepath.Join(root, ".markdownlint-cli2.cjs"), "run()\n")
+			gittest.Git(t, root, "add", ".markdownlint-cli2.cjs")
 		},
 		"a file at the root that is gone": func(t *testing.T, root string) {
 			if err := os.Remove(filepath.Join(root, markdownFile)); err != nil {
@@ -137,13 +138,13 @@ func TestAMergeThatBringsOtherHooksIsConcludedOnlyWithThemAccepted(t *testing.T)
 	}
 }
 
-func TestAFileThatComesToTheRootDuringAWriteDoesNotGoToTheHooks(t *testing.T) {
+func TestAFileAtTheRootThatChangesDuringAWriteDoesNotGoToTheHooks(t *testing.T) {
 	store, root, preCommit := withHooks(t)
-	gittest.BeforeGit(t, "status", "echo 'run()' > "+filepath.Join(root, ".markdownlint-cli2.cjs"))
+	gittest.BeforeGit(t, "status", "echo 'repos: [other]' > "+filepath.Join(root, hooksFile))
 
 	err := write(store, "more", story, before+"more\n")
 
-	checkHooksRefuse(t, root, err, append(asksForSetup(root), ".markdownlint-cli2.cjs")...)
+	checkHooksRefuse(t, root, err, append(asksForSetup(root), hooksFile)...)
 	checkHookCalls(t, preCommit)
 	checkContent(t, root, story, before)
 }
@@ -171,6 +172,41 @@ func TestTheCodeOfASpikeIsNoConfigurationOfTheHooksAndIsSearchedAllTheSame(t *te
 	checkHooksRefuse(t, root, write(store, "more", story, before), "false-rule")
 	byHand(t, root, spike+".markdownlint-cli2.cjs", "FOREIGN\n")
 	checkHooksRefuse(t, root, write(store, "more", story, before), spike+".markdownlint-cli2.cjs is foreign")
+}
+
+func TestAFileAtTheRootThatGitDoesNotTrackIsNeitherAskedAboutNorSeenByTheHooks(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+	gittest.WriteFile(t, filepath.Join(root, ".git/info/exclude"), ".env\n.gitleaks.toml\n")
+	for _, stray := range []string{".DS_Store", ".env", ".gitleaks.toml"} {
+		gittest.WriteFile(t, filepath.Join(root, stray), "mine\n")
+	}
+	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo at the root: $(ls -A | grep '^[.]') >> "+preCommit+"/calls\n")
+
+	mustWrite(t, store, "more", story, before+"more\n")
+
+	checkHookCalls(t, preCommit, "run "+ofRepository+story, "at the root: .git .markdownlint.yaml .pre-commit-config.yaml")
+
+	// What git tracks counts also when a rule ignores it.
+	gittest.Git(t, root, "add", "--force", ".gitleaks.toml")
+	checkHooksRefuse(t, root, write(store, "more", story, before), append(asksForSetup(root), ".gitleaks.toml")...)
+}
+
+func TestWhatIsShownOfAFileIsWhatItHasWhateverTheAttributesSay(t *testing.T) {
+	for _, attributes := range []string{"ident", "-diff", "text eol=crlf", "working-tree-encoding=UTF-16LE", "filter=x diff=x"} {
+		t.Run(attributes, func(t *testing.T) {
+			store, root, _ := withHooks(t)
+			gittest.WriteFile(t, filepath.Join(root, ".gitattributes"), "*.yaml "+attributes+"\n")
+			gittest.WriteFile(t, filepath.Join(root, ".git/info/attributes"), "*.yaml "+attributes+"\n")
+			gittest.Git(t, root, "add", ".gitattributes")
+			gittest.WriteFile(t, filepath.Join(root, hooksFile), "entry: $Id: ; touch X $\r\n")
+
+			shown, err := store.ShowHooks()
+
+			if err != nil || !strings.Contains(shown.Changes, "\n+entry: $Id: ; touch X $"+`\r`+"\n") {
+				t.Errorf("ShowHooks() = %+v (%v), want every byte of the line", shown, err)
+			}
+		})
+	}
 }
 
 func TestASyncThatCannotBringAndHasWhatWaitsSaysEachApart(t *testing.T) {

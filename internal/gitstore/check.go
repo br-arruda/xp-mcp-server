@@ -163,16 +163,12 @@ func (w writer) furnish(room writer, files []checked) error {
 	if _, err := room.initialize(); err != nil {
 		return err
 	}
-	atRoot, err := os.ReadDir(w.root)
+	atRoot, err := w.rootOfHooks()
 	if err != nil {
 		return err
 	}
-	for _, entry := range atRoot {
-		if !entry.Type().IsRegular() {
-			continue
-		}
-		text, err := os.ReadFile(filepath.Join(w.root, entry.Name()))
-		if err = errors.Join(err, room.place(entry.Name(), content{mode: "100644", text: text})); err != nil {
+	for name, text := range atRoot {
+		if err := room.place(name, content{mode: "100644", text: text}); err != nil {
 			return err
 		}
 	}
@@ -196,7 +192,7 @@ func (w writer) furnish(room writer, files []checked) error {
 		return err
 	}
 	// The hooks run with what was copied, and the files at the root may have changed right before it.
-	return w.refuseOtherHooks(room.root)
+	return w.refuseOtherHooks(room.Store)
 }
 
 func (w writer) place(file string, wanted content) error {

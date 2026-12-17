@@ -2,6 +2,7 @@ package gitstore
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
 // The files at the root that the person accepted, and the last ones that they were shown. They are in the folder of
@@ -31,19 +34,40 @@ func (o OtherHooks) Error() string {
 		strings.Join(o.files, ", ") + "; so xp runs no hook and writes nothing; run xp setup, which shows what changed and asks: the person decides, and nobody accepts for them"
 }
 
-// rootOfHooks answers by its name what each file in a folder has. Any of those at the root may be the configuration of
-// a hook, or a program that one runs. The .gitignore is of git only.
-func rootOfHooks(folder string) (map[string][]byte, error) {
-	entries, err := os.ReadDir(folder)
+// rootOfHooks answers by its name what each file at the root has that git tracks, or that xp setup writes. Any may be the
+// configuration of a hook, or a program that one runs. The .gitignore is of git only, and one that git does not track
+// came from no other host.
+func (s Store) rootOfHooks() (map[string][]byte, error) {
+	w := s.unlocked()
+	tracked, err := w.run(nil, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+	files := map[string][]byte{}
+	for _, name := range append(split(tracked), hooksFile, markdownFile) {
+		if strings.Contains(name, "/") || name == ".gitignore" {
+			continue
+		}
+		there, err := w.look(name)
+		if err != nil {
+			return nil, err
+		}
+		if strings.HasPrefix(there.mode, "100") {
+			files[name] = there.text
+		}
+	}
+	return files, nil
+}
+
+// keptHooks answers the copies that keepHooks left.
+func (s Store) keptHooks(folder string) (map[string][]byte, error) {
+	entries, err := os.ReadDir(s.git(folder))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	files := map[string][]byte{}
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || entry.Name() == ".gitignore" {
-			continue
-		}
-		if files[entry.Name()], err = os.ReadFile(filepath.Join(folder, entry.Name())); err != nil {
+		if files[entry.Name()], err = os.ReadFile(s.git(folder, entry.Name())); err != nil {
 			return nil, err
 		}
 	}
@@ -68,17 +92,17 @@ func differentIn(now, before map[string][]byte) []string {
 }
 
 // RefuseOtherHooks refuses nothing when the hooks are not accepted or have no configuration, since then none runs.
-func (s Store) RefuseOtherHooks() error { return s.refuseOtherHooks(s.root) }
+func (s Store) RefuseOtherHooks() error { return s.refuseOtherHooks(s) }
 
-func (s Store) refuseOtherHooks(folder string) error {
+func (s Store) refuseOtherHooks(where Store) error {
 	if !s.checks {
 		return nil
 	}
-	now, err := rootOfHooks(folder)
+	now, err := where.rootOfHooks()
 	if _, isThere := now[hooksFile]; err != nil || !isThere {
 		return err
 	}
-	accepted, err := rootOfHooks(s.git(acceptedHooks))
+	accepted, err := s.keptHooks(acceptedHooks)
 	if err != nil {
 		return err
 	}
@@ -103,57 +127,71 @@ type Shown struct {
 }
 
 func (s Store) ShowHooks() (Shown, error) {
-	now, err := rootOfHooks(s.root)
-	base, baseErr := rootOfHooks(s.git(acceptedHooks))
-	before, beforeErr := rootOfHooks(s.git(shownHooks))
+	now, err := s.rootOfHooks()
+	base, baseErr := s.keptHooks(acceptedHooks)
+	before, beforeErr := s.keptHooks(shownHooks)
 	if err := errors.Join(err, baseErr, beforeErr); err != nil {
 		return Shown{}, err
 	}
 	if len(base) == 0 {
 		base = map[string][]byte{hooksFile: []byte(defaultHooks), markdownFile: []byte(defaultMarkdown)}
 	}
-	different := differentIn(now, base)
-	if len(different) == 0 {
-		return Shown{files: now, IsKnown: true}, nil
-	}
 	if err := s.keepHooks(shownHooks, now); err != nil {
 		return Shown{}, err
 	}
 	var changes strings.Builder
-	for _, name := range different {
-		text, err := s.showChange(name, base, now)
+	for _, name := range differentIn(now, base) {
+		text, err := showChange(name, base, now)
 		if err != nil {
 			return Shown{}, err
 		}
 		changes.WriteString(text)
 	}
-	return Shown{files: now, Changes: changes.String(), IsKnown: len(differentIn(now, before)) == 0}, nil
+	return Shown{files: now, Changes: changes.String(), IsKnown: changes.Len() == 0 || len(differentIn(now, before)) == 0}, nil
 }
 
-func (s Store) showChange(name string, before, now map[string][]byte) (string, error) {
+func showChange(name string, before, now map[string][]byte) (string, error) {
 	was, existed := before[name]
 	is, isThere := now[name]
-	file, what := s.git(shownHooks, name), "changed"
+	what := "changed"
 	if !existed {
 		what = "new"
 	} else if !isThere {
-		file, what = os.DevNull, "gone"
+		what = "gone"
 	}
 	title := printableName(name) + ", " + what + ":"
 	if !isText(was) || !isText(is) {
 		return fmt.Sprintf("%s %d bytes, not text or too large to show\n", title, len(is)), nil
 	}
-	// The attributes of the repository could have git say only that the files differ.
-	_, err := s.unlocked().run(was, "diff", "--no-index", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--", "-", file)
+	lines, err := linesThatChanged(was, is)
+	if err != nil || lines == "" {
+		return title + " 0 bytes\n", err
+	}
+	return title + "\n" + printable(lines), nil
+}
+
+// linesThatChanged has git compare where it finds no repository, because the attributes of one would have it show other
+// than what the files have.
+func linesThatChanged(was, is []byte) (lines string, err error) {
+	folder, err := os.MkdirTemp("", "xp-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(folder)) }()
+	if err := errors.Join(os.WriteFile(filepath.Join(folder, "was"), was, 0o600), os.WriteFile(filepath.Join(folder, "is"), is, 0o600)); err != nil {
+		return "", err
+	}
+	cmd := program.Command(context.Background(), "git", append(slices.Clone(neutral), "diff", "--no-index", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--", "was", "is")...)
+	cmd.Dir, cmd.Env = folder, environment("GIT_DIR="+filepath.Join(folder, "none"))
+	_, err = runCommand(cmd, "diff")
 	different, isDifferent := errors.AsType[gitFailure](err)
 	if err != nil && (!isDifferent || different.code != 1) {
 		return "", err
 	}
-	_, lines, hasLines := strings.Cut(different.output, "\n@@")
-	if !hasLines {
-		return title + " 0 bytes\n", nil
+	if _, after, has := strings.Cut(different.output, "\n@@"); has {
+		return "@@" + after, nil
 	}
-	return title + "\n" + printable("@@"+lines), nil
+	return "", nil
 }
 
 func isText(content []byte) bool {
@@ -188,10 +226,10 @@ func printable(text string) string {
 // no hook that would stop the commits of the person.
 func (s Store) AcceptHooks(shown Shown) error {
 	// The person took their time to answer, and a sync may have brought another.
-	if now, err := rootOfHooks(s.root); err != nil || len(differentIn(now, shown.files)) > 0 {
+	if now, err := s.rootOfHooks(); err != nil || len(differentIn(now, shown.files)) > 0 {
 		return errors.Join(err, errors.New("the files at the root of the records changed after they were shown"))
 	}
-	if err := s.DownloadHooks(); err != nil {
+	if err := s.downloadHooks(shownHooks); err != nil {
 		return err
 	}
 	elsewhere, err := s.HooksElsewhere()

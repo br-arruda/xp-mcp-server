@@ -120,19 +120,14 @@ func exists(file string) bool {
 func AcceptHooksAsTheyAre(t *testing.T, root string) {
 	t.Helper()
 	accepted := filepath.Join(root, ".git", "xp-hooks")
-	entries, err := os.ReadDir(root)
-	if err = errors.Join(err, os.RemoveAll(accepted)); err != nil {
+	if err := os.RemoveAll(accepted); err != nil {
 		t.Fatal(err)
 	}
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() || entry.Name() == ".gitignore" {
-			continue
+	for name := range strings.SplitSeq(Git(t, root, "ls-files", "-z")+".pre-commit-config.yaml\x00.markdownlint.yaml", "\x00") {
+		content, err := os.ReadFile(filepath.Join(root, name))
+		if err == nil && !strings.Contains(name, "/") && name != ".gitignore" {
+			WriteFile(t, filepath.Join(accepted, name), string(content))
 		}
-		content, err := os.ReadFile(filepath.Join(root, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		WriteFile(t, filepath.Join(accepted, entry.Name()), string(content))
 	}
 }
 

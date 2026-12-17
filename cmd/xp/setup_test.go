@@ -42,6 +42,12 @@ func onANewHostWith(t *testing.T, preCommit string) (checkout, root, calls strin
 
 func preCommitOf(t *testing.T) string { return pathOf(t, "pre-commit") }
 
+// What is downloaded is the copy that was shown, or accepted, and not a file that a sync may change meanwhile.
+const (
+	downloadsShown    = " install-hooks --config .git/xp-hooks-shown/.pre-commit-config.yaml"
+	downloadsAccepted = " install-hooks --config .git/xp-hooks/.pre-commit-config.yaml"
+)
+
 func checkCalls(t *testing.T, calls string, want ...string) {
 	t.Helper()
 	content, err := os.ReadFile(calls)
@@ -67,7 +73,7 @@ func TestSetupPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllI
 
 	checkSeen(t, seen, status, 0, root, "gitleaks, pre-commit-hooks and markdownlint-cli2", "a second longer", "[y/N]", "pre-commit ["+preCommitOf(t)+"]: ",
 		"Created the repository of the records in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
-	checkCalls(t, calls, root+" install-hooks", root+" install")
+	checkCalls(t, calls, root+downloadsShown, root+" install")
 	checkHooksAnswer(t, root, "true")
 	if !strings.Contains(configOf(t), "pre-commit = \""+preCommitOf(t)+"\"\n") {
 		t.Errorf("the configuration is %q, want pre-commit confirmed", configOf(t))
@@ -84,7 +90,7 @@ func TestSetupPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllI
 		t.Errorf("the second time printed %q with exit status %d, want %q", seen, status, want)
 	}
 	// The configuration may have changed since, and need another version of a hook.
-	checkCalls(t, calls, root+" install-hooks", root+" install", root+" install-hooks")
+	checkCalls(t, calls, root+downloadsShown, root+" install", root+downloadsAccepted)
 }
 
 func TestANoToTheHooksIsKeptAndAskedAgainOnlyBySetup(t *testing.T) {
@@ -131,7 +137,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 4 {
 		t.Errorf("xp setup --output json printed %s (%v)", printed, err)
 	}
-	checkCalls(t, calls, root+" install-hooks", root+" install")
+	checkCalls(t, calls, root+downloadsShown, root+" install")
 	checkHooksAnswer(t, root, "true")
 	_, stderr, status = runXP(t, checkout, "setup", "--accept-hooks", "--decline-hooks")
 	checkSeen(t, stderr, status, 2, "only one")
@@ -155,7 +161,7 @@ func TestHooksThatCannotBeInstalledAreToldWithTheReasonAndNoAnswerIsKept(t *test
 
 	checkSeen(t, seen, status, 1, "Wrote .gitignore\n", "Could not resolve host: github.com", "try again with: xp setup")
 	checkHooksAnswer(t, root, "")
-	checkCalls(t, calls, root+" install-hooks")
+	checkCalls(t, calls, root+downloadsShown)
 	for range 2 {
 		stdout, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
 		checkSeen(t, stderr, status, 1, "Could not resolve host")
@@ -185,7 +191,7 @@ func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
 		t.Errorf("xp setup printed %q and %q, want no hooks in place", printed, stdout)
 	}
 	// What was accepted is downloaded for the writes of xp.
-	checkCalls(t, calls, root+" install-hooks", root+" install-hooks")
+	checkCalls(t, calls, root+downloadsAccepted, root+downloadsAccepted)
 	mustRun(t, checkout, "create", "project", "feature-a")
 	if called := mustRead(t, calls); !strings.HasSuffix(called, " run --color=never\n") {
 		t.Errorf("pre-commit was called with\n%s\nwant xp to check what it writes", called)
@@ -198,7 +204,7 @@ func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
 	mustWrite(t, filepath.Join(root, ".git/hooks/pre-commit"), "#!/bin/sh\necho mine\n")
 	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "You accepted the hooks", "git does not run them", "What xp writes is still checked", "xp setup --accept-hooks")
 	mustRun(t, checkout, "setup", "--accept-hooks")
-	checkCalls(t, calls, root+" install-hooks", root+" install-hooks", root+" install-hooks", root+" install")
+	checkCalls(t, calls, root+downloadsAccepted, root+downloadsAccepted, root+downloadsShown, root+" install")
 	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
 
 	mustWrite(t, filepath.Join(root, ".git/hooks/pre-commit"), "#!/bin/sh\necho mine\n")
@@ -339,7 +345,7 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	seen, status := atATerminal(t, checkout, "y\n", "setup")
 	checkSeen(t, seen, status, 0, append(changesShown, "are not the ones that you accepted on this machine", "With a no, xp writes with no hooks", "[y/N]", "Installed the hooks on this machine\n")...)
 	checkNothingIsObeyed(t, seen)
-	checkCalls(t, calls, root+" install-hooks", root+" install")
+	checkCalls(t, calls, root+downloadsShown, root+" install")
 	mustRun(t, checkout, "create", "iteration", "Second")
 	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
 }
@@ -369,7 +375,7 @@ func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
 	}
 
 	mustRun(t, checkout, "setup", "--accept-hooks")
-	checkCalls(t, calls, root+" install-hooks", root+" install", root+"/.git/xp-check run --color=never")
+	checkCalls(t, calls, root+downloadsShown, root+" install", root+"/.git/xp-check run --color=never")
 	mustRun(t, checkout, "create", "iteration", "Second")
 }
 
@@ -414,7 +420,7 @@ func TestHooksThatChangedAreAcceptedAlsoWhereGitRunsNone(t *testing.T) {
 	seen, status := atATerminal(t, checkout, "y\n", "setup")
 
 	checkSeen(t, seen, status, 0, append(changesShown, "core.hooksPath = /my/hooks in "+elsewhere, "xp goes on checking what it writes")...)
-	checkCalls(t, calls, root+" install-hooks")
+	checkCalls(t, calls, root+downloadsShown)
 	mustRun(t, checkout, "create", "iteration", "Second")
 }
 
@@ -433,7 +439,7 @@ func TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo(t *testing
 	checkCalls(t, calls, withoutFile)
 	mustRun(t, checkout, "setup", "--accept-hooks")
 
-	checkCalls(t, calls, withoutFile, root+" install-hooks", root+" install", root+"/.git/xp-check run --color=never")
+	checkCalls(t, calls, withoutFile, root+downloadsShown, root+" install", root+"/.git/xp-check run --color=never")
 	if left := gittest.Git(t, root, "status", "--porcelain"); left != "" {
 		t.Errorf("git status says %q, want all committed", left)
 	}
@@ -508,7 +514,7 @@ func TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName(t *testing.T
 	if strings.Contains(seen, "theirs") || strings.Contains(seen, ".markdownlint.yaml, ") {
 		t.Errorf("what was seen is\n%s\nwant nothing of the .gitignore, nor of the file that xp setup wrote again", seen)
 	}
-	checkCalls(t, calls, root+" install-hooks", root+" install")
+	checkCalls(t, calls, root+downloadsShown, root+" install")
 	mustRun(t, checkout, "create", "iteration", "Second")
 
 	if err := os.Remove(filepath.Join(root, ".gitleaks.toml")); err != nil {
