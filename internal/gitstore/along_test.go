@@ -71,15 +71,15 @@ func TestWhatGitIgnoresGoesWithItsSpikeWhenAnotherHostMovesItOrTakesItsNumber(t 
 		t.Run(name, func(t *testing.T) {
 			here, there, remote := twoHosts(t)
 			arrival.before(t, here, there)
-			byHand(t, here.root, arrival.from+"/.gitignore", ".env\nbuilt/\n")
-			byHand(t, here.root, arrival.from+"/.env", "SECRET")
+			byHand(t, here.root, arrival.from+"/.gitignore", ".secret\nbuilt/\n")
+			byHand(t, here.root, arrival.from+"/.secret", "SECRET")
 			byHand(t, here.root, arrival.from+"/built/a/b.bin", "SECRET too")
 
 			here.mustSync(t)
 			mustWrite(t, here.Store, "after", story, titled("after"))
 			here.mustSync(t)
 
-			checkContent(t, here.root, arrival.to+"/.env", "SECRET")
+			checkContent(t, here.root, arrival.to+"/.secret", "SECRET")
 			checkContent(t, here.root, arrival.to+"/built/a/b.bin", "SECRET too")
 			if name == "another host moves it" && here.has(arrival.from) {
 				t.Error("the old folder of the spike is still there")
@@ -99,25 +99,25 @@ func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 			t.Run(name+" with the rule in "+outside, func(t *testing.T) {
 				here, there, remote := twoHosts(t)
 				arrival.before(t, here, there)
-				rule := strings.TrimPrefix(arrival.from+"/.env", strings.TrimSuffix(outside, ".gitignore"))
+				rule := strings.TrimPrefix(arrival.from+"/.secret", strings.TrimSuffix(outside, ".gitignore"))
 				file, isNumber := strings.CutSuffix(outside, "/K003/.gitignore of the number")
 				if isNumber {
 					if name != "another spike has its number" {
 						t.Skip("only the number changes")
 					}
-					file, rule = file+"/.gitignore", "K00[0-3]/**/.env\nK00[0-3]/.env"
+					file, rule = file+"/.gitignore", "K00[0-3]/**/.secret\nK00[0-3]/.secret"
 				}
 				if outside == path(arrival.from)+"/.gitignore" && name == "its iteration gets another number" {
 					t.Skip("the rule goes along with the iteration")
 				}
 				byHand(t, here.root, file, rule+"\n")
-				byHand(t, here.root, arrival.from+"/.env", "SECRET")
+				byHand(t, here.root, arrival.from+"/.secret", "SECRET")
 				mustWrite(t, here.Store, "mine", "sample/it01/S002.md", titled("mine"))
 				was, sent := here.git(t, "rev-parse", "HEAD"), gittest.Git(t, remote, "rev-parse", "main")
 
 				out := here.Sync()
 
-				for _, part := range []string{here.Path(arrival.from + "/.env"), here.Path(arrival.to + "/.env"), ".gitignore of the spike", "move them out of the spike", "run xp sync"} {
+				for _, part := range []string{here.Path(arrival.from + "/.secret"), here.Path(arrival.to + "/.secret"), ".gitignore of the spike", "move them out of the spike", "run xp sync"} {
 					if !strings.Contains(out.Reason, part) {
 						t.Errorf("Sync() says %q, want %q", out.Reason, part)
 					}
@@ -125,7 +125,7 @@ func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 				if out.Waiting == 0 || here.git(t, "rev-parse", "HEAD") != was || gittest.Git(t, remote, "rev-parse", "main") != sent {
 					t.Errorf("Sync() = %+v, want nothing changed nor sent", out)
 				}
-				checkContent(t, here.root, arrival.from+"/.env", "SECRET")
+				checkContent(t, here.root, arrival.from+"/.secret", "SECRET")
 				checkStatus(t, here.root, "?? acme/repo/"+file+"\n")
 				mustWrite(t, here.Store, "while stopped", story, titled("while stopped"))
 				if out := here.Exchange(); out.Reason == "" {
@@ -133,12 +133,12 @@ func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 				}
 				checkNoBlobHas(t, here.root, "SECRET")
 
-				byHand(t, here.root, arrival.from+"/.gitignore", ".env\n")
+				byHand(t, here.root, arrival.from+"/.gitignore", ".secret\n")
 				here.mustSync(t)
 				mustWrite(t, here.Store, "after", story, titled("after"))
 				here.mustSync(t)
 				there.mustSync(t)
-				checkContent(t, here.root, arrival.to+"/.env", "SECRET")
+				checkContent(t, here.root, arrival.to+"/.secret", "SECRET")
 				checkContent(t, there.root, "sample/it01/S002.md", titled("mine"))
 				checkNoBlobHas(t, here.root, "SECRET")
 				checkNoBlobHas(t, remote, "SECRET")
@@ -157,8 +157,8 @@ func TestWhatGitIgnoresArrivesAlsoWhenTheCommandIsKilledHalfWay(t *testing.T) {
 			}
 			here, there, remote := twoHosts(t)
 			arrival.before(t, here, there)
-			byHand(t, here.root, arrival.from+"/.gitignore", ".env\n")
-			byHand(t, here.root, arrival.from+"/.env", "SECRET")
+			byHand(t, here.root, arrival.from+"/.gitignore", ".secret\n")
+			byHand(t, here.root, arrival.from+"/.secret", "SECRET")
 			t.Run(name, func(t *testing.T) {
 				gittest.BeforeGit(t, "read-tree -i -m", "kill -9 $PPID; exit 1")
 				if err := syncProcess(here, remote).Run(); err == nil {
@@ -170,12 +170,12 @@ func TestWhatGitIgnoresArrivesAlsoWhenTheCommandIsKilledHalfWay(t *testing.T) {
 				if err := os.MkdirAll(here.Path(arrival.from), 0o700); err != nil {
 					t.Fatal(err)
 				}
-				here.move(t, strings.TrimPrefix(arrival.to, "sample/")+"/.env", strings.TrimPrefix(arrival.from, "sample/")+"/.env")
+				here.move(t, strings.TrimPrefix(arrival.to, "sample/")+"/.secret", strings.TrimPrefix(arrival.from, "sample/")+"/.secret")
 			}
 
 			mustWrite(t, here.Store, "after", story, titled("after"))
 
-			checkContent(t, here.root, arrival.to+"/.env", "SECRET")
+			checkContent(t, here.root, arrival.to+"/.secret", "SECRET")
 			here.mustSync(t)
 			checkNoBlobHas(t, here.root, "SECRET")
 			checkNoBlobHas(t, remote, "SECRET")
@@ -193,14 +193,14 @@ func TestWhatGitIgnoresGoesWithASpikeThatBothHostsMovedToWhereThePersonLeavesIt(
 		if out := here.Sync(); len(out.Conflicts) == 0 {
 			t.Fatalf("Sync() = %+v, want a merge to solve", out)
 		}
-		checkContent(t, here.root, "sample/it02/K003/.env", "SECRET")
+		checkContent(t, here.root, "sample/it02/K003/.secret", "SECRET")
 		here.git(t, "rm", "-r", "-f", "--quiet", "acme/repo/sample/"+removed+"/K003")
 		here.mustSync(t)
 
 		kept := map[string]string{"it02": "it03", "it03": "it02"}[removed]
 		mustWrite(t, here.Store, "after", story, titled("after"))
 		here.mustSync(t)
-		checkContent(t, here.root, "sample/"+kept+"/K003/.env", "SECRET")
+		checkContent(t, here.root, "sample/"+kept+"/K003/.secret", "SECRET")
 		if here.has("sample/" + removed + "/K003") {
 			t.Error("the place that the person took out is still there")
 		}
@@ -216,10 +216,10 @@ func hostsWithSecret(t *testing.T) (here, there host) {
 		mustWrite(t, here.Store, "create", "sample/"+iteration+"/iteration.md", newIteration)
 	}
 	mustWrite(t, here.Store, "create", "sample/it01/K003/README.md", spikeText)
-	byHand(t, here.root, "sample/it01/K003/.gitignore", ".env\n")
+	byHand(t, here.root, "sample/it01/K003/.gitignore", ".secret\n")
 	here.mustSync(t)
 	there.mustSync(t)
-	byHand(t, here.root, "sample/it01/K003/.env", "SECRET")
+	byHand(t, here.root, "sample/it01/K003/.secret", "SECRET")
 	return here, there
 }
 
@@ -235,13 +235,13 @@ func TestAMergeThatIsLeftFindsWhatGitIgnoresWhereItWas(t *testing.T) {
 	}
 	here.git(t, "merge", "--abort")
 	mustWrite(t, here.Store, "after", "sample/it01/S002.md", titled("after"))
-	checkContent(t, here.root, "sample/it01/K003/.env", "SECRET")
+	checkContent(t, here.root, "sample/it01/K003/.secret", "SECRET")
 	checkNoBlobHas(t, here.root, "SECRET")
 
 	here.Sync()
 	byHand(t, here.root, story, titled("both"))
 	here.mustSync(t)
-	checkContent(t, here.root, "sample/it02/K003/.env", "SECRET")
+	checkContent(t, here.root, "sample/it02/K003/.secret", "SECRET")
 	checkNoBlobHas(t, here.root, "SECRET")
 }
 
@@ -249,23 +249,23 @@ func TestWhatGitIgnoresIsPutOverNothingInItsNewPlace(t *testing.T) {
 	here, there := hostsWithSecret(t)
 	moveTo("it02")(t, there)
 	there.mustSync(t)
-	byHand(t, here.root, "sample/.gitignore", ".env\n")
-	byHand(t, here.root, "sample/it02/K003/.env", "another")
+	byHand(t, here.root, "sample/.gitignore", ".secret\n")
+	byHand(t, here.root, "sample/it02/K003/.secret", "another")
 
 	out := here.Sync()
 
-	if !strings.Contains(out.Reason, here.Path("sample/it02/K003/.env")) || !strings.Contains(out.Reason, "run xp sync") {
+	if !strings.Contains(out.Reason, here.Path("sample/it02/K003/.secret")) || !strings.Contains(out.Reason, "run xp sync") {
 		t.Errorf("Sync() = %+v, want it to name what is in the way", out)
 	}
-	checkContent(t, here.root, "sample/it01/K003/.env", "SECRET")
-	checkContent(t, here.root, "sample/it02/K003/.env", "another")
+	checkContent(t, here.root, "sample/it01/K003/.secret", "SECRET")
+	checkContent(t, here.root, "sample/it02/K003/.secret", "another")
 }
 
 func TestWhatGitIgnoresStaysOnTheDiskWhenAnotherHostTakesTheSpikeOut(t *testing.T) {
 	for _, above := range []bool{false, true} {
 		here, there := hostsWithSecret(t)
 		if above {
-			byHand(t, here.root, "sample/.gitignore", ".env\n")
+			byHand(t, here.root, "sample/.gitignore", ".secret\n")
 		}
 		if err := os.RemoveAll(there.Path("sample/it01/K003")); err != nil {
 			t.Fatal(err)
@@ -278,7 +278,7 @@ func TestWhatGitIgnoresStaysOnTheDiskWhenAnotherHostTakesTheSpikeOut(t *testing.
 			t.Errorf("Sync() = %+v with the rule above: %v", out, above)
 		}
 		mustWrite(t, here.Store, "after", story, titled("after"))
-		checkContent(t, here.root, "sample/it01/K003/.env", "SECRET")
+		checkContent(t, here.root, "sample/it01/K003/.secret", "SECRET")
 		checkNoBlobHas(t, here.root, "SECRET")
 	}
 }
@@ -298,8 +298,8 @@ func TestNoEmptyFolderIsLeftWhereAnotherHostTookTheSpikeFrom(t *testing.T) {
 			}
 			t.Run(name+secret, func(t *testing.T) {
 				here, there := hostsWithSecret(t)
-				here.remove(t, "sample/it01/K003/.env")
-				byHand(t, here.root, "sample/it01/K003/.gitignore", ".env\n.venv/\n")
+				here.remove(t, "sample/it01/K003/.secret")
+				byHand(t, here.root, "sample/it01/K003/.gitignore", ".secret\n.venv/\n")
 				here.mustSync(t)
 				there.mustSync(t)
 				here.makeFolder(t, "sample/it01/K003/.venv/include")
@@ -337,17 +337,17 @@ func TestWhenTheRuleWasTakenOutTheFileMovedOutOfTheSpikeLetsTheSyncGoOn(t *testi
 	moveTo("it02")(t, there)
 	there.mustSync(t)
 	for range 2 {
-		if out := here.Sync(); !strings.Contains(out.Reason, here.Path("sample/it01/K003/.env")) || !strings.Contains(out.Reason, "or, when it is already there, move them out of the spike, and run xp sync") {
+		if out := here.Sync(); !strings.Contains(out.Reason, here.Path("sample/it01/K003/.secret")) || !strings.Contains(out.Reason, "or, when it is already there, move them out of the spike, and run xp sync") {
 			t.Fatalf("Sync() = %+v, want the file and the way that always works", out)
 		}
 	}
 
-	here.move(t, "it01/K003/.env", "it01/.env")
+	here.move(t, "it01/K003/.secret", "it01/.secret")
 	here.mustSync(t)
 	mustWrite(t, here.Store, "after", story, titled("after"))
 	here.mustSync(t)
 
-	checkContent(t, here.root, "sample/it01/.env", "SECRET")
+	checkContent(t, here.root, "sample/it01/.secret", "SECRET")
 	checkNoBlobHas(t, here.root, "SECRET")
 }
 
@@ -379,11 +379,11 @@ func TestAMergeThatThePersonConcludedWithGitIsCompletedByTheNextCommand(t *testi
 				here.git(t, "rm", "-r", "-f", "--quiet", "acme/repo/"+from)
 			}
 			here.git(t, "commit", "--quiet", "--message", "mine")
-			checkContent(t, here.root, from+"/.env", "SECRET")
+			checkContent(t, here.root, from+"/.secret", "SECRET")
 
 			next(t, here)
 
-			checkContent(t, here.root, "sample/it02/K003/.env", "SECRET")
+			checkContent(t, here.root, "sample/it02/K003/.secret", "SECRET")
 			if here.has(from) {
 				t.Errorf("after %s the old folder is still there", name)
 			}
