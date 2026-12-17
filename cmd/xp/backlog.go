@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type column struct {
@@ -22,6 +23,9 @@ type column struct {
 
 var columns = []column{
 	{"number", func(item core.BacklogItem) string { return numberOf(item.ItemLine) }, byNumber},
+	{"type", func(item core.BacklogItem) string { return records.LetterOf(typeOf(item)) }, func(a, b core.BacklogItem) int {
+		return cmp.Compare(slices.Index(itemTypeWords, typeOf(a)), slices.Index(itemTypeWords, typeOf(b)))
+	}},
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
 	}},
@@ -39,6 +43,8 @@ var columns = []column{
 		return slices.Compare(a.Needs, b.Needs)
 	}},
 }
+
+func typeOf(item core.BacklogItem) string { return cmp.Or(item.Type, "story") }
 
 // numberOf marks what has something to correct, which the sentences below the table say.
 func numberOf(item core.ItemLine) string {
@@ -68,11 +74,10 @@ func dayOf(item core.BacklogItem) string {
 	return day
 }
 
-// Only a spike is named as what it is: the points already tell a story.
 func estimateInWords(item core.BacklogItem) string {
 	switch {
 	case item.Type == "spike":
-		return strings.TrimSpace("spike " + item.TimeBox)
+		return orDash(item.TimeBox)
 	case item.Points == 0:
 		return "-"
 	case item.Points == 1:
@@ -122,17 +127,46 @@ func (o sortOrder) sort(items []core.BacklogItem) {
 	})
 }
 
+// typeFilter is the type of the only items to show; with none, every type is shown.
+type typeFilter string
+
+func (f *typeFilter) String() string { return string(*f) }
+
+func (f *typeFilter) Set(value string) error {
+	for _, word := range itemTypeWords {
+		if value == word || value == records.LetterOf(word) {
+			*f = typeFilter(word)
+			return nil
+		}
+	}
+	return errors.New("use story or spike, or the letter S or K")
+}
+
+func (f *typeFilter) apply(backlog *core.Backlog) {
+	if *f == "" {
+		return
+	}
+	isOther := func(item core.BacklogItem) bool { return typeOf(item) != string(*f) }
+	for n := range backlog.Iterations {
+		iteration := &backlog.Iterations[n]
+		for _, state := range []*[]core.BacklogItem{&iteration.InProgress, &iteration.Ready, &iteration.Waiting, &iteration.UnknownStatus} {
+			*state = slices.DeleteFunc(*state, isOther)
+		}
+	}
+	backlog.Iterations = slices.DeleteFunc(backlog.Iterations, func(i core.BacklogIteration) bool { return len(i.Items()) == 0 })
+}
+
 // The table has the items of every state together; the other formats keep the states apart.
-func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder) error {
+func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter) error {
 	return writeTable(w, func(out *printer) {
 		out.printf("Project %s\n", backlog.Project)
 		if len(backlog.Iterations) == 0 {
-			out.printf("\nThere is no open iteration in this project.\n")
+			out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
 		}
 		for _, iteration := range backlog.Iterations {
 			items := iteration.Items()
 			order.sort(items)
-			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+len(items))
+			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
 			if len(items) > 0 {
 				out.printf("\n")
 				writeRow(out, func(c column) string { return strings.ToUpper(c.name) })

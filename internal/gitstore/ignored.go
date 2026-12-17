@@ -166,8 +166,16 @@ func (w writer) commitTakenOut(project string) error {
 		return err
 	}
 	out, err := w.ignoredCode(w.there(split(answer)))
-	if err != nil || len(out) == 0 {
+	if err != nil {
 		return err
+	}
+	return w.takeOut(out, project+": code that git ignores taken out by hand")
+}
+
+// takeOut commits that the files are in git no more, and leaves them in the folder.
+func (w writer) takeOut(out []string, message string) error {
+	if len(out) == 0 {
+		return nil
 	}
 	var lines strings.Builder
 	for _, file := range out {
@@ -181,7 +189,7 @@ func (w writer) commitTakenOut(project string) error {
 	if err != nil {
 		return err
 	}
-	commit, err := w.commitTree(tree, project+": code that git ignores taken out by hand", head)
+	commit, err := w.commitTree(tree, message, head)
 	if err != nil {
 		return err
 	}

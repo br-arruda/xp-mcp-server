@@ -12,7 +12,8 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
-// IsolateFromTheUser answers the home of a host that was set up, with its git confirmed.
+// IsolateFromTheUser answers the home of a host that was set up, with its git confirmed and the hooks of the records
+// declined.
 func IsolateFromTheUser(t *testing.T) (home string) {
 	t.Helper()
 	home = IsolateOnANewHost(t)
@@ -46,10 +47,10 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	return home
 }
 
-// Programs is the end of a config.toml where the git of the test is confirmed, as it is for IsolateFromTheUser.
+// Programs is the end of the config.toml of IsolateFromTheUser, with the git of the test and the answer about the hooks.
 func Programs(t *testing.T) string {
 	t.Helper()
-	return fmt.Sprintf("\n[programs]\ngit = %q\n", pathOfGit(t))
+	return fmt.Sprintf("\n[hooks]\n\"~/.local/share/xp\" = false\n\n[programs]\ngit = %q\n", pathOfGit(t))
 }
 
 func pathOfGit(t *testing.T) string {

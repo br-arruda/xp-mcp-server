@@ -1,0 +1,73 @@
+package main_test
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestATextWithASecretOpensAgainWithItsLineAndIsWrittenWithoutIt(t *testing.T) {
+	for command, done := range map[string]string{"edit 1": "Story 1: Story one", "edit text 1": "The text of story 1 is written"} {
+		t.Run(command, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			checkout := gittest.NewCheckout(t, origin)
+			projectWithAStory(t, checkout, "feature-a")
+			gittest.AcceptHooks(t)
+			seen := editorOfManyOpenings(t, `printf '\n%s\n' '`+gittest.Secret+`' >> "$1"`, `sed -i '$d' "$1"`)
+
+			printed, status := atATerminal(t, checkout, "", command)
+
+			checkSeen(t, printed, status, 0, done)
+			lines := strings.Split(seen(2), "\n")
+			if want := fmt.Sprintf("# xp: line %d: this line has a secret (gitleaks, rule false-rule); take it out", 1+slices.Index(lines, gittest.Secret)); !strings.HasPrefix(lines[1], want) {
+				t.Errorf("the second opening showed\n%s\nwant %q", seen(2), want)
+			}
+			if strings.Contains(mustRead(t, recordPath("feature-a/it01/S001.md")), gittest.Secret) {
+				t.Error("the secret was written")
+			}
+			checkDrafts(t)
+		})
+	}
+}
+
+func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing.T) {
+	checkout := projectToEdit(t)
+	gittest.AcceptHooks(t)
+	before := countCommits(t)
+	standInEditor(t, changeOne+`echo '`+gittest.Secret+`' >> "$1/K004/probe.py"`)
+
+	_, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
+
+	checkSeen(t, stderr, status, 1, "K004/probe.py:1: this line has a secret (gitleaks, rule false-rule)", keptIn)
+	if strings.Contains(stderr, gittest.Secret) || countCommits(t) != before+1 {
+		t.Errorf("it printed\n%s\nand there are %d commits, want no secret and only the configuration of the hooks committed", stderr, countCommits(t)-before)
+	}
+	if kept := mustRead(t, filepath.Join(keptCopy(t, stderr), "S001.md")); !strings.Contains(kept, "Edited") {
+		t.Errorf("the copy has\n%s\nwant what was saved", kept)
+	}
+}
+
+func TestSetupDownloadsWhatAnAcceptedConfigurationNeedsAndTurnsOffHooksThatCannotRun(t *testing.T) {
+	checkout, root, calls := onANewHostWith(t, `[ ! -e "$0.off" ] || { echo no network; exit 3; }`)
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	mustWrite(t, preCommitOf(t)+".off", "")
+	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
+
+	_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
+	checkSeen(t, stderr, status, 1, "could not run", "no network", "xp setup --decline-hooks")
+	_, stderr, status = runXP(t, checkout, "setup")
+	checkSeen(t, stderr, status, 1, "cannot run", "no network", "xp setup --decline-hooks")
+
+	printed := mustRun(t, checkout, "setup", "--decline-hooks")
+
+	checkSeen(t, printed, 0, 0, "Declined the hooks on this machine\n")
+	mustRun(t, checkout, "create", "project", "feature-a")
+	if called := mustRead(t, calls); strings.Count(called, "install-hooks") != 2 {
+		t.Errorf("pre-commit was called with\n%s\nwant the hooks downloaded when they were accepted and at the next setup", called)
+	}
+}

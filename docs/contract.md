@@ -26,11 +26,18 @@
 
 ## Integrations
 - **Call a program only through `internal/program`, by the full path that the person confirmed, and never change
-  that path without their yes; in the `config.toml` of the host, write nothing but the table `[programs]`.**
+  that path without their yes; in the `config.toml` of the host, write nothing but the tables `[programs]` and `[hooks]`.**
   _Source: ADR-003-single-local-program-in-go, ADR-002-storage-configuration_
 - **xp uses the network only through `git`, and only to reach the remote that the `config.toml` of the host
-  gives; it talks to no other service.**
-  _Source: ADR-003-single-local-program-in-go, ADR-011-exchange-between-hosts_
+  gives; it talks to no other service. The one exception is `pre-commit`, which `xp setup` calls to download the hooks,
+  only with the yes of the person on that machine.**
+  _Source: ADR-003-single-local-program-in-go, ADR-011-exchange-between-hosts, ADR-008-writing-the-records_
+- **Never accept the hooks of the records for the person: no tool of the server runs `xp setup`, and an assistant
+  gives `--accept-hooks` only with their yes.**
+  _Source: ADR-008-writing-the-records_
+- **Never run a hook with a file that the person did not accept on that host: what comes from another host, or was
+  changed by hand, runs nothing until they see it.**
+  _Source: owner's decision 2026-12-17; ADR-008-writing-the-records_
 - **A write never fails because of the network: what could not be sent waits, and the answer says so.**
   _Source: ADR-011-exchange-between-hosts_
 - **Never use the network while holding the lock of the records.**

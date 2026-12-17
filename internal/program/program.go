@@ -15,8 +15,11 @@ import (
 	"sync/atomic"
 )
 
-// Names are the programs that xp depends on.
-var Names = []string{"git", "ps", "sh"}
+// PreCommit is called only for who accepted the hooks of the records, which is when its path is confirmed.
+const PreCommit = "pre-commit"
+
+// Names are the programs that xp calls.
+var Names = []string{"git", "ps", "sh", PreCommit}
 
 // Choice is what the person confirmed: the path of each program, and the ones that were found besides them
 // and are not to be asked about again.

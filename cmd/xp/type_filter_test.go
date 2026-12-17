@@ -1,0 +1,62 @@
+package main_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func TestBacklogOfOneTypeLeavesOutTheIterationsWithNoneAndCountsTheWholeIteration(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := projectWithAStory(t, checkout, "feature-a")
+
+	none := mustRun(t, checkout, "backlog", "--type", "spike")
+	addSpike(t, workspace, "feature-a")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--depends-on", "2", "Story two")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "a", "Story three")
+	mustRun(t, checkout, "status", "--by", "ana", "1", "in_progress")
+	started, err := workspace.ReadItem(core.ItemName{Number: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "Project feature-a\n\nThere is no open spike in this project.\n"; none != want {
+		t.Errorf("xp backlog --type spike with no spike printed %q, want %q", none, want)
+	}
+	spikes := "Project feature-a\n\nIteration 1: First    0 of 3 done\n\n" +
+		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
+		"  2       K     normal    ready   30min     " + today() + "  Spike one\n"
+	stories := "Project feature-a\n\nIteration 1: First    0 of 3 done\n\n" +
+		"  NUMBER  TYPE  PRIORITY  STATUS       ESTIMATE  CREATED     TITLE      NEEDS\n" +
+		"  1       S     normal    in progress  2 points  " + today() + "  Story one\n" +
+		"  3       S     normal    waiting      -         " + today() + "  Story two  2\n" +
+		"\n  In progress:\n    1  " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
+		"\nIteration 2: Second    0 of 1 done\n\n" +
+		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE        NEEDS\n" +
+		"  4       S     normal    ready   -         " + today() + "  Story three\n"
+	for given, want := range map[string]string{"spike": spikes, "K": spikes, "story": stories, "S": stories} {
+		if got := mustRun(t, checkout, "backlog", "--type", given); got != want {
+			t.Errorf("xp backlog --type %s printed\n%s\nwant\n%s", given, got, want)
+		}
+	}
+}
+
+func TestBacklogOfOneTypeHasOnlyItAlsoForAProgramAndStillSaysWhatToTakeInTheProject(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, workspace, "feature-a")
+
+	asYAML := mustRun(t, checkout, "backlog", "--type", "spike", "--output", "yaml")
+
+	if strings.Contains(asYAML, "Story one") || !strings.Contains(asYAML, "Spike one") || !strings.Contains(asYAML, "next: 1\n") {
+		t.Errorf("xp backlog --type spike --output yaml printed %s, want only the spike, and story 1 as the next of the project", asYAML)
+	}
+	if help := mustRun(t, checkout, "backlog", "--help"); !strings.Contains(help, "in JSON and YAML, next is of the whole project") {
+		t.Errorf("xp backlog --help printed %s, want what next is of", help)
+	}
+}

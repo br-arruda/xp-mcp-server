@@ -61,15 +61,21 @@ func programsNow() []Program {
 	return all
 }
 
-// UnconfirmedPrograms answers what was found of each program on a host where nothing was confirmed yet, and
-// nothing on any other.
+// UnconfirmedPrograms answers what was found of each program that any command may call, on a host where none of them
+// was confirmed yet, and nothing on any other.
 func UnconfirmedPrograms() ([]program.Finding, error) {
 	read, err := readConfig()
-	if err != nil || len(read.Programs.Kept) > 0 {
+	if err != nil {
 		return nil, err
 	}
 	var all []program.Finding
 	for _, name := range program.Names {
+		if name == program.PreCommit {
+			continue
+		}
+		if read.Programs.Kept[name] != "" {
+			return nil, nil
+		}
 		all = append(all, program.Find(name))
 	}
 	return all, nil

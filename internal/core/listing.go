@@ -29,6 +29,8 @@ type BacklogIteration struct {
 	Waiting    []BacklogItem `json:"waiting,omitempty"`
 	// What has a status that cannot be read; problems says why.
 	UnknownStatus []BacklogItem `json:"unknown_status,omitempty"`
+	// Those of every type, also when only one is shown.
+	OpenItems int `json:"-"`
 }
 
 // Items answers those of every state, in the order in which they are to be done.
@@ -47,6 +49,7 @@ func (i *BacklogIteration) add(item BacklogItem) {
 		group = &i.Waiting
 	}
 	*group = append(*group, item)
+	i.OpenItems++
 }
 
 // ItemLine is what every list has of an item.

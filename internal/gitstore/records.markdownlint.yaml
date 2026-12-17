@@ -1,0 +1,47 @@
+# Written by "xp setup": the rules of the markdown of the records. https://github.com/DavidAnson/markdownlint
+# You may change it, and xp never writes over it. Deleted, only "xp setup" writes it again.
+
+# Code
+MD046:
+  style: fenced
+MD048:
+  style: backtick
+
+# A record may start with no heading, and ends with one line end.
+MD041:
+  allow_preamble: true
+MD047: true
+
+# The length of a line, two quotes in sequence, and HTML are of who writes.
+MD013: false
+MD028: false
+MD033: false
+
+# A correction may change the form of a text, and never what it says. These would change a list (+ and - made one, a
+# paragraph or a block of code taken out of its item, the numbers), the spaces at the end of a line that break it, a tab,
+# f(x)[0], the $ of a command, #123, the last sign of a heading, an address, 2 * 3 * 4, the spaces in `code `, emphasis
+# inside emphasis, and a definition that nothing uses.
+MD004: false
+MD007: false
+MD029: false
+MD009: false
+MD010: false
+MD011: false
+MD014: false
+MD018: false
+MD020: false
+MD026: false
+MD034: false
+MD037: false
+MD038: false
+MD049: false
+MD050: false
+MD053: false
+
+# These only complain, with no automatic correction: a heading repeated, two of the first level, emphasis in the
+# place of a heading, a block of code with no language, and the style of the pipes of a table.
+MD024: false
+MD025: false
+MD036: false
+MD040: false
+MD060: false

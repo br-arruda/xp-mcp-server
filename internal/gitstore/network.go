@@ -27,14 +27,17 @@ var notInherited = []string{
 	"GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "GCM_INTERACTIVE", "LC_ALL",
 }
 
-// overNetwork runs git with the configuration of the person, where the credentials and the way to the
-// remote are, and with nobody to answer a question.
-func (s Store) overNetwork(ctx context.Context, args ...string) error {
-	inherited := slices.DeleteFunc(os.Environ(), func(v string) bool {
+func ofThePerson() []string {
+	return slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
 		return slices.Contains(notInherited, name)
 	})
-	variables := append(inherited, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
+}
+
+// overNetwork runs git with the configuration of the person, where the credentials and the way to the
+// remote are, and with nobody to answer a question.
+func (s Store) overNetwork(ctx context.Context, args ...string) error {
+	variables := append(ofThePerson(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
 		"SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never", "GIT_DIR="+s.git(), "GIT_WORK_TREE="+s.root)
 	if ssh := s.sshWithoutQuestions(ctx, variables); ssh != "" {
 		variables = append(variables, "GIT_SSH_COMMAND="+ssh)

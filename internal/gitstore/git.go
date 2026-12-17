@@ -57,26 +57,29 @@ func inherited(except string) []string {
 	})
 }
 
+// Nor does a configuration of the person, or of the host, change a record.
+var withNoConfiguration = []string{"GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1"}
+
 func environment(more ...string) []string {
-	return append(append(inherited(""),
+	return append(append(append(inherited(""), withNoConfiguration...),
 		"LC_ALL=C",
-		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_LITERAL_PATHSPECS=1",
 		"GIT_AUTHOR_NAME=xp", "GIT_AUTHOR_EMAIL=xp@localhost",
 		"GIT_COMMITTER_NAME=xp", "GIT_COMMITTER_EMAIL=xp@localhost"), more...)
 }
 
-func (s Store) initialize() error {
+// initialize answers whether there was no repository.
+func (s Store) initialize() (created bool, err error) {
 	for _, part := range []string{"HEAD", "refs", "objects/info"} {
 		if _, err := os.Stat(s.git(part)); err != nil {
 			cmd := program.Command(context.Background(), "git", "init", "--quiet", "--template=", "--initial-branch=main", s.root)
 			cmd.Env = environment()
 			_, err := runCommand(cmd, "init")
-			return err
+			return part == "HEAD", err
 		}
 	}
-	return nil
+	return false, nil
 }
 
 func (w writer) setOrigin() error {

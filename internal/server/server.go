@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,7 +25,10 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
-	`"program_notices" says that another git was found: tell the person, and choose only with their yes.`
+	`"program_notices" says that another git was found: tell the person, and choose only with their yes. ` +
+	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
+	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup, show them what it says that changed, and ask: ` +
+	`run xp setup --accept-hooks only with their yes to that, and --decline-hooks only with their no.`
 
 const projectFound = "of a project of this repository"
 
@@ -94,7 +98,7 @@ func New(workingDir, build string) *Server {
 			"read_text answers for the new text. Given the version answered by read_text, the text given replaces the whole "+
 			"text; when the text changed since, by another agent or by a person in an editor, nothing is written and the "+
 			"refusal carries the text as it is now, with its version, to merge into and try again. Given append instead, the "+
-			"text given is added to the end of the text exactly as given, with no version; start it with a heading of its own, because what "+
+			"text given is added to the end of the text, after one empty line unless a list or a table goes on, with no version; start it with a heading of its own, because what "+
 			"would change a section of the item is refused. The sections an item needs have to "+
 			"stay, each under its heading. A done or discarded item and a closed iteration still have their text written, "+
 			"except in the sections of the item.")
@@ -211,7 +215,7 @@ func withNotices(refusal error, workspace core.Workspace) error {
 	if remote := workspace.Remote(); remote != nil {
 		texts = append(texts, remote.Notices...)
 	}
-	return errors.New(strings.Join(append(texts, program.Notices()...), "\n"))
+	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices()), "\n"))
 }
 
 // answer is what a tool gives, with what there is to say besides it.
@@ -248,6 +252,7 @@ func answerSchema[Out any]() *jsonschema.Schema {
 		delete(schema.Properties, "deleted_at")
 	}
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
+	schema.Properties["setup_notices"] = schemaOf[[]string](nil)
 	schema.Properties["already_started"] = schemaOf[[]core.AlreadyStarted](nil)
 	if reflect.TypeFor[Out]() != reflect.TypeFor[core.Synced]() {
 		schema.Properties["remote"] = schemaOf[core.Remote](nil)

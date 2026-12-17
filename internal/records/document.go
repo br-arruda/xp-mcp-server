@@ -119,3 +119,18 @@ func splitLines(text string) []string {
 func isMark(line string) bool {
 	return strings.TrimRight(line, " \t\r\n") == mark
 }
+
+// ReadsTheSame tells whether another text of a file gives the same fields and the same sections, whatever it changed in
+// how they are written. The place of every heading counts, because one more would end the section before it.
+func (p Project) ReadsTheSame(file string, before, after []byte) bool {
+	headings := schemaOf(file).headings(p.Settings.Sections)
+	was, broken := open(before, headings)
+	is, brokenAfter := open(after, headings)
+	if broken != nil || brokenAfter != nil || len(FieldsChanged(before, after)) > 0 {
+		return false
+	}
+	read := func(s section) int { return slices.IndexFunc(headings, s.isNamed) }
+	old, now := was.outline(), is.outline()
+	return len(old.problems()) == len(now.problems()) &&
+		slices.EqualFunc(old.sections, now.sections, func(a, b section) bool { return read(a) == read(b) })
+}

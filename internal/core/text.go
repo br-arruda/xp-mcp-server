@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -122,7 +126,7 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		}
 		body := change.Text
 		if change.Append {
-			body = current.Text + change.Text
+			body = added(current.Text, change.Text)
 		} else if change.Version != current.Version {
 			return StaleText{Current: current, Read: change.Version}
 		}
@@ -140,10 +144,10 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 					"such as ## Notes, or change the section with its version", record.recordType, record.number)
 			}
 		}
-		text, err = w.textOf(d.project, record, written)
-		return err
+		return nil
 	}, func(project records.Project, now newNumbers) error {
-		return w.renumberText(&text, project, now)
+		text, err = w.writtenText(project, change.Type, now.of(record.number, change.Type == iterationType))
+		return err
 	})
 	if err != nil {
 		return Text{}, err
@@ -151,14 +155,35 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 	return text, nil
 }
 
-func (w Workspace) renumberText(text *Text, project records.Project, now newNumbers) error {
-	if len(now) == 0 {
-		return nil
+// What may go on in the next line: a list, one with numbers, a table.
+var goesOn = []*regexp.Regexp{regexp.MustCompile(`^\s*[-*+] `), regexp.MustCompile(`^\s*\d+[.)] `), regexp.MustCompile(`^\s*\|`)}
+
+// added puts one empty line between the two, without which markdown may take one for a part of the other; a list or
+// a table that goes on has none.
+func added(text, more string) string {
+	before, after := strings.TrimRight(text, "\r\n"), strings.TrimLeft(more, "\r\n")
+	if before == "" || after == "" {
+		return text + more
 	}
-	number := now.of(text.Number, text.Type == iterationType)
-	record, err := findTextRecord(project, ItemName{Number: strconv.Itoa(number), Type: text.Type})
-	text.Number, text.Path = record.number, w.pathOf(record.path)
-	return err
+	last := before[strings.LastIndex(before, "\n")+1:]
+	continues := func(kind *regexp.Regexp) bool { return kind.MatchString(last) && kind.MatchString(after) }
+	if after == more && slices.ContainsFunc(goesOn, continues) {
+		return before + "\n" + after
+	}
+	return before + "\n\n" + after
+}
+
+// What is in the file is what the hooks left there, and may be joined with what another host wrote.
+func (w Workspace) writtenText(project records.Project, recordType string, number int) (Text, error) {
+	record, err := findTextRecord(project, ItemName{Number: strconv.Itoa(number), Type: recordType})
+	if err != nil {
+		return Text{}, err
+	}
+	content, err := os.ReadFile(w.pathOf(record.path))
+	if err != nil {
+		return Text{}, err
+	}
+	return w.textOf(project, record, content)
 }
 
 // StaleText keeps the current text apart, because a person at the command line is told where it is

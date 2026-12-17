@@ -14,7 +14,7 @@ func sampleBacklog() core.Backlog {
 		return core.ItemLine{Number: number, State: state, Title: title, Points: points, TimeBox: timeBox, Needs: needs}
 	}
 	return core.Backlog{Project: "feature-a", Next: 78, Iterations: []core.BacklogIteration{
-		{Number: 6, Title: "The records in git", DoneItems: 3,
+		{Number: 6, Title: "The records in git", DoneItems: 3, OpenItems: 5,
 			InProgress: []core.BacklogItem{
 				{ItemLine: line(78, "in_progress", "Remote, offline first", 5, ""), CreatedAt: "2026-12-16T10:00:00.000Z"},
 			},
@@ -85,13 +85,14 @@ func TestTheBacklogIsSortedByTheInstantOfTheCreationAndADateWithNoTimeIsTheStart
 func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *testing.T) {
 	inZone(t, -3)
 	backlog := sampleBacklog()
+	backlog.Iterations[0].OpenItems = 6
 	first := &backlog.Iterations[0].InProgress[0]
 	first.StartedOn, first.StartedBy, first.StartedAt = "a-machine-with-a-long-name", "agent 7", "2026-12-17T01:32:10.000Z"
 	backlog.Iterations[0].InProgress = append(backlog.Iterations[0].InProgress,
 		core.BacklogItem{ItemLine: core.ItemLine{Number: 80, State: "in_progress", Title: "By hand"}, CreatedAt: "2026-12-16"})
 	var out strings.Builder
 
-	if err := writeBacklog(&out, backlog, nil); err != nil {
+	if err := writeBacklog(&out, backlog, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -99,13 +100,13 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 
 Iteration 6: The records in git    3 of 9 done
 
-  NUMBER  PRIORITY  STATUS       ESTIMATE  CREATED     TITLE                      NEEDS
-  78      normal    in progress  5 points  2026-12-16  Remote, offline first
-  80      normal    in progress  -         2026-12-16  By hand
-  84      high      ready        1 point   2026-12-14  Priority and dependencies
-  9       low       ready        spike 2h  2026-12-15  Worktrees
-  83      high      waiting      -         2026-12-16  Skill and decisions        84, 9
-  85      normal    -            3 points  -           -
+  NUMBER  TYPE  PRIORITY  STATUS       ESTIMATE  CREATED     TITLE                      NEEDS
+  78      S     normal    in progress  5 points  2026-12-16  Remote, offline first
+  80      S     normal    in progress  -         2026-12-16  By hand
+  84      S     high      ready        1 point   2026-12-14  Priority and dependencies
+  9       K     low       ready        2h        2026-12-15  Worktrees
+  83      S     high      waiting      -         2026-12-16  Skill and decisions        84, 9
+  85      S     normal    -            3 points  -           -
 
   In progress:
     78  on a-machine-with-a-long-name, by "agent 7", since 2026-12-16 22:32
@@ -121,7 +122,7 @@ Iteration 7: Nothing open    1 of 1 done
 func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}, nil); err != nil {
+	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -134,6 +135,9 @@ func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *tes
 	inZone(t, -3)
 	for given, want := range map[string]string{
 		"number":          "9 78 83 84 85",
+		"type":            "78 83 84 85 9",
+		"type,priority":   "83 84 78 85 9",
+		"type,status":     "78 84 83 85 9",
 		"priority":        "83 84 78 85 9",
 		"status,priority": "78 84 9 83 85",
 		"status, number":  "78 9 84 83 85",
@@ -158,9 +162,9 @@ func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *tes
 			t.Errorf("sorted by %s = %v, want %s", given, got, want)
 		}
 	}
-	for _, given := range []string{"type", "status,", ""} {
+	for _, given := range []string{"kind", "status,", ""} {
 		var order sortOrder
-		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, priority, status, estimate, created, title or needs") {
+		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, type, priority, status, estimate, created, title or needs") {
 			t.Errorf("sorting by %q error = %v, want the accepted names", given, err)
 		}
 	}

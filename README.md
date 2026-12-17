@@ -101,11 +101,13 @@ Project website
 
 Iteration 1: First release    0 of 3 done
 
-  NUMBER  PRIORITY  STATUS   ESTIMATE  CREATED     TITLE             NEEDS
-  2       high      ready    spike 2h  2026-12-16  Sign-in provider
-  1       normal    ready    3 points  2026-12-16  Sign in
-  3       normal    waiting  1 point   2026-12-16  Sign out          1
+  NUMBER  TYPE  PRIORITY  STATUS   ESTIMATE  CREATED     TITLE             NEEDS
+  2       K     high      ready    2h        2026-12-16  Sign-in provider
+  1       S     normal    ready    3 points  2026-12-16  Sign in
+  3       S     normal    waiting  1 point   2026-12-16  Sign out          1
 ```
+
+The type is the letter that starts the name of the file: `S` is a story and `K` a spike.
 
 `xp` gives the numbers, one sequence for stories and spikes. The order is computed from what is in progress,
 the priority and what each item depends on.
@@ -192,6 +194,53 @@ A `.gitignore` goes by names, so it does not see a password inside a file of cod
 already has: `git rm --cached` takes the file out of the next commits only, and the history, here and on the remote, still
 has it. Change that password or key where it is used.
 
+#### Hooks
+
+`xp setup` completes the repository of the records, or creates it: the `.gitignore` above, `.pre-commit-config.yaml` and
+`.markdownlint.yaml`. The first write that creates the repository reminds you of it. Run again, it changes nothing, and it
+never writes over a file that is there; one that you deleted it writes again. When git ignores one of the last two, it stays
+only on this machine.
+
+Then it asks about the hooks of [pre-commit](https://pre-commit.com/#install), which refuse a secret, a private key, a
+large file and, while a merge is concluded, the marks of a conflict, and correct the markdown, in the commits that you
+make there by hand and in those of `xp`. They are installed on each machine, only with your yes: about 600 MB are
+downloaded, and each commit takes about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`,
+and `xp setup` asks again after a no, or when git does not run them any more. With a `core.hooksPath` of your own, it
+says where that is set and does not install the hook of git; when you had said yes before, it still downloads the hooks,
+and `xp` goes on checking what it writes. With `color.ui` or `color.diff` set to `always`, the hooks find no secret in
+your own commits, and it says so.
+With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the
+remote, and `xp setup` has only the hooks to ask about.
+
+Your yes is for the files at the root of the records as you saw them, the two above and any other that git tracks there,
+all but the `.gitignore`: a hook in
+`.pre-commit-config.yaml` is a command that runs on your machine, `.markdownlint-cli2.cjs` is a program, and
+`.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may hide a secret. When one is new, changed or gone, by a sync or
+by hand, `xp` runs no hook and refuses to write until you run `xp setup`, which shows what changed in each file and asks
+again; `git commit` by hand runs the hooks all the same. Reading goes on, and `xp sync` brings what is new and keeps here
+what you changed by hand. `--accept-hooks` accepts only what `xp setup` already showed. A file that git does not track, as
+a `.DS_Store` or a `.env`, came from no other machine: `xp` does not ask about it, and the hooks that it runs do not see it.
+
+With them, what `xp` writes is checked before it is written. A write that they refuse changes nothing, and says the file,
+the line and the rule, never the secret:
+
+```text
+/home/ana/.local/share/xp/acme/sample/website/it01/K004/probe.py:3: this line has a secret (gitleaks, rule github-pat); take it out; ...
+```
+
+When the line has no secret, write `gitleaks:allow` in it, as in `<!-- gitleaks:allow -->` in a text. A secret in what you
+changed by hand stops every write of `xp` in that project, and `xp sync`, until it is out of the file; reading goes on. The correction of the
+markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot
+correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses
+the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in
+a binary file, or in the name of a file or of a project. For rules of your own, commit a `.gitleaks.toml` at the root and
+accept it: in what `xp` writes, one that is not committed, `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` do not count. The same names beside the code of a spike are only
+code.
+
+When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and
+`xp` says why. When it says that they took too long, try again first, since the first run after a download is slower.
+`xp setup` downloads what is missing, and `xp setup --decline-hooks` goes on without them.
+
 ### Editing by hand
 
 Edit, create and move these files with any editor: a story changes iteration when its file goes to another
@@ -204,7 +253,7 @@ To correct by hand:
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
-records and the `.gitignore` at the root, and any other file you put there is yours to commit.
+records and the files of `xp setup` at the root, and any other file you put there is yours to commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
@@ -234,8 +283,8 @@ the drafts and the files that you did not commit are still only here.
 
 ## Configuration
 
-`~/.config/xp/config.toml` is yours. `xp` writes only its table `[programs]` there, with what you confirm, and
-only when you confirm it:
+`~/.config/xp/config.toml` is yours. `xp` writes only the tables `[programs]` and `[hooks]` there, with what you
+confirm, and only when you confirm it:
 
 ```toml
 # Where the records are. Without it, ~/.local/share/xp.
@@ -255,6 +304,10 @@ ps = "/usr/bin/ps"
 sh = "/usr/bin/sh"
 # Found later, and not wanted: xp does not ask about them again.
 declined = ["/opt/other/bin/git"]
+
+# Whether you accepted the hooks of each repository of records on this machine.
+[hooks]
+"~/records" = true
 ```
 
 Changing `folder` moves nothing: move the old folder yourself.
@@ -333,6 +386,8 @@ or a spike the type may be left out.
 ```sh
 xp backlog
 xp backlog --sort status,priority
+xp backlog --sort type,priority
+xp backlog --type spike
 xp check
 xp list projects
 xp list iterations --status closed
@@ -365,10 +420,11 @@ xp list items --deleted
 xp show --deleted 1
 xp recover 1 done
 xp sync
+xp setup
 ```
 
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
-own, such as `## Notes`. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
+own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.

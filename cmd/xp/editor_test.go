@@ -194,7 +194,9 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 	}
 
 	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[projects.\"acme/sample/feature-b\"]\nfolder = %q\n", other)+gittest.Programs(t))
-	mustRun(t, checkout, "create", "project", "feature-b")
+	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-b"); status != 0 {
+		t.Fatal(stderr)
+	}
 	mustRun(t, checkout, "create", "iteration", "--project", "feature-b", "First")
 	opened, _ := open(`exit 1`, "text", "iteration", "--project", "feature-b", "1")
 	if left := names(filepath.Join(other, ".drafts")); len(left) != 1 || filepath.Join(other, ".drafts", left[0]) != opened ||

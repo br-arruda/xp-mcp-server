@@ -34,6 +34,9 @@ type Outcome struct {
 	Waiting int
 	Reason  string
 
+	// What was changed by hand waits too, and all that is new on the remote is here.
+	ByHand bool
+
 	Arrived, Sent int
 	Concluded     bool
 	// The files that a person has to correct, when a merge was opened.
@@ -75,6 +78,20 @@ type Renumbered struct {
 type stuck struct{ error }
 
 func (s stuck) Unwrap() error { return s.error }
+
+// held is what a hook refuses, which the next write may find corrected.
+type held struct{ error }
+
+func (h held) Unwrap() error { return h.error }
+
+func heldByHooks(err error) error {
+	_, refused := errors.AsType[Refused](err)
+	_, unable := errors.AsType[Unable](err)
+	if _, other := errors.AsType[OtherHooks](err); refused || unable || other {
+		return held{err}
+	}
+	return err
+}
 
 // position is where this host is and where it last saw the remote, with how many commits only each has.
 type position struct {
@@ -156,6 +173,7 @@ func (w writer) isInside(commit, history string) (bool, error) {
 type state struct {
 	Fetched, PausedUntil time.Time
 	Reason               string
+	ByHand               bool
 	// Where things were when only a person could go on, or nothing.
 	Stuck string
 }
@@ -199,7 +217,8 @@ func (left state) isPaused(now time.Time) bool {
 }
 
 func (left state) asksForTheNetwork(at position, now time.Time) bool {
-	return left.isOld(now) || (at.ahead > 0 || left.Stuck != "") && left.Stuck != at.mark()
+	isStuck := left.Stuck == at.mark() || left.Stuck == at.mark()+at.head
+	return left.isOld(now) || (at.ahead > 0 || left.Stuck != "") && !isStuck
 }
 
 // Exchange sends what waits here and brings what is new on the remote, when it is time to; it never
@@ -221,7 +240,7 @@ func (s Store) exchangeInTime(now bool) Outcome {
 			return Outcome{Reason: s.said(err)}
 		}
 		if left.isPaused(time.Now()) || !now && !left.asksForTheNetwork(at, time.Now()) {
-			return Outcome{Waiting: at.ahead, Reason: left.Reason}
+			return Outcome{Waiting: at.ahead, Reason: left.Reason, ByHand: left.ByHand}
 		}
 	}
 	return s.exchange(networkLimit, now, false)
@@ -260,9 +279,11 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	if errors.Is(err, errNoAnswer) {
 		out.Reason = fmt.Sprintf("the remote did not answer in %v", limit)
 	}
-	left := state{Fetched: time.Now(), Reason: out.Reason}
+	left := state{Fetched: time.Now(), Reason: out.Reason, ByHand: out.ByHand}
 	if _, isStuck := errors.AsType[stuck](err); isStuck {
 		left.Stuck = at.mark()
+	} else if _, isHeld := errors.AsType[held](err); isHeld {
+		left.Stuck = at.mark() + at.head
 	} else if err != nil {
 		left.Fetched = time.Time{}
 		if time.Since(started) >= slow {
@@ -325,6 +346,7 @@ func (s Store) receive(ctx context.Context, at position, fetches, asked bool, ou
 	}
 	// What arrived before is joined also when the remote cannot be reached now.
 	if err := s.join(asked, out); err != nil {
+		out.ByHand = out.ByHand && unreached == nil
 		return err
 	}
 	return unreached

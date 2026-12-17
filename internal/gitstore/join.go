@@ -42,21 +42,33 @@ func (s Store) join(asked bool, out *Outcome) error {
 		if err := w.refuseUnfinishedWork(); err != nil {
 			return stuck{err}
 		}
-		if err := w.commitAllByHand(); err != nil {
-			return err
+		byHand := heldByHooks(w.commitAllByHand())
+		// The hooks that the person accepts next may be among what is new, and what they did not see stays here.
+		if _, isOther := errors.AsType[OtherHooks](byHand); byHand != nil && !isOther {
+			return byHand
 		}
-		if at, err = w.position(); err != nil || at.tip == "" {
-			return err
+		err = w.joinWhatIsNew(asked, out)
+		out.ByHand = byHand != nil && err == nil
+		if err != nil && byHand != nil {
+			return fmt.Errorf("%w; besides, %w", err, byHand)
 		}
-		if err := w.refuseRewritten(at); err != nil {
-			return err
-		}
-		// From here on it was received, also when there is a conflict in it.
-		if err := w.remember(at.branch, at.tip); err != nil || at.behind == 0 {
-			return err
-		}
-		return w.joinWith(at, asked, out)
+		return errors.Join(err, byHand)
 	})
+}
+
+func (w writer) joinWhatIsNew(asked bool, out *Outcome) error {
+	at, err := w.position()
+	if err != nil || at.tip == "" {
+		return err
+	}
+	if err := w.refuseRewritten(at); err != nil {
+		return err
+	}
+	// From here on it was received, also when there is a conflict in it.
+	if err := w.remember(at.branch, at.tip); err != nil || at.behind == 0 {
+		return err
+	}
+	return w.joinWith(at, asked, out)
 }
 
 func (w writer) joinWith(at position, asked bool, out *Outcome) error {
@@ -143,8 +155,14 @@ func (w writer) commitAllByHand() error {
 	if err != nil {
 		return err
 	}
-	rules, err := w.changedRules()
-	if err != nil || len(changed)+len(rules) == 0 {
+	root, err := w.changedAtRoot()
+	if err != nil || len(changed)+len(root) == 0 {
+		return err
+	}
+	if err := w.RefuseOtherHooks(); err != nil {
+		return err
+	}
+	if err := w.commitRootTakenOut(); err != nil {
 		return err
 	}
 	projects, err := w.projectsInFolder()
@@ -154,8 +172,8 @@ func (w writer) commitAllByHand() error {
 	isChanged := func(place string) bool {
 		return slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, place) })
 	}
-	if len(rules) > 0 || slices.ContainsFunc(projects, isChanged) {
-		if err := w.commitRules(); err != nil {
+	if len(root) > 0 || slices.ContainsFunc(projects, isChanged) {
+		if err := w.commitRoot(); err != nil {
 			return err
 		}
 	}

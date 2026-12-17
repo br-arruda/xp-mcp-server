@@ -60,12 +60,13 @@ const (
 func (w Workspace) ChangeFolder(folder Folder, saved map[string]File) (Edited, error) {
 	edited := Edited{Project: folder.Project, Records: []EditedRecord{}}
 	var done []EditedRecord
+	var created map[string]string
 	err := w.write(folder.Project, folder.namedIn(saved), func(d *draft) error {
-		f := folderDraft{draft: d, workspace: w, folder: folder, was: folder.whole(folder.Files), is: folder.whole(saved), refused: NotAcceptedIn{}}
+		f := folderDraft{draft: d, workspace: w, folder: folder, was: folder.whole(folder.Files), is: folder.whole(saved), refused: NotAcceptedIn{}, created: map[string]string{}}
 		if err := f.plan(); err != nil {
 			return err
 		}
-		done = f.done
+		done, created = f.done, f.created
 		return nil
 	}, func(project records.Project, now newNumbers) error {
 		edited.Records = nil
@@ -77,7 +78,7 @@ func (w Workspace) ChangeFolder(folder Folder, saved map[string]File) (Edited, e
 	if edited.Records == nil {
 		edited.Records = []EditedRecord{}
 	}
-	return edited, err
+	return edited, ofFolder(err, folder, saved, created)
 }
 
 func (w Workspace) answerEdited(project records.Project, record EditedRecord, now newNumbers) EditedRecord {
@@ -129,7 +130,9 @@ type folderDraft struct {
 	was, is   map[string]File
 	refused   NotAcceptedIn
 	done      []EditedRecord
-	messages  []string
+	// Where the person put each new item, by the place that xp gave it.
+	created  map[string]string
+	messages []string
 }
 
 func (f *folderDraft) plan() error {
@@ -405,6 +408,7 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	if isSpike(file) {
 		f.createCode(path.Dir(file)+"/", path.Dir(item.Path)+"/")
 	}
+	f.created[placeOf(item.Path)] = placeOf(file)
 	f.says(item.Path, doneCreated)
 	return EditedRecord{Type: itemType, Number: number, Iteration: iteration, Done: doneCreated, From: f.folder.short(file)}, nil
 }

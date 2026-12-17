@@ -48,6 +48,7 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
   delete [story|spike]               take a story or a spike out of sight, removing nothing
   recover [story|spike]              bring a deleted story or spike back with the status it had
   sync                               send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
+  setup                              complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine
   install skill                      install the skill this build carries, which tells the assistant how to use the server
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
@@ -91,6 +92,7 @@ var subcommands = map[string]subcommand{
 	"recover": recoverItem,
 	"install": install,
 	"sync":    syncRecords,
+	"setup":   setUpRecords,
 }
 
 func main() {
@@ -125,7 +127,7 @@ func tellNotices(name string, stderr io.Writer) error {
 			failed = append(failed, err)
 		}
 	}
-	for _, notice := range program.Notices() {
+	for _, notice := range append(program.Notices(), opened.SetupNotices()...) {
 		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, notice)
 		failed = append(failed, err)
 	}
@@ -233,6 +235,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	var order sortOrder
 	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
+	var only typeFilter
+	flags.Var(&only, "type", "only the ones of this `type`: story or spike, or its letter in the column TYPE, S or K; in JSON and YAML, next is of the whole project")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -244,12 +248,13 @@ func printBacklog(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	only.apply(&backlog)
 	for _, iteration := range backlog.Iterations {
 		for _, state := range [][]core.BacklogItem{iteration.InProgress, iteration.Ready, iteration.Waiting, iteration.UnknownStatus} {
 			order.sort(state)
 		}
 	}
-	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order) })
+	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order, only) })
 }
 
 func showItem(args []string, stdout io.Writer) error {

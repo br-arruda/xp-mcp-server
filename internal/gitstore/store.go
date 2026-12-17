@@ -16,16 +16,26 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-type Store struct{ root, folder, remote string }
+type Store struct {
+	root, folder, remote string
+	checks               bool
+}
 
 // New takes the root of the repository, the folder in it where the paths of the records start, and the
 // address that its origin must have; with an empty one, the remotes are left alone.
 func New(root, folder, remote string) Store {
 	return Store{root: root, folder: folder, remote: remote}
+}
+
+// WithHooks answers the store whose commits go through the hooks of the records, or not.
+func (s Store) WithHooks(accepted bool) Store {
+	s.checks = accepted
+	return s
 }
 
 // Change is what a write asks for, and it is done in this order: the files and what is removed are where the
@@ -120,7 +130,7 @@ func (s Store) locked(act func(writer) error) error {
 	if err != nil {
 		return err
 	}
-	w := writer{Store: s, lock: lock, ignored: map[string]bool{}}
+	w := writer{Store: s, lock: lock, hooksEnd: time.Now().Add(hooksLimit), ignored: map[string]bool{}}
 	for range 10 {
 		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
@@ -132,6 +142,8 @@ func (s Store) locked(act func(writer) error) error {
 type writer struct {
 	Store
 	lock *os.File
+	// When the hooks have to end, whatever they check and however many times.
+	hooksEnd time.Time
 	// The records that the person ignores and that the write changes; the others stay ignored.
 	ignored map[string]bool
 }
@@ -144,7 +156,15 @@ func (w writer) open() error {
 	if err := w.waitForGit(); err != nil {
 		return err
 	}
-	if err := w.initialize(); err != nil {
+	// What a killed xp was checking may have what the hooks refuse.
+	if err := os.RemoveAll(w.git(checkFolder)); err != nil {
+		return err
+	}
+	created, err := w.initialize()
+	if err != nil {
+		return err
+	}
+	if err := w.leaveToTell(Notices{Created: created}); err != nil {
 		return err
 	}
 	if err := w.setOrigin(); err != nil {
@@ -163,7 +183,10 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseUnfinishedWork(); err != nil {
 		return err
 	}
-	if err := w.commitRules(); err != nil {
+	if err := w.RefuseOtherHooks(); err != nil {
+		return err
+	}
+	if err := w.commitRoot(); err != nil {
 		return err
 	}
 	waiting, err := w.commitWhatIsNot(project)
@@ -192,6 +215,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 		return err
 	}
 	if err := w.refuseOver(waiting, change); err != nil {
+		return err
+	}
+	if err := w.checkChange(change, seen.contents); err != nil {
 		return err
 	}
 	return w.apply(change, seen.contents)
@@ -347,6 +373,9 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	paths = slices.DeleteFunc(paths, func(file string) bool { return !slices.Contains(still, file) })
 	if len(paths) == 0 {
 		return waiting, nil
+	}
+	if err := w.checkByHand(paths, "HEAD"); err != nil {
+		return nil, err
 	}
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
 		return nil, err

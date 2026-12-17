@@ -172,3 +172,32 @@ func TestATextWithACopyOfItsFileBesideItKeepsInACommitWhatAPersonAdded(t *testin
 		t.Errorf("commits = %q, want the change by hand apart", log)
 	}
 }
+
+func TestWhatIsAddedToATextHasOneEmptyLineBeforeItUnlessAListOrATableGoesOn(t *testing.T) {
+	for _, test := range []struct{ text, more, want string }{
+		{"Why.\n", "## Extra\n", "Why.\n\n## Extra\n"},
+		{"Why.\n\n", "\n## Extra\n", "Why.\n\n## Extra\n"},
+		{"Why.", "- a\n", "Why.\n\n- a\n"},
+		{"## Notes\n", "```sh\n", "## Notes\n\n```sh\n"},
+		{"- a\n", "- b\n", "- a\n- b\n"},
+		{"- a\n", "\n- b\n", "- a\n\n- b\n"},
+		{"- a\n", "1. b\n", "- a\n\n1. b\n"},
+		{"1. a\n", "2. b\n", "1. a\n2. b\n"},
+		{"| a |\n", "| b |\n", "| a |\n| b |\n"},
+		{"", "## Goal\n", "## Goal\n"},
+	} {
+		workspace := newProject(t)
+		createIteration(t, workspace, "First")
+		read := readText(t, workspace, core.ItemName{Number: "1", Type: "iteration"})
+		_, err := workspace.ChangeText(core.TextChange{Number: "1", Type: "iteration", Text: test.text, Version: read.Version})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		added, err := workspace.ChangeText(core.TextChange{Number: "1", Type: "iteration", Text: test.more, Append: true})
+
+		if err != nil || added.Text != test.want {
+			t.Errorf("%q with %q added = %q (%v), want %q", test.text, test.more, added.Text, err, test.want)
+		}
+	}
+}

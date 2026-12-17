@@ -11,14 +11,15 @@ import (
 
 const noticesFile = "xp-notices"
 
-// Notices are what joins did to what this host wrote, until the person is told. They are in a file, because the
+// Notices are what joins did to what this host wrote, and that the repository was created, until the person is told. They are in a file, because the
 // command that joins may be interrupted before it says them, and no other would find them again.
 type Notices struct {
 	Renumbered []Renumbered
 	Started    []AlreadyStarted
+	Created    bool
 }
 
-func (n Notices) isEmpty() bool { return len(n.Renumbered)+len(n.Started) == 0 }
+func (n Notices) isEmpty() bool { return len(n.Renumbered)+len(n.Started) == 0 && !n.Created }
 
 // Untold answers the notices that no command has given yet.
 func (s Store) Untold() (Notices, error) {
@@ -48,6 +49,7 @@ func (s Store) Told(told Notices) error {
 		}
 		untold.Renumbered = slices.DeleteFunc(untold.Renumbered, func(one Renumbered) bool { return slices.Contains(told.Renumbered, one) })
 		untold.Started = slices.DeleteFunc(untold.Started, func(one AlreadyStarted) bool { return slices.Contains(told.Started, one) })
+		untold.Created = untold.Created && !told.Created
 		if untold.isEmpty() {
 			return os.RemoveAll(w.git(noticesFile))
 		}
@@ -62,6 +64,7 @@ func (w writer) leaveToTell(found Notices) error {
 	}
 	// A file that cannot be read would stop each join from here on.
 	untold, _ := w.Untold()
+	untold.Created = untold.Created || found.Created
 	for _, one := range found.Renumbered {
 		if !slices.Contains(untold.Renumbered, one) {
 			untold.Renumbered = append(untold.Renumbered, one)

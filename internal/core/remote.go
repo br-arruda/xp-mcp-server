@@ -173,6 +173,8 @@ func waits(out gitstore.Outcome) string {
 	switch {
 	case out.Reason == "":
 		return ""
+	case out.ByHand:
+		return "what you changed by hand waits here to go to the remote: " + out.Reason
 	case out.Waiting == 0:
 		return "what is new on the remote may not be here: " + out.Reason
 	case out.Waiting == 1:
@@ -348,7 +350,7 @@ func counted(commits int) string {
 }
 
 // WithNotices answers a record in JSON with what there is to say besides it: already_started, which comes first
-// because it says that what was asked may not have been done, remote, and program_notices.
+// because it says that what was asked may not have been done, remote, program_notices and setup_notices.
 func (w Workspace) WithNotices(record any) ([]byte, error) {
 	var fields [][]byte
 	for _, part := range []any{
@@ -362,6 +364,9 @@ func (w Workspace) WithNotices(record any) ([]byte, error) {
 		struct {
 			Notices []string `json:"program_notices,omitempty"`
 		}{program.Notices()},
+		struct {
+			Notices []string `json:"setup_notices,omitempty"`
+		}{w.SetupNotices()},
 	} {
 		content, err := json.Marshal(part)
 		if err != nil {
