@@ -210,9 +210,11 @@ type WholeIteration struct {
 	Tracks []string `json:"tracks,omitempty"`
 	// Those of the check that touch an item of the iteration.
 	Proposals []string `json:"proposals,omitempty"`
-	// A file of the iteration has a problem, and so there are no proposals.
-	IsUnjudged bool     `json:"-"`
-	Problems   []string `json:"problems,omitempty"`
+	// A file of the project has a problem, and so there are no proposals.
+	IsUnjudged bool `json:"-"`
+	// One of those files is not of the iteration, and so is not in its problems.
+	IsBrokenElsewhere bool     `json:"-"`
+	Problems          []string `json:"problems,omitempty"`
 }
 
 func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
@@ -231,7 +233,8 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 		whole.Items = plan.list(held, ItemFilter{})
 		whole.Tracks = plan.tracksOf(project, held)
 		whole.Proposals = proposalsIn(project, held)
-		whole.IsUnjudged = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) > 0
+		whole.IsUnjudged = len(project.Problems) > 0
+		whole.IsBrokenElsewhere = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) < len(project.Problems)
 		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})

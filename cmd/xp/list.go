@@ -222,6 +222,10 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 			out.printf("\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
 		}
 		writeProblems(out, iteration.Problems)
+		if iteration.IsBrokenElsewhere {
+			out.printf("\nThe priorities and the dependencies are judged once every file of the project is right; run xp check, which shows what to correct.\n")
+			return
+		}
 		writeProposals(out, iteration.Proposals, iteration.IsUnjudged)
 	})
 }

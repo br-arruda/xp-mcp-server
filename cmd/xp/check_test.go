@@ -146,8 +146,9 @@ func TestWhileAFileHasAProblemOneLineBelowItIsInPlaceOfWhatToThinkAbout(t *testi
 			t.Errorf("xp %s printed\n%s\nwant what is to correct, and then only\n%s", command, printed, unjudged)
 		}
 	}
-	if strings.Contains(sound, "judged") || strings.Contains(sound, "To think about") || status != 1 {
-		t.Errorf("xp show iteration 1 printed\n%s\nwant nothing of the file of iteration 2; xp check ended with %d, want 1", sound, status)
+	elsewhere := "\nThe priorities and the dependencies are judged once every file of the project is right; run xp check, which shows what to correct.\n"
+	if !strings.HasSuffix(sound, elsewhere) || strings.Contains(sound, "To correct by hand") || strings.Contains(sound, "To think about") || status != 1 {
+		t.Errorf("xp show iteration 1 printed\n%s\nwant it to end with\n%s; xp check ended with %d, want 1", sound, elsewhere, status)
 	}
 	if answer := decode(t, asJSON); len(answer) != 2 {
 		t.Errorf("xp check --output json printed %s, want only the project and the problems", asJSON)
