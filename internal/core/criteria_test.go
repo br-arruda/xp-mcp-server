@@ -56,7 +56,7 @@ func TestAMarkThatCannotBeGivenIsRefusedAndChangesNothing(t *testing.T) {
 		{"1", core.Marks{Met: []int{1, 2}}, "2. (client) Two.\nAsk them, and only with their yes give the argument \"validated_on\""},
 		{"1", core.Marks{Met: []int{2}, ValidatedOn: "yesterday"}, `"validated_on" is "yesterday", a day after today or none`},
 		{"1", core.Marks{Met: []int{1}, ValidatedOn: "2026-12-17"}, `"validated_on" applies only to`},
-		{"2", core.Marks{Met: []int{1}}, "a spike has no acceptance criteria to mark"},
+		{"2", core.Marks{Met: []int{1}}, "spike 2 has no acceptance criteria to mark"},
 	} {
 		_, err := mark(workspace, t, refused.number, refused.marks)
 		checkRefused(t, "a mark", err, refused.says)

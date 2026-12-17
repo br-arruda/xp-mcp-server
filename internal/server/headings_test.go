@@ -26,8 +26,8 @@ func TestTheToolsSayOfTheHeadingsOfASectionOnlyWhatIsRefused(t *testing.T) {
 		}
 	}
 
-	if said != 3 {
-		t.Errorf("%d arguments say that a heading of level 2 is refused, want the criteria, the uncertainties and the findings", said)
+	if said != 4 {
+		t.Errorf("%d arguments say that a heading of level 2 is refused, want the criteria, the evidence, the uncertainties and the findings", said)
 	}
 	story := map[string]any{"iteration": 1, "title": "Two", "acceptance_criteria": "# One\n\nIt works."}
 	callTool(t, session, "create_story", story, &struct{}{})

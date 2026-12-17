@@ -16,14 +16,19 @@ import (
 
 const (
 	criteriaField      = "acceptance_criteria"
+	evidenceField      = "evidence"
 	uncertaintiesField = "uncertainties"
 	findingsField      = "findings"
+	rootCauseField     = "root_cause"
 	decisionsField     = "decisions"
 	resultField        = "result"
 )
 
 // They are the names xp gives to the sections; a project may give others to their headings.
-var sectionNames = []string{criteriaField, uncertaintiesField, findingsField, decisionsField, resultField}
+var sectionNames = []string{criteriaField, evidenceField, uncertaintiesField, findingsField, decisionsField, resultField}
+
+// headingNames has also the one of the heading inside the findings of a bug.
+var headingNames = append(slices.Clone(sectionNames), rootCauseField)
 
 type Settings struct {
 	Project string `json:"project"`
@@ -194,11 +199,7 @@ func (d *draft) refuseSectionInUse(change SettingsChange) error {
 	}
 	var using []string
 	for _, item := range allItems(d.project) {
-		texts := map[string]string{
-			criteriaField: item.AcceptanceCriteria, uncertaintiesField: item.Uncertainties, findingsField: item.Findings,
-			decisionsField: item.Decisions, resultField: item.Result,
-		}
-		if text := texts[change.Section]; text != "" && text != records.NoDecisions {
+		if text := sectionTexts(item)[change.Section]; text != "" && text != records.NoDecisions {
 			using = append(using, fmt.Sprint(item.Number))
 		}
 	}
@@ -282,8 +283,8 @@ func (change SettingsChange) refuseUnacceptedLanguage() error {
 }
 
 func (change SettingsChange) refuseUnacceptedSection() error {
-	if !slices.Contains(sectionNames, change.Section) {
-		return fmt.Errorf("the section %q is not one of %s", change.Section, strings.Join(sectionNames, ", "))
+	if !slices.Contains(headingNames, change.Section) {
+		return fmt.Errorf("the section %q is not one of %s", change.Section, strings.Join(headingNames, ", "))
 	}
 	if change.Heading == "" {
 		return fmt.Errorf("the heading of the section %q is empty; give the text its heading has in the records", change.Section)

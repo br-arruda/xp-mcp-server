@@ -76,7 +76,7 @@ erases the other change. When the two contradict each other, ask the user.
 
 ## Writing
 
-- **Creating.** `create_iteration`, then `create_story` and `create_spike`. Each acceptance criterion is an
+- **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an
   item of a list, and gets a box. One that only the user can validate starts with `(client)`.
 - **Order.** It comes from the status, `priority` (`high`, `normal`, `low`)
   and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with

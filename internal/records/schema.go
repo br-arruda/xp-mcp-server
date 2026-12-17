@@ -9,8 +9,11 @@ import (
 
 const (
 	acceptanceCriteria = "acceptance_criteria"
+	evidence           = "evidence"
 	uncertainties      = "uncertainties"
 	findings           = "findings"
+	// The heading, in the findings of a bug, of what made it happen.
+	rootCause = "root_cause"
 	// The section, or the field that says in its place that there were none.
 	decisions = "decisions"
 	result    = "result"
@@ -21,8 +24,10 @@ const (
 
 var englishSections = map[string]string{
 	acceptanceCriteria: "Acceptance criteria",
+	evidence:           "Evidence",
 	uncertainties:      "Uncertainties",
 	findings:           "Findings",
+	rootCause:          "Root cause",
 	decisions:          "Decisions",
 	result:             "Result",
 }
@@ -43,7 +48,7 @@ type field struct {
 	// text of the person, where YAML may hide a part.
 	correct func(value string) string
 	fields  []field
-	// A list of numbers of stories and spikes, in place of one value.
+	// A list of numbers of stories, spikes and bugs, in place of one value.
 	numbers bool
 }
 
@@ -102,6 +107,12 @@ var spikeSchema = schema{
 	sections: append([]neededSection{{uncertainties, always}, {findings, when("status", "done")}}, outcomeSections...),
 }
 
+var bugSchema = schema{
+	record:   "bug",
+	fields:   itemFields,
+	sections: append([]neededSection{{evidence, always}, {id: acceptanceCriteria}, {findings, when("status", "done")}}, outcomeSections...),
+}
+
 var iterationSchema = schema{
 	record: "iteration",
 	fields: []field{
@@ -139,7 +150,9 @@ var projectSchema = schema{
 			{name: "contracts", fields: destinationFields},
 			{name: "spikes", fields: spikesFields},
 		}},
-		{name: sectionsField, fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}, {name: decisions}, {name: result}}},
+		{name: sectionsField, fields: []field{
+			{name: acceptanceCriteria}, {name: evidence}, {name: uncertainties}, {name: findings}, {name: rootCause}, {name: decisions}, {name: result},
+		}},
 	},
 }
 
@@ -151,9 +164,11 @@ func schemaOf(file string) schema {
 		return iterationSchema
 	case spikeFile:
 		return spikeSchema
-	default:
-		return storySchema
 	}
+	if TypeAt(file) == bug {
+		return bugSchema
+	}
+	return storySchema
 }
 
 func fieldNamed(fields []field, name string) (field, bool) {

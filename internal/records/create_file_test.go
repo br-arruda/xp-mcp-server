@@ -38,7 +38,7 @@ func TestWhatIsWrongInTheFileOfANewItemIsToldWithTheLineItHasThere(t *testing.T)
 }
 
 func TestTheNameThatAPersonGaveToAFileMayHaveANumber(t *testing.T) {
-	for name, want := range map[string]int{"S010.md": 10, "S12-sign-in.md": 12, "K7": 7, "K007": 7, "sign-in.md": 0, "2nd.md": 0} {
+	for name, want := range map[string]int{"S010.md": 10, "S12-sign-in.md": 12, "K7": 7, "K007": 7, "B7.md": 7, "b010.md": 10, "sign-in.md": 0, "2nd.md": 0} {
 		if number := records.NumberInName(name); number != want {
 			t.Errorf("NumberInName(%q) = %d, want %d", name, number, want)
 		}

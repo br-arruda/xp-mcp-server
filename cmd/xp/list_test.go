@@ -216,7 +216,7 @@ func TestAnItemDoneBeforeThereWereDecisionsAndResultsSaysThatItHasNone(t *testin
 	} {
 		printed, stderr, status := runXP(t, checkout, "list", "items", "--only", only)
 		if want == "" {
-			if refused := `xp list: no story or spike chosen has a section "notes by hand"; they have "Acceptance criteria", "Notes, by hand"` + "\n"; printed != "" || stderr != refused || status != 1 {
+			if refused := `xp list: no story, spike or bug chosen has a section "notes by hand"; they have "Acceptance criteria", "Notes, by hand"` + "\n"; printed != "" || stderr != refused || status != 1 {
 				t.Errorf("xp list items --only %q printed %q, error output %q, exit status %d; want nothing, %q and 1", only, printed, stderr, status, refused)
 			}
 			continue
@@ -358,7 +358,7 @@ func TestAListWithNothingInItSaysSoInsteadOfPrintingAnEmptyTable(t *testing.T) {
 	}{
 		{[]string{"list", "iterations"}, "Project feature-a\n\nThere is no iteration in this project.\n"},
 		{[]string{"list", "iterations", "--status", "closed"}, "Project feature-a\n\nThere is no closed iteration in this project.\n"},
-		{[]string{"list", "items"}, "Project feature-a\n\nThere is no story or spike to list in this project.\n"},
+		{[]string{"list", "items"}, "Project feature-a\n\nThere is no story, spike or bug to list in this project.\n"},
 		{[]string{"list", "stories"}, "Project feature-a\n\nThere is no story to list in this project.\n"},
 		{[]string{"list", "spikes", "--status", "done"}, "Project feature-a\n\nThere is no spike to list in this project.\n"},
 	} {
@@ -404,8 +404,8 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 	if shown != want || stderr != "" || status != 0 {
 		t.Errorf("xp show iteration 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", shown, stderr, status, want)
 	}
-	if want := "Status: open\n"; !strings.Contains(empty, want) || !strings.HasSuffix(empty, "\nThere is no story or spike in this iteration.\n") {
-		t.Errorf("xp show iteration 2 printed %q, want it open and saying it has no story or spike", empty)
+	if want := "Status: open\n"; !strings.Contains(empty, want) || !strings.HasSuffix(empty, "\nThere is no story, spike or bug in this iteration.\n") {
+		t.Errorf("xp show iteration 2 printed %q, want it open and saying it has no story, spike or bug", empty)
 	}
 	if want := `xp show: iteration 9 does not exist in project "feature-a"` + "\n"; unknown != want || unknownStatus != 1 {
 		t.Errorf("xp show iteration 9: error output %q, exit status %d; want %q and 1", unknown, unknownStatus, want)

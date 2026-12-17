@@ -16,7 +16,7 @@ func folderFlags(flags *flag.FlagSet) (project *string, output *outputFormat) {
 }
 
 const folderNote = "It opens $EDITOR on a copy of the folder, with the names that the files have among the records, and writes all that was saved " +
-	"in one commit, or nothing. A new markdown file with a title and the sections of a story is a new story, and a new folder with such a README.md is a new spike; " +
+	"in one commit, or nothing. A new markdown file with a title and the sections of a story is a new story, one with the evidence of a bug and a name such as B9.md a new bug, and a new folder with such a README.md a new spike; " +
 	"xp gives the number when the name has none, or one that is taken. Of a file that is gone or has another name, it asks whether to delete the item or to bring the file back. " + draftNote
 
 func editIteration(args []string, stdout io.Writer) error {
@@ -121,7 +121,7 @@ func (a *answers) aboutWhatIsGone(folder core.Folder, path string, saved texts) 
 func askToDelete(gone core.Gone) (deletes bool, err error) {
 	files := strings.Join(gone.Files, ", ")
 	if gone.Type == "" {
-		_, err := fmt.Fprintf(os.Stderr, "%s was gone, and is back: it is not of a story or a spike, so it is not deleted here.\n", files)
+		_, err := fmt.Fprintf(os.Stderr, "%s was gone, and is back: it is not of a story, a spike or a bug, so it is not deleted here.\n", files)
 		return false, err
 	}
 	question := fmt.Sprintf("%s is gone. Delete %s %d, as xp delete does, or bring it back?", gone.Files[0], gone.Type, gone.Number)

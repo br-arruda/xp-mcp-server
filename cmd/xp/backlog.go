@@ -59,7 +59,7 @@ func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, "no
 func byNumber(a, b core.BacklogItem) int { return cmp.Compare(a.Number, b.Number) }
 
 // The stories come first, by their points, then the spikes, by the text of their time box, and then what
-// has no estimate.
+// has no estimate, as the bugs.
 func byEstimate(a, b core.BacklogItem) int {
 	group := func(item core.BacklogItem) int {
 		return slices.Index([]bool{item.Points > 0, item.TimeBox != "", true}, true)
@@ -139,7 +139,7 @@ func (f *typeFilter) Set(value string) error {
 			return nil
 		}
 	}
-	return errors.New("use story or spike, or the letter S or K")
+	return errors.New("use story, spike or bug, or the letter S, K or B")
 }
 
 func (f *typeFilter) apply(backlog *core.Backlog) {

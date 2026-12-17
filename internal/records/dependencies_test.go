@@ -52,8 +52,8 @@ func TestAPriorityOrADependencyThatIsNotAcceptedIsAProblemAndTheNumbersThatCanBe
 		dependsOn []int
 	}{
 		"priority: urgent\n":         {`the field "priority" is "urgent"; write high, normal or low`, nil},
-		"depends_on: 63\n":           {`the field "depends_on" needs a list of numbers of stories and spikes, such as [63, 77]`, nil},
-		"depends_on: [63, S077]\n":   {`"S077" in the field "depends_on" is not the number of a story or spike; write whole numbers from 1, such as [63, 77]`, []int{63}},
+		"depends_on: 63\n":           {`the field "depends_on" needs a list of numbers of stories, spikes and bugs, such as [63, 77]`, nil},
+		"depends_on: [63, S077]\n":   {`"S077" in the field "depends_on" is not the number of a story, spike or bug; write whole numbers from 1, such as [63, 77]`, []int{63}},
 		"depends_on: [0, 63]\n":      {`"0" in the field "depends_on" is not the number`, []int{63}},
 		"depends_on: [[63]]\n":       {`"depends_on" holds a list or a group of fields inside the list; write whole numbers`, nil},
 		"depends_on: [66, 63]\n":     {`the story 66 cannot depend on itself; take 66 out of "depends_on"`, []int{66, 63}},

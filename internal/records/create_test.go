@@ -160,3 +160,24 @@ func TestATitleIsQuotedOnlyWhenYAMLNeedsIt(t *testing.T) {
 		}
 	}
 }
+
+func TestABugIsCreatedBesideTheStoriesWithItsEvidenceAndItsCriteriaOnlyWhenGiven(t *testing.T) {
+	for criteria, section := range map[string]string{"": "", "- It connects.": "\n## Acceptance criteria\n\n- [ ] It connects.\n"} {
+		file, err := read(t, sampleTree()).NewBug(records.NewBug{
+			Iteration: 6, Title: "It stops", Priority: "high", CreatedAt: createdAt, Evidence: "It says \"no\".", AcceptanceCriteria: criteria,
+		})
+
+		checkFile(t, file, err, "sample/it06/B075.md", `---
+title: It stops
+status: pending
+priority: high
+created_at: 2026-12-16T10:00:00.000Z
+updated_at: 2026-12-16T10:00:00.000Z
+---
+
+## Evidence
+
+It says "no".
+`+section)
+	}
+}

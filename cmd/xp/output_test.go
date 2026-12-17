@@ -50,7 +50,7 @@ func TestShowBacklogAndTheListOfIterationsWithOutputJSONOrYAMLPrintWhatTheToolsA
 		t.Errorf("xp show --output text printed %q, want what xp show prints", text)
 	}
 	_, stderr, status := runXP(t, checkout, "show", "--output", "json", "9")
-	if want := `xp show: story or spike 9 does not exist in project "feature-a"` + "\n"; stderr != want || status != 1 {
+	if want := `xp show: story, spike or bug 9 does not exist in project "feature-a"` + "\n"; stderr != want || status != 1 {
 		t.Errorf("xp show --output json of a missing item: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 }

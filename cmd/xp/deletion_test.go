@@ -50,7 +50,7 @@ func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommand
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
 	empty, _, _ := runXP(t, checkout, "list", "items", "--deleted")
-	if want := "Project feature-a\n\nThere is no deleted story or spike in this project.\n"; empty != want {
+	if want := "Project feature-a\n\nThere is no deleted story, spike or bug in this project.\n"; empty != want {
 		t.Errorf("xp list items --deleted with nothing deleted printed %q, want %q", empty, want)
 	}
 	deleted, err := workspace.DeleteItem(core.ItemName{Number: "1"})
@@ -89,7 +89,7 @@ func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommand
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the record with its date of deletion", run.args, printed, stderr, status)
 		}
 	}
-	locked := `1 is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"` + "\n"
+	locked := `1 is the number of a deleted story, spike or bug; only a person recovers it, at the command line, with "xp recover"` + "\n"
 	for _, run := range [][]string{{"show", "1"}, {"edit", "--title", "Renamed", "1"}, {"move", "1"}, {"move", "--iteration", "2", "1"}, {"status", "1", "done"}} {
 		stdout, stderr, status := runXP(t, checkout, run...)
 		if want := "xp " + run[0] + ": " + locked; stdout != "" || stderr != want || status != 1 {

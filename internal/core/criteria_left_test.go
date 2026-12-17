@@ -88,7 +88,7 @@ func TestTheCriteriaLeftAreChosen(t *testing.T) {
 		filter core.CriteriaFilter
 		says   string
 	}{
-		{core.CriteriaFilter{Item: "4"}, "4 is a spike, not a story"},
+		{core.CriteriaFilter{Item: "4"}, "4 is a spike, which has no acceptance criteria"},
 		{core.CriteriaFilter{Status: "open"}, `unknown item status "open"`},
 		{core.CriteriaFilter{Iteration: "9"}, "iteration 9"},
 	} {

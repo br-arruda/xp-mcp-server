@@ -13,7 +13,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// ItemFile is a story or a spike with the file of it as it is, fields and text.
+// ItemFile is a story, a spike or a bug with the file of it as it is, fields and text.
 type ItemFile struct {
 	Item    Item
 	Content string
@@ -83,7 +83,7 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		return err
 	}
 	edited := d.project.ItemWith(held, content)
-	if err := d.refuseEvidence(held, edited, string(content)); err != nil {
+	if err := d.refuseNoPermalink(held, edited, string(content)); err != nil {
 		return err
 	}
 	if err := w.refuseOldDependencies(d.project.Label, held, edited); err != nil {

@@ -80,7 +80,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 		"read_item of an item that does not exist": {
 			projects: []string{"feature-a"},
 			tool:     "read_item", args: map[string]any{"number": "7"},
-			want: `story or spike 7 does not exist in project "feature-a"`,
+			want: `story, spike or bug 7 does not exist in project "feature-a"`,
 		},
 		"change_item_status with no project": {
 			tool: "change_item_status", args: map[string]any{"version": "v0", "number": "1", "status": "done"},
@@ -99,7 +99,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 		"change_item_status of an item that does not exist": {
 			projects: []string{"feature-a"},
 			tool:     "change_item_status", args: map[string]any{"version": "v0", "number": "7", "status": "done"},
-			want: `story or spike 7 does not exist in project "feature-a"`,
+			want: `story, spike or bug 7 does not exist in project "feature-a"`,
 		},
 		"change_item_status to an unknown status": {
 			projects: []string{"feature-a"},

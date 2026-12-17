@@ -18,38 +18,39 @@ import (
 
 const usage = `usage: %[1]s <verb> [type] [flags] <number>
 
-The verb comes first, then the type of record. For a story or a spike the type may be left out,
-because one number names one story or spike in the whole project: 66, or S066 as its file is named.
+The verb comes first, then the type of record. For a story, a spike or a bug the type may be left out,
+because one number names one story, spike or bug in the whole project: 66, or S066 as its file is named.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties and --program.
 
-  mcp                                start the MCP server over standard input and output
-  backlog                            print the open backlog of the project
-  check                              list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
-  list projects                      list the projects of this repository
-  list iterations                    list the iterations of the project, open and closed
-  list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
-  list criteria                      list the acceptance criteria not met of the open stories, by iteration, and in each first those of the stories that hold back the most open items
-  show [story|spike]                 print a story or a spike whole, or only the sections that --only names
-  show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel, or only the sections that --only names
-  show settings                      print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
-  create project                     create a project in this repository
-  create iteration                   create an open iteration in the project
-  create story                       create a pending story in an iteration
-  create spike                       create a pending spike in an iteration
-  edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
-  edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
-  edit iteration                     open in $EDITOR the folder of an iteration, with all its stories and spikes, and write what was saved in one commit
-  edit project                       open in $EDITOR the folder of the project, with all its iterations; a file moved to another one is the item moved
-  edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
-  move [story|spike]                 move a pending story or spike to another open iteration
-  status [story|spike]               change the status of a story or a spike
-  close iteration                    close an iteration whose stories and spikes are all done or discarded
-  delete [story|spike]               take a story or a spike out of sight, removing nothing
-  recover [story|spike]              bring a deleted story or spike back with the status it had
-  sync                               send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
-  setup                              complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine
-  install skill                      install the skill this build carries, which tells the assistant how to use the server
+  mcp                                    start the MCP server over standard input and output
+  backlog                                print the open backlog of the project
+  check                                  list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
+  list projects                          list the projects of this repository
+  list iterations                        list the iterations of the project, open and closed
+  list items|stories|spikes|bugs         list the stories, spikes and bugs of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
+  list criteria                          list the acceptance criteria not met of the open stories and bugs, by iteration, and in each first those that hold back the most open items
+  show [story|spike|bug]                 print a story, a spike or a bug whole, or only the sections that --only names
+  show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
+  show settings                          print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
+  create project                         create a project in this repository
+  create iteration                       create an open iteration in the project
+  create story                           create a pending story in an iteration
+  create spike                           create a pending spike in an iteration
+  create bug                             create a pending bug in an iteration, which comes before every story and spike
+  edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in $EDITOR
+  edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in $EDITOR, or write it from a file
+  edit iteration                         open in $EDITOR the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit
+  edit project                           open in $EDITOR the folder of the project, with all its iterations; a file moved to another one is the item moved
+  edit settings                          change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
+  move [story|spike|bug]                 move a pending story, spike or bug to another open iteration
+  status [story|spike|bug]               change the status of a story, a spike or a bug
+  close iteration                        close an iteration whose stories, spikes and bugs are all done or discarded
+  delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
+  recover [story|spike|bug]              bring a deleted story, spike or bug back with the status it had
+  sync                                   send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
+  setup                                  complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine
+  install skill                          install the skill this build carries, which tells the assistant how to use the server
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
 Run "%[1]s --version" to see which build of %[1]s this is.`
@@ -236,7 +237,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 	var order sortOrder
 	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
 	var only typeFilter
-	flags.Var(&only, "type", "only the ones of this `type`: story or spike, or its letter in the column TYPE, S or K; in JSON and YAML, next is of the whole project")
+	flags.Var(&only, "type", "only the ones of this `type`: story, spike or bug, or its letter in the column TYPE, S, K or B; in JSON and YAML, next is of the whole project")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -262,7 +263,7 @@ func showItem(args []string, stdout io.Writer) error {
 		return showIteration(rest, stdout)
 	}
 	if _, named := withoutType(args, textType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
-		return invalidValue{`there is no "show text": "xp show [story|spike|iteration] <number>" prints all the text, and --only the sections that it names`}
+		return invalidValue{`there is no "show text": "xp show [story|spike|bug|iteration] <number>" prints all the text, and --only the sections that it names`}
 	}
 	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
 		return showSettings(rest, stdout)
@@ -302,10 +303,10 @@ func showItem(args []string, stdout io.Writer) error {
 }
 
 func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, only *string, deleted *bool) {
-	return projectFlag(flags), outputFlag(flags), onlyFlag(flags), flags.Bool("deleted", false, "print a deleted story or spike")
+	return projectFlag(flags), outputFlag(flags), onlyFlag(flags), flags.Bool("deleted", false, "print a deleted story, spike or bug")
 }
 
-var textTypeWords = []string{"story", "spike", iterationType}
+var textTypeWords = append(slices.Clone(itemTypeWords), iterationType)
 
 const (
 	iterationType = "iteration"
@@ -518,7 +519,7 @@ func checkCount(positional, arguments []string) error {
 	return nil
 }
 
-var itemTypeWords = []string{"story", "spike"}
+var itemTypeWords = []string{"story", "spike", "bug"}
 
 func parseItem(flags *flag.FlagSet, args []string, arguments ...string) (itemType string, positional []string, err error) {
 	return parseTyped(flags, args, itemTypeWords, arguments...)

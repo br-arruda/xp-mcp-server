@@ -20,6 +20,7 @@ type ItemChange struct {
 
 var changeableFields = map[string][]string{
 	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin", "decisions", "result"},
+	bugType:   {"title", "evidence", "acceptance_criteria", "priority", "depends_on", "theme", "origin", "decisions", "result"},
 	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin", "decisions", "result"},
 }
 
@@ -136,7 +137,7 @@ func editOfDependencies(value any) (records.Edit, error) {
 	switch value.(type) {
 	case nil, []string, []any:
 	default:
-		return records.Edit{}, fmt.Errorf("the field %q must be a list of numbers of stories and spikes, such as [63, 77]", "depends_on")
+		return records.Edit{}, fmt.Errorf("the field %q must be a list of numbers of stories, spikes and bugs, such as [63, 77]", "depends_on")
 	}
 	numbers, err := parseItemNumbers(dependenciesIn(value))
 	if len(numbers) == 0 {

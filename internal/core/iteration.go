@@ -56,7 +56,7 @@ func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, e
 	return iteration, err
 }
 
-const onlyToAnOpenIteration = "a story or spike goes only to an open iteration"
+const onlyToAnOpenIteration = "a story, spike or bug goes only to an open iteration"
 
 func findIteration(project records.Project, number int) (records.Iteration, error) {
 	n := slices.IndexFunc(project.Iterations, func(iteration records.Iteration) bool { return iteration.Number == number })

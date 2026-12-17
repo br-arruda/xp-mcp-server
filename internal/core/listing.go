@@ -18,11 +18,11 @@ type Backlog struct {
 	// is ready, of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
-	// The acceptance criteria that only the person can validate and that are not met, of the open stories.
+	// The acceptance criteria that only the person can validate and that are not met, of the open items.
 	WaitingValidations int `json:"waiting_validations,omitempty"`
 	// Only when asked for, from the same reading as the count.
-	Criteria []StoryWithCriteria `json:"criteria,omitempty"`
-	Problems []string            `json:"problems,omitempty"`
+	Criteria []ItemWithCriteria `json:"criteria,omitempty"`
+	Problems []string           `json:"problems,omitempty"`
 }
 
 // BacklogIteration has the items by their state, which so is said only once.
@@ -381,7 +381,7 @@ func (w Workspace) addSections(project records.Project, items []records.Item, li
 		known = append(known, Section{Name: name, Heading: project.Settings.Sections[name]})
 	}
 	names, err := NamesOfSections(only, known, func(name string) error {
-		return fmt.Errorf("no story or spike chosen has a section %q; they have %s", name, cmp.Or(Headings(all), "none"))
+		return fmt.Errorf("no story, spike or bug chosen has a section %q; they have %s", name, cmp.Or(Headings(all), "none"))
 	})
 	if err != nil {
 		return err

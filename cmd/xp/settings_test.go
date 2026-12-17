@@ -15,7 +15,7 @@ import (
 )
 
 const sections = "SECTION              HEADING\nacceptance_criteria  Acceptance criteria\n" +
-	"decisions            Decisions\nfindings             Findings\nresult               Result\nuncertainties        Uncertainties\n"
+	"decisions            Decisions\nevidence             Evidence\nfindings             Findings\nresult               Result\nroot_cause           Root cause\nuncertainties        Uncertainties\n"
 
 // programsOfTheTest is how the programs are shown where only git was confirmed.
 func programsOfTheTest(t *testing.T) string {

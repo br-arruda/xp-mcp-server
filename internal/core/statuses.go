@@ -10,6 +10,7 @@ import (
 const (
 	storyType     = "story"
 	spikeType     = "spike"
+	bugType       = "bug"
 	iterationType = "iteration"
 
 	statusOpen   = "open"

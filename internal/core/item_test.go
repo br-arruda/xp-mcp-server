@@ -74,7 +74,7 @@ func TestAnItemThatBreaksARuleIsNotCreated(t *testing.T) {
 		"write 1, 2, 3, 5, 8, 13 or 21":                        with(func(i *core.NewItem) { i.Points = 4 }),
 		"heading of level 2":                                   with(func(i *core.NewItem) { i.AcceptanceCriteria = "a\n## b" }),
 		`iteration 7 does not exist in project "sample"`:       with(func(i *core.NewItem) { i.Iteration = "7" }),
-		"a story or spike goes only to an open iteration":      with(func(i *core.NewItem) { i.Iteration = "2" }),
+		"a story, spike or bug goes only to an open iteration": with(func(i *core.NewItem) { i.Iteration = "2" }),
 		`"" is not the number of an iteration`:                 with(func(i *core.NewItem) { i.Iteration = "" }),
 		`"S001" is not the number of an iteration`:             with(func(i *core.NewItem) { i.Iteration = "S001" }),
 	} {
@@ -94,11 +94,11 @@ func TestAnItemIsNamedByANumberAndByTheTypeItHas(t *testing.T) {
 	createStory(t, workspace, "1", "Story")
 	createSpike(t, workspace, "1", "Spike")
 	for says, name := range map[string]core.ItemName{
-		"1 is a story, not a spike":                             {Number: "1", Type: "spike"},
-		"2 is a spike, not a story":                             {Number: "S002"},
-		`story or spike 7 does not exist in project "sample"`:   {Number: "7"},
-		`"story" is not the number of a story or spike; give a`: {Number: "story"},
-		`"it01" is not the number of a story or spike`:          {Number: "it01"},
+		"1 is a story, not a spike":                                  {Number: "1", Type: "spike"},
+		"2 is a spike, not a story":                                  {Number: "S002"},
+		`story, spike or bug 7 does not exist in project "sample"`:   {Number: "7"},
+		`"story" is not the number of a story, spike or bug; give a`: {Number: "story"},
+		`"it01" is not the number of a story, spike or bug`:          {Number: "it01"},
 	} {
 		checkRefused(t, "ReadItem()", errorOf(workspace.ReadItem(name)), says)
 	}
@@ -354,7 +354,7 @@ func TestARecordWhoseNameIsWrongIsPointedAtWhenItIsNotFound(t *testing.T) {
 	workspace := newProject(t)
 	writeByHand(t, "sample/it01/S66.md", "a")
 
-	checkRefused(t, "ReadItem()", errorOf(workspace.ReadItem(core.ItemName{Number: "66"})), "story or spike 66 does not exist", "could not be read, and the backlog says which")
+	checkRefused(t, "ReadItem()", errorOf(workspace.ReadItem(core.ItemName{Number: "66"})), "story, spike or bug 66 does not exist", "could not be read, and the backlog says which")
 	if problems := readBacklog(t, workspace).Problems; len(problems) != 1 || !strings.Contains(problems[0], "rename it to S066.md") {
 		t.Errorf("problems = %v, want the name to correct", problems)
 	}

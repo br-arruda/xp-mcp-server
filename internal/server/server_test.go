@@ -240,7 +240,7 @@ func TestTheClientReceivesWhatTheServerKeepsWhereToStartAndThatARefusalIsARule(t
 
 	instructions := session.InitializeResult().Instructions
 
-	for _, want := range []string{"projects, iterations, stories and spikes", "git repository outside the checkout", "read_backlog", "refus", "problems"} {
+	for _, want := range []string{"stories, spikes and bugs", "git repository outside the checkout", "read_backlog", "refus", "problems"} {
 		if !strings.Contains(instructions, want) {
 			t.Errorf("the instructions do not mention %q:\n%s", want, instructions)
 		}

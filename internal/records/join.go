@@ -49,22 +49,15 @@ func IterationPlace(place string, number int) string {
 }
 
 func ItemPlace(place string, number int) string {
-	return path.Join(path.Dir(place), itemName(typeAt(place), number))
+	return path.Join(path.Dir(place), itemName(TypeAt(place), number))
 }
 
 // FileAt answers the file of the item that is at a place.
 func FileAt(place string) string {
-	if typeAt(place) == spike {
+	if TypeAt(place) == spike {
 		return path.Join(place, spikeFile)
 	}
 	return place
-}
-
-func typeAt(place string) string {
-	if strings.HasPrefix(path.Base(place), "K") {
-		return spike
-	}
-	return story
 }
 
 // Describe names the record a file belongs to as a person does, or answers the path.

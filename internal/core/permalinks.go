@@ -18,9 +18,9 @@ var (
 	hexadecimal = regexp.MustCompile(`(?i)\b[0-9a-f]{7,64}\b`)
 )
 
-// refuseEvidence judges what is written now and what is concluded now, never what was already there: a done item
+// refuseNoPermalink judges what is written now and what is concluded now, never what was already there: a done item
 // cannot be corrected. The content is the whole file, when it was given whole.
-func (d *draft) refuseEvidence(held, written records.Item, content string) error {
+func (d *draft) refuseNoPermalink(held, written records.Item, content string) error {
 	concludes := written.Status == statusDone && refuseIfClosed(held) == nil && held.Status != statusDeleted
 	if !concludes && written.Decisions == held.Decisions && written.Result == held.Result {
 		return nil

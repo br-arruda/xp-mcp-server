@@ -13,15 +13,15 @@ func listCriteria(args []string, stdout io.Writer) error {
 	var filter core.CriteriaFilter
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	flags.StringVar(&filter.Iteration, "iteration", "", "only the stories of this iteration; without it and a number, those of the open iterations")
-	flags.StringVar(&filter.Status, "status", "", "only the stories in this status: pending, in_progress, done or discarded; without it and a number, the open ones")
+	flags.StringVar(&filter.Iteration, "iteration", "", "only the items of this iteration; without it and a number, those of the open iterations")
+	flags.StringVar(&filter.Status, "status", "", "only the items in this status: pending, in_progress, done or discarded; without it and a number, the open ones")
 	flags.BoolVar(&filter.OfClient, "client", false, "only the criteria that start with (client), which wait for the person to validate them")
 	optional := "[" + numberArgument + "]"
 	if err := parseFlags(flags, args, []string{optional}); err != nil {
 		return err
 	}
 	if flags.NArg() > 1 {
-		return misuse{"takes at most one " + numberArgument + ", of a story"}
+		return misuse{"takes at most one " + numberArgument + ", of a story or a bug"}
 	}
 	filter.Project, filter.Item = *project, flags.Arg(0)
 	workspace, err := openWorkspace()
@@ -42,18 +42,18 @@ func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 	if len(left.Items) == 0 {
 		out.printf("\nNo acceptance criterion chosen is left to meet.\n")
 	}
-	for _, story := range left.Items {
-		out.printf("\nStory %d: %s\n  Iteration %d, %s, %s priority; %d of %d met", story.Number, story.Title, story.Iteration,
-			stateInWords(story.State), story.Priority, story.Met, story.Total)
-		switch story.WaitingItems {
+	for _, item := range left.Items {
+		out.printf("\n%s %d: %s\n  Iteration %d, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, item.Title, item.Iteration,
+			stateInWords(item.State), item.Priority, item.Met, item.Total)
+		switch item.WaitingItems {
 		case 0:
 		case 1:
 			out.printf("; 1 item waits for it")
 		default:
-			out.printf("; %d items wait for it", story.WaitingItems)
+			out.printf("; %d items wait for it", item.WaitingItems)
 		}
 		out.printf("\n")
-		for _, c := range story.NotMet {
+		for _, c := range item.NotMet {
 			client := ""
 			switch {
 			case c.ValidatedOn != "":

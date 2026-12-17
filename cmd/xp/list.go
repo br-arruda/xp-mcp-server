@@ -13,13 +13,14 @@ import (
 var listings = map[string]subcommand{
 	"projects":   listProjects,
 	"iterations": listIterations,
-	"items":      itemList("items", "", "story or spike"),
+	"items":      itemList("items", "", "story, spike or bug"),
 	"stories":    itemList("stories", "story", "story"),
 	"spikes":     itemList("spikes", "spike", "spike"),
+	"bugs":       itemList("bugs", "bug", "bug"),
 	"criteria":   listCriteria,
 }
 
-var list = byType(listings, "projects, iterations, items, stories, spikes or criteria")
+var list = byType(listings, "projects, iterations, items, stories, spikes, bugs or criteria")
 
 func listProjects(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)
@@ -265,7 +266,7 @@ func writeStateOfIteration(w io.Writer, iteration core.WholeIteration) error {
 		out.printf("File: %s\n", iteration.Path)
 		out.printf("\n")
 		if len(iteration.Items) == 0 {
-			out.printf("There is no story or spike in this iteration.\n")
+			out.printf("There is no story, spike or bug in this iteration.\n")
 		} else {
 			out.printf("NUMBER\tTYPE\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
 		}

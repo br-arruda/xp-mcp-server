@@ -31,7 +31,7 @@ func editItem(args []string, stdout io.Writer) error {
 	if errors.As(err, &asked) {
 		asked.note = "Without field flags it opens $EDITOR on the whole file of the item, the fields on top and the text below, and writes what was saved. " + draftNote + " " +
 			`All the items of an iteration, or of the project, are opened together, as a folder, with "xp edit iteration <number>" and "xp edit project". ` +
-			`The text alone of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <number>", ` +
+			`The text alone of a story, a spike, a bug or an iteration is edited with "xp edit text [story|spike|bug|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
 			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
 			`the heading of a section with "xp edit settings --heading <text> <section>", ` +
@@ -68,6 +68,7 @@ func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fiel
 	textFlag(flags, fields, "title", "title", "the new title")
 	storyFlags(flags, fields)
 	spikeFlags(flags, fields)
+	evidenceFlag(flags, fields)
 	textFlag(flags, fields, "code", "code", codeUsage)
 	textFlag(flags, fields, "decisions", "decisions", `all the decisions taken on the way, each with its reason, or "none"`)
 	textFlag(flags, fields, "result", "result", "what came out, in a few lines")

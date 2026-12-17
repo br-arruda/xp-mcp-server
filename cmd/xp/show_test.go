@@ -198,7 +198,7 @@ func TestShowTextIsRefusedSayingWhatToType(t *testing.T) {
 	for _, args := range [][]string{{"show", "text", "1"}, {"show", "text", "--path", "iteration", "1"}, {"show", "--output", "json", "text", "1"}} {
 		stdout, stderr, status := runXP(t, checkout, args...)
 
-		want := `xp show: there is no "show text": "xp show [story|spike|iteration] <number>" prints all the text, and --only the sections that it names` + "\n"
+		want := `xp show: there is no "show text": "xp show [story|spike|bug|iteration] <number>" prints all the text, and --only the sections that it names` + "\n"
 		if stdout != "" || stderr != want || status != 2 {
 			t.Errorf("xp %q: printed %q, error output %q, exit status %d; want nothing, %q and 2", args, stdout, stderr, status, want)
 		}

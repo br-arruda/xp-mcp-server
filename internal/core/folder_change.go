@@ -385,8 +385,11 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 		return EditedRecord{}, byTheRules(err)
 	}
 	itemType := storyType
-	if isSpike(file) || strings.HasPrefix(strings.ToUpper(path.Base(file)), "K") && records.NumberInName(path.Base(file)) > 0 {
+	switch {
+	case isSpike(file):
 		itemType = spikeType
+	case records.NumberInName(path.Base(file)) > 0:
+		itemType = records.TypeAt(file)
 	}
 	item := records.Item{Path: target.ItemFile(itemType, number), Type: itemType, Number: number, Iteration: iteration}
 	content, problems := f.project.NewItemFile(item.Path, []byte(f.is[file].Text), now())
@@ -395,7 +398,7 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 		return EditedRecord{}, refused
 	}
 	written := f.project.ItemWith(item, content)
-	if err := f.refuseEvidence(records.Item{}, written, f.is[file].Text); err != nil {
+	if err := f.refuseNoPermalink(records.Item{}, written, f.is[file].Text); err != nil {
 		return EditedRecord{}, err
 	}
 	if err := f.workspace.refuseOldDependencies(f.project.Label, records.Item{}, written); err != nil {

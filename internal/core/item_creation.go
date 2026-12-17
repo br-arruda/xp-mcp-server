@@ -2,11 +2,12 @@ package core
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// NewItem holds what a story or a spike is created with; the number is given by xp.
+// NewItem holds what a story, a spike or a bug is created with; the number is given by xp.
 type NewItem struct {
 	Project   string
 	Iteration string
@@ -19,6 +20,7 @@ type NewItem struct {
 	Priority           string
 	DependsOn          []string
 	AcceptanceCriteria string
+	Evidence           string
 	Uncertainties      string
 }
 
@@ -49,6 +51,26 @@ func (w Workspace) CreateSpike(request NewItem) (Item, error) {
 		return project.NewSpike(records.NewSpike{
 			Iteration: iteration, Title: request.Title, TimeBox: request.TimeBox, Theme: request.Theme, Origin: request.Origin,
 			Priority: request.Priority, DependsOn: dependsOn, CreatedAt: now(), Uncertainties: request.Uncertainties,
+		})
+	})
+}
+
+const neededEvidence = "what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected"
+
+func (w Workspace) CreateBug(request NewItem) (Item, error) {
+	if err := refuseMissing(bugType, [][2]string{{"title", request.Title}}); err != nil {
+		return Item{}, err
+	}
+	if strings.TrimSpace(request.Evidence) == "" {
+		return Item{}, fmt.Errorf("%w: %s", refuseMissing(bugType, [][2]string{{evidenceField, ""}}), neededEvidence)
+	}
+	if err := refuseNotSaid("", request.AcceptanceCriteria); err != nil {
+		return Item{}, err
+	}
+	return w.createItem(request, func(project records.Project, iteration int, dependsOn []int) (records.File, error) {
+		return project.NewBug(records.NewBug{
+			Iteration: iteration, Title: request.Title, Theme: request.Theme, Origin: request.Origin,
+			Priority: request.Priority, DependsOn: dependsOn, CreatedAt: now(), Evidence: request.Evidence, AcceptanceCriteria: request.AcceptanceCriteria,
 		})
 	})
 }

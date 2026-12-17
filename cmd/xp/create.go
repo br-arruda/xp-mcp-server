@@ -17,9 +17,10 @@ var creations = map[string]subcommand{
 	"iteration": createIteration,
 	"story":     createStory,
 	"spike":     createSpike,
+	"bug":       createBug,
 }
 
-var create = byType(creations, "project, iteration, story or spike")
+var create = byType(creations, "project, iteration, story, spike or bug")
 
 func byType(types map[string]subcommand, names string) subcommand {
 	return func(args []string, stdout io.Writer) error {
@@ -94,6 +95,14 @@ func createSpike(args []string, stdout io.Writer) error {
 	return createItem(flags, args, fields, stdout, core.Workspace.CreateSpike)
 }
 
+func createBug(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("create bug", flag.ContinueOnError)
+	fields := map[string]any{}
+	evidenceFlag(flags, fields)
+	criteriaFlag(flags, fields)
+	return createItem(flags, args, fields, stdout, core.Workspace.CreateBug)
+}
+
 func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdout io.Writer,
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
 	commonFlags(flags, fields)
@@ -113,7 +122,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	item, err := create(workspace, core.NewItem{
 		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
 		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Origin: text("origin"),
-		AcceptanceCriteria: text("acceptance_criteria"), Uncertainties: text("uncertainties"),
+		AcceptanceCriteria: text("acceptance_criteria"), Evidence: text("evidence"), Uncertainties: text("uncertainties"),
 	})
 	if err != nil {
 		return err
@@ -123,7 +132,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 }
 
 func storyFlags(flags *flag.FlagSet, fields map[string]any) {
-	listFlag(flags, fields, "acceptance-criteria", "acceptance_criteria", "the acceptance criteria, one markdown text")
+	criteriaFlag(flags, fields)
 	flags.Func("points", "estimate of the story, one of "+core.StoryPointScale, func(value string) error {
 		points, err := strconv.Atoi(value)
 		if err != nil {
@@ -134,6 +143,14 @@ func storyFlags(flags *flag.FlagSet, fields map[string]any) {
 	})
 }
 
+func criteriaFlag(flags *flag.FlagSet, fields map[string]any) {
+	listFlag(flags, fields, "acceptance-criteria", "acceptance_criteria", "the acceptance criteria, one markdown text")
+}
+
+func evidenceFlag(flags *flag.FlagSet, fields map[string]any) {
+	textFlag(flags, fields, "evidence", "evidence", "the evidence of the bug, one markdown text: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected")
+}
+
 func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 	listFlag(flags, fields, "uncertainties", "uncertainties", "the uncertainties the spike answers, one markdown text")
 	textFlag(flags, fields, "time-box", "time_box", `how long the spike may take, such as "2h" or "30min"`)
@@ -141,12 +158,12 @@ func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 
 func commonFlags(flags *flag.FlagSet, fields map[string]any) {
 	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
-	flags.Func("depends-on", `numbers of the stories and spikes that have to be done before it, such as "63,77"`, func(value string) error {
+	flags.Func("depends-on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`, func(value string) error {
 		fields["depends_on"] = strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' })
 		return nil
 	})
-	textFlag(flags, fields, "theme", "theme", "theme the story or the spike belongs to")
-	textFlag(flags, fields, "origin", "origin", "where the story or the spike came from")
+	textFlag(flags, fields, "theme", "theme", "theme the item belongs to")
+	textFlag(flags, fields, "origin", "origin", "where the item came from")
 }
 
 func textFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage string) {

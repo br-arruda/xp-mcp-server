@@ -36,7 +36,7 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAndChangedByFlagsAndInTheEdito
 	if opened, err := os.ReadFile(seen); err != nil || !strings.Contains(string(opened), "\npriority: low\ndepends_on: [2]\n") {
 		t.Errorf("the editor opened %s (%v), want both fields", opened, err)
 	}
-	if _, stderr, status := runXP(t, checkout, "edit", "--depends-on", "first", "3"); status != 1 || !strings.Contains(stderr, `"first" is not the number of a story or spike`) {
+	if _, stderr, status := runXP(t, checkout, "edit", "--depends-on", "first", "3"); status != 1 || !strings.Contains(stderr, `"first" is not the number of a story, spike or bug`) {
 		t.Errorf("xp edit --depends-on first: error output %q, exit status %d", stderr, status)
 	}
 }

@@ -12,6 +12,7 @@ import (
 const (
 	story = "story"
 	spike = "spike"
+	bug   = "bug"
 
 	projectFile   = "project.md"
 	iterationFile = "iteration.md"
@@ -21,11 +22,12 @@ const (
 var (
 	iterationName = regexp.MustCompile(`^it(\d{2,9})$`)
 	storyName     = regexp.MustCompile(`^S(\d{3,9})\.md$`)
+	bugName       = regexp.MustCompile(`^B(\d{3,9})\.md$`)
 	spikeName     = regexp.MustCompile(`^K(\d{3,9})$`)
 
 	almostIteration = regexp.MustCompile(`^(?i:it|iteration)[-_ ]?(\d{1,9})(?:[-_ ].*)?$`)
 	// A short number after a small letter is left out: notes are named s3.md or k8s.md.
-	almostItem = regexp.MustCompile(`^([SKsk])[-_ ]?(\d{2,9})(?:\D.*)?$|^([SK])[-_ ]?(\d)(?:[-_ .].*)?$`)
+	almostItem = regexp.MustCompile(`^([SKBskb])[-_ ]?(\d{2,9})(?:\D.*)?$|^([SKB])[-_ ]?(\d)(?:[-_ .].*)?$`)
 )
 
 func ProjectPath(label string) string {
@@ -36,12 +38,20 @@ func iterationFolder(number int) string {
 	return fmt.Sprintf("it%02d", number)
 }
 
+// It has, by the type of an item, the letter that its name starts with.
+var letters = map[string]string{story: "S", spike: "K", bug: "B"}
+
 // LetterOf answers the letter that the names of the items of a type start with.
-func LetterOf(itemType string) string {
-	if itemType == spike {
-		return "K"
+func LetterOf(itemType string) string { return letters[itemType] }
+
+// TypeAt answers the type of the item that has this name, or whose place ends in it, from its letter.
+func TypeAt(place string) string {
+	for itemType, letter := range letters {
+		if strings.HasPrefix(strings.ToUpper(path.Base(place)), letter) {
+			return itemType
+		}
 	}
-	return "S"
+	return ""
 }
 
 func itemName(itemType string, number int) string {
@@ -71,8 +81,11 @@ func numberIn(name string, pattern *regexp.Regexp, nameOf func(int) string) (int
 
 func itemNamed(name string, isFolder bool) (itemType string, number int, isItem bool) {
 	itemType, pattern := story, storyName
-	if isFolder {
+	switch {
+	case isFolder:
 		itemType, pattern = spike, spikeName
+	case TypeAt(name) == bug:
+		itemType, pattern = bug, bugName
 	}
 	number, isItem = numberIn(name, pattern, func(number int) string { return itemName(itemType, number) })
 	return itemType, number, isItem
@@ -152,13 +165,10 @@ func itemAlmostNamed(tree fs.FS, folder string, entry fs.DirEntry) (string, int)
 	if err != nil {
 		return "", 0
 	}
-	if strings.EqualFold(found[1]+found[3], "K") {
-		return itemPath("", spike, number), number
-	}
-	return itemPath("", story, number), number
+	return itemPath("", TypeAt(entry.Name()), number), number
 }
 
-// NumberInName answers the number in the name of a story or a spike, also when the name is only almost the one
+// NumberInName answers the number in the name of a story, a spike or a bug, also when the name is only almost the one
 // of a record, or 0.
 func NumberInName(name string) int {
 	found := almostItem.FindStringSubmatch(name)

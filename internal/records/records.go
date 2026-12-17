@@ -77,6 +77,7 @@ type Item struct {
 	Origin               string
 	Theme                string
 	AcceptanceCriteria   string
+	Evidence             string
 	Uncertainties        string
 	Findings             string
 	// NoDecisions when somebody said that there were none, and nothing when nobody said.
