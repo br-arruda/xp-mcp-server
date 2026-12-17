@@ -76,8 +76,9 @@ the client, check the acceptance yourself:
    and delegate again from the point of resumption.
 6. Acceptance met: hand the change to the reviewer, who attacks it ([review.md](review.md)).
    A change of text only skips this step.
-7. Approved by the reviewer: set the item to `done`, write what was learned in the text of the
-   iteration, and notify the client as below. If it was the last item open in the iteration,
+7. Approved by the reviewer: write in the item the decisions of the writer that are worth one
+   ([records.md](records.md)), set it to `done` with its result, write what was learned in the text of
+   the iteration, and notify the client as below. If it was the last item open in the iteration,
    go on to "The end of the iteration" in [review.md](review.md) and then to
    [closing.md](closing.md).
 
@@ -85,8 +86,8 @@ the client, check the acceptance yourself:
 
 The review is continuous: it happens at each story and does not pile up. Once the story is
 approved, notify the client in two lines: what went in, in the client's language, and that
-the review approved it (or what is left pending). The complete delivery report comes out at
-the end of the iteration ([review.md](review.md)).
+the review approved it (or what is left pending). Name the item: its decisions and its result
+tell the rest, and are not repeated.
 
 After the notice, go on inside what the client authorized. If they asked for several stories
 or for the iteration, start the next one. If they asked for a single one, propose the next

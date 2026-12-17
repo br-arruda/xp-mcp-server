@@ -3,8 +3,7 @@
 The xp MCP server keeps the work in progress as markdown files in a git repository of its own, outside
 the checkout: `<organization>/<repository>/<project>/it06/` holds `iteration.md`, a story as `S066.md`
 and a spike as `K074/README.md`. Fields on top, prose below. You read and change one record at a time
-through its tools; each change is a commit. The server only stores and serves records, and refuses what
-breaks a rule. Nothing about the progress of the work goes into the repository of the code.
+through its tools; each change is a commit. Nothing about the progress of the work goes into the repository of the code.
 
 ## Vocabulary
 
@@ -74,11 +73,8 @@ your old content: that erases the other change. When the two contradict each oth
 
 ## Writing
 
-- **Creating.** `create_iteration`, then `create_story` and `create_spike`. A story needs
-  `acceptance_criteria`, one markdown text with no heading of level 2, and takes `points` (1, 2, 3,
-  5, 8, 13 or 21). A spike needs `uncertainties`, a text like that one, and a `time_box`, such as `2h`.
-  Both take `theme`, `origin`, `priority` and `depends_on`, and a spike also has `code`, below.
-  There are no other fields: the breakdown and the test strategy go in the text.
+- **Creating.** `create_iteration`, then `create_story` and `create_spike`. There are no fields besides
+  the ones these tools take: the breakdown and the test strategy go in the text.
 - **Order.** Nobody sets a position: the order comes from the status, `priority` (`high`, `normal`, `low`)
   and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with
   its reason; set or change one only with the user's yes.
@@ -102,23 +98,26 @@ your old content: that erases the other change. When the two contradict each oth
   shows that it is yours, go on without changing the status. Otherwise the refusal says on which machine,
   by whom and since when: tell the user, and take another item. Use `take_over` only with their yes to
   taking over that item.
-- **Finishing.** A story goes to `done` when its acceptance is met and verified; a spike, with `findings`,
-  the answer in a few sentences, including what was not checked.
+- **Deciding.** Write a decision in the item when it is taken, not at the end: `decisions` of `change_item`.
+  One is worth it when the user chose or has to know it, when an alternative was refused, or when it would
+  surprise who comes later; what the criteria or the code already say is not. One that governs the code is
+  also recorded there ([decisions.md](decisions.md)).
+- **Finishing.** `done`, with the `result`, when the acceptance is met and verified. A spike has `findings` too.
 - **Giving up.** `discarded`, with `reason`. Stopping without finishing: back to `pending`.
 - **Closing.** `close_iteration`, when nothing in it is open; [closing.md](closing.md) says what comes first.
 
 ## The texts
 
-What is not a field or a needed section is prose in the same file: context, breakdown, results; for an
+What is not a field or a needed section is prose in the same file: context, breakdown; for an
 iteration, its goal, the lessons, the technical debts, the point the last review reached and its closing.
 Use headings of level 2; the server gives them no meaning.
 
 - **Replacing.** `change_text`, with the whole text that `read_text` answered, changed, and its `version`. The
   sections the item needs stay, each under its heading.
 - **Adding to the end.** `change_text` with `append: true` and no version, for what only accumulates: a
-  result, a lesson, `Reviewed up to <short hash> on YYYY-MM-DD`. Start it with a
+  lesson, `Reviewed up to <short hash> on YYYY-MM-DD`. Start it with a
   heading of level 2 of its own, and the server puts an empty line before it: what would change a section of
-  the item is refused. The criteria and the uncertainties change with `change_item` and the version.
+  the item is refused, and goes with `change_item`.
 - A done or discarded item and a closed iteration still take text, outside the sections of the item.
 - Write through the tools, not in the files, except for code of a spike, problems and conflicts.
 
@@ -147,8 +146,6 @@ A refusal is information about the state of the work, not an obstacle to get aro
 
 - A change of an item that is done or discarded.
 - Moving an item in progress; anything created in, or moved to, a closed iteration.
-- Closing an iteration with an open item; or with a discarded one and no `reason`; or a `reason` with
-  nothing discarded.
 - A write over a file with a problem or a change by hand that cannot be committed, or while a git merge
   is open in the records.
 

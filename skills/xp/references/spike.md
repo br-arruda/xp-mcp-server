@@ -30,8 +30,8 @@ its own record in the server.
    `remote.waiting` in the answer says that it did not go. In the repository of the code, commit it in
    its branch and, when there is a remote, push it with the user's authorization. When it could not be
    pushed, say so to the user and in the findings.
-8. **Conclude it:** set it to `done` with `findings`, the answer in a few sentences,
-   including what was left unchecked, and with `code`, the branch and the commit, when the code is in
+8. **Conclude it:** set it to `done` with `findings`, the answers with the detail they need,
+   including what was left unchecked, with the `result`, what came of them, and with `code`, the branch and the commit, when the code is in
    the repository of the code. Add `:<folder>` when the commit has it under an old number or path, and
    check the folder in the answer: a done spike never changes. What was left unchecked becomes an acceptance
    criterion of the story that depends on it. A story that was waiting for the spike is

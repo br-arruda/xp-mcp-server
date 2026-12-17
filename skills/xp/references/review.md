@@ -113,9 +113,10 @@ Then deliver the report below and go on to [closing.md](closing.md) and to the p
 
 At most 15 lines, with no command output and no narrative of the process:
 
-1. What changed in the behaviour, in the user's language, per story.
+1. What changed, in one line per story with its number, in the user's language: the decisions and
+   the result are in the item, and are not repeated.
 2. How to check it, in one step (a command, an address or an action).
-3. Decisions that depend on the user, each written as a proposal.
+3. Decisions that still depend on the user, each written as a proposal.
 4. Risks and what was not verified.
 5. Up to three excerpts of the code worth reading (`file:line`), only when there is a reason.
 
