@@ -60,7 +60,9 @@ and xp marks by its place.
   the creation, at a mark, at an edit of the criteria. No reading writes one, nor does a change of another field, and the
   records were not rewritten at once. Nothing of a closed item is judged or changed.
 - One that only the person can validate starts with `(client)`. Marked, it keeps the day: `- [x] (client, 2026-12-17) ...`.
-  A mark without the day is refused, also in a whole text that an assistant gives. What the person ticks in an editor
+  A mark without the day, or with one after today, is refused, also in a whole text that an assistant gives, where a
+  criterion is matched with the one before it by its words and by its place. Any other start of `(client` is refused at the
+  write, with its form. What the person ticks in an editor
   needs no day: it is their hand. An edit that takes `(client)` out, followed by another that ticks the criterion, is not
   refused: the history shows both.
 - `done` is refused while one is not met, naming each, and of a story with no criterion. One that will not be met is taken out, with the reason in the
