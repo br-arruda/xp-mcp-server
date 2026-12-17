@@ -22,7 +22,7 @@ var (
 
 // conclude commits the merge that is open, with each file as the person left it in the folder.
 func (s Store) conclude(out *Outcome) error {
-	return s.locked(func(w writer) error {
+	return s.locked(func(w writer) (err error) {
 		w = w.whole()
 		if err := w.open(); err != nil {
 			return err
@@ -31,6 +31,15 @@ func (s Store) conclude(out *Outcome) error {
 			return nil
 		}
 		if at, err := w.position(); err != nil || !at.merging {
+			return err
+		}
+		takeBack, err := w.concludeSpikes()
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, takeBack())
+			}
+		}()
+		if err != nil {
 			return err
 		}
 		files, conflicts, err := w.filesOfMerge()

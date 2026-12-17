@@ -26,6 +26,9 @@ type advance struct {
 	// Moved is the commit or the tree that has only that done, from which each file goes to what it is in Tree.
 	Moves []records.Move
 	Moved string
+	// What git does not have of the spikes that the other host moved, from where the moves leave it. In a merge to
+	// solve, it goes only when the merge is concluded.
+	Along []records.Move
 	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
 	Merging, Stages string
 	Conflicts       []string
@@ -193,6 +196,21 @@ func (w writer) advance(a advance) (err error) {
 	if err != nil {
 		return err
 	}
+	before, err := w.entriesOf(a.Moved)
+	if err != nil {
+		return err
+	}
+	after, err := w.entriesOf(a.Tree)
+	if err != nil {
+		return err
+	}
+	along, err := w.goAlongInJoin(a, before, after, nil)
+	if err != nil {
+		return err
+	}
+	if a.Merging == "" {
+		a.Along = along
+	}
 	if err := w.keep(a); err != nil {
 		return err
 	}
@@ -221,6 +239,11 @@ func (w writer) advance(a advance) (err error) {
 			return err
 		}
 		undo = append(undo, func() error { return w.put(step.file, step.new, was) })
+	}
+	takeBack, err := w.takeAll(a.Along)
+	undo = append(undo, takeBack)
+	if err != nil {
+		return err
 	}
 	undo = append(undo, func() error { return w.resetIndex(a) })
 	return w.settle(a)
@@ -431,6 +454,15 @@ func (w writer) finish(a advance, steps []step) error {
 			continue
 		}
 		if err := w.put(step.file, now, step.new); err != nil {
+			return err
+		}
+	}
+	for _, move := range a.Along {
+		_, gone := os.Lstat(w.Path(move.From))
+		if _, err := os.Lstat(w.Path(move.To)); err == nil || gone != nil {
+			continue
+		}
+		if err := w.take(move); err != nil {
 			return err
 		}
 	}

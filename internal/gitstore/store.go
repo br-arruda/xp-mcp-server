@@ -474,7 +474,8 @@ func (w writer) commit(paths []string, message string) error {
 
 func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	var undo []func() error
-	var paths, added, hidden []string
+	var paths, added []string
+	var hidden []records.Move
 	defer func() {
 		if err == nil {
 			return
@@ -528,7 +529,7 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 			paths = append(paths, file.Path)
 		}
 	}
-	if err := w.refuseNoLongerIgnored(hidden); err != nil {
+	if err := w.refuseNoLongerIgnored(hidden, nil, "try again"); err != nil {
 		return err
 	}
 	// A record that the person ignores is in no commit yet, whether it is new or not.
