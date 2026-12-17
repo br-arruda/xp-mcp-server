@@ -36,7 +36,7 @@ func listProjects(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeList(stdout, *output, projects, sheetOfProjects(projects.Projects), inMarkdown(stdout, func(w io.Writer) error { return writeProjects(w, projects) }))
+	return writeList(stdout, *output, projects, sheetOfProjects(projects.Projects), problemsOf(projects), inMarkdown(stdout, func(w io.Writer) error { return writeProjects(w, projects) }))
 }
 
 func writeProjects(w io.Writer, projects core.Projects) error {
@@ -46,16 +46,21 @@ func writeProjects(w io.Writer, projects core.Projects) error {
 		out.printf("\nThere is no project in this repository.\n")
 	}
 	var rows [][]string
-	var problems []string
 	for _, project := range projects.Projects {
 		rows = append(rows, []string{project.Label})
-		problems = append(problems, project.Problems...)
 	}
 	if len(rows) > 0 {
 		out.table([]string{"LABEL"}, rows)
 	}
-	writeProblems(&out, problems)
+	writeProblems(&out, problemsOf(projects))
 	return out.err
+}
+
+func problemsOf(projects core.Projects) (problems []string) {
+	for _, project := range projects.Projects {
+		problems = append(problems, project.Problems...)
+	}
+	return problems
 }
 
 func listIterations(args []string, stdout io.Writer) error {
@@ -77,7 +82,7 @@ func listIterations(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeList(stdout, *output, iterations, sheetOfIterations(iterations.Iterations), inMarkdown(stdout, func(w io.Writer) error { return writeIterations(w, iterations, filter) }))
+	return writeList(stdout, *output, iterations, sheetOfIterations(iterations.Iterations), iterations.Problems, inMarkdown(stdout, func(w io.Writer) error { return writeIterations(w, iterations, filter) }))
 }
 
 func writeIterations(w io.Writer, iterations core.Iterations, filter core.IterationFilter) error {
@@ -163,7 +168,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		if filter.Only != "" {
 			write = writeItemsWithSections
 		}
-		return writeList(stdout, *output, items, sheetOfItems(items.Items), inMarkdown(stdout, func(w io.Writer) error { return write(w, items, noun) }))
+		return writeList(stdout, *output, items, sheetOfItems(items.Items), items.Problems, inMarkdown(stdout, func(w io.Writer) error { return write(w, items, noun) }))
 	}
 }
 
@@ -197,7 +202,7 @@ func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, 
 	if err != nil {
 		return err
 	}
-	return writeList(stdout, output, items, sheetOfDeletedItems(items.Items), inMarkdown(stdout, func(w io.Writer) error { return writeDeletedItems(w, items, noun) }))
+	return writeList(stdout, output, items, sheetOfDeletedItems(items.Items), nil, inMarkdown(stdout, func(w io.Writer) error { return writeDeletedItems(w, items, noun) }))
 }
 
 func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) error {

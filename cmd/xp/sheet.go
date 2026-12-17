@@ -33,10 +33,11 @@ func (s sheet) write(w io.Writer, format outputFormat) error {
 	return writer.WriteAll(append([][]string{s.columns}, s.rows...))
 }
 
-func writeList(w io.Writer, format outputFormat, record any, inSheet sheet, asText func() error) error {
+func writeList(w io.Writer, format outputFormat, record any, inSheet sheet, problems []string, asText func() error) error {
 	if !format.isOfSheets() {
 		return writeRecord(w, format, record, asText)
 	}
+	toCorrect = problems
 	err := inSheet.write(w, format)
 	answerIsLost = err != nil
 	return err

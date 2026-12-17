@@ -23,7 +23,8 @@ because one number names one story, spike or bug in the whole project: 66, or S0
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties and --program.
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
-it is the markdown itself. With --output json or yaml it is for a program.
+it is the markdown itself. With --output json or yaml it is for a program, and so are the backlog and the lists of
+projects, iterations and items with csv or tsv.
 
   mcp                                    start the MCP server over standard input and output
   backlog                                print the open backlog of the project
@@ -104,7 +105,7 @@ func main() {
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
 	startedAs = name
-	opened, noticesAreTold, answerIsLost = core.Workspace{}, false, false
+	opened, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, false, false, nil
 	program.Use(program.Choice{})
 	status := runCommand(name, args, stdout, stderr)
 	if !noticesAreTold {
@@ -120,6 +121,10 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 // They go apart from what was asked for, which may be the text of a file or the input of a program.
 func tellNotices(name string, stderr io.Writer) error {
 	var failed []error
+	for _, problem := range toCorrect {
+		_, err := fmt.Fprintf(stderr, "%s: To correct by hand: %s\n", name, visibleInALine(problem))
+		failed = append(failed, err)
+	}
 	for _, one := range opened.AlreadyStarted() {
 		_, err := fmt.Fprintf(stderr, "%s: Warning: %s\n", name, one.Notice)
 		failed = append(failed, err)
@@ -263,7 +268,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 			order.sort(*state)
 		}
 	}
-	return writeList(stdout, *output, backlog, sheetOfBacklog(backlog, order), inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only) }))
+	return writeList(stdout, *output, backlog, sheetOfBacklog(backlog, order), backlog.Problems, inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only) }))
 }
 
 func showItem(args []string, stdout io.Writer) error {
@@ -575,6 +580,7 @@ var (
 	opened         core.Workspace
 	noticesAreTold bool
 	answerIsLost   bool
+	toCorrect      []string
 )
 
 func openWorkspace() (core.Workspace, error) {

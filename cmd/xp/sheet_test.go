@@ -210,3 +210,29 @@ func TestWhatIsNoTableRefusesCSVAndTSVWithTheReasonAndTheHelpHasOnlyTheFormatsOf
 		t.Errorf("xp list stories --help printed\n%s\nwant the formats of --only", help)
 	}
 }
+
+func TestWhatIsToCorrectGoesToTheErrorOutputInCSVAndTSVAndTheTableStaysWhole(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	setField(t, recordPath("feature-a/it01/S001.md"), "status", "waiting")
+
+	for _, args := range [][]string{{"backlog"}, {"list", "items"}, {"list", "iterations"}} {
+		problem := decode(t, mustRun(t, checkout, append(args, "--output", "json")...))["problems"].([]any)[0].(string)
+		for _, format := range []string{"csv", "tsv"} {
+			stdout, stderr, status := runXP(t, checkout, append(args, "--output", format)...)
+
+			want := "xp: To correct by hand: " + problem + "\n"
+			if _, rows := readSheet(t, format, stdout); len(rows) != 1 || stderr != want || status != 0 {
+				t.Errorf("xp %v --output %s: printed %q, error output %q, exit status %d; want one row, %q and 0", args, format, stdout, stderr, status, want)
+			}
+		}
+	}
+
+	mustRun(t, checkout, "create", "project", "feature-b")
+	writeFile(t, recordPath("feature-b/project.md"), "---\nrepository: other.example/acme/sample\n---\n")
+	stdout, stderr, status := runXP(t, checkout, "list", "projects", "--output", "csv")
+	if want := `xp: To correct by hand: project "feature-b" belongs to the repository other.example/acme/sample, not to example.com/acme/sample` + "\n"; stdout != "label\nfeature-a\nfeature-b\n" || stderr != want || status != 0 {
+		t.Errorf("xp list projects --output csv: printed %q, error output %q, exit status %d; want both, %q and 0", stdout, stderr, status, want)
+	}
+}
