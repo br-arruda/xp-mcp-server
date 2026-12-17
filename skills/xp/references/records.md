@@ -30,6 +30,9 @@ prepares it to keep secrets out and the markdown in order, and ask whether they 
 also prints what its hooks do and download: show that, and run `xp setup --accept-hooks` only after a yes to it, or
 `--decline-hooks` after a no. Never accept for them.
 
+**A refusal of the hooks** names the file, the line and the rule. Take the secret out of what you were writing, tell the user, and never work around it, as by
+splitting or encoding it. Only when the user says that it is no secret, write `gitleaks:allow` in that line.
+
 ## Reading
 
 - `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its

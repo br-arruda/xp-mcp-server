@@ -4,7 +4,7 @@
 **Status:** Accepted — extends ADR-004 and ADR-007. Revised in place on 2026-12-16, with another title and
 file name: it told how the database of a project was opened; it tells now how the files are written,
 beside a person and other assistants that write them too.
-Revised in place on 2026-12-17: `xp setup` and its hooks
+Revised in place on 2026-12-17: `xp setup` and its hooks, which what xp writes goes through too
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -46,6 +46,29 @@ saved after it looked. The records must be readable at every moment, and nobody'
   is asked, on each machine (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before
   they are installed, so a failure of the network leaves no hook that would stop a commit. Who creates the repository is
   told once about `xp setup`; no tool of the server runs it.
+- **What xp writes goes through the hooks, where the person accepted them.** xp still commits with no hook of git. It
+  calls `pre-commit run` itself, before it changes anything, in a repository apart inside `.git`, which has only the
+  files of the write: in its one commit as they were, and then staged as they would be. So a hook sees what it sees in
+  a commit by hand, the lines and the files that are new, and nothing around them; and what is refused reaches neither
+  the records nor the objects of their git. There it goes: a write; what was changed by hand, before xp commits it;
+  and what this host brings to a merge, when `xp sync` concludes it. Not checked are what only changes place, what
+  arrived, the new numbers that xp gives and the join that it computes, whose parts were checked when they were
+  written, and the defaults of the root.
+  - The searches refuse. The refusal says the file, the line and the rule, read from the output, and never repeats the
+    output, because gitleaks hides in a line only the secret that it is telling of. A hook that a person added refuses
+    too, with what it says, unless a search refuses.
+  - The hooks of markdown are told by their id. What they correct goes in the commit, after at most three passes,
+    unless xp would then read other fields or other sections, and then the text goes as it was given. What they only
+    complain of refuses nothing.
+  - What was changed by hand and is refused stops the writes of its project and the exchange, and no reading. The
+    person takes the secret out, or writes `gitleaks:allow` in a line that has none.
+  - Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds
+    at most. Only `xp setup` downloads, also another version that the configuration came to ask for; with
+    `--decline-hooks` it runs none.
+  - Measured with the real hooks on one Linux machine: 0.9 s for a creation or an edit, which takes 0.06 s without
+    them; 2.2 s when the markdown is corrected; 1.8 s for a folder with 100 stories changed, or when something changed
+    by hand goes first. Before this, a run of all the hooks was measured at about 0.9 s, and the search for secrets
+    alone at 0.5 s.
 - **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration, a
   discarded one in an iteration that ended as finished and a done one with no date are in files that can be
   read whole, and the commands can correct the first: they finish or discard the item, or move it once it is
@@ -60,7 +83,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and
   says how to go on.
 - **The configuration of the person does not change a record:** xp commits with no signature, hook or
-  conversion of line ends, whatever git is set to do. The hooks of `xp setup` run for now only in the commits of a person.
+  conversion of line ends, whatever git is set to do. It calls the hooks of `xp setup` by itself.
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what
   it left.
 - **An item is edited whole.** `xp edit` opens the file of the item as it is, and what is saved is checked by the
@@ -106,6 +129,12 @@ saved after it looked. The records must be readable at every moment, and nobody'
 
 - The hooks installed by the first write, or by a tool of the server — rejected: what is downloaded and the time of
   each write are for the person to accept.
+- The hook of git left on in the commits of xp — rejected: it would correct files that are already in the folder, what
+  it refuses would have to be taken back, and the secret would stay in the objects of git.
+- Only the search for secrets in the writes of xp, which takes half of the time — rejected: the markdown would be
+  corrected only in the commits by hand.
+- The hooks downloaded by the write that needs them — rejected: what another host changed in the configuration would
+  bring programs to this one with nobody looking.
 - Files of the hooks written by every write, as the `.gitignore` — rejected: who does not want them would delete them
   each time.
 
