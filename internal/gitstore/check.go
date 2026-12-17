@@ -291,7 +291,7 @@ func (w writer) runHooksOnce(ctx context.Context, skip []string) ([]failure, err
 		return nil, nil
 	}
 	if ctx.Err() != nil {
-		return nil, couldNotRun(fmt.Sprintf("pre-commit did not end in the %v that a write has for all of it", hooksLimit))
+		return nil, couldNotRun(fmt.Sprintf("pre-commit did not end in the %v that a write has for all of it; try again first, since the first run after a download is slower", hooksLimit))
 	}
 	if _, ran := errors.AsType[*exec.ExitError](err); !ran {
 		return nil, couldNotRun(err.Error() + "; pre-commit is installed as https://pre-commit.com/#install says")

@@ -329,11 +329,11 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 		"it takes too long": {func(t *testing.T, _, preCommit string) {
 			gitstore.HooksTakeOnly(t, 100)
 			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 20\n")
-		}, "did not end in"},
+		}, "did not end in the 100ms that a write has for all of it; try again first, since the first run after a download is slower"},
 		"each time is short but not all": {func(t *testing.T, root, preCommit string) {
 			gitstore.HooksTakeOnly(t, 1500)
 			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"; sleep 0.5\n")
-		}, "did not end in"},
+		}, "did not end in the 100ms that a write has for all of it; try again first, since the first run after a download is slower"},
 		"they never agree": {func(t *testing.T, _, preCommit string) {
 			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"\n")
 		}, "go on changing the files, each time that they run; correct them in .pre-commit-config.yaml, and run xp setup"},
