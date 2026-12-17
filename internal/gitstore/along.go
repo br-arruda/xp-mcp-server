@@ -155,8 +155,8 @@ func (w writer) addTexts(rules, objects map[string]string) error {
 	return err
 }
 
-// take moves what is left of the folder of a spike, which is in no commit, over nothing that is there. An empty folder
-// would be a record with no file, so none is left behind. It notes what it moved.
+// take moves what is left of the folder of a spike, which is in no commit, over nothing that is there. A folder
+// with no file at all would be a broken record, so it is not left behind. It notes what it moved.
 func (w writer) take(move records.Move, done *[]records.Move) error {
 	if _, err := os.Lstat(w.Path(move.From)); err != nil {
 		return nil
@@ -168,10 +168,12 @@ func (w writer) take(move records.Move, done *[]records.Move) error {
 	}
 	var folders []string
 	err := filepath.WalkDir(w.Path(move.From), func(file string, entry fs.DirEntry, err error) error {
-		if err == nil && entry.IsDir() {
-			folders = append(folders, file)
+		if err != nil || !entry.IsDir() {
+			folders = nil
+			return cmp.Or(err, fs.SkipAll)
 		}
-		return err
+		folders = append(folders, file)
+		return nil
 	})
 	for _, folder := range slices.Backward(folders) {
 		_ = os.Remove(folder)
@@ -194,6 +196,12 @@ func (w writer) takeInto(move records.Move, done *[]records.Move) error {
 	}
 	if here, hereErr := os.Lstat(from); errors.Join(err, hereErr) != nil || !here.IsDir() || !there.IsDir() {
 		return errors.Join(err, hereErr)
+	}
+	// Git would take the files of a repository for the ones of the spike if a part of it was not there.
+	for _, folder := range []string{from, to} {
+		if _, err := os.Lstat(filepath.Join(folder, ".git")); err == nil {
+			return nil
+		}
 	}
 	inside, err := os.ReadDir(from)
 	for _, entry := range inside {

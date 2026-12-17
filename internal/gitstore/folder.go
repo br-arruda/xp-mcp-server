@@ -339,8 +339,13 @@ func (w writer) keep(a advance) error {
 	if err != nil {
 		return err
 	}
+	return w.writeWhole(joinFile, kept)
+}
+
+// writeWhole leaves no half of a file of xp when the command is killed.
+func (w writer) writeWhole(file string, content []byte) error {
 	written := w.git("xp-new")
-	return errors.Join(os.RemoveAll(written), os.WriteFile(written, kept, 0o600), os.Rename(written, w.git(joinFile)))
+	return errors.Join(os.RemoveAll(written), os.WriteFile(written, content, 0o600), os.Rename(written, w.git(file)))
 }
 
 // settle makes git know what the folder already has. The branch goes last, except for a merge, which
@@ -376,7 +381,7 @@ func (w writer) settle(a advance) error {
 		for _, file := range a.Conflicts {
 			message += listedConflict + file + "\n"
 		}
-		if err := errors.Join(os.WriteFile(w.git(mergeFile), []byte(a.Head+" "+a.Merging), 0o600), os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
+		if err := errors.Join(w.writeWhole(mergeFile, []byte(a.Head+" "+a.Merging)), os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
 			os.WriteFile(w.git("MERGE_HEAD"), []byte(a.Merging+"\n"), 0o600)); err != nil {
 			return err
 		}

@@ -1,6 +1,7 @@
 package gitstore_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -390,5 +391,59 @@ func TestAMergeThatThePersonConcludedWithGitIsCompletedByTheNextCommand(t *testi
 			here.mustSync(t)
 			checkNoBlobHas(t, here.root, "SECRET")
 		}
+	}
+}
+
+func TestARepositoryInsideASpikeGoesWholeOrStaysWhole(t *testing.T) {
+	for _, takenOut := range []bool{false, true} {
+		for _, isCleaned := range []bool{false, true} {
+			t.Run(fmt.Sprintf("taken out %v, after git gc %v", takenOut, isCleaned), func(t *testing.T) {
+				here, there := hostsWithSecret(t)
+				here.remove(t, "sample/it01/K003/.secret")
+				place := "sample/it01/K003"
+				gittest.Git(t, here.Path(place), "init", "--quiet", "another")
+				byHand(t, here.root, place+"/another/code.txt", "SECRET")
+				if isCleaned {
+					another := here.Path(place + "/another")
+					gittest.Git(t, another, "add", "code.txt")
+					gittest.Git(t, another, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--quiet", "--message", "a")
+					gittest.Git(t, another, "gc", "--quiet")
+				}
+				if takenOut {
+					if err := os.RemoveAll(there.Path(place)); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					moveTo("it02")(t, there)
+					place = "sample/it02/K003"
+				}
+				there.mustSync(t)
+
+				here.mustSync(t)
+
+				if top := gittest.Git(t, here.Path(place+"/another"), "rev-parse", "--show-prefix"); top != "\n" {
+					t.Errorf("git sees %q above the repository of the person, want it to be its own", top)
+				}
+				mustWrite(t, here.Store, "after", story, titled("after"))
+				here.mustSync(t)
+				checkContent(t, here.root, place+"/another/code.txt", "SECRET")
+				checkNoBlobHas(t, here.root, "SECRET")
+			})
+		}
+	}
+}
+
+func TestARepositoryInTheNewPlaceIsNotJoinedWithAFolderOfItsName(t *testing.T) {
+	here, there := hostsWithSecret(t)
+	byHand(t, here.root, "sample/it01/K003/another/.secret", "SECRET")
+	gittest.Git(t, "", "init", "--quiet", here.Path("sample/it02/K003/another"))
+	moveTo("it02")(t, there)
+	there.mustSync(t)
+
+	here.Sync()
+
+	checkContent(t, here.root, "sample/it01/K003/another/.secret", "SECRET")
+	if here.has("sample/it02/K003/another/.secret") {
+		t.Error("the repository of the person got a file of another folder")
 	}
 }
