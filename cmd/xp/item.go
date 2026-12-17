@@ -77,6 +77,13 @@ func writeInProgress(out *printer, indent string, lines []core.ItemLine) {
 	}
 }
 
+func stateWithReason(state, blocked, at string) string {
+	if blocked == "" {
+		return stateInWords(state)
+	}
+	return stateInWords(state) + ": " + core.BlockInWords(blocked, at)
+}
+
 func writeBlocked(out *printer, indent string, lines []core.ItemLine) {
 	heading := "\n" + indent + "Blocked:\n"
 	for _, line := range lines {

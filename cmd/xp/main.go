@@ -251,8 +251,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 	}
 	only.apply(&backlog)
 	for _, iteration := range backlog.Iterations {
-		for _, state := range [][]core.BacklogItem{iteration.InProgress, iteration.Ready, iteration.Waiting, iteration.UnknownStatus} {
-			order.sort(state)
+		for _, state := range iteration.Groups() {
+			order.sort(*state)
 		}
 	}
 	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order, only) })

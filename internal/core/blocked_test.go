@@ -213,7 +213,8 @@ func TestTheListsAreNarrowedToWhatIsBlocked(t *testing.T) {
 		}
 	}
 	left, err := workspace.ReadCriteriaLeft(core.CriteriaFilter{Status: "blocked"})
-	if err != nil || len(left.Items) != 2 || left.Items[0].State != "blocked" {
+	if err != nil || len(left.Items) != 2 || left.Items[0].State != "blocked" ||
+		left.Items[0].Status != "pending" || left.Items[0].Blocked != machine || left.Items[0].BlockedAt == "" {
 		t.Errorf("ReadCriteriaLeft(blocked) = %+v, %v, want 1 and 3", left, err)
 	}
 	_, unknown := workspace.ReadItems(core.ItemFilter{Status: "waiting"})

@@ -78,7 +78,7 @@ func New(workingDir, build string) *Server {
 	addTool(server, found, "read_iterations", readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
 			"dates, how it ended and the reason when closed, the path of its file, and how many of its items are "+
-			"pending, in progress, done and discarded. Changes nothing.")
+			"pending, in progress, done and discarded, and how many of the open ones are blocked. Changes nothing.")
 	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
 			"closed, the path of its file, and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+

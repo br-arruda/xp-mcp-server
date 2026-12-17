@@ -44,7 +44,7 @@ func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 	}
 	for _, item := range left.Items {
 		out.printf("\n%s %d: %s\n  Iteration %d, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, item.Title, item.Iteration,
-			stateInWords(item.State), item.Priority, item.Met, item.Total)
+			stateWithReason(item.State, item.Blocked, item.BlockedAt), item.Priority, item.Met, item.Total)
 		switch item.WaitingItems {
 		case 0:
 		case 1:

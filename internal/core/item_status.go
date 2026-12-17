@@ -179,8 +179,9 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 	return checkOutcome(item, change)
 }
 
-// BlockInWords answers the reason of a block and, unless a person wrote it with no date, since when it is.
+// BlockInWords answers, in one line, the reason of a block and, unless a person wrote it with no date, since when it is.
 func BlockInWords(reason, at string) string {
+	reason = strings.Join(strings.Fields(reason), " ")
 	if at == "" {
 		return reason
 	}

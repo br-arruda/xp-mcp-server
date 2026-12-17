@@ -43,7 +43,16 @@ type BacklogIteration struct {
 
 // Items answers those of every state, in the order in which they are to be done.
 func (i BacklogIteration) Items() []BacklogItem {
-	return bugsFirst(slices.Concat(i.InProgress, i.Ready, i.Blocked, i.Waiting, i.UnknownStatus), BacklogItem.isOpenBug)
+	var items []BacklogItem
+	for _, group := range i.Groups() {
+		items = append(items, *group...)
+	}
+	return bugsFirst(items, BacklogItem.isOpenBug)
+}
+
+// Groups answers the items of each state apart, for who narrows or sorts them in their place.
+func (i *BacklogIteration) Groups() []*[]BacklogItem {
+	return []*[]BacklogItem{&i.InProgress, &i.Ready, &i.Blocked, &i.Waiting, &i.UnknownStatus}
 }
 
 func (i *BacklogIteration) add(item BacklogItem) {
@@ -221,10 +230,11 @@ type ListedIteration struct {
 	InProgressItems int `json:"in_progress_items"`
 	DoneItems       int `json:"done_items"`
 	DiscardedItems  int `json:"discarded_items"`
+	// They are among the pending and the in progress.
+	BlockedItems int `json:"blocked_items"`
 	// The open ones by their state, as a list for a person tells them apart.
 	StartedItems int `json:"-"`
 	ReadyItems   int `json:"-"`
-	BlockedItems int `json:"-"`
 	WaitingItems int `json:"-"`
 }
 

@@ -148,8 +148,7 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 	}
 	isOther := func(item core.BacklogItem) bool { return typeOf(item) != string(*f) }
 	for n := range backlog.Iterations {
-		iteration := &backlog.Iterations[n]
-		for _, state := range []*[]core.BacklogItem{&iteration.InProgress, &iteration.Ready, &iteration.Blocked, &iteration.Waiting, &iteration.UnknownStatus} {
+		for _, state := range backlog.Iterations[n].Groups() {
 			*state = slices.DeleteFunc(*state, isOther)
 		}
 	}

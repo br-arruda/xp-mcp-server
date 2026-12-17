@@ -81,3 +81,48 @@ func TestTheBlockOfAnItemIsShownAndTakenAwayAtTheCommandLine(t *testing.T) {
 	}
 	mustRun(t, checkout, "status", "2", "in_progress")
 }
+
+func TestTheCriteriaLeftAndTheListsOfSectionsSayWhyAnItemIsBlocked(t *testing.T) {
+	checkout, one, two := projectWithBlocks(t)
+
+	criteria := mustRun(t, checkout, "list", "criteria", "--status", "blocked")
+	asJSON := mustRun(t, checkout, "list", "criteria", "--output", "json", "2")
+	sections := mustRun(t, checkout, "list", "items", "--only", "acceptance_criteria")
+	iterations := mustRun(t, checkout, "list", "iterations", "--output", "json")
+
+	if want := "\nStory 2: Story two\n  Iteration 1, blocked: " + two + ", normal priority; 0 of 1 met"; !strings.Contains(criteria, want) {
+		t.Errorf("xp list criteria printed\n%s\nwant %q", criteria, want)
+	}
+	for _, part := range []string{`"status": "pending"`, `"blocked": "The other machine is not ready"`, `"blocked_at": "20`} {
+		if !strings.Contains(asJSON, part) {
+			t.Errorf("xp list criteria --output json printed\n%s\nwant %s", asJSON, part)
+		}
+	}
+	if !strings.Contains(sections, "\n# Story 1: Story one (blocked: "+one+")\n") || !strings.Contains(sections, "\n# Story 3: Story three (waiting)\n") {
+		t.Errorf("xp list items --only printed\n%s\nwant the reason beside the title", sections)
+	}
+	if !strings.Contains(iterations, `"blocked_items": 2`) {
+		t.Errorf("xp list iterations --output json printed\n%s\nwant how many are blocked", iterations)
+	}
+}
+
+func TestTheBlockedItemsOfTheBacklogAreSortedInEveryFormat(t *testing.T) {
+	checkout, _, _ := projectWithBlocks(t)
+	mustRun(t, checkout, "edit", "--priority", "high", "2")
+
+	for _, format := range []string{"json", "yaml"} {
+		printed := mustRun(t, checkout, "backlog", "--output", format, "--sort", "number")
+		if first, second := strings.Index(printed, "Story one"), strings.Index(printed, "Story two"); first < 0 || first > second {
+			t.Errorf("xp backlog --output %s --sort number printed\n%s\nwant 1 before 2", format, printed)
+		}
+	}
+}
+
+func TestAReasonOfManyLinesIsOneLineBelowTheTable(t *testing.T) {
+	checkout, _, _ := projectWithBlocks(t)
+	mustRun(t, checkout, "edit", "--blocked", "The machine\n    9  is not\tready", "2")
+
+	if printed := mustRun(t, checkout, "backlog"); !strings.Contains(printed, "\n    2  The machine 9 is not ready (since ") {
+		t.Errorf("xp backlog printed\n%s\nwant the reason in one line", printed)
+	}
+}

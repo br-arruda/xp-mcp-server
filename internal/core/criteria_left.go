@@ -24,6 +24,8 @@ type ItemWithCriteria struct {
 	Iteration int    `json:"iteration"`
 	Priority  string `json:"priority"`
 	Status    string `json:"status"`
+	Blocked   string `json:"blocked,omitempty"`
+	BlockedAt string `json:"blocked_at,omitempty"`
 	// Of all its criteria, also when only those of the client are listed.
 	Met   int `json:"met"`
 	Total int `json:"total"`
@@ -123,6 +125,9 @@ func (p plan) criteriaLeft(project records.Project, items []records.Item, ofClie
 			case c.IsOfClient || !ofClient:
 				one.NotMet = append(one.NotMet, CriterionLeft{Place: c.Place, Text: c.Text, IsOfClient: c.IsOfClient, ValidatedOn: c.ValidatedOn})
 			}
+		}
+		if item.IsBlocked() {
+			one.Blocked, one.BlockedAt = item.Blocked, item.BlockedAt
 		}
 		if len(one.NotMet) > 0 {
 			listed = append(listed, one)

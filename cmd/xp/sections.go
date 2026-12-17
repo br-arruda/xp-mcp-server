@@ -108,7 +108,7 @@ func unlessDone(item core.ListedItem) string {
 	if item.Status == "done" {
 		return ""
 	}
-	return " (" + stateInWords(item.State) + ")"
+	return " (" + stateWithReason(item.State, item.Blocked, item.BlockedAt) + ")"
 }
 
 func quoted(names []string, between string) string {
