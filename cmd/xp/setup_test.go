@@ -326,7 +326,7 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	mustRun(t, checkout, "sync")
 
 	_, stderr, status := runXP(t, checkout, "create", "iteration", "Second")
-	checkSeen(t, stderr, status, 1, root+"/.pre-commit-config.yaml are not the ones that the person accepted", "run xp setup", "the person decides")
+	checkSeen(t, stderr, status, 1, "the files at the root of the records", "are not the ones that the person accepted", root+"/.pre-commit-config.yaml", "run xp setup", "the person decides")
 	checkSeen(t, mustRun(t, checkout, "backlog"), 0, 0, "Story one")
 	checkCalls(t, calls)
 
@@ -337,7 +337,7 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	checkCalls(t, calls)
 
 	seen, status := atATerminal(t, checkout, "y\n", "setup")
-	checkSeen(t, seen, status, 0, append(changesShown, "are not the ones that you accepted on this machine", "With a\nno, xp writes with no hooks", "[y/N]", "Installed the hooks on this machine\n")...)
+	checkSeen(t, seen, status, 0, append(changesShown, "are not the ones that you accepted on this machine", "With a no, xp writes with no hooks", "[y/N]", "Installed the hooks on this machine\n")...)
 	checkNothingIsObeyed(t, seen)
 	checkCalls(t, calls, root+" install-hooks", root+" install")
 	mustRun(t, checkout, "create", "iteration", "Second")
@@ -380,7 +380,7 @@ func TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent(t *testin
 	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
 
 	stdout, stderr, status := runXP(t, checkout, "sync")
-	checkSeen(t, stderr, status, 1, "what you changed by hand waits here to go to the remote: the hooks of the records in ", "run xp setup")
+	checkSeen(t, stderr, status, 1, "what you changed by hand waits here to go to the remote: the files at the root of the records ", "run xp setup")
 	if strings.Contains(stdout, "went to the remote") {
 		t.Errorf("xp sync printed %q, want nothing sent", stdout)
 	}
@@ -400,7 +400,7 @@ func TestTheFirstYesShowsWhatXPDidNotWriteInTheHooks(t *testing.T) {
 
 	seen, status := atATerminal(t, checkout, "n\n", "setup")
 
-	checkSeen(t, seen, status, 0, append(changesShown, "is not as xp writes it", "a second longer")...)
+	checkSeen(t, seen, status, 0, append(changesShown, "are not as xp writes them", "a second longer")...)
 	checkCalls(t, calls)
 }
 
@@ -463,7 +463,7 @@ func TestAYesWhoseHooksAreNotKnownAnyMoreIsAskedAgainWithWhatTheHooksDo(t *testi
 	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	// As when the folder of the records was taken out and came back by the remote.
-	if err := os.Remove(filepath.Join(root, ".git/xp-hooks")); err != nil {
+	if err := os.RemoveAll(filepath.Join(root, ".git/xp-hooks")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -475,4 +475,45 @@ func TestAYesWhoseHooksAreNotKnownAnyMoreIsAskedAgainWithWhatTheHooksDo(t *testi
 	}
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	mustRun(t, checkout, "create", "project", "feature-a")
+}
+
+func TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName(t *testing.T) {
+	checkout, root, calls := withOtherHooks(t)
+	there := filepath.Join(t.TempDir(), "there")
+	gittest.Git(t, "", "clone", "--quiet", strings.TrimSpace(gittest.Git(t, root, "remote", "get-url", "origin")), there)
+	mustWrite(t, filepath.Join(there, ".markdownlint-cli2.cjs"), "run()\n")
+	mustWrite(t, filepath.Join(there, ".gitleaks.toml"), "[allowlist]\n")
+	mustWrite(t, filepath.Join(there, "a\nb\x1b"), "")
+	mustWrite(t, filepath.Join(there, "image.png"), "\x00"+strings.Repeat("a", 2047))
+	mustWrite(t, filepath.Join(there, "large.txt"), strings.Repeat("a\n", 60*1024))
+	mustWrite(t, filepath.Join(there, ".gitignore"), "theirs\n")
+	if err := os.Remove(filepath.Join(there, ".markdownlint.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Git(t, there, "add", "--all")
+	gittest.Git(t, there, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "many")
+	gittest.Git(t, there, "push", "--quiet", "origin", "main")
+	mustRun(t, checkout, "sync")
+
+	_, stderr, status := runXP(t, checkout, "create", "iteration", "Second")
+	checkSeen(t, stderr, status, 1, ".gitleaks.toml", ".markdownlint-cli2.cjs")
+	checkNothingIsObeyed(t, stderr)
+	seen, status := atATerminal(t, checkout, "y\n", "setup")
+
+	checkSeen(t, seen, status, 0, append(changesShown, "\n.markdownlint-cli2.cjs, new:\n@@", "\n+run()\n", "\n.gitleaks.toml, new:\n@@", "\n+[allowlist]\n",
+		"\n.pre-commit-config.yaml, changed:\n@@", "\n"+`a\nb\x1b, new: 0 bytes`+"\n",
+		"\nimage.png, new: 2048 bytes, not text or too large to show\n", "\nlarge.txt, new: 122880 bytes, not text or too large to show\n",
+		"Wrote .markdownlint.yaml\n", "Installed the hooks")...)
+	checkNothingIsObeyed(t, seen)
+	if strings.Contains(seen, "theirs") || strings.Contains(seen, ".markdownlint.yaml, ") {
+		t.Errorf("what was seen is\n%s\nwant nothing of the .gitignore, nor of the file that xp setup wrote again", seen)
+	}
+	checkCalls(t, calls, root+" install-hooks", root+" install")
+	mustRun(t, checkout, "create", "iteration", "Second")
+
+	if err := os.Remove(filepath.Join(root, ".gitleaks.toml")); err != nil {
+		t.Fatal(err)
+	}
+	stays, _, status := runXP(t, checkout, "setup")
+	checkSeen(t, stays, status, 0, "\n.gitleaks.toml, gone:\n@@", "\n-[allowlist]\n")
 }

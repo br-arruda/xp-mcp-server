@@ -170,7 +170,7 @@ func (w writer) commitAllByHand() error {
 		return slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, place) })
 	}
 	if len(root) > 0 || slices.ContainsFunc(projects, isChanged) {
-		if _, err := w.commitRoot(false); err != nil {
+		if err := w.commitRoot(); err != nil {
 			return err
 		}
 	}

@@ -14,8 +14,9 @@ const Secret = "sesame-" + "1234"
 // FalsePreCommit puts first in the PATH one that does, as the real one prints it, what the hooks of the records do: it
 // refuses Secret, a private key and a new file of more than 500 KB, takes the spaces from the end of a line of markdown,
 // and only complains of a COMPLAINT. Of the hooks that are not of xp, the first takes out TIDY and another refuses
-// FOREIGN. It obeys SKIP, fail_fast and verbose, and the configuration of git, as the real one. With a file named broken
-// in the folder answered nothing can run. Each call is a line of the file calls, with the files that it looked at.
+// FOREIGN. It obeys SKIP, fail_fast and verbose, and the configuration of git, as the real one, and finds no Secret
+// with one of gitleaks in the environment. With a file named broken in the folder answered nothing can run. Each call is a line of the file calls, with the files that it looked at, and so
+// is each configuration of markdownlint beside one of them, which the real one would obey.
 func FalsePreCommit(t *testing.T) (folder string) {
 	t.Helper()
 	folder = t.TempDir()
@@ -49,6 +50,7 @@ rewrite() {
 }
 tidy() { for file in $staged; do rewrite 's/TIDY//'; done; }
 gitleaks() {
+	[ -z "$GITLEAKS_CONFIG$GITLEAKS_CONFIG_TOML" ] || return
 	for file in $staged; do
 		added=$(git diff --cached -U0 -- "$file" | grep '^+' | grep '` + Secret + `' | grep -v gitleaks:allow)
 		[ -z "$added" ] || out="$out
@@ -65,7 +67,15 @@ large() {
 }
 foreign() { for file in $staged; do ! grep -q FOREIGN "$file" || out="$file is foreign"; done; }
 spaces() { for file in $staged; do case "$file" in *.md) rewrite 's/ *$//' ;; esac; done; }
-complain() { for file in $staged; do ! grep -q COMPLAINT "$file" || out="$file complains"; done; }
+complain() {
+	for file in $staged; do
+		for end in .jsonc .json .yaml .yml .cjs .mjs -cli2.jsonc -cli2.yaml -cli2.cjs -cli2.mjs; do
+			config=$(dirname "$file")/.markdownlint$end
+			[ ! -f "$config" ] || echo "read $config" >> ` + folder + `/calls
+		done
+	done
+	for file in $staged; do ! grep -q COMPLAINT "$file" || out="$file complains"; done
+}
 hook tidy-of-the-person tidy
 grep -q 'complaints: first' .pre-commit-config.yaml && hook markdownlint-cli2 complain
 hook gitleaks gitleaks
@@ -106,14 +116,24 @@ func exists(file string) bool {
 	return err == nil
 }
 
-// AcceptHooksAsTheyAre leaves in the repository of the records what the yes of the person to its configuration leaves.
+// AcceptHooksAsTheyAre leaves in the repository of the records what the yes of the person to its hooks leaves.
 func AcceptHooksAsTheyAre(t *testing.T, root string) {
 	t.Helper()
-	content, err := os.ReadFile(filepath.Join(root, ".pre-commit-config.yaml"))
-	if err != nil {
+	accepted := filepath.Join(root, ".git", "xp-hooks")
+	entries, err := os.ReadDir(root)
+	if err = errors.Join(err, os.RemoveAll(accepted)); err != nil {
 		t.Fatal(err)
 	}
-	WriteFile(t, filepath.Join(root, ".git", "xp-hooks"), string(content))
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || entry.Name() == ".gitignore" {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(root, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		WriteFile(t, filepath.Join(accepted, entry.Name()), string(content))
+	}
 }
 
 // HookCalls answers the calls of FalsePreCommit since the last time.

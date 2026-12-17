@@ -136,13 +136,12 @@ func (s *Setup) AboutTheHooks() (string, error) {
 	if s.shown, err = s.store.ShowHooks(); err != nil {
 		return "", err
 	}
-	file := s.store.HooksFile()
 	if s.HaveOthers() && s.shown.Changes != "" {
-		return fmt.Sprintf(`The hooks of the records in %s are not the ones that you accepted on this machine:
-the file came to be another by a sync or by hand. xp runs none of them and writes nothing until you answer. With a yes,
-pre-commit downloads what they need, and their commands run here at each write of xp and at each commit of yours. With a
-no, xp writes with no hooks. What changed, with - before what is gone and + before what is new:
-%s`, file, s.shown.Changes), nil
+		return fmt.Sprintf(`The files at the root of the records in %s that the hooks run with are not the ones that you accepted on this machine:
+they came to be others by a sync or by hand. xp runs no hook and writes nothing until you answer. With a yes, pre-commit
+downloads what the hooks need, and their commands run here with these files, at each write of xp and at each commit of
+yours. With a no, xp writes with no hooks. What changed, with - before what is gone and + before what is new:
+%s`, s.Folder, s.shown.Changes), nil
 	}
 	about := fmt.Sprintf(`The hooks look at what is committed to the records in %s on this machine, by you and by xp. As xp writes them, they refuse
 a secret, a private key, a new file of more than 500 KB and, in a merge, the marks of a conflict, and correct the markdown: xp commits the
@@ -151,8 +150,8 @@ To install them, pre-commit downloads gitleaks, pre-commit-hooks and markdownlin
 Python and Node that they need, about 600 MB, to its cache. From then on each write takes about a second longer, or two when
 the markdown is corrected.`, s.Folder)
 	if s.shown.Changes != "" {
-		about += fmt.Sprintf("\n%s is not as xp writes it, and the commands in it run here too. What is different, with - before what is gone and + before what is new:\n%s",
-			file, s.shown.Changes)
+		about += "\nThe files at the root of the records that the hooks run with are not as xp writes them, and the commands in them run here too. " +
+			"What is different, with - before what is gone and + before what is new:\n" + s.shown.Changes
 	} else if s.wereAccepted() && !s.HaveOthers() {
 		about = "You accepted the hooks of the records on this machine, but git does not run them in your own commits: its hook there is gone, or is another one. What xp writes is still checked.\n" + about
 	}

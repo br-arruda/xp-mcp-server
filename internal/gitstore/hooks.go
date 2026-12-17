@@ -24,12 +24,11 @@ func (s Store) preCommit(command string) error {
 	return nil
 }
 
-func (s Store) HooksFile() string { return filepath.Join(s.root, hooksFile) }
-
-// HasHooksFile answers whether there is a configuration that says which hooks there are.
+// HasHooksFile answers whether there is a configuration that says which hooks there are. One that is a link leads to
+// what the person is not shown.
 func (s Store) HasHooksFile() bool {
-	_, err := os.Stat(s.HooksFile())
-	return err == nil
+	info, err := os.Lstat(filepath.Join(s.root, hooksFile))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // HasHooks answers whether the hook that git runs at a commit of the person is the one of pre-commit.

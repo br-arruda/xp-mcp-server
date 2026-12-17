@@ -27,7 +27,7 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`tell the person, and call sync_records when it says to run xp sync. ` +
 	`"program_notices" says that another git was found: tell the person, and choose only with their yes. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
-	`When a refusal says that the hooks of the records are not the ones that the person accepted, run xp setup, show them what it says that changed, and ask: ` +
+	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup, show them what it says that changed, and ask: ` +
 	`run xp setup --accept-hooks only with their yes to that, and --decline-hooks only with their no.`
 
 const projectFound = "of a project of this repository"

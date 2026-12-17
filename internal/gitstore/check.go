@@ -83,12 +83,24 @@ func (c checked) isChanged() bool {
 	return isFile && (c.before.mode == "" || !bytes.Equal(c.before.text, c.after.text))
 }
 
+// markdownlint-cli2 obeys the configuration in the folder of each file that it looks at, and runs the one that is a
+// program; git obeys a .gitattributes, which could hide the code from gitleaks. In the code of a spike they may have come
+// from another host, so the hooks see them under another name.
+const asData = ".as-data"
+
+var readBelowRoot = regexp.MustCompile(`(?i)/\.(gitattributes|markdownlint(-cli2)?\.(jsonc?|ya?ml|cjs|mjs))$`)
+
 // check runs the hooks over the files, named from the root, and answers the text of those that they correct. It is done in
 // a repository apart, so that what is refused touches neither the records nor the objects of their git, and what else is
 // not committed is not seen. Its only commit has the files as they were, because some hooks look at what is new.
 func (w writer) check(files []checked) (corrected map[string][]byte, err error) {
 	if files = slices.DeleteFunc(files, func(c checked) bool { return !c.isChanged() }); !w.checks || len(files) == 0 {
 		return nil, nil
+	}
+	for n, c := range files {
+		if readBelowRoot.MatchString(c.file) {
+			files[n].file += asData
+		}
 	}
 	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock}
 	defer func() { err = errors.Join(err, os.RemoveAll(room.root)) }()
@@ -111,7 +123,7 @@ func (w writer) check(files []checked) (corrected map[string][]byte, err error) 
 			continue
 		}
 		if w.readsTheSame(c.file, c.after.text, now.text) {
-			corrected[c.file] = now.text
+			corrected[strings.TrimSuffix(c.file, asData)] = now.text
 		} else {
 			asGiven = append(asGiven, c)
 		}
@@ -183,8 +195,8 @@ func (w writer) furnish(room writer, files []checked) error {
 	if err := room.stage(); err != nil {
 		return err
 	}
-	// What xp setup has just written in place of a configuration that was taken out was not accepted yet.
-	return w.refuseOtherHooks(room.Path(hooksFile))
+	// The hooks run with what was copied, and the files at the root may have changed right before it.
+	return w.refuseOtherHooks(room.root)
 }
 
 func (w writer) place(file string, wanted content) error {
@@ -346,13 +358,15 @@ func refusedBy(failed []failure, files []checked) error {
 	for _, one := range failed {
 		problems := one.problems(texts)
 		for _, problem := range problems {
-			refused.Found = append(refused.Found, Found{Problem: problem, Lines: LinesOf(texts[problem.Path])})
+			lines := LinesOf(texts[problem.Path])
+			problem.Path = strings.TrimSuffix(problem.Path, asData)
+			refused.Found = append(refused.Found, Found{Problem: problem, Lines: lines})
 		}
 		if len(problems) == 0 {
 			others = append(others, fmt.Sprintf("the hook %s says:\n%s", one.hook, one.output))
 		}
 	}
-	refused.Others = strings.Join(others, "\n")
+	refused.Others = strings.ReplaceAll(strings.Join(others, "\n"), asData, "")
 	return refused
 }
 

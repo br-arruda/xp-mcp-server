@@ -220,6 +220,7 @@ func TestOnlyTheFilesOfTheWriteAreCheckedAndNotWhatOnlyChangesPlace(t *testing.T
 	store, root, preCommit := withHooks(t)
 	byHand(t, root, "sample/it01/notes.md", gittest.Secret)
 	gittest.WriteFile(t, filepath.Join(root, "notes.txt"), gittest.Secret)
+	gittest.AcceptHooksAsTheyAre(t, root)
 
 	if err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
 		return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: "sample/it01/S002.md"}}}, nil
@@ -356,8 +357,8 @@ func onlyGit(t *testing.T) string {
 
 func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll(t *testing.T) {
 	here, _, remote := twoHosts(t)
-	here.Store = here.WithHooks(true)
 	prepare(t, here.Store, hooksFile, markdownFile)
+	here.Store = here.WithHooks(true)
 	gittest.AcceptHooksAsTheyAre(t, here.root)
 	here.mustSync(t)
 	gitstore.FetchRecently(t)

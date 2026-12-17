@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
@@ -14,18 +15,26 @@ import (
 const otherHooks = "repos: [other]\n"
 
 func asksForSetup(root string) []string {
-	return []string{filepath.Join(root, hooksFile), "are not the ones that the person accepted on this machine", "xp setup", "the person decides"}
+	return []string{"the files at the root of the records", "are not the ones that the person accepted on this machine", "xp setup", "the person decides"}
 }
 
 func TestHooksThatThePersonDidNotAcceptRunForNoWriteAndAReadingGoesOn(t *testing.T) {
 	for name, change := range map[string]func(t *testing.T, root string){
+		"another file at the root": func(t *testing.T, root string) {
+			gittest.WriteFile(t, filepath.Join(root, ".markdownlint-cli2.cjs"), "run()\n")
+		},
+		"a file at the root that is gone": func(t *testing.T, root string) {
+			if err := os.Remove(filepath.Join(root, markdownFile)); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"changed by hand": func(t *testing.T, root string) { gittest.WriteFile(t, filepath.Join(root, hooksFile), otherHooks) },
 		"changed and committed": func(t *testing.T, root string) {
 			configureHooks(t, root, otherHooks)
-			gittest.WriteFile(t, filepath.Join(root, ".git/xp-hooks"), "repos: []\n")
+			gittest.WriteFile(t, filepath.Join(root, ".git/xp-hooks", hooksFile), "repos: []\n")
 		},
 		"accepted with no text kept": func(t *testing.T, root string) {
-			if err := os.Remove(filepath.Join(root, ".git/xp-hooks")); err != nil {
+			if err := os.RemoveAll(filepath.Join(root, ".git/xp-hooks")); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -54,7 +63,7 @@ func TestHooksThatThePersonDidNotAcceptRunForNoWriteAndAReadingGoesOn(t *testing
 
 			gittest.AcceptHooksAsTheyAre(t, root)
 			mustWrite(t, store, "more", "sample/it01/S003.md", before)
-			checkStatus(t, root, "")
+			checkCommits(t, root, "more A sample/it01/S003.md", "sample it01: S001 changed by hand M "+story)
 		})
 	}
 }
@@ -126,4 +135,40 @@ func TestAMergeThatBringsOtherHooksIsConcludedOnlyWithThemAccepted(t *testing.T)
 	if out := here.Sync(); !out.Concluded || out.Reason != "" {
 		t.Errorf("Sync() = %+v, want the merge concluded", out)
 	}
+}
+
+func TestAFileThatComesToTheRootDuringAWriteDoesNotGoToTheHooks(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+	gittest.BeforeGit(t, "status", "echo 'run()' > "+filepath.Join(root, ".markdownlint-cli2.cjs"))
+
+	err := write(store, "more", story, before+"more\n")
+
+	checkHooksRefuse(t, root, err, append(asksForSetup(root), ".markdownlint-cli2.cjs")...)
+	checkHookCalls(t, preCommit)
+	checkContent(t, root, story, before)
+}
+
+func TestTheCodeOfASpikeIsNoConfigurationOfTheHooksAndIsSearchedAllTheSame(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+	spike := "sample/it01/K002/"
+	byHand(t, root, spike+"README.md", spikeText)
+	for _, name := range []string{".markdownlint-cli2.cjs", ".markdownlint.yaml"} {
+		byHand(t, root, spike+name, "run()\n")
+	}
+
+	mustWrite(t, store, "more", story, before+"more\n")
+
+	for _, call := range gittest.HookCalls(t, preCommit) {
+		if strings.HasPrefix(call, "read ") {
+			t.Errorf("the hooks would obey the code of the spike: %s", call)
+		}
+	}
+	checkStatus(t, root, "")
+	checkContent(t, root, spike+".markdownlint-cli2.cjs", "run()\n")
+	byHand(t, root, spike+".markdownlint-cli2.cjs", gittest.Secret+" FOREIGN\n")
+	checkHooksRefuse(t, root, write(store, "more", story, before), filepath.Join(root, ofRepository, spike, ".markdownlint-cli2.cjs")+":1: ", "false-rule")
+	byHand(t, root, spike+".gitattributes", "* -diff\n")
+	checkHooksRefuse(t, root, write(store, "more", story, before), "false-rule")
+	byHand(t, root, spike+".markdownlint-cli2.cjs", "FOREIGN\n")
+	checkHooksRefuse(t, root, write(store, "more", story, before), spike+".markdownlint-cli2.cjs is foreign")
 }

@@ -186,7 +186,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.RefuseOtherHooks(); err != nil {
 		return err
 	}
-	if _, err := w.commitRoot(false); err != nil {
+	if err := w.commitRoot(); err != nil {
 		return err
 	}
 	waiting, err := w.commitWhatIsNot(project)

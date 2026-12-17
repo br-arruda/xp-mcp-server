@@ -23,7 +23,10 @@ var (
 	defaultMarkdown string
 )
 
-const hooksFile = ".pre-commit-config.yaml"
+const (
+	hooksFile    = ".pre-commit-config.yaml"
+	markdownFile = ".markdownlint.yaml"
+)
 
 // RootFiles are the names of what Prepare completes.
 func RootFiles() []string {
@@ -37,7 +40,7 @@ func RootFiles() []string {
 var rootFiles = []rootFile{
 	{".gitignore", defaultRules, "The .gitignore of the records: secrets and generated files stay out", true},
 	{hooksFile, defaultHooks, "The hooks of the records: no secret goes in, and the markdown is corrected", false},
-	{".markdownlint.yaml", defaultMarkdown, "The rules of the markdown of the records", false},
+	{markdownFile, defaultMarkdown, "The rules of the markdown of the records", false},
 }
 
 // isDefault tells what nobody wrote.
@@ -45,13 +48,8 @@ func isDefault(name string, text []byte) bool {
 	return slices.ContainsFunc(rootFiles, func(file rootFile) bool { return file.name == name && file.text == string(text) })
 }
 
-// commitRoot goes before anything else is committed, because what was changed by hand may have a secret in it.
-// What is in the folder is committed as it is; only where there is nothing the default is written.
-func (w writer) commitRoot(asked bool) (written []string, err error) {
-	w = w.whole()
-	if err := w.commitRootTakenOut(); err != nil {
-		return nil, err
-	}
+// writeRoot never writes over what is in the folder: only where there is nothing the default is written.
+func (w writer) writeRoot(asked bool) (written []string, err error) {
 	for _, file := range rootFiles {
 		there, err := w.look(file.name)
 		if err != nil {
@@ -65,18 +63,31 @@ func (w writer) commitRoot(asked bool) (written []string, err error) {
 		}
 		written = append(written, file.name)
 	}
+	return written, nil
+}
+
+// commitRoot goes before anything else is committed, because what was changed by hand may have a secret in it.
+// What is in the folder is committed as it is.
+func (w writer) commitRoot() error {
+	w = w.whole()
+	if err := w.commitRootTakenOut(); err != nil {
+		return err
+	}
+	if _, err := w.writeRoot(false); err != nil {
+		return err
+	}
 	changed, err := w.changedAtRoot()
 	if err != nil {
-		return written, err
+		return err
 	}
 	for _, file := range rootFiles {
 		if slices.ContainsFunc(changed, func(entry uncommitted) bool { return entry.file == file.name }) {
 			if err := w.commitRootFile(file); err != nil {
-				return written, err
+				return err
 			}
 		}
 	}
-	return written, nil
+	return nil
 }
 
 func (w writer) commitRootFile(file rootFile) error {
@@ -158,6 +169,15 @@ func (s Store) Prepare() (done Prepared, err error) {
 		if err := w.open(); err != nil {
 			return err
 		}
+		// They are written before the person is asked, who then answers once. What a try that is done again wrote counts too.
+		now, err := w.writeRoot(true)
+		done.Written = append(done.Written, now...)
+		if err != nil {
+			return err
+		}
+		if done.Ignored, err = w.ignoredAtRoot(); err != nil {
+			return err
+		}
 		// An open merge is concluded only after the person answers, so they have to be able to.
 		if err := w.RefuseOtherHooks(); err != nil {
 			return err
@@ -165,13 +185,7 @@ func (s Store) Prepare() (done Prepared, err error) {
 		if err := w.refuseUnfinishedWork(); err != nil {
 			return err
 		}
-		// What a try that is done again wrote was written too.
-		now, err := w.commitRoot(true)
-		done.Written = append(done.Written, now...)
-		if err == nil {
-			done.Ignored, err = w.ignoredAtRoot()
-		}
-		return err
+		return w.commitRoot()
 	})
 	if err != nil {
 		return done, err
