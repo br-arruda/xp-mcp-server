@@ -172,3 +172,19 @@ func TestTheCodeOfASpikeIsNoConfigurationOfTheHooksAndIsSearchedAllTheSame(t *te
 	byHand(t, root, spike+".markdownlint-cli2.cjs", "FOREIGN\n")
 	checkHooksRefuse(t, root, write(store, "more", story, before), spike+".markdownlint-cli2.cjs is foreign")
 }
+
+func TestASyncThatCannotBringAndHasWhatWaitsSaysEachApart(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.mustSync(t)
+	there.mustSync(t)
+	here.Store = here.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	configureHooks(t, there.root, otherHooks)
+	there.mustSync(t)
+	gittest.WriteFile(t, filepath.Join(here.root, hooksFile), "repos: [mine]\n")
+
+	out := here.Sync()
+
+	checkSays(t, out, 0, "move the file, and run xp sync; besides, the files at the root of the records")
+}

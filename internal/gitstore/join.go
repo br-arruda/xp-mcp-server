@@ -49,6 +49,9 @@ func (s Store) join(asked bool, out *Outcome) error {
 		}
 		err = w.joinWhatIsNew(asked, out)
 		out.ByHand = byHand != nil && err == nil
+		if err != nil && byHand != nil {
+			return fmt.Errorf("%w; besides, %w", err, byHand)
+		}
 		return errors.Join(err, byHand)
 	})
 }
