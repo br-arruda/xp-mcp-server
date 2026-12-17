@@ -171,7 +171,7 @@ another number, give it too, as in `--code spike/sign-in@1a2b3c4:spikes/K001`. A
 What git ignores beside the report, by a `.gitignore` there or above or by your own rules for all repositories, is never
 committed: it stays on this machine, goes along when the spike moves or takes another number, also by a sync, and is not
 in what `xp edit iteration` opens. When git would not ignore it in the new place, `xp` stops and names the file: put the
-rule in the `.gitignore` of the spike, and try again.
+rule in the `.gitignore` of the spike, or, when it is already there, move the file out of the spike, and try again.
 
 Code beside the report with a `.git` of its own, as `git init` and `cargo new` leave, is not committed: `xp` points to
 it until you remove that `.git`.
@@ -302,7 +302,9 @@ xp: 1 commit waits here to go to the remote: ...
   ```
 
 - **Both changed the same field or section.** Nothing is chosen for you. `xp sync` opens a merge, prints the
-  files and exits with 1. Correct them, with the usual marks of git, and run `xp sync` again.
+  files and exits with 1. Correct them, with the usual marks of git, and run `xp sync` again, and not
+  `git add -A`: `xp sync` concludes the merge and takes what git ignores to the new place of its spike, while
+  `git add -A` may commit it.
 - **An item is in progress on the other machine.** The backlog shows where, and a second start is refused:
   agree with who has it, or run `xp status --take-over <number> in_progress`.
 - **The history of the remote was rewritten.** `xp` neither joins nor sends, and prints the choices.

@@ -22,9 +22,11 @@ saved after it looked. The records must be readable at every moment, and nobody'
   uncommitted when the spike moves or its number or the one of its iteration changes, here or by what another host
   did, go over no other file, and are not in what `xp edit` opens. A move or a sync after which git would no longer
   ignore them is refused before it changes anything, and the names of the files are said. When the sync opens a merge
-  to solve, they go when it is concluded. When another host took out the folder of the spike, they stay where they are. One that the person took out of git with `git rm --cached` is committed
-  as taken out. In a folder that was edited, the rules in place and the ones saved with it both count. When the
-  person takes a rule out, what it ignored is code as any other, and the next write commits it.
+  to solve, they go when `xp sync` concludes it, or with the next write or sync when the person did so with git. When
+  another host took out the folder of the spike, they stay where they are, and no empty folder does. One that the
+  person took out of git with `git rm --cached` is committed as taken out. In a folder that was edited, the rules in
+  place and the ones saved with it both count. When the person takes a rule out, what it ignored is code as any
+  other, and the next write commits it; on another host, the sync that brings that stops, as above.
 - **Secrets and generated files are left out by default,** by a `.gitignore` at the root of the repository, with
   the usual names of secrets, dependencies and caches. xp writes it before its first commit, or, where there is none,
   before the next one, in a commit of its own, so that nothing changed by hand goes in before it. A reading writes
