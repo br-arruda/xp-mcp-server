@@ -33,9 +33,9 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 
 	date := core.LocalTime(closed.ClosedAt)
 	want := "Project feature-a\n\n" +
-		"NUMBER  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  IN PROGRESS  READY  WAITING  DONE  DISCARDED  TITLE\n" +
-		"1       closed  finished  " + date + "  0            0      0        1     0          First\n" +
-		"2       open    -         -" + strings.Repeat(" ", len(date)-1) + "  0            1      1        0     0          Second\n"
+		"NUMBER  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  IN PROGRESS  READY  BLOCKED  WAITING  DONE  DISCARDED  TITLE\n" +
+		"1       closed  finished  " + date + "  0            0      0        0        1     0          First\n" +
+		"2       open    -         -" + strings.Repeat(" ", len(date)-1) + "  0            1      0        1        0     0          Second\n"
 	if listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list iterations: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
@@ -84,7 +84,7 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 		}
 	}
 	_, stderr, status := runXP(t, checkout, "list", "items", "--status", "deleted")
-	if want := `xp list: unknown item status "deleted"; use one of "pending", "in_progress", "done", "discarded"` + "\n"; stderr != want || status != 1 {
+	if want := `xp list: unknown item status "deleted"; use one of "pending", "in_progress", "done", "discarded", "blocked"` + "\n"; stderr != want || status != 1 {
 		t.Errorf("xp list items --status deleted: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 }

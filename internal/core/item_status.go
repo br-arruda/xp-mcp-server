@@ -157,8 +157,8 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, LocalTime(item.UpdatedAt))
 	}
 	if change.Status == statusInProgress && item.IsBlocked() {
-		return fmt.Errorf(`%s %d is %s; to start it, take the block away first, with the yes of the person: xp edit --blocked "" %[2]d, or change_item with "blocked" empty`,
-			item.Type, item.Number, blockInWords(item))
+		return fmt.Errorf(`%s %d is blocked: %s; to start it, take the block away first, with the yes of the person: xp edit --blocked "" %[2]d, or change_item with "blocked" empty`,
+			item.Type, item.Number, BlockInWords(item.Blocked, item.BlockedAt))
 	}
 	if change.TakeOver && change.Status != statusInProgress {
 		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
@@ -179,12 +179,12 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 	return checkOutcome(item, change)
 }
 
-func blockInWords(item records.Item) string {
-	since := ""
-	if item.BlockedAt != "" {
-		since = " since " + LocalTime(item.BlockedAt)
+// BlockInWords answers the reason of a block and, unless a person wrote it with no date, since when it is.
+func BlockInWords(reason, at string) string {
+	if at == "" {
+		return reason
 	}
-	return "blocked" + since + ": " + item.Blocked
+	return reason + " (since " + LocalTime(at) + ")"
 }
 
 func checkFindings(project records.Project, item records.Item, change StatusChange) error {

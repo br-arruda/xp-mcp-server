@@ -149,7 +149,7 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 	isOther := func(item core.BacklogItem) bool { return typeOf(item) != string(*f) }
 	for n := range backlog.Iterations {
 		iteration := &backlog.Iterations[n]
-		for _, state := range []*[]core.BacklogItem{&iteration.InProgress, &iteration.Ready, &iteration.Waiting, &iteration.UnknownStatus} {
+		for _, state := range []*[]core.BacklogItem{&iteration.InProgress, &iteration.Ready, &iteration.Blocked, &iteration.Waiting, &iteration.UnknownStatus} {
 			*state = slices.DeleteFunc(*state, isOther)
 		}
 	}
@@ -179,6 +179,7 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 				lines[n] = item.ItemLine
 			}
 			writeInProgress(out, "  ", lines)
+			writeBlocked(out, "  ", lines)
 		}
 		writeProblems(out, backlog.Problems)
 	})

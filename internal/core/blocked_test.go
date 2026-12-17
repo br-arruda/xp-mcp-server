@@ -183,8 +183,8 @@ func TestABlockedItemIsNotStartedUntilItsBlockIsTakenAway(t *testing.T) {
 	_, pending := start("1", false)
 	_, taken := start("2", true)
 
-	checkRefused(t, "in_progress", pending, "story 1 is blocked since "+core.LocalTime(blocked.BlockedAt)+": "+machine, "with the yes of the person", `xp edit --blocked "" 1`, "change_item")
-	checkRefused(t, "in_progress", taken, "story 2 is blocked since")
+	checkRefused(t, "in_progress", pending, "story 1 is blocked: "+machine+" (since "+core.LocalTime(blocked.BlockedAt)+"); to start it", "with the yes of the person", `xp edit --blocked "" 1`, "change_item")
+	checkRefused(t, "in_progress", taken, "story 2 is blocked: "+machine)
 	checkSameFiles(t, before)
 	block(t, workspace, "1", "")
 	if started, err := start("1", false); err != nil || started.Status != "in_progress" {
@@ -227,7 +227,7 @@ func TestABlockedItemKeepsItsIterationFromClosingAndTheRefusalSaysWhy(t *testing
 
 	_, err := workspace.CloseIteration(core.IterationClosing{Number: "1"})
 
-	checkRefused(t, "CloseIteration()", err, "story 1 (pending, blocked since "+core.LocalTime(blocked.BlockedAt)+": "+machine+")")
+	checkRefused(t, "CloseIteration()", err, "story 1 (pending, blocked: "+machine+" (since "+core.LocalTime(blocked.BlockedAt)+"))")
 }
 
 func TestTheEndOfABugDoesNotNameWhatIsBlockedToBeResumed(t *testing.T) {

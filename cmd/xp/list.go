@@ -90,11 +90,11 @@ func writeIterations(w io.Writer, iterations core.Iterations, filter core.Iterat
 			}
 			out.printf("There is no %siteration%s in this project.\n", status, ofThoseDays)
 		} else {
-			out.printf("NUMBER\tSTATUS\tENDING\tCLOSED\tIN PROGRESS\tREADY\tWAITING\tDONE\tDISCARDED\tTITLE\n")
+			out.printf("NUMBER\tSTATUS\tENDING\tCLOSED\tIN PROGRESS\tREADY\tBLOCKED\tWAITING\tDONE\tDISCARDED\tTITLE\n")
 		}
 		for _, iteration := range iterations.Iterations {
-			out.printf("%d\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\n", iteration.Number, iteration.Status,
-				orDash(iteration.Ending), orDash(core.LocalTime(iteration.ClosedAt)), iteration.InProgressItems, iteration.ReadyItems, iteration.WaitingItems,
+			out.printf("%d\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n", iteration.Number, iteration.Status,
+				orDash(iteration.Ending), orDash(core.LocalTime(iteration.ClosedAt)), iteration.StartedItems, iteration.ReadyItems, iteration.BlockedItems, iteration.WaitingItems,
 				iteration.DoneItems, iteration.DiscardedItems, iteration.Title)
 		}
 		writeProblems(out, iterations.Problems)
@@ -132,7 +132,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		project := projectFlag(flags)
 		output := outputFlag(flags)
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
-		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready or waiting, in_progress, done or discarded")
+		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready, blocked or waiting, in_progress, done or discarded; or blocked, which is pending or in_progress")
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
 		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open; "+sectionNamesUsage)
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
@@ -175,6 +175,7 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 			out.printf("%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", numberOf(item.ItemLine), item.Type, item.Iteration, item.Priority, stateInWords(item.State),
 				estimate(item.ItemLine), item.Title, numbers(item.Needs))
 		}
+		writeBlocked(out, "", linesOf(items.Items))
 		writeProblems(out, items.Problems)
 	})
 }
@@ -202,6 +203,14 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, stateInWords(item.StatusBeforeDeletion), core.LocalTime(item.DeletedAt), item.Title)
 		}
 	})
+}
+
+func linesOf(items []core.ListedItem) []core.ItemLine {
+	lines := make([]core.ItemLine, len(items))
+	for n, item := range items {
+		lines[n] = item.ItemLine
+	}
+	return lines
 }
 
 func showIteration(args []string, stdout io.Writer) error {
@@ -274,11 +283,9 @@ func writeStateOfIteration(w io.Writer, iteration core.WholeIteration) error {
 			out.printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine),
 				item.Title, numbers(item.Needs))
 		}
-		lines := make([]core.ItemLine, len(iteration.Items))
-		for n, item := range iteration.Items {
-			lines[n] = item.ItemLine
-		}
+		lines := linesOf(iteration.Items)
 		writeInProgress(out, "", lines)
+		writeBlocked(out, "", lines)
 		if len(iteration.Tracks) > 0 {
 			out.printf("\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
 		}

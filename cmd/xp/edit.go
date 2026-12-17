@@ -73,6 +73,7 @@ func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fiel
 	textFlag(flags, fields, "code", "code", codeUsage)
 	textFlag(flags, fields, "decisions", "decisions", `all the decisions taken on the way, each with its reason, or "none"`)
 	textFlag(flags, fields, "result", "result", "what came out, in a few lines")
+	textFlag(flags, fields, "blocked", "blocked", `the reason why the item waits for something outside the backlog, such as a person, a machine or a service; "" takes the block away`)
 	commonFlags(flags, fields)
 	return project, output, fields
 }

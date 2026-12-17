@@ -1,0 +1,83 @@
+package main_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+// The story 1 is blocked while it is in progress, and the story 2 while it is pending.
+func projectWithBlocks(t *testing.T) (checkout, one, two string) {
+	t.Helper()
+	gittest.IsolateFromTheUser(t)
+	checkout = gittest.NewCheckout(t, origin)
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- It works.", "Story two")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- It works.", "--depends-on", "2", "Story three")
+	mustRun(t, checkout, "status", "1", "in_progress")
+	mustRun(t, checkout, "edit", "--blocked", "The service is down", "1")
+	mustRun(t, checkout, "edit", "--blocked", "The other machine is not ready", "2")
+	lines := make([]string, 2)
+	for n, number := range []string{"1", "2"} {
+		item, err := workspace.ReadItem(core.ItemName{Number: number})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines[n] = item.Blocked + " (since " + core.LocalTime(item.BlockedAt) + ")"
+	}
+	return checkout, lines[0], lines[1]
+}
+
+func TestWhatIsBlockedIsShownApartWithTheReasonBelowTheTables(t *testing.T) {
+	checkout, one, two := projectWithBlocks(t)
+
+	backlog := mustRun(t, checkout, "backlog")
+	items := mustRun(t, checkout, "list", "items", "--status", "blocked")
+	iteration := mustRun(t, checkout, "show", "iteration", "1")
+	iterations := mustRun(t, checkout, "list", "iterations")
+	ofType := mustRun(t, checkout, "backlog", "--type", "spike")
+
+	for _, row := range []string{"\n  1       S     normal    blocked  ", "\n  2       S     normal    blocked  ", "\n  3       S     normal    waiting  ",
+		"\n  In progress:\n    1  on laptop, since ", "\n\n  Blocked:\n    1  " + one + "\n    2  " + two + "\n"} {
+		if !strings.Contains(backlog, row) {
+			t.Errorf("xp backlog printed\n%s\nwant %q", backlog, row)
+		}
+	}
+	if !strings.HasSuffix(items, "\n\nBlocked:\n  1  "+one+"\n  2  "+two+"\n") || strings.Contains(items, "Story three") {
+		t.Errorf("xp list items --status blocked printed\n%s\nwant the two with their reasons", items)
+	}
+	if !strings.Contains(iteration, "\n\nBlocked:\n  1  "+one+"\n  2  "+two+"\n") {
+		t.Errorf("xp show iteration printed\n%s\nwant the reasons", iteration)
+	}
+	if !strings.Contains(iterations, "IN PROGRESS  READY  BLOCKED  WAITING  DONE") || !strings.Contains(iterations, "  0            0      2        1        0 ") {
+		t.Errorf("xp list iterations printed\n%s\nwant the two blocked apart", iterations)
+	}
+	if strings.Contains(ofType, "Story") {
+		t.Errorf("xp backlog --type spike printed\n%s\nwant no story", ofType)
+	}
+}
+
+func TestTheBlockOfAnItemIsShownAndTakenAwayAtTheCommandLine(t *testing.T) {
+	checkout, _, two := projectWithBlocks(t)
+
+	shown := mustRun(t, checkout, "show", "2")
+	_, refused, status := runXP(t, checkout, "status", "2", "in_progress")
+	_, blank, blankStatus := runXP(t, checkout, "edit", "--blocked", " ", "2")
+	free := mustRun(t, checkout, "edit", "--blocked", "", "2")
+
+	if !strings.Contains(shown, "\nStatus: pending\nBlocked: "+two+"\n") {
+		t.Errorf("xp show printed\n%s\nwant the block below the status", shown)
+	}
+	if !strings.HasPrefix(refused, "xp status: story 2 is blocked: "+two+"; to start it, ") || status != 1 {
+		t.Errorf("xp status in_progress: error output %q, exit status %d, want the reason and 1", refused, status)
+	}
+	if !strings.HasPrefix(blank, "xp edit: a block needs a reason in --blocked: ") || blankStatus != 1 {
+		t.Errorf("xp edit --blocked with a blank: error output %q, exit status %d, want what is missing and 1", blank, blankStatus)
+	}
+	if strings.Contains(free, "Blocked") {
+		t.Errorf("xp edit --blocked \"\" printed\n%s\nwant no block", free)
+	}
+	mustRun(t, checkout, "status", "2", "in_progress")
+}

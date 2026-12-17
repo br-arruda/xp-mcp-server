@@ -14,7 +14,7 @@ func listCriteria(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	output := outputFlag(flags)
 	flags.StringVar(&filter.Iteration, "iteration", "", "only the items of this iteration; without it and a number, those of the open iterations")
-	flags.StringVar(&filter.Status, "status", "", "only the items in this status: pending, in_progress, done or discarded; without it and a number, the open ones")
+	flags.StringVar(&filter.Status, "status", "", "only the items in this status: pending, in_progress, done, discarded or blocked; without it and a number, the open ones")
 	flags.BoolVar(&filter.OfClient, "client", false, "only the criteria that start with (client), which wait for the person to validate them")
 	optional := "[" + numberArgument + "]"
 	if err := parseFlags(flags, args, []string{optional}); err != nil {

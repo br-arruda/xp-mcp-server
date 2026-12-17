@@ -133,7 +133,7 @@ func refuseOpenItems(iteration records.Iteration) error {
 		if item.IsOpen() {
 			why := ""
 			if item.IsBlocked() {
-				why = ", " + blockInWords(item)
+				why = ", blocked: " + BlockInWords(item.Blocked, item.BlockedAt)
 			}
 			open = append(open, fmt.Sprintf("%s %d (%s%s)", item.Type, item.Number, item.Status, why))
 		}

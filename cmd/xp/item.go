@@ -23,6 +23,9 @@ func writeItem(w io.Writer, item core.Item) error {
 		}
 		out.printf("\n")
 	}
+	if item.Blocked != "" {
+		writeField(&out, "Blocked", core.BlockInWords(item.Blocked, item.BlockedAt))
+	}
 	if item.ClosedAt != "" {
 		out.printf("Closed: %s\n", core.LocalTime(item.ClosedAt))
 	}
@@ -63,13 +66,24 @@ func whoHas(host, by, at string) string {
 
 // writeInProgress says below a table who has what, so that no row gets wider for it.
 func writeInProgress(out *printer, indent string, lines []core.ItemLine) {
-	lines = slices.DeleteFunc(lines, func(line core.ItemLine) bool { return line.State != inProgress })
+	// Where and when are only of what is in progress, also when it is blocked.
+	lines = slices.DeleteFunc(slices.Clone(lines), func(line core.ItemLine) bool { return line.State != inProgress && line.StartedAt == "" })
 	if len(lines) == 0 {
 		return
 	}
 	out.printf("\n%sIn progress:\n", indent)
 	for _, line := range lines {
 		out.printf("%s  %d  %s\n", indent, line.Number, whoHas(line.StartedOn, line.StartedBy, line.StartedAt))
+	}
+}
+
+func writeBlocked(out *printer, indent string, lines []core.ItemLine) {
+	heading := "\n" + indent + "Blocked:\n"
+	for _, line := range lines {
+		if line.Blocked != "" {
+			out.printf("%s%s  %d  %s\n", heading, indent, line.Number, core.BlockInWords(line.Blocked, line.BlockedAt))
+			heading = ""
+		}
 	}
 }
 
