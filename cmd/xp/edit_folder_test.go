@@ -380,3 +380,31 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 		})
 	}
 }
+
+func TestInAFolderALinkWithoutTheFullCommitWritesNothingAndOneThatWasDoneWithItStopsNoOther(t *testing.T) {
+	const result = `\n## Result\n\nhttps://example.com/acme/sample/blob/main/a.go\n`
+	checkout := projectToEdit(t)
+	done := recordPath("feature-a/it01/S003.md")
+	mustWrite(t, done, strings.Replace(mustRead(t, done), "status: pending", "status: done\nclosed_at: 2026-12-01", 1)+strings.ReplaceAll(result, `\n`, "\n"))
+	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	for name, script := range map[string]string{
+		"S002.md": changeOne + `printf '` + result + `' >> "$1/S002.md"`,
+		"new.md":  changeOne + `{ ` + newStory + `; printf '` + result + `'; } > "$1/new.md"`,
+	} {
+		standInEditor(t, script)
+
+		stdout, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
+
+		if stdout != "" || status != 1 || !strings.Contains(stderr, name+":") || !strings.Contains(stderr, `blob/main/a.go goes to "main"`) || strings.Contains(stderr, "S003.md") {
+			t.Errorf("xp edit iteration with the link in %s printed %q, error output %q, exit status %d; want it refused", name, stdout, stderr, status)
+		}
+		if now := mustRead(t, recordPath("feature-a/it01/S001.md")); now != before {
+			t.Errorf("story 1 is\n%s\nwant it as it was", now)
+		}
+	}
+
+	standInEditor(t, changeOne+`printf '\n## Notes\n\nSlow.\n' >> "$1/S003.md"`)
+	if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Story 1 changed: title.\nStory 3 changed: text.\n" {
+		t.Errorf("xp edit iteration beside a done story with such a link printed %q", stdout)
+	}
+}
