@@ -44,13 +44,15 @@ splitting or encoding it. Only when the user says that it is no secret, write `g
   has what an item waits for. An item with no `type` is a story, and one with no `priority` is normal.
   With no `next`, nothing can be taken now: say why. Under `unknown_status` is what has a status that
   cannot be read; `problems` says what to correct in its file.
-- `read_item` brings one item whole, with its `version`. Read only the item you will work on.
+- `read_item` brings the fields and the needed sections of one item, with its `version`. Read only the item you
+  will work on.
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`:
   what is after a `>` waits for what is before it, and what no line puts in sequence can go in parallel.
   `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change
   needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
-- `read_text` brings all the prose of a story, a spike or an iteration (`type: iteration`).
+- `read_text` brings all the text of a story, a spike or an iteration (`type: iteration`), the sections again
+  included. Read it only for the other prose, such as notes or a review, or to replace the text.
 - `read_settings` answers where the artifacts live and the language of the records; see below.
 
 The user, another session or another machine may change a record at any time: read it again before

@@ -6,7 +6,7 @@ the command line reserved, so that no label can be one; the flags of the program
 verb that installs the skill. Revised in place on 2026-12-16: items and iterations are named by their
 number, and only a project has a label; the verbs `sync` and `check`; a flag given more
 than once.
-Revised in place on 2026-12-17: the verb `setup`
+Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -28,9 +28,16 @@ so a person could not find the name of a record to act on it.
   number is. `create` and `list`, where the type is required, take it right after the verb.
 - `create` takes no number, since xp gives it, but the title; `create project` takes the label.
 - `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`.
-- New kinds of record enter as types, not as verbs: the text of an item and the settings of a
-  project are read with `show` and changed with `edit`. `text` goes before the type and the
-  number of the record it belongs to (`xp show text 12`, `xp edit text iteration 3`).
+- New kinds of record enter as types, not as verbs: the settings of a project are read with `show` and
+  changed with `edit`. `text` is a type only of `edit`, and goes before the type and the number of the record
+  it belongs to (`xp edit text iteration 3`).
+- There is one way of showing a record: `xp show 12` and `xp show iteration 3` print what it is and its state,
+  and then all its text, in the order and with the headings of the file. `--only` chooses sections, and the title
+  stays: `xp show --only decisions,result 12`. Several names go in one value, with commas, as in `--sort`. A name is
+  the heading in the file or the one that the settings give to the section (`acceptance_criteria`, also with a
+  hyphen), in any case; one that is of no section is refused with the ones there are. With `--output json` or `yaml`, a
+  section with no field of its own is in `other_sections`, and `--only` keeps the type, the number, the title and
+  the version.
 - `xp edit iteration 3` and `xp edit project` open a folder with all its records. `project` takes no number and no
   label there: as in every command, `--project` names it when there is more than one.
 - `settings` is a type that takes no number, since a project has one set of them.
@@ -61,6 +68,11 @@ so a person could not find the name of a record to act on it.
   the error output, and into the record with `--output json` or `--output yaml`.
 - The verbs match the tools of the MCP server, which already put the verb first
   (`create_story`, `read_item`, `close_iteration`, `sync_records`).
+- The server keeps `read_text` beside `read_item` and `read_iteration`, which the command line has as one `show`,
+  because an assistant pays for what it reads. Measured on 2026-12-17 at four characters a token: of a story with
+  long notes, `read_item` answers 422 tokens and `read_text` 1308; of a small one, 88 and 75. Most work needs only
+  the first. `read_text` alone has the text byte by byte with the version that `change_text` takes. `read_iteration`
+  answers 119 with the items, and the text of the same iteration, 237, is read only to review or to close it.
 
 ## Alternatives considered
 - The type always required, as in `kubectl` — rejected because the person would type `story`
@@ -70,6 +82,10 @@ so a person could not find the name of a record to act on it.
   would repeat them under each record, and the command line would stop mirroring the tools.
 - Labels chosen by the person for items and iterations, as in 0.1.0 — replaced by the numbers of ADR-004,
   which are also the names of the files.
+
+- `xp show text`, which printed the text alone and exactly as it is — removed: two commands so alike made the
+  person guess which one had what. It is no value of `--only` either, because a section may be called `Text`, and
+  because `xp edit text` already opens the exact text and writes it back, and `show` prints the path of the file.
 
 ## Consequences
 - The listing of deleted items is in `xp list`, not in `xp backlog`.
