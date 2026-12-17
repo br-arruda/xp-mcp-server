@@ -22,8 +22,9 @@ its own record in the server.
 6. **What comes out:** the answer to each uncertainty, what was proven, what was left
    **unchecked** (for lack of access, an account or real data) and what this changes in the
    stories. **First look at what will be sent,** for secrets and for what was generated:
-   `git ls-files --cached --others --exclude-standard` in the folder of the code lists it. Take out what does not
-   belong; a secret that a write already sent has to be changed where it is used: tell the user. Then write the
+   `git ls-files --cached --others --exclude-standard` in the folder of the code lists it, and
+   `git status --ignored --short .` shows with `!!` what was left out, in case the spike needs one of those files.
+   Take out what does not belong; a secret that a write already sent has to be changed where it is used: tell the user. Then write the
    report in the text of the spike.
 7. **Push the code, then conclude.** Beside the report, the write of step 6 commits and sends it:
    `remote.waiting` in the answer says that it did not go. In the repository of the code, commit it in
