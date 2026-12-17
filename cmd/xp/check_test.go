@@ -96,6 +96,31 @@ func TestCheckOfAProjectWithNothingToCorrectSaysSoInOneSentenceWithExitStatusZer
 	}
 }
 
+func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "--priority", "high", "--depends-on", "1", "Story two")
+	proposal := "1 is normal, but is needed by 2 (high); raise 1 or lower 2"
+	toThinkAbout := "\nTo think about:\n  " + proposal + "\n"
+
+	alone := mustRun(t, checkout, "check")
+	asJSON := decode(t, mustRun(t, checkout, "check", "--output", "json"))
+	mustRun(t, checkout, "create", "iteration", "Second")
+	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: opened")
+	both, _, status := runXP(t, checkout, "check")
+
+	if want := "There is nothing to correct in the records of project feature-a.\n" + toThinkAbout; alone != want {
+		t.Errorf("xp check printed\n%s\nwant\n%s", alone, want)
+	}
+	if found, _ := asJSON["proposals"].([]any); len(found) != 1 || found[0] != proposal {
+		t.Errorf("xp check --output json printed %v, want the proposal", asJSON)
+	}
+	if !strings.Contains(both, "\nTo correct by hand:\n") || !strings.HasSuffix(both, toThinkAbout) || status != 1 {
+		t.Errorf("xp check: printed\n%s\nexit status %d; want what is to correct, then\n%s\nand 1", both, status, toThinkAbout)
+	}
+}
+
 func TestCheckIsNotHeldBackByABrokenFileOfTheProject(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)

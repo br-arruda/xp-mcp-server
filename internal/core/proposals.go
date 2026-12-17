@@ -1,0 +1,78 @@
+package core
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+// judgement is of the priorities and the dependencies of what is open. It only proposes, and is apart from
+// what is wrong in the files.
+type judgement struct {
+	open  []int
+	items map[int]records.Item
+	// What the files of these say is not all known, and only who waits for whom is taken from it.
+	unsure map[int]bool
+	// For each open item, the open ones that it waits for, directly or not.
+	waits     map[int]map[int]bool
+	proposals []string
+}
+
+func proposalsOf(project records.Project) []string {
+	j := judgementOf(project)
+	for _, number := range j.open {
+		if !j.unsure[number] {
+			j.judgePriority(j.items[number])
+		}
+	}
+	return j.proposals
+}
+
+func judgementOf(project records.Project) judgement {
+	j := judgement{items: map[int]records.Item{}, unsure: map[int]bool{}, waits: map[int]map[int]bool{}}
+	wrong := map[string]bool{}
+	for _, problem := range project.Problems {
+		wrong[problem.Path] = true
+	}
+	for _, iteration := range project.Iterations {
+		for _, item := range iteration.Items {
+			j.items[item.Number] = item
+			j.unsure[item.Number] = j.unsure[item.Number] || wrong[item.Path]
+			if iteration.Status != statusClosed && (item.Status == statusPending || item.Status == statusInProgress) {
+				j.open = append(j.open, item.Number)
+			}
+		}
+	}
+	slices.Sort(j.open)
+	j.open = slices.Compact(j.open)
+	needs := map[int][]int{}
+	for _, number := range j.open {
+		needs[number] = slices.DeleteFunc(slices.Clone(j.items[number].DependsOn), func(needed int) bool { return !slices.Contains(j.open, needed) })
+	}
+	for _, number := range j.open {
+		j.waits[number] = reachedFrom(number, needs)
+	}
+	return j
+}
+
+func (j *judgement) propose(format string, values ...any) {
+	j.proposals = append(j.proposals, fmt.Sprintf(format, values...))
+}
+
+func (j *judgement) judgePriority(item records.Item) {
+	var numbers []int
+	var named []string
+	for _, priority := range Priorities[:slices.Index(Priorities, priorityOf(item))] {
+		for _, number := range j.open {
+			if j.waits[number][item.Number] && !j.unsure[number] && priorityOf(j.items[number]) == priority {
+				numbers, named = append(numbers, number), append(named, fmt.Sprintf("%d (%s)", number, priority))
+			}
+		}
+	}
+	if len(numbers) > 0 {
+		j.propose("%d is %s, but is needed by %s; raise %d or lower %s",
+			item.Number, priorityOf(item), strings.Join(named, ", "), item.Number, inWords(numbers))
+	}
+}

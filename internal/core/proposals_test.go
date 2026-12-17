@@ -1,0 +1,56 @@
+package core_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+)
+
+func checkProposals(t *testing.T, workspace core.Workspace, want ...string) {
+	t.Helper()
+	check, err := workspace.Check("")
+	if err != nil || !reflect.DeepEqual(check.Proposals, want) {
+		t.Errorf("proposals = %q (%v), want %q", check.Proposals, err, want)
+	}
+}
+
+func TestAnItemOfLowerPriorityThanOneThatDependsOnItIsSaidOnce(t *testing.T) {
+	for name, c := range map[string]struct{ stories, want []string }{
+		"directly":                 {[]string{"low", "high 1"}, []string{"1 is low, but is needed by 2 (high); raise 1 or lower 2"}},
+		"normal when it says none": {[]string{"", "high 1"}, []string{"1 is normal, but is needed by 2 (high); raise 1 or lower 2"}},
+		"through one in the middle": {[]string{"low", "high 1", "high 2"}, []string{
+			"1 is low, but is needed by 2 (high), 3 (high); raise 1 or lower 2, 3"}},
+		"each that is in the way": {[]string{"low", " 1", "high 2"}, []string{
+			"1 is low, but is needed by 3 (high), 2 (normal); raise 1 or lower 3, 2",
+			"2 is normal, but is needed by 3 (high); raise 2 or lower 3"}},
+		"by two paths":          {[]string{"", " 1", " 1", "high 2 3"}, []string{"1 is normal, but is needed by 4 (high); raise 1 or lower 4", "2 is normal, but is needed by 4 (high); raise 2 or lower 4", "3 is normal, but is needed by 4 (high); raise 3 or lower 4"}},
+		"of the same or higher": {[]string{"high", " 1", " 2"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workspace := newProject(t)
+			createStories(t, workspace, "1", c.stories...)
+
+			checkProposals(t, workspace, c.want...)
+		})
+	}
+}
+
+func TestWhatIsNotOpenJudgesNoPriority(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", " 1", "high 2", "", "high 4", "", "high 6")
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Number: "5", Status: "discarded", Reason: "a"})
+	changeStatus(t, workspace, core.StatusChange{Number: "6", Status: "done"})
+
+	checkProposals(t, workspace)
+}
+
+func TestAPriorityThatCannotBeReadIsNotTakenForNormal(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "high", "high 1", "low", "high 3")
+	replaceByHand(t, "sample/it01/S001.md", "priority: high", "priority: urgent")
+	replaceByHand(t, "sample/it01/S004.md", "priority: high", "priority: urgent")
+
+	checkProposals(t, workspace)
+}

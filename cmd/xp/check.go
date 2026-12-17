@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -39,9 +40,12 @@ func writeCheck(w io.Writer, check core.Check) error {
 	out := printer{w: w}
 	if len(check.Problems) == 0 {
 		out.printf("There is nothing to correct in the records of project %s.\n", check.Project)
-		return out.err
+	} else {
+		out.printf("Project %s\n", check.Project)
+		writeProblems(&out, check.Problems)
 	}
-	out.printf("Project %s\n", check.Project)
-	writeProblems(&out, check.Problems)
+	if len(check.Proposals) > 0 {
+		out.printf("\nTo think about:\n  %s\n", strings.Join(check.Proposals, "\n  "))
+	}
 	return out.err
 }
