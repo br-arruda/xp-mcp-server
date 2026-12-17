@@ -44,8 +44,12 @@ func writeCheck(w io.Writer, check core.Check) error {
 		out.printf("Project %s\n", check.Project)
 		writeProblems(&out, check.Problems)
 	}
-	if len(check.Proposals) > 0 {
-		out.printf("\nTo think about:\n  %s\n", strings.Join(check.Proposals, "\n  "))
-	}
+	writeProposals(&out, check.Proposals)
 	return out.err
+}
+
+func writeProposals(out *printer, proposals []string) {
+	if len(proposals) > 0 {
+		out.printf("\nTo think about:\n  %s\n", strings.Join(proposals, "\n  "))
+	}
 }

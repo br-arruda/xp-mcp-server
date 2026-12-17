@@ -112,7 +112,7 @@ func TestADependencyInALaterIterationIsSaid(t *testing.T) {
 
 	checkProposals(t, workspace,
 		"5, 6 depend on each other in a circle; take out one of the dependencies between them",
-		"1 is in iteration 1, but depends on 4, which is in iteration 2; move one of them, or take 4 out of what 1 depends on")
+		"1 is in iteration 1, but depends on 4, which is in iteration 2; move 1 to iteration 2, move 4 to iteration 1, or take 4 out of what 1 depends on")
 
 	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "done"})
 	changeStatus(t, workspace, core.StatusChange{Number: "5", Status: "done"})

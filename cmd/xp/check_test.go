@@ -106,6 +106,7 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 
 	alone := mustRun(t, checkout, "check")
 	asJSON := decode(t, mustRun(t, checkout, "check", "--output", "json"))
+	iteration := mustRun(t, checkout, "show", "iteration", "1")
 	mustRun(t, checkout, "create", "iteration", "Second")
 	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: opened")
 	both, _, status := runXP(t, checkout, "check")
@@ -113,11 +114,98 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	if want := "There is nothing to correct in the records of project feature-a.\n" + toThinkAbout; alone != want {
 		t.Errorf("xp check printed\n%s\nwant\n%s", alone, want)
 	}
+	if !strings.HasSuffix(iteration, toThinkAbout) {
+		t.Errorf("xp show iteration 1 printed\n%s\nwant it to end with\n%s", iteration, toThinkAbout)
+	}
 	if found, _ := asJSON["proposals"].([]any); len(found) != 1 || found[0] != proposal {
 		t.Errorf("xp check --output json printed %v, want the proposal", asJSON)
 	}
 	if !strings.Contains(both, "\nTo correct by hand:\n") || !strings.HasSuffix(both, toThinkAbout) || status != 1 {
 		t.Errorf("xp check: printed\n%s\nexit status %d; want what is to correct, then\n%s\nand 1", both, status, toThinkAbout)
+	}
+}
+
+// Story 1 is in iteration 1, and iteration 2 is open and empty, before the commands of each case.
+func TestEachAdviceOfAProposalIsTakenByXPAndEndsIt(t *testing.T) {
+	story := func(iteration string, flags ...string) []string {
+		return append(append([]string{"create", "story", "--iteration", iteration, "--acceptance-criteria", "a"}, flags...), "a")
+	}
+	start := func(number string) []string { return []string{"status", number, "in_progress"} }
+	move := func(number, iteration string) []string { return []string{"move", "--iteration", iteration, number} }
+	dependOn := func(number, needed string) []string { return []string{"edit", "--depends-on", needed, number} }
+	prioritize := func(number, priority string) []string { return []string{"edit", "--priority", priority, number} }
+	discard := func(number string) []string { return []string{"status", "--reason", "a", number, "discarded"} }
+	remove, finish := []string{"delete", "1"}, []string{"status", "1", "done"}
+	later := [][]string{move("1", "2"), story("1", "--depends-on", "1")}
+	for name, c := range map[string]struct {
+		before   [][]string
+		proposal string
+		advices  [][]string
+	}{
+		"priority": {[][]string{story("1", "--depends-on", "1", "--priority", "high"), start("1"), start("2")},
+			"1 is normal, but is needed by 2 (high); raise 1 or lower 2",
+			[][]string{prioritize("1", "high"), prioritize("2", "normal")}},
+		"circle": {[][]string{story("1", "--depends-on", "1"), dependOn("1", "2"), start("1"), start("2")},
+			"1, 2 depend on each other in a circle; take out one of the dependencies between them",
+			[][]string{dependOn("1", ""), dependOn("2", "")}},
+		"discarded": {[][]string{story("1", "--depends-on", "1"), story("1"), discard("1")},
+			"2 depends on 1, which was discarded; take 1 out of what 2 depends on, or put another in its place",
+			[][]string{dependOn("2", ""), dependOn("2", "3")}},
+		"deleted": {[][]string{story("1", "--depends-on", "1"), remove},
+			"2 depends on 1, which was deleted; take 1 out of what 2 depends on, or recover 1",
+			[][]string{dependOn("2", ""), {"recover", "1", "pending"}}},
+		"deleted, of an iteration that closed": {[][]string{story("2", "--depends-on", "1"), remove, {"close", "iteration", "1"}},
+			"2 depends on 1, which was deleted; take 1 out of what 2 depends on, or put another in its place",
+			[][]string{dependOn("2", "")}},
+		"deleted after it was discarded": {[][]string{story("1", "--depends-on", "1"), discard("1"), remove},
+			"2 depends on 1, which was deleted; take 1 out of what 2 depends on, or put another in its place",
+			[][]string{dependOn("2", "")}},
+		"does not exist": {[][]string{story("1", "--depends-on", "40")},
+			"2 depends on 40, which does not exist; take 40 out of what 2 depends on, or correct the number",
+			[][]string{dependOn("2", ""), dependOn("2", "1")}},
+		"later": {later,
+			"2 is in iteration 1, but depends on 1, which is in iteration 2; move 2 to iteration 2, move 1 to iteration 1, or take 1 out of what 2 depends on",
+			[][]string{move("2", "2"), move("1", "1"), dependOn("2", "")}},
+		"later, and started": {append(later[:2:2], start("2")),
+			"2 is in iteration 1, but depends on 1, which is in iteration 2; move 1 to iteration 1, or take 1 out of what 2 depends on",
+			[][]string{move("1", "1"), dependOn("2", "")}},
+		"later, where it was started": {append(later[:2:2], start("1")),
+			"2 is in iteration 1, but depends on 1, which is in iteration 2; move 2 to iteration 2, or take 1 out of what 2 depends on",
+			[][]string{move("2", "2"), dependOn("2", "")}},
+		"later, and both started": {append(later[:2:2], start("1"), start("2")),
+			"2 is in iteration 1, but depends on 1, which is in iteration 2; take 1 out of what 2 depends on",
+			[][]string{dependOn("2", "")}},
+		"started before": {[][]string{story("1", "--depends-on", "1"), start("2")},
+			"2 is in progress, but depends on 1, which is not done; finish 1 first, or take it out of what 2 depends on",
+			[][]string{finish, dependOn("2", "")}},
+		"may leave": {[][]string{prioritize("1", "low")},
+			"1 is low, and nothing open depends on it; it may leave iteration 1",
+			[][]string{move("1", "2"), discard("1")}},
+	} {
+		for _, advice := range c.advices {
+			t.Run(name+", "+strings.Join(advice, " "), func(t *testing.T) {
+				gittest.IsolateFromTheUser(t)
+				checkout := gittest.NewCheckout(t, origin)
+				projectWithAStory(t, checkout, "feature-a")
+				mustRun(t, checkout, "create", "iteration", "Second")
+				for _, command := range c.before {
+					mustRun(t, checkout, command...)
+				}
+
+				before := mustRun(t, checkout, "check")
+				mustRun(t, checkout, advice...)
+				after := mustRun(t, checkout, "check")
+
+				// Without its advice, which may be another by then; but what left an iteration may leave the next one too.
+				said, _, _ := strings.Cut(c.proposal, "; ")
+				if name == "may leave" {
+					said = c.proposal
+				}
+				if !strings.Contains(before, "\n  "+c.proposal+"\n") || strings.Contains(after, said) {
+					t.Errorf("xp check printed\n%s\nand after the advice\n%s\nwant %q only in the first", before, after, c.proposal)
+				}
+			})
+		}
 	}
 }
 

@@ -11,8 +11,9 @@ import (
 // judgement is of the priorities and the dependencies of what is open. It only proposes, and is apart from
 // what is wrong in the files.
 type judgement struct {
-	open  []int
-	items map[int]records.Item
+	project records.Project
+	open    []int
+	items   map[int]records.Item
 	// What the files of these say is not all known, and only who waits for whom is taken from it.
 	unsure map[int]bool
 	// For each open item, the open ones that it waits for, directly or not.
@@ -58,7 +59,7 @@ func proposalsOf(project records.Project) []proposal {
 }
 
 func judgementOf(project records.Project) judgement {
-	j := judgement{items: map[int]records.Item{}, unsure: map[int]bool{}, waits: map[int]map[int]bool{}}
+	j := judgement{project: project, items: map[int]records.Item{}, unsure: map[int]bool{}, waits: map[int]map[int]bool{}}
 	wrong := map[string]bool{}
 	for _, problem := range project.Problems {
 		wrong[problem.Path] = true
@@ -125,21 +126,43 @@ func (j *judgement) judgeDependency(item records.Item, number int) {
 	case needed.Status == statusDiscarded:
 		j.propose([]int{item.Number}, "%d depends on %d, which was discarded; take %d out of what %d depends on, or put another in its place", item.Number, number, number, item.Number)
 	case needed.Status == statusDeleted:
-		j.propose([]int{item.Number}, "%d depends on %d, which was deleted; take %d out of what %d depends on, or recover %d", item.Number, number, number, item.Number, number)
+		j.propose([]int{item.Number}, "%d depends on %d, which was deleted; take %d out of what %d depends on, or %s", item.Number, number, number, item.Number, j.insteadOf(needed))
 	case slices.Contains(j.open, number):
 		j.judgeOrder(item, needed)
 	}
 }
 
+func (j *judgement) insteadOf(deleted records.Item) string {
+	if deleted.StatusBeforeDeletion == statusDiscarded || checkRecovery(j.project, deleted, deleted.StatusBeforeDeletion) != nil {
+		return "put another in its place"
+	}
+	return fmt.Sprintf("recover %d", deleted.Number)
+}
+
 func (j *judgement) judgeOrder(item, needed records.Item) {
 	if needed.Iteration > item.Iteration {
-		j.propose([]int{item.Number, needed.Number}, "%d is in iteration %d, but depends on %d, which is in iteration %d; move one of them, or take %d out of what %d depends on",
-			item.Number, item.Iteration, needed.Number, needed.Iteration, needed.Number, item.Number)
+		j.propose([]int{item.Number, needed.Number}, "%d is in iteration %d, but depends on %d, which is in iteration %d; %stake %d out of what %d depends on",
+			item.Number, item.Iteration, needed.Number, needed.Iteration, movesBetween(item, needed), needed.Number, item.Number)
 	}
 	if item.Status == statusInProgress {
 		j.propose([]int{item.Number, needed.Number}, "%d is in progress, but depends on %d, which is not done; finish %d first, or take it out of what %d depends on",
 			item.Number, needed.Number, needed.Number, item.Number)
 	}
+}
+
+// Only what is pending changes iteration.
+func movesBetween(item, needed records.Item) string {
+	var moves string
+	if item.Status == statusPending {
+		moves = fmt.Sprintf("move %d to iteration %d, ", item.Number, needed.Iteration)
+	}
+	if needed.Status == statusPending {
+		moves += fmt.Sprintf("move %d to iteration %d, ", needed.Number, item.Iteration)
+	}
+	if moves != "" {
+		moves += "or "
+	}
+	return moves
 }
 
 // What is in progress stays, because an item changes iteration only before it is started.
