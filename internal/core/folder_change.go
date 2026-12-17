@@ -404,7 +404,7 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	if err := f.workspace.refuseOldDependencies(f.project.Label, records.Item{}, written); err != nil {
 		return EditedRecord{}, err
 	}
-	edits := editsOfCriteria(records.Item{}, written)
+	edits := append(editsOfCriteria(records.Item{}, written), editOfBlockedAt(records.Item{}, written.Blocked, written.CreatedAt))
 	if written.Code != "" {
 		edits = append(edits, editOfCode(f.project, item, written.Code))
 	}

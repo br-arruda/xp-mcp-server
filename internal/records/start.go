@@ -113,6 +113,9 @@ func IsOpen(status string) bool { return status == pending || status == inProgre
 
 func (i Item) IsOpen() bool { return IsOpen(i.Status) }
 
+// IsBlocked is of what is open alone, because another host may end an item that this one blocks.
+func (i Item) IsBlocked() bool { return i.IsOpen() && i.Blocked != "" }
+
 func (w work) isOver() bool {
 	return slices.Contains([]string{"done", "discarded", "deleted"}, w.status)
 }

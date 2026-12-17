@@ -22,6 +22,9 @@ const (
 	rootCauseField     = "root_cause"
 	decisionsField     = "decisions"
 	resultField        = "result"
+
+	blockedField   = "blocked"
+	blockedAtField = "blocked_at"
 )
 
 // They are the names xp gives to the sections; a project may give others to their headings.

@@ -63,12 +63,15 @@ type Item struct {
 	DependsOn []int
 	TimeBox   string
 	// As ParseCode reads it.
-	Code          string
-	CreatedAt     string
-	UpdatedAt     string
-	StartedAt     string
-	StartedOn     string
-	StartedBy     string
+	Code      string
+	CreatedAt string
+	UpdatedAt string
+	StartedAt string
+	StartedOn string
+	StartedBy string
+	// What it waits for outside the backlog, and since when.
+	Blocked       string
+	BlockedAt     string
 	ClosedAt      string
 	DiscardReason string
 	// Both are of a deleted item alone.

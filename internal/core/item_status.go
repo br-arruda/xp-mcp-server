@@ -114,9 +114,9 @@ func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
 			edits = append(edits, records.SetField("started_by", change.By))
 		}
 	case statusDiscarded:
-		edits = append(edits, records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
+		edits = append(edits, records.RemoveField(blockedField), records.RemoveField(blockedAtField), records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
 	case statusDone:
-		edits = append(edits, records.SetField("closed_at", at))
+		edits = append(edits, records.RemoveField(blockedField), records.RemoveField(blockedAtField), records.SetField("closed_at", at))
 		if change.Findings != "" {
 			edits = append(edits, records.SetSection(findingsField, change.Findings))
 		}

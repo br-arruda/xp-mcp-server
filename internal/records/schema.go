@@ -20,6 +20,7 @@ const (
 
 	sectionsField = "sections"
 	dependsOn     = "depends_on"
+	blocked       = "blocked"
 )
 
 var englishSections = map[string]string{
@@ -83,6 +84,8 @@ var itemFields = []field{
 	{name: "started_at", correct: aDate},
 	{name: "started_on"},
 	{name: "started_by"},
+	{name: blocked},
+	{name: "blocked_at", correct: aDate},
 	{name: "closed_at", correct: aDate},
 	{name: "discard_reason", needed: when("status", "discarded")},
 	{name: "status_before_deletion", needed: when("status", "deleted"), correct: oneOf("pending", "in_progress", "done", "discarded")},
