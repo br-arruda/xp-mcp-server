@@ -34,6 +34,9 @@ type Outcome struct {
 	Waiting int
 	Reason  string
 
+	// What was changed by hand waits too, and all that is new on the remote is here.
+	ByHand bool
+
 	Arrived, Sent int
 	Concluded     bool
 	// The files that a person has to correct, when a merge was opened.
@@ -83,7 +86,8 @@ func (h held) Unwrap() error { return h.error }
 
 func heldByHooks(err error) error {
 	_, refused := errors.AsType[Refused](err)
-	if _, unable := errors.AsType[Unable](err); refused || unable {
+	_, unable := errors.AsType[Unable](err)
+	if _, other := errors.AsType[OtherHooks](err); refused || unable || other {
 		return held{err}
 	}
 	return err
@@ -169,6 +173,7 @@ func (w writer) isInside(commit, history string) (bool, error) {
 type state struct {
 	Fetched, PausedUntil time.Time
 	Reason               string
+	ByHand               bool
 	// Where things were when only a person could go on, or nothing.
 	Stuck string
 }
@@ -235,7 +240,7 @@ func (s Store) exchangeInTime(now bool) Outcome {
 			return Outcome{Reason: s.said(err)}
 		}
 		if left.isPaused(time.Now()) || !now && !left.asksForTheNetwork(at, time.Now()) {
-			return Outcome{Waiting: at.ahead, Reason: left.Reason}
+			return Outcome{Waiting: at.ahead, Reason: left.Reason, ByHand: left.ByHand}
 		}
 	}
 	return s.exchange(networkLimit, now, false)
@@ -274,7 +279,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	if errors.Is(err, errNoAnswer) {
 		out.Reason = fmt.Sprintf("the remote did not answer in %v", limit)
 	}
-	left := state{Fetched: time.Now(), Reason: out.Reason}
+	left := state{Fetched: time.Now(), Reason: out.Reason, ByHand: out.ByHand}
 	if _, isStuck := errors.AsType[stuck](err); isStuck {
 		left.Stuck = at.mark()
 	} else if _, isHeld := errors.AsType[held](err); isHeld {
@@ -341,6 +346,7 @@ func (s Store) receive(ctx context.Context, at position, fetches, asked bool, ou
 	}
 	// What arrived before is joined also when the remote cannot be reached now.
 	if err := s.join(asked, out); err != nil {
+		out.ByHand = out.ByHand && unreached == nil
 		return err
 	}
 	return unreached

@@ -178,7 +178,11 @@ func (w writer) furnish(room writer, files []checked) error {
 			return err
 		}
 	}
-	return room.stage()
+	if err := room.stage(); err != nil {
+		return err
+	}
+	// What xp setup has just written in place of a configuration that was taken out was not accepted yet.
+	return w.refuseOtherHooks(room.Path(hooksFile))
 }
 
 func (w writer) place(file string, wanted content) error {

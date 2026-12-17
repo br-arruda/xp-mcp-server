@@ -1,0 +1,129 @@
+package gitstore_test
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+const otherHooks = "repos: [other]\n"
+
+func asksForSetup(root string) []string {
+	return []string{filepath.Join(root, hooksFile), "are not the ones that the person accepted on this machine", "xp setup", "the person decides"}
+}
+
+func TestHooksThatThePersonDidNotAcceptRunForNoWriteAndAReadingGoesOn(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, root string){
+		"changed by hand": func(t *testing.T, root string) { gittest.WriteFile(t, filepath.Join(root, hooksFile), otherHooks) },
+		"changed and committed": func(t *testing.T, root string) {
+			configureHooks(t, root, otherHooks)
+			gittest.WriteFile(t, filepath.Join(root, ".git/xp-hooks"), "repos: []\n")
+		},
+		"accepted with no text kept": func(t *testing.T, root string) {
+			if err := os.Remove(filepath.Join(root, ".git/xp-hooks")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, preCommit := withHooks(t)
+			change(t, root)
+			was := commits(t, root)
+
+			// A move has nothing for the hooks to see, and is a write all the same.
+			moved := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
+				return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: "sample/it01/S002.md"}}}, nil
+			}, noAnswer)
+			byHand(t, root, story, before+"by hand\n")
+			written := write(store, "more", "sample/it01/S003.md", before)
+
+			checkHooksRefuse(t, root, moved, asksForSetup(root)...)
+			checkHooksRefuse(t, root, written, asksForSetup(root)...)
+			if now := commits(t, root); len(now) != len(was) {
+				t.Errorf("there are commits more: %v", now)
+			}
+			if err := store.Read(func(tree fs.FS) error { _, err := fs.ReadFile(tree, story); return err }); err != nil {
+				t.Errorf("Read() error = %v", err)
+			}
+			checkHookCalls(t, preCommit)
+
+			gittest.AcceptHooksAsTheyAre(t, root)
+			mustWrite(t, store, "more", "sample/it01/S003.md", before)
+			checkStatus(t, root, "")
+		})
+	}
+}
+
+func TestASyncBringsTheHooksOfAnotherHostAndWhatIsNewAndSendsNothingThatWasNotChecked(t *testing.T) {
+	here, there, remote := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.mustSync(t)
+	there.mustSync(t)
+	here.Store = here.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	preCommit := gittest.FalsePreCommit(t)
+	configureHooks(t, there.root, otherHooks)
+	there.mustSync(t)
+
+	here.mustSync(t)
+
+	checkContent(t, here.root, "../../"+hooksFile, otherHooks+"\n")
+	checkHooksRefuse(t, here.root, write(here.Store, "more", story, titled("more")), asksForSetup(here.root)...)
+
+	byHand(t, here.root, story, titled("by hand"))
+	mustWrite(t, there.Store, "there", "sample/it01/S003.md", before)
+	there.mustSync(t)
+	was := gittest.Git(t, remote, "rev-parse", "main")
+	for range 2 {
+		out := here.Sync()
+		checkSays(t, out, 0, asksForSetup(here.root)...)
+		if !out.ByHand {
+			t.Errorf("Sync() = %+v, want it to tell that what waits was changed by hand", out)
+		}
+	}
+	if !here.has("sample/it01/S003.md") || gittest.Git(t, remote, "rev-parse", "main") != was {
+		t.Error("what is new is not here, or something was sent")
+	}
+	checkHookCalls(t, preCommit)
+
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	here.mustSync(t)
+	there.mustSync(t)
+	checkContent(t, there.root, story, titled("by hand"))
+}
+
+func TestAMergeThatBringsOtherHooksIsConcludedOnlyWithThemAccepted(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.mustSync(t)
+	there.mustSync(t)
+	here.Store = here.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	preCommit := gittest.FalsePreCommit(t)
+	mustWrite(t, there.Store, "there", story, titled("there"))
+	configureHooks(t, there.root, otherHooks)
+	there.mustSync(t)
+	mustWrite(t, here.Store, "here", story, titled("here"))
+	if out := here.Sync(); len(out.Conflicts) != 1 {
+		t.Fatalf("Sync() = %+v, want a conflict", out)
+	}
+	gittest.HookCalls(t, preCommit)
+	byHand(t, here.root, story, titled("solved"))
+
+	out := here.Sync()
+	if out.Concluded {
+		t.Error("the merge was concluded")
+	}
+	checkSays(t, out, out.Waiting, asksForSetup(here.root)...)
+	checkHookCalls(t, preCommit)
+
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	if out := here.Sync(); !out.Concluded || out.Reason != "" {
+		t.Errorf("Sync() = %+v, want the merge concluded", out)
+	}
+}

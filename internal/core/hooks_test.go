@@ -120,7 +120,11 @@ func TestAReadingGoesOnWithASecretInAFileChangedByHand(t *testing.T) {
 }
 
 func TestWithoutItsConfigurationSetUpDownloadsNothingAndWhatWasAcceptedRunsAgainAfterIt(t *testing.T) {
-	workspace := withHooks(t, newProject(t))
+	workspace := newProject(t)
+	if _, err := workspace.SetUp(""); err != nil {
+		t.Fatal(err)
+	}
+	workspace = withHooks(t, workspace)
 	if err := os.Remove(repository() + "/.pre-commit-config.yaml"); err != nil {
 		t.Fatal(err)
 	}

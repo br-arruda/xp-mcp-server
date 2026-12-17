@@ -21,6 +21,7 @@ func withHooks(t *testing.T) (store gitstore.Store, root, preCommit string) {
 	t.Helper()
 	store, root = sample(t)
 	prepare(t, store, hooksFile, markdownFile)
+	gittest.AcceptHooksAsTheyAre(t, root)
 	return store.WithHooks(true), root, gittest.FalsePreCommit(t)
 }
 
@@ -121,6 +122,7 @@ func configureHooks(t *testing.T, root, text string) {
 	t.Helper()
 	gittest.WriteFile(t, filepath.Join(root, hooksFile), text+"\n")
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--all", "--message", "the hooks of the person")
+	gittest.AcceptHooksAsTheyAre(t, root)
 }
 
 func TestTheConfigurationOfGitOfThePersonChangesNothingInTheCheck(t *testing.T) {
@@ -289,6 +291,7 @@ func TestAConfigurationThatThePersonIgnoresCountsAndIsCommittedByNobody(t *testi
 		t.Fatalf("Prepare() = %+v (%v), want the two files ignored", done, err)
 	}
 	store = store.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, root)
 	gittest.FalsePreCommit(t)
 
 	checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), "false-rule")
@@ -355,6 +358,7 @@ func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSends
 	here, _, remote := twoHosts(t)
 	here.Store = here.WithHooks(true)
 	prepare(t, here.Store, hooksFile, markdownFile)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
 	here.mustSync(t)
 	gitstore.FetchRecently(t)
 	gittest.FalsePreCommit(t)
@@ -380,6 +384,7 @@ func TestTheConclusionOfAMergeChecksWhatThisHostBringsAndNotWhatArrived(t *testi
 	here.mustSync(t)
 	there.mustSync(t)
 	here.Store = here.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
 	gittest.FalsePreCommit(t)
 	arrived := titled("there") + "\narrived " + gittest.Secret + "\n"
 	mustWrite(t, there.Store, "there", story, arrived)

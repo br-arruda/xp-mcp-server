@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -16,8 +17,13 @@ type Setup struct {
 	InPlace []string `json:"in_place,omitempty"`
 	Left    []string `json:"left,omitempty"`
 
-	store    gitstore.Store
-	accepted bool
+	workspace Workspace
+	place     config.Place
+	store     gitstore.Store
+	shown     gitstore.Shown
+	// The files wait for the answer of the person about hooks that are others now.
+	waits   bool
+	written []string
 }
 
 const hooksOnThisMachine = "the hooks on this machine"
@@ -40,9 +46,9 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 		}
 	}
 	place := w.config.Of(w.name(), label)
-	setup := Setup{Folder: place.Folder, store: w.storeIn(place), accepted: w.config.Hooks[place.Folder]}
+	setup := Setup{Folder: place.Folder, workspace: w, place: place, store: w.storeIn(place)}
 	// What is changed by hand goes through the hooks, so they come first when there are files that say which.
-	downloaded, err := w.downloadHooks(setup)
+	downloaded, err := setup.downloadHooks()
 	if err != nil {
 		return Setup{}, err
 	}
@@ -53,11 +59,22 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 	}
 	// Another host may have the files already.
 	w.keep(place, setup.store.ExchangeNow())
-	prepared, err := setup.store.Prepare()
-	if err != nil {
+	if err := setup.complete(); err != nil {
 		return Setup{}, err
 	}
-	missing := map[string]bool{}
+	if !downloaded {
+		_, err = setup.downloadHooks()
+	}
+	return setup, err
+}
+
+// complete writes the files that are missing and commits what was changed by hand in the others, unless the hooks that
+// look at it wait for the person.
+func (s *Setup) complete() error {
+	prepared, err := s.store.Prepare()
+	if _, s.waits = errors.AsType[gitstore.OtherHooks](err); err != nil && !s.waits {
+		return err
+	}
 	said := func(file string) string {
 		if slices.Contains(prepared.Ignored, file) {
 			return file + ", which git ignores, so it stays only on this machine"
@@ -65,47 +82,92 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 		return file
 	}
 	for _, file := range prepared.Written {
-		missing[file] = true
-		setup.Done = append(setup.Done, "Wrote "+said(file))
+		s.written = append(s.written, file)
+		s.Done = append(s.Done, "Wrote "+said(file))
+	}
+	if s.waits {
+		return nil
 	}
 	for _, file := range gitstore.RootFiles() {
-		if !missing[file] {
-			setup.InPlace = append(setup.InPlace, said(file))
+		if !slices.Contains(s.written, file) {
+			s.InPlace = append(s.InPlace, said(file))
 		}
 	}
 	if len(prepared.Written) > 0 {
-		w.exchange(place)
+		s.workspace.exchange(s.place)
 	}
-	if !downloaded {
-		_, err = w.downloadHooks(setup)
-	}
-	return setup, err
+	return nil
 }
 
+// answered goes on with what waited for the answer.
+func (s *Setup) answered(accepted bool, done string) error {
+	if err := config.KeepHooks(os.Getenv("HOME"), s.Folder, accepted); err != nil {
+		return err
+	}
+	s.Done = append(s.Done, done+" "+hooksOnThisMachine)
+	s.workspace.config.Hooks[s.Folder] = accepted
+	s.store = s.workspace.storeIn(s.place)
+	if !s.waits {
+		return nil
+	}
+	if err := s.complete(); err != nil {
+		return err
+	}
+	s.workspace.keep(s.place, s.store.ExchangeNow())
+	return nil
+}
+
+func (s Setup) wereAccepted() bool { return s.workspace.config.Hooks[s.Folder] }
+
 // downloadHooks brings what an accepted configuration has come to need, as with another version of a hook.
-func (w Workspace) downloadHooks(setup Setup) (done bool, err error) {
-	if !setup.accepted || w.withoutHooks || !setup.store.HasHooksFile() {
+func (s Setup) downloadHooks() (done bool, err error) {
+	if !s.wereAccepted() || s.workspace.withoutHooks || !s.store.HasHooksFile() || s.store.RefuseOtherHooks() != nil {
 		return false, nil
 	}
-	if err := setup.store.DownloadHooks(); err != nil {
+	if err := s.store.DownloadHooks(); err != nil {
 		return false, fmt.Errorf("the hooks that the person accepted cannot run: %w\ntry again; or, to write without them from now on, only with the yes of the person: xp setup --decline-hooks", err)
 	}
 	return true, nil
 }
 
 // AboutTheHooks is what the person is told before they answer.
-func (s Setup) AboutTheHooks() string {
-	return fmt.Sprintf(`The hooks look at what is committed to the records in %s on this machine, by you and by xp. As xp writes them, they refuse
+func (s *Setup) AboutTheHooks() (string, error) {
+	var err error
+	if s.shown, err = s.store.ShowHooks(); err != nil {
+		return "", err
+	}
+	file := s.store.HooksFile()
+	if s.HaveOthers() && s.shown.Changes != "" {
+		return fmt.Sprintf(`The hooks of the records in %s are not the ones that you accepted on this machine:
+the file came to be another by a sync or by hand. xp runs none of them and writes nothing until you answer. With a yes,
+pre-commit downloads what they need, and their commands run here at each write of xp and at each commit of yours. With a
+no, xp writes with no hooks. What changed, with - before what is gone and + before what is new:
+%s`, file, s.shown.Changes), nil
+	}
+	about := fmt.Sprintf(`The hooks look at what is committed to the records in %s on this machine, by you and by xp. As xp writes them, they refuse
 a secret, a private key, a new file of more than 500 KB and, in a merge, the marks of a conflict, and correct the markdown: xp commits the
 correction with the write, and a commit of yours stops, for you to add it. What they refuse, xp does not write.
 To install them, pre-commit downloads gitleaks, pre-commit-hooks and markdownlint-cli2 from GitHub, with the packages of Go,
 Python and Node that they need, about 600 MB, to its cache. From then on each write takes about a second longer, or two when
 the markdown is corrected.`, s.Folder)
+	if s.shown.Changes != "" {
+		about += fmt.Sprintf("\n%s is not as xp writes it, and the commands in it run here too. What is different, with - before what is gone and + before what is new:\n%s",
+			file, s.shown.Changes)
+	} else if s.wereAccepted() && !s.HaveOthers() {
+		about = "You accepted the hooks of the records on this machine, but git does not run them in your own commits: its hook there is gone, or is another one. What xp writes is still checked.\n" + about
+	}
+	return about, nil
 }
+
+// HaveOthers answers whether the person accepted hooks, and not the ones that are there now.
+func (s Setup) HaveOthers() bool { return s.wereAccepted() && s.store.RefuseOtherHooks() != nil }
+
+// AreKnown answers whether what the person was told now had been told before, so that a yes may be to it.
+func (s Setup) AreKnown() bool { return s.shown.IsKnown }
 
 // HasHooks answers whether the person accepted the hooks and git runs them.
 func (s *Setup) HasHooks() (bool, error) {
-	if !s.accepted || !s.store.HasHooks() {
+	if !s.wereAccepted() || s.HaveOthers() || !s.store.HasHooks() {
 		return false, nil
 	}
 	isBlind, err := s.tellOfColors()
@@ -132,33 +194,32 @@ func (s Setup) WhyNoHooks() (string, error) {
 		return "", err
 	}
 	why := "git would not run the hooks of the records, because a setting gives another folder for all hooks: " + elsewhere
-	if s.accepted {
+	if s.wereAccepted() {
 		why += "; your own commits are not looked at, while xp goes on checking what it writes"
 	}
 	return why + "; take it out, as with git config --global --unset core.hooksPath when it is of all your repositories", nil
 }
 
-// WereAccepted is for hooks that git does not run, because what it runs was changed after the yes.
-func (s Setup) WereAccepted() bool { return s.accepted }
-
 // AcceptHooks keeps the answer only when the hooks are installed, so that it is never of what does not run.
 func (s *Setup) AcceptHooks() error {
-	if err := s.store.InstallHooks(); err != nil {
+	if err := s.store.AcceptHooks(s.shown); err != nil {
 		return fmt.Errorf("the hooks were not installed: %w", err)
 	}
-	if err := config.KeepHooks(os.Getenv("HOME"), s.Folder, true); err != nil {
+	if err := s.answered(true, "Installed"); err != nil {
 		return err
 	}
-	s.Done = append(s.Done, "Installed "+hooksOnThisMachine)
+	if why, err := s.WhyNoHooks(); err != nil || why != "" {
+		s.Left = append(s.Left, why)
+		return err
+	}
 	_, err := s.tellOfColors()
 	return err
 }
 
 func (s *Setup) DeclineHooks() error {
-	if err := config.KeepHooks(os.Getenv("HOME"), s.Folder, false); err != nil {
+	if err := s.answered(false, "Declined"); err != nil {
 		return err
 	}
-	s.Done = append(s.Done, "Declined "+hooksOnThisMachine)
 	if s.store.HasHooks() {
 		s.Left = append(s.Left, "the hook of git that is already there still looks at your own commits; take it out with: pre-commit uninstall, in "+s.Folder)
 	}

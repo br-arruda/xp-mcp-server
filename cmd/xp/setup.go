@@ -61,22 +61,20 @@ func (a hooksAnswer) settle(setup *core.Setup) error {
 	if err != nil {
 		return err
 	}
-	why, err := setup.WhyNoHooks()
+	if why, err := a.whatPrevents(setup, found); err != nil {
+		return err
+	} else if why != "" {
+		return a.cannot(setup, why)
+	}
+	about, err := setup.AboutTheHooks()
 	if err != nil {
 		return err
 	}
-	if why != "" {
-		return a.cannot(setup, why+", and run "+a.command+" again")
-	}
-	if found.State == program.Missing {
-		return a.cannot(setup, a.withoutPreCommit(found))
-	}
-	about := setup.AboutTheHooks()
-	if setup.WereAccepted() {
-		about = "You accepted the hooks of the records on this machine, but git does not run them in your own commits: its hook there is gone, or is another one. What xp writes is still checked.\n" + about
+	command := a.command + " --accept-hooks"
+	if a.accept && !setup.AreKnown() {
+		return fmt.Errorf("%s\nThe hooks were not accepted, because the person did not see this yet. Only with their yes to it: %s", about, command)
 	}
 	if !a.accept && !canAsk() {
-		command := a.command + " --accept-hooks"
 		if found.Kept == "" {
 			command = howToConfirm(found) + " && " + command
 		}
@@ -100,6 +98,21 @@ func (a hooksAnswer) settle(setup *core.Setup) error {
 		return fmt.Errorf("%w\ntry again with: %s", err, a.command)
 	}
 	return nil
+}
+
+func (a hooksAnswer) whatPrevents(setup *core.Setup, found program.Finding) (string, error) {
+	why, err := setup.WhyNoHooks()
+	if err != nil {
+		return "", err
+	}
+	// What xp writes goes through the hooks that the person accepts also when git does not run them.
+	if why != "" && !setup.HaveOthers() {
+		return why + ", and run " + a.command + " again", nil
+	}
+	if found.State == program.Missing {
+		return a.withoutPreCommit(found), nil
+	}
+	return "", nil
 }
 
 // cannot fails only for who said yes, because the rest was done.

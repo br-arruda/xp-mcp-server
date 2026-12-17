@@ -93,8 +93,27 @@ func AcceptHooks(t *testing.T) (preCommit string) {
 		t.Fatal(err)
 	}
 	WriteFile(t, config, strings.Replace(string(content), "\"~/.local/share/xp\" = false", "\"~/.local/share/xp\" = true", 1))
-	WriteFile(t, filepath.Join(home, ".local", "share", "xp", ".pre-commit-config.yaml"), "repos: []\n")
+	root := filepath.Join(home, ".local", "share", "xp")
+	if hooks := filepath.Join(root, ".pre-commit-config.yaml"); !exists(hooks) {
+		WriteFile(t, hooks, "repos: []\n")
+	}
+	AcceptHooksAsTheyAre(t, root)
 	return FalsePreCommit(t)
+}
+
+func exists(file string) bool {
+	_, err := os.Stat(file)
+	return err == nil
+}
+
+// AcceptHooksAsTheyAre leaves in the repository of the records what the yes of the person to its configuration leaves.
+func AcceptHooksAsTheyAre(t *testing.T, root string) {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(root, ".pre-commit-config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	WriteFile(t, filepath.Join(root, ".git", "xp-hooks"), string(content))
 }
 
 // HookCalls answers the calls of FalsePreCommit since the last time.

@@ -283,3 +283,196 @@ func TestSetupPreparesThePlaceOfTheProjectThatIsNamedOrOfTheOnlyOne(t *testing.T
 		t.Errorf("the general place: %v, want none", err)
 	}
 }
+
+// withOtherHooks accepts the hooks on this machine, where there is a story, and then has another host change them. No
+// call of pre-commit is left in the file answered.
+func withOtherHooks(t *testing.T) (checkout, root, calls string) {
+	t.Helper()
+	checkout, root, calls = onANewHostWith(t, `[ "$1" != run ] || [ -f .pre-commit-config.yaml ] || exit 1`)
+	remote := filepath.Join(t.TempDir(), "records.git")
+	gittest.Git(t, "", "init", "--quiet", "--bare", "--initial-branch=main", remote)
+	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
+	mustWrite(t, config, "remote = \""+remote+"\"\n"+configOf(t))
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "sync")
+
+	there := filepath.Join(t.TempDir(), "there")
+	gittest.Git(t, "", "clone", "--quiet", remote, there)
+	mustWrite(t, filepath.Join(there, ".pre-commit-config.yaml"), mustRead(t, filepath.Join(there, ".pre-commit-config.yaml"))+localHook)
+	gittest.Git(t, there, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--all", "--message", "a hook")
+	gittest.Git(t, there, "push", "--quiet", "origin", "main")
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+	return checkout, root, calls
+}
+
+// The last line has what a terminal would obey, and what would turn the order of the text in it.
+const localHook = "  - repo: local\n    hooks: [{id: mine, name: mine, language: system, entry: touch /ran}]\n# \x1b[2K\u202e\n"
+
+var changesShown = []string{"\n+  - repo: local\n", "\n+    hooks: [{id: mine, name: mine, language: system, entry: touch /ran}]\n", `+# \x1b[2K\u202e` + "\n"}
+
+func checkNothingIsObeyed(t *testing.T, seen string) {
+	t.Helper()
+	if strings.ContainsAny(seen, "\x1b\u202e") {
+		t.Errorf("what was seen is %q, want nothing that a terminal obeys", seen)
+	}
+}
+
+func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePersonAccepts(t *testing.T) {
+	checkout, root, calls := withOtherHooks(t)
+	mustRun(t, checkout, "sync")
+
+	_, stderr, status := runXP(t, checkout, "create", "iteration", "Second")
+	checkSeen(t, stderr, status, 1, root+"/.pre-commit-config.yaml are not the ones that the person accepted", "run xp setup", "the person decides")
+	checkSeen(t, mustRun(t, checkout, "backlog"), 0, 0, "Story one")
+	checkCalls(t, calls)
+
+	// With nobody to answer, nothing is downloaded either.
+	stays := mustRun(t, checkout, "setup")
+	checkSeen(t, stays, 0, 0, append(changesShown, "only with the yes of the person: xp setup --accept-hooks")...)
+	checkNothingIsObeyed(t, stays)
+	checkCalls(t, calls)
+
+	seen, status := atATerminal(t, checkout, "y\n", "setup")
+	checkSeen(t, seen, status, 0, append(changesShown, "are not the ones that you accepted on this machine", "With a\nno, xp writes with no hooks", "[y/N]", "Installed the hooks on this machine\n")...)
+	checkNothingIsObeyed(t, seen)
+	checkCalls(t, calls, root+" install-hooks", root+" install")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
+}
+
+func TestANoToHooksThatChangedHasXPWriteWithNone(t *testing.T) {
+	checkout, root, calls := withOtherHooks(t)
+	mustRun(t, checkout, "sync")
+
+	seen, status := atATerminal(t, checkout, "\n", "setup")
+
+	checkSeen(t, seen, status, 0, append(changesShown, "Declined the hooks on this machine\n")...)
+	checkHooksAnswer(t, root, "false")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	checkCalls(t, calls)
+}
+
+func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
+	checkout, root, calls := withOtherHooks(t)
+	mustRun(t, checkout, "sync")
+
+	for _, change := range []string{"", "# and more\n"} {
+		// The second change comes between what the person saw and their yes.
+		mustWrite(t, filepath.Join(root, ".pre-commit-config.yaml"), mustRead(t, filepath.Join(root, ".pre-commit-config.yaml"))+change)
+		_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
+		checkSeen(t, stderr, status, 1, append(changesShown, change, "did not see this yet", "Only with their yes to it: xp setup --accept-hooks")...)
+		checkCalls(t, calls)
+	}
+
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	checkCalls(t, calls, root+" install-hooks", root+" install", root+"/.git/xp-check run --color=never")
+	mustRun(t, checkout, "create", "iteration", "Second")
+}
+
+func TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent(t *testing.T) {
+	checkout, root, _ := withOtherHooks(t)
+	mustRun(t, checkout, "sync")
+	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "title: Story one", "title: Mine")
+	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
+
+	stdout, stderr, status := runXP(t, checkout, "sync")
+	checkSeen(t, stderr, status, 1, "what you changed by hand waits here to go to the remote: the hooks of the records in ", "run xp setup")
+	if strings.Contains(stdout, "went to the remote") {
+		t.Errorf("xp sync printed %q, want nothing sent", stdout)
+	}
+	seen, status := atATerminal(t, checkout, "y\n", "setup")
+
+	checkSeen(t, seen, status, 0, "Installed the hooks", "Already there: .gitignore\n")
+	checkSeen(t, mustRun(t, checkout, "sync"), 0, 0, "there was nothing to send")
+	if left := gittest.Git(t, root, "status", "--porcelain"); left != "" {
+		t.Errorf("git status says %q, want all committed", left)
+	}
+}
+
+func TestTheFirstYesShowsWhatXPDidNotWriteInTheHooks(t *testing.T) {
+	checkout, root, calls := onANewHostWith(t, "true")
+	mustRun(t, checkout, "setup", "--decline-hooks")
+	mustWrite(t, filepath.Join(root, ".pre-commit-config.yaml"), mustRead(t, filepath.Join(root, ".pre-commit-config.yaml"))+localHook)
+
+	seen, status := atATerminal(t, checkout, "n\n", "setup")
+
+	checkSeen(t, seen, status, 0, append(changesShown, "is not as xp writes it", "a second longer")...)
+	checkCalls(t, calls)
+}
+
+func TestHooksThatChangedAreAcceptedAlsoWhereGitRunsNone(t *testing.T) {
+	checkout, root, calls := withOtherHooks(t)
+	mustRun(t, checkout, "sync")
+	elsewhere := filepath.Join(t.TempDir(), "gitconfig")
+	mustWrite(t, elsewhere, "[core]\n\thooksPath = /my/hooks\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", elsewhere)
+
+	seen, status := atATerminal(t, checkout, "y\n", "setup")
+
+	checkSeen(t, seen, status, 0, append(changesShown, "core.hooksPath = /my/hooks in "+elsewhere, "xp goes on checking what it writes")...)
+	checkCalls(t, calls, root+" install-hooks")
+	mustRun(t, checkout, "create", "iteration", "Second")
+}
+
+func TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo(t *testing.T) {
+	checkout, root, calls := withOtherHooks(t)
+	mustRun(t, checkout, "setup")
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	if err := errors.Join(os.Remove(filepath.Join(root, ".pre-commit-config.yaml")), os.Remove(calls)); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
+	withoutFile := root + "/.git/xp-check run --color=never"
+
+	stays, _, status := runXP(t, checkout, "setup")
+	checkSeen(t, stays, status, 0, "Wrote .pre-commit-config.yaml\n", "\n-  - repo: local\n", "only with the yes of the person")
+	checkCalls(t, calls, withoutFile)
+	mustRun(t, checkout, "setup", "--accept-hooks")
+
+	checkCalls(t, calls, withoutFile, root+" install-hooks", root+" install", root+"/.git/xp-check run --color=never")
+	if left := gittest.Git(t, root, "status", "--porcelain"); left != "" {
+		t.Errorf("git status says %q, want all committed", left)
+	}
+}
+
+func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
+	checkout, root, _ := withOtherHooks(t)
+	gittest.Git(t, root, "fetch", "--quiet")
+	merge := exec.Command("git", "-c", "user.name=me", "-c", "user.email=me@localhost", "merge", "--quiet", "--no-ff", "--no-commit", "origin/main")
+	merge.Dir = root
+	if output, err := merge.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "title: Story one", "title: Mine")
+	gittest.Git(t, root, "add", "--all")
+
+	_, stderr, status := runXP(t, checkout, "sync")
+	checkSeen(t, stderr, status, 1, "run xp setup")
+	seen, status := atATerminal(t, checkout, "y\n", "setup")
+
+	checkSeen(t, seen, status, 1, append(changesShown, "Installed the hooks on this machine\n", "there is a merge in course")...)
+	checkSeen(t, mustRun(t, checkout, "sync"), 0, 0, "the merge was concluded")
+}
+
+func TestAYesWhoseHooksAreNotKnownAnyMoreIsAskedAgainWithWhatTheHooksDo(t *testing.T) {
+	checkout, root, _ := onANewHostWith(t, "true")
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	// As when the folder of the records was taken out and came back by the remote.
+	if err := os.Remove(filepath.Join(root, ".git/xp-hooks")); err != nil {
+		t.Fatal(err)
+	}
+
+	printed := mustRun(t, checkout, "setup")
+
+	checkSeen(t, printed, 0, 0, "a second longer", "only with the yes of the person: xp setup --accept-hooks")
+	if strings.Contains(printed, "What changed") || strings.Contains(printed, "is still checked") {
+		t.Errorf("xp setup printed %q, want only what the hooks do", printed)
+	}
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	mustRun(t, checkout, "create", "project", "feature-a")
+}

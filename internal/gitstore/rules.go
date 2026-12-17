@@ -158,6 +158,10 @@ func (s Store) Prepare() (done Prepared, err error) {
 		if err := w.open(); err != nil {
 			return err
 		}
+		// An open merge is concluded only after the person answers, so they have to be able to.
+		if err := w.RefuseOtherHooks(); err != nil {
+			return err
+		}
 		if err := w.refuseUnfinishedWork(); err != nil {
 			return err
 		}

@@ -173,6 +173,8 @@ func waits(out gitstore.Outcome) string {
 	switch {
 	case out.Reason == "":
 		return ""
+	case out.ByHand:
+		return "what you changed by hand waits here to go to the remote: " + out.Reason
 	case out.Waiting == 0:
 		return "what is new on the remote may not be here: " + out.Reason
 	case out.Waiting == 1:
