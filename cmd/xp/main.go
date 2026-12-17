@@ -35,9 +35,9 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
   show settings                          print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
   create project                         create a project in this repository
   create iteration                       create an open iteration in the project
-  create story                           create a pending story in an iteration
-  create spike                           create a pending spike in an iteration
-  create bug                             create a pending bug in an iteration, which comes before every story and spike
+  create story                           create a pending story in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
+  create spike                           create a pending spike in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
+  create bug                             create a pending bug in an iteration, which comes before every story and spike, asking in the same way
   edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in $EDITOR
   edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in $EDITOR, or write it from a file
   edit iteration                         open in $EDITOR the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit
@@ -177,10 +177,16 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %v\n", name, args[0], err)
+		if errors.Is(err, errGaveUp) {
+			return statusGivenUp
+		}
 		return 1
 	}
 	return 0
 }
+
+// statusGivenUp is the one of a program that the person stopped with Ctrl+C.
+const statusGivenUp = 130
 
 func printUsage(name string, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(stderr, usage+"\n", name)

@@ -1,0 +1,410 @@
+package main_test
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"reflect"
+	"regexp"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+// presses is a person who presses keys, given as a text with the name of the others between < and >. Nothing of it
+// waits: each key comes after all that the one before it made happen.
+type presses struct {
+	t     *testing.T
+	left  []tea.KeyPressMsg
+	model tea.Model
+	done  bool
+	// All that was seen, with the form as it was after each key.
+	seen strings.Builder
+}
+
+var keyNames = map[string]tea.Key{
+	"enter": {Code: tea.KeyEnter}, "tab": {Code: tea.KeyTab}, "back": {Code: tea.KeyTab, Mod: tea.ModShift}, "esc": {Code: tea.KeyEscape},
+	"down": {Code: tea.KeyDown}, "right": {Code: tea.KeyRight}, "erase": {Code: tea.KeyBackspace},
+	"ctrl+c": {Code: 'c', Mod: tea.ModCtrl}, "ctrl+d": {Code: 'd', Mod: tea.ModCtrl}, "ctrl+e": {Code: 'e', Mod: tea.ModCtrl}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl},
+}
+
+func answeredWith(t *testing.T, keys string) *presses {
+	t.Helper()
+	p := &presses{t: t}
+	for _, one := range regexp.MustCompile(`(?s)<[a-z+]+>|.`).FindAllString(keys, -1) {
+		pressed, isNamed := keyNames[strings.Trim(one, "<>")]
+		if !isNamed {
+			pressed = tea.Key{Text: one, Code: []rune(one)[0]}
+		}
+		p.left = append(p.left, tea.KeyPressMsg(pressed))
+	}
+	xp.AnswerForms(t, &p.seen, p.run)
+	return p
+}
+
+func (p *presses) run(model tea.Model) error {
+	p.model, p.done = model, false
+	p.follow(model.Init())
+	p.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	p.look()
+	for !p.done {
+		if len(p.left) == 0 {
+			p.t.Errorf("the form still waits after the last key; what was seen ends with\n%s", p.model.View().Content)
+			return tea.ErrInterrupted
+		}
+		next := p.left[0]
+		p.left = p.left[1:]
+		p.send(next)
+		p.look()
+	}
+	return nil
+}
+
+func (p *presses) look() { p.seen.WriteString(ansi.Strip(p.model.View().Content) + "\n") }
+
+func (p *presses) send(msg tea.Msg) {
+	if p.done {
+		return
+	}
+	var cmd tea.Cmd
+	p.model, cmd = p.model.Update(msg)
+	p.follow(cmd)
+}
+
+func (p *presses) follow(cmd tea.Cmd) {
+	// The cursor blinks by waiting.
+	if cmd == nil || strings.Contains(runtime.FuncForPC(reflect.ValueOf(cmd).Pointer()).Name(), "/cursor.") {
+		return
+	}
+	msg := cmd()
+	if _, quits := msg.(tea.QuitMsg); quits {
+		p.done = true
+		return
+	}
+	// The type of a sequence has no name outside its package.
+	if all := reflect.ValueOf(msg); all.Kind() == reflect.Slice && all.Type().Elem() == reflect.TypeFor[tea.Cmd]() {
+		for n := range all.Len() {
+			p.follow(all.Index(n).Interface().(tea.Cmd))
+		}
+		return
+	}
+	p.send(msg)
+}
+
+func (p *presses) end() string {
+	seen := p.seen.String()
+	return seen[max(0, len(seen)-3000):]
+}
+
+func (p *presses) checkSeen(parts ...string) {
+	p.t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(p.seen.String(), part) {
+			p.t.Errorf("what was seen ends with\n%s\nwant %q in it", p.end(), part)
+		}
+	}
+}
+
+// projectToAskIn has the iterations 1 and 2, with the story 1 in the first and the spike 2, in progress, in the second.
+func projectToAskIn(t *testing.T) (checkout string) {
+	t.Helper()
+	gittest.IsolateFromTheUser(t)
+	checkout = gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	mustRun(t, checkout, "create", "spike", "--iteration", "2", "--uncertainties", "Does it?", "--time-box", "1h", "Spike two")
+	mustRun(t, checkout, "status", "2", "in_progress")
+	return checkout
+}
+
+func readItem(t *testing.T, checkout, number string) core.Item {
+	t.Helper()
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := workspace.ReadItem(core.ItemName{Number: number})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return item
+}
+
+func checkNothingCreated(t *testing.T, checkout string) {
+	t.Helper()
+	if got := mustRun(t, checkout, "list", "items"); strings.Contains(got, "\n3 ") {
+		t.Errorf("xp list items printed\n%s\nwant no third item", got)
+	}
+	checkDrafts(t)
+}
+
+func TestWithNoParameterEachTypeAsksForWhatItNeedsAndThenForTheRest(t *testing.T) {
+	for _, test := range []struct {
+		itemType, keys, says string
+		asks                 []string
+		want                 core.Item
+	}{
+		{"story", "Sign in<enter>- By mail<enter>- By key<tab><enter>" + "<right><enter><right><right><enter>/one<enter>x<enter>Access<enter>A talk<enter>" + "<enter>",
+			"Story 3 created in iteration 2.\n", []string{"New story", "Title", "Acceptance criteria", "Iteration", "Priority", "Points", "Depends on", "Theme", "Origin"},
+			core.Item{Title: "Sign in", AcceptanceCriteria: "- [ ] By mail\n- [ ] By key", Iteration: 2, Priority: "low", Points: 2, DependsOn: []int{1}, Theme: "Access", Origin: "A talk"}},
+		{"spike", "Provider<enter>Is it fast?<tab>2h<enter><down><enter>" + "<enter><enter><enter><enter>" + "<enter>",
+			"Spike 3 created in iteration 1.\n", []string{"New spike", "Uncertainties", "Time box"},
+			core.Item{Title: "Provider", Uncertainties: "Is it fast?", TimeBox: "2h", Iteration: 1, Priority: "normal"}},
+		{"bug", "It stops<enter>It says no.<tab><enter>" + "<enter><enter>It goes on<tab><enter><enter>" + "<enter>",
+			"Bug 3 created in iteration 2.\n", []string{"New bug", "Evidence", "secrets taken out"},
+			core.Item{Title: "It stops", Evidence: "It says no.", AcceptanceCriteria: "- [ ] It goes on", Iteration: 2, Priority: "normal"}},
+	} {
+		t.Run(test.itemType, func(t *testing.T) {
+			checkout := projectToAskIn(t)
+			person := answeredWith(t, test.keys)
+
+			stdout, stderr, status := runXP(t, checkout, "create", test.itemType)
+
+			if stdout != test.says || stderr != "" || status != 0 {
+				t.Fatalf("xp create %s: printed %q, error output %q, exit status %d; want %q; what was seen ends with\n%s", test.itemType, stdout, stderr, status, test.says, person.end())
+			}
+			person.checkSeen(append(test.asks, "Create this "+test.itemType+"?")...)
+			got := readItem(t, checkout, "3")
+			got = core.Item{Title: got.Title, AcceptanceCriteria: got.AcceptanceCriteria, Evidence: got.Evidence, Uncertainties: got.Uncertainties, TimeBox: got.TimeBox,
+				Iteration: got.Iteration, Priority: got.Priority, Points: got.Points, DependsOn: got.DependsOn, Theme: got.Theme, Origin: got.Origin}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Errorf("created\n%+v\nwant\n%+v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestWhatWasGivenIsFilledInAndCanBeChangedAlsoAfterTheItemIsShown(t *testing.T) {
+	checkout := projectToAskIn(t)
+	person := answeredWith(t, " now<enter><tab><enter>"+"<enter><enter><enter><enter><enter>"+"<down><enter>"+
+		"<ctrl+u>Other<enter><tab><enter>"+"<enter><enter><enter><enter><enter>"+"<enter>")
+
+	stdout, stderr, status := runXP(t, checkout, "create", "story", "--interactive", "--iteration", "it01", "--acceptance-criteria", "One", "--acceptance-criteria", "Two",
+		"--points", "5", "--priority", "high", "--depends-on", "S001,9", "--theme", "Access", "--origin", "A talk", "Sign in")
+
+	if stdout != "Story 3 created in iteration 1.\n" || stderr != "" || status != 0 {
+		t.Fatalf("printed %q, error output %q, exit status %d; what was seen ends with\n%s", stdout, stderr, status, person.end())
+	}
+	person.checkSeen("Story: Sign in now\nIteration: 1\nStatus: pending\nPriority: high\nDepends on: 9, 1\nPoints: 5\nTheme: Access\nOrigin: A talk\n\n"+
+		"## Acceptance criteria\n\n- [ ] One\n- [ ] Two\n", "9: not in the records yet", "Story: Other\n")
+	if got := readItem(t, checkout, "3"); got.Title != "Other" || got.Points != 5 || !reflect.DeepEqual(got.DependsOn, []int{9, 1}) || got.AcceptanceCriteria != "- [ ] One\n- [ ] Two" {
+		t.Errorf("created %+v", got)
+	}
+}
+
+func TestSomethingMissingIsAskedForOnlyWithTheFlagWhichTheRefusalNames(t *testing.T) {
+	checkout := projectToAskIn(t)
+	for _, run := range []struct {
+		args   []string
+		says   string
+		status int
+	}{
+		{[]string{"story", "--iteration", "1"}, "xp create: needs <title>; with --interactive, xp asks for what is missing\n", 2},
+		{[]string{"story", "--iteration", "1", "Sign in"}, `xp create: the story is missing the field "acceptance_criteria"; with --interactive, xp asks for what is missing` + "\n", 1},
+		{[]string{"bug", "--evidence", "No", "It stops"}, `xp create: the bug is missing the field "iteration"; with --interactive, xp asks for what is missing` + "\n", 1},
+		{[]string{"story", "--points", "4", "--iteration", "1", "--acceptance-criteria", "a", "Sign in"}, `xp create: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21` + "\n", 1},
+	} {
+		answeredWith(t, "")
+		stdout, stderr, status := runXP(t, checkout, append([]string{"create"}, run.args...)...)
+		if stdout != "" || !strings.HasPrefix(stderr, run.says) || status != run.status {
+			t.Errorf("xp create %v: printed %q, error output %q, exit status %d; want nothing, %q and %d", run.args, stdout, stderr, status, run.says, run.status)
+		}
+	}
+	checkNothingCreated(t, checkout)
+}
+
+func TestAnInvalidAnswerSaysWhyAndAsksAgainWithTheOthersKept(t *testing.T) {
+	checkout := projectToAskIn(t)
+	person := answeredWith(t, "<enter>Sign in<enter><tab>## Two<tab>"+strings.Repeat("<erase>", 6)+"It works<tab><enter>"+"<enter><enter><enter><enter><enter>"+"<enter>")
+
+	stdout, _, status := runXP(t, checkout, "create", "story", "--interactive", "--points", "4", "--priority", "urgent", "--iteration", "7", "--depends-on", "x")
+
+	if stdout != "Story 3 created in iteration 2.\n" || status != 0 {
+		t.Fatalf("printed %q, exit status %d; what was seen ends with\n%s", stdout, status, person.end())
+	}
+	person.checkSeen(`the story is missing the field "title"`, `the story is missing the field "acceptance_criteria"`, "cannot be written",
+		`the field "points" is "4"`, `the field "priority" is "urgent"`, "iteration 7 does not exist", `"x" is not the number of a story`)
+	if got := readItem(t, checkout, "3"); got.Title != "Sign in" || got.AcceptanceCriteria != "- [ ] It works" || got.Points != 0 || got.Priority != "normal" || got.DependsOn != nil {
+		t.Errorf("created %+v", got)
+	}
+}
+
+func TestGivingUpWritesNothingAndHasAStatusOfItsOwn(t *testing.T) {
+	checkout := projectToAskIn(t)
+	toTheEnd := "Sign in<enter>One<tab><enter><enter><enter><enter><enter><enter>"
+	for _, keys := range []string{"<ctrl+c>", "<esc>", "Sign<ctrl+d>", "Sign in<enter>One<esc>", "Sign in<enter>One<tab><ctrl+d>",
+		toTheEnd + "<esc>", toTheEnd + "<ctrl+c>", toTheEnd + "<down><down><enter>"} {
+		person := answeredWith(t, keys)
+
+		stdout, stderr, status := runXP(t, checkout, "create", "story")
+
+		if stdout != "" || stderr != "xp create: given up; nothing was created\n" || status != 130 || len(person.left) > 0 {
+			t.Errorf("giving up with %s: printed %q, error output %q, exit status %d, and %d keys left", keys, stdout, stderr, status, len(person.left))
+		}
+	}
+	checkNothingCreated(t, checkout)
+}
+
+func TestEscLeavesTheFilterAndOneThatFindsNothingBreaksNothing(t *testing.T) {
+	checkout := projectToAskIn(t)
+	person := answeredWith(t, "Sign in<enter>One<tab><enter>"+"<enter><enter>/zzz<down><erase><erase><erase><esc>x<enter><enter><enter>"+"<enter>")
+
+	stdout, _, status := runXP(t, checkout, "create", "story")
+
+	if got := readItem(t, checkout, "3"); stdout != "Story 3 created in iteration 2.\n" || status != 0 || !reflect.DeepEqual(got.DependsOn, []int{2}) {
+		t.Errorf("printed %q, exit status %d, created %+v; what was seen ends with\n%s", stdout, status, got, person.end())
+	}
+}
+
+func TestATitleOfTheRecordsIsShownAndNotObeyed(t *testing.T) {
+	checkout := projectToAskIn(t)
+	for _, file := range []string{"feature-a/it01/iteration.md", "feature-a/it01/S001.md"} {
+		path := recordPath(file)
+		mustWrite(t, path, regexp.MustCompile(`title: .*`).ReplaceAllString(mustRead(t, path), `title: "bad \e[31m\n title"`))
+	}
+	person := answeredWith(t, "Sign in<enter>One<tab><enter><ctrl+c>")
+
+	runXP(t, checkout, "create", "story")
+
+	if strings.Contains(person.model.View().Content, "\x1b[31m\n") {
+		t.Error("the title was obeyed")
+	}
+	person.checkSeen("1: bad ␛[31m␊ title")
+}
+
+func TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag(t *testing.T) {
+	checkout := projectToAskIn(t)
+	for _, run := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"story"}, "xp create: needs <title>\n"},
+		{[]string{"story", "--interactive"}, "xp create: --interactive asks at a terminal, and there is none here; leave it out, and give what is missing: <title>, --acceptance-criteria, --iteration\n"},
+		{[]string{"spike", "--interactive", "--iteration", "1", "Provider"}, "there is none here; leave it out, and give what is missing: --uncertainties, --time-box\n"},
+		{[]string{"bug", "--interactive", "--iteration", "1", "--evidence", "No", "It stops"}, "there is none here; leave it out, since nothing is missing\n"},
+	} {
+		stdout, stderr, status := runBuiltXP(t, checkout, append([]string{"create"}, run.args...)...)
+		if stdout != "" || !strings.Contains(stderr, run.says) || status != 2 {
+			t.Errorf("xp create %v: printed %q, error output %q, exit status %d; want nothing, %q and 2", run.args, stdout, stderr, status, run.says)
+		}
+	}
+	if seen, status := atATerminal(t, checkout, "", "create story < /dev/null"); status != 2 || !strings.Contains(seen, "needs <title>\n") {
+		t.Errorf("with the input of a program: %q, exit status %d", seen, status)
+	}
+	checkNothingCreated(t, checkout)
+}
+
+func TestWithNoOpenIterationNothingIsAsked(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	mustRun(t, checkout, "create", "project", "feature-a")
+	answeredWith(t, "")
+
+	_, stderr, status := runXP(t, checkout, "create", "story")
+
+	if want := `xp create: there is no open iteration in project "feature-a"; create one first, with xp create iteration <title>` + "\n"; stderr != want || status != 1 {
+		t.Errorf("error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+}
+
+// atTheScreen is a person who writes each answer only when the text that comes before it is written on the screen,
+// where only what changes is.
+type atTheScreen struct {
+	t       *testing.T
+	answers [][2]string
+	screen  bytes.Buffer
+	keys    io.WriteCloser
+}
+
+func (a *atTheScreen) Write(printed []byte) (int, error) {
+	a.screen.Write(printed)
+	for len(a.answers) > 0 && strings.Contains(ansi.Strip(a.screen.String()), a.answers[0][0]) {
+		a.screen.Reset()
+		if _, err := io.WriteString(a.keys, a.answers[0][1]); err != nil {
+			return 0, err
+		}
+		a.answers = a.answers[1:]
+	}
+	return len(printed), nil
+}
+
+// atAScreen runs the built xp at a terminal of 80 columns.
+func atAScreen(t *testing.T, checkout, args string, answers ...[2]string) (status int) {
+	t.Helper()
+	script, err := exec.LookPath("script")
+	if err != nil || exec.Command(script, "--version").Run() != nil {
+		t.Skip("there is no script of util-linux to give a terminal")
+	}
+	t.Setenv("TERM", "xterm-256color")
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, script, "--quiet", "--return", "--command", "stty cols 80 rows 24; "+binary+" "+args, os.DevNull)
+	cmd.Dir = checkout
+	keys, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := &atTheScreen{t: t, answers: answers, keys: keys}
+	cmd.Stdout, cmd.Stderr = person, person
+	if err := cmd.Run(); ctx.Err() != nil || len(person.answers) > 0 {
+		t.Fatalf("%v, with %q not answered; the screen has\n%s", err, person.answers, ansi.Strip(person.screen.String()))
+	}
+	return cmd.ProcessState.ExitCode()
+}
+
+func TestATextIsWrittenInTheEditorOfThePersonWithItsArguments(t *testing.T) {
+	checkout := projectToAskIn(t)
+	standInEditor(t, `[ "$1" = --wait ] && printf '%s\n' '- One' '- Two, with	a tab' > "$2"`)
+	t.Setenv("EDITOR", os.Getenv("EDITOR")+" --wait")
+
+	status := atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e $EDITOR", "\x05"}, [2]string{"- Two", "\t"},
+		[2]string{"enter select", "\r"}, [2]string{"optional", "\x04"})
+
+	if status != 130 {
+		t.Errorf("exit status %d, want the one of who gives up", status)
+	}
+	checkNothingCreated(t, checkout)
+
+	status = atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e $EDITOR", "\x05"}, [2]string{"- Two", "\t"},
+		[2]string{"enter select", "\r"}, [2]string{"optional", "\r"}, [2]string{"not estimated →", "\r"}, [2]string{"> ", "\r"}, [2]string{"next", "\r"},
+		[2]string{"submit", "\r"}, [2]string{"Create this story?", "\r"})
+
+	if got := readItem(t, checkout, "3"); status != 0 || got.AcceptanceCriteria != "- [ ] One\n- [ ] Two, with    a tab" {
+		t.Errorf("exit status %d, and the criteria are %q", status, got.AcceptanceCriteria)
+	}
+	checkDrafts(t)
+}
+
+func TestAnEditorThatFailsIsToldInTheFormWhichKeepsTheText(t *testing.T) {
+	checkout := projectToAskIn(t)
+	standInEditor(t, "exit 3")
+
+	status := atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e $EDITOR", "One"}, [2]string{"One", "\x05"},
+		[2]string{"the editor failed: exit status 3", "\t"}, [2]string{"enter select", "\r"}, [2]string{"optional", "\x04"})
+
+	if status != 130 {
+		t.Errorf("exit status %d, want the form to go on after the editor", status)
+	}
+}
+
+func TestWithNoEditorTheKeyIsNotOfferedAndTheFormGoesOn(t *testing.T) {
+	checkout := projectToAskIn(t)
+	t.Setenv("EDITOR", "")
+	person := answeredWith(t, "Sign in<enter>One<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter>"+"<enter>")
+
+	stdout, _, _ := runXP(t, checkout, "create", "story")
+
+	if stdout != "Story 3 created in iteration 2.\n" || strings.Contains(person.seen.String(), "EDITOR") {
+		t.Errorf("printed %q; what was seen ends with\n%s", stdout, person.end())
+	}
+}

@@ -12,7 +12,12 @@ import (
 
 func writeItem(w io.Writer, item core.Item) error {
 	out := printer{w: w}
-	out.printf("%s %d: %s\n", capitalized(item.Type), item.Number, item.Title)
+	// An item that is about to be created has no number.
+	name := capitalized(item.Type)
+	if item.Number != 0 {
+		name += " " + strconv.Itoa(item.Number)
+	}
+	out.printf("%s: %s\n", name, item.Title)
 	out.printf("Iteration: %d\nStatus: %s\n", item.Iteration, item.Status)
 	if item.Status == inProgress {
 		out.printf("Started: %s\n", whoHas(item.StartedOn, item.StartedBy, item.StartedAt))

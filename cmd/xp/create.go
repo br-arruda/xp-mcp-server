@@ -85,14 +85,14 @@ func createStory(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create story", flag.ContinueOnError)
 	fields := map[string]any{}
 	storyFlags(flags, fields)
-	return createItem(flags, args, fields, stdout, core.Workspace.CreateStory)
+	return createItem(flags, args, fields, stdout, "story", core.Workspace.CreateStory)
 }
 
 func createSpike(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create spike", flag.ContinueOnError)
 	fields := map[string]any{}
 	spikeFlags(flags, fields)
-	return createItem(flags, args, fields, stdout, core.Workspace.CreateSpike)
+	return createItem(flags, args, fields, stdout, "spike", core.Workspace.CreateSpike)
 }
 
 func createBug(args []string, stdout io.Writer) error {
@@ -100,35 +100,78 @@ func createBug(args []string, stdout io.Writer) error {
 	fields := map[string]any{}
 	evidenceFlag(flags, fields)
 	criteriaFlag(flags, fields)
-	return createItem(flags, args, fields, stdout, core.Workspace.CreateBug)
+	return createItem(flags, args, fields, stdout, "bug", core.Workspace.CreateBug)
 }
 
-func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdout io.Writer,
+func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdout io.Writer, itemType string,
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
 	commonFlags(flags, fields)
 	project := projectFlag(flags)
 	iteration := flags.String("iteration", "", "number of the iteration it goes to")
+	interactive := flags.Bool("interactive", false, "ask for each field at the terminal, with what was given already filled in; with no parameter at all it is asked too")
 	output := outputFlag(flags)
-	if err := parse(flags, args, "<title>"); err != nil {
-		return err
-	}
-	workspace, err := openToWrite()
-	if err != nil {
+	if err := parseFlags(flags, args, []string{titleArgument}); err != nil {
 		return err
 	}
 	points, _ := fields["points"].(int)
 	dependsOn, _ := fields["depends_on"].([]string)
 	text := func(field string) string { given, _ := fields[field].(string); return given }
-	item, err := create(workspace, core.NewItem{
+	request := core.NewItem{
 		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
 		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Origin: text("origin"),
 		AcceptanceCriteria: text("acceptance_criteria"), Evidence: text("evidence"), Uncertainties: text("uncertainties"),
-	})
+	}
+	asked, howToBeAsked := findPerson(), ""
+	if asked != nil {
+		howToBeAsked = "; with --interactive, xp asks for what is missing"
+	}
+	open := openToWrite
+	switch {
+	case flags.NArg() > 1:
+		return checkCount(flags.Args(), []string{titleArgument})
+	case *interactive && asked == nil:
+		return nobodyToAsk(request.Missing(itemType))
+	case *interactive || len(args) == 0 && asked != nil:
+		open = openToChange
+	case flags.NArg() == 0:
+		return misuse{"needs " + titleArgument + howToBeAsked}
+	default:
+		asked = nil
+	}
+	workspace, err := open()
+	if err != nil {
+		return err
+	}
+	if asked != nil {
+		if request, err = asked.askItem(workspace, itemType, request); err != nil {
+			return err
+		}
+	}
+	item, err := create(workspace, request)
+	if _, isMissing := errors.AsType[core.MissingField](err); isMissing {
+		return fmt.Errorf("%w%s", err, howToBeAsked)
+	}
 	if err != nil {
 		return err
 	}
 	return writeRecord(stdout, *output, item,
 		printf(stdout, "%s %d created in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
+}
+
+const titleArgument = "<title>"
+
+func nobodyToAsk(missing []string) error {
+	says := "--interactive asks at a terminal, and there is none here"
+	if len(missing) == 0 {
+		return invalidValue{says + "; leave it out, since nothing is missing"}
+	}
+	for n, name := range missing {
+		missing[n] = "--" + strings.ReplaceAll(name, "_", "-")
+		if name == "title" {
+			missing[n] = titleArgument
+		}
+	}
+	return invalidValue{says + "; leave it out, and give what is missing: " + strings.Join(missing, ", ")}
 }
 
 func storyFlags(flags *flag.FlagSet, fields map[string]any) {
