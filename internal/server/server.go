@@ -372,7 +372,7 @@ func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, 
 
 type readBacklogArguments struct {
 	projectArgument
-	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of the open stories, first those that hold back the most items"`
+	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of the open stories, by iteration, and in each first those that hold back the most items"`
 }
 
 type backlogWithCriteria struct {

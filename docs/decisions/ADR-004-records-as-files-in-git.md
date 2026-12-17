@@ -69,8 +69,9 @@ and xp marks by its place.
 - `done` is refused while one is not met, naming each, and of a story with no criterion. One that will not be met is taken out, with the reason in the
   decisions. The uncertainties of a spike have no boxes: its findings answer them.
 - What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`: the criteria not met of the open stories of
-  the open iterations, each story with how many are met. First come the stories that hold back the most open items, directly
-  or through others, then the priority, then the order of the backlog; a done item holds nothing back. `xp backlog` and
+  the open iterations, each story with how many are met. The iterations come in their order, and in each first the stories that
+  hold back the most open items of any iteration, directly or through others, then the priority, then the order of the backlog;
+  a done item holds nothing back. Across iterations it would put the refinements of a later one before the work of the first. `xp backlog` and
   `read_backlog` count in one line the criteria of `(client)` not met, so that neither the person nor the assistant of a new
   session misses them, and say nothing when there are none.
 

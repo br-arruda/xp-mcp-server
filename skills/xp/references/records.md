@@ -44,7 +44,7 @@ splitting or encoding it. Only when the user says that it is no secret, write `g
   has what an item waits for. An item with no `type` is a story, and one with no `priority` is normal.
   With no `next`, nothing can be taken now: say why. Under `unknown_status` is what has a status that
   cannot be read; `problems` says what to correct in its file. `waiting_validations` counts the criteria
-  that only the user can validate; `criteria: client` lists them, and `all` every criterion not met, first those
+  that only the user can validate; `criteria: client` lists them, and `all` every criterion not met, by iteration and in each first those
   of the stories that hold back the most items.
 - `read_item` brings the fields and the needed sections of one item, with its `version`. Read only the item you
   will work on.

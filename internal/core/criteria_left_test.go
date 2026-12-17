@@ -51,7 +51,7 @@ func inShort(left core.CriteriaLeft) string {
 	return strings.Join(lines, "\n")
 }
 
-func TestWhatHoldsOthersBackIsFirstAndThenThePriority(t *testing.T) {
+func TestEachIterationInItsOrderHasFirstWhatHoldsOthersBackAndThenThePriority(t *testing.T) {
 	workspace := newProjectWithCriteria(t)
 
 	left, err := workspace.ReadCriteriaLeft(core.CriteriaFilter{})
@@ -59,8 +59,8 @@ func TestWhatHoldsOthersBackIsFirstAndThenThePriority(t *testing.T) {
 	want := "1 it1 1/3 waiting 3: 2 B. false, 3 C. true\n" +
 		"3 it1 0/1 waiting 1: 1 E. false\n" +
 		"2 it1 0/1 waiting 0: 1 D. false\n" +
-		"8 it2 1/2 waiting 0: 1 I. true\n" +
-		"5 it1 0/1 waiting 0: 1 F. false"
+		"5 it1 0/1 waiting 0: 1 F. false\n" +
+		"8 it2 1/2 waiting 0: 1 I. true"
 	if err != nil || inShort(left) != want || left.Project != "sample" {
 		t.Errorf("ReadCriteriaLeft() = %q, %v, want\n%s", inShort(left), err, want)
 	}

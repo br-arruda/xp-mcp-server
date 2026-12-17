@@ -8,7 +8,8 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// CriteriaLeft has the stories with acceptance criteria not met, first the ones that hold back the most open items.
+// CriteriaLeft has the stories with acceptance criteria not met, by iteration, and in each first the ones that hold back the
+// most open items, of any iteration.
 type CriteriaLeft struct {
 	Project  string              `json:"project"`
 	Items    []StoryWithCriteria `json:"items"`
@@ -102,7 +103,7 @@ func isOpen(item records.Item) bool {
 	return item.Status == statusPending || item.Status == statusInProgress
 }
 
-// criteriaLeft keeps the order of the items given after how many wait for each and its priority.
+// criteriaLeft keeps the order of the items given after their iteration, how many wait for each and its priority.
 func (p plan) criteriaLeft(project records.Project, items []records.Item, ofClient bool) []StoryWithCriteria {
 	waiting := p.waitingFor(project)
 	listed := []StoryWithCriteria{}
@@ -125,7 +126,8 @@ func (p plan) criteriaLeft(project records.Project, items []records.Item, ofClie
 		}
 	}
 	slices.SortStableFunc(listed, func(a, b StoryWithCriteria) int {
-		return cmp.Or(cmp.Compare(b.WaitingItems, a.WaitingItems), cmp.Compare(slices.Index(Priorities, a.Priority), slices.Index(Priorities, b.Priority)))
+		return cmp.Or(cmp.Compare(a.Iteration, b.Iteration), cmp.Compare(b.WaitingItems, a.WaitingItems),
+			cmp.Compare(slices.Index(Priorities, a.Priority), slices.Index(Priorities, b.Priority)))
 	})
 	return listed
 }

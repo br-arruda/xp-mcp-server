@@ -29,7 +29,7 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
   list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
-  list criteria                      list the acceptance criteria not met of the open stories, first those of the stories that hold back the most open items
+  list criteria                      list the acceptance criteria not met of the open stories, by iteration, and in each first those of the stories that hold back the most open items
   show [story|spike]                 print a story or a spike whole, or only the sections that --only names
   show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel, or only the sections that --only names
   show settings                      print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
