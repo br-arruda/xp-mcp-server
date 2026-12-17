@@ -3,7 +3,8 @@
 **Date:** 2026-12-14
 **Status:** Accepted — extends ADR-004 and ADR-007. Revised in place on 2026-12-16, with another title and
 file name: it told how the database of a project was opened; it tells now how the files are written,
-beside a person and other assistants that write them too
+beside a person and other assistants that write them too.
+Revised in place on 2026-12-17: `xp setup` and its hooks
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -36,6 +37,15 @@ saved after it looked. The records must be readable at every moment, and nobody'
   the default. When two hosts each got one, the default gives way to the other in the join, since nobody wrote it. It has no
   name of a common folder of code, such as `bin/` or `target/`: those go in the `.gitignore` of each spike. Nor does
   it take the folders back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
+- **Hooks of git are offered, never imposed.** `xp setup` completes the root with `.pre-commit-config.yaml`, whose hooks
+  have fixed versions, and `.markdownlint.yaml`, by the same rules of the `.gitignore`: never over what a person wrote,
+  committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted.
+  The searches (secrets, private keys, large files, marks of a conflict) see every file; what rewrites sees only
+  markdown, and no code of a spike. The rules of markdown that only complain, and cannot correct, are off, so that the
+  hooks accept every file that xp writes. Installing the hooks downloads programs and makes each write slower, so the person
+  is asked, on each machine (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before
+  they are installed, so a failure of the network leaves no hook that would stop a commit. Who creates the repository is
+  told once about `xp setup`; no tool of the server runs it.
 - **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration, a
   discarded one in an iteration that ended as finished and a done one with no date are in files that can be
   read whole, and the commands can correct the first: they finish or discard the item, or move it once it is
@@ -50,7 +60,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and
   says how to go on.
 - **The configuration of the person does not change a record:** xp commits with no signature, hook or
-  conversion of line ends, whatever git is set to do.
+  conversion of line ends, whatever git is set to do. The hooks of `xp setup` run for now only in the commits of a person.
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what
   it left.
 - **An item is edited whole.** `xp edit` opens the file of the item as it is, and what is saved is checked by the
@@ -94,12 +104,18 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - The default in `.git/info/exclude` or in the configuration of xp — rejected: it would not reach another host, and
   the person would not find it where git users look.
 
+- The hooks installed by the first write, or by a tool of the server — rejected: what is downloaded and the time of
+  each write are for the person to accept.
+- Files of the hooks written by every write, as the `.gitignore` — rejected: who does not want them would delete them
+  each time.
+
 ## Consequences
 - The history tells what xp wrote from what a person did, and any state can be taken back with git.
 - Between the last comparison and the rename there is an instant in which a save of an editor is
   replaced. It is as short as two calls of the system, and no lock closes it, since editors take none.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
-- A file in the folder that is not of a record is never committed by xp, except the `.gitignore` at the root.
+- A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the
+  root.
 - An organization, a repository or a project with a name that the default has, such as `node_modules`, is ignored
   by it: a new record made there by hand is committed only when xp writes it. What xp creates is committed as any other.

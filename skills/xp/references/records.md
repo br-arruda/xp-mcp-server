@@ -25,6 +25,11 @@ and call `create_project`. On a new machine it first answers which programs it f
 are right, and give them in `programs` only with their yes. When there is more than one, the refusal lists them: ask which, and pass
 `project` in every call from then on. Never pick one yourself.
 
+**`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup`
+prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which
+also prints what its hooks do and download: show that, and run `xp setup --accept-hooks` only after a yes to it, or
+`--decline-hooks` after a no. Never accept for them.
+
 ## Reading
 
 - `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its

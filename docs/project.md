@@ -118,7 +118,7 @@ ships with it and tells the assistant how to use the server.
   git `origin`; choose the project by its label, or the only one; enforce the methodology's
   invariants; compute the order and what is next; say what a person has to correct in which file; and
   resolve the places of the artifacts, relative to the repository root when they are inside it.
-- **Talks to:** the records, through the store; the `config.toml` of the host, where it writes only the programs that the
+- **Talks to:** the records, through the store; the `config.toml` of the host, where it writes only what the
   person confirms.
 
 ### Store of the records

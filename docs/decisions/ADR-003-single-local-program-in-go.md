@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — revised in place on 2026-12-16: the program runs the `git` of the machine, also
-for the network; no database driver; the person confirms the programs that it calls
+for the network; no database driver; the person confirms the programs that it calls.
+Revised in place on 2026-12-17: `pre-commit`, only in `xp setup`
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -16,6 +17,8 @@ machine, because it is a single binary.
 - The language is Go, with the official MCP SDK, distributed as a single binary.
 - The program runs the `git` of the machine, for the records and for their remote (ADR-011). It opens no
   connection of its own. It also runs `sh`, to open the editor, and `ps` where there is no `/proc`.
+  Only `xp setup` runs `pre-commit`, which downloads the hooks of the records when the person accepts them (ADR-008), and
+  asks about its path.
 - It calls each program by its full path, the one that the person confirmed. The first project of a host asks,
   and the choice is kept in the file of the host (ADR-002). Any path that can be executed is valid, wherever it
   is. A host where nothing was confirmed works with the absolute path that the `PATH` finds, except to

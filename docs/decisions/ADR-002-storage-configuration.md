@@ -4,7 +4,8 @@
 **Status:** Accepted — revised in place on 2026-12-15: the server answers and changes the
 configuration. Revised in place on 2026-12-16: a file of each host says where the records are and their
 remote; the settings of a project are in its `project.md`; the texts of the items left the settings,
-since they are in the records; xp keeps in the file of the host the programs that the person confirms
+since they are in the records; xp keeps in the file of the host the programs that the person confirms.
+Revised in place on 2026-12-17: the answer about the hooks
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions and
@@ -16,15 +17,18 @@ them to a remote.
 Two configurations, by who they belong to.
 
 **Of the host:** `~/.config/xp/config.toml`, or `xp/config.toml` in `XDG_CONFIG_HOME`, written by the
-person. xp writes only the table `[programs]`, and only what the person confirmed (ADR-003).
+person. xp writes only the table `[programs]`, with what the person confirmed (ADR-003), and the table `[hooks]`, with
+what they answered.
 - `folder` is the repository of the records; without it, `~/.local/share/xp`. `remote` is the address
   of its remote; without it, the records stay on this host.
 - `[projects."<organization>/<repository>/<project>"]` gives another `folder`, with its own `remote`,
   to one project.
+- `[hooks]` has, by the folder of each repository of records, whether the person accepted its hooks on this host
+  (ADR-008). A no is kept too, so that nothing insists, and only `xp setup` asks again.
 - It is read again at each command and at each call of a tool. What is wrong in it is refused with its
   line, and xp never falls back to the default place.
 - The address of the remote becomes the `origin` of the repository of the records.
-- When xp writes its table, every other byte stays, comments and line ends included, and a link stays a link.
+- When xp writes a table, every other byte stays, comments and line ends included, and a link stays a link.
   It replaces the file at once, under a lock. A broken file, or a table written in a way that xp does not
   recognize, is refused and not written, and the message says what to write by hand.
 

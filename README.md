@@ -192,6 +192,19 @@ A `.gitignore` goes by names, so it does not see a password inside a file of cod
 already has: `git rm --cached` takes the file out of the next commits only, and the history, here and on the remote, still
 has it. Change that password or key where it is used.
 
+#### Hooks
+
+`xp setup` completes the repository of the records, or creates it: the `.gitignore` above, `.pre-commit-config.yaml` and
+`.markdownlint.yaml`. The first write that creates the repository reminds you of it. Run again, it changes nothing, and it
+never writes over a file that is there; one that you deleted it writes again.
+
+Then it asks about the hooks of [pre-commit](https://pre-commit.com/#install), which refuse a secret, a private key, a
+large file and the marks of a conflict, and correct the markdown. For now they run in the commits that you make there by hand, not in
+those of `xp`. They are installed on each machine, only with your yes: about 600 MB are downloaded, and each commit takes
+about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`, and `xp setup` asks again after a no.
+With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the remote,
+and `xp setup` has only the hooks to ask about.
+
 ### Editing by hand
 
 Edit, create and move these files with any editor: a story changes iteration when its file goes to another
@@ -204,7 +217,7 @@ To correct by hand:
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
-records and the `.gitignore` at the root, and any other file you put there is yours to commit.
+records and the files of `xp setup` at the root, and any other file you put there is yours to commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
@@ -234,8 +247,8 @@ the drafts and the files that you did not commit are still only here.
 
 ## Configuration
 
-`~/.config/xp/config.toml` is yours. `xp` writes only its table `[programs]` there, with what you confirm, and
-only when you confirm it:
+`~/.config/xp/config.toml` is yours. `xp` writes only the tables `[programs]` and `[hooks]` there, with what you
+confirm, and only when you confirm it:
 
 ```toml
 # Where the records are. Without it, ~/.local/share/xp.
@@ -255,6 +268,10 @@ ps = "/usr/bin/ps"
 sh = "/usr/bin/sh"
 # Found later, and not wanted: xp does not ask about them again.
 declined = ["/opt/other/bin/git"]
+
+# Whether you accepted the hooks of each repository of records on this machine.
+[hooks]
+"~/records" = true
 ```
 
 Changing `folder` moves nothing: move the old folder yourself.
@@ -365,6 +382,7 @@ xp list items --deleted
 xp show --deleted 1
 xp recover 1 done
 xp sync
+xp setup
 ```
 
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
