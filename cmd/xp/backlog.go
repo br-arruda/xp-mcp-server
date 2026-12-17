@@ -129,17 +129,46 @@ func (o sortOrder) sort(items []core.BacklogItem) {
 	})
 }
 
+// typeFilter is the type of the only items to show; with none, every type is shown.
+type typeFilter string
+
+func (f *typeFilter) String() string { return string(*f) }
+
+func (f *typeFilter) Set(value string) error {
+	for _, word := range itemTypeWords {
+		if value == word || value == typeLetters[word] {
+			*f = typeFilter(word)
+			return nil
+		}
+	}
+	return errors.New("use story or spike, or the letter S or K")
+}
+
+func (f *typeFilter) apply(backlog *core.Backlog) {
+	if *f == "" {
+		return
+	}
+	isOther := func(item core.BacklogItem) bool { return typeOf(item) != string(*f) }
+	for n := range backlog.Iterations {
+		iteration := &backlog.Iterations[n]
+		for _, state := range []*[]core.BacklogItem{&iteration.InProgress, &iteration.Ready, &iteration.Waiting, &iteration.UnknownStatus} {
+			*state = slices.DeleteFunc(*state, isOther)
+		}
+	}
+	backlog.Iterations = slices.DeleteFunc(backlog.Iterations, func(i core.BacklogIteration) bool { return len(i.Items()) == 0 })
+}
+
 // The table has the items of every state together; the other formats keep the states apart.
-func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder) error {
+func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter) error {
 	return writeTable(w, func(out *printer) {
 		out.printf("Project %s\n", backlog.Project)
 		if len(backlog.Iterations) == 0 {
-			out.printf("\nThere is no open iteration in this project.\n")
+			out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
 		}
 		for _, iteration := range backlog.Iterations {
 			items := iteration.Items()
 			order.sort(items)
-			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+len(items))
+			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
 			if len(items) > 0 {
 				out.printf("\n")
 				writeRow(out, func(c column) string { return strings.ToUpper(c.name) })

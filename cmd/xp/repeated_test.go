@@ -78,6 +78,7 @@ func TestAnyOtherFlagGivenTwiceIsRefusedInEveryCommandNamingIt(t *testing.T) {
 	for command, flag := range map[string]string{
 		"backlog --project feature-a --project feature-b":        "project",
 		"backlog --sort status --sort=priority":                  "sort",
+		"backlog --type story --type spike":                      "type",
 		"check -project feature-a --project feature-a":           "project",
 		"list projects --output json --output yaml":              "output",
 		"list iterations --status open --status closed":          "status",

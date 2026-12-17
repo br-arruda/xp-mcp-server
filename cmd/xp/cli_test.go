@@ -268,6 +268,7 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 		{[]string{"close", "iteration", "--output", "csv", "1"}, `xp close: invalid value "csv" for flag -output: use text, json or yaml`},
 		{[]string{"backlog", "--sort", "age"},
 			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, priority, status, estimate, created, title or needs`},
+		{[]string{"backlog", "--type", "bug"}, `xp backlog: invalid value "bug" for flag -type: use story or spike, or the letter S or K`},
 		{[]string{"create", "story", "--points", "two", "Story"},
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
 		{[]string{"show", "--deleted=perhaps", "1"}, `xp show: invalid boolean value "perhaps" for -deleted: parse error`},
@@ -616,9 +617,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"-h"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
-		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
+		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
 		{[]string{"check", "--help"}, "usage: xp check [flags]\n", []string{"-project", "-output"}},
-		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output"}},
+		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
 		{[]string{"show", "--help"}, "usage: xp show [story|spike] [flags] <number>\nAn iteration is shown with \"xp show iteration <number>\", " +
 			"the text of a story, a spike or an iteration with \"xp show text [story|spike|iteration] <number>\", " +
 			"and where the records and each artifact of the project live, the language of the records and their sections with \"xp show settings\".\n",

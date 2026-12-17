@@ -14,7 +14,7 @@ func sampleBacklog() core.Backlog {
 		return core.ItemLine{Number: number, State: state, Title: title, Points: points, TimeBox: timeBox, Needs: needs}
 	}
 	return core.Backlog{Project: "feature-a", Next: 78, Iterations: []core.BacklogIteration{
-		{Number: 6, Title: "The records in git", DoneItems: 3,
+		{Number: 6, Title: "The records in git", DoneItems: 3, OpenItems: 5,
 			InProgress: []core.BacklogItem{
 				{ItemLine: line(78, "in_progress", "Remote, offline first", 5, ""), CreatedAt: "2026-12-16T10:00:00.000Z"},
 			},
@@ -85,13 +85,14 @@ func TestTheBacklogIsSortedByTheInstantOfTheCreationAndADateWithNoTimeIsTheStart
 func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *testing.T) {
 	inZone(t, -3)
 	backlog := sampleBacklog()
+	backlog.Iterations[0].OpenItems = 6
 	first := &backlog.Iterations[0].InProgress[0]
 	first.StartedOn, first.StartedBy, first.StartedAt = "a-machine-with-a-long-name", "agent 7", "2026-12-17T01:32:10.000Z"
 	backlog.Iterations[0].InProgress = append(backlog.Iterations[0].InProgress,
 		core.BacklogItem{ItemLine: core.ItemLine{Number: 80, State: "in_progress", Title: "By hand"}, CreatedAt: "2026-12-16"})
 	var out strings.Builder
 
-	if err := writeBacklog(&out, backlog, nil); err != nil {
+	if err := writeBacklog(&out, backlog, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -121,7 +122,7 @@ Iteration 7: Nothing open    1 of 1 done
 func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}, nil); err != nil {
+	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 

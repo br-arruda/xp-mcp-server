@@ -235,6 +235,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	var order sortOrder
 	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
+	var only typeFilter
+	flags.Var(&only, "type", "only the ones of this `type`: story or spike, or its letter in the column TYPE, S or K")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -246,12 +248,13 @@ func printBacklog(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	only.apply(&backlog)
 	for _, iteration := range backlog.Iterations {
 		for _, state := range [][]core.BacklogItem{iteration.InProgress, iteration.Ready, iteration.Waiting, iteration.UnknownStatus} {
 			order.sort(state)
 		}
 	}
-	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order) })
+	return writeRecord(stdout, *output, backlog, func() error { return writeBacklog(stdout, backlog, order, only) })
 }
 
 func showItem(args []string, stdout io.Writer) error {

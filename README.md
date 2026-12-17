@@ -372,6 +372,7 @@ or a spike the type may be left out.
 xp backlog
 xp backlog --sort status,priority
 xp backlog --sort type,priority
+xp backlog --type spike
 xp check
 xp list projects
 xp list iterations --status closed
