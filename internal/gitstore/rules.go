@@ -23,6 +23,8 @@ var (
 	defaultMarkdown string
 )
 
+const hooksFile = ".pre-commit-config.yaml"
+
 // RootFiles are the names of what Prepare completes.
 func RootFiles() []string {
 	var names []string
@@ -34,7 +36,7 @@ func RootFiles() []string {
 
 var rootFiles = []rootFile{
 	{".gitignore", defaultRules, "The .gitignore of the records: secrets and generated files stay out", true},
-	{".pre-commit-config.yaml", defaultHooks, "The hooks of the records: no secret goes in, and the markdown is corrected", false},
+	{hooksFile, defaultHooks, "The hooks of the records: no secret goes in, and the markdown is corrected", false},
 	{".markdownlint.yaml", defaultMarkdown, "The rules of the markdown of the records", false},
 }
 
@@ -89,6 +91,12 @@ func (w writer) commitRootFile(file rootFile) error {
 		// Git reads no rules from a link or from a folder.
 		if !strings.HasPrefix(there.mode, "100") {
 			return nil
+		}
+		// The default is not of a person, and has to go in before the hooks can run.
+		if message != file.message {
+			if err := w.checkByHand(paths, "HEAD"); err != nil {
+				return err
+			}
 		}
 		if err := w.runOn(paths, "add", "--force"); err != nil {
 			return err

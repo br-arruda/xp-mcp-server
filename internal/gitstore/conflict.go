@@ -60,6 +60,7 @@ func (s Store) conclude(out *Outcome) error {
 	})
 }
 
+// addAll has the hooks look at what this host brings to the merge, since what arrived is already on the remote.
 // Git cannot add what is in neither the index nor the folder, as when its deletion is staged.
 func (w writer) addAll(files []string) error {
 	held, err := w.run(nil, "ls-files", "-z")
@@ -80,6 +81,9 @@ func (w writer) addAll(files []string) error {
 	paths = slices.DeleteFunc(paths, func(file string) bool { return slices.Contains(ignored, file) })
 	if len(paths) == 0 {
 		return nil
+	}
+	if err := w.checkByHand(paths, "HEAD", "MERGE_HEAD"); err != nil {
+		return err
 	}
 	return w.runOn(paths, "add", "--force", "--all")
 }

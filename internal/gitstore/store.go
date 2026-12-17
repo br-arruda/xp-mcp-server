@@ -20,12 +20,21 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-type Store struct{ root, folder, remote string }
+type Store struct {
+	root, folder, remote string
+	checks               bool
+}
 
 // New takes the root of the repository, the folder in it where the paths of the records start, and the
 // address that its origin must have; with an empty one, the remotes are left alone.
 func New(root, folder, remote string) Store {
 	return Store{root: root, folder: folder, remote: remote}
+}
+
+// WithHooks answers the store whose commits go through the hooks of the records, or not.
+func (s Store) WithHooks(accepted bool) Store {
+	s.checks = accepted
+	return s
 }
 
 // Change is what a write asks for, and it is done in this order: the files and what is removed are where the
@@ -198,6 +207,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseOver(waiting, change); err != nil {
 		return err
 	}
+	if err := w.checkChange(change, seen.contents); err != nil {
+		return err
+	}
 	return w.apply(change, seen.contents)
 }
 
@@ -351,6 +363,9 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	paths = slices.DeleteFunc(paths, func(file string) bool { return !slices.Contains(still, file) })
 	if len(paths) == 0 {
 		return waiting, nil
+	}
+	if err := w.checkByHand(paths, "HEAD"); err != nil {
+		return nil, err
 	}
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
 		return nil, err

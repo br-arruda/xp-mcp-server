@@ -1,0 +1,283 @@
+package gitstore_test
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
+)
+
+const ofRepository = "acme/repo/"
+
+// withHooks is sample with the hooks accepted.
+func withHooks(t *testing.T) (store gitstore.Store, root, preCommit string) {
+	t.Helper()
+	store, root = sample(t)
+	prepare(t, store, hooksFile, markdownFile)
+	return store.WithHooks(true), root, gittest.FalsePreCommit(t)
+}
+
+func checkHooksRefuse(t *testing.T, root string, err error, says ...string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("it was not refused")
+	}
+	for _, part := range says {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("the refusal is %q, want %q in it", err, part)
+		}
+	}
+	checkNowhere(t, root, gittest.Secret, err.Error())
+}
+
+// checkNowhere looks in what was said and in what git has, also what no commit holds.
+func checkNowhere(t *testing.T, root, secret, said string) {
+	t.Helper()
+	if strings.Contains(said, secret) {
+		t.Errorf("the secret is in %q", said)
+	}
+	for line := range strings.Lines(gittest.Git(t, root, "cat-file", "--batch-all-objects", "--batch-check")) {
+		fields := strings.Fields(line)
+		if strings.Contains(gittest.Git(t, root, "cat-file", "-p", fields[0]), secret) {
+			t.Errorf("the secret is in the %s %s", fields[1], fields[0])
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, ".git", "xp-check")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("what was checked is still there (%v)", err)
+	}
+}
+
+func checkHookCalls(t *testing.T, preCommit string, want ...string) {
+	t.Helper()
+	if got := gittest.HookCalls(t, preCommit); !slices.Equal(got, want) {
+		t.Errorf("the hooks were called with\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func key() string { return "-----BEGIN " + "PRIVATE KEY-----\n" }
+
+func TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule(t *testing.T) {
+	for name, test := range map[string]struct {
+		text string
+		says []string
+	}{
+		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{story + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
+		"a private key":        {"\n" + key(), []string{story + ":10: ", "detect-private-key", "take it out"}},
+		"a hook of the person": {"\nFOREIGN\n", []string{"the hook of-the-person says:\n" + ofRepository + story + " is foreign"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, _ := withHooks(t)
+			was := commits(t, root)
+
+			err := write(store, "more", story, before+test.text)
+
+			checkHooksRefuse(t, root, err, append(test.says, "so nothing was written")...)
+			checkContent(t, root, story, before)
+			checkStatus(t, root, "")
+			if now := commits(t, root); !slices.Equal(now, was) {
+				t.Errorf("there is a commit more: %v", now)
+			}
+		})
+	}
+}
+
+func TestWhatAHookOfThePersonSaysIsLeftOutBesideASecret(t *testing.T) {
+	store, root, _ := withHooks(t)
+
+	err := write(store, "more", story, before+"FOREIGN "+gittest.Secret+"\n")
+
+	checkHooksRefuse(t, root, err, "false-rule")
+	if strings.Contains(err.Error(), "of-the-person") {
+		t.Errorf("the refusal is %q, want no output that could show the secret", err)
+	}
+}
+
+func TestAWriteIsCommittedAsTheHooksCorrectItAndWhatOnlyComplainsRefusesNothing(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+
+	mustWrite(t, store, "more", story, before+"more  \nCOMPLAINT\n")
+
+	checkContent(t, root, story, before+"more\nCOMPLAINT\n")
+	checkCommits(t, root, "more M "+story)
+	checkStatus(t, root, "")
+	checkHookCalls(t, preCommit, "run "+ofRepository+story, "run "+ofRepository+story)
+}
+
+func TestTheTextIsWrittenUncorrectedWhenTheCorrectionWouldChangeWhatXPReads(t *testing.T) {
+	store, root, _ := withHooks(t)
+	text := strings.Replace(before, "title: a\n", "title: |\n  a\n   \n  b\n", 1)
+
+	mustWrite(t, store, "more", story, text)
+
+	checkContent(t, root, story, text)
+}
+
+func TestOnlyTheFilesOfTheWriteAreCheckedAndNotWhatOnlyChangesPlace(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+	byHand(t, root, "sample/it01/notes.md", gittest.Secret)
+	gittest.WriteFile(t, filepath.Join(root, "notes.txt"), gittest.Secret)
+
+	if err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
+		return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: "sample/it01/S002.md"}}}, nil
+	}, noAnswer); err != nil {
+		t.Fatal(err)
+	}
+
+	checkHookCalls(t, preCommit)
+	gittest.Git(t, root, "mv", ofRepository+"sample/it01/S002.md", ofRepository+story)
+	mustWrite(t, store, "more", "sample/it01/S003.md", before)
+	checkHookCalls(t, preCommit, "run "+ofRepository+"sample/it01/S003.md")
+}
+
+func TestASecretThatWasAlreadyCommittedRefusesNoOtherChangeOfItsFile(t *testing.T) {
+	store, _, _ := withHooks(t)
+	text := before + "\n" + gittest.Secret + "\n"
+	mustWrite(t, store.WithHooks(false), "old", story, text)
+
+	mustWrite(t, store, "more", story, text+"more\n")
+}
+
+func TestWhatWasChangedByHandIsCheckedBeforeXPCommitsIt(t *testing.T) {
+	store, root, _ := withHooks(t)
+	byHand(t, root, story, before+"\nby hand "+gittest.Secret+"\n")
+	other := "sample/it01/S002.md"
+
+	checkHooksRefuse(t, root, write(store, "other", other, before), filepath.Join(root, ofRepository, story)+":10: ", "changed by hand", "take it out")
+	if err := store.Read(func(tree fs.FS) error { _, err := fs.ReadFile(tree, story); return err }); err != nil {
+		t.Errorf("Read() error = %v", err)
+	}
+	byHand(t, root, story, before+"\nby hand "+gittest.Secret+" gitleaks:allow  \n")
+	mustWrite(t, store, "other", other, before)
+
+	checkContent(t, root, story, before+"\nby hand "+gittest.Secret+" gitleaks:allow\n")
+	checkCommits(t, root, "other A "+other, "sample it01: S001 changed by hand M "+story)
+	checkStatus(t, root, "")
+}
+
+func TestWhatThePersonSavesWhileTheHooksRunIsNotLostNorCommittedUnseen(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+	byHand(t, root, story, before+"by hand\n")
+	file := filepath.Join(root, ofRepository, story)
+	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "rm "+preCommit+"/meanwhile; echo 'later  ' >> "+file+"\n")
+
+	mustWrite(t, store, "other", "sample/it01/S002.md", before)
+
+	checkContent(t, root, story, before+"by hand\nlater\n")
+	checkStatus(t, root, "")
+}
+
+func TestARootFileChangedByHandIsCheckedAndTheDefaultIsNot(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+	gittest.WriteFile(t, filepath.Join(root, ".gitignore"), gittest.Secret+"\n")
+
+	checkHooksRefuse(t, root, write(store, "more", story, before+"more\n"), filepath.Join(root, ".gitignore")+":1: ")
+
+	if err := os.Remove(filepath.Join(root, ".gitignore")); err != nil {
+		t.Fatal(err)
+	}
+	gittest.HookCalls(t, preCommit)
+	mustWrite(t, store, "more", story, before+"more\n")
+	checkHookCalls(t, preCommit, "run "+ofRepository+story)
+}
+
+func TestHooksThatWereNotAcceptedAreNotCalled(t *testing.T) {
+	store, _, preCommit := withHooks(t)
+
+	mustWrite(t, store.WithHooks(false), "more", story, before+gittest.Secret+"  \n")
+
+	checkHookCalls(t, preCommit)
+}
+
+func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T) {
+	for name, test := range map[string]struct {
+		spoil func(t *testing.T, root, preCommit string)
+		says  string
+	}{
+		"no network":    {func(t *testing.T, _, preCommit string) { gittest.WriteFile(t, filepath.Join(preCommit, "broken"), "") }, "no network"},
+		"no pre-commit": {func(t *testing.T, _, preCommit string) { t.Setenv("PATH", onlyGit(t)) }, "https://pre-commit.com/#install"},
+		"no configuration": {func(t *testing.T, root, _ string) {
+			if err := os.Remove(filepath.Join(root, hooksFile)); err != nil {
+				t.Fatal(err)
+			}
+		}, "no configuration"},
+		"it takes too long": {func(t *testing.T, _, preCommit string) {
+			gitstore.HooksTakeOnly(t, 100)
+			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 20\n")
+		}, "did not end in"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, preCommit := withHooks(t)
+			test.spoil(t, root, preCommit)
+
+			err := write(store, "more", story, before+"more\n")
+
+			checkHooksRefuse(t, root, err, test.says, "could not run, so nothing was written", "xp setup writes and downloads", "only with the yes of the person: xp setup --decline-hooks")
+			checkContent(t, root, story, before)
+			mustWrite(t, store.WithHooks(false), "more", story, before+"more\n")
+		})
+	}
+}
+
+func onlyGit(t *testing.T) string {
+	t.Helper()
+	first, _, _ := strings.Cut(strings.SplitAfterN(os.Getenv("PATH"), ":", 2)[1], ":")
+	return first
+}
+
+func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll(t *testing.T) {
+	here, _, remote := twoHosts(t)
+	here.Store = here.WithHooks(true)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.mustSync(t)
+	gitstore.FetchRecently(t)
+	gittest.FalsePreCommit(t)
+	was := gittest.Git(t, remote, "rev-parse", "main")
+	byHand(t, here.root, story, before+"\n"+gittest.Secret+"\n")
+
+	out := here.Sync()
+
+	checkHooksRefuse(t, here.root, errors.New(out.Reason), story+":10: ", "false-rule")
+	if now := gittest.Git(t, remote, "rev-parse", "main"); now != was {
+		t.Error("something was sent")
+	}
+	byHand(t, here.root, story, before)
+	mustWrite(t, here.Store, "more", story, titled("more"))
+	if out := here.Exchange(); out.Waiting > 0 || out.Reason != "" {
+		t.Errorf("after the correction Exchange() = %+v, want all sent", out)
+	}
+}
+
+func TestTheConclusionOfAMergeChecksWhatThisHostBringsAndNotWhatArrived(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.mustSync(t)
+	there.mustSync(t)
+	here.Store = here.WithHooks(true)
+	gittest.FalsePreCommit(t)
+	arrived := titled("there") + "\narrived " + gittest.Secret + "\n"
+	mustWrite(t, there.Store, "there", story, arrived)
+	there.mustSync(t)
+	mustWrite(t, here.Store, "here", story, titled("here"))
+	if out := here.Sync(); len(out.Conflicts) != 1 {
+		t.Fatalf("Sync() = %+v, want a conflict", out)
+	}
+
+	byHand(t, here.root, story, arrived+"\nsolved "+key())
+	out := here.Sync()
+	if out.Concluded || !strings.Contains(out.Reason, "detect-private-key") {
+		t.Errorf("Sync() = %+v, want the private key refused", out)
+	}
+	byHand(t, here.root, story, arrived+"\nsolved  \n")
+	if out := here.Sync(); !out.Concluded || out.Reason != "" {
+		t.Errorf("Sync() = %+v, want the merge concluded", out)
+	}
+	checkContent(t, here.root, story, arrived+"\nsolved\n")
+	checkStatus(t, here.root, "")
+}

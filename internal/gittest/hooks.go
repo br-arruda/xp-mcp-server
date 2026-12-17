@@ -1,0 +1,86 @@
+package gittest
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Secret is what the gitleaks of FalsePreCommit finds, in a line where nothing allows it.
+const Secret = "sesame-" + "1234"
+
+// FalsePreCommit puts first in the PATH one that does, as the real one prints it, what the hooks of the records do: it
+// refuses Secret and a private key, takes the spaces from the end of a line of markdown, and only complains of a
+// COMPLAINT. A hook that is not of xp refuses FOREIGN, and with a file named broken in the folder answered nothing can run.
+// Each call is a line of the file calls, with the files that it looked at.
+func FalsePreCommit(t *testing.T) (folder string) {
+	t.Helper()
+	folder = t.TempDir()
+	script := `#!/bin/sh
+if [ "$1" != run ]; then echo "$1" >> ` + folder + `/calls; exit 0; fi
+if [ -e ` + folder + `/broken ]; then echo "An unexpected error has occurred: no network"; exit 3; fi
+if [ ! -f .pre-commit-config.yaml ]; then echo "An error has occurred: no configuration"; exit 1; fi
+result=0
+staged=$(git diff --cached --name-only --no-renames --diff-filter=d)
+echo "run $(echo $staged)" >> ` + folder + `/calls
+[ ! -e ` + folder + `/meanwhile ] || sh ` + folder + `/meanwhile
+finish() { if [ -n "$out" ]; then result=1; printf '%s\n%s\n\n%s\n\n' "$1...Failed" "- hook id: $1
+- exit code: 1" "$out"; else echo "$1...Passed"; fi; }
+out=
+for file in $staged; do
+	added=$(git diff --cached -U0 -- "$file" | grep '^+' | grep '` + Secret + `' | grep -v gitleaks:allow)
+	[ -z "$added" ] || out="$out
+Finding:     $added
+Fingerprint: $file:false-rule:$(grep -n '` + Secret + `' "$file" | grep -v gitleaks:allow | head -n 1 | cut -d: -f1)"
+done
+case "$SKIP" in *gitleaks*) echo "gitleaks...Skipped" ;; *) finish gitleaks ;; esac
+out=
+for file in $staged; do ! grep -q 'BEGIN.*PRIVATE KEY' "$file" || out="Private key found: $file"; done
+finish detect-private-key
+out=
+for file in $staged; do ! grep -q FOREIGN "$file" || out="$file is foreign"; done
+finish of-the-person
+out=
+for file in $staged; do case "$file" in *.md)
+	sed 's/ *$//' "$file" > .git/fixed
+	cmp -s .git/fixed "$file" || { cat .git/fixed > "$file"; out="Fixing $file"; } ;;
+esac; done
+finish trailing-whitespace
+out=
+for file in $staged; do ! grep -q COMPLAINT "$file" || out="$file complains"; done
+finish markdownlint-cli2
+exit $result
+`
+	if err := errors.Join(os.WriteFile(filepath.Join(folder, "pre-commit"), []byte(script), 0o700), os.WriteFile(filepath.Join(folder, "calls"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	return folder
+}
+
+// AcceptHooks makes the host of IsolateFromTheUser one where the hooks of the records were accepted.
+func AcceptHooks(t *testing.T) (preCommit string) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	config := filepath.Join(home, ".config", "xp", "config.toml")
+	content, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	WriteFile(t, config, strings.Replace(string(content), "\"~/.local/share/xp\" = false", "\"~/.local/share/xp\" = true", 1))
+	WriteFile(t, filepath.Join(home, ".local", "share", "xp", ".pre-commit-config.yaml"), "repos: []\n")
+	return FalsePreCommit(t)
+}
+
+// HookCalls answers the calls of FalsePreCommit since the last time.
+func HookCalls(t *testing.T, folder string) []string {
+	t.Helper()
+	calls := filepath.Join(folder, "calls")
+	content, err := os.ReadFile(calls)
+	if err = errors.Join(err, os.WriteFile(calls, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	return strings.FieldsFunc(string(content), func(r rune) bool { return r == '\n' })
+}

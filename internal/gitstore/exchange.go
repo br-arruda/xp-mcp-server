@@ -76,6 +76,19 @@ type stuck struct{ error }
 
 func (s stuck) Unwrap() error { return s.error }
 
+// held is what a hook refuses, which the next write may find corrected.
+type held struct{ error }
+
+func (h held) Unwrap() error { return h.error }
+
+func heldByHooks(err error) error {
+	_, refused := errors.AsType[Refused](err)
+	if _, unable := errors.AsType[Unable](err); refused || unable {
+		return held{err}
+	}
+	return err
+}
+
 // position is where this host is and where it last saw the remote, with how many commits only each has.
 type position struct {
 	branch, head, tip, known string
@@ -199,7 +212,8 @@ func (left state) isPaused(now time.Time) bool {
 }
 
 func (left state) asksForTheNetwork(at position, now time.Time) bool {
-	return left.isOld(now) || (at.ahead > 0 || left.Stuck != "") && left.Stuck != at.mark()
+	isStuck := left.Stuck == at.mark() || left.Stuck == at.mark()+at.head
+	return left.isOld(now) || (at.ahead > 0 || left.Stuck != "") && !isStuck
 }
 
 // Exchange sends what waits here and brings what is new on the remote, when it is time to; it never
@@ -263,6 +277,8 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	left := state{Fetched: time.Now(), Reason: out.Reason}
 	if _, isStuck := errors.AsType[stuck](err); isStuck {
 		left.Stuck = at.mark()
+	} else if _, isHeld := errors.AsType[held](err); isHeld {
+		left.Stuck = at.mark() + at.head
 	} else if err != nil {
 		left.Fetched = time.Time{}
 		if time.Since(started) >= slow {

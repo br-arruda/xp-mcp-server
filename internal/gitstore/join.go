@@ -43,7 +43,7 @@ func (s Store) join(asked bool, out *Outcome) error {
 			return stuck{err}
 		}
 		if err := w.commitAllByHand(); err != nil {
-			return err
+			return heldByHooks(err)
 		}
 		if at, err = w.position(); err != nil || at.tip == "" {
 			return err
