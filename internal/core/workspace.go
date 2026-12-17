@@ -162,6 +162,10 @@ func (w Workspace) problems(found []records.Problem) []string {
 
 // The path is whole, because who corrects the record opens its file.
 func (w Workspace) withWholePath(problem records.Problem) records.Problem {
+	label, _, _ := strings.Cut(problem.Path, "/")
+	if problem.IsMissing && w.storeOf(label).IsMerging() {
+		problem.Text = "a merge of the records is open, so conclude it with xp sync first; if this is still so then, " + problem.Text
+	}
 	problem.Path = w.pathOf(problem.Path)
 	return problem
 }

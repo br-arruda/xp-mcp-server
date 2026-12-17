@@ -361,6 +361,6 @@ func TestAFolderWithoutItsFileIsToldByWhatItWouldBe(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkProblems(t, project, []expected{
-		{iterationPath, 0, "remove the folder if it is not of an iteration"}, {spikePath, 0, "remove the folder if it is not of a spike"},
+		{iterationPath, 0, "create it, or move the folder, with all that is in it, out of the records"}, {spikePath, 0, "create it, or move the folder, with all that is in it, out of the records"},
 	})
 }

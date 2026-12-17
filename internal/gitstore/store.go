@@ -150,7 +150,10 @@ func (w writer) open() error {
 	if err := w.setOrigin(); err != nil {
 		return err
 	}
-	return w.finishJoin()
+	if err := w.finishJoin(); err != nil {
+		return err
+	}
+	return w.whole().finishMerge()
 }
 
 func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {

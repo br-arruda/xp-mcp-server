@@ -33,7 +33,7 @@ func (s Store) conclude(out *Outcome) error {
 		if at, err := w.position(); err != nil || !at.merging {
 			return err
 		}
-		takeBack, err := w.concludeSpikes()
+		takeBack, err := w.concludeSpikes("HEAD")
 		defer func() {
 			if err != nil {
 				err = errors.Join(err, takeBack())
@@ -185,4 +185,9 @@ func (w writer) hasMarks(file string, inConflict bool) (bool, error) {
 		sides += "\n" + had + "\n"
 	}
 	return slices.ContainsFunc(marks, func(mark string) bool { return !strings.Contains(sides, "\n"+mark+"\n") }), nil
+}
+
+func (s Store) IsMerging() bool {
+	_, err := os.Stat(s.git("MERGE_HEAD"))
+	return err == nil
 }

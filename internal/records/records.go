@@ -90,6 +90,8 @@ type Problem struct {
 	// Record is the one, as RecordOf names it, that a file out of its place or with almost its name
 	// may stand for.
 	Record string
+	// The folder of the record is there, and its file is not.
+	IsMissing bool
 }
 
 func (p Problem) Error() string {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -15,7 +16,7 @@ import (
 )
 
 // goAlongInJoin answers what is beside the code of a spike and in no commit, and where it goes after the moves of the
-// join, when the other host took the spike to another iteration. It refuses the join when git would see there what it
+// join, as the folder of each spike that the other host took to another iteration, or out, with no place. It refuses the join when git would see there what it
 // ignores here, or when something is in the way. The rules are of a .gitignore that is here no more, and hid it.
 func (w writer) goAlongInJoin(a advance, before, after entries, rules map[string]string) ([]records.Move, error) {
 	answer, err := w.run(nil, "ls-files", "--others", "-z")
@@ -36,7 +37,7 @@ func (w writer) goAlongInJoin(a advance, before, after entries, rules map[string
 		moved := a.afterTheMoves(file)
 		to := moved
 		for _, move := range moves {
-			if inPath(moved, move.From) {
+			if move.To != "" && inPath(moved, move.From) {
 				to = move.To + strings.TrimPrefix(moved, move.From)
 			}
 		}
@@ -49,7 +50,7 @@ func (w writer) goAlongInJoin(a advance, before, after entries, rules map[string
 		}
 	}
 	if err := w.refuseInTheWay(a, along, after); err != nil || len(hidden) == 0 {
-		return along, err
+		return moves, err
 	}
 	found, err := w.rulesOver(hidden, after, left)
 	if err != nil {
@@ -58,7 +59,7 @@ func (w writer) goAlongInJoin(a advance, before, after entries, rules map[string
 	if err := w.refuseNoLongerIgnored(hidden, found, "run xp sync"); err != nil {
 		return nil, stuck{err}
 	}
-	return along, nil
+	return moves, nil
 }
 
 func (w writer) hiddenAmong(files []string, rules map[string]string) (map[string]bool, error) {
@@ -76,12 +77,13 @@ func (w writer) hiddenAmong(files []string, rules map[string]string) (map[string
 	return found, err
 }
 
-// movedIn answers the items that are in one other place after. One that is in two, or in none, has no place to go to.
+// movedIn answers the spikes that are in one other place after, or in none. One that is in two has no place to go to.
 func (e entries) movedIn(after entries) []records.Move {
 	var moves []records.Move
 	now := after.places()
 	for item, was := range e.places() {
-		if is := now[item]; len(was) == 1 && len(is) == 1 && was[0] != is[0] {
+		is := append(now[item], "")
+		if path.Ext(item) != ".md" && len(was) == 1 && len(is) < 3 && was[0] != is[0] {
 			moves = append(moves, records.Move{From: was[0], To: is[0]})
 		}
 	}
@@ -98,14 +100,17 @@ func (a advance) afterTheMoves(file string) string {
 }
 
 func (w writer) refuseInTheWay(a advance, along []records.Move, after entries) error {
-	for _, move := range along {
-		if err := w.refuseThroughLink(move.To); err != nil {
-			return stuck{err}
+	folders := map[string]bool{}
+	for file := range after {
+		for folder := path.Dir(file); !folders[folder]; folder = path.Dir(folder) {
+			folders[folder] = true
 		}
+	}
+	for _, move := range along {
 		_, err := os.Lstat(w.Path(move.To))
-		isThere := err == nil && a.beforeTheMoves(move.To) != ""
-		for file := range after {
-			isThere = isThere || inPath(file, move.To) || inPath(move.To, file)
+		isThere := err == nil && a.beforeTheMoves(move.To) != "" || folders[move.To]
+		for place := move.To; place != "."; place = path.Dir(place) {
+			isThere = isThere || after[place] != ""
 		}
 		if isThere {
 			return stuck{fmt.Errorf("another host moved the spike of %s, and %s is in its place there, so nothing arrives; move one of the two, and run xp sync",
@@ -118,21 +123,19 @@ func (w writer) refuseInTheWay(a advance, along []records.Move, after entries) e
 // rulesOver answers each .gitignore that there will be over the files: the one that arrives or stays in git, or the one
 // that is only in the folder, by where it goes.
 func (w writer) rulesOver(files []records.Move, after entries, left map[string]string) (map[string]string, error) {
-	rules, objects := map[string]string{}, map[string]string{}
+	rules, objects, seen := map[string]string{}, map[string]string{}, map[string]bool{}
 	for _, file := range files {
-		for folder := path.Dir(file.To); ; folder = path.Dir(folder) {
+		for folder := path.Dir(file.To); !seen[folder]; folder = path.Dir(folder) {
+			seen[folder] = true
 			rule := path.Join(folder, ".gitignore")
 			if mode, object, _ := strings.Cut(after[rule], " "); strings.HasPrefix(mode, "100") {
 				objects[rule] = object
-			} else if here := cmp.Or(left[rule], rule); (left[rule] != "" || after[rule] == asItIsHere) && rules[rule] == "" {
+			} else if here := cmp.Or(left[rule], rule); left[rule] != "" || after[rule] == asItIsHere {
 				text, err := os.ReadFile(w.Path(here))
 				if err != nil {
 					return nil, err
 				}
 				rules[rule] = string(text)
-			}
-			if folder == "." {
-				break
 			}
 		}
 	}
@@ -152,35 +155,68 @@ func (w writer) addTexts(rules, objects map[string]string) error {
 	return err
 }
 
-// take moves what is in no commit, and leaves no empty folder behind, which would be a record with no file.
-func (w writer) take(move records.Move) error {
-	if err := w.refuseThroughLink(move.From, move.To); err != nil {
-		return err
+// take moves what is left of the folder of a spike, which is in no commit, over nothing that is there. An empty folder
+// would be a record with no file, so none is left behind. It notes what it moved.
+func (w writer) take(move records.Move, done *[]records.Move) error {
+	if _, err := os.Lstat(w.Path(move.From)); err != nil {
+		return nil
 	}
-	from, to := w.Path(move.From), w.Path(move.To)
-	if err := errors.Join(os.MkdirAll(filepath.Dir(to), 0o700), renameToNothing(from, to)); err != nil {
-		return err
+	if move.To != "" {
+		if err := errors.Join(w.refuseThroughLink(move.From, move.To), w.takeInto(move, done)); err != nil {
+			return err
+		}
 	}
-	for parent := filepath.Dir(from); parent != filepath.Clean(w.root) && os.Remove(parent) == nil; {
+	var folders []string
+	err := filepath.WalkDir(w.Path(move.From), func(file string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() {
+			folders = append(folders, file)
+		}
+		return err
+	})
+	for _, folder := range slices.Backward(folders) {
+		_ = os.Remove(folder)
+	}
+	for parent := w.Path(path.Dir(move.From)); parent != filepath.Clean(w.root) && os.Remove(parent) == nil; {
 		parent = filepath.Dir(parent)
 	}
-	return nil
+	return err
+}
+
+func (w writer) takeInto(move records.Move, done *[]records.Move) error {
+	from, to := w.Path(move.From), w.Path(move.To)
+	there, err := os.Lstat(to)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(to), 0o700), os.Rename(from, to)); err != nil {
+			return err
+		}
+		*done = append(*done, move)
+		return nil
+	}
+	if here, hereErr := os.Lstat(from); errors.Join(err, hereErr) != nil || !here.IsDir() || !there.IsDir() {
+		return errors.Join(err, hereErr)
+	}
+	inside, err := os.ReadDir(from)
+	for _, entry := range inside {
+		name := "/" + entry.Name()
+		err = errors.Join(err, w.takeInto(records.Move{From: move.From + name, To: move.To + name}, done))
+	}
+	return err
 }
 
 // takeAll answers how to put back what it took, also when it fails.
-func (w writer) takeAll(along []records.Move) (undo func() error, err error) {
-	done := 0
+func (w writer) takeAll(moves []records.Move) (undo func() error, err error) {
+	var done []records.Move
 	undo = func() (err error) {
-		for _, move := range slices.Backward(along[:done]) {
-			err = errors.Join(err, unlessChanged(w.take(records.Move{From: move.To, To: move.From})))
+		for _, move := range slices.Backward(done) {
+			from := w.Path(move.From)
+			err = errors.Join(err, os.MkdirAll(filepath.Dir(from), 0o700), unlessChanged(renameToNothing(w.Path(move.To), from)))
 		}
 		return err
 	}
-	for _, move := range along {
-		if err := w.take(move); err != nil {
+	for _, move := range moves {
+		if err := w.take(move, &done); err != nil {
 			return undo, err
 		}
-		done++
 	}
 	return undo, nil
 }
@@ -189,8 +225,8 @@ func (w writer) takeAll(along []records.Move) (undo func() error, err error) {
 const asItIsHere = "as it is here"
 
 // concludeSpikes takes to its place, before the merge is judged, what git does not have of each spike. Until then
-// it waits where it was, so that a merge that is left finds it there.
-func (w writer) concludeSpikes() (undo func() error, err error) {
+// it waits where it was, so that a merge that is left finds it there. The commit is the last one before the merge.
+func (w writer) concludeSpikes(commit string) (undo func() error, err error) {
 	undo = func() error { return nil }
 	held, err := w.run(nil, "ls-files", "-z")
 	if err != nil {
@@ -200,7 +236,7 @@ func (w writer) concludeSpikes() (undo func() error, err error) {
 	for _, file := range w.there(split(held)) {
 		after[file] = asItIsHere
 	}
-	before, err := w.entriesOf("HEAD")
+	before, err := w.entriesOf(commit)
 	if err != nil {
 		return undo, err
 	}
@@ -213,9 +249,31 @@ func (w writer) concludeSpikes() (undo func() error, err error) {
 	if err := w.addTexts(rules, objects); err != nil {
 		return undo, err
 	}
-	along, err := w.goAlongInJoin(advance{}, before, after, rules)
+	moves, err := w.goAlongInJoin(advance{}, before, after, rules)
 	if err != nil {
 		return undo, err
 	}
-	return w.takeAll(along)
+	return w.takeAll(moves)
+}
+
+// finishMerge does what is left of a merge that the person concluded with git, and not with xp sync.
+func (w writer) finishMerge() error {
+	kept, err := os.ReadFile(w.git(mergeFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if _, open := os.Stat(w.git("MERGE_HEAD")); err != nil || open == nil {
+		return err
+	}
+	before, merged, _ := strings.Cut(string(kept), " ")
+	isDone, err := w.isInside(merged, "HEAD")
+	if err != nil {
+		return err
+	}
+	if isDone {
+		if undo, err := w.concludeSpikes(before); err != nil {
+			return errors.Join(err, undo())
+		}
+	}
+	return os.Remove(w.git(mergeFile))
 }

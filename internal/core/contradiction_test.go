@@ -1,11 +1,14 @@
 package core_test
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 // Iteration 1 is closed by hand with story 1 pending and story 2 done with no date; iteration 2 has story 3.
@@ -119,6 +122,25 @@ func TestTheListsMarkTheItemThatHasSomethingToCorrect(t *testing.T) {
 	for _, item := range readBacklog(t, workspace).Iterations[0].Items() {
 		if want := item.Title != "Right"; item.ToCorrect != want {
 			t.Errorf("%q in the backlog is marked %t, want %t", item.Title, item.ToCorrect, want)
+		}
+	}
+}
+
+func TestAFolderWithNoRecordIsKeptOutOfTheRecordsAndWaitsForTheMergeThatIsOpen(t *testing.T) {
+	workspace := newProject(t)
+	createSpike(t, workspace, "1", "Probe")
+	writeByHand(t, "sample/it01/K001/code.py", "mine")
+	if err := os.Remove(pathOf("sample/it01/K001/README.md")); err != nil {
+		t.Fatal(err)
+	}
+	says := "the file does not exist; create it, or move the folder, with all that is in it, out of the records"
+	for _, before := range []string{"", "a merge of the records is open, so conclude it with xp sync first; if this is still so then, "} {
+		if before != "" {
+			gittest.WriteFile(t, filepath.Join(repository(), ".git", "MERGE_HEAD"), "")
+		}
+		check, err := workspace.Check("")
+		if want := pathOf("sample/it01/K001/README.md") + ": " + before + says; err != nil || len(check.Problems) != 1 || check.Problems[0] != want {
+			t.Errorf("Check() = %q (%v), want %q", check.Problems, err, want)
 		}
 	}
 }

@@ -128,9 +128,13 @@ func (w writer) refuseNoLongerIgnored(hidden []records.Move, rules map[string]st
 	if err != nil {
 		return err
 	}
+	isIgnored := map[string]bool{}
+	for _, file := range ignored {
+		isIgnored[file] = true
+	}
 	var seen []string
 	for _, file := range hidden {
-		if slices.Contains(ignored, file.To) {
+		if isIgnored[file.To] {
 			continue
 		}
 		name := w.Path(file.From)
@@ -143,7 +147,7 @@ func (w writer) refuseNoLongerIgnored(hidden []records.Move, rules map[string]st
 		return nil
 	}
 	return fmt.Errorf("git ignores files of a spike now, and would not ignore them after this: %s; "+
-		"nothing was changed; put the rule in the .gitignore of the spike, or take the files out of it, and %s", strings.Join(seen, "; "), again)
+		"nothing was changed; put the rule in the .gitignore of the spike, or, when it is already there, move them out of the spike, and %s", strings.Join(seen, "; "), again)
 }
 
 func (w writer) paths(files []string) string {

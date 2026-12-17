@@ -81,7 +81,7 @@ func (w writer) joinWith(at position, asked bool, out *Outcome) error {
 	for _, file := range joined.Conflicts {
 		out.Conflicts = append(out.Conflicts, w.Path(file))
 	}
-	return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, and a merge was opened; correct each file and run xp sync again, "+
+	return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, and a merge was opened; correct each file and run xp sync again, and not git add -A, "+
 		"or leave it with git merge --abort in %s", joined.inWords(), w.root)}
 }
 

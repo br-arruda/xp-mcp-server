@@ -16,7 +16,11 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-const joinFile = "xp-joining"
+const (
+	joinFile = "xp-joining"
+	// It has the commit of each side while a merge is open, and until what git does not have of the spikes is in its place.
+	mergeFile = "xp-merging"
+)
 
 // advance takes the folder, the index and the branch from one commit to another. It is kept in a file
 // while it is done, so that the next command finishes what a killed one started.
@@ -26,8 +30,8 @@ type advance struct {
 	// Moved is the commit or the tree that has only that done, from which each file goes to what it is in Tree.
 	Moves []records.Move
 	Moved string
-	// What git does not have of the spikes that the other host moved, from where the moves leave it. In a merge to
-	// solve, it goes only when the merge is concluded.
+	// The folders of the spikes that the other host moved, from where the moves leave them, for what git does not have.
+	// In a merge to solve, they go only when it is concluded.
 	Along []records.Move
 	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
 	Merging, Stages string
@@ -372,7 +376,7 @@ func (w writer) settle(a advance) error {
 		for _, file := range a.Conflicts {
 			message += listedConflict + file + "\n"
 		}
-		if err := errors.Join(os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
+		if err := errors.Join(os.WriteFile(w.git(mergeFile), []byte(a.Head+" "+a.Merging), 0o600), os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
 			os.WriteFile(w.git("MERGE_HEAD"), []byte(a.Merging+"\n"), 0o600)); err != nil {
 			return err
 		}
@@ -457,14 +461,8 @@ func (w writer) finish(a advance, steps []step) error {
 			return err
 		}
 	}
-	for _, move := range a.Along {
-		_, gone := os.Lstat(w.Path(move.From))
-		if _, err := os.Lstat(w.Path(move.To)); err == nil || gone != nil {
-			continue
-		}
-		if err := w.take(move); err != nil {
-			return err
-		}
+	if _, err := w.takeAll(a.Along); err != nil {
+		return err
 	}
 	return w.settle(a)
 }

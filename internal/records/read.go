@@ -125,11 +125,8 @@ func (p *Project) readRecord(tree fs.FS, file string) contents {
 	if err != nil {
 		problem := Problem{Path: file, Text: err.Error()}
 		if errors.Is(err, fs.ErrNotExist) {
-			record := "a " + schemaOf(file).record
-			if path.Base(file) == iterationFile {
-				record = "an iteration"
-			}
-			problem.Text = "the file does not exist; create it, or remove the folder if it is not of " + record
+			problem.IsMissing = true
+			problem.Text = "the file does not exist; create it, or move the folder, with all that is in it, out of the records"
 		}
 		if errors.Is(err, fs.ErrNotExist) && path.Base(file) == projectFile {
 			problem.Text = "the file does not exist; create it, with two lines --- and, between them, the settings that are not the usual ones"
