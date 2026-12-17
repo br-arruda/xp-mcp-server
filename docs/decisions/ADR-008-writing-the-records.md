@@ -43,8 +43,10 @@ saved after it looked. The records must be readable at every moment, and nobody'
   folder with such a `README.md` a new spike: the number of its name is kept when it is free. A file in another
   iteration is the item moved. Of a file that is gone or renamed the person is asked whether the item is deleted or
   the file comes back; where there is no terminal that is refused. Iterations are not created, closed or deleted
-  there, nor the settings changed, which have commands of their own. Only what the person changed is compared with
-  what is there, so another process may change the other files meanwhile.
+  there, nor the settings changed, which have commands of their own. What the person changed has to be there as it
+  was opened. The spike that receives code, and the iteration that receives an item, only have to be the same record,
+  by its `created_at`, and not deleted, because their numbers may be of others after a sync. Another process may
+  change everything else meanwhile.
 - **Drafts.** What `xp edit` opens in the editor is a file or a folder in `.drafts/`, at the root of the repository of
   the records, which git ignores. It is removed when it is written. Refused for what is in it, it opens again in
   the terminal with the reason above the text, in lines that start with `# xp: ` and are taken out when it is read

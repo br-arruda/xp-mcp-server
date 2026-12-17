@@ -203,7 +203,8 @@ written in one commit, under the rules of `xp edit 1`:
 - A file moved to the folder of another iteration is the item moved, in `xp edit project`.
 - When a file is gone or has another name, `xp` asks whether to delete the item or to bring the file back.
 - Any other file is left out, with a warning, and stays in the copy.
-- When another process changed meanwhile a file that you changed too, `xp` names it, writes nothing and keeps your copy.
+- When another process changed meanwhile a file that you changed too, or when the spike or the iteration that you
+  added something to was deleted or has another number now, `xp` names the file, writes nothing and keeps your copy.
 
 ### What to back up
 

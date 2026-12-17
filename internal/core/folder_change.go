@@ -181,20 +181,22 @@ func byTheRules(err error) error {
 	return NotAccepted{{Text: err.Error()}}
 }
 
-// refuseChangedMeanwhile looks also at the record that receives something, because its number may be of another one
-// now.
+// refuseChangedMeanwhile looks also at who is the record that receives something, because its number may be of another
+// one now. What else changed in it stops nothing, because it is not written over.
 func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
-	var looked []string
+	var looked, receive []string
 	for _, edit := range edits {
 		code := codeOfEdit(edit, f.was, f.is)
-		if edit.read != "" && (edit.read != edit.saved || f.was[edit.read] != f.is[edit.saved] || len(code) > 0) {
+		if edit.read != "" && (edit.read != edit.saved || f.was[edit.read] != f.is[edit.saved]) {
 			looked = append(looked, edit.read)
+		} else if len(code) > 0 {
+			receive = append(receive, edit.read)
 		}
 		for _, one := range code {
 			looked = append(looked, one.file)
 		}
 		if parts := strings.Split(edit.saved, "/"); edit.read == "" || edit.moved() {
-			looked = append(looked, path.Join(parts[0], parts[1], "iteration.md"))
+			receive = append(receive, path.Join(parts[0], parts[1], "iteration.md"))
 		}
 	}
 	for file := range f.was {
@@ -202,12 +204,22 @@ func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 			looked = append(looked, file)
 		}
 	}
-	slices.Sort(looked)
-	changed := slices.DeleteFunc(slices.Compact(looked), f.isAsItWas)
+	changed := append(slices.DeleteFunc(looked, f.isAsItWas), slices.DeleteFunc(receive, f.isSameRecord)...)
 	if len(changed) == 0 {
 		return nil
 	}
-	return f.changedMeanwhile(changed)
+	slices.Sort(changed)
+	return f.changedMeanwhile(slices.Compact(changed))
+}
+
+func (f *folderDraft) isSameRecord(file string) bool {
+	now, err := fs.ReadFile(f.tree, file)
+	created := createdAt(f.was[file].Text)
+	if err != nil || created == "" {
+		return f.isAsItWas(file)
+	}
+	is := records.Project{}.ItemWith(records.Item{}, now)
+	return is.CreatedAt == created && is.Status != statusDeleted
 }
 
 func (f *folderDraft) isAsItWas(file string) bool {

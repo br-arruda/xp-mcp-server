@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -340,6 +341,42 @@ func TestWhatIsAddedToARecordThatIsGoneMeanwhileIsNotWritten(t *testing.T) {
 
 	checkChangedElsewhere(t, workspace, read, map[string]func(saved map[string]string){
 		"sample/it01/K004/README.md": func(saved map[string]string) { saved["it01/K004/mine.txt"] = "mine" },
+	})
+}
+
+func TestWhatIsAddedGoesToTheSameRecordAlsoWhenSomebodyWorkedInItMeanwhile(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "")
+	if _, err := workspace.ChangeText(core.TextChange{Type: "iteration", Number: "1", Append: true, Text: "\nReviewed up to: abc\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := start(workspace, "4", readItem(t, workspace, "4").Version, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	saved["it01/new.md"], saved["it01/K004/mine.txt"] = newStory, "mine"
+	take(saved, "it02/S005.md", "it01/S005.md")
+
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code", "story 5 of 1 moved", "story 6 of 1 created it01/new.md")
+
+	_, now := readFolder(t, workspace, "")
+	if !strings.Contains(now["it01/iteration.md"], "Reviewed up to: abc") || !strings.Contains(now["it01/K004/README.md"], "status: in_progress") || now["it01/K004/mine.txt"] != "mine" {
+		t.Errorf("the records are %v, want the work of both", now)
+	}
+}
+
+func TestAnIterationWithNoDateIsTheSameOnlyWhenNothingInItChanged(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, _ := readFolder(t, workspace, "")
+	created := regexp.MustCompile(`(?m)^created_at: .*\n`)
+	writeByHand(t, "sample/it01/iteration.md", created.ReplaceAllString(read.Files["it01/iteration.md"].Text, ""))
+	read, saved := readFolder(t, workspace, "")
+	saved["it01/new.md"] = newStory
+	checkDone(t, changeFolder(t, workspace, read, saved), "story 6 of 1 created it01/new.md")
+
+	writeByHand(t, "sample/it01/iteration.md", read.Files["it01/iteration.md"].Text+"\nTheirs.\n")
+
+	checkChangedElsewhere(t, workspace, read, map[string]func(saved map[string]string){
+		"sample/it01/iteration.md": func(saved map[string]string) { saved["it01/new.md"] = newStory },
 	})
 }
 
