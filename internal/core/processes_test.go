@@ -204,7 +204,7 @@ func TestClosingAnIterationWhileAStoryIsCreatedInItNeverLeavesItClosedWithAPendi
 
 		refused := runAtOnce(t, checkout, "", "close", "create one")
 
-		iterations, err := workspace.ReadIterations("", "")
+		iterations, err := workspace.ReadIterations(core.IterationFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}

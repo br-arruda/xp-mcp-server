@@ -182,16 +182,23 @@ type ListedIteration struct {
 	WaitingItems int `json:"-"`
 }
 
-func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
-	if status != "" && !slices.Contains(iterationStatuses, status) {
-		return Iterations{}, unknownStatus(iterationType, status, iterationStatuses)
+type IterationFilter struct {
+	Project string
+	Status  string
+	Created Days
+	Closed  Days
+}
+
+func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
+	if filter.Status != "" && !slices.Contains(iterationStatuses, filter.Status) {
+		return Iterations{}, unknownStatus(iterationType, filter.Status, iterationStatuses)
 	}
 	iterations := Iterations{Iterations: []ListedIteration{}}
-	err := w.read(project, func(project records.Project, _ fs.FS) error {
+	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
 		iterations.Project, iterations.Problems = project.Label, w.problems(project.ToCorrect())
 		plan := planOf(project)
 		for _, held := range project.Iterations {
-			if status == "" || held.Status == status {
+			if (filter.Status == "" || held.Status == filter.Status) && filter.Created.have(held.CreatedAt) && filter.Closed.have(held.ClosedAt) {
 				iterations.Iterations = append(iterations.Iterations, ListedIteration{
 					Iteration: w.answerIteration(held), PendingItems: itemsIn(held, statusPending),
 					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
@@ -253,6 +260,9 @@ type ItemFilter struct {
 	Type      string
 	Iteration string
 	Status    string
+	Created   Days
+	// Of what is done or discarded.
+	Closed Days
 }
 
 type Items struct {
@@ -301,7 +311,7 @@ func (p plan) list(iteration records.Iteration, filter ItemFilter) []ListedItem 
 	listed := []ListedItem{}
 	for _, item := range p.inOrder(iteration.Items) {
 		if (filter.Type == "" || item.Type == filter.Type) &&
-			(filter.Status == "" || item.Status == filter.Status) {
+			(filter.Status == "" || item.Status == filter.Status) && filter.Created.have(item.CreatedAt) && filter.Closed.have(item.ClosedAt) {
 			listed = append(listed, ListedItem{
 				ItemLine: p.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
 			})

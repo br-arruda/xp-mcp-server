@@ -374,7 +374,7 @@ func readBacklog(workspace core.Workspace, in projectArgument) (core.Backlog, er
 }
 
 func readIterations(workspace core.Workspace, in projectArgument) (core.Iterations, error) {
-	return workspace.ReadIterations(in.Project, "")
+	return workspace.ReadIterations(core.IterationFilter{Project: in.Project})
 }
 
 type readIterationArguments struct {

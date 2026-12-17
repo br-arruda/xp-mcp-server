@@ -5,6 +5,7 @@ import (
 	"flag"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -56,7 +57,9 @@ func listIterations(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list iterations", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	status := flags.String("status", "", "only the iterations in this status: open or closed")
+	var filter core.IterationFilter
+	flags.StringVar(&filter.Status, "status", "", "only the iterations in this status: open or closed")
+	daysFlags(flags, &filter.Created, &filter.Closed, "closed")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -64,21 +67,26 @@ func listIterations(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	iterations, err := workspace.ReadIterations(*project, *status)
+	filter.Project = *project
+	iterations, err := workspace.ReadIterations(filter)
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iterations, func() error { return writeIterations(stdout, iterations, *status) })
+	return writeRecord(stdout, *output, iterations, func() error { return writeIterations(stdout, iterations, filter) })
 }
 
-func writeIterations(w io.Writer, iterations core.Iterations, status string) error {
+func writeIterations(w io.Writer, iterations core.Iterations, filter core.IterationFilter) error {
 	return writeTable(w, func(out *printer) {
 		out.printf("Project %s\n\n", iterations.Project)
 		if len(iterations.Iterations) == 0 {
+			status, ofThoseDays := filter.Status, ""
 			if status != "" {
 				status += " "
 			}
-			out.printf("There is no %siteration in this project.\n", status)
+			if filter.Created != (core.Days{}) || filter.Closed != (core.Days{}) {
+				ofThoseDays = " of those days"
+			}
+			out.printf("There is no %siteration%s in this project.\n", status, ofThoseDays)
 		} else {
 			out.printf("NUMBER\tSTATUS\tENDING\tCLOSED\tIN PROGRESS\tREADY\tWAITING\tDONE\tDISCARDED\tTITLE\n")
 		}
@@ -88,6 +96,22 @@ func writeIterations(w io.Writer, iterations core.Iterations, status string) err
 				iteration.DoneItems, iteration.DiscardedItems, iteration.Title)
 		}
 		writeProblems(out, iterations.Problems)
+	})
+}
+
+func daysFlags(flags *flag.FlagSet, created, closed *core.Days, closedInWords string) {
+	dayFlag(flags, &created.Since, "created-since", "only the ones created on this `day`, as 2026-12-17, or after it")
+	dayFlag(flags, &created.Until, "created-until", "only the ones created on this `day` or before it")
+	dayFlag(flags, &closed.Since, "closed-since", "only the ones "+closedInWords+" on this `day` or after it")
+	dayFlag(flags, &closed.Until, "closed-until", "only the ones "+closedInWords+" on this `day` or before it")
+}
+
+func dayFlag(flags *flag.FlagSet, day *time.Time, name, usage string) {
+	flags.Func(name, usage, func(given string) (err error) {
+		if *day, err = time.ParseInLocation(time.DateOnly, given, time.Local); err != nil {
+			return errors.New("give a day as 2026-12-17")
+		}
+		return nil
 	})
 }
 
@@ -106,6 +130,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		output := outputFlag(flags)
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
 		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready or waiting, in_progress, done or discarded")
+		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
 		if err := parse(flags, args); err != nil {
 			return err
@@ -143,8 +168,8 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 }
 
 func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, output outputFormat, stdout io.Writer) error {
-	if filter.Iteration != "" || filter.Status != "" {
-		return misuse{"--deleted lists every deleted one; it takes neither --iteration nor --status"}
+	if filter != (core.ItemFilter{Project: filter.Project, Type: filter.Type}) {
+		return misuse{"--deleted lists every deleted one; it takes no other flag but --project and --output"}
 	}
 	items, err := workspace.ReadDeletedItems(filter.Project, filter.Type)
 	if err != nil {

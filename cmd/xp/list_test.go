@@ -3,9 +3,12 @@ package main_test
 import (
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
@@ -83,6 +86,79 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 	if want := `xp list: unknown item status "deleted"; use one of "pending", "in_progress", "done", "discarded"` + "\n"; stderr != want || status != 1 {
 		t.Errorf("xp list items --status deleted: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
+}
+
+func TestEveryListIsNarrowedByTheLocalDaysOfTheCreationAndOfTheConclusionBothEndsIncluded(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	xp.InZone(t, -3)
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	addSpike(t, workspace, "feature-a")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story open")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	mustRun(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
+	mustRun(t, checkout, "status", "--reason", "Not needed", "2", "discarded")
+	mustRun(t, checkout, "close", "iteration", "2")
+	// Of the first instant of the 16th and of the last of the 17th, where the person is.
+	setField(t, recordPath("feature-a/it01/S001.md"), "created_at", "2026-12-16T03:00:00.000Z")
+	setField(t, recordPath("feature-a/it01/S001.md"), "closed_at", "2026-12-18T02:59:59.999Z")
+	setField(t, recordPath("feature-a/it01/K002/README.md"), "created_at", "2026-12-16T02:59:59.999Z")
+	setField(t, recordPath("feature-a/it01/K002/README.md"), "closed_at", "2026-12-18")
+	setField(t, recordPath("feature-a/it01/S003.md"), "created_at", "2026-12-17")
+	setField(t, recordPath("feature-a/it01/iteration.md"), "created_at", "2026-12-15")
+	setField(t, recordPath("feature-a/it02/iteration.md"), "created_at", "2026-12-16")
+	setField(t, recordPath("feature-a/it02/iteration.md"), "closed_at", "2026-12-18T03:00:00.000Z")
+
+	for _, run := range []struct {
+		args []string
+		want []any
+	}{
+		{[]string{"items", "--created-since", "2026-12-16"}, []any{3.0, 1.0}},
+		{[]string{"items", "--created-until", "2026-12-16"}, []any{1.0, 2.0}},
+		{[]string{"items", "--created-since", "2026-12-16", "--created-until", "2026-12-16"}, []any{1.0}},
+		{[]string{"items", "--closed-until", "2026-12-17"}, []any{1.0}},
+		{[]string{"items", "--closed-since", "2026-12-18"}, []any{2.0}},
+		{[]string{"stories", "--closed-since", "2026-12-17", "--created-until", "2026-12-17"}, []any{1.0}},
+		{[]string{"spikes", "--closed-since", "2026-12-18", "--closed-until", "2026-12-18"}, []any{2.0}},
+		{[]string{"iterations", "--created-since", "2026-12-16"}, []any{2.0}},
+		{[]string{"iterations", "--created-until", "2026-12-15"}, []any{1.0}},
+		{[]string{"iterations", "--closed-since", "2026-12-18"}, []any{2.0}},
+		{[]string{"iterations", "--closed-until", "2026-12-17"}, nil},
+	} {
+		answer := decode(t, mustRun(t, checkout, slices.Concat([]string{"list"}, run.args, []string{"--output", "json"})...))
+		listed, isOfItems := answer["items"].([]any)
+		if !isOfItems {
+			listed = answer["iterations"].([]any)
+		}
+		var numbers []any
+		for _, each := range listed {
+			numbers = append(numbers, each.(map[string]any)["number"])
+		}
+		if !reflect.DeepEqual(numbers, run.want) {
+			t.Errorf("xp list %q answered %v, want %v", run.args, numbers, run.want)
+		}
+	}
+	if none, want := mustRun(t, checkout, "list", "iterations", "--closed-until", "2026-12-17"), "Project feature-a\n\nThere is no iteration of those days in this project.\n"; none != want {
+		t.Errorf("xp list iterations of days with none printed %q, want %q", none, want)
+	}
+	_, stderr, status := runXP(t, checkout, "list", "items", "--closed-since", "yesterday")
+	if want := `xp list: invalid value "yesterday" for flag -closed-since: give a day as 2026-12-17` + "\n"; stderr != want || status != 2 {
+		t.Errorf("xp list items --closed-since yesterday: error output %q, exit status %d; want %q and 2", stderr, status, want)
+	}
+}
+
+// setField changes a field of a record as a person does.
+func setField(t *testing.T, path, name, value string) {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile("(?m)^" + name + ": .*$")
+	if !line.Match(content) {
+		t.Fatalf("%s has no field %s:\n%s", path, name, content)
+	}
+	writeFile(t, path, string(line.ReplaceAll(content, []byte(name+": "+value))))
 }
 
 func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {

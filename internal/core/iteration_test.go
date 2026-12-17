@@ -84,7 +84,7 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 	deleteItem(t, workspace, "4")
 	second := closeIteration(t, workspace, core.IterationClosing{Number: "2"})
 
-	all, err := workspace.ReadIterations("", "")
+	all, err := workspace.ReadIterations(core.IterationFilter{})
 
 	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/it01/iteration.md")}
 	want := core.Iterations{Project: "sample", Iterations: []core.ListedIteration{
@@ -93,10 +93,10 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadIterations() = %+v, %v, want %+v", all, err, want)
 	}
-	if closed, err := workspace.ReadIterations("", "closed"); err != nil || len(closed.Iterations) != 1 || closed.Iterations[0].Number != 2 {
+	if closed, err := workspace.ReadIterations(core.IterationFilter{Status: "closed"}); err != nil || len(closed.Iterations) != 1 || closed.Iterations[0].Number != 2 {
 		t.Errorf("ReadIterations(closed) = %+v, %v, want only 2", closed, err)
 	}
-	checkRefused(t, "ReadIterations()", errorOf(workspace.ReadIterations("", "done")), `unknown iteration status "done"; use one of "open", "closed"`)
+	checkRefused(t, "ReadIterations()", errorOf(workspace.ReadIterations(core.IterationFilter{Status: "done"})), `unknown iteration status "done"; use one of "open", "closed"`)
 }
 
 func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testing.T) {

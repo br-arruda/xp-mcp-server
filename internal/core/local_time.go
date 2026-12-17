@@ -21,3 +21,14 @@ func InstantOf(text string) time.Time {
 	at, _ := time.ParseInLocation(time.DateOnly, text, time.Local)
 	return at
 }
+
+// Days are those of this host from the start of one to the end of another; an end that is not given is open.
+type Days struct{ Since, Until time.Time }
+
+func (d Days) have(text string) bool {
+	if d == (Days{}) {
+		return true
+	}
+	at := InstantOf(text)
+	return !at.IsZero() && !at.Before(d.Since) && (d.Until.IsZero() || at.Before(d.Until.AddDate(0, 0, 1)))
+}
