@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -54,9 +55,18 @@ func filesOf(texts map[string]string) map[string]core.File {
 	return files
 }
 
+func recordsIn(t *testing.T, workspace core.Workspace, read core.Folder, saved map[string]core.File) map[string]core.File {
+	t.Helper()
+	kept, err := workspace.RecordsIn(read, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kept
+}
+
 func changeFolder(t *testing.T, workspace core.Workspace, read core.Folder, saved map[string]string) []string {
 	t.Helper()
-	edited, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
+	edited, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,8 +185,8 @@ func TestAFolderSavedAsItWasMakesNoCommit(t *testing.T) {
 	if log := lastCommits(t, "1"); log != before {
 		t.Errorf("the last commit is %q, want %q", log, before)
 	}
-	if kept := read.Records(filesOf(saved)); !maps.Equal(kept, read.Files) {
-		t.Errorf("Records() = %v, want what was read", slices.Sorted(maps.Keys(kept)))
+	if kept := recordsIn(t, workspace, read, filesOf(saved)); !maps.Equal(kept, read.Files) {
+		t.Errorf("RecordsIn() = %v, want what was read", slices.Sorted(maps.Keys(kept)))
 	}
 }
 
@@ -244,7 +254,7 @@ func TestWhatIsWrongIsToldInEachFileAndNothingIsWritten(t *testing.T) {
 	saved["it02/new.md"] = strings.Replace(newStory, "title: New", "points: 4\nstatus: done", 1)
 	saved["it09/new.md"], saved["it04/iteration.md"] = newStory, "---\ntitle: Fourth\n---\n"
 
-	_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
+	_, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 
 	refused, corrects := errors.AsType[core.NotAcceptedIn](err)
 	if !corrects {
@@ -287,7 +297,7 @@ func TestWhatChangedElsewhereSinceTheFolderWasReadIsNamedAndNotWrittenOver(t *te
 		saved["S003.md"] += "\nAlso mine.\n"
 		change(saved)
 
-		_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
+		_, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 
 		checkRefused(t, "ChangeFolder()", err, "was also changed elsewhere since the folder was opened", "\n"+pathOf(name))
 		if _, corrects := errors.AsType[core.NotAcceptedIn](err); corrects || strings.Contains(err.Error(), "S003") {
@@ -402,7 +412,7 @@ func checkChangedElsewhere(t *testing.T, workspace core.Workspace, read core.Fol
 		saved := textsOf(read.Files)
 		change(saved)
 
-		_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
+		_, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 
 		checkRefused(t, "ChangeFolder()", err, "was also changed elsewhere since the folder was opened", pathOf(strings.TrimSpace(name)))
 		if err != nil && strings.Count(err.Error(), "\n") != 1 {
@@ -424,7 +434,7 @@ func TestWhatIsGoneIsToldAndMayComeBack(t *testing.T) {
 	take(saved, "it01/S003.md", "it02/S003.md")
 	delete(saved, "it01/K004/probe.py")
 
-	gone := read.Gone(read.Records(filesOf(saved)))
+	gone := read.Gone(recordsIn(t, workspace, read, filesOf(saved)))
 
 	want := []core.Gone{
 		{Files: []string{"it01/iteration.md"}},
@@ -455,7 +465,7 @@ func TestASpikeIsMovedRenamedOrGoneWithItsCode(t *testing.T) {
 	for _, name := range []string{"README.md", "probe.py", "lib/a.py"} {
 		take(saved, "it01/K004/"+name, "it01/K044/"+name)
 	}
-	gone := read.Gone(read.Records(filesOf(saved)))
+	gone := read.Gone(recordsIn(t, workspace, read, filesOf(saved)))
 	if len(gone) != 1 || len(gone[0].Files) != 3 || gone[0].RenamedTo != "it01/K044/README.md" {
 		t.Fatalf("Gone() = %+v, want the spike alone, with its new name", gone)
 	}
@@ -485,7 +495,7 @@ func TestASpikeThatMovedWithTwoVersionsOfAFileOfItsCodeIsRefusedWithBothPaths(t 
 	saved["it02/K004/lib/a.py"] = saved["it01/K004/lib/a.py"]
 	before := files(t)
 
-	_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
+	_, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 
 	refused, _ := errors.AsType[core.NotAcceptedIn](err)
 	if want := "it01/K004/probe.py and it02/K004/probe.py are the same file of spike 4, which moves whole, and they are not the same; leave only one of them"; refused["it02/K004/README.md"].Error() != want || len(refused) != 1 {
@@ -581,7 +591,7 @@ func TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt(t *testing.T) {
 	saved["it01/probe/README.md"] = core.File{Text: "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"}
 	saved["it01/probe/new.sh"] = core.File{Text: "new", Executable: true}
 
-	if _, err := workspace.ChangeFolder(read, read.Records(saved)); err != nil {
+	if _, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, saved)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -589,4 +599,152 @@ func TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt(t *testing.T) {
 		"it02/K004/bin/new.sh": true, "it01/K006/new.sh": true, "it02/K004/lib/a.py": false, "it02/K004/README.md": false} {
 		checkExecutable(t, "sample/"+name, want)
 	}
+}
+
+// projectWithSecrets has, beside the code of the spike 4, what three rules make git ignore, and a file that git has
+// against one of them.
+func projectWithSecrets(t *testing.T) core.Workspace {
+	t.Helper()
+	workspace := projectToEdit(t)
+	gittest.WriteFile(t, filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "git", "ignore"), "of-the-person.key\n")
+	writeByHand(t, "sample/.gitignore", "above.key\n")
+	writeByHand(t, "sample/it01/K004/.gitignore", ".env\n__pycache__/\n*.kept\n")
+	writeByHand(t, "sample/it01/K004/a.kept", "kept")
+	gittest.Git(t, repository(), "add", "--force", "acme/repo/sample/it01/K004/a.kept")
+	for _, secret := range secrets {
+		writeByHand(t, "sample/it01/K004/"+secret, "SECRET")
+	}
+	createStory(t, workspace, "2", "Six")
+	return workspace
+}
+
+var secrets = []string{".env", "lib/__pycache__/a.pyc", "above.key", "of-the-person.key"}
+
+// checkSecrets looks also at what another write commits.
+func checkSecrets(t *testing.T, workspace core.Workspace, folder string) {
+	t.Helper()
+	createStory(t, workspace, "2", "After")
+	now := files(t)
+	for _, secret := range secrets {
+		if now["acme/repo/sample/"+folder+"/"+secret] != "SECRET" {
+			t.Errorf("%s is not in %s as it was", secret, folder)
+		}
+	}
+	if log := gittest.Git(t, repository(), "log", "--all", "-m", "--text", "-SSECRET", "--name-only", "--format=%s"); log != "" {
+		t.Errorf("the history has what git ignores:\n%s", log)
+	}
+}
+
+func TestWhatGitIgnoresIsNotInTheFolderThatIsReadAndStaysInItsPlace(t *testing.T) {
+	workspace := projectWithSecrets(t)
+	read, saved := readFolder(t, workspace, "1")
+
+	want := []string{"K004/.gitignore", "K004/README.md", "K004/a.kept", "K004/lib/a.py", "K004/probe.py", "S001.md", "S002.md", "S003.md", "iteration.md"}
+	if names := slices.Sorted(maps.Keys(read.Files)); !slices.Equal(names, want) {
+		t.Errorf("the folder has %v, want %v", names, want)
+	}
+	saved["K004/probe.py"], saved["K004/a.kept"] = "new", "changed"
+	for _, secret := range secrets {
+		saved["K004/"+secret] = "SECRET of the copy"
+	}
+	saved["K004/new/.env"], saved["K004/new/b.py"] = "SECRET of the copy", "b"
+
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code")
+
+	checkSecrets(t, workspace, "it01/K004")
+	if now := files(t); now["acme/repo/sample/it01/K004/new/b.py"] != "b" || now["acme/repo/sample/it01/K004/a.kept"] != "changed" || now["acme/repo/sample/it01/K004/new/.env"] != "" {
+		t.Errorf("the files are %v, want the code that git does not ignore", slices.Sorted(maps.Keys(now)))
+	}
+}
+
+func TestARuleSavedWithTheFolderIgnoresWhatIsSavedWithIt(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "")
+	saved["it01/K004/.gitignore"], saved["it01/K004/lib/.env"] = ".env\n", "SECRET"
+	saved["it02/probe/README.md"] = "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"
+	saved["it02/probe/.gitignore"], saved["it02/probe/.env"], saved["it02/probe/b.py"] = ".env\n", "SECRET", "b"
+
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code", "spike 6 of 2 created it02/probe/README.md")
+
+	if log := gittest.Git(t, repository(), "log", "--all", "-m", "-SSECRET", "--format=%s"); log != "" {
+		t.Errorf("the history has what the new rules ignore: %s", log)
+	}
+	if now := files(t); now["acme/repo/sample/it02/K006/b.py"] != "b" || now["acme/repo/sample/it02/K006/.gitignore"] == "" {
+		t.Errorf("the files are %v, want the rest of the new spike", slices.Sorted(maps.Keys(now)))
+	}
+
+	read, saved = readFolder(t, workspace, "")
+	saved["it01/K004/.gitignore"], saved["it01/K004/.env"] = "*.log\n", "SECRET"
+	if kept := recordsIn(t, workspace, read, filesOf(saved)); kept["it01/K004/.env"].Text != "" || kept["it01/K004/.gitignore"].Text != "*.log\n" {
+		t.Error("what the rule that is being taken out ignores is taken")
+	}
+}
+
+func TestWhatGitIgnoresGoesAlongWithASpikeThatIsSavedInAnotherIteration(t *testing.T) {
+	workspace := projectWithSecrets(t)
+	read, saved := readFolder(t, workspace, "")
+	for _, name := range []string{"README.md", ".gitignore", "a.kept", "probe.py", "lib/a.py"} {
+		take(saved, "it01/K004/"+name, "it02/K004/"+name)
+	}
+	saved["it02/K004/new/.env"] = "SECRET of the copy"
+
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 2 moved")
+
+	checkSecrets(t, workspace, "it02/K004")
+	if now := files(t); now["acme/repo/sample/it02/K004/a.kept"] != "kept" || now["acme/repo/sample/it02/K004/new/.env"] != "" {
+		t.Errorf("the files are %v, want what git has and no more", slices.Sorted(maps.Keys(now)))
+	}
+	for file := range files(t) {
+		if strings.Contains(file, "it01/K004") {
+			t.Errorf("%s was left behind", file)
+		}
+	}
+}
+
+func TestASpikeThatTakesItsNameBackStillHasWhatGitIgnores(t *testing.T) {
+	workspace := projectWithSecrets(t)
+	read, saved := readFolder(t, workspace, "1")
+	for _, name := range []string{"README.md", ".gitignore", "a.kept", "probe.py", "lib/a.py"} {
+		take(saved, "K004/"+name, "K044/"+name)
+	}
+	saved["K044/.env"] = "SECRET of the copy"
+	saved["K044/a.kept"] = "changed"
+
+	kept := recordsIn(t, workspace, read, filesOf(saved))
+	gone := read.Gone(kept)
+	if len(gone) != 1 {
+		t.Fatalf("Gone() = %+v, want the spike", gone)
+	}
+	back, err := read.BroughtBack(gone[0], kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDone(t, changeFolder(t, workspace, read, textsOf(back)), "spike 4 of 1 changed code")
+
+	checkSecrets(t, workspace, "it01/K004")
+	if now := files(t); now["acme/repo/sample/it01/K004/a.kept"] != "changed" {
+		t.Error("what git has against the rule lost its change")
+	}
+}
+
+func TestWhatGitIgnoresStaysWithASpikeThatIsMovedDeletedAndRecovered(t *testing.T) {
+	workspace := projectWithSecrets(t)
+	if _, err := workspace.MoveItem(core.ItemMove{Number: "4", Version: readItem(t, workspace, "4").Version, Iteration: "2"}); err != nil {
+		t.Fatal(err)
+	}
+	checkSecrets(t, workspace, "it02/K004")
+	read, saved := readFolder(t, workspace, "2")
+	for file := range saved {
+		if strings.HasPrefix(file, "K004/") {
+			delete(saved, file)
+		}
+	}
+
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 2 deleted")
+
+	checkSecrets(t, workspace, "it02/K004")
+	if _, err := workspace.RecoverItem(core.ItemRecovery{Number: "4", Status: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+	checkSecrets(t, workspace, "it02/K004")
 }

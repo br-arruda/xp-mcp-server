@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
@@ -54,13 +56,41 @@ func (w Workspace) ReadFolder(project, iteration string) (folder Folder, err err
 		}); err != nil {
 			return w.withWholePaths(err)
 		}
-		return folder.readFrom(tree, placesOfDeleted(project))
+		return folder.readFrom(tree, placesOfDeleted(project), w.storeOf(project.Label))
 	})
 	return folder, err
 }
 
-func (f *Folder) readFrom(tree fs.FS, deleted []string) error {
-	return fs.WalkDir(tree, f.place, func(file string, entry fs.DirEntry, err error) error {
+// What git ignores stays only in its place, and nothing is said of it, as git does.
+func (f *Folder) readFrom(tree fs.FS, deleted []string, store gitstore.Store) error {
+	found, err := f.walk(tree, deleted)
+	if err != nil {
+		return err
+	}
+	ignored, err := store.Ignored(codeIn(found), nil)
+	if err != nil {
+		return err
+	}
+	for _, file := range found {
+		if slices.Contains(ignored, file) {
+			continue
+		}
+		content, err := fs.ReadFile(tree, file)
+		if err != nil {
+			return err
+		}
+		f.Files[f.short(file)] = File{Text: string(content), Executable: isCode(file) && store.IsExecutable(file)}
+	}
+	return nil
+}
+
+func codeIn(files []string) []string {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool { return !isCode(file) })
+}
+
+// walk answers the files of the records, and notes what else there is.
+func (f *Folder) walk(tree fs.FS, deleted []string) (found []string, err error) {
+	err = fs.WalkDir(tree, f.place, func(file string, entry fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
 			return err
@@ -81,14 +111,10 @@ func (f *Folder) readFrom(tree fs.FS, deleted []string) error {
 			f.Others = append(f.Others, f.short(file))
 			return nil
 		}
-		content, err := fs.ReadFile(tree, file)
-		if err != nil {
-			return err
-		}
-		info, err := entry.Info()
-		f.Files[f.short(file)] = File{Text: string(content), Executable: err == nil && isCode(file) && info.Mode()&0o100 != 0}
-		return err
+		found = append(found, file)
+		return nil
 	})
+	return found, err
 }
 
 func placesOfDeleted(project records.Project) []string {
@@ -119,9 +145,54 @@ func (f Folder) whole(files map[string]File) map[string]File {
 // What editors and git leave beside a file is no record, also in the folder of a spike.
 var leftBeside = regexp.MustCompile(`(^|/)(\.git(/.*)?|[^/]*~|\.[^/]*\.sw[a-z]|\.#[^/]*|#[^/]*#|\.DS_Store)$`)
 
-// Records answers, of what a person saved in the folder, what is a record: what was there, each markdown file
-// with fields or with the name of an item, and each folder whose README.md is one, with its code.
-func (f Folder) Records(saved map[string]File) map[string]File {
+// RecordsIn answers, of what a person saved in the folder, what is a record and git does not ignore: what was there,
+// each markdown file with fields or with the name of an item, and each folder whose README.md is one, with its code.
+func (w Workspace) RecordsIn(f Folder, saved map[string]File) (map[string]File, error) {
+	kept := f.records(saved)
+	was, is := f.whole(f.Files), f.whole(kept)
+	from, rules, places := placesBefore(was, is), map[string]string{}, map[string][]string{}
+	var asked []string
+	for _, file := range codeIn(slices.Collect(maps.Keys(is))) {
+		before := file
+		for folder, old := range from {
+			if rest, isIn := strings.CutPrefix(file, folder+"/"); isIn {
+				before = path.Join(old, rest)
+			}
+		}
+		if path.Base(file) == ".gitignore" {
+			rules[file], rules[before] = is[file].Text, is[file].Text
+		}
+		_, wasThere := was[file]
+		if _, hadIt := was[before]; !wasThere && !hadIt {
+			places[file] = []string{file, before}
+			asked = append(asked, file, before)
+		}
+	}
+	ignored, err := w.storeOf(f.Project).Ignored(asked, rules)
+	for file, both := range places {
+		if slices.ContainsFunc(both, func(place string) bool { return slices.Contains(ignored, place) }) {
+			delete(kept, f.short(file))
+		}
+	}
+	return kept, err
+}
+
+// placesBefore answers, by the folder of each spike that was saved in another place or with another name, where it was.
+func placesBefore(was, is map[string]File) map[string]string {
+	before := map[string]string{}
+	edits := itemEditsOf(was, is)
+	for _, edit := range edits {
+		if !isSpike(edit.read) {
+			continue
+		}
+		if saved := cmp.Or(edit.saved, renamedTo(edit.read, edits, was, is)); saved != "" && saved != edit.read {
+			before[path.Dir(saved)] = path.Dir(edit.read)
+		}
+	}
+	return before
+}
+
+func (f Folder) records(saved map[string]File) map[string]File {
 	kept, whole := map[string]File{}, f.whole(saved)
 	for file, content := range saved {
 		_, wasThere := f.Files[file]

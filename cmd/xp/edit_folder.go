@@ -58,7 +58,7 @@ func editFolder(command string, args, arguments []string, stdout io.Writer) erro
 			path, err := workspace.NewDraftFolder(folder.Project, record)
 			return path, errors.Join(err, sayLeftOut(folder.Others))
 		},
-		keep:   folder.Records,
+		keep:   func(saved texts) (texts, error) { return workspace.RecordsIn(folder, saved) },
 		settle: func(path string, saved texts) (texts, error) { return asked.aboutWhatIsGone(folder, path, saved) },
 		write: func(saved texts) (func() error, error) {
 			edited, err := workspace.ChangeFolder(folder, saved)

@@ -30,7 +30,7 @@ type editing struct {
 	named, otherwise string
 	draft            func() (path string, err error)
 	// Only what it keeps of what was saved counts; without it, all does.
-	keep func(saved map[string]core.File) map[string]core.File
+	keep func(saved texts) (texts, error)
 	// It settles with the person, before the text is compared, what only they can decide. What it answers goes to
 	// the files.
 	settle func(path string, saved texts) (texts, error)
@@ -170,7 +170,7 @@ func (e editing) read(path string, reasons map[string]string) (texts, error) {
 	if err := putTexts(path, saved, clean); err != nil || e.keep == nil {
 		return clean, err
 	}
-	return e.keep(clean), nil
+	return e.keep(clean)
 }
 
 func (e editing) kind() string {

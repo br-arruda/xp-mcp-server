@@ -278,6 +278,38 @@ func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
 	}
 }
 
+func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *testing.T) {
+	for command, folder := range map[string]string{"iteration 1": "", "project": "it01/"} {
+		t.Run(command, func(t *testing.T) {
+			checkout := projectToEdit(t)
+			mustWrite(t, recordPath("feature-a/it01/K004/.gitignore"), ".env\n__pycache__/\n")
+			mustWrite(t, recordPath("feature-a/it01/K004/.env"), "SECRET")
+			standInEditor(t, `cd "$1/`+folder+`K004" && ls -A > "$HOME/opened" && printf new > probe.py && printf 'SECRET 2' > .env && mkdir __pycache__ && printf SECRET > __pycache__/x.pyc`)
+
+			stdout, stderr, status := runBuiltXP(t, checkout, append([]string{"edit"}, strings.Fields(command)...)...)
+
+			if stdout != "Spike 4 changed: code.\n" || status != 0 {
+				t.Errorf("xp edit %s printed %q, error output %q, exit status %d", command, stdout, stderr, status)
+			}
+			left := folder + "K004/.env, " + folder + "K004/__pycache__/x.pyc\n"
+			_, kept, found := strings.Cut(strings.TrimSuffix(stderr, ": "+left), "and kept in ")
+			if !found || !strings.HasSuffix(stderr, left) || mustRead(t, filepath.Join(kept, folder, "K004/.env")) != "SECRET 2" {
+				t.Errorf("xp edit %s said %q, want where %q is kept", command, stderr, left)
+			}
+			if opened := mustRead(t, filepath.Join(os.Getenv("HOME"), "opened")); opened != ".gitignore\nREADME.md\nprobe.py\n" {
+				t.Errorf("the copy had\n%s\nwant nothing that git ignores", opened)
+			}
+			if mustRead(t, recordPath("feature-a/it01/K004/.env")) != "SECRET" {
+				t.Error("what git ignores is not as it was in its place")
+			}
+			mustRun(t, checkout, "edit", "--theme", "After", "4")
+			if log := gittest.Git(t, recordPath(""), "log", "--all", "--text", "-SSECRET", "--format=%s"); log != "" {
+				t.Errorf("the history has what git ignores, in: %s", log)
+			}
+		})
+	}
+}
+
 func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
 	checkout := projectToEdit(t)
 	standInEditor(t, `cp "$1/S001.md" "$1/.S001.md"`)

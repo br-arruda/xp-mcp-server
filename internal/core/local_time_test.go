@@ -67,5 +67,5 @@ func TestARefusalSaysTheDateInTheLocalTime(t *testing.T) {
 		"iteration 1 closed as finished on "+local+";")
 	read, saved := readFolder(t, workspace, "")
 	saved["it01/iteration.md"] = strings.Replace(saved["it01/iteration.md"], "title: First", "title: Other", 1)
-	checkRefused(t, "another title", errorOf(workspace.ChangeFolder(read, read.Records(filesOf(saved)))), "iteration 1 is closed since "+local+",")
+	checkRefused(t, "another title", errorOf(workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))), "iteration 1 is closed since "+local+",")
 }
