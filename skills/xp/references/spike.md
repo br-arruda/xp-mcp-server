@@ -13,11 +13,18 @@ its own record in the server.
    starts.
 4. **Isolate it:** no spike in production code. Its report stays in its folder among the records
    (`K074/`), and its code where the setting `spikes` says ([records.md](records.md)); what it creates
-   to run goes in a disposable place.
+   to run goes in a disposable place. **Before the first file of code beside the report,** write in that
+   folder a `.gitignore` for the language in use: its binaries, dependencies, caches and outputs. Put no number
+   of a spike or of an iteration in its patterns, because the server may renumber both. The records leave out
+   the usual names of secrets by themselves, but put no secret in the code or in the report at all: read it
+   from the environment.
 5. **The code is disposable.** The goal is learning. Never promote spike code to production.
 6. **What comes out:** the answer to each uncertainty, what was proven, what was left
    **unchecked** (for lack of access, an account or real data) and what this changes in the
-   stories. Write it in the text of the spike.
+   stories. **First look at what will be sent,** for secrets and for what was generated:
+   `git ls-files --cached --others --exclude-standard` in the folder of the code lists it. Take out what does not
+   belong; a secret that a write already sent has to be changed where it is used: tell the user. Then write the
+   report in the text of the spike.
 7. **Push the code, then conclude.** Beside the report, the write of step 6 commits and sends it:
    `remote.waiting` in the answer says that it did not go. In the repository of the code, commit it in
    its branch and, when there is a remote, push it with the user's authorization. When it could not be

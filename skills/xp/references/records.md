@@ -74,7 +74,8 @@ your old content: that erases the other change. When the two contradict each oth
   that kind. It is a standing place, and [closing.md](closing.md) does not apply to it.
 - **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where
   the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the
-  next write commits it and sends it to the remote, so no secret in it. With `repository`, in a folder of
+  next write commits it and sends it to the remote, so its `.gitignore` comes first
+  ([spike.md](spike.md)). With `repository`, in a folder of
   the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as
   `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
 - **Where the code of a spike is:** `code` of `read_item`, with the command that opens it. Tell the user
