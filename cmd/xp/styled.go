@@ -52,6 +52,8 @@ type styling struct {
 	taken int
 	prose strings.Builder
 	parts []string
+	// The tables in a list or in a quote.
+	nested []grid
 }
 
 const margin = 2
@@ -93,9 +95,6 @@ func (s *styling) visit(node ast.Node, entering bool) (ast.WalkStatus, error) {
 	case *ast.RawHTML:
 		s.rewrite(found.Segments, ofHTML.Replace)
 	case *extended.Table:
-		if found.Parent().Kind() != ast.KindDocument {
-			break
-		}
 		return ast.WalkSkipChildren, s.lay(found)
 	}
 	return ast.WalkContinue, nil
@@ -167,14 +166,18 @@ func (s *styling) rewriteText(found *ast.Text) {
 
 // endParagraph parts the paragraphs of one item of a list, which glamour puts together.
 func (s *styling) endParagraph(node ast.Node) {
-	next := node.NextSibling()
-	if node.Kind() != ast.KindParagraph || node.Parent().Kind() != ast.KindListItem || next == nil || next.Kind() != ast.KindParagraph {
+	isApart := func(one ast.Node) bool {
+		return one != nil && (one.Kind() == ast.KindParagraph || one.Kind() == extended.KindTable)
+	}
+	if !isApart(node) || node.Parent().Kind() != ast.KindListItem || !isApart(node.NextSibling()) {
 		return
 	}
-	end := node.Lines().At(node.Lines().Len() - 1).Stop
-	s.prose.Write(s.source[s.taken:end])
+	if node.Kind() == ast.KindParagraph {
+		end := node.Lines().At(node.Lines().Len() - 1).Stop
+		s.prose.Write(s.source[s.taken:end])
+		s.taken = end
+	}
 	s.prose.WriteString(lineIsBroken + lineIsBroken)
-	s.taken = end
 }
 
 func segments(all ...text.Segment) *text.Segments {
@@ -205,7 +208,7 @@ func (s *styling) endProse(at int) error {
 	}
 	lines := strings.Split(shown, "\n")
 	for n, line := range lines {
-		lines[n] = wrapped(strings.TrimRight(strings.ReplaceAll(line, lineIsBroken, "\n"), " "), s.width)
+		lines[n] = s.inPlace(wrapped(strings.TrimRight(strings.ReplaceAll(line, lineIsBroken, "\n"), " "), s.width))
 	}
 	s.parts = append(s.parts, strings.Trim(strings.Join(lines, "\n"), "\n"))
 	return nil

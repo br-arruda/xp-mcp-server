@@ -298,3 +298,35 @@ func TestASymbolThatXPUsesForItselfIsShownAsItsCode(t *testing.T) {
 		t.Errorf("the text is %q, want the code of each symbol", got)
 	}
 }
+
+func TestATableInAListOrAQuoteIsLaidOutAsTheOthers(t *testing.T) {
+	const table = "| Way | Where |\n|---|---|\n| An index | [here](" + permalink + ") |\n"
+	given := "- First point.\n\n" + "  " + strings.ReplaceAll(strings.TrimSuffix(table, "\n"), "\n", "\n  ") + "\n\n  After it.\n\n" +
+		"> " + strings.ReplaceAll(strings.TrimSuffix(table, "\n"), "\n", "\n> ") + "\n"
+	rule := "─────────┼" + strings.Repeat("─", len(" here "+permalink))
+	want := `
+  • First point.
+
+    Way      │ Where
+    ` + rule + `
+    An index │ here ` + permalink + `
+
+    After it.
+
+  │ Way      │ Where
+  │ ` + rule + `
+  │ An index │ here ` + permalink + `
+
+`
+	if got := seenIn(t, 200, given); got != want {
+		t.Errorf("the tables are\n%s\nwant\n%s", got, want)
+	}
+	if got := seenIn(t, 200, "- "+strings.ReplaceAll(strings.TrimSuffix(table, "\n"), "\n", "\n  ")+"\n"); !strings.Contains(got, "\n  • Way      │ Where\n    "+rule+"\n    An index │") {
+		t.Errorf("the table that starts an item is\n%s\nwant the mark only before its first line", got)
+	}
+	for line := range strings.SplitSeq(seenIn(t, 40, given), "\n") {
+		if strings.Contains(line, "─") && lipgloss.Width(line) > 40 || strings.Contains(line, "[") {
+			t.Errorf("in 40 columns there is the line %q", line)
+		}
+	}
+}

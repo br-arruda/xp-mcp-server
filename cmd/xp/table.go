@@ -1,7 +1,9 @@
 package main
 
 import (
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -17,9 +19,41 @@ type grid struct {
 	rows    [][]string
 }
 
+// lay puts a table of the document apart from the prose, and one in a list or a quote in a place of its own in it, which
+// is filled after glamour.
 func (s *styling) lay(found *extended.Table) error {
-	start, end := len(s.source), 0
-	var laid grid
+	laid, start, end, err := s.gridOf(found)
+	if err != nil {
+		return err
+	}
+	lineStart := strings.LastIndex(string(s.source[:start]), "\n") + 1
+	if found.Parent().Kind() != ast.KindDocument {
+		marks := strings.TrimSuffix(strings.TrimRight(string(s.source[lineStart:start]), " "), "|")
+		s.prose.Write(s.source[s.taken : lineStart+len(marks)])
+		s.prose.WriteString(tablePlace + strconv.Itoa(len(s.nested)))
+		s.nested = append(s.nested, laid)
+		s.taken = end + max(0, strings.Index(string(s.source[end:]), "\n"))
+		if !strings.Contains(string(s.source[end:]), "\n") {
+			s.taken = len(s.source)
+		}
+		return nil
+	}
+	if err := s.endProse(lineStart); err != nil {
+		return err
+	}
+	s.taken = len(s.source)
+	if n := strings.Index(string(s.source[end:]), "\n"); n >= 0 {
+		s.taken = end + n + 1
+	}
+	s.parts = append(s.parts, indented(laid.at(s.width-margin)))
+	return nil
+}
+
+// tablePlace is where a table goes in the prose. It is not one of the characters that are restored.
+var tablePlace = untouched(0x10)
+
+func (s *styling) gridOf(found *extended.Table) (laid grid, start, end int, err error) {
+	start = len(s.source)
 	for line := found.FirstChild(); line != nil; line = line.NextSibling() {
 		var cells []string
 		for cell := line.FirstChild(); cell != nil; cell = cell.NextSibling() {
@@ -29,14 +63,14 @@ func (s *styling) lay(found *extended.Table) error {
 				start, end = min(start, at.Start), max(end, at.Stop)
 				inside := styling{source: s.source, taken: at.Start}
 				if err := ast.Walk(cell, inside.visit); err != nil {
-					return err
+					return laid, start, end, err
 				}
 				inside.prose.Write(s.source[inside.taken:at.Stop])
 				raw = strings.ReplaceAll(inside.prose.String(), `\|`, "|")
 			}
 			shown, err := s.inCell(raw)
 			if err != nil {
-				return err
+				return laid, start, end, err
 			}
 			cells = append(cells, shown)
 		}
@@ -46,16 +80,34 @@ func (s *styling) lay(found *extended.Table) error {
 			laid.rows = append(laid.rows, cells)
 		}
 	}
-	if err := s.endProse(strings.LastIndex(string(s.source[:start]), "\n") + 1); err != nil {
-		return err
-	}
-	s.taken = len(s.source)
-	if n := strings.Index(string(s.source[end:]), "\n"); n >= 0 {
-		s.taken = end + n + 1
-	}
-	s.parts = append(s.parts, laid.at(s.width-margin))
-	return nil
+	return laid, start, end, nil
 }
+
+// inPlace has the tables of a line of the prose where glamour left their places.
+func (s *styling) inPlace(line string) string {
+	if !strings.Contains(line, tablePlace) {
+		return line
+	}
+	lines := strings.Split(line, "\n")
+	for n, one := range lines {
+		place := placeOfATable.FindStringSubmatchIndex(one)
+		if place == nil {
+			continue
+		}
+		before := one[:place[0]]
+		number, _ := strconv.Atoi(one[place[2]:place[3]])
+		laid := strings.Split(s.nested[number].at(s.width-lipgloss.Width(before)), "\n")
+		for m, row := range laid {
+			laid[m] = strings.TrimRight(before+"\x1b[m"+row, " ")
+			// Below the mark of an item, as below its text.
+			before = notOfAQuote.ReplaceAllString(escapes.Strip(before), " ")
+		}
+		lines[n] = strings.Join(laid, "\n")
+	}
+	return strings.Join(lines, "\n")
+}
+
+var placeOfATable = regexp.MustCompile(tablePlace + `(\d+)`)
 
 func (g grid) at(width int) string {
 	const lined, plain = 3, 2
@@ -70,7 +122,7 @@ func (g grid) at(width int) string {
 		}
 	}
 	if !fits {
-		return indented(whole.inLines(width))
+		return whole.inLines(width)
 	}
 	made := table.New().Headers(g.headers...).BorderTop(false).BorderBottom(false).BorderLeft(false).BorderRight(false).
 		BorderColumn(between == lined).BorderStyle(lipgloss.NewStyle().Faint(true)).
@@ -96,7 +148,7 @@ func (g grid) at(width int) string {
 		}
 		made.Row(cells...)
 	}
-	return indented(made.String())
+	return strings.TrimRight(made.String(), "\n")
 }
 
 func indented(lines string) string {
