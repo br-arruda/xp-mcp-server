@@ -111,13 +111,13 @@ func (e editing) open(path string, text texts, refused error) (texts, error) {
 		return nil, err
 	}
 	if _, inFolder := reasons[""]; !inFolder && refused != nil {
-		if _, err := fmt.Fprintf(os.Stderr, "%s was not written. What to correct is at the top of: %s\n",
+		if _, err := fmt.Fprintf(errorOutput, "%s was not written. What to correct is at the top of: %s\n",
 			capitalized(e.named), strings.Join(slices.Sorted(maps.Keys(reasons)), ", ")); err != nil {
 			return nil, err
 		}
 	}
 	run := program.Command(context.Background(), "sh", "-c", os.Getenv("EDITOR")+` "$1"`, "sh", path)
-	run.Stdin, run.Stdout, run.Stderr = os.Stdin, e.stdout, os.Stderr
+	run.Stdin, run.Stdout, run.Stderr = os.Stdin, fileOf(e.stdout), os.Stderr
 	started := time.Now()
 	failed := run.Run()
 	if failed != nil {
@@ -242,7 +242,7 @@ func removeDraft(path string, read texts) error {
 	if len(left) == 0 {
 		return nil
 	}
-	_, err = fmt.Fprintf(os.Stderr, "Warning: left out, because they are not records or git ignores them, and kept in %s: %s\n", path, strings.Join(left, ", "))
+	_, err = fmt.Fprintf(errorOutput, "Warning: left out, because they are not records or git ignores them, and kept in %s: %s\n", path, strings.Join(left, ", "))
 	return err
 }
 
@@ -251,7 +251,7 @@ func removeDraft(path string, read texts) error {
 const atOnce = 3 * time.Second
 
 func waitForEnter(path string) error {
-	if _, err := fmt.Fprintln(os.Stderr, "The editor returned at once, with nothing changed. When you have saved and closed "+path+
+	if _, err := fmt.Fprintln(errorOutput, "The editor returned at once, with nothing changed. When you have saved and closed "+path+
 		`, press Enter here (with an EDITOR that waits, such as "codium --wait", there is no need to).`); err != nil {
 		return err
 	}

@@ -190,3 +190,24 @@ func TestAStartSeesWhoHasTheItemNowHoweverRecentTheLastFetchIs(t *testing.T) {
 		t.Errorf("a take over printed %q and %q with exit status %d, want the story started, and taken from nobody", stdout, stderr, status)
 	}
 }
+
+func TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage(t *testing.T) {
+	checkout, remote, on := hosts(t)
+	on("laptop")
+	mustRun(t, checkout, "create", "project", "feature-a")
+	mustRun(t, checkout, "create", "iteration", "First")
+	createStory(t, checkout, "One")
+	on("other\x1b]0;PWNED\a")
+	mustRun(t, checkout, "status", "1", "in_progress")
+	on("laptop")
+	gittest.ArrivesAtTheNextCommit(t, remote, 1)
+
+	seen, status := atATerminal(t, checkout, "", "status 1 in_progress")
+
+	if status != 1 || strings.Contains(seen, "\x1b]0;") || !strings.Contains(seen, "other␛]0;PWNED␇") {
+		t.Errorf("at a terminal xp status printed %q with exit status %d, want the host shown and not obeyed", seen, status)
+	}
+	if _, stderr, _ := runBuiltXP(t, checkout, "status", "1", "in_progress"); !strings.Contains(stderr, "other\x1b]0;PWNED\a") {
+		t.Errorf("in a pipe xp status printed %q, want the bytes of the host as they are", stderr)
+	}
+}

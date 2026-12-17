@@ -28,7 +28,7 @@ func shownAt(out io.Writer, markdown string) (string, error) {
 	if !isTerminal(out) || os.Getenv("NO_COLOR") != "" {
 		return markdown, nil
 	}
-	width, _, err := term.GetSize(out.(*os.File).Fd())
+	width, _, err := term.GetSize(fileOf(out).(*os.File).Fd())
 	if err != nil || width < 1 {
 		width = 80
 	}

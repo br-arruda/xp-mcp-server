@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 )
 
@@ -33,4 +35,45 @@ func isDirection(r rune) bool {
 
 func visibleInALine(text string) string {
 	return strings.NewReplacer("\n", "␊", "\t", "␉").Replace(visible(text))
+}
+
+// toAPerson is the output or the error of xp at a terminal: what is written there is seen, and nothing in it is obeyed but
+// what xp made. A pipe or a file has the bytes as they are.
+type toAPerson struct{ file *os.File }
+
+var errorOutput = shownToAPerson(os.Stderr)
+
+func shownToAPerson(file *os.File) io.Writer {
+	if isTerminal(file) {
+		return toAPerson{file}
+	}
+	return file
+}
+
+func (t toAPerson) Write(given []byte) (int, error) {
+	text := string(given)
+	var shown strings.Builder
+	for len(text) > 0 {
+		at, made := len(text), ""
+		for _, one := range madeByXP {
+			if n := strings.Index(text, one); n >= 0 && n < at {
+				at, made = n, one
+			}
+		}
+		shown.WriteString(visible(text[:at]) + made)
+		text = text[at+len(made):]
+	}
+	_, err := io.WriteString(t.file, shown.String())
+	return len(given), err
+}
+
+// madeByXP is what xp wrote to be obeyed by a terminal, as the link of a commit.
+var madeByXP []string
+
+// fileOf is the file under the output, for what has to reach it as it is, as a program that the person uses.
+func fileOf(out io.Writer) io.Writer {
+	if person, isToAPerson := out.(toAPerson); isToAPerson {
+		return person.file
+	}
+	return out
 }

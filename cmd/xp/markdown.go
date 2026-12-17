@@ -24,7 +24,7 @@ func inMarkdown(stdout io.Writer, write func(io.Writer) error) func() error {
 		if err != nil {
 			return err
 		}
-		_, err = io.WriteString(stdout, shown)
+		_, err = io.WriteString(fileOf(stdout), shown)
 		return err
 	}
 }

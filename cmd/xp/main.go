@@ -100,7 +100,7 @@ var subcommands = map[string]subcommand{
 }
 
 func main() {
-	os.Exit(run(filepath.Base(os.Args[0]), os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(filepath.Base(os.Args[0]), os.Args[1:], shownToAPerson(os.Stdout), errorOutput))
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {

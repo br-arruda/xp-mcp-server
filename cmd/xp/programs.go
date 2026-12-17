@@ -72,7 +72,7 @@ func setUp(label string) error {
 		}
 		return fmt.Errorf("%s; with the yes of the person, confirm them with: %s; and try again", core.SayFound(found), command)
 	}
-	if _, err := fmt.Fprintln(os.Stderr, "xp calls these programs. Enter confirms the path that was found, or give another."); err != nil {
+	if _, err := fmt.Fprintln(errorOutput, "xp calls these programs. Enter confirms the path that was found, or give another."); err != nil {
 		return err
 	}
 	chosen := map[string]string{}
@@ -118,7 +118,7 @@ func askYesOrNo(question string) (bool, error) {
 func askUntil[T any](question string, take func(answer string) (T, error)) (T, error) {
 	var nothing T
 	for {
-		if _, err := fmt.Fprint(os.Stderr, question); err != nil {
+		if _, err := fmt.Fprint(errorOutput, question); err != nil {
 			return nothing, err
 		}
 		answer, err := readLine(os.Stdin)
@@ -129,7 +129,7 @@ func askUntil[T any](question string, take func(answer string) (T, error)) (T, e
 		if err == nil {
 			return taken, nil
 		}
-		if _, err := fmt.Fprintln(os.Stderr, err); err != nil {
+		if _, err := fmt.Fprintln(errorOutput, err); err != nil {
 			return nothing, err
 		}
 	}

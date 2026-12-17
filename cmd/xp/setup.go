@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -91,7 +90,7 @@ func (a hooksAnswer) settle(setup *core.Setup) error {
 	if err := confirmPreCommit(found); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(os.Stderr, "Installing the hooks; the first time takes some minutes."); err != nil {
+	if _, err := fmt.Fprintln(errorOutput, "Installing the hooks; the first time takes some minutes."); err != nil {
 		return err
 	}
 	if err := setup.AcceptHooks(); err != nil {

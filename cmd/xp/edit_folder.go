@@ -73,7 +73,7 @@ func sayLeftOut(others []string) error {
 	if len(others) == 0 {
 		return nil
 	}
-	_, err := fmt.Fprintf(os.Stderr, "Warning: not in the copy, because they are not records: %s\n", strings.Join(others, ", "))
+	_, err := fmt.Fprintf(errorOutput, "Warning: not in the copy, because they are not records: %s\n", strings.Join(others, ", "))
 	return err
 }
 
@@ -98,7 +98,7 @@ func (a *answers) aboutWhatIsGone(folder core.Folder, path string, saved texts) 
 			continue
 		}
 		if gone.Type != "" && !a.toldWhere {
-			if _, err := fmt.Fprintf(os.Stderr, "Nothing is written yet; what you saved is in %s\n", path); err != nil {
+			if _, err := fmt.Fprintf(errorOutput, "Nothing is written yet; what you saved is in %s\n", path); err != nil {
 				return nil, err
 			}
 			a.toldWhere = true
@@ -121,7 +121,7 @@ func (a *answers) aboutWhatIsGone(folder core.Folder, path string, saved texts) 
 func askToDelete(gone core.Gone) (deletes bool, err error) {
 	files := strings.Join(gone.Files, ", ")
 	if gone.Type == "" {
-		_, err := fmt.Fprintf(os.Stderr, "%s was gone, and is back: it is not of a story, a spike or a bug, so it is not deleted here.\n", files)
+		_, err := fmt.Fprintf(errorOutput, "%s was gone, and is back: it is not of a story, a spike or a bug, so it is not deleted here.\n", files)
 		return false, err
 	}
 	question := fmt.Sprintf("%s is gone. Delete %s %d, as xp delete does, or bring it back?", gone.Files[0], gone.Type, gone.Number)
@@ -132,7 +132,7 @@ func askToDelete(gone core.Gone) (deletes bool, err error) {
 			gone.Files[0], gone.RenamedTo, gone.Type, gone.Number)
 	}
 	for {
-		if _, err := fmt.Fprint(os.Stderr, question+" [d to delete, Enter to bring back] "); err != nil {
+		if _, err := fmt.Fprint(errorOutput, question+" [d to delete, Enter to bring back] "); err != nil {
 			return false, err
 		}
 		answer, err := readLine(os.Stdin)
