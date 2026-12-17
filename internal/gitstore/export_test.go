@@ -26,8 +26,6 @@ func NetworkTakesOnly(t *testing.T, limit time.Duration) {
 	set(t, &slow, limit)
 }
 
-var WebAddress = webAddress
-
 func FetchRecently(t *testing.T) { set(t, &recent, time.Minute) }
 
 func HooksTakeOnly(t *testing.T, milliseconds int) {

@@ -201,6 +201,8 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 		{[]string{"status", "--project", "feature-a", "2", "done"}, `concluding a spike needs --findings`},
 		{[]string{"status", "--project", "feature-a", "--decisions", "none", "1", "done"},
 			`concluding a story needs --result: in a few lines, what came out, with permalinks as the only evidence`},
+		{[]string{"status", "--project", "feature-a", "--decisions", "none", "--result", "  ", "1", "done"},
+			`concluding a story needs --result: in a few lines, what came out, with permalinks as the only evidence`},
 		{[]string{"status", "--project", "feature-a", "--result", "It is kept.", "1", "done"},
 			`concluding a story needs --decisions: each decision taken on the way, in a line or two, with its reason, or the word none when there were none`},
 		{[]string{"status", "--project", "feature-a", "--decisions", "none", "--result", "https://example.com/acme/sample/tree/main", "1", "done"},

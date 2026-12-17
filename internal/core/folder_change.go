@@ -62,7 +62,7 @@ func (w Workspace) ChangeFolder(folder Folder, saved map[string]File) (Edited, e
 	var done []EditedRecord
 	var created map[string]string
 	err := w.write(folder.Project, folder.namedIn(saved), func(d *draft) error {
-		f := folderDraft{draft: d, workspace: w, folder: folder, was: folder.whole(folder.Files), is: folder.whole(saved), refused: NotAcceptedIn{}, created: map[string]string{}}
+		f := folderDraft{draft: d, folder: folder, was: folder.whole(folder.Files), is: folder.whole(saved), refused: NotAcceptedIn{}, created: map[string]string{}}
 		if err := f.plan(); err != nil {
 			return err
 		}
@@ -125,11 +125,10 @@ func (f Folder) namedIn(saved map[string]File) named {
 // folderDraft has the files of a folder by their whole paths.
 type folderDraft struct {
 	*draft
-	workspace Workspace
-	folder    Folder
-	was, is   map[string]File
-	refused   NotAcceptedIn
-	done      []EditedRecord
+	folder  Folder
+	was, is map[string]File
+	refused NotAcceptedIn
+	done    []EditedRecord
 	// Where the person put each new item, by the place that xp gave it.
 	created  map[string]string
 	messages []string

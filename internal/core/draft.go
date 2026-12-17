@@ -14,10 +14,10 @@ import (
 
 // draft gathers what one write changes in the records it read.
 type draft struct {
-	project records.Project
-	tree    fs.FS
-	change  gitstore.Change
-	linked  []Repository
+	project   records.Project
+	tree      fs.FS
+	change    gitstore.Change
+	workspace Workspace
 }
 
 // The log is read by iteration, and searched by the name of an item.

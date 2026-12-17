@@ -14,7 +14,8 @@ func TestTheDecisionsAreWrittenWhenTheyAreTakenAndDoneAsksOnlyForWhatIsNotThere(
 	for missing, outcome := range map[string]map[string]any{
 		`concluding a story needs the argument "result"`:    {"decisions": "none"},
 		`concluding a story needs the argument "decisions"`: {"result": "It is kept."},
-		`goes to "main"`: {"decisions": "none", "result": "https://example.com/acme/sample/blob/main/a.go"},
+		`needs the argument "decisions": each`:              {"decisions": "\n", "result": "It is kept."},
+		`goes to "main"`:                                    {"decisions": "none", "result": "https://example.com/acme/sample/blob/main/a.go"},
 	} {
 		outcome["number"], outcome["version"], outcome["status"] = 1, version, "done"
 		if refused := callToolError(t, session, "change_item_status", outcome); !strings.Contains(refused, missing) {

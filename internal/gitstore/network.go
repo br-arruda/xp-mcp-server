@@ -238,7 +238,8 @@ var sshAddress = regexp.MustCompile(`^(?:ssh://(?:[^@/]+@)?([^:/@]+)(?::\d+)?/+|
 // The host and the port of ssh do not tell the web address, except where they are known.
 var commitPaths = map[string]string{"github.com": "/commit/", "gitlab.com": "/-/commit/", "bitbucket.org": "/commits/"}
 
-func webAddress(remote, sha string) string {
+// WebAddress answers where the commit of a remote is shown, or nothing when no web address of it is known.
+func WebAddress(remote, sha string) string {
 	host, repository := "", ""
 	if strings.HasPrefix(remote, "https://") {
 		address, err := url.Parse(remote)

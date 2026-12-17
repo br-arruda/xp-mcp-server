@@ -27,6 +27,11 @@ type StatusChange struct {
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
+	for _, given := range []*string{&change.Decisions, &change.Result} {
+		if strings.TrimSpace(*given) == "" {
+			*given = ""
+		}
+	}
 	if change.Status == statusInProgress {
 		w.BringNow(change.Project)
 	}
@@ -162,7 +167,7 @@ func checkOutcome(item records.Item, change StatusChange) error {
 	if change.Result != "" && item.Result != "" {
 		return wouldReplace(item, resultField)
 	}
-	if change.Decisions != "" && item.Decisions != "" && item.Decisions != records.NoDecisions {
+	if change.Decisions != "" && item.Decisions != "" && !isNone(item.Decisions) {
 		return wouldReplace(item, decisionsField)
 	}
 	return nil

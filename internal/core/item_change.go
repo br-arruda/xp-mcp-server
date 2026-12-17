@@ -85,10 +85,14 @@ func editsOf(project records.Project, held records.Item, fields map[string]any) 
 
 // editsOfDecisions leaves a field in the place of the section when there were none.
 func editsOfDecisions(text string) []records.Edit {
-	if text == records.NoDecisions {
-		return []records.Edit{records.SetSection(decisionsField, ""), records.SetField(decisionsField, text)}
+	if isNone(text) {
+		return []records.Edit{records.SetSection(decisionsField, ""), records.SetField(decisionsField, records.NoDecisions)}
 	}
 	return []records.Edit{records.RemoveField(decisionsField), records.SetSection(decisionsField, text)}
+}
+
+func isNone(decisions string) bool {
+	return strings.EqualFold(strings.TrimSpace(decisions), records.NoDecisions)
 }
 
 // dependenciesIn answers nothing for what is not a list.

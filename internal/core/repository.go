@@ -44,11 +44,12 @@ func FindRepository(workingDir string) (Repository, error) {
 	return ParseOrigin(origin)
 }
 
-// The messages of git are read to tell its failures apart, so they must not be translated.
+// The messages of git are read to tell its failures apart, so they must not be translated. A commit that a partial
+// clone does not have is not brought: xp uses no network for the code.
 func runGit(dir string, args ...string) (string, error) {
 	cmd := program.Command(context.Background(), "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_NO_LAZY_FETCH=1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	output, err := cmd.Output()

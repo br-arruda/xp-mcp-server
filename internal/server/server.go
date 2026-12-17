@@ -148,18 +148,19 @@ func New(workingDir, build string) *Server {
 type foundRepository struct {
 	workingDir string
 	finding    sync.Mutex
-	repository core.Repository
+	// Nothing while it is not found.
+	workspace *core.Workspace
 }
 
 func (f *foundRepository) open() (core.Workspace, error) {
 	f.finding.Lock()
 	defer f.finding.Unlock()
-	if f.repository != (core.Repository{}) {
-		return core.WorkspaceOf(f.repository)
+	if f.workspace != nil {
+		return f.workspace.Again()
 	}
 	workspace, err := core.OpenWorkspace(f.workingDir)
 	if err == nil {
-		f.repository = workspace.Repository()
+		f.workspace = &workspace
 	}
 	return workspace, err
 }
@@ -426,7 +427,7 @@ type changeItemStatusArguments struct {
 	Reason   string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
 	Findings string `json:"findings,omitempty" jsonschema:"of a spike, required for done: what was discovered, with the detail it needs, one markdown text without headings of level 2"`
 	// What is right for these two is said here once, and change_item refers to it.
-	Decisions string `json:"decisions,omitempty" jsonschema:"for done, required unless the item has them, and then refused: each decision taken on the way, in a line or two, with its reason; or none, when there were none. The evidence is only permalinks, with the full commit, to the repository of the code or of the records; no output of commands"`
+	Decisions string `json:"decisions,omitempty" jsonschema:"for done, required unless the item has them, and then refused: each decision taken on the way, in a line or two, with its reason; or none, when there were none. The evidence is only permalinks, with the full commit, to the code or the records, also where a commit is named; no output of commands"`
 	Result    string `json:"result,omitempty" jsonschema:"for done, required unless the item has it, and then refused: what came out, in a few lines, without repeating the findings; evidence as in decisions"`
 	Code      string `json:"code,omitempty" jsonschema:"where a spike that is concluded has its code in the repository of the code, after it was pushed: <branch>@<commit>, as spike/probe@1a2b3c4; the server adds the folder of the setting, and :<folder> after it names another. Code beside the report needs none"`
 	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
