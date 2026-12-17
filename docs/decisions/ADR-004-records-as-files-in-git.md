@@ -4,7 +4,8 @@
 **Status:** Accepted — revised in place on 2026-12-14: the spike is its own record type; a write to an
 item requires the version that was read; a deleted item is a status, set and undone only at the command
 line. Revised in place on 2026-12-16, with another title and file name: markdown files in git take the
-place of SQLite with a JSON document; xp gives the numbers; the order is computed
+place of SQLite with a JSON document; xp gives the numbers; the order is computed. Revised in place on
+2026-12-17: an item is done only with its result, and with its decisions or the word that there were none
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
@@ -36,6 +37,15 @@ problem to correct, with its file and line.
 (ADR-002) and the number, when it was not given; it is written because both may be others later. xp never
 checks the commit, and shows it as given. Code beside the report needs no field: xp looks at the folder.
 
+**The decisions and the result.** A decision that mattered to the owner was once left in the text of a
+conversation. So an item has the section `Decisions`, each with its reason, written when it is taken, and
+`Result`, what came out; a spike keeps its findings, with the detail. They are given with the change to `done`, or
+are already in the file. When there was no decision, the field `decisions: none` says so, and there is no such section: a
+reader tells it from one that was forgotten. The evidence in both is permalinks: a link to a file, a folder or a
+commit of the repository of the code, or of the one of the records, is refused without a full commit. Other links
+are free. What was there before a write is not judged, and what is done without these sections is no problem: an
+item that is done never changes.
+
 **Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
 
@@ -66,8 +76,8 @@ line deletes, lists the deleted and recovers; a recovery gives back the status t
 closed iteration takes back only what agrees with it.
 
 **The methodology's invariants** are enforced by xp at each write: a number is never reused, a done or
-discarded item never changes again, a discard requires a reason, a spike is concluded with its findings,
-an iteration closes only whole and never reopens.
+discarded item never changes again, a discard requires a reason, a spike is concluded with its findings, an
+item is done only with its result, and with its decisions or the word that there were none, an iteration closes only whole and never reopens.
 
 ## Alternatives considered
 - SQLite on each host — it was the choice of 0.1.0, and was replaced: the copies of two hosts cannot be
@@ -89,6 +99,8 @@ an iteration closes only whole and never reopens.
 - Invariants only in the skills, with the server merely storing — rejected because nothing would prevent
   marking an abandoned story as done.
 - A version counter as a field — rejected: an edit by hand would not raise it; the hash needs no field.
+- An empty section `Decisions`, or one with a sentence, for an item that had none — rejected: the field says it in
+  one word that xp can check.
 - Deletion as a tool of the MCP server — rejected by the owner because of the risk: an assistant must
   not be able to take a record out of sight, nor to bring one back.
 - A recovery to any status — rejected because a done item would be left without its date, or a concluded

@@ -156,7 +156,7 @@ repository of your code, in a folder of each one such as `spikes/K002/`, run
 the spike:
 
 ```sh
-xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
+xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
 ```
 
 `xp show 2` says where the code is, and prints a command that opens it, whatever branch is checked out:
@@ -409,9 +409,10 @@ xp edit settings --storage local --path docs/ contracts
 xp edit settings --mode fixed --language English language
 xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
-xp status 1 done
-xp status --findings "It does." 2 done
-xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
+xp edit --decisions "- No password, because the mail is enough." 1
+xp status --result "A visitor signs in." 1 done
+xp status --findings "It does." --decisions none --result "The mail goes out." 2 done
+xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
 xp status --reason "Not wanted" 3 discarded
 xp close iteration 1
 xp close iteration --reason "Signing out was not wanted" 2
@@ -428,6 +429,10 @@ own, such as `## Notes`. One empty line goes before what is added, except when a
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
+
+A story or a spike is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
+when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to
+a file or a commit of your repository, or of the one of the records, has to carry the full commit.
 
 The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed
 iteration, the lists put a `!` beside its number and say below what to correct, in which file. `xp check` lists
