@@ -85,7 +85,7 @@ func (p Project) createItem(itemType string, iteration int, fields []given, text
 		return File{}, err
 	}
 	fields = slices.Insert(fields, 1, given{"status", "pending"})
-	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem+1), fields, text)
+	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem()+1), fields, text)
 }
 
 func (p Project) iteration(number int) (Iteration, error) {

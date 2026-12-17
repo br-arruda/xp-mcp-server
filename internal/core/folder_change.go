@@ -355,15 +355,12 @@ func (f *folderDraft) create(files []string) error {
 	return nil
 }
 
-// numbersFor gives to each file the number in its name, when no item has it and no other file took it first.
+// numbersFor gives to each file the number in its name, when no file of the project has it and no other file took it first.
 func (f *folderDraft) numbersFor(files []string) map[string]int {
 	numbers, used := map[string]int{}, map[int]bool{}
 	_, last := f.project.LastNumbers()
-	for _, item := range allItems(f.project) {
-		used[item.Number] = true
-	}
 	for _, file := range files {
-		if number := records.NumberInName(path.Base(placeOf(file))); number > 0 && !used[number] {
+		if number := records.NumberInName(path.Base(placeOf(file))); number > 0 && !used[number] && !f.project.IsTaken(number) {
 			numbers[file], used[number], last = number, true, max(last, number)
 		}
 	}

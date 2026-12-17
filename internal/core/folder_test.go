@@ -198,6 +198,20 @@ func TestANewFileTakesTheNumberOfItsNameWhenItIsFreeAndTheNextOneWhenNot(t *test
 	}
 }
 
+func TestANewFileDoesNotTakeANumberThatAFileOfTheProjectHasOrAlmostHas(t *testing.T) {
+	workspace := projectToEdit(t)
+	writeByHand(t, "sample/it01/s010.md", newStory)
+	writeByHand(t, "sample/S012.md", newStory)
+	read, saved := readFolder(t, workspace, "2")
+	for _, file := range []string{"S010-new.md", "S011.md", "S012.md"} {
+		saved[file] = newStory
+	}
+
+	done := changeFolder(t, workspace, read, saved)
+
+	checkDone(t, done, "story 13 of 2 created S010-new.md", "story 11 of 2 created S011.md", "story 14 of 2 created S012.md")
+}
+
 func TestACopyOfAnItemIsANewOne(t *testing.T) {
 	workspace := projectToEdit(t)
 	read, saved := readFolder(t, workspace, "")

@@ -13,9 +13,9 @@ type Project struct {
 	// is shown as the problems are, and refuses no write, for the write may be what corrects it.
 	Contradictions []Problem
 
-	// It also counts the names that are almost right, whose numbers would come back when corrected.
-	lastItem int
-	untold   *Problem
+	// The numbers of the items, also of the names that are almost right, whose numbers would come back when corrected.
+	taken  []int
+	untold *Problem
 }
 
 type Settings struct {
