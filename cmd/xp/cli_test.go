@@ -273,7 +273,7 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 	}{
 		{[]string{"show", "--output", "xml", "1"}, `xp show: invalid value "xml" for flag -output: use text, json or yaml`},
 		{[]string{"show", "iteration", "--output", "xml", "1"}, `xp show: invalid value "xml" for flag -output: use text, json or yaml`},
-		{[]string{"list", "items", "--output", "csv"}, `xp list: invalid value "csv" for flag -output: use text, json or yaml`},
+		{[]string{"list", "items", "--output", "xml"}, `xp list: invalid value "xml" for flag -output: use text, json, yaml, csv or tsv`},
 		{[]string{"close", "iteration", "--output", "csv", "1"}, `xp close: invalid value "csv" for flag -output: use text, json or yaml`},
 		{[]string{"backlog", "--sort", "age"},
 			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, priority, status, estimate, created, title or needs`},

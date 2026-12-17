@@ -1,0 +1,124 @@
+package main_test
+
+import (
+	"encoding/csv"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+// readSheet answers the rows as a program reads them, by the names of the columns.
+func readSheet(t *testing.T, format, printed string) (columns []string, rows []map[string]string) {
+	t.Helper()
+	reader := csv.NewReader(strings.NewReader(printed))
+	if format == "tsv" {
+		reader.Comma = '\t'
+	}
+	lines, err := reader.ReadAll()
+	if err != nil || len(lines) == 0 {
+		t.Fatalf("reading the %s %q: %v", format, printed, err)
+	}
+	for _, line := range lines[1:] {
+		row := map[string]string{}
+		for n, cell := range line {
+			row[lines[0][n]] = cell
+		}
+		rows = append(rows, row)
+	}
+	return lines[0], rows
+}
+
+// inCells has what the JSON answers as the cells of a row: nothing where the JSON has no field, and the numbers of a list
+// with a space between them.
+func inCells(record any, columns []string) map[string]string {
+	cells := map[string]string{}
+	for _, column := range columns {
+		cells[column] = ""
+	}
+	for name, value := range record.(map[string]any) {
+		cells[name] = strings.Trim(fmt.Sprint(value), "[]")
+	}
+	return cells
+}
+
+const hardTitle = "Día 1, \"quoted\"\tafter a tab\nand \x1b[31m ação"
+
+func projectForSheets(t *testing.T) (checkout string) {
+	checkout, _, _ = projectWithBlocks(t)
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--depends-on", "1,2", "--points", "3", "=1+1")
+	mustRun(t, checkout, "create", "spike", "--iteration", "1", "--uncertainties", "a", "--time-box", "1h, or 2h", "--priority", "low", "Spike")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "Gone")
+	mustRun(t, checkout, "delete", "6")
+	mustRun(t, checkout, "create", "iteration", "Later, \"maybe\"")
+	mustRun(t, checkout, "create", "bug", "--iteration", "2", "--evidence", "a", "A bug")
+	mustRun(t, checkout, "status", "--reason", "Not one", "7", "discarded")
+	setField(t, recordPath("feature-a/it01/S003.md"), "title", `"Día 1, \"quoted\"\tafter a tab\nand \e[31m ação"`)
+	return checkout
+}
+
+func TestEveryListInCSVAndTSVHasTheColumnsOfTheJSONAndEachTextComesBackAsItIs(t *testing.T) {
+	checkout := projectForSheets(t)
+	const ofItems = "number type iteration priority status points time_box title needs started_on started_by started_at blocked blocked_at"
+
+	for _, run := range []struct {
+		args          []string
+		rows, columns string
+	}{
+		{[]string{"list", "items"}, "items", ofItems},
+		{[]string{"list", "items", "--status", "blocked"}, "items", ofItems},
+		{[]string{"list", "stories", "--iteration", "1", "--status", "pending"}, "items", ofItems},
+		{[]string{"list", "spikes"}, "items", ofItems},
+		{[]string{"list", "bugs", "--status", "pending"}, "items", ofItems},
+		{[]string{"list", "items", "--deleted"}, "items", "number type iteration title status_before_deletion deleted_at"},
+		{[]string{"list", "iterations"}, "iterations", "number title status created_at closed_at ending reason path " +
+			"pending_items in_progress_items done_items discarded_items blocked_items"},
+		{[]string{"list", "projects"}, "projects", "label"},
+	} {
+		answer := decode(t, mustRun(t, checkout, append(run.args, "--output", "json")...))
+		for _, format := range []string{"csv", "tsv"} {
+			columns, rows := readSheet(t, format, mustRun(t, checkout, append(run.args, "--output", format)...))
+
+			if !slices.Equal(columns, strings.Fields(run.columns)) {
+				t.Errorf("xp %v --output %s has the columns %v, want %s", run.args, format, columns, run.columns)
+			}
+			var want []map[string]string
+			for _, record := range answer[run.rows].([]any) {
+				want = append(want, inCells(record, columns))
+			}
+			if fmt.Sprint(rows) != fmt.Sprint(want) {
+				t.Errorf("xp %v --output %s has the rows\n%q\nwant\n%q", run.args, format, rows, want)
+			}
+		}
+	}
+}
+
+func TestATextInCSVAndTSVIsQuotedOnlyWhenItNeedsAndAFormulaGoesAsItIs(t *testing.T) {
+	checkout := projectForSheets(t)
+
+	asCSV := mustRun(t, checkout, "list", "items", "--output", "csv")
+	asTSV := mustRun(t, checkout, "list", "items", "--output", "tsv")
+
+	quoted := `"` + strings.ReplaceAll(hardTitle, `"`, `""`) + `"`
+	for printed, want := range map[string][]string{
+		asCSV: {"\n3,story,1,normal,pending,,," + quoted + ",2,,,,,\n", "\n4,story,1,normal,pending,3,,=1+1,1 2,,,,,\n", `,"1h, or 2h",Spike,`},
+		asTSV: {"\n3\tstory\t1\tnormal\tpending\t\t\t" + quoted + "\t2\t\t\t\t\t\n", "\n4\tstory\t1\tnormal\tpending\t3\t\t=1+1\t1 2\t\t\t\t\t\n", "\t1h, or 2h\tSpike\t"},
+	} {
+		for _, row := range want {
+			if !strings.Contains(printed, row) {
+				t.Errorf("printed\n%q\nwant the row %q", printed, row)
+			}
+		}
+	}
+}
+
+func TestAListWithNothingInItHasOnlyTheNamesOfTheColumnsInCSV(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+
+	if printed := mustRun(t, checkout, "list", "projects", "--output", "csv"); printed != "label\n" {
+		t.Errorf("xp list projects --output csv printed %q, want only the columns", printed)
+	}
+}

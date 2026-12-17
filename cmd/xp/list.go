@@ -24,7 +24,7 @@ var list = byType(listings, "projects, iterations, items, stories, spikes, bugs 
 
 func listProjects(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)
-	output := outputFlag(flags)
+	output := outputFlagOfAList(flags)
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -36,7 +36,7 @@ func listProjects(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, projects, inMarkdown(stdout, func(w io.Writer) error { return writeProjects(w, projects) }))
+	return writeList(stdout, *output, projects, sheetOfProjects(projects.Projects), inMarkdown(stdout, func(w io.Writer) error { return writeProjects(w, projects) }))
 }
 
 func writeProjects(w io.Writer, projects core.Projects) error {
@@ -61,7 +61,7 @@ func writeProjects(w io.Writer, projects core.Projects) error {
 func listIterations(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list iterations", flag.ContinueOnError)
 	project := projectFlag(flags)
-	output := outputFlag(flags)
+	output := outputFlagOfAList(flags)
 	var filter core.IterationFilter
 	flags.StringVar(&filter.Status, "status", "", "only the iterations in this status: open or closed")
 	daysFlags(flags, &filter.Created, &filter.Closed, "closed")
@@ -77,7 +77,7 @@ func listIterations(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iterations, inMarkdown(stdout, func(w io.Writer) error { return writeIterations(w, iterations, filter) }))
+	return writeList(stdout, *output, iterations, sheetOfIterations(iterations.Iterations), inMarkdown(stdout, func(w io.Writer) error { return writeIterations(w, iterations, filter) }))
 }
 
 func writeIterations(w io.Writer, iterations core.Iterations, filter core.IterationFilter) error {
@@ -135,7 +135,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		flags := flag.NewFlagSet("list "+plural, flag.ContinueOnError)
 		filter := core.ItemFilter{Type: itemType}
 		project := projectFlag(flags)
-		output := outputFlag(flags)
+		output := outputFlagOfAList(flags)
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
 		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready, blocked or waiting, in_progress, done or discarded; or blocked, which is pending or in_progress")
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
@@ -160,7 +160,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		if filter.Only != "" {
 			write = writeItemsWithSections
 		}
-		return writeRecord(stdout, *output, items, inMarkdown(stdout, func(w io.Writer) error { return write(w, items, noun) }))
+		return writeList(stdout, *output, items, sheetOfItems(items.Items), inMarkdown(stdout, func(w io.Writer) error { return write(w, items, noun) }))
 	}
 }
 
@@ -194,7 +194,7 @@ func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, 
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, output, items, inMarkdown(stdout, func(w io.Writer) error { return writeDeletedItems(w, items, noun) }))
+	return writeList(stdout, output, items, sheetOfDeletedItems(items.Items), inMarkdown(stdout, func(w io.Writer) error { return writeDeletedItems(w, items, noun) }))
 }
 
 func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) error {

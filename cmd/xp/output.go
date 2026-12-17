@@ -8,26 +8,46 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
 
 type outputFormat string
 
-func (f *outputFormat) String() string { return string(*f) }
+// outputChoice is the flag of a command, which takes only the formats that its answer can have.
+type outputChoice struct {
+	chosen outputFormat
+	offers []string
+}
 
-func (f *outputFormat) Set(value string) error {
-	if !slices.Contains([]string{"text", "json", "yaml"}, value) {
-		return errors.New("use text, json or yaml")
+func (c *outputChoice) String() string { return string(c.chosen) }
+
+func (c *outputChoice) Set(value string) error {
+	if !slices.Contains(c.offers, value) {
+		return errors.New("use " + c.inWords())
 	}
-	*f = outputFormat(value)
+	c.chosen = outputFormat(value)
 	return nil
 }
 
+func (c *outputChoice) inWords() string {
+	last := len(c.offers) - 1
+	return strings.Join(c.offers[:last], ", ") + " or " + c.offers[last]
+}
+
 func outputFlag(flags *flag.FlagSet) *outputFormat {
-	format := outputFormat("text")
-	flags.Var(&format, "output", "`format` to print in: text, json or yaml")
-	return &format
+	return offer(flags, "text", "json", "yaml")
+}
+
+func outputFlagOfAList(flags *flag.FlagSet) *outputFormat {
+	return offer(flags, "text", "json", "yaml", string(csvFormat), string(tsvFormat))
+}
+
+func offer(flags *flag.FlagSet, formats ...string) *outputFormat {
+	choice := &outputChoice{chosen: "text", offers: formats}
+	flags.Var(choice, "output", "`format` to print in: "+choice.inWords())
+	return &choice.chosen
 }
 
 func printf(w io.Writer, format string, args ...any) func() error {
