@@ -96,7 +96,7 @@ func (w Workspace) downloadHooks(setup Setup) (done bool, err error) {
 // AboutTheHooks is what the person is told before they answer.
 func (s Setup) AboutTheHooks() string {
 	return fmt.Sprintf(`The hooks look at what is committed to the records in %s on this machine, by you and by xp. As xp writes them, they refuse
-a secret, a private key, a new file of more than 500 KB and the marks of a conflict, and correct the markdown: xp commits the
+a secret, a private key, a new file of more than 500 KB and, in a merge, the marks of a conflict, and correct the markdown: xp commits the
 correction with the write, and a commit of yours stops, for you to add it. What they refuse, xp does not write.
 To install them, pre-commit downloads gitleaks, pre-commit-hooks and markdownlint-cli2 from GitHub, with the packages of Go,
 Python and Node that they need, about 600 MB, to its cache. From then on each write takes about a second longer, or two when

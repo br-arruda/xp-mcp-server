@@ -42,7 +42,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted.
   When the person ignores them they are only of that host: unlike the `.gitignore`, they keep no secret out, so xp
   commits neither, and `xp setup` says so.
-  The searches (secrets, private keys, large files, marks of a conflict) see every file; what rewrites sees only
+  The searches (secrets, private keys, large files, marks of a conflict in a merge) see every file; what rewrites sees only
   markdown, and no code of a spike. The rules of markdown that complain most and cannot correct are off, so that the
   hooks accept every file that xp writes. So are those whose correction changes what a text says, and not only its
   form, as they correct what nobody looks at again: each rule with a correction was tried, and the text compared as it is shown. Installing the hooks downloads programs and makes each write slower, so the person
