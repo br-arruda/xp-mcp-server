@@ -22,13 +22,21 @@ func InstantOf(text string) time.Time {
 	return at
 }
 
-// Days are those of this host from the start of one to the end of another; an end that is not given is open.
-type Days struct{ Since, Until time.Time }
+// Days are those of this host from one to another, as 2026-12-17; an end that is not given is open.
+type Days struct{ Since, Until string }
 
+// The days are compared as they are written, because where the clock changes at midnight a day does not start at 00:00.
 func (d Days) have(text string) bool {
 	if d == (Days{}) {
 		return true
 	}
-	at := InstantOf(text)
-	return !at.IsZero() && !at.Before(d.Since) && (d.Until.IsZero() || at.Before(d.Until.AddDate(0, 0, 1)))
+	at, err := time.Parse(time.RFC3339, text)
+	day := at.Local().Format(time.DateOnly)
+	if err != nil {
+		if _, err := time.Parse(time.DateOnly, text); err != nil {
+			return false
+		}
+		day = text
+	}
+	return day >= d.Since && (d.Until == "" || day <= d.Until)
 }

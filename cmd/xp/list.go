@@ -106,11 +106,12 @@ func daysFlags(flags *flag.FlagSet, created, closed *core.Days, closedInWords st
 	dayFlag(flags, &closed.Until, "closed-until", "only the ones "+closedInWords+" on this `day` or before it")
 }
 
-func dayFlag(flags *flag.FlagSet, day *time.Time, name, usage string) {
-	flags.Func(name, usage, func(given string) (err error) {
-		if *day, err = time.ParseInLocation(time.DateOnly, given, time.Local); err != nil {
+func dayFlag(flags *flag.FlagSet, day *string, name, usage string) {
+	flags.Func(name, usage, func(given string) error {
+		if _, err := time.Parse(time.DateOnly, given); err != nil {
 			return errors.New("give a day as 2026-12-17")
 		}
+		*day = given
 		return nil
 	})
 }
