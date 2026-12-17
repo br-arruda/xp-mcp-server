@@ -7,7 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -123,7 +126,7 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		}
 		body := change.Text
 		if change.Append {
-			body = current.Text + change.Text
+			body = added(current.Text, change.Text)
 		} else if change.Version != current.Version {
 			return StaleText{Current: current, Read: change.Version}
 		}
@@ -150,6 +153,24 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		return Text{}, err
 	}
 	return text, nil
+}
+
+// What may go on in the next line: a list, one with numbers, a table.
+var goesOn = []*regexp.Regexp{regexp.MustCompile(`^\s*[-*+] `), regexp.MustCompile(`^\s*\d+[.)] `), regexp.MustCompile(`^\s*\|`)}
+
+// added puts one empty line between the two, without which markdown may take one for a part of the other; a list or
+// a table that goes on has none.
+func added(text, more string) string {
+	before, after := strings.TrimRight(text, "\r\n"), strings.TrimLeft(more, "\r\n")
+	if before == "" || after == "" {
+		return text + more
+	}
+	last := before[strings.LastIndex(before, "\n")+1:]
+	continues := func(kind *regexp.Regexp) bool { return kind.MatchString(last) && kind.MatchString(after) }
+	if after == more && slices.ContainsFunc(goesOn, continues) {
+		return before + "\n" + after
+	}
+	return before + "\n\n" + after
 }
 
 // What is in the file is what the hooks left there, and may be joined with what another host wrote.

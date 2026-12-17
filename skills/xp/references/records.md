@@ -111,9 +111,9 @@ Use headings of level 2; the server gives them no meaning.
 - **Replacing.** `change_text`, with the whole text that `read_text` answered, changed, and its `version`. The
   sections the item needs stay, each under its heading.
 - **Adding to the end.** `change_text` with `append: true` and no version, for what only accumulates: a
-  result, a lesson, `Reviewed up to <short hash> on YYYY-MM-DD`. Start it with an empty line and a
-  heading of level 2 of its own: what would change a section of the item is refused. The criteria and
-  the uncertainties change with `change_item` and the version.
+  result, a lesson, `Reviewed up to <short hash> on YYYY-MM-DD`. Start it with a
+  heading of level 2 of its own, and the server puts an empty line before it: what would change a section of
+  the item is refused. The criteria and the uncertainties change with `change_item` and the version.
 - A done or discarded item and a closed iteration still take text, outside the sections of the item.
 - Write through the tools, not in the files, except for code of a spike, problems and conflicts.
 

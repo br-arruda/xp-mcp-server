@@ -96,7 +96,7 @@ func New(workingDir, build string) *Server {
 			"read_text answers for the new text. Given the version answered by read_text, the text given replaces the whole "+
 			"text; when the text changed since, by another agent or by a person in an editor, nothing is written and the "+
 			"refusal carries the text as it is now, with its version, to merge into and try again. Given append instead, the "+
-			"text given is added to the end of the text exactly as given, with no version; start it with a heading of its own, because what "+
+			"text given is added to the end of the text, after one empty line unless a list or a table goes on, with no version; start it with a heading of its own, because what "+
 			"would change a section of the item is refused. The sections an item needs have to "+
 			"stay, each under its heading. A done or discarded item and a closed iteration still have their text written, "+
 			"except in the sections of the item.")
