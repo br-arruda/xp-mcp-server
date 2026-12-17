@@ -42,8 +42,9 @@ func TestACriterionIsAnItemOfAListAtTheFirstLevelOfTheSection(t *testing.T) {
 		"- [x] **(client)** One.\n- [x] ( Client ) Two.\n- [x] (client , 2026-12-17) Three.": {
 			{"**(client)** One.", true, true, ""}, {"( Client ) Two.", true, true, ""}, {"(client , 2026-12-17) Three.", true, true, ""},
 		},
-		"- [x] (client, 2026-13-45) One.": {{"(client, 2026-13-45) One.", true, true, ""}},
-		"[ ] One.\n[x] Two,\nlong.":       {{text: "One."}, {text: "Two, long."}},
+		"- [x]\u00a0(client, 2026-12-17) One.": {{"One.", true, true, "2026-12-17"}},
+		"- [x] (client, 2026-13-45) One.":      {{"(client, 2026-13-45) One.", true, true, ""}},
+		"[ ] One.\n[x] Two,\nlong.":            {{text: "One."}, {text: "Two, long."}},
 	} {
 		if got := readCriteria(text); !slices.Equal(got, want) {
 			t.Errorf("criteria of %q = %+v, want %+v", text, got, want)
@@ -73,8 +74,9 @@ func TestACriterionGivenWithNoBoxGetsOneWhenItIsWritten(t *testing.T) {
 		"- [] One.":                            "- [ ] One.",
 		"It works.":                            "- [ ] It works.",
 		"(client) It works.":                   "- [ ] (client) It works.",
-		"[x] It works.":                        "- [ ] It works.",
-		"[ ] One.\n[x] Two,\nlong.":            "- [ ] One.\n- [ ] Two,\n  long.",
+		"[x] It works.":                        "- [x] It works.",
+		"[ ] One.\n[x] Two,\nlong.":            "- [ ] One.\n- [x] Two,\n  long.",
+		"- [x]\u00a0(client) One.":             "- [x]\u00a0(client) One.",
 		"It works\nhere.\n\nAnd there:\n\n> x": "- [ ] It works\n  here.\n\n  And there:\n\n  > x",
 		"```\nexit 0\n```":                     "- [ ]\n  ```\n  exit 0\n  ```",
 		"1. ```\n   exit 0\n   ```":            "1. [ ]\n   ```\n   exit 0\n   ```",

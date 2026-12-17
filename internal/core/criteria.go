@@ -131,7 +131,9 @@ func refuseNotSaid(before, after string) error {
 	for _, c := range old {
 		byText[c.Text] = c
 	}
-	for _, c := range (records.Item{AcceptanceCriteria: after}).Criteria() {
+	// As it is written, where a box outside a list goes into one.
+	written := records.MarkCriteria(after, nil, nil, "")
+	for _, c := range (records.Item{AcceptanceCriteria: written}).Criteria() {
 		same, kept := byText[c.Text]
 		wasOfClient := kept && same.IsOfClient || c.Place <= len(old) && old[c.Place-1].IsOfClient
 		isTicked := c.IsMet && (!kept || !same.IsMet)

@@ -130,6 +130,8 @@ func TestNoTickOfWhatTheClientValidatesGoesWithoutARealDay(t *testing.T) {
 			checkRefused(t, "CreateStory() with "+ticked, created, "only the person can validate the acceptance criterion 2")
 		}
 	}
+	_, noList := changeFields(workspace, t, "1", map[string]any{"acceptance_criteria": "[ ] One.\n[x] (client) The mail arrives."})
+	checkRefused(t, "ChangeItem() with no list", noList, "only the person can validate the acceptance criterion 2")
 	_, future := mark(workspace, t, "1", core.Marks{Met: []int{2}, ValidatedOn: "2099-01-01"})
 	checkRefused(t, "a mark on a day to come", future, `"validated_on" is "2099-01-01", a day after today`)
 	checkSameFiles(t, before)

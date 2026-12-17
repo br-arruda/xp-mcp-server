@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
@@ -38,24 +40,24 @@ type Criterion struct {
 
 // A box is what GitHub reads as one, and then it has a mark or a space inside. An empty one is not, and a box takes its place.
 var (
-	boxOfCriterion = regexp.MustCompile(`(?i)^\[([ x]?)\](?:\s+|$)`)
+	boxOfCriterion = regexp.MustCompile(`(?i)^\[([ x]?)\](?:[\s\p{Zs}]+|$)`)
 	markOfClient   = regexp.MustCompile(`(?i)^\(client(?:, (\d{4}-\d{2}-\d{2}))?\)\s*`)
 	// What a person may have meant as the mark, so that it is never taken for a criterion that anybody may tick.
 	startOfClient = regexp.MustCompile(`(?i)^[*_]*\(\s*client\s*(?:\)|,[^)\n]*\)?)[*_]*`)
 )
 
-// Outside a list GitHub shows no box, so a mark there counts for nothing; a line that starts with one is a criterion.
-var boxWithNoList = regexp.MustCompile(`^ {0,3}\[[ xX]?\]\s+`)
+// Outside a list GitHub shows no box, so a mark there counts for nothing until the line is a criterion of a list.
+var boxWithNoList = regexp.MustCompile(`^ {0,3}(\[[ xX]?\])[\s\p{Zs}]+`)
 
 // Criteria answers none for what is not a story.
 func (i Item) Criteria() []Criterion {
-	return criteriaOf(inAList(i.AcceptanceCriteria))
+	return criteriaOf(inAList(i.AcceptanceCriteria, false))
 }
 
 // MarkCriteria answers the text of the section with the criteria in these places marked as met, those of the client on
 // this day, or as not met. Any other with no box gets one.
 func MarkCriteria(section string, met, notMet []int, day string) string {
-	section = inAList(section)
+	section = inAList(section, true)
 	for _, c := range slices.Backward(criteriaOf(section)) {
 		switch isMet := slices.Contains(met, c.Place); {
 		case isMet || slices.Contains(notMet, c.Place):
@@ -83,7 +85,7 @@ func (c Criterion) head(section string) string {
 		head += " " + c.client
 	}
 	switch {
-	case c.end > c.start && strings.TrimSpace(section[c.end-1:c.end]) != "":
+	case c.end > c.start && !unicode.IsSpace(lastRune(section[:c.end])):
 		// Nothing was between it and what comes after.
 		return head
 	case c.isBlock:
@@ -93,9 +95,15 @@ func (c Criterion) head(section string) string {
 	return head + " "
 }
 
-// inAList makes one item of a section that has no list. A text that cannot be the one of a section stays as it is,
+func lastRune(text string) rune {
+	last, _ := utf8.DecodeLastRuneInString(text)
+	return last
+}
+
+// inAList makes one item of a section that has no list, and one of each line in it that starts with a box, which a
+// reading leaves out and a write keeps. A text that cannot be the one of a section stays as it is,
 // because inside an item nobody would see why.
-func inAList(section string) string {
+func inAList(section string, keepsTheBoxes bool) string {
 	o := outlineOf(splitLines(section), 0)
 	if strings.TrimSpace(section) == "" || len(o.sections) > 0 || len(o.problems()) > 0 || len(listsIn([]byte(section))) > 0 {
 		return section
@@ -104,7 +112,11 @@ func inAList(section string) string {
 	for n, line := range lines {
 		switch {
 		case n == 0 || boxWithNoList.MatchString(line):
-			lines[n] = "- " + boxWithNoList.ReplaceAllString(line, "")
+			box := ""
+			if keepsTheBoxes {
+				box = "$1 "
+			}
+			lines[n] = "- " + boxWithNoList.ReplaceAllString(line, box)
 		case strings.TrimSpace(line) != "":
 			lines[n] = "  " + line
 		}
@@ -115,7 +127,7 @@ func inAList(section string) string {
 // oddMarks are the problems of a section whose criteria start as of the client and cannot be read so.
 func oddMarks(section string) []Problem {
 	var found []Problem
-	for _, c := range criteriaOf(inAList(section)) {
+	for _, c := range criteriaOf(inAList(section, true)) {
 		if c.odd != "" {
 			found = append(found, Problem{Text: fmt.Sprintf("the acceptance criterion %d starts with %s, which is not read as the mark of the client; "+
 				"write (client), or (client, 2026-12-17) with the day on which they validated it", c.Place, strconv.Quote(c.odd))})
