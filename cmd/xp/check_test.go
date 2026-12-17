@@ -54,7 +54,7 @@ func TestTheTablesMarkInTheRowTheItemThatHasSomethingToCorrect(t *testing.T) {
 	if !strings.Contains(iteration, "\n1 !  ") {
 		t.Errorf("xp show iteration 1 printed\n%s\nwant story 1 marked", iteration)
 	}
-	if !strings.Contains(backlog, "\n  2       normal ") || !strings.Contains(backlog, "\n  3 !     normal ") || !strings.HasSuffix(backlog, problems) {
+	if !strings.Contains(backlog, "\n  2       S     normal ") || !strings.Contains(backlog, "\n  3 !     S     normal ") || !strings.HasSuffix(backlog, problems) {
 		t.Errorf("xp backlog printed\n%s\nwant story 3 marked, and story 2 not", backlog)
 	}
 }

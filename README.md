@@ -101,11 +101,13 @@ Project website
 
 Iteration 1: First release    0 of 3 done
 
-  NUMBER  PRIORITY  STATUS   ESTIMATE  CREATED     TITLE             NEEDS
-  2       high      ready    spike 2h  2026-12-16  Sign-in provider
-  1       normal    ready    3 points  2026-12-16  Sign in
-  3       normal    waiting  1 point   2026-12-16  Sign out          1
+  NUMBER  TYPE  PRIORITY  STATUS   ESTIMATE  CREATED     TITLE             NEEDS
+  2       K     high      ready    2h        2026-12-16  Sign-in provider
+  1       S     normal    ready    3 points  2026-12-16  Sign in
+  3       S     normal    waiting  1 point   2026-12-16  Sign out          1
 ```
+
+The type is the letter that starts the name of the file: `S` is a story and `K` a spike.
 
 `xp` gives the numbers, one sequence for stories and spikes. The order is computed from what is in progress,
 the priority and what each item depends on.
@@ -369,6 +371,7 @@ or a spike the type may be left out.
 ```sh
 xp backlog
 xp backlog --sort status,priority
+xp backlog --sort type,priority
 xp check
 xp list projects
 xp list iterations --status closed

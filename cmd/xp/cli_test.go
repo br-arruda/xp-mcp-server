@@ -32,8 +32,8 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
 	want := "Project feature-a\n\nIteration 1: First    0 of 1 done\n\n" +
-		"  NUMBER  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
-		"  1       normal    ready   2 points  " + today() + "  Story one\n"
+		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
+		"  1       S     normal    ready   2 points  " + today() + "  Story one\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout, stderr, status, want)
@@ -267,7 +267,7 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 		{[]string{"list", "items", "--output", "csv"}, `xp list: invalid value "csv" for flag -output: use text, json or yaml`},
 		{[]string{"close", "iteration", "--output", "csv", "1"}, `xp close: invalid value "csv" for flag -output: use text, json or yaml`},
 		{[]string{"backlog", "--sort", "age"},
-			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, priority, status, estimate, created, title or needs`},
+			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, priority, status, estimate, created, title or needs`},
 		{[]string{"create", "story", "--points", "two", "Story"},
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
 		{[]string{"show", "--deleted=perhaps", "1"}, `xp show: invalid boolean value "perhaps" for -deleted: parse error`},
@@ -298,7 +298,7 @@ func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.
 		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
 	}
 	backlog, stderr, status := runXP(t, worktree, "backlog")
-	if !strings.Contains(backlog, "  1       normal    in progress  2 points  ") || stderr != "" || status != 0 {
+	if !strings.Contains(backlog, "  1       S     normal    in progress  2 points  ") || stderr != "" || status != 0 {
 		t.Errorf("xp backlog from a linked worktree: printed %q, error output %q, exit status %d; want the story in progress",
 			backlog, stderr, status)
 	}
@@ -474,7 +474,7 @@ func TestMoveTakesAPendingItemToAnotherIterationWithTheRefusalsOfTheTool(t *test
 		}
 	}
 	backlog, _, _ := runXP(t, checkout, "backlog")
-	order := regexp.MustCompile(`(?m)^  (\d) +normal`).FindAllStringSubmatch(backlog, -1)
+	order := regexp.MustCompile(`(?m)^  (\d) +S +normal`).FindAllStringSubmatch(backlog, -1)
 	var numbers []string
 	for _, match := range order {
 		numbers = append(numbers, match[1])
@@ -558,9 +558,9 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 
 	backlog, stderr, status := runXP(t, checkout, "backlog")
 	want := "Project feature-a\n\nIteration 1: First    0 of 2 done\n\n" +
-		"  NUMBER  PRIORITY  STATUS  ESTIMATE     CREATED     TITLE      NEEDS\n" +
-		"  1       normal    ready   2 points     " + today() + "  Story one\n" +
-		"  2       normal    ready   spike 30min  " + today() + "  Spike one\n"
+		"  NUMBER  TYPE  PRIORITY  STATUS  ESTIMATE  CREATED     TITLE      NEEDS\n" +
+		"  1       S     normal    ready   2 points  " + today() + "  Story one\n" +
+		"  2       K     normal    ready   30min     " + today() + "  Spike one\n"
 	if backlog != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}

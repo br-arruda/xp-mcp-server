@@ -22,6 +22,9 @@ type column struct {
 
 var columns = []column{
 	{"number", func(item core.BacklogItem) string { return numberOf(item.ItemLine) }, byNumber},
+	{"type", func(item core.BacklogItem) string { return typeLetters[typeOf(item)] }, func(a, b core.BacklogItem) int {
+		return cmp.Compare(slices.Index(itemTypeWords, typeOf(a)), slices.Index(itemTypeWords, typeOf(b)))
+	}},
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
 	}},
@@ -39,6 +42,11 @@ var columns = []column{
 		return slices.Compare(a.Needs, b.Needs)
 	}},
 }
+
+// The letters are those of the names of the files.
+var typeLetters = map[string]string{"story": "S", "spike": "K"}
+
+func typeOf(item core.BacklogItem) string { return cmp.Or(item.Type, "story") }
 
 // numberOf marks what has something to correct, which the sentences below the table say.
 func numberOf(item core.ItemLine) string {
@@ -68,11 +76,10 @@ func dayOf(item core.BacklogItem) string {
 	return day
 }
 
-// Only a spike is named as what it is: the points already tell a story.
 func estimateInWords(item core.BacklogItem) string {
 	switch {
 	case item.Type == "spike":
-		return strings.TrimSpace("spike " + item.TimeBox)
+		return orDash(item.TimeBox)
 	case item.Points == 0:
 		return "-"
 	case item.Points == 1:
