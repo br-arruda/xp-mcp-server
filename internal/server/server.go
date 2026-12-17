@@ -70,7 +70,7 @@ func New(workingDir, build string) *Server {
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
 			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the bugs and only then of the rest, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done and with the others, in the order in which they are to be done, under in_progress, "+
-			"ready or waiting, the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
+			"ready, blocked (with the reason, and its status when in progress) or waiting, the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
@@ -81,7 +81,7 @@ func New(workingDir, build string) *Server {
 			"pending, in progress, done and discarded. Changes nothing.")
 	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, waiting for what they need, and closed, "+
+			"closed, the path of its file, and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
@@ -107,7 +107,7 @@ func New(workingDir, build string) *Server {
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
-			"then says who had it. An item may start before "+
+			"then says who had it. The start of a blocked item is refused, with the reason. An item may start before "+
 			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", changeItem,
 		"Change the title, the fields or the sections of one item "+projectFound+", and return it as it is after the "+
@@ -492,6 +492,7 @@ type changeItemArguments struct {
 	Code               *string  `json:"code,omitempty" jsonschema:"of a spike: where its code is in the repository of the code, <branch>@<commit> or <branch>@<commit>:<folder>; empty takes it away"`
 	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, high, normal or low; empty takes it away, which is normal"`
 	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the items that have to be done before this one, in place of the ones it has; an empty list takes them away"`
+	Blocked            *string  `json:"blocked,omitempty" jsonschema:"why it waits for something outside the backlog, as a person, a machine or a service; what waits for an item has depends_on. Empty takes the block away, only with the yes of the person"`
 	Theme              *string  `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`
 	Origin             *string  `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
 }
@@ -501,7 +502,7 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	for name, given := range map[string]*string{
 		"title": in.Title, "acceptance_criteria": in.AcceptanceCriteria, "evidence": in.Evidence, "findings": in.Findings, "uncertainties": in.Uncertainties,
 		"decisions": in.Decisions, "result": in.Result,
-		"time_box": in.TimeBox, "code": in.Code, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority,
+		"time_box": in.TimeBox, "code": in.Code, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority, "blocked": in.Blocked,
 	} {
 		if given != nil {
 			fields[name] = *given
