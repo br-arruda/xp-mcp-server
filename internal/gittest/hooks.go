@@ -12,7 +12,7 @@ import (
 const Secret = "sesame-" + "1234"
 
 // FalsePreCommit puts first in the PATH one that does, as the real one prints it, what the hooks of the records do: it
-// refuses Secret and a private key, takes the spaces from the end of a line of markdown, and only complains of a
+// refuses Secret, a private key and a new file of more than 500 KB, takes the spaces from the end of a line of markdown, and only complains of a
 // COMPLAINT. A hook that is not of xp refuses FOREIGN, and with a file named broken in the folder answered nothing can run.
 // Each call is a line of the file calls, with the files that it looked at.
 func FalsePreCommit(t *testing.T) (folder string) {
@@ -39,6 +39,12 @@ case "$SKIP" in *gitleaks*) echo "gitleaks...Skipped" ;; *) finish gitleaks ;; e
 out=
 for file in $staged; do ! grep -q 'BEGIN.*PRIVATE KEY' "$file" || out="Private key found: $file"; done
 finish detect-private-key
+out=
+for file in $(git diff --cached --name-only --no-renames --diff-filter=A); do
+	size=$(($(wc -c < "$file") / 1024))
+	[ $size -le 500 ] || out="$file ($size KB) exceeds 500 KB."
+done
+finish check-added-large-files
 out=
 for file in $staged; do ! grep -q FOREIGN "$file" || out="$file is foreign"; done
 finish of-the-person

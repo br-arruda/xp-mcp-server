@@ -316,7 +316,7 @@ func (f failure) problems(texts map[string]string) []records.Problem {
 	case "detect-private-key":
 		for _, at := range privateKey.FindAllStringSubmatch(f.output, -1) {
 			problem := records.Problem{Path: at[1], Text: "this is a private key (detect-private-key); take it out; " +
-				"only when the person says that it is none, leave the file out of that hook in .pre-commit-config.yaml"}
+				"only when the person says that it is none, add the file to an exclude of that hook in .pre-commit-config.yaml"}
 			if key := keyLine.FindStringIndex(texts[at[1]]); key != nil {
 				problem.Line = 1 + strings.Count(texts[at[1]][:key[0]], "\n")
 			}

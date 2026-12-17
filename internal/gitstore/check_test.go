@@ -69,14 +69,20 @@ func TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule(t 
 		says []string
 	}{
 		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{story + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
-		"a private key":        {"\n" + key(), []string{story + ":10: ", "detect-private-key", "take it out"}},
+		"a private key":        {"\n" + key(), []string{story + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml"}},
+		"a large file":         {strings.Repeat("a\n", 300*1024), []string{"sample/it01/S002.md: the file has 600 KB, more than the 500 KB"}},
 		"a hook of the person": {"\nFOREIGN\n", []string{"the hook of-the-person says:\n" + ofRepository + story + " is foreign"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root, _ := withHooks(t)
 			was := commits(t, root)
+			file := story
+			if name == "a large file" {
+				// Only a new one is refused.
+				file = "sample/it01/S002.md"
+			}
 
-			err := write(store, "more", story, before+test.text)
+			err := write(store, "more", file, before+test.text)
 
 			checkHooksRefuse(t, root, err, append(test.says, "so nothing was written")...)
 			checkContent(t, root, story, before)
@@ -185,6 +191,24 @@ func TestARootFileChangedByHandIsCheckedAndTheDefaultIsNot(t *testing.T) {
 	gittest.HookCalls(t, preCommit)
 	mustWrite(t, store, "more", story, before+"more\n")
 	checkHookCalls(t, preCommit, "run "+ofRepository+story)
+}
+
+func TestAConfigurationThatThePersonIgnoresCountsAndIsCommittedByNobody(t *testing.T) {
+	store, root := sample(t)
+	gittest.WriteFile(t, filepath.Join(root, ".git/info/exclude"), hooksFile+"\n"+markdownFile+"\n")
+	if done, err := store.Prepare(); err != nil || len(done.Ignored) != 2 {
+		t.Fatalf("Prepare() = %+v (%v), want the two files ignored", done, err)
+	}
+	store = store.WithHooks(true)
+	gittest.FalsePreCommit(t)
+
+	checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), "false-rule")
+	mustWrite(t, store, "more", story, before+"more  \n")
+
+	checkContent(t, root, story, before+"more\n")
+	if held := gittest.Git(t, root, "ls-files", hooksFile, markdownFile); held != "" {
+		t.Errorf("git has %q, want none of what the person ignores", held)
+	}
 }
 
 func TestHooksThatWereNotAcceptedAreNotCalled(t *testing.T) {
