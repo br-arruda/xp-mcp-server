@@ -43,8 +43,11 @@ func folderIn(parent *os.Root, name string, creates bool) (*os.Root, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !found.IsDir() && creates {
+		return nil, fmt.Errorf("%s is not a folder, and what is brought back goes in one; give it another name", filepath.Join(parent.Name(), name))
+	}
 	if !found.IsDir() {
-		return nil, fmt.Errorf("%s is not a folder: %w", filepath.Join(parent.Name(), name), fs.ErrNotExist)
+		return nil, fs.ErrNotExist
 	}
 	folder, err := parent.OpenRoot(name)
 	if err != nil {

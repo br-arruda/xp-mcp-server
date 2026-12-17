@@ -156,3 +156,28 @@ func TestNothingIsWrittenMovedNorRemovedThroughAFolderThatIsALink(t *testing.T) 
 		})
 	}
 }
+
+func TestAFileThatTakesThePlaceOfAFolderOrTheOtherWayRoundIsTakenBackWhenGitRefusesIt(t *testing.T) {
+	store, root := twoIterationsWithASpike(t)
+	mustWrite(t, store, "a file", "sample/it01/K002/one", "one")
+	for _, places := range [][2]string{{"sample/it01/K002/old/main.go", "sample/it01/K002/old"}, {"sample/it01/K002/one", "sample/it01/K002/one/main.go"}} {
+		from, to := places[0], places[1]
+		// No command takes the first message.
+		for _, message := range []string{"a\x00b", "other place"} {
+			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				_, err := fs.ReadFile(tree, from)
+				return gitstore.Change{Message: message, Removed: []string{from}, Files: []records.File{{Path: to, Content: []byte("new")}}}, err
+			}, noAnswer)
+
+			if refused := err != nil; refused != (message == "a\x00b") {
+				t.Errorf("Write() error = %v with the message %q", err, message)
+			}
+			checkStatus(t, root, "")
+			if _, err := os.ReadFile(store.Path(from)); (err == nil) != (message == "a\x00b") {
+				t.Errorf("%s after the message %q: %v", from, message, err)
+			}
+		}
+		checkContent(t, root, to, "new")
+	}
+	checkCommits(t, root, "other place D sample/it01/K002/one A sample/it01/K002/one/main.go")
+}

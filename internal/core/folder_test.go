@@ -459,6 +459,29 @@ func TestASpikeDoesNotTakeItsNameBackOverAnotherVersionOfItsCode(t *testing.T) {
 	checkRefused(t, "BroughtBack()", err, "K044/probe.py and K004/probe.py are the same file")
 }
 
+func TestInTheCodeOfASpikeAFileTakesThePlaceOfAFolderAndAFolderOfAFile(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, saved := readFolder(t, workspace, "1")
+	delete(saved, "K004/lib/a.py")
+	saved["K004/lib"] = "b"
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code")
+
+	read, saved = readFolder(t, workspace, "1")
+	if saved["K004/lib"] != "b" {
+		t.Errorf("lib is %q, want the file", saved["K004/lib"])
+	}
+	delete(saved, "K004/lib")
+	saved["K004/lib/deep/a.py"], saved["K004/lib/b.py"] = "a", "b"
+	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code")
+
+	if _, saved = readFolder(t, workspace, "1"); saved["K004/lib/deep/a.py"] != "a" || saved["K004/lib/b.py"] != "b" {
+		t.Errorf("the code is %v, want lib as a folder again", saved)
+	}
+	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
+		t.Errorf("git status says %q, want nothing", status)
+	}
+}
+
 func TestADeletedSpikeKeepsItsCodeForWhoRecoversIt(t *testing.T) {
 	workspace := projectToEdit(t)
 	read, saved := readFolder(t, workspace, "1")

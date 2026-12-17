@@ -501,7 +501,11 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	if err := w.runOn(added, "add", "--force"); err != nil {
 		return err
 	}
-	return w.commit(paths, change.Message)
+	// Git takes a file out by itself when what is in a folder of the same name goes in, and refuses the name of one
+	// that is a folder now.
+	return w.commit(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
+		return slices.ContainsFunc(added, func(other string) bool { return other != file && inPath(other, file) })
+	}), change.Message)
 }
 
 // It answers where each committed file was and where it is now; what the person ignores goes along
@@ -573,7 +577,7 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 
 func (s Store) IsExecutable(file string) bool {
 	info, err := os.Stat(s.Path(file))
-	return err == nil && info.Mode()&0o100 != 0
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0o100 != 0
 }
 
 func modeFor(file records.File, now fs.FileMode) fs.FileMode {

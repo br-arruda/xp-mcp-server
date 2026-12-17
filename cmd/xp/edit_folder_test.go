@@ -283,6 +283,23 @@ func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
 	}
 }
 
+func TestAFolderOfCodeDoesNotComeBackOverTheFileThatTookItsPlace(t *testing.T) {
+	checkout := projectToEdit(t)
+	mustWrite(t, recordPath("feature-a/it01/K004/lib/a.py"), "a")
+	standInEditor(t, `rm -r "$1/K004/lib"; printf mine > "$1/K004/lib"`)
+
+	printed, status := atATerminal(t, checkout, "\n", "edit iteration 1")
+
+	checkSeen(t, printed, status, 1, "/K004/lib is not a folder, and what is brought back goes in one; give it another name"+keptIn)
+	if kept := mustRead(t, filepath.Join(keptCopy(t, printed), "K004/lib")); kept != "mine" {
+		t.Errorf("the file in the copy is %q", kept)
+	}
+
+	if printed, status = atATerminal(t, checkout, "d\n", "edit iteration 1"); status != 0 || mustRead(t, recordPath("feature-a/it01/K004/lib")) != "mine" {
+		t.Errorf("what was seen is\n%s\nexit status %d, want the file in the place of the folder", printed, status)
+	}
+}
+
 func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 	const gone, linked = `rm -r "$1/K004/lib"; `, `ln -s "$HOME/mine/lib" "$1/K004/lib"; `
 	for name, test := range map[string]struct {
