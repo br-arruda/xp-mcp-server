@@ -236,7 +236,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 	var order sortOrder
 	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
 	var only typeFilter
-	flags.Var(&only, "type", "only the ones of this `type`: story or spike, or its letter in the column TYPE, S or K")
+	flags.Var(&only, "type", "only the ones of this `type`: story or spike, or its letter in the column TYPE, S or K; in JSON and YAML, next is of the whole project")
 	if err := parse(flags, args); err != nil {
 		return err
 	}

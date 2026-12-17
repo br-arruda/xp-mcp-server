@@ -56,4 +56,7 @@ func TestBacklogOfOneTypeHasOnlyItAlsoForAProgramAndStillSaysWhatToTakeInTheProj
 	if strings.Contains(asYAML, "Story one") || !strings.Contains(asYAML, "Spike one") || !strings.Contains(asYAML, "next: 1\n") {
 		t.Errorf("xp backlog --type spike --output yaml printed %s, want only the spike, and story 1 as the next of the project", asYAML)
 	}
+	if help := mustRun(t, checkout, "backlog", "--help"); !strings.Contains(help, "in JSON and YAML, next is of the whole project") {
+		t.Errorf("xp backlog --help printed %s, want what next is of", help)
+	}
 }
