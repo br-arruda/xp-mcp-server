@@ -97,7 +97,7 @@ func sheetOfBacklog(backlog core.Backlog, order sortOrder) sheet {
 		items := iteration.Items()
 		order.sort(items)
 		for _, item := range items {
-			made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(iteration.Number), priorityOf(item), item.State, statusOf(item)},
+			made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(iteration.Number), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
 				cellsOfEveryItem(item.ItemLine)))
 		}
 	}

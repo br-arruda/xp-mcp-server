@@ -120,12 +120,13 @@ so a person could not find the name of a record to act on it.
 - What is a table is also answered with `--output csv` or `tsv`: `backlog` and the lists of projects, iterations and items, with `--deleted`
   too. Anything else refuses the two with the reason, `--only` included, and the help of each command has only the formats it takes.
   - The columns have the names of the JSON and are always the same, also when empty. `backlog` is one table, with `iteration` a column and
-    the group of the JSON in `state`; it fills in the type, the priority and the status that the JSON leaves out. Its items stay by
-    iteration, and `--sort` sorts inside each, as in the other formats.
+    the group of the JSON in `state`, `unknown_status` too, whose `status` is empty; it fills in the type, the priority and the status that
+    the JSON leaves out. Its items stay by iteration, and `--sort` sorts inside each, as in the other formats. `next`, the validations
+    that wait and the iterations with no open item have no row.
   - CSV is the one of RFC 4180, in UTF-8 with no mark at the start, but a line ends in a line feed alone: the end of line that the RFC
     asks for would leave a carriage return in the last cell for `cut` and `read`, and Go would write it inside the texts too.
   - TSV has the same quotes, the form that Python and the spreadsheets read. `cut` and `awk` know neither quotes nor escapes, and read right
-    every cell with no tab, quote or end of line.
+    every cell with no tab, quote or end of line, and with no space at its start, which Go quotes too.
   - The numbers of `needs` have a space between them, which needs no quotes in either; with a comma a spreadsheet may read a decimal number.
   - A text goes as it is, also its control characters and what a spreadsheet takes for a formula; only a terminal gets the control characters shown.
   - What is to correct goes to the error output, for it has no place in a table, and the exit status stays 0, as in the list.

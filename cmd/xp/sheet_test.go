@@ -223,8 +223,12 @@ func TestWhatIsToCorrectGoesToTheErrorOutputInCSVAndTSVAndTheTableStaysWhole(t *
 			stdout, stderr, status := runXP(t, checkout, append(args, "--output", format)...)
 
 			want := "xp: To correct by hand: " + problem + "\n"
-			if _, rows := readSheet(t, format, stdout); len(rows) != 1 || stderr != want || status != 0 {
-				t.Errorf("xp %v --output %s: printed %q, error output %q, exit status %d; want one row, %q and 0", args, format, stdout, stderr, status, want)
+			_, rows := readSheet(t, format, stdout)
+			if len(rows) != 1 || stderr != want || status != 0 {
+				t.Fatalf("xp %v --output %s: printed %q, error output %q, exit status %d; want one row, %q and 0", args, format, stdout, stderr, status, want)
+			}
+			if args[0] == "backlog" && (rows[0]["state"] != "unknown_status" || rows[0]["status"] != "") {
+				t.Errorf("xp backlog --output %s has the row %v, want the state as the JSON names its group, and no status", format, rows[0])
 			}
 		}
 	}

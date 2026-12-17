@@ -492,8 +492,9 @@ lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 `--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, and the
 lists of projects, iterations and items, without `--only`. The first line has the names of the columns, the ones of the JSON, which are
-the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked` or `waiting`. The text is UTF-8, each line
-ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its
+the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, or `unknown_status` when
+the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open
+item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its
 numbers with a space between them. What is to correct in the records goes to the error output.
 **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you
 open there the records that other people write.
