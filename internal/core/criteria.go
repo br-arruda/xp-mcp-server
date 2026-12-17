@@ -104,7 +104,11 @@ func firstWords(text string) string {
 }
 
 func refuseNotMet(held records.Item) error {
-	notMet := slices.DeleteFunc(held.Criteria(), func(c records.Criterion) bool { return c.IsMet })
+	criteria := held.Criteria()
+	if held.Type == storyType && len(criteria) == 0 {
+		return fmt.Errorf("story %d cannot be done with no acceptance criterion; write them, with change_item or xp edit, and mark each one that was verified", held.Number)
+	}
+	notMet := slices.DeleteFunc(criteria, func(c records.Criterion) bool { return c.IsMet })
 	if len(notMet) == 0 {
 		return nil
 	}

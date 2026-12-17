@@ -134,6 +134,17 @@ func TestDoneIsRefusedNamingEachCriterionNotMetAndHowToGoOn(t *testing.T) {
 	}
 }
 
+func TestDoneIsRefusedOfAStoryWithNoCriterion(t *testing.T) {
+	workspace := newProject(t)
+	writeByHand(t, "sample/it01/S001.md", "---\ntitle: Empty\nstatus: pending\n---\n\n## Acceptance criteria\n\n- [x]\n- [ ]\n")
+	before := files(t)
+
+	_, err := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It works."})
+
+	checkRefused(t, "done", err, "story 1 cannot be done with no acceptance criterion; write them")
+	checkSameFiles(t, before)
+}
+
 func TestACriterionWithNoBoxCountsAsNotMetAndOnlyAWriteOfTheCriteriaGivesItOne(t *testing.T) {
 	workspace := newProject(t)
 	writeByHand(t, "sample/it01/S001.md", "---\ntitle: Old\nstatus: pending\n---\n\n## Acceptance criteria\n\n- One.\n- Two.\n")
