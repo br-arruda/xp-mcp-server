@@ -49,7 +49,7 @@ func checkSecrets(t *testing.T, root, folder string) {
 
 func checkNotCommitted(t *testing.T, root, secret string) {
 	t.Helper()
-	if log := gittest.Git(t, root, "log", "--all", "--text", "-S"+secret, "--name-only", "--format=%s"); log != "" {
+	if log := gittest.Git(t, root, "log", "--all", "-m", "--text", "-S"+secret, "--name-only", "--format=%s"); log != "" {
 		t.Errorf("the history has what git ignores:\n%s", log)
 	}
 }
