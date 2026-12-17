@@ -33,7 +33,7 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 
 	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 1 done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
-		"| 1 | S | normal | ready | 2 points | " + today() + " | Story one | |\n"
+		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n"
 	if unpadded(stdout) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout, stderr, status, want)
@@ -308,7 +308,7 @@ func TestBacklogAndStatusWorkFromASubdirectoryAndFromALinkedWorktree(t *testing.
 		t.Errorf("xp status from a subdirectory: printed %q, error output %q, exit status %d", confirmation, stderr, status)
 	}
 	backlog, stderr, status := runXP(t, worktree, "backlog")
-	if !strings.Contains(unpadded(backlog), "| 1 | S | normal | in progress | 2 points |") || stderr != "" || status != 0 {
+	if !strings.Contains(unpadded(backlog), "| 1 | S | normal | in progress | 2 |") || stderr != "" || status != 0 {
 		t.Errorf("xp backlog from a linked worktree: printed %q, error output %q, exit status %d; want the story in progress",
 			backlog, stderr, status)
 	}
@@ -569,7 +569,7 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 	backlog, stderr, status := runXP(t, checkout, "backlog")
 	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 2 done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
-		"| 1 | S | normal | ready | 2 points | " + today() + " | Story one | |\n" +
+		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n" +
 		"| 2 | K | normal | ready | 30min | " + today() + " | Spike one | |\n"
 	if unpadded(backlog) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)

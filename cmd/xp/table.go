@@ -17,6 +17,8 @@ import (
 type grid struct {
 	headers []string
 	rows    [][]string
+	// The headers as they were written, which name the columns also when the ones shown are short.
+	columns []string
 }
 
 // lay puts a table of the document apart from the prose, and one in a list or a quote in a place of its own in it, which
@@ -75,7 +77,7 @@ func (s *styling) gridOf(found *extended.Table) (laid grid, start, end int, err 
 			cells = append(cells, shown)
 		}
 		if line.Kind() == extended.KindTableHeader {
-			laid.headers = cells
+			laid.headers, laid.columns = cells, cells
 		} else {
 			laid.rows = append(laid.rows, cells)
 		}
@@ -114,7 +116,7 @@ func (g grid) at(width int) string {
 	whole := g
 	sizes, fits := g.fit(width, lined)
 	between := lined
-	if title := slices.Index(g.headers, titleHeader); !fits || title >= 0 && sizes[title] < min(40, g.widest(title)) {
+	if title := slices.Index(g.columns, titleHeader); !fits || title >= 0 && sizes[title] < min(40, g.widest(title)) {
 		g = g.shortened()
 		if sizes, fits = g.fit(width, lined); !fits {
 			between = plain
@@ -131,7 +133,7 @@ func (g grid) at(width int) string {
 			if row == table.HeaderRow {
 				style = style.Bold(true)
 			} else {
-				style = styleOf(g.headers[column], g.rows[row][column])
+				style = styleOf(g.columns[column], g.rows[row][column])
 			}
 			if column > 0 {
 				style = style.PaddingLeft(1)
@@ -159,7 +161,16 @@ func indented(lines string) string {
 	return strings.Join(all, "\n")
 }
 
-const titleHeader = "TITLE"
+// The headers of the columns that have a style of their own, or shrink.
+const (
+	numberHeader   = "NUMBER"
+	typeHeader     = "TYPE"
+	priorityHeader = "PRIORITY"
+	statusHeader   = "STATUS"
+	estimateHeader = "ESTIMATE"
+	createdHeader  = "CREATED"
+	titleHeader    = "TITLE"
+)
 
 func (g grid) widest(column int) int {
 	widest := lipgloss.Width(g.headers[column])
@@ -174,8 +185,8 @@ func (g grid) widest(column int) int {
 func (g grid) fit(width, between int) (sizes []int, fits bool) {
 	least := make([]int, len(g.headers))
 	total := between * (len(g.headers) - 1)
-	hasTitle := slices.Contains(g.headers, titleHeader)
-	for n, header := range g.headers {
+	hasTitle := slices.Contains(g.columns, titleHeader)
+	for n, header := range g.columns {
 		size := g.widest(n)
 		sizes, least[n] = append(sizes, size), size
 		total += size
@@ -212,22 +223,13 @@ func (g grid) widestWhole(column int) (widest int) {
 }
 
 var shortHeaders = map[string]string{
-	"NUMBER": "#", "TYPE": "T", "PRIORITY": "PRIO", "ESTIMATE": "EST", "ITERATION": "IT", "IN PROGRESS": "DOING", "DISCARDED": "DISC", "STATUS BEFORE": "BEFORE",
+	numberHeader: "#", typeHeader: "T", priorityHeader: "PRIO", estimateHeader: "EST", "ITERATION": "IT", "IN PROGRESS": "DOING", "DISCARDED": "DISC", "STATUS BEFORE": "BEFORE",
 }
 
 // shortened changes only the headers that are wider than what is below them.
 func (g grid) shortened() grid {
-	short := grid{headers: slices.Clone(g.headers)}
-	for _, row := range g.rows {
-		row = slices.Clone(row)
-		for n, header := range g.headers {
-			if header == "ESTIMATE" {
-				row[n] = strings.TrimSuffix(strings.TrimSuffix(row[n], " points"), " point")
-			}
-		}
-		short.rows = append(short.rows, row)
-	}
-	for n, header := range g.headers {
+	short := grid{headers: slices.Clone(g.headers), rows: g.rows, columns: g.columns}
+	for n, header := range g.columns {
 		name, hasShort := shortHeaders[header]
 		if hasShort && !slices.ContainsFunc(short.rows, func(row []string) bool { return lipgloss.Width(row[n]) >= lipgloss.Width(header) }) {
 			short.headers[n] = name
@@ -246,7 +248,7 @@ func (g grid) inLines(width int) string {
 			if cell == "" || cell == "-" {
 				continue
 			}
-			pair := lipgloss.NewStyle().Faint(true).Render(g.headers[n]+":") + " " + styleOf(g.headers[n], cell).Render(cell)
+			pair := lipgloss.NewStyle().Faint(true).Render(g.headers[n]+":") + " " + styleOf(g.columns[n], cell).Render(cell)
 			size := lipgloss.Width(pair)
 			if len(lines) > 0 && at+margin+size <= width {
 				lines[len(lines)-1] += strings.Repeat(" ", margin) + pair
@@ -266,14 +268,14 @@ func (g grid) inLines(width int) string {
 }
 
 // styleOf gives a color to what a person looks for in the tables of xp. They are the ones of the terminal.
-func styleOf(header, cell string) lipgloss.Style {
+func styleOf(column, cell string) lipgloss.Style {
 	style := lipgloss.NewStyle()
-	switch header {
-	case "NUMBER", "#":
+	switch column {
+	case numberHeader:
 		return style.Bold(true)
-	case "CREATED":
+	case createdHeader:
 		return style.Faint(true)
-	case "TYPE", "T", "PRIORITY", "PRIO", "STATUS":
+	case typeHeader, priorityHeader, statusHeader:
 		switch escapes.Strip(cell) {
 		case "B", "bug", "high":
 			return style.Foreground(lipgloss.Red)

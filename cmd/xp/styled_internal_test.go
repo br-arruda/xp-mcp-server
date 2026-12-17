@@ -68,7 +68,7 @@ const items = `## Iteration 4: Late books
 | NUMBER | TYPE | PRIORITY | STATUS      | ESTIMATE | CREATED    | TITLE                                                                     | NEEDS |
 | ------ | ---- | -------- | ----------- | -------- | ---------- | ------------------------------------------------------------------------- | ----- |
 | 47 !   | B    | high     | in progress | -        | 2026-11-30 | A reader with \| two cards is charged twice when both are returned at once |       |
-| 46     | S    | low      | waiting     | 2 points | 2026-11-24 | Titles in other scripts, as 吾輩は猫である, are found by ` + "`sound`" + ` in ação too | 41    |
+| 46     | S    | low      | waiting     | 2        | 2026-11-24 | Titles in other scripts, as 吾輩は猫である, are found by ` + "`sound`" + ` in ação too | 41    |
 `
 
 func TestOnlyTheTitleOfATableShrinksAndWhereItDoesNotFitEachRowIsInLines(t *testing.T) {
@@ -80,7 +80,7 @@ func TestOnlyTheTitleOfATableShrinksAndWhereItDoesNotFitEachRowIsInLines(t *test
   ───────┼──────┼──────────┼─────────────┼──────────┼────────────┼─────────────────────────────────────────────┼──────
   47 !   │ B    │ high     │ in progress │ -        │ 2026-11-30 │ A reader with | two cards is charged twice  │
          │      │          │             │          │            │ when both are returned at once              │
-  46     │ S    │ low      │ waiting     │ 2 points │ 2026-11-24 │ Titles in other scripts, as 吾輩は猫である, │ 41
+  46     │ S    │ low      │ waiting     │ 2        │ 2026-11-24 │ Titles in other scripts, as 吾輩は猫である, │ 41
          │      │          │             │          │            │ are found by  sound  in ação too            │
 
 `,
@@ -109,7 +109,7 @@ func TestOnlyTheTitleOfATableShrinksAndWhereItDoesNotFitEachRowIsInLines(t *test
       returned at once
 
   NUMBER: 46  TYPE: S  PRIORITY: low
-    STATUS: waiting  ESTIMATE: 2 points
+    STATUS: waiting  ESTIMATE: 2
     CREATED: 2026-11-24
     TITLE: Titles in other scripts, as
       吾輩は猫である, are found by
@@ -122,9 +122,11 @@ func TestOnlyTheTitleOfATableShrinksAndWhereItDoesNotFitEachRowIsInLines(t *test
 			t.Errorf("the items in %d columns are\n%s\nwant\n%s", width, got, want)
 		}
 	}
-	for _, colored := range []string{"\x1b[31mhigh", "\x1b[1;35min progress"} {
-		if got := styledIn(t, 120, items); !strings.Contains(got, colored) {
-			t.Errorf("the items are %q, want %q in them", got, colored)
+	for _, width := range []int{120, 80, 40} {
+		for _, colored := range []string{"\x1b[31mhigh", "\x1b[1;35min progress", "\x1b[1m47 !"} {
+			if got := styledIn(t, width, items); !strings.Contains(got, colored) {
+				t.Errorf("the items in %d columns are %q, want %q in them", width, got, colored)
+			}
 		}
 	}
 }

@@ -104,12 +104,12 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 
 | NUMBER | TYPE | PRIORITY | STATUS      | ESTIMATE | CREATED    | TITLE                     | NEEDS |
 | ------ | ---- | -------- | ----------- | -------- | ---------- | ------------------------- | ----- |
-| 78     | S    | normal   | in progress | 5 points | 2026-12-16 | Remote, offline first     |       |
+| 78     | S    | normal   | in progress | 5        | 2026-12-16 | Remote, offline first     |       |
 | 80     | S    | normal   | in progress | -        | 2026-12-16 | By hand                   |       |
-| 84     | S    | high     | ready       | 1 point  | 2026-12-14 | Priority and dependencies |       |
+| 84     | S    | high     | ready       | 1        | 2026-12-14 | Priority and dependencies |       |
 | 9      | K    | low      | ready       | 2h       | 2026-12-15 | Worktrees                 |       |
 | 83     | S    | high     | waiting     | -        | 2026-12-16 | Skill and decisions       | 84, 9 |
-| 85     | S    | normal   | -           | 3 points | -          | -                         |       |
+| 85     | S    | normal   | -           | 3        | -          | -                         |       |
 
 **In progress:**
 

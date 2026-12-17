@@ -105,7 +105,7 @@ func writeIterations(w io.Writer, iterations core.Iterations, filter core.Iterat
 			strconv.Itoa(one.DoneItems), strconv.Itoa(one.DiscardedItems), one.Title})
 	}
 	if len(rows) > 0 {
-		out.table([]string{"NUMBER", "STATUS", "ENDING", "CLOSED", "IN PROGRESS", "READY", "BLOCKED", "WAITING", "DONE", "DISCARDED", "TITLE"}, rows)
+		out.table([]string{numberHeader, statusHeader, "ENDING", "CLOSED", "IN PROGRESS", "READY", "BLOCKED", "WAITING", "DONE", "DISCARDED", titleHeader}, rows)
 	}
 	writeProblems(&out, iterations.Problems)
 	return out.err
@@ -187,7 +187,7 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 	if len(rows) == 0 {
 		writeNothingToList(&out, noun)
 	} else {
-		out.table([]string{"NUMBER", "TYPE", "ITERATION", "PRIORITY", "STATUS", "ESTIMATE", "TITLE", "NEEDS"}, rows)
+		out.table([]string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
 	}
 	writeBlocked(&out, linesOf(items.Items))
 	writeProblems(&out, items.Problems)
@@ -217,7 +217,7 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 		rows = append(rows, []string{strconv.Itoa(item.Number), item.Type, strconv.Itoa(item.Iteration), stateInWords(item.StatusBeforeDeletion),
 			core.LocalTime(item.DeletedAt), item.Title})
 	}
-	out.table([]string{"NUMBER", "TYPE", "ITERATION", "STATUS BEFORE", "DELETED", "TITLE"}, rows)
+	out.table([]string{numberHeader, typeHeader, "ITERATION", "STATUS BEFORE", "DELETED", titleHeader}, rows)
 	return out.err
 }
 
@@ -292,7 +292,7 @@ func writeStateOfIteration(out *printer, iteration core.WholeIteration) {
 	if len(rows) == 0 {
 		out.printf("\nThere is no story, spike or bug in this iteration.\n")
 	} else {
-		out.table([]string{"NUMBER", "TYPE", "PRIORITY", "STATUS", "ESTIMATE", "TITLE", "NEEDS"}, rows)
+		out.table([]string{numberHeader, typeHeader, priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
 	}
 	lines := linesOf(iteration.Items)
 	writeInProgress(out, lines)
