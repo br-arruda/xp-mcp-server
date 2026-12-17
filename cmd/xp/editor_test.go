@@ -319,7 +319,7 @@ func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
 
-	checkSeen(t, printed, status, 0, "# Story 1: Edited\n")
+	checkSeen(t, printed, status, 0, "Story 1: Edited ")
 	refused := strings.NewReplacer("points: 2", "points: 4", "It works", "It is edited").Replace(before) + "# xp: mine\n"
 	if want := reasonAbove + "# xp: line 6: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n" + refused; seen(2) != want {
 		t.Errorf("the second opening showed\n%s\nwant\n%s", seen(2), want)
@@ -458,7 +458,7 @@ func TestAnEditorThatReturnsAtOnceMakesXPWaitForEnter(t *testing.T) {
 	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit 1")
 
 	checkSeen(t, printed, status, 0, "The editor returned at once, with nothing changed. When you have saved and closed "+mustRead(t, opened)+
-		", press Enter here (with an EDITOR that waits, such as \"codium --wait\", there is no need to).\n", "# Story 1: Edited\n")
+		", press Enter here (with an EDITOR that waits, such as \"codium --wait\", there is no need to).\n", "Story 1: Edited ")
 	checkDrafts(t)
 }
 

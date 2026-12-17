@@ -1,0 +1,197 @@
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"charm.land/lipgloss/v2"
+	escapes "github.com/charmbracelet/x/ansi"
+)
+
+const permalink = "https://example.com/acme/sample/blob/9f2c41d7be0835a6c1d24e7f90ab3358cd71e642/docs/the-day-of-a-branch.md#L12-L40"
+
+func styledIn(t *testing.T, width int, markdown string) string {
+	t.Helper()
+	shown, err := styled(visible(markdown), width)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shown
+}
+
+func seenIn(t *testing.T, width int, markdown string) string {
+	t.Helper()
+	return escapes.Strip(styledIn(t, width, markdown))
+}
+
+func TestNothingOfAProseIsLostOrBrokenWhereItWouldNotBeCopiedWhole(t *testing.T) {
+	const prose = "## Decisions\n\n" +
+		"- [x] The day is the one of the branch: see [the rule](" + permalink + "), and <name> too.\n" +
+		"- It was tried in " + permalink + " and kept.\n\n" +
+		"1. See [another][one], which has its own address.\n\n" +
+		"> A quote that goes on in the next line.\n\n" +
+		"```sh\ngrep 'a\\.b' --recursive --include '*.go'  --line-number\n```\n\n" +
+		"[one]: https://example.com/one\n"
+	const want = `
+  ## Decisions
+
+  [✓] The day is the one of the branch:
+      see the rule
+      ` + permalink + `,
+      and <name> too.
+  • It was tried in
+    ` + permalink + `
+    and kept.
+
+  1. See another
+     https://example.com/one, which has
+     its own address.
+
+  │ A quote that goes on in the next
+  │ line.
+
+    grep 'a\.b' --recursive --include '*.go'  --line-number
+
+`
+	if got := seenIn(t, 40, prose); got != want {
+		t.Errorf("the prose in 40 columns is\n%s\nwant\n%s", got, want)
+	}
+	if got := styledIn(t, 40, prose); !strings.Contains(got, "\x1b]8;id=") || !strings.Contains(got, ";"+permalink+"\a") {
+		t.Errorf("the prose is %q, want its links to be clicked", got)
+	}
+}
+
+const items = `## Iteration 4: Late books
+
+| NUMBER | TYPE | PRIORITY | STATUS      | ESTIMATE | CREATED    | TITLE                                                                     | NEEDS |
+| ------ | ---- | -------- | ----------- | -------- | ---------- | ------------------------------------------------------------------------- | ----- |
+| 47 !   | B    | high     | in progress | -        | 2026-11-30 | A reader with \| two cards is charged twice when both are returned at once |       |
+| 46     | S    | low      | waiting     | 2 points | 2026-11-24 | Titles in other scripts, as 吾輩は猫である, are found by ` + "`sound`" + ` in ação too | 41    |
+`
+
+func TestOnlyTheTitleOfATableShrinksAndWhereItDoesNotFitEachRowIsInLines(t *testing.T) {
+	for width, want := range map[int]string{
+		120: `
+  ## Iteration 4: Late books
+
+  NUMBER │ TYPE │ PRIORITY │ STATUS      │ ESTIMATE │ CREATED    │ TITLE                                       │ NEEDS
+  ───────┼──────┼──────────┼─────────────┼──────────┼────────────┼─────────────────────────────────────────────┼──────
+  47 !   │ B    │ high     │ in progress │ -        │ 2026-11-30 │ A reader with | two cards is charged twice  │
+         │      │          │             │          │            │ when both are returned at once              │
+  46     │ S    │ low      │ waiting     │ 2 points │ 2026-11-24 │ Titles in other scripts, as 吾輩は猫である, │ 41
+         │      │          │             │          │            │ are found by  sound  in ação too            │
+
+`,
+		80: `
+  ## Iteration 4: Late books
+
+  #     T  PRIO  STATUS       EST  CREATED     TITLE                       NEEDS
+  ──────────────────────────────────────────────────────────────────────────────
+  47 !  B  high  in progress  -    2026-11-30  A reader with | two cards
+                                               is charged twice when both
+                                               are returned at once
+  46    S  low   waiting      2    2026-11-24  Titles in other scripts,    41
+                                               as 吾輩は猫である, are
+                                               found by  sound  in ação
+                                               too
+
+`,
+		40: `
+  ## Iteration 4: Late books
+
+  NUMBER: 47 !  TYPE: B  PRIORITY: high
+    STATUS: in progress
+    CREATED: 2026-11-30
+    TITLE: A reader with | two cards is
+      charged twice when both are
+      returned at once
+
+  NUMBER: 46  TYPE: S  PRIORITY: low
+    STATUS: waiting  ESTIMATE: 2 points
+    CREATED: 2026-11-24
+    TITLE: Titles in other scripts, as
+      吾輩は猫である, are found by
+       sound  in ação too
+    NEEDS: 41
+
+`,
+	} {
+		if got := seenIn(t, width, items); got != want {
+			t.Errorf("the items in %d columns are\n%s\nwant\n%s", width, got, want)
+		}
+	}
+	for _, colored := range []string{"\x1b[31mhigh", "\x1b[1;35min progress"} {
+		if got := styledIn(t, 120, items); !strings.Contains(got, colored) {
+			t.Errorf("the items are %q, want %q in them", got, colored)
+		}
+	}
+}
+
+func TestATableOfAnotherKindShrinksItsWidestColumnsAndKeepsItsAddressesWhole(t *testing.T) {
+	const measures = "| Way | Time | Where |\n|---|---|---|\n| An index by the day on which a book is due | 12 ms | %s |\n"
+	const want = `
+  Way                 │ Time  │ Where
+  ────────────────────┼───────┼─────────
+  An index by the day │ 12 ms │ on paper
+  on which a book is  │       │
+  due                 │       │
+
+`
+	if got := seenIn(t, 42, fmt.Sprintf(measures, "on paper")); got != want {
+		t.Errorf("the table is\n%s\nwant\n%s", got, want)
+	}
+	if got := styledIn(t, 80, "| Where |\n|---|\n| - https://example.com/one |\n| https://example.com/two |\n"); strings.Count(got, "\x1b]8;id=") != 2 || !strings.Contains(got, "  - ") {
+		t.Errorf("the table is %q, want both addresses to be clicked, and the hyphen as it is", got)
+	}
+	if got := seenIn(t, 80, fmt.Sprintf(measures, "[here]("+permalink+")")); !strings.Contains(got, permalink) || strings.Contains(got, "│") {
+		t.Errorf("the table is\n%s\nwant each row in lines, with the address whole", got)
+	}
+}
+
+func TestACodeInATableIsKeptWholeAndTheTableIsNotWiderThanTheTerminal(t *testing.T) {
+	const given = "| Way | What it does |\n|---|---|\n| An index by the day | `slices.SortStableFunc` of them |\n"
+
+	got := seenIn(t, 34, given)
+
+	for line := range strings.SplitSeq(got, "\n") {
+		if lipgloss.Width(line) > 34 {
+			t.Errorf("the line %q is wider than the terminal", line)
+		}
+	}
+	if !strings.Contains(got, "slices.SortStableFunc") {
+		t.Errorf("the table is\n%s\nwant its code whole", got)
+	}
+}
+
+func TestNoLineIsWiderThanTheTerminalExceptForWhatIsCopiedWhole(t *testing.T) {
+	sample := items + "\n- The books that are late, with the reader to call for each one of them.\n\n日本語の文章はスペースがないので、どこで改行するかが問題になります。\n"
+	for width := 30; width <= 130; width++ {
+		for line := range strings.SplitSeq(seenIn(t, width, sample), "\n") {
+			if lipgloss.Width(line) > width {
+				t.Errorf("in %d columns there is the line %q", width, line)
+			}
+		}
+	}
+}
+
+func TestNothingOfATextReachesTheTerminalAsACommand(t *testing.T) {
+	const given = "# Before \x1b]0;taken\a\n\n- \u009b31mred, &#27;[31mred, &#x1B[31mred, &#155;31mred, &rlm;right and `\x1b[2J&#27;[2J`\n" +
+		"- [x\x1b[8m](https://example.com/\x1b\\&#x9b;a)\n\n| TITLE |\n|---|\n| a \x1b[31m `&#27;[2J` |\n\n```\n\x1b[2J\n```\n"
+
+	got := styledIn(t, 120, given)
+
+	ours := regexp.MustCompile(`\x1b\[[0-9;:]*m|\x1b\]8;[^\a\x1b]*\a`)
+	if left := ours.ReplaceAllString(got, ""); visible(left) != left {
+		t.Errorf("without the style the text is %q, want nothing in it that a terminal obeys", left)
+	}
+	if seen := escapes.Strip(got); !strings.Contains(seen, "<U+009B>31mred, ␛[31mred, ␛[31mred, <U+009B>31mred, <U+200F>right and  ␛[2J␛[2J") {
+		t.Errorf("what is seen is\n%s\nwant the characters shown", seen)
+	}
+	for _, link := range regexp.MustCompile(`\x1b\]8;[^\a\x1b]*\a`).FindAllString(got, -1) {
+		if inside := strings.Trim(link, "\x1b\a"); visible(inside) != inside {
+			t.Errorf("the link %q has what a terminal obeys", link)
+		}
+	}
+}

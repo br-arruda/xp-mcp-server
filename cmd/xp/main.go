@@ -22,6 +22,8 @@ The verb comes first, then the type of record. For a story, a spike or a bug the
 because one number names one story, spike or bug in the whole project: 66, or S066 as its file is named.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties and --program.
+What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
+it is the markdown itself. With --output json or yaml it is for a program.
 
   mcp                                    start the MCP server over standard input and output
   backlog                                print the open backlog of the project

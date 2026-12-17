@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
@@ -60,6 +62,7 @@ func anotherGit(t *testing.T, folder string) (path string) {
 
 func checkSeen(t *testing.T, seen string, status, wantStatus int, parts ...string) {
 	t.Helper()
+	seen = ansi.Strip(seen)
 	for _, part := range parts {
 		if !strings.Contains(seen, part) {
 			t.Errorf("what was seen is\n%s\nwant %q in it", seen, part)

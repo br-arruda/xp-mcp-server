@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"reflect"
 	"slices"
 	"strconv"
@@ -56,8 +57,12 @@ func (f *itemForm) confirmation() (step, error) {
 		return f.again(err), nil
 	}
 	f.failed, f.refused = nil, nil
-	var shown strings.Builder
-	if err := writeItem(&shown, item); err != nil {
+	var markdown strings.Builder
+	if err := writeItem(&markdown, item); err != nil {
+		return step{}, err
+	}
+	shown, err := shownAt(os.Stderr, markdown.String())
+	if err != nil {
 		return step{}, err
 	}
 	const create, change, giveUp = "create", "change", "give up"
@@ -65,7 +70,7 @@ func (f *itemForm) confirmation() (step, error) {
 	question := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Create this "+f.itemType+"?").Options(
 		huh.NewOption("Create it", create), huh.NewOption("Change something", change), huh.NewOption("Give up", giveUp),
 	).Value(&decision)))
-	return step{above: "\n" + visible(shown.String()), form: question, next: func() (step, error) {
+	return step{above: "\n" + shown, form: question, next: func() (step, error) {
 		switch decision {
 		case change:
 			return f.questions(), nil

@@ -20,7 +20,11 @@ func inMarkdown(stdout io.Writer, write func(io.Writer) error) func() error {
 		if err := write(&markdown); err != nil {
 			return err
 		}
-		_, err := io.WriteString(stdout, visible(markdown.String()))
+		shown, err := shownAt(stdout, markdown.String())
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(stdout, shown)
 		return err
 	}
 }

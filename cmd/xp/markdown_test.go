@@ -44,3 +44,31 @@ func TestWhatATerminalWouldObeyIsShownAndNotPassedOnAlsoInAPipe(t *testing.T) {
 		}
 	}
 }
+
+func TestTheStyleIsOnlyAtATerminalOfAPersonWhoWantsColors(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm-256color")
+	plain := mustRun(t, checkout, "backlog")
+
+	dressed, status := atATerminal(t, checkout, "", "backlog")
+	if status != 0 || !strings.Contains(dressed, "\x1b[1mTITLE") || !strings.Contains(dressed, "│") || strings.Contains(dressed, "| TITLE") {
+		t.Errorf("xp backlog at a terminal printed %q, exit status %d; want its style", dressed, status)
+	}
+	if strings.Contains(dressed, "\x1b]11;?") || strings.Contains(dressed, "\x1b[c") {
+		t.Errorf("xp backlog at a terminal printed %q, want it to ask the terminal nothing", dressed)
+	}
+	for name, value := range map[string]string{"NO_COLOR": "1", "TERM": "dumb"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, value)
+			if seen, _ := atATerminal(t, checkout, "", "backlog"); seen != plain {
+				t.Errorf("with %s=%s xp backlog at a terminal printed\n%s\nwant it as in a pipe\n%s", name, value, seen, plain)
+			}
+		})
+	}
+	if !strings.HasPrefix(plain, "# Project feature-a\n") {
+		t.Errorf("xp backlog in a pipe printed %q, want the markdown", plain)
+	}
+}
