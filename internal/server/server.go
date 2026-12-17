@@ -377,13 +377,18 @@ func readIterations(workspace core.Workspace, in projectArgument) (core.Iteratio
 	return workspace.ReadIterations(core.IterationFilter{Project: in.Project})
 }
 
-type readIterationArguments struct {
+type iterationArguments struct {
 	projectArgument
 	Number number `json:"number" jsonschema:"number of the iteration"`
 }
 
+type readIterationArguments struct {
+	iterationArguments
+	ItemSections string `json:"item_sections,omitempty" jsonschema:"such as decisions,result: answer these sections of each item too, in the order in which the items were done, and no tracks or proposals"`
+}
+
 func readIteration(workspace core.Workspace, in readIterationArguments) (core.WholeIteration, error) {
-	return workspace.ReadIteration(in.Project, string(in.Number), "")
+	return workspace.ReadIteration(in.Project, string(in.Number), in.ItemSections)
 }
 
 type readItemArguments struct {
@@ -494,7 +499,7 @@ func changeItemIteration(workspace core.Workspace, in changeItemIterationArgumen
 }
 
 type closeIterationArguments struct {
-	readIterationArguments
+	iterationArguments
 	Reason string `json:"reason,omitempty" jsonschema:"required when a story or spike of the iteration was discarded, and refused otherwise: what was not delivered and why, or that the discarded item was replaced by another"`
 }
 

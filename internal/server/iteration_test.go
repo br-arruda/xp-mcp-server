@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -101,5 +102,39 @@ func TestTheIterationsAreReadOpenAndClosedWithNothingOfADeletedItem(t *testing.T
 	answered, err := json.Marshal([]any{iterations, closed})
 	if err != nil || strings.Contains(string(answered), "Secret") || strings.Contains(string(answered), "deleted") {
 		t.Errorf("the answers are %s (%v), want nothing of the deleted story 2", answered, err)
+	}
+}
+
+func TestReadIterationAnswersTheSectionsAskedForOfEachItemInTheOrderInWhichTheyWereDoneAndNoTracks(t *testing.T) {
+	session := newSession(t)
+	for _, title := range []string{"Second", "Third"} {
+		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": title, "acceptance_criteria": "It works."}, &struct{}{})
+	}
+	changeStatus(t, session, 2, map[string]any{"status": "done", "decisions": "- Files.", "result": "It reads."})
+	changeStatus(t, session, 1, map[string]any{"status": "done", "decisions": "none", "result": "It writes."})
+
+	var read, usual map[string]any
+	callTool(t, session, "read_iteration", map[string]any{"number": 1, "item_sections": "decisions,result"}, &read)
+	callTool(t, session, "read_iteration", map[string]any{"number": 1}, &usual)
+	unknown := callToolError(t, session, "read_iteration", map[string]any{"number": 1, "item_sections": "outcome"})
+
+	item := func(number float64, title, status string, sections map[string]any) any {
+		all := map[string]any{"number": number, "title": title, "type": "story", "priority": "normal", "iteration": 1.0, "status": status}
+		maps.Copy(all, sections)
+		return all
+	}
+	want := []any{
+		item(2, "Second", "done", map[string]any{"decisions": "- Files.", "result": "It reads."}),
+		item(1, "Only", "done", map[string]any{"decisions": "none", "result": "It writes."}),
+		item(3, "Third", "pending", map[string]any{"missing_sections": []any{"decisions", "result"}}),
+	}
+	if !reflect.DeepEqual(read["items"], want) || read["tracks"] != nil {
+		t.Errorf("read_iteration with item_sections returned %v, want the items %v and no tracks", read, want)
+	}
+	if usual["tracks"] == nil || !reflect.DeepEqual(usual["items"].([]any)[0], item(3, "Third", "pending", nil)) {
+		t.Errorf("read_iteration returned %v, want the open story first, with no section, and the tracks", usual)
+	}
+	if want := `no story or spike chosen has a section "outcome"; they have "Acceptance criteria", "Decisions", "Result"`; unknown != want {
+		t.Errorf("read_iteration of a section that no item has: error %q, want %q", unknown, want)
 	}
 }
