@@ -27,6 +27,9 @@ func (w Workspace) CreateStory(request NewItem) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
+	if err := refuseNotSaid("", request.AcceptanceCriteria); err != nil {
+		return Item{}, err
+	}
 	return w.createItem(request, func(project records.Project, iteration int, dependsOn []int) (records.File, error) {
 		return project.NewStory(records.NewStory{
 			Iteration: iteration, Title: request.Title, Points: request.Points, Theme: request.Theme, Origin: request.Origin,

@@ -15,6 +15,7 @@ type ItemChange struct {
 	Version string
 	// Only what is given changes; an empty value takes the field away.
 	Fields map[string]any
+	Marks  Marks
 }
 
 var changeableFields = map[string][]string{
@@ -28,16 +29,37 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		if err := refuseIfClosed(held); err != nil {
 			return err
 		}
-		edits, err := editsOf(d.project, held, change.Fields)
-		if err != nil {
-			return err
-		}
+		// The places of the criteria are those of the version that was read.
 		if err := w.refuseStale(d, held, change.Version); err != nil {
 			return err
 		}
-		d.says(held.Path, strings.ReplaceAll(strings.Join(slices.Sorted(maps.Keys(change.Fields)), ", "), "_", " ")+" changed")
+		fields, err := change.Marks.withMarks(held, change.Fields)
+		if err != nil {
+			return err
+		}
+		edits, err := editsOf(d.project, held, fields)
+		if err != nil {
+			return err
+		}
+		if criteria, isGiven := change.Fields[criteriaField].(string); isGiven {
+			if err := refuseNotSaid(held.AcceptanceCriteria, criteria); err != nil {
+				return err
+			}
+		}
+		d.says(held.Path, change.what())
 		return d.edit(held.Path, append(edits, records.SetField("updated_at", now()))...)
 	})
+}
+
+func (c ItemChange) what() string {
+	var what []string
+	if len(c.Fields) > 0 {
+		what = append(what, strings.ReplaceAll(strings.Join(slices.Sorted(maps.Keys(c.Fields)), ", "), "_", " ")+" changed")
+	}
+	if !c.Marks.AreNone() {
+		what = append(what, c.Marks.String())
+	}
+	return strings.Join(what, ", ")
 }
 
 func editsOf(project records.Project, held records.Item, fields map[string]any) ([]records.Edit, error) {

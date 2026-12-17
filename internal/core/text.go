@@ -81,6 +81,8 @@ type TextChange struct {
 	Text    string
 	Version string
 	Append  bool
+	// The person wrote it in an editor, so what they ticked was validated by them.
+	ByHand bool
 }
 
 func (c TextChange) named() named {
@@ -150,6 +152,11 @@ func (d *draft) finishText(held records.Item, change TextChange) error {
 	if change.Append {
 		return fmt.Errorf("the text added would change a section of %s %d, so nothing was written: start it with a heading of its own, "+
 			"such as ## Notes, or change the section with its version", held.Type, held.Number)
+	}
+	if !change.ByHand {
+		if err := refuseNotSaid(held.AcceptanceCriteria, written.AcceptanceCriteria); err != nil {
+			return err
+		}
 	}
 	var err error
 	file.Content, err = d.project.Change(file.Path, file.Content, editsOfCriteria(held, written)...)

@@ -335,7 +335,7 @@ type createStoryArguments struct {
 	projectArgument
 	Iteration          number `json:"iteration" jsonschema:"number of the iteration the story belongs to"`
 	Title              string `json:"title" jsonschema:"title of the story"`
-	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, one markdown text without headings of level 2"`
+	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, each an item of a markdown list, without headings of level 2; each gets a box. One that only the person can validate starts with (client)"`
 	Points             int    `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
 	Theme              string `json:"theme,omitempty" jsonschema:"theme the story belongs to"`
 	priorityArguments
@@ -451,6 +451,9 @@ type changeItemArguments struct {
 	Version            string   `json:"version" jsonschema:"the version of the item as it was read"`
 	Title              *string  `json:"title,omitempty" jsonschema:"the new title"`
 	AcceptanceCriteria *string  `json:"acceptance_criteria,omitempty" jsonschema:"of a story: the new acceptance criteria, whole"`
+	Met                []int    `json:"met,omitempty" jsonschema:"of a story: the places, from 1, of the acceptance criteria that were verified"`
+	NotMet             []int    `json:"not_met,omitempty" jsonschema:"the places of the ones that are not met after all"`
+	ValidatedOn        string   `json:"validated_on,omitempty" jsonschema:"the day, as 2026-12-17, on which the person validated the ones in met that start with (client); only when they said so"`
 	Uncertainties      *string  `json:"uncertainties,omitempty" jsonschema:"of a spike: the new uncertainties, whole"`
 	Decisions          *string  `json:"decisions,omitempty" jsonschema:"all the decisions so far, the new one included, as change_item_status takes them"`
 	Result             *string  `json:"result,omitempty" jsonschema:"the result, whole, as change_item_status takes it"`
@@ -483,7 +486,10 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 			fields["points"] = nil
 		}
 	}
-	return workspace.ChangeItem(core.ItemChange{Project: in.Project, Number: string(in.Number), Version: in.Version, Fields: fields})
+	return workspace.ChangeItem(core.ItemChange{
+		Project: in.Project, Number: string(in.Number), Version: in.Version, Fields: fields,
+		Marks: core.Marks{Met: in.Met, NotMet: in.NotMet, ValidatedOn: in.ValidatedOn},
+	})
 }
 
 type changeItemIterationArguments struct {
