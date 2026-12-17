@@ -52,7 +52,7 @@ type Item struct {
 	// Only the answer to its start has them.
 	Warning   string `json:"warning,omitempty"`
 	TakenFrom string `json:"taken_from,omitempty"`
-	// Only of a bug, when it starts and when it is closed: what is in progress on this host besides it.
+	// Only of a bug, when it starts and when it is closed after that: what is in progress on this host besides it.
 	ToResume string `json:"to_resume,omitempty"`
 
 	// The label of the project, which the answers do not say of each item.

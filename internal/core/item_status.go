@@ -75,10 +75,11 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	return item, err
 }
 
-// resumptionAround answers what else is in progress on this host when a bug starts or is closed, for the person to come
+// resumptionAround answers what else is in progress on this host when a bug starts, or is closed after it started, for the person to come
 // back to it, or nothing.
 func resumptionAround(project records.Project, changed records.Item, status string) string {
-	if changed.Type != bugType || status == statusPending {
+	interrupts := status == statusInProgress || changed.Status == statusInProgress && status != statusPending
+	if changed.Type != bugType || !interrupts {
 		return ""
 	}
 	here, _ := hostName()

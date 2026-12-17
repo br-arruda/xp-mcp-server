@@ -308,6 +308,10 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 	if want := "To be resumed, now that bug 6 is closed: " + ours; discarded.ToResume != want {
 		t.Errorf("discarded says %q, want %q", discarded.ToResume, want)
 	}
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	if never := changeStatus(t, workspace, core.StatusChange{Number: "7", Status: "discarded", Reason: "Not one"}); never.ToResume != "" {
+		t.Errorf("discarding a bug that never started says %q, want nothing", never.ToResume)
+	}
 	if read := readItem(t, workspace, "5"); read.ToResume != "" || read.Version != done.Version || files(t)["acme/repo/sample/it01/S001.md"] != before {
 		t.Errorf("read = %+v, want nothing of it in the records, nor in the version", read)
 	}
