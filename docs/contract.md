@@ -35,6 +35,9 @@
 - **Never accept the hooks of the records for the person: no tool of the server runs `xp setup`, and an assistant
   gives `--accept-hooks` only with their yes.**
   _Source: ADR-008-writing-the-records_
+- **Never run a hook with a file that the person did not accept on that host: what comes from another host, or was
+  changed by hand, runs nothing until they see it.**
+  _Source: owner's decision 2026-12-17; ADR-008-writing-the-records_
 - **A write never fails because of the network: what could not be sent waits, and the answer says so.**
   _Source: ADR-011-exchange-between-hosts_
 - **Never use the network while holding the lock of the records.**

@@ -55,18 +55,27 @@ saved after it looked. The records must be readable at every moment, and nobody'
   writes also then, and the hooks are downloaded for it. Nor do they count with a
   `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothing in a commit made by hand, and `xp setup`
   says so. Who creates the repository is told once about `xp setup`; no tool of the server runs it.
-- **A yes to the hooks is for the text that the person saw.** The configuration travels by the remote, and a hook in it is
-  a command, so one added on another host would run here with nobody looking. What was accepted is kept whole in
-  `.git/xp-hooks` of the records, which goes to no remote, so that `xp setup` shows what changed. While the file is
-  another, by a sync or by hand, xp runs no hook of it, downloads nothing, and refuses every write, also the commit of
-  what was changed by hand; readings go on. A join brings what is new, the configuration included, and then what was
-  changed by hand stays, nothing is sent, and the reason is said; with nothing changed by hand, all that waits was
-  checked and goes. `xp setup` asks before it commits anything, also with a merge open, which could not be concluded
-  otherwise. With a configuration that nobody accepted yet, it shows what is different from the one that xp writes.
-  `--accept-hooks` accepts only what was shown before, kept in `.git/xp-hooks-shown`, because a sync may bring another
-  between the question and the yes. What is shown is data of another host, so what a terminal would obey is written out.
-  A configuration that was taken out runs nothing, and refuses as hooks that cannot run. xp does not control the hook
-  of git in a commit by hand.
+- **A yes to the hooks is for the files at the root that the person saw,** all but the `.gitignore`, which is of git only.
+  They travel by the remote and the hooks run with them: a hook in `.pre-commit-config.yaml` is a command,
+  `.markdownlint-cli2.cjs` is a program, a script may be what a hook calls, and `.gitleaks.toml`, `.gitleaksignore` or
+  `.gitattributes` may blind the search of secrets. So one that came from another host would act here with nobody looking.
+  - A copy of each as it was accepted is in `.git/xp-hooks` of the records, which goes to no remote, so that `xp setup`
+    shows by its name what changed in each. One that is not text, or has more than 50 KB, is said by name and size.
+  - While one is new, changed or gone, by a sync or by hand, xp runs no hook, downloads nothing, and refuses every
+    write, also the commit of what was changed by hand; readings go on. The check compares what it copied, and not the
+    folder, so a file that changes meanwhile does not enter.
+  - A join brings what is new, these files included. What was changed by hand then stays, nothing is sent, and the reason
+    is said; with nothing changed by hand, all that waits was checked and goes.
+  - `xp setup` asks before it commits anything, also with a merge open, which could not be concluded otherwise. When
+    nobody accepted yet, it shows what is different from what xp writes. `--accept-hooks` accepts only what was shown
+    before, kept in `.git/xp-hooks-shown`, because a sync may bring another between the question and the yes. What is
+    shown is data of another host, so what a terminal would obey is written out.
+  - With no `.pre-commit-config.yaml` nothing runs, and a write is refused as with hooks that cannot run. xp does not
+    control the hook of git in a commit by hand.
+  - Below the root, markdownlint-cli2 obeys its configuration beside each file that it looks at, and git a
+    `.gitattributes`. The check has only the files of the write, but code of another host is there when the person
+    copies its spike or concludes a merge of it. Those names go to the hooks with `.as-data` at the end, so they are
+    searched as the rest, and obeyed by nothing.
 - **What xp writes goes through the hooks, where the person accepted them.** xp still commits with no hook of git. It
   calls `pre-commit run` itself, before it changes anything, in a repository apart inside `.git`, which has only the
   files of the write: in its one commit as they were, and then staged as they would be. So a hook sees what it sees in
@@ -82,15 +91,16 @@ saved after it looked. The records must be readable at every moment, and nobody'
     fields or other sections, and then the text goes as it was given. What they only complain of refuses nothing.
   - The hooks run again until nothing changes, all of them each time, so what is committed is what every search saw,
     whatever a hook before it changed or, with `fail_fast`, stopped. A text that goes as it was given is seen once more.
-  - They run with no configuration of git of the person, which changes what a hook reads.
+  - They run with no configuration of git of the person, which changes what a hook reads, and with neither
+    `GITLEAKS_CONFIG` nor `GITLEAKS_CONFIG_TOML`, the two variables that give gitleaks other rules. Who wants others has
+    `.gitleaks.toml` at the root, which is seen and accepted.
   - What was changed by hand and is refused stops the writes of its project and the exchange, and no reading. The
     person takes the secret out, or writes `gitleaks:allow` in a line that has none.
   - Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds
     at most in all, less than what another xp waits for the lock. Only `xp setup` downloads, also another version that the configuration came to ask for; with
     `--decline-hooks` it runs none.
-  - Not seen: a secret in a binary file, or in the name of a file or of a project, and what the person has the searches
-    pass over, with `GITLEAKS_CONFIG` or with a `.gitleaks.toml`, a `.gitleaksignore` or a `.gitattributes` at the root of
-    the records.
+  - Not seen: a secret in a binary file, or in the name of a file or of a project, and what the files at the root that
+    the person accepted have the searches pass over.
   - Measured with the real hooks on one Linux machine: 0.9 s for a creation or an edit, which takes 0.06 s without
     them; 1.9 s when the markdown is corrected; 1.9 s for a folder with 100 stories changed, 3.3 s with all corrected; 1.8 s when something changed
     by hand goes first. Before this, a run of all the hooks was measured at about 0.9 s, and the search for secrets
@@ -161,7 +171,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   corrected only in the commits by hand.
 - The hooks downloaded by the write that needs them — rejected: what another host changed in the configuration would
   bring programs to this one with nobody looking.
-- The hash of the accepted configuration in the `config.toml` of the host — rejected: it tells that the file changed, and
+- The hash of the accepted files in the `config.toml` of the host — rejected: it tells that one changed, and
   not what changed, which is what the person decides on.
 - Files of the hooks written by every write, as the `.gitignore` — rejected: who does not want them would delete them
   each time.
