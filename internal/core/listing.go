@@ -15,7 +15,7 @@ import (
 type Backlog struct {
 	Project string `json:"project"`
 	// The number of the item to take: the first in progress that no other host has, or else the first that
-	// is ready, of those whose files have no problem.
+	// is ready, of the bugs and only then of the others, and of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
 	// The acceptance criteria that only the person can validate and that are not met, of the open items.
@@ -41,7 +41,7 @@ type BacklogIteration struct {
 
 // Items answers those of every state, in the order in which they are to be done.
 func (i BacklogIteration) Items() []BacklogItem {
-	return slices.Concat(i.InProgress, i.Ready, i.Waiting, i.UnknownStatus)
+	return bugsFirst(slices.Concat(i.InProgress, i.Ready, i.Waiting, i.UnknownStatus), BacklogItem.isOpenBug)
 }
 
 func (i *BacklogIteration) add(item BacklogItem) {
@@ -98,6 +98,8 @@ type BacklogItem struct {
 	CreatedAt string `json:"-"`
 }
 
+func (i BacklogItem) isOpenBug() bool { return i.Type == bugType && i.State != "" }
+
 func (p plan) backlogItem(item records.Item) BacklogItem {
 	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt}
 	if item.Type != storyType {
@@ -151,14 +153,19 @@ func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, e
 func nextIn(project records.Project, iterations []BacklogIteration) int {
 	// Without the name of this host, what any host has is taken for the one of another.
 	here, _ := hostName()
-	for _, state := range []string{statusInProgress, stateReady} {
-		for _, iteration := range iterations {
-			n := slices.IndexFunc(iteration.Items(), func(item BacklogItem) bool {
+	var items []BacklogItem
+	for _, iteration := range iterations {
+		items = append(items, iteration.Items()...)
+	}
+	for _, isBug := range []bool{true, false} {
+		for _, state := range []string{statusInProgress, stateReady} {
+			n := slices.IndexFunc(items, func(item BacklogItem) bool {
 				isElsewhere := item.StartedOn != "" && item.StartedOn != here
-				return item.State == state && !isElsewhere && len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
+				return item.isOpenBug() == isBug && item.State == state && !isElsewhere &&
+					len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
-				return iteration.Items()[n].Number
+				return items[n].Number
 			}
 		}
 	}

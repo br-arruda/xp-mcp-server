@@ -62,7 +62,7 @@ func (p plan) state(item records.Item) string {
 	return stateWaiting
 }
 
-// inOrder leaves out the deleted items, which no list has.
+// inOrder has the open bugs before all the rest, and leaves out the deleted items, which no list has.
 func (p plan) inOrder(items []records.Item) []records.Item {
 	groups := map[string][]records.Item{}
 	for _, item := range items {
@@ -78,7 +78,12 @@ func (p plan) inOrder(items []records.Item) []records.Item {
 		}
 		ordered = append(ordered, groups[state]...)
 	}
-	return ordered
+	return bugsFirst(ordered, func(item records.Item) bool { return item.Type == bugType && item.IsOpen() })
+}
+
+func bugsFirst[T any](items []T, isOpenBug func(T) bool) []T {
+	isOther := func(item T) bool { return !isOpenBug(item) }
+	return append(slices.DeleteFunc(slices.Clone(items), isOther), slices.DeleteFunc(slices.Clone(items), isOpenBug)...)
 }
 
 // afterWhatTheyNeed keeps the order, except that an item waits for those that it depends on, where they

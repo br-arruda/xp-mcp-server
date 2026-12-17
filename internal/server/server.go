@@ -68,9 +68,9 @@ func New(workingDir, build string) *Server {
 			"It comes before every story and spike, and ends with its root cause in its findings.")
 	addTool(server, found, "read_backlog", readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
-			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
+			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the bugs and only then of the rest, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done and with the others, in the order in which they are to be done, under in_progress, "+
-			"ready or waiting (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
+			"ready or waiting, the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
@@ -81,7 +81,7 @@ func New(workingDir, build string) *Server {
 			"pending, in progress, done and discarded. Changes nothing.")
 	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, and all its stories, spikes and bugs, done and discarded included, in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
+			"closed, the path of its file, and all its stories, spikes and bugs, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+

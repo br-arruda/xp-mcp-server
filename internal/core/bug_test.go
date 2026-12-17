@@ -137,3 +137,37 @@ func TestTheNamesOfEvidenceAndOfTheRootCauseAreSettingsOfTheProject(t *testing.T
 		t.Errorf("reserved labels = %v, want the words of a bug", core.ReservedLabels())
 	}
 }
+
+func TestAnOpenBugComesFirstInItsIterationAndIsTheNextOfTheProject(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "high", "", " 1")
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	next := func(want int) {
+		t.Helper()
+		if got := readBacklog(t, workspace).Next; got != want {
+			t.Errorf("next = %d, want %d", got, want)
+		}
+	}
+	next(2)
+
+	createBug(t, workspace, core.NewItem{Iteration: "2", Priority: "low"})
+	next(4)
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "high"})
+	createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "high", DependsOn: []string{"1"}})
+
+	checkOrder(t, workspace, "6, 5, 7[1], 2, 1, 3[1]", "4")
+	next(6)
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress"})
+	next(4)
+	t.Setenv("XP_HOST", "desk")
+	next(6)
+	changeStatus(t, workspace, core.StatusChange{Number: "6", Status: "discarded", Reason: "Not one"})
+	changeStatus(t, workspace, core.StatusChange{Number: "5", Status: "discarded", Reason: "Not one"})
+	next(1)
+	checkOrder(t, workspace, "7[1], 2, 1, 3[1]", "4")
+	whole, err := workspace.ReadIteration("", "1", "")
+	if err != nil || whole.Items[0].Number != 7 || whole.Items[len(whole.Items)-1].Number != 5 {
+		t.Errorf("items = %+v, %v, want the open bug first and the discarded ones last", whole.Items, err)
+	}
+}
