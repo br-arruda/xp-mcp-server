@@ -276,8 +276,10 @@ func (w writer) runHooksOnce(ctx context.Context, skip []string) ([]failure, err
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
 	// No network is used while the lock is held, so what is not downloaded yet is not here.
 	const nowhere = "http://127.0.0.1:1"
-	// The configuration of git of the person changes the output that a hook reads, as with a color.ui that is always.
-	cmd.Dir, cmd.Env = w.root, append(append(inherited(""), withNoConfiguration...),
+	// The configuration of git of the person changes the output that a hook reads, as with a color.ui that is always. The
+	// rules of gitleaks come only from the root, where the person is shown them.
+	withNoRules := slices.DeleteFunc(inherited(""), func(v string) bool { return strings.HasPrefix(v, "GITLEAKS_") })
+	cmd.Dir, cmd.Env = w.root, append(append(withNoRules, withNoConfiguration...),
 		"SKIP="+strings.Join(skip, ","), "GIT_ALLOW_PROTOCOL=file", "GOPROXY=off",
 		"http_proxy="+nowhere, "https_proxy="+nowhere, "HTTP_PROXY="+nowhere, "HTTPS_PROXY="+nowhere, "no_proxy=", "NO_PROXY=")
 	if w.lock != nil {

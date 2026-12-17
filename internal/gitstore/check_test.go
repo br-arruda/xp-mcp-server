@@ -125,7 +125,7 @@ func configureHooks(t *testing.T, root, text string) {
 	gittest.AcceptHooksAsTheyAre(t, root)
 }
 
-func TestTheConfigurationOfGitOfThePersonChangesNothingInTheCheck(t *testing.T) {
+func TestTheConfigurationOfGitAndOfGitleaksOfThePersonChangesNothingInTheCheck(t *testing.T) {
 	for name, set := range map[string]func(t *testing.T){
 		"in their file": func(t *testing.T) {
 			config := filepath.Join(t.TempDir(), "gitconfig")
@@ -137,6 +137,8 @@ func TestTheConfigurationOfGitOfThePersonChangesNothingInTheCheck(t *testing.T) 
 			t.Setenv("GIT_CONFIG_KEY_0", "color.diff")
 			t.Setenv("GIT_CONFIG_VALUE_0", "always")
 		},
+		"for gitleaks":                     func(t *testing.T) { t.Setenv("GITLEAKS_CONFIG", "/mine.toml") },
+		"for gitleaks, in the environment": func(t *testing.T) { t.Setenv("GITLEAKS_CONFIG_TOML", "[allowlist]") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root, _ := withHooks(t)
