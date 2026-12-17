@@ -44,6 +44,8 @@ so a person could not find the name of a record to act on it.
   1 while something waits to be sent or a merge is open.
 - `xp check` is a verb with no type: it reads the records of one project, open and closed, lists all that is to
   correct by hand, and writes nothing. It exits with 1 when there is something, so that a script can tell.
+  Apart from that, it says what to think about in the priorities and the dependencies of what is open
+  (ADR-004), which alone exits with 0.
 - The program has flags of its own, read only as its first word: `--help` and `--version`.
   They are not verbs and reserve no word.
 - `xp install skill` follows the grammar with a type that takes no number, as `settings` does.

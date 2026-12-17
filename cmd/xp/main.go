@@ -25,7 +25,7 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
 
   mcp                                start the MCP server over standard input and output
   backlog                            print the open backlog of the project
-  check                              list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something
+  check                              list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
   list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done

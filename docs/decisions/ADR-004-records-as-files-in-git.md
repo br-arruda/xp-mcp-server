@@ -48,6 +48,13 @@ of what has to be done before it. The backlog has, in this order, what is in pro
 what waits, each group by priority and number, and says which item is `next`. An iteration shows its
 tracks: what goes in sequence, and so what can go in parallel.
 
+**The order is judged, and only proposals come of it.** Of what is open, `xp check`, and an iteration for its
+own items, say: an item of lower priority than one that depends on it, a circle, a dependency that will never be
+done or is in a later iteration, an item started before what it depends on was done, and what is low and may
+leave its iteration because nothing open depends on it. None of these is a problem: nothing is marked, refused or
+changed for it, and a priority changes only with the yes of the client. The backlog does not have them, to stay
+small.
+
 **Versions.** Every answer of an item carries a version, a short hash of what it holds. A tool that
 changes the item takes the version of the caller's last read; when the item is another by then, nothing
 changes and the answer has the item as it is now. Adding to the end of a text takes no version, because it
