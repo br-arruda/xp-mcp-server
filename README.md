@@ -140,7 +140,7 @@ updated_at: 2026-12-16T17:54:11.486Z
 
 ## Acceptance criteria
 
-- A visitor signs out.
+- [ ] A visitor signs out.
 ```
 
 The dates are in UTC there, and `xp` shows them in the local time of the machine.
@@ -415,6 +415,9 @@ xp edit settings --mode fixed --language English language
 xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
 xp edit --decisions "- No password, because the mail is enough." 1
+xp edit --met 1,3 1
+xp edit --not-met 3 1
+xp edit --met 2 --validated-on 2026-12-17 1
 xp status --result "A visitor signs in." 1 done
 xp status --findings "It does." --decisions none --result "The mail goes out." 2 done
 xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
@@ -439,6 +442,11 @@ own, such as `## Notes`. One empty line goes before what is added, except when a
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
+
+Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them
+met. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box
+gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it
+without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions.
 
 A story or a spike is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
 when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to

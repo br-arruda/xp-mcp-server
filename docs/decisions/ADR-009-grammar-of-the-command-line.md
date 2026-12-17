@@ -7,7 +7,7 @@ verb that installs the skill. Revised in place on 2026-12-16: items and iteratio
 number, and only a project has a label; the verbs `sync` and `check`; a flag given more
 than once.
 Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
-the lists take `--only` too, and are narrowed by days
+the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -53,6 +53,10 @@ so a person could not find the name of a record to act on it.
 - The lists of iterations and of items take `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, with a day as
   `2026-12-17`, of this host and included. Closed is what is done or discarded, as the field `closed_at` says; with
   `--status done` only the first. `--deleted` takes no filter.
+- The acceptance criteria are marked with `edit`, and no verb of their own: `xp edit --met 1,3 12` and `xp edit --not-met 2 12`,
+  with their places in the section, from 1, and `--validated-on 2026-12-17` for the ones of `--met` that only the client
+  validates (ADR-004). `status` does not mark: a mark in the same command as `done` would be one given to get past the refusal.
+  `change_item` has the same names.
 - `xp edit iteration 3` and `xp edit project` open a folder with all its records. `project` takes no number and no
   label there: as in every command, `--project` names it when there is more than one.
 - `settings` is a type that takes no number, since a project has one set of them.
