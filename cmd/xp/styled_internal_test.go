@@ -1,10 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"image/color"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	escapes "github.com/charmbracelet/x/ansi"
@@ -14,7 +18,7 @@ const permalink = "https://example.com/acme/sample/blob/9f2c41d7be0835a6c1d24e7f
 
 func styledIn(t *testing.T, width int, markdown string) string {
 	t.Helper()
-	shown, err := styled(visible(markdown), width)
+	shown, err := styled(visible(markdown), width, func() string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +333,97 @@ func TestATableInAListOrAQuoteIsLaidOutAsTheOthers(t *testing.T) {
 	for line := range strings.SplitSeq(seenIn(t, 40, given), "\n") {
 		if strings.Contains(line, "─") && lipgloss.Width(line) > 40 || strings.Contains(line, "[") {
 			t.Errorf("in 40 columns there is the line %q", line)
+		}
+	}
+}
+
+const goCode = "- In a list:\n\n  ```go\n  // late answers the loans.\n  func late(at int) string { return \"a\\\\.b &lt;\" }\n  ```\n"
+
+func TestACodeHasTheColorsOfItsLanguageOnlyWhenTheBackgroundIsKnown(t *testing.T) {
+	asked := 0
+	shown := map[string]string{}
+	for _, background := range []string{"", "dark", "light"} {
+		got, err := styled(goCode, 40, func() string { asked++; return background })
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown[background] = got
+		if seen := escapes.Strip(got); !strings.Contains(seen, "\n    // late answers the loans.\n    func late(at int) string { return \"a\\\\.b &lt;\" }\n") {
+			t.Errorf("with the background %q the code is seen as\n%s\nwant it whole and as it was written", background, seen)
+		}
+	}
+	if strings.Contains(shown[""], "\x1b[38;5;") || !strings.Contains(shown["dark"], "\x1b[38;5;") || shown["dark"] == shown["light"] {
+		t.Errorf("the code is %q with no background, %q on a dark one and %q on a light one, want colors only with one, and not the same", shown[""], shown["dark"], shown["light"])
+	}
+	if asked != 3 {
+		t.Errorf("the background was asked %d times for 3 texts with code, want once each", asked)
+	}
+	if _, err := styled("# No code\n\nNone.\n", 40, func() string { t.Error("the background was asked for a text with no code"); return "" }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheBackgroundIsForcedThenGivenByTheEnvironmentThenAsked(t *testing.T) {
+	for _, one := range []struct {
+		style, colorfgbg string
+		answer           color.Color
+		want             string
+	}{
+		{"dark", "0;15", color.White, "dark"},
+		{"light", "15;0", color.Black, "light"},
+		{"none", "15;0", color.Black, ""},
+		{"", "15;0", color.White, "dark"},
+		{"", "0;default;15", color.Black, "light"},
+		{"", "", color.White, "light"},
+		{"", "", color.RGBA{0x1e, 0x1e, 0x1e, 0xff}, "dark"},
+		{"", "", nil, ""},
+	} {
+		environment := map[string]string{"XP_STYLE": one.style, "COLORFGBG": one.colorfgbg}
+		asked := false
+		got := backgroundOf(func(name string) string { return environment[name] }, func() (color.Color, error) {
+			asked = true
+			if one.answer == nil {
+				return nil, errors.New("no answer")
+			}
+			return one.answer, nil
+		})
+		if got != one.want || asked != (one.style == "" && one.colorfgbg == "") {
+			t.Errorf("with XP_STYLE=%q COLORFGBG=%q and the answer %v the background is %q, asked %v; want %q", one.style, one.colorfgbg, one.answer, got, asked, one.want)
+		}
+	}
+}
+
+func TestTheTerminalIsAskedForItsBackgroundForAShortTime(t *testing.T) {
+	for answer, want := range map[string]string{
+		"\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b[?62;22c": "light",
+		"\x1b]11;rgb:0000/0000/0000\a\x1b[?62;22c":     "dark",
+		"\x1b[?62;22c": "",
+		"":             "",
+	} {
+		in, terminal, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked, question, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			read := make([]byte, 64)
+			n, _ := asked.Read(read)
+			if string(read[:n]) == "\x1b]11;?\a\x1b[c" {
+				_, _ = terminal.WriteString(answer)
+			}
+		}()
+		start := time.Now()
+		background, err := askedBackground(in, question, 200*time.Millisecond)
+		took := time.Since(start)
+
+		if got := ofBackground(background, err); got != want || took > 300*time.Millisecond {
+			t.Errorf("with the answer %q the background is %q after %v, want %q within the limit", answer, got, took, want)
+		}
+		for _, file := range []*os.File{in, terminal, asked, question} {
+			_ = file.Close()
 		}
 	}
 }

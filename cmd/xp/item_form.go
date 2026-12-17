@@ -61,7 +61,7 @@ func (f *itemForm) confirmation() (step, error) {
 	if err := writeItem(&markdown, item); err != nil {
 		return step{}, err
 	}
-	shown, err := shownAt(os.Stderr, markdown.String())
+	shown, err := shownWith(os.Stderr, markdown.String(), func() string { return backgroundOf(os.Getenv, noQuestion) })
 	if err != nil {
 		return step{}, err
 	}

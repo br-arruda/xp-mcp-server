@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -24,6 +25,11 @@ import (
 
 // shownAt has the style only at a terminal that shows colors to a person who wants them.
 func shownAt(out io.Writer, markdown string) (string, error) {
+	return shownWith(out, markdown, func() string { return backgroundOfTheTerminal(out) })
+}
+
+// shownWith is for where the terminal is not asked, as below a form, which reads the terminal itself.
+func shownWith(out io.Writer, markdown string, background func() string) (string, error) {
 	markdown = visible(markdown)
 	if !isTerminal(out) || os.Getenv("NO_COLOR") != "" {
 		return markdown, nil
@@ -32,7 +38,7 @@ func shownAt(out io.Writer, markdown string) (string, error) {
 	if err != nil || width < 1 {
 		width = 80
 	}
-	whole, err := styled(markdown, width)
+	whole, err := styled(markdown, width, background)
 	if err != nil {
 		return "", err
 	}
@@ -54,17 +60,28 @@ type styling struct {
 	parts []string
 	// The tables in a list or in a quote.
 	nested []grid
+	// The lines of the codes, which glamour has only by their places, so that it neither breaks nor changes them.
+	code       []string
+	background func() string
 }
 
 const margin = 2
 
-func styled(markdown string, width int) (string, error) {
+func styled(markdown string, width int, background func() string) (string, error) {
+	asked := ""
+	isAsked := false
+	once := func() string {
+		if !isAsked {
+			asked, isAsked = background(), true
+		}
+		return asked
+	}
 	// With no width, glamour breaks no line: it would break an address too.
 	renderer, err := glamour.NewTermRenderer(glamour.WithStyles(styleOfBothBackgrounds()), glamour.WithWordWrap(0))
 	if err != nil {
 		return "", err
 	}
-	s := styling{width: width, glamour: renderer, source: []byte(withItsSymbolsFree(markdown))}
+	s := styling{width: width, glamour: renderer, source: []byte(withItsSymbolsFree(markdown)), background: once}
 	context := parser.NewContext()
 	document := markdownOfGitHub.Parser().Parse(text.NewReader(s.source), parser.WithContext(context))
 	s.references = context.References()
@@ -85,8 +102,10 @@ func (s *styling) visit(node ast.Node, entering bool) (ast.WalkStatus, error) {
 	switch found := node.(type) {
 	case *ast.Text:
 		s.rewriteText(found)
-	case *ast.FencedCodeBlock, *ast.CodeBlock:
-		s.rewrite(node.Lines(), ofCode.Replace)
+	case *ast.FencedCodeBlock:
+		s.placeCode(found.Lines(), string(found.Language(s.source)))
+	case *ast.CodeBlock:
+		s.placeCode(found.Lines(), "")
 	case *ast.HTMLBlock:
 		s.rewrite(found.Lines(), ofHTML.Replace)
 		if found.HasClosure() {
@@ -121,9 +140,7 @@ func withItsSymbolsFree(text string) string {
 
 var (
 	ofCodeSpan = strings.NewReplacer(`\`, untouched('\\'), "&", untouched('&'))
-	// The lines of a code are not broken.
-	ofCode = strings.NewReplacer(" ", unbreakable, `\`, untouched('\\'), "&", untouched('&'))
-	ofHTML = strings.NewReplacer("<", untouched('<'), `\`, untouched('\\'), "&", untouched('&'))
+	ofHTML     = strings.NewReplacer("<", untouched('<'), `\`, untouched('\\'), "&", untouched('&'))
 
 	lineGoesOn, lineIsBroken = untouched(' '), untouched('\n')
 
@@ -180,6 +197,36 @@ func (s *styling) endParagraph(node ast.Node) {
 	s.prose.WriteString(lineIsBroken + lineIsBroken)
 }
 
+// codePlace is where a line of a code goes. It is not one of the characters that are restored.
+var (
+	codePlace   = untouched(0x11)
+	placeOfCode = regexp.MustCompile(codePlace + `(\d+)`)
+)
+
+func (s *styling) placeCode(lines *text.Segments, language string) {
+	var code strings.Builder
+	for _, line := range lines.Sliced(0, lines.Len()) {
+		code.Write(line.Value(s.source))
+	}
+	shown := strings.Split(strings.TrimSuffix(code.String(), "\n"), "\n")
+	if background := s.background(); background != "" {
+		shown = colored(code.String(), language, background)
+	}
+	first := len(s.code)
+	s.code = append(s.code, shown...)
+	s.rewrite(lines, func(string) string {
+		first++
+		return codePlace + strconv.Itoa(first-1) + "\n"
+	})
+}
+
+func (s *styling) codeInPlace(line string) string {
+	return placeOfCode.ReplaceAllStringFunc(line, func(place string) string {
+		number, _ := strconv.Atoi(strings.TrimPrefix(place, codePlace))
+		return s.code[number]
+	})
+}
+
 func segments(all ...text.Segment) *text.Segments {
 	list := text.NewSegments()
 	list.AppendAll(all)
@@ -208,7 +255,7 @@ func (s *styling) endProse(at int) error {
 	}
 	lines := strings.Split(shown, "\n")
 	for n, line := range lines {
-		lines[n] = s.inPlace(wrapped(strings.TrimRight(strings.ReplaceAll(line, lineIsBroken, "\n"), " "), s.width))
+		lines[n] = s.codeInPlace(s.inPlace(wrapped(strings.TrimRight(strings.ReplaceAll(line, lineIsBroken, "\n"), " "), s.width)))
 	}
 	s.parts = append(s.parts, strings.Trim(strings.Join(lines, "\n"), "\n"))
 	return nil

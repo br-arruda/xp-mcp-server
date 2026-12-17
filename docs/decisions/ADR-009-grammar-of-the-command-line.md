@@ -109,8 +109,16 @@ so a person could not find the name of a record to act on it.
     its code and its addresses stay.
   - At a terminal it has style, at the width of the window. In a table of items only the title shrinks, to 24 columns. With less room come
     the short headers, then no lines between the columns, and then each row as `COLUMN: value`, so that no column is cut.
-  - The colors are read on a light and on a dark background; those of the tables are the ones that the person gave to the terminal. It is not
-    asked for its background: one that does not answer holds the command, and a late answer ends in the next line that the person types.
+  - The colors are read on a light and on a dark background; those of the tables are the ones that the person gave to the terminal.
+  - A code has the colors of its language, by `chroma`, only when the background is known: `XP_STYLE` (`dark`, `light` or `none`),
+    then the last field of `COLORFGBG`, then the answer of the terminal. It is asked only when the text has a code, when the input and
+    the output are both the terminal, and never under the form of `create`, which reads the terminal itself; never in a pipe or by
+    `xp mcp`. The question goes with the one of the attributes of the device, which every terminal answers, so that one with no answer
+    for the background ends it at once; one that answers neither is waited for 200 ms, and lipgloss, which waits 2 s, is not used for it.
+    With no answer the code has no colors. The styles are `modus-vivendi` and `modus-operandi`, the ones of chroma with the most
+    contrast on a dark and on a light background, without their own background. Measured at a pseudo-terminal: `xp show` of an item
+    with a code took 26 ms when the terminal answered, 25 ms when it answered only the attributes, as tmux with no client, and 228 ms
+    when it answered nothing; the answer is read by xp and is not left as typed text.
   - An address, a path and the lines of a code are not broken. What is wider than the window goes on in the next row by the terminal
     itself, which copies it whole; one of `http`, `https` or `mailto` can also be clicked where the terminal knows how.
   - What is seen is what a reader of markdown shows: escapes and entities are resolved in a text, and not inside a code.
@@ -151,8 +159,8 @@ so a person could not find the name of a record to act on it.
   person guess which one had what. It is no value of `--only` either, because a section may be called `Text`, and
   because `xp edit text` already opens the exact text and writes it back, and `show` prints the path of the file.
 
-- Asking the terminal for its background, with a limit of time — rejected: a short limit fails over a slow connection, and the colors
-  that serve both cost nothing.
+- Asking the terminal for its background for every output — rejected: the colors that serve both cost nothing; only the colors of a
+  code need it, which the owner wanted.
 - Hiding the address behind the text of a link — rejected: where a terminal has no links it would be lost.
 
 - Escapes in TSV, as `\t` and `\n` — rejected: no common program takes them back, and a text that starts with a quote would lose it in

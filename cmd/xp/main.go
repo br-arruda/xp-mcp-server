@@ -23,7 +23,8 @@ because one number names one story, spike or bug in the whole project: 66, or S0
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties and --program.
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
-it is the markdown itself. With --output json or yaml it is for a program, and so are the backlog and the lists of
+it is the markdown itself. XP_STYLE=dark, light or none gives the background for the colors of a code.
+With --output json or yaml it is for a program, and so are the backlog and the lists of
 projects, iterations and items with csv or tsv.
 
   mcp                                    start the MCP server over standard input and output

@@ -128,6 +128,10 @@ the commands that read print is plain markdown, to paste in an issue or a pull r
 | 2      | K    | high     | ready   | 2h       | 2026-12-16 | Sign-in provider |       |
 ```
 
+A code has the colors of its language when the background of the terminal is known: from `COLORFGBG`, or by asking
+the terminal, which has 200 ms to answer, and only when there is a code to show; with no answer, it has none.
+`XP_STYLE=dark`, `light` or `none` says it, and nothing is asked.
+
 A link, a path and the lines of a code are never broken by `xp`, so they are copied whole. What a terminal would obey in a text,
 which may have come from another machine, is shown as a symbol, such as `␛`.
 
@@ -464,6 +468,7 @@ xp edit --met 2,3 --validated-on 2026-12-17 1
 xp status --result "A visitor signs in." 1 done
 xp show --only decisions,result 1
 xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
+xp create story  # at a terminal, it asks for each field
 xp create bug --iteration 1 --evidence "The link of the mail answers 404; it should open the page." "The link does not open"
 xp list bugs
 xp status 4 in_progress
