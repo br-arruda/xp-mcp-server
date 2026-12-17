@@ -193,13 +193,18 @@ func (d *draft) changeSettings(change SettingsChange) error {
 
 // The records keep the heading they have, so under another name their texts would not be found.
 func (d *draft) refuseSectionInUse(change SettingsChange) error {
-	heading := d.project.Settings.Sections[change.Section]
+	heading, marks := d.project.Settings.Sections[change.Section], "## "
+	if change.Section == rootCauseField {
+		marks = "### "
+	}
 	if strings.EqualFold(heading, change.Heading) {
 		return nil
 	}
 	var using []string
 	for _, item := range allItems(d.project) {
-		if text := sectionTexts(item)[change.Section]; text != "" && text != records.NoDecisions {
+		text := sectionTexts(item)[change.Section]
+		hasCause := change.Section == rootCauseField && item.Type == bugType && d.project.HasRootCause(item.Findings)
+		if hasCause || text != "" && text != records.NoDecisions {
 			using = append(using, fmt.Sprint(item.Number))
 		}
 	}
@@ -208,7 +213,7 @@ func (d *draft) refuseSectionInUse(change SettingsChange) error {
 	}
 	return fmt.Errorf("the heading of the section %s is already %q in the records %s, whose texts would not be found under another, so "+
 		"nothing was changed; name the sections before the first record, or correct the headings and project.md together by hand",
-		change.Section, "## "+heading, strings.Join(using, ", "))
+		change.Section, marks+heading, strings.Join(using, ", "))
 }
 
 func (change SettingsChange) changesLanguage() bool {

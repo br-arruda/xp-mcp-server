@@ -1,8 +1,11 @@
 package core
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -27,7 +30,7 @@ type StatusChange struct {
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
-	for _, given := range []*string{&change.Decisions, &change.Result} {
+	for _, given := range []*string{&change.Findings, &change.Decisions, &change.Result} {
 		if strings.TrimSpace(*given) == "" {
 			*given = ""
 		}
@@ -37,7 +40,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	}
 	takenFrom := ""
 	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
-		if err := checkStatusChange(held, change); err != nil {
+		if err := checkStatusChange(d.project, held, change); err != nil {
 			return err
 		}
 		if err := w.refuseStale(d, held, change.Version); err != nil {
@@ -110,7 +113,7 @@ func (e ArgumentError) Error() string {
 	return e.Before + `the argument "` + e.Argument + `"` + e.After
 }
 
-func checkStatusChange(item records.Item, change StatusChange) error {
+func checkStatusChange(project records.Project, item records.Item, change StatusChange) error {
 	if !slices.Contains(itemStatuses, change.Status) {
 		return unknownStatus(item.Type, change.Status, itemStatuses)
 	}
@@ -134,24 +137,60 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	if !discards && change.Reason != "" {
 		return ArgumentError{Argument: "reason", After: " applies only to a discard"}
 	}
-	concludesASpike := item.Type == spikeType && change.Status == statusDone
-	if concludesASpike && change.Findings == "" {
-		return ArgumentError{Before: "concluding a spike needs ", Argument: findingsField}
-	}
-	if !concludesASpike && change.Findings != "" {
-		return ArgumentError{Argument: findingsField, After: " applies only to concluding a spike"}
-	}
-	if !concludesASpike && change.Code != "" {
+	if change.Code != "" && (item.Type != spikeType || change.Status != statusDone) {
 		return ArgumentError{Argument: "code", After: " applies only to concluding a spike"}
 	}
+	if err := checkFindings(project, item, change); err != nil {
+		return err
+	}
 	return checkOutcome(item, change)
+}
+
+func checkFindings(project records.Project, item records.Item, change StatusChange) error {
+	concludes := change.Status == statusDone
+	switch {
+	case item.Type == bugType && concludes:
+		return checkRootCause(project, item, change)
+	case item.Type == bugType && change.Findings != "":
+		return onlyToDone(findingsField)
+	case item.Type == spikeType && concludes && change.Findings == "":
+		return ArgumentError{Before: "concluding a spike needs ", Argument: findingsField}
+	case (item.Type != spikeType || !concludes) && change.Findings != "":
+		return ArgumentError{Argument: findingsField, After: " applies only to concluding a spike or a bug"}
+	}
+	return nil
+}
+
+func checkRootCause(project records.Project, item records.Item, change StatusChange) error {
+	if item.Findings != "" && change.Findings != "" {
+		return wouldReplace(item, findingsField)
+	}
+	findings := cmp.Or(item.Findings, change.Findings)
+	if project.HasRootCause(findings) {
+		return nil
+	}
+	heading := strconv.Quote("### " + project.Settings.Sections[rootCauseField])
+	const cause = ", what made it happen, apart from the symptom; one that was not proven is said as a hypothesis"
+	if findings == "" {
+		return ArgumentError{Before: "concluding a bug needs ", Argument: findingsField,
+			After: ": the path followed, with what was ruled out and how, and then, under a heading " + heading + cause}
+	}
+	where := ""
+	if item.Findings != "" {
+		where = "; write it there, with change_item or xp edit"
+	}
+	return errors.New("concluding a bug needs the root cause in its findings, under a heading " + heading + cause + where)
+}
+
+func onlyToDone(name string) error {
+	return ArgumentError{Argument: name, After: " applies only to the change to done; change the item to write it before"}
 }
 
 func checkOutcome(item records.Item, change StatusChange) error {
 	if change.Status != statusDone {
 		for name, given := range map[string]string{decisionsField: change.Decisions, resultField: change.Result} {
 			if given != "" {
-				return ArgumentError{Argument: name, After: " applies only to the change to done; change the item to write it before"}
+				return onlyToDone(name)
 			}
 		}
 		return nil

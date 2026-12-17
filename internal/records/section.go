@@ -175,6 +175,20 @@ func (p Project) Sections(file string, content []byte) (sections []Section, isRe
 	return sections, true
 }
 
+// HasRootCause answers whether the findings have the heading of the root cause, of level 3, with something below it.
+func (p Project) HasRootCause(findings string) bool {
+	source := []byte(findings)
+	for node := blocks.Parse(text.NewReader(source)).FirstChild(); node != nil; node = node.NextSibling() {
+		heading, isHeading := node.(*ast.Heading)
+		if !isHeading || heading.Level != 3 || !strings.EqualFold(string(heading.Lines().Value(source)), p.Settings.Sections[rootCause]) {
+			continue
+		}
+		next, isAnother := heading.NextSibling().(*ast.Heading)
+		return heading.NextSibling() != nil && (!isAnother || next.Level > heading.Level)
+	}
+	return false
+}
+
 func (s section) isNamed(name string) bool {
 	return strings.EqualFold(s.name, name)
 }

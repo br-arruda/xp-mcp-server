@@ -133,6 +133,12 @@ func TestTheNamesOfEvidenceAndOfTheRootCauseAreSettingsOfTheProject(t *testing.T
 		t.Errorf("text = %q, want the heading of the project", text)
 	}
 	checkRefused(t, "ChangeSettings()", rename("evidence", "Evidence"), `the section evidence is already "## Evidência" in the records 1`)
+	_, english := conclude(workspace, t, core.StatusChange{Number: "1", Findings: found, Decisions: "none", Result: "It connects."})
+	checkRefused(t, "done", english, `under a heading "### Causa raiz"`)
+	if _, err := changeFields(workspace, t, "1", map[string]any{"findings": "### Causa raiz\n\nA porta."}); err != nil {
+		t.Fatal(err)
+	}
+	checkRefused(t, "ChangeSettings()", rename("root_cause", "Root cause"), `the section root_cause is already "### Causa raiz" in the records 1`)
 	if !slices.Contains(core.ReservedLabels(), "bugs") || !slices.Contains(core.ReservedLabels(), "root_cause") {
 		t.Errorf("reserved labels = %v, want the words of a bug", core.ReservedLabels())
 	}
@@ -169,5 +175,94 @@ func TestAnOpenBugComesFirstInItsIterationAndIsTheNextOfTheProject(t *testing.T)
 	whole, err := workspace.ReadIteration("", "1", "")
 	if err != nil || whole.Items[0].Number != 7 || whole.Items[len(whole.Items)-1].Number != 5 {
 		t.Errorf("items = %+v, %v, want the open bug first and the discarded ones last", whole.Items, err)
+	}
+}
+
+const found = "Not the network: another program connects.\n\n### Root cause\n\nThe port was wrong."
+
+func TestABugIsDoneOnlyWithItsRootCauseAndItsResult(t *testing.T) {
+	workspace := newProject(t)
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	before := files(t)
+	for findings, says := range map[string]string{
+		"":                                `concluding a bug needs the argument "findings": the path followed, with what was ruled out and how, and then, under a heading "### Root cause", `,
+		"The port was wrong.":             `needs the root cause in its findings, under a heading "### Root cause"`,
+		"### Root cause":                  "### Root cause",
+		"### Root cause\n\n### Next":      "### Root cause",
+		"```\n### Root cause\nno\n```":    "### Root cause",
+		"#### Root cause\n\nThe port.":    "### Root cause",
+		"Under the root cause: the port.": "not proven",
+	} {
+		_, err := conclude(workspace, t, core.StatusChange{Number: "1", Findings: findings, Decisions: "none", Result: "It connects."})
+
+		checkRefused(t, "done with the findings "+findings, err, says)
+	}
+	_, noResult := conclude(workspace, t, core.StatusChange{Number: "1", Findings: found, Decisions: "none"})
+	checkRefused(t, "done", noResult, `concluding a bug needs the argument "result"`)
+	checkSameFiles(t, before)
+
+	done, err := conclude(workspace, t, core.StatusChange{Number: "1", Findings: found, Decisions: "none",
+		Result: "The port of the configuration was corrected. The cause is outside the project, so there is no commit."})
+
+	if err != nil || done.Status != "done" || done.Findings != found {
+		t.Errorf("done = %+v, %v, want it with its findings and no commit", done, err)
+	}
+}
+
+func TestTheFindingsOfABugAreWrittenOnTheWayAndCountAtDone(t *testing.T) {
+	workspace := newProject(t)
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+	write := func(findings string) core.Item {
+		t.Helper()
+		changed, err := changeFields(workspace, t, "1", map[string]any{"findings": findings})
+		if err != nil || changed.Findings != findings {
+			t.Fatalf("ChangeItem() = %+v, %v, want the findings %q", changed, err, findings)
+		}
+		return changed
+	}
+	write("Not the network.")
+	write("")
+	write("Not the network.")
+	_, noCause := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It connects."})
+	checkRefused(t, "done", noCause, "needs the root cause", "change_item or xp edit")
+	_, over := conclude(workspace, t, core.StatusChange{Number: "1", Findings: found, Decisions: "none", Result: "It connects."})
+	checkRefused(t, "done", over, `the argument "findings" would replace what bug 1 already has`)
+	write(found)
+
+	done, err := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It connects."})
+
+	if err != nil || done.Findings != found {
+		t.Errorf("done = %+v, %v, want the findings that it had", done, err)
+	}
+}
+
+func TestABugIsDoneOnlyWithTheCriteriaThatItHasMet(t *testing.T) {
+	workspace := newProject(t)
+	createBug(t, workspace, core.NewItem{Iteration: "1", AcceptanceCriteria: "- It connects."})
+
+	_, err := conclude(workspace, t, core.StatusChange{Number: "1", Findings: found, Decisions: "none", Result: "It connects."})
+
+	checkRefused(t, "done", err, "bug 1 cannot be done while these acceptance criteria are not met", "1. It connects.")
+}
+
+func TestABugThatWasNotOneIsDiscardedWithItsReasonAndKeepsItsFindings(t *testing.T) {
+	workspace := newProject(t)
+	createBug(t, workspace, core.NewItem{Iteration: "1"})
+	if _, err := changeFields(workspace, t, "1", map[string]any{"findings": "Nobody can make it happen again."}); err != nil {
+		t.Fatal(err)
+	}
+	discard := func(reason, findings string) error {
+		return errorOf(workspace.ChangeItemStatus(core.StatusChange{
+			Number: "1", Version: readItem(t, workspace, "1").Version, Status: "discarded", Reason: reason, Findings: findings}))
+	}
+	checkRefused(t, "discarded", discard("", ""), `discarding a bug needs the argument "reason"`)
+	checkRefused(t, "discarded", discard("Not one", "Other"), `the argument "findings" applies only to the change to done; change the item to write it before`)
+
+	if err := discard("It does not happen again", ""); err != nil {
+		t.Fatal(err)
+	}
+	if kept := readItem(t, workspace, "1"); kept.Status != "discarded" || kept.Findings != "Nobody can make it happen again." {
+		t.Errorf("discarded = %+v, want it with its findings", kept)
 	}
 }

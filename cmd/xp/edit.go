@@ -69,6 +69,7 @@ func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fiel
 	storyFlags(flags, fields)
 	spikeFlags(flags, fields)
 	evidenceFlag(flags, fields)
+	textFlag(flags, fields, "findings", "findings", "the findings of a bug so far, one markdown text: the path followed, with what was ruled out and how, and the root cause")
 	textFlag(flags, fields, "code", "code", codeUsage)
 	textFlag(flags, fields, "decisions", "decisions", `all the decisions taken on the way, each with its reason, or "none"`)
 	textFlag(flags, fields, "result", "result", "what came out, in a few lines")

@@ -140,7 +140,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 		"change_item_status with a findings for a story": {
 			projects: []string{"feature-a"},
 			tool:     "change_item_status", args: map[string]any{"version": "v0", "number": "1", "status": "done", "findings": "It works."},
-			want: `the argument "findings" applies only to concluding a spike`,
+			want: `the argument "findings" applies only to concluding a spike or a bug`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

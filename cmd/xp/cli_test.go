@@ -196,7 +196,7 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "done"},
 			`--reason applies only to a discard`},
 		{[]string{"status", "--project", "feature-a", "--findings", "It works.", "1", "done"},
-			`--findings applies only to concluding a spike`},
+			`--findings applies only to concluding a spike or a bug`},
 		{[]string{"status", "--project", "feature-a", "--code", "spike/probe@1a2b3c4", "1", "done"}, `--code applies only to concluding a spike`},
 		{[]string{"status", "--project", "feature-a", "2", "done"}, `concluding a spike needs --findings`},
 		{[]string{"status", "--project", "feature-a", "--decisions", "none", "1", "done"},

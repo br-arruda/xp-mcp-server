@@ -280,7 +280,7 @@ func TestAStatusChangeWithoutWhatItNeedsOrWithWhatItDoesNotIsRefused(t *testing.
 		`discarding a story needs the argument "reason"`:                                     {Number: "1", Status: "discarded"},
 		`the argument "reason" applies only to a discard`:                                    {Number: "1", Status: "done", Reason: "a"},
 		`concluding a spike needs the argument "findings"`:                                   {Number: "2", Status: "done"},
-		`the argument "findings" applies only to concluding a spike`:                         {Number: "1", Status: "done", Findings: "a"},
+		`the argument "findings" applies only to concluding a spike or a bug`:                {Number: "1", Status: "done", Findings: "a"},
 		`the argument "code" applies only to concluding a spike`:                             {Number: "1", Status: "done", Code: "a@1a2b3c4"},
 		`unknown story status "deleted"; use one of "pending", "in_progress", "done", "disc`: {Number: "1", Status: "deleted"},
 		`by "agent 7"`: {Number: "1", Status: "in_progress"},

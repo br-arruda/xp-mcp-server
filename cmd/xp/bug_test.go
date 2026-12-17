@@ -51,3 +51,17 @@ func TestABugWithNoEvidenceIsNotCreatedAndTheHelpSaysWhatItIs(t *testing.T) {
 		t.Errorf("xp create bug --help printed\n%s\nwant what the evidence is", help)
 	}
 }
+
+func TestABugIsConcludedAtTheCommandLineWithItsRootCause(t *testing.T) {
+	checkout := projectWithABug(t)
+
+	_, stderr, status := runXP(t, checkout, "status", "--findings", "Not the network.", "--decisions", "none", "--result", "It goes on.", "2", "done")
+	if !strings.Contains(stderr, `needs the root cause in its findings, under a heading "### Root cause"`) || status != 1 {
+		t.Errorf("xp status done with no root cause: error output %q, exit status %d; want what is missing and 1", stderr, status)
+	}
+	mustRun(t, checkout, "edit", "--findings", "Not the network.\n\n### Root cause\n\nThe port.", "2")
+
+	if done := mustRun(t, checkout, "status", "--decisions", "none", "--result", "It goes on.", "2", "done"); done != "Bug 2 of iteration 1 is now done.\n" {
+		t.Errorf("xp status done printed %q", done)
+	}
+}

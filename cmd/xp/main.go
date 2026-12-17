@@ -361,7 +361,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
-	findings := flags.String("findings", "", "what the spike found out, one markdown text; needed to conclude a spike")
+	findings := flags.String("findings", "", "what the spike found out, one markdown text; needed to conclude a spike, and to conclude a bug that does not have them: the path followed, with what was ruled out and how, and the root cause under a heading of level 3, \"### Root cause\" unless the settings give it another name")
 	decisions := flags.String("decisions", "", `the decisions taken on the way, each with its reason, or "none", and a commit named by its link; needed for done, and only when the item does not have them`)
 	result := flags.String("result", "", "what came out, in a few lines, and a commit named by its link; needed for done, and only when the item does not have it")
 	code := flags.String("code", "", codeUsage+"; only to conclude a spike")

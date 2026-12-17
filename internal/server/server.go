@@ -458,7 +458,7 @@ type changeItemStatusArguments struct {
 	Version  string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
 	Status   string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
-	Findings string `json:"findings,omitempty" jsonschema:"of a spike, required for done: what was discovered, with the detail it needs, one markdown text without headings of level 2"`
+	Findings string `json:"findings,omitempty" jsonschema:"for done of a spike, required: what was discovered, with the detail it needs, one markdown text without headings of level 2. Of a bug, required unless it has them, and then refused: the path followed, with what was ruled out and how, and, under ### Root cause, what made it happen, apart from the symptom, or a hypothesis said as one when it was not proven"`
 	// What is right for these two is said here once, and change_item refers to it.
 	Decisions string `json:"decisions,omitempty" jsonschema:"for done, required unless the item has them, and then refused: each decision taken on the way, in a line or two, with its reason; or none, when there were none. The evidence is only permalinks, with the full commit, to the code or the records, also where a commit is named; no output of commands"`
 	Result    string `json:"result,omitempty" jsonschema:"for done, required unless the item has it, and then refused: what came out, in a few lines, without repeating the findings; evidence as in decisions"`
@@ -484,6 +484,7 @@ type changeItemArguments struct {
 	ValidatedOn        string   `json:"validated_on,omitempty" jsonschema:"the day, as 2026-12-17, on which the person validated the ones in met that start with (client); only when they said so"`
 	Evidence           *string  `json:"evidence,omitempty" jsonschema:"of a bug: the new evidence, whole"`
 	Uncertainties      *string  `json:"uncertainties,omitempty" jsonschema:"of a spike: the new uncertainties, whole"`
+	Findings           *string  `json:"findings,omitempty" jsonschema:"of a bug: all the findings so far, as change_item_status takes them"`
 	Decisions          *string  `json:"decisions,omitempty" jsonschema:"all the decisions so far, the new one included, as change_item_status takes them"`
 	Result             *string  `json:"result,omitempty" jsonschema:"the result, whole, as change_item_status takes it"`
 	Points             *int     `json:"points,omitempty" jsonschema:"of a story: the new estimate; 0 takes it away"`
@@ -498,7 +499,7 @@ type changeItemArguments struct {
 func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, error) {
 	fields := map[string]any{}
 	for name, given := range map[string]*string{
-		"title": in.Title, "acceptance_criteria": in.AcceptanceCriteria, "evidence": in.Evidence, "uncertainties": in.Uncertainties,
+		"title": in.Title, "acceptance_criteria": in.AcceptanceCriteria, "evidence": in.Evidence, "findings": in.Findings, "uncertainties": in.Uncertainties,
 		"decisions": in.Decisions, "result": in.Result,
 		"time_box": in.TimeBox, "code": in.Code, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority,
 	} {

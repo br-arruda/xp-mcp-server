@@ -23,3 +23,23 @@ func TestCreateBugAnswersThePendingBugAndWithNoEvidenceSaysWhatIsMissing(t *test
 		t.Errorf("create_bug with no evidence error = %q, want what is missing", refused)
 	}
 }
+
+func TestTheFindingsOfABugAreWrittenOnTheWayAndDoneAsksForTheRootCause(t *testing.T) {
+	session := newSession(t)
+	var bug, changed, done core.Item
+	callTool(t, session, "create_bug", map[string]any{"iteration": 1, "title": "It stops", "evidence": "It says no."}, &bug)
+	conclusion := map[string]any{"number": 2, "version": bug.Version, "status": "done", "decisions": "none", "result": "The cause is outside the project: no commit."}
+	if refused := callToolError(t, session, "change_item_status", conclusion); !strings.Contains(refused, `concluding a bug needs the argument "findings"`) ||
+		!strings.Contains(refused, `"### Root cause"`) {
+		t.Errorf("change_item_status with no findings error = %q, want what they are", refused)
+	}
+
+	const found = "Not the network.\n\n### Root cause\n\nThe port was wrong."
+	callTool(t, session, "change_item", map[string]any{"number": 2, "version": bug.Version, "evidence": "It says no, twice.", "findings": found}, &changed)
+	conclusion["version"] = changed.Version
+	callTool(t, session, "change_item_status", conclusion, &done)
+
+	if done.Status != "done" || done.Findings != found || done.Evidence != "It says no, twice." || done.Result == "" {
+		t.Errorf("change_item_status returned %+v, want the bug done with what was found", done)
+	}
+}

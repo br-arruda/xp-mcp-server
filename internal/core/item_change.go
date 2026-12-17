@@ -20,7 +20,7 @@ type ItemChange struct {
 
 var changeableFields = map[string][]string{
 	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin", "decisions", "result"},
-	bugType:   {"title", "evidence", "acceptance_criteria", "priority", "depends_on", "theme", "origin", "decisions", "result"},
+	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "theme", "origin", "decisions", "result"},
 	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin", "decisions", "result"},
 }
 
