@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
@@ -41,19 +42,47 @@ func (d *draft) edit(file string, edits ...records.Edit) error {
 	return nil
 }
 
+// NotAccepted is what is wrong in what was given, so who gave it can correct it. The line is the one in the
+// file that was given whole, and there is none when only a part of a file was.
+type NotAccepted []records.Problem
+
+func (n NotAccepted) Error() string {
+	texts := make([]string, len(n))
+	for i, problem := range n {
+		if problem.Line > 0 {
+			texts[i] = fmt.Sprintf("line %d: ", problem.Line)
+		}
+		texts[i] += problem.Text
+	}
+	return strings.Join(texts, "\n")
+}
+
+// Below answers the same with as many lines above the file.
+func (n NotAccepted) Below(lines int) NotAccepted {
+	moved := slices.Clone(n)
+	for i := range moved {
+		if moved[i].Line > 0 {
+			moved[i].Line += lines
+		}
+	}
+	return moved
+}
+
 // What was given is in no file yet, so a place in one would only mislead.
 func ofWhatWasGiven(err error) error {
+	refusals := []error{err}
 	if several, joined := err.(interface{ Unwrap() []error }); joined {
-		var refusals []error
-		for _, one := range several.Unwrap() {
-			refusals = append(refusals, ofWhatWasGiven(one))
+		refusals = several.Unwrap()
+	}
+	var refused NotAccepted
+	for _, one := range refusals {
+		problem, isProblem := errors.AsType[records.Problem](one)
+		if !isProblem {
+			return err
 		}
-		return errors.Join(refusals...)
+		refused = append(refused, records.Problem{Text: problem.Text})
 	}
-	if problem, isProblem := errors.AsType[records.Problem](err); isProblem {
-		return errors.New(problem.Text)
-	}
-	return err
+	return refused
 }
 
 func (d *draft) refuseBroken(file string) error {
@@ -72,7 +101,7 @@ func (d *draft) refuseBrokenPlaces() error {
 }
 
 func broken(project records.Project, concerns func(path string) bool) error {
-	found := problemsOf(project, concerns)
+	found := concerning(project.Problems, concerns)
 	if len(found) == 0 {
 		return nil
 	}
@@ -90,8 +119,8 @@ func (m mustBeCorrected) Error() string {
 	return strings.Join(texts, "\n")
 }
 
-func problemsOf(project records.Project, concerns func(path string) bool) []records.Problem {
-	return slices.DeleteFunc(slices.Clone(project.Problems), func(p records.Problem) bool { return !concerns(p.Path) })
+func concerning(found []records.Problem, concerns func(path string) bool) []records.Problem {
+	return slices.DeleteFunc(slices.Clone(found), func(p records.Problem) bool { return !concerns(p.Path) })
 }
 
 func inFolder(folder string) func(string) bool {

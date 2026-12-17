@@ -44,3 +44,19 @@ func TestChangeItemStatusWarnsOfAnItemStartedBeforeWhatItDependsOn(t *testing.T)
 		t.Errorf("change_item_status returned %+v, want it started, with a warning", started)
 	}
 }
+
+func TestReadIterationHasWhatToThinkAboutAndReadBacklogDoesNot(t *testing.T) {
+	session := newSession(t)
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "a", "acceptance_criteria": "a", "priority": "high", "depends_on": []any{1}}, &struct{}{})
+	var iteration, backlog map[string]any
+
+	callTool(t, session, "read_iteration", map[string]any{"number": 1}, &iteration)
+	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
+
+	if want := []any{"1 is normal, but is needed by 2 (high); raise 1 or lower 2"}; !reflect.DeepEqual(iteration["proposals"], want) {
+		t.Errorf("read_iteration answered the proposals %v, want %v", iteration["proposals"], want)
+	}
+	if _, has := backlog["proposals"]; has {
+		t.Errorf("read_backlog answered %v, want no proposals", backlog)
+	}
+}

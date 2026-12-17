@@ -102,6 +102,12 @@ func ItemOf(file string) (itemType string, number int, isItem bool) {
 	return itemType, number, isItem && file == itemPath(path.Join(parts[:2]...), itemType, number)
 }
 
+// IsCode answers whether the file is beside the report of a spike, from its path in the folder that holds the projects.
+func IsCode(file string) bool {
+	_, _, isItem := ItemOf(file)
+	return !isItem && RecordOf(file) != "" && strings.Count(file, "/") > 2
+}
+
 // Place answers the iteration of a record and the name of its item, each empty when the file is not
 // in one.
 func Place(file string) (iteration, item string) {
@@ -141,4 +147,15 @@ func itemAlmostNamed(tree fs.FS, folder string, entry fs.DirEntry) (string, int)
 		return itemPath("", spike, number), number
 	}
 	return itemPath("", story, number), number
+}
+
+// NumberInName answers the number in the name of a story or a spike, also when the name is only almost the one
+// of a record, or 0.
+func NumberInName(name string) int {
+	found := almostItem.FindStringSubmatch(name)
+	if found == nil {
+		return 0
+	}
+	number, _ := strconv.Atoi(found[2] + found[4])
+	return number
 }

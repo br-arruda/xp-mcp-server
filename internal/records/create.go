@@ -12,6 +12,8 @@ import (
 type File struct {
 	Path    string
 	Content []byte
+	// Nil leaves it as it is, and a new file is not.
+	Executable *bool
 }
 
 type NewIteration struct {
@@ -83,7 +85,7 @@ func (p Project) createItem(itemType string, iteration int, fields []given, text
 		return File{}, err
 	}
 	fields = slices.Insert(fields, 1, given{"status", "pending"})
-	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem+1), fields, text)
+	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem()+1), fields, text)
 }
 
 func (p Project) iteration(number int) (Iteration, error) {
@@ -149,4 +151,31 @@ func (p Project) refuse(file string, content []byte, before []Problem, texts []g
 		}
 	}
 	return errors.Join(refusals...)
+}
+
+// NewItemFile answers the file that a person wrote for a new item with what xp writes in it, and what is wrong
+// in it, with the lines that the person wrote.
+func (p Project) NewItemFile(file string, content []byte, at string) ([]byte, []Problem) {
+	given, broken := open(content, schemaOf(file).headings(p.Settings.Sections))
+	if broken != nil {
+		broken.Path = file
+		return nil, []Problem{*broken}
+	}
+	written, err := p.Change(file, content, SetField("status", "pending"), SetField("created_at", at), SetField("updated_at", at))
+	if err != nil {
+		return nil, []Problem{{Path: file, Text: err.Error()}}
+	}
+	problems := p.ProblemsWith(file, written)
+	added := len(splitLines(string(written))) - len(given.lines)
+	for n := range problems {
+		if problems[n].Line > given.closing+added {
+			problems[n].Line -= added
+		}
+	}
+	return written, problems
+}
+
+// ItemFile answers where the file of an item with this number goes, beside the one of its iteration.
+func (i Iteration) ItemFile(itemType string, number int) string {
+	return itemPath(path.Dir(i.Path), itemType, number)
 }

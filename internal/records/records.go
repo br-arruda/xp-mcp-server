@@ -9,10 +9,13 @@ type Project struct {
 	Settings   Settings
 	Iterations []Iteration
 	Problems   []Problem
+	// What the files say one against the other, or a record against itself, when all of it could be read: it
+	// is shown as the problems are, and refuses no write, for the write may be what corrects it.
+	Contradictions []Problem
 
-	// It also counts the names that are almost right, whose numbers would come back when corrected.
-	lastItem int
-	untold   *Problem
+	// The numbers of the items, also of the names that are almost right, whose numbers would come back when corrected.
+	taken  []int
+	untold *Problem
 }
 
 type Settings struct {
@@ -31,7 +34,7 @@ type Language struct {
 
 type Destination struct {
 	Storage string `yaml:"storage"`
-	Path    string `yaml:"path"`
+	Path    string `yaml:"path,omitempty"`
 }
 
 type Iteration struct {
@@ -56,9 +59,11 @@ type Item struct {
 	Status    string
 	Points    int
 	// It is empty when the file does not say it, which is the same as normal.
-	Priority      string
-	DependsOn     []int
-	TimeBox       string
+	Priority  string
+	DependsOn []int
+	TimeBox   string
+	// As ParseCode reads it.
+	Code          string
 	CreatedAt     string
 	UpdatedAt     string
 	StartedAt     string
@@ -74,6 +79,8 @@ type Item struct {
 	AcceptanceCriteria   string
 	Uncertainties        string
 	Findings             string
+
+	closedAtIsWrong bool
 }
 
 type Problem struct {
@@ -83,6 +90,8 @@ type Problem struct {
 	// Record is the one, as RecordOf names it, that a file out of its place or with almost its name
 	// may stand for.
 	Record string
+	// The folder of the record is there, and its file is not.
+	IsMissing bool
 }
 
 func (p Problem) Error() string {

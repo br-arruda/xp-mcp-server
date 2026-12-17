@@ -70,7 +70,7 @@ func moveToTheOther(tree fs.FS, file, line string) (gitstore.Change, error) {
 	}
 	moved, _, _ := strings.Cut(file, "/")
 	return gitstore.Change{
-		Message: line, Move: &records.Move{From: from + moved, To: to + moved},
+		Message: line, Moves: []records.Move{{From: from + moved, To: to + moved}},
 		Files: []records.File{{Path: to + file, Content: append(content, line...)}},
 	}, err
 }
@@ -128,8 +128,8 @@ func TestProcessesThatWriteAtOnceLoseNothing(t *testing.T) {
 		t.Errorf("%d writes were accepted, want %d", len(lines), 2*each)
 	}
 	checkHolds(t, root, lines)
-	if count := len(commits(t, root)); count != 4+2*each {
-		t.Errorf("%d commits, want one for each write and no other", count)
+	if count := len(commits(t, root)); count != 5+2*each {
+		t.Errorf("%d commits, want one for each write, the one of the rules and no other", count)
 	}
 }
 

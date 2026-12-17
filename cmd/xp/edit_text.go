@@ -78,12 +78,15 @@ func editTextInEditor(workspace core.Workspace, name core.ItemName, change core.
 		return err
 	}
 	record := fmt.Sprintf("%s %d", read.Type, read.Number)
-	draft := func() (*os.File, error) { return workspace.NewDraft(read.Project, record, ".md") }
-	return inEditor([]byte(read.Text), draft, "the text of "+record, "give the text with --from", stdout, func(saved []byte) (func() error, error) {
-		change.Text = string(saved)
-		text, err := changeReadText(workspace, read, change)
-		return func() error { return writeText(stdout, output, text) }, err
-	})
+	return editing{
+		opened: texts{"": {Text: read.Text}}, named: "the text of " + record, otherwise: "give the text with --from", stdout: stdout,
+		draft: func() (string, error) { return workspace.NewDraft(read.Project, record) },
+		write: func(saved texts) (func() error, error) {
+			change.Text = saved[""].Text
+			text, err := changeReadText(workspace, read, change)
+			return func() error { return writeText(stdout, output, text) }, err
+		},
+	}.run()
 }
 
 // The text a person reads is where the text is now, not the text itself as JSON, which is for an assistant.

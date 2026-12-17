@@ -3,6 +3,7 @@ package records
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -33,8 +34,13 @@ func (p Project) LastNumbers() (iteration, item int) {
 	for _, held := range p.Iterations {
 		iteration = max(iteration, held.Number)
 	}
-	return iteration, p.lastItem
+	return iteration, p.lastItem()
 }
+
+// IsTaken answers whether a file has the number of an item, or almost has it, wherever it is in the project.
+func (p Project) IsTaken(number int) bool { return slices.Contains(p.taken, number) }
+
+func (p Project) lastItem() int { return slices.Max(append([]int{0}, p.taken...)) }
 
 // IterationPlace and ItemPlace answer where a record goes with another number; the one of an item is
 // beside where it is.

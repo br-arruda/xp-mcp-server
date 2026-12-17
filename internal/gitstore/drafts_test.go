@@ -36,11 +36,10 @@ func writeDraft(t *testing.T, h host) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, wrote := draft.WriteString("mine")
-	if err := errors.Join(wrote, draft.Close()); err != nil {
+	if err := os.WriteFile(draft, []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return draft.Name()
+	return draft
 }
 
 func TestTheDraftsAreIgnoredOnceAndWhatThePersonIgnoresStays(t *testing.T) {

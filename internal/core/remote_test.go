@@ -198,7 +198,7 @@ func TestSyncSaysWhatItDidAndFailsWhenItCouldNot(t *testing.T) {
 	if synced, err := here.Sync(); err != nil || strings.Join(synced.Done, "|") != "there was nothing to send and nothing new" {
 		t.Errorf("Sync() = %+v, %v", synced, err)
 	}
-	if synced, err := h.on(t, "there").Sync(); err != nil || strings.Join(synced.Done, "|") != "2 commits arrived from the remote" {
+	if synced, err := h.on(t, "there").Sync(); err != nil || strings.Join(synced.Done, "|") != "3 commits arrived from the remote" {
 		t.Errorf("Sync() = %+v, %v", synced, err)
 	}
 
@@ -285,6 +285,10 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 		"a dependency": {func(w core.Workspace) error {
 			return errorOf(w.ChangeItem(core.ItemChange{Number: "3", Version: readItem(t, w, "3").Version, Fields: map[string]any{"depends_on": []any{1}}}))
 		}, true},
+		"a dependency in the file": {func(w core.Workspace) error {
+			read := readFile(t, w, "3")
+			return errorOf(w.ChangeItemFile(core.FileChange{Number: "3", Read: read.Content, Content: edited(t, read.Content, "status:", "depends_on: [1]\nstatus:")}))
+		}, true},
 		"a creation in the iteration": {func(w core.Workspace) error {
 			return errorOf(w.CreateStory(core.NewItem{Iteration: "it02", Title: "x", AcceptanceCriteria: "x"}))
 		}, true},
@@ -301,7 +305,12 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 			here := h.on(t, "here")
 			createProject(t, here, "sample")
 			createIteration(t, here, "First")
-			readBacklog(t, h.on(t, "there"))
+			// On a slow machine, what a command sends or brings by itself may not be done in its 10 seconds.
+			for _, name := range []string{"here", "there"} {
+				if _, err := h.on(t, name).Sync(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			back := h.away(t)
 			for _, name := range []string{"there", "here"} {
 				workspace := h.on(t, name)

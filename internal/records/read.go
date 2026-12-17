@@ -39,6 +39,8 @@ func Read(tree fs.FS, label string) (Project, error) {
 		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(len(RecordOf(b.Path)), len(RecordOf(a.Path))))
 	})
 	project.reportRepeatedNumbers()
+	project.findContradictions()
+	project.findRepositoriesInside(tree)
 	return project, nil
 }
 
@@ -67,10 +69,10 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 	}
 	for _, entry := range entries {
 		if itemType, itemNumber, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
-			p.lastItem = max(p.lastItem, itemNumber)
+			p.taken = append(p.taken, itemNumber)
 			iteration.Items = append(iteration.Items, p.readItem(tree, folder, itemType, itemNumber, number))
 		} else if almost, almostNumber := itemAlmostNamed(tree, folder, entry); almost != "" {
-			p.lastItem = max(p.lastItem, almostNumber)
+			p.taken = append(p.taken, almostNumber)
 			name, _, _ := strings.Cut(almost, "/")
 			p.reportName(path.Join(folder, entry.Name()), almost, name)
 		}
@@ -92,18 +94,24 @@ func (p Project) ItemWith(item Item, content []byte) Item {
 	return held.item(item.Path, item.Type, item.Number, item.Iteration)
 }
 
+// ProblemsWith answers what would be wrong in a file if it had this content.
+func (p Project) ProblemsWith(file string, content []byte) []Problem {
+	_, problems := inspect(file, content, p.Settings.Sections)
+	return problems
+}
+
 func (held contents) item(file, itemType string, number, iteration int) Item {
 	return Item{
 		Path: file, Type: itemType, Number: number, Iteration: iteration,
 		Title: held.fields["title"], Status: held.fields["status"],
-		Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"],
+		Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"], Code: held.fields[code],
 		Priority: held.fields["priority"], DependsOn: held.dependsOn,
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
 		StartedAt: held.fields["started_at"], StartedOn: held.fields["started_on"], StartedBy: held.fields["started_by"], ClosedAt: held.fields["closed_at"],
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
 		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"],
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
-		Findings: held.sections[findings],
+		Findings: held.sections[findings], closedAtIsWrong: held.wrong["closed_at"],
 	}
 }
 
@@ -117,11 +125,8 @@ func (p *Project) readRecord(tree fs.FS, file string) contents {
 	if err != nil {
 		problem := Problem{Path: file, Text: err.Error()}
 		if errors.Is(err, fs.ErrNotExist) {
-			record := "a " + schemaOf(file).record
-			if path.Base(file) == iterationFile {
-				record = "an iteration"
-			}
-			problem.Text = "the file does not exist; create it, or remove the folder if it is not of " + record
+			problem.IsMissing = true
+			problem.Text = "the file does not exist; create it, or move the folder, with all that is in it, out of the records"
 		}
 		if errors.Is(err, fs.ErrNotExist) && path.Base(file) == projectFile {
 			problem.Text = "the file does not exist; create it, with two lines --- and, between them, the settings that are not the usual ones"
@@ -137,7 +142,7 @@ func (p *Project) readRecord(tree fs.FS, file string) contents {
 func (p *Project) reportItemsOutside(tree fs.FS, folder string, entry fs.DirEntry) {
 	place := path.Join(folder, entry.Name())
 	if _, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
-		p.lastItem = max(p.lastItem, number)
+		p.taken = append(p.taken, number)
 		p.Problems = append(p.Problems, Problem{Path: place, Record: entry.Name(), Text: "an item outside an iteration is not read; move it into the folder of an iteration"})
 		return
 	}
@@ -174,4 +179,59 @@ func (p *Project) reportRepeated(seen map[int]string, number int, file string) {
 		return
 	}
 	seen[number] = file
+}
+
+// ToCorrect answers all that a person has to be shown, also what refuses no write.
+func (p Project) ToCorrect() []Problem {
+	return slices.Concat(p.Problems, p.Contradictions)
+}
+
+func (p *Project) findContradictions() {
+	for _, iteration := range p.Iterations {
+		for _, item := range iteration.Items {
+			isOpen := item.Status == "pending" || item.Status == "in_progress"
+			if isOpen && iteration.Status == "closed" {
+				move := " or"
+				if item.Status == "in_progress" {
+					move = ", or put it back to pending and then"
+				}
+				p.contradicts(item, "the %s is %s, but iteration %d is closed; finish it, discard it%s move it to an open iteration, "+
+					"or open the iteration again in its file", item.Type, item.Status, iteration.Number, move)
+			}
+			if item.Status == "discarded" && iteration.Status == "closed" && iteration.Ending == "finished" {
+				p.contradicts(item, "the %s is discarded, but iteration %d ended as finished; write ending: ended, and a reason, in the file of the iteration",
+					item.Type, iteration.Number)
+			}
+			if item.Status == "done" && item.ClosedAt == "" && !item.closedAtIsWrong {
+				p.contradicts(item, "the %s is done, but has no date in the field %q; write when it was done, such as 2026-01-31", item.Type, "closed_at")
+			}
+		}
+	}
+}
+
+// Git commits nothing new of a folder that has a .git of its own, and says nothing.
+func (p *Project) findRepositoriesInside(tree fs.FS) {
+	for _, iteration := range p.Iterations {
+		for _, item := range iteration.Items {
+			if item.Type != spike || item.Status == "deleted" {
+				continue
+			}
+			folder := path.Dir(item.Path)
+			_ = fs.WalkDir(tree, folder, func(file string, entry fs.DirEntry, err error) error {
+				if err != nil || entry.Name() != ".git" {
+					return err
+				}
+				p.contradicts(item, "%s makes a git repository of its own among the records, so what is beside it is not committed and goes to no remote; "+
+					"remove that .git, and the next write of xp commits it", strings.TrimPrefix(file, folder+"/"))
+				if entry.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			})
+		}
+	}
+}
+
+func (p *Project) contradicts(item Item, format string, values ...any) {
+	p.Contradictions = append(p.Contradictions, Problem{Path: item.Path, Text: fmt.Sprintf(format, values...)})
 }

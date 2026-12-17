@@ -137,11 +137,11 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 		},
 		{
 			"settings that are not accepted", projectPath,
-			"---\nlanguage:\n  mode: fixed\nstorage:\n  decision:\n    path: docs/\n  spikes:\n    storage: cloud\nsections: none\n---\n",
+			"---\nlanguage:\n  mode: fixed\nstorage:\n  decision:\n    path: docs/\n  contracts:\n    storage: cloud\nsections: none\n---\n",
 			[]expected{
 				{projectPath, 5, `no field "storage.decision"`}, {projectPath, 8, "repository or local"},
 				{projectPath, 9, `"sections" needs its own fields`},
-				{projectPath, 0, `"language.language" is missing`}, {projectPath, 0, `"storage.spikes.path" is missing`},
+				{projectPath, 0, `"language.language" is missing`}, {projectPath, 0, `"storage.contracts.path" is missing`},
 			},
 		},
 	}
@@ -361,6 +361,6 @@ func TestAFolderWithoutItsFileIsToldByWhatItWouldBe(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkProblems(t, project, []expected{
-		{iterationPath, 0, "remove the folder if it is not of an iteration"}, {spikePath, 0, "remove the folder if it is not of a spike"},
+		{iterationPath, 0, "create it, or move the folder, with all that is in it, out of the records"}, {spikePath, 0, "create it, or move the folder, with all that is in it, out of the records"},
 	})
 }

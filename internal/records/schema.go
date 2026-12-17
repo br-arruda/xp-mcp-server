@@ -86,7 +86,7 @@ var storySchema = schema{
 
 var spikeSchema = schema{
 	record:   "spike",
-	fields:   append(slices.Clone(itemFields), field{name: "time_box", needed: always}),
+	fields:   append(slices.Clone(itemFields), field{name: "time_box", needed: always}, field{name: code, correct: aCode}),
 	sections: []neededSection{{uncertainties, always}, {findings, when("status", "done")}},
 }
 
@@ -108,6 +108,11 @@ var destinationFields = []field{
 	{name: "path", needed: always},
 }
 
+var spikesFields = []field{
+	destinationFields[0],
+	{name: "path", needed: when("storage", "repository")},
+}
+
 var projectSchema = schema{
 	record: "project",
 	fields: []field{
@@ -120,7 +125,7 @@ var projectSchema = schema{
 			{name: "project_document", fields: destinationFields},
 			{name: "decisions", fields: destinationFields},
 			{name: "contracts", fields: destinationFields},
-			{name: "spikes", fields: destinationFields},
+			{name: "spikes", fields: spikesFields},
 		}},
 		{name: sectionsField, fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}}},
 	},

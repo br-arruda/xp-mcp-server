@@ -22,7 +22,7 @@ var (
 
 // conclude commits the merge that is open, with each file as the person left it in the folder.
 func (s Store) conclude(out *Outcome) error {
-	return s.locked(func(w writer) error {
+	return s.locked(func(w writer) (err error) {
 		w = w.whole()
 		if err := w.open(); err != nil {
 			return err
@@ -31,6 +31,15 @@ func (s Store) conclude(out *Outcome) error {
 			return nil
 		}
 		if at, err := w.position(); err != nil || !at.merging {
+			return err
+		}
+		takeBack, err := w.concludeSpikes("HEAD")
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, takeBack())
+			}
+		}()
+		if err != nil {
 			return err
 		}
 		files, conflicts, err := w.filesOfMerge()
@@ -64,6 +73,11 @@ func (w writer) addAll(files []string) error {
 			paths = append(paths, file)
 		}
 	}
+	ignored, err := w.ignoredCode(w.there(paths))
+	if err != nil {
+		return err
+	}
+	paths = slices.DeleteFunc(paths, func(file string) bool { return slices.Contains(ignored, file) })
 	if len(paths) == 0 {
 		return nil
 	}
@@ -171,4 +185,9 @@ func (w writer) hasMarks(file string, inConflict bool) (bool, error) {
 		sides += "\n" + had + "\n"
 	}
 	return slices.ContainsFunc(marks, func(mark string) bool { return !strings.Contains(sides, "\n"+mark+"\n") }), nil
+}
+
+func (s Store) IsMerging() bool {
+	_, err := os.Stat(s.git("MERGE_HEAD"))
+	return err == nil
 }

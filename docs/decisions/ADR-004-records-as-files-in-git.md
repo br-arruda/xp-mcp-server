@@ -31,6 +31,11 @@ sections. The type, the number and the iteration come from the path alone, so th
 it; the title is a field. The fields and their values are a closed list, and an unknown one is a
 problem to correct, with its file and line.
 
+**The code of a spike.** The field `code`, only of a spike and optional, is
+`<branch>@<commit>:<folder>`, for code in the repository of the code. xp adds the folder, from the setting
+(ADR-002) and the number, when it was not given; it is written because both may be others later. xp never
+checks the commit, and shows it as given. Code beside the report needs no field: xp looks at the folder.
+
 **Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
 
@@ -42,6 +47,13 @@ be read of it.
 of what has to be done before it. The backlog has, in this order, what is in progress, what is ready and
 what waits, each group by priority and number, and says which item is `next`. An iteration shows its
 tracks: what goes in sequence, and so what can go in parallel.
+
+**The order is judged, and only proposals come of it.** Of what is open, `xp check`, and an iteration for its
+own items, say: an item of lower priority than one that depends on it, a circle, a dependency that will never be
+done or is in a later iteration, an item started before what it depends on was done, and what is low and may
+leave its iteration because nothing open depends on it. None of these is a problem: nothing is marked, refused or
+changed for it, and a priority changes only with the yes of the client. The backlog does not have them, to stay
+small. Nothing is judged until every file of the project can be read whole, for what is not read could make it false.
 
 **Versions.** Every answer of an item carries a version, a short hash of what it holds. A tool that
 changes the item takes the version of the caller's last read; when the item is another by then, nothing

@@ -12,23 +12,31 @@ const (
 	stateWaiting = "waiting"
 
 	normalPriority = "normal"
+	lowPriority    = "low"
 )
 
 // Priorities and States are in the order in which a list has them.
 var (
-	Priorities = []string{"high", normalPriority, "low"}
+	Priorities = []string{"high", normalPriority, lowPriority}
 	States     = []string{statusInProgress, stateReady, stateWaiting, "", statusDone, statusDiscarded}
 )
 
 func priorityOf(item records.Item) string { return cmp.Or(item.Priority, normalPriority) }
 
-// plan tells in what order the items of a project are to be done, from which of them are done.
-type plan struct{ done map[int]bool }
+// plan tells in what order the items of a project are to be done, from which of them are done, and which
+// have something to correct.
+type plan struct{ done, toCorrect map[int]bool }
 
 func planOf(project records.Project) plan {
-	p := plan{done: map[int]bool{}}
+	p := plan{done: map[int]bool{}, toCorrect: map[int]bool{}}
+	wrong := map[string]bool{}
+	for _, problem := range project.ToCorrect() {
+		wrong[problem.Path] = true
+	}
 	for _, item := range allItems(project) {
 		p.done[item.Number] = item.Status == statusDone
+		// By its number, because of two files with one number only the second has the problem.
+		p.toCorrect[item.Number] = p.toCorrect[item.Number] || wrong[item.Path]
 	}
 	return p
 }

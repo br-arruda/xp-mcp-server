@@ -35,6 +35,8 @@ are right, and give them in `programs` only with their yes. When there is more t
 - `read_item` brings one item whole, with its `version`. Read only the item you will work on.
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`:
   what is after a `>` waits for what is before it, and what no line puts in sequence can go in parallel.
+  `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change
+  needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
 - `read_text` brings all the prose of a story, a spike or an iteration (`type: iteration`).
 - `read_settings` answers where the artifacts live and the language of the records; see below.
@@ -47,7 +49,8 @@ the path: run it only with the user's yes.
 
 **`problems`** in an answer names a file, a line and what to correct: somebody edited it by hand. Tell the
 user. These files you correct with your own file tools, when what was meant is clear or the user says
-it; until then the record waits, and the others work as usual.
+it; until then a file that cannot be read whole waits, and the others work as usual. An open item
+in a closed iteration can also be corrected with the tools, as its problem says. `xp check` lists them all.
 
 ## Versions
 
@@ -61,17 +64,22 @@ your old content: that erases the other change. When the two contradict each oth
 - **Creating.** `create_iteration`, then `create_story` and `create_spike`. A story needs
   `acceptance_criteria`, one markdown text with no heading of level 2, and takes `points` (1, 2, 3,
   5, 8, 13 or 21). A spike needs `uncertainties`, a text like that one, and a `time_box`, such as `2h`.
-  Both take `theme`, `origin`, `priority` and `depends_on`. There are no other fields: the breakdown and
-  the test strategy go in the text.
+  Both take `theme`, `origin`, `priority` and `depends_on`, and a spike also has `code`, below.
+  There are no other fields: the breakdown and the test strategy go in the text.
 - **Order.** Nobody sets a position: the order comes from the status, `priority` (`high`, `normal`, `low`)
   and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with
   its reason; set or change one only with the user's yes.
 - **A spike needs an iteration:** the one being planned, or the open one it serves. With none, as for a
   spike of the vision or of a refinement, create one titled `Exploration` and put there every spike of
   that kind. It is a standing place, and [closing.md](closing.md) does not apply to it.
-- **A spike has a folder,** where its `path` is. Its report is the text of the spike; its code goes beside
-  that file, with your own file tools, and the next write commits it. With a remote it goes there too, so
-  no secret in it.
+- **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where
+  the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the
+  next write commits it and sends it to the remote, so its `.gitignore` comes first
+  ([spike.md](spike.md)). With `repository`, in a folder of
+  the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as
+  `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
+- **Where the code of a spike is:** `code` of `read_item`, with the command that opens it. Tell the user
+  the branch and the commit with the folder, never the folder alone.
 - **Editing.** `change_item`, with only what changes. A section and `depends_on` are replaced whole. An
   empty value, or 0 points, takes a field away. Correct an item this way instead of discarding it.
 - **Moving.** `change_item_iteration` takes a pending item to another open iteration.
@@ -111,6 +119,8 @@ An answer tells you what matters, and you tell the user:
 - **`remote.waiting`:** commits that wait here, and why. The work goes on; nothing is lost.
 - **`remote.renumbered`:** another machine had created the same number, so your record has a new one. Use it
   from now on. `depends_on` follows by itself; a number in prose, in a commit or in a branch does not.
+  Nor does the folder of the code of a spike in the repository of the code: give it in `code`, as
+  `spike/probe@1a2b3c4:spikes/K074`.
 - **A conflict:** the notice says to run `xp sync`. Call `sync_records`: it opens a merge and answers
   `conflicts`, the files, each with both versions between `<<<<<<< this host` and `>>>>>>> another host`.
   Show the user what each side says and ask which stays, unless one plainly holds the other. Leave in
@@ -145,12 +155,12 @@ each one lives, in `storage`:
 | `project_document` | Vision and architecture | `docs/project.md` |
 | `decisions` | The folder of the decisions, `ADR-NNN-short-title.md` each | `docs/decisions/` |
 | `contracts` | The folder of the project contract, `contract.md` | `docs/` |
-| `spikes` | Spikes kept in the repository of the code; new ones have their folder among the records | `spikes/` |
+| `spikes` | The code of a new spike | `local`: beside its report, in the folder of the spike |
 
 Use the place the server answers, never the default by heart. With the storage `repository`, `resolved` is
 relative to the root of the checkout you are working in; with `local`, it is an absolute path among the
-records, whose files the server does not commit. The frontend conventions live beside the project
-document, as `frontend.md`. A path the project's instructions set is a reason to change the setting,
+records, whose files the server does not commit, except the code of a spike. The frontend conventions live
+beside the project document, as `frontend.md`. A path the project's instructions set is a reason to change the setting,
 with the user's agreement, not to ignore it.
 
 When a repository accepts no methodology file, set `project_document`, `decisions` and `contracts` to
@@ -173,7 +183,8 @@ always speak the user's language, and leave the program's own words as they are.
 ## For the person at the terminal
 
 The same binary is a command line over the same records: `xp backlog`, `xp show 7`, `xp show iteration 2`,
-`xp edit 7`, `xp edit text 7`, `xp status`, `xp sync`, and what only the person has, `xp delete` and
-`xp recover`. The files can also be opened and edited in any editor. `xp --help` lists the commands.
-`xp install skill`, after an upgrade, replaces this skill with the one of the new version. A development
-build answers as `xp-dev`.
+`xp edit 7` for the whole file, `xp edit iteration 2` for the folder, `xp status`, `xp sync`, and what
+only the person has, `xp delete` and `xp recover`. The files can also be opened and edited in any
+editor. `xp --help` lists the commands.
+After an upgrade, the command that the first lines of `SKILL.md` give replaces this skill with the one of
+the new version. A development build answers as `xp-dev`.

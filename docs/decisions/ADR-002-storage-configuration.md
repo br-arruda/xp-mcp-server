@@ -34,7 +34,10 @@ written there has its default.
 - Each artifact (project document, decisions, contracts, spikes) has a destination: a folder of the
   repository of the code, answered as a path relative to its root, or `local`, in the folder of the
   project among the records, answered as an absolute path.
-- The server only keeps and answers these places; it never reads or writes those files.
+- For the spikes, whose setting is of the code of a new one, `local` is the folder of each spike, beside its
+  report (ADR-001), so it takes no path.
+- The server only keeps and answers these places; it never reads or writes those files. Of the folder of a
+  spike it sees only whether there is code beside the report.
 - Changing a destination moves no file, and the answer says so.
 
 | Artifact | Destination | Path |
@@ -42,7 +45,7 @@ written there has its default.
 | Project document | repository | `docs/project.md` |
 | Decisions | repository | `docs/decisions/` |
 | Contracts | repository | `docs/` |
-| Spikes | repository | `spikes/` |
+| Spikes | local | the folder of each spike, `it06/K074/` |
 
 GitHub Issues can only be a projection of the backlog, one issue per iteration, never its source. The
 server does not talk to GitHub: a skill publishes it. No projection exists yet.
@@ -63,9 +66,10 @@ takes comments.
 
 ## Consequences
 - A repository that accepts nothing has every destination set to `local`; there is no separate rule for
-  that case. xp commits only records, so whoever puts other files in that folder commits them.
+  that case. xp commits only records, the folder of a spike with its code included, so whoever puts
+  other files there commits them.
 - An assistant that does not forward `XDG_CONFIG_HOME` to the server, as Codex (ADR-006), makes the
   server and the command line read different files.
 - Changing `folder` moves no record: what is in the old place is no longer seen until it is moved.
-- The setting `spikes` still answers a folder of the repository of the code, while the record of a
-  spike has its own folder among the records (ADR-001).
+- The spikes of a project that never set where they live, and whose code is in the repository of the code, say
+  nothing about it: an open one may be given its branch and its commit (ADR-004), a done one only in its text.

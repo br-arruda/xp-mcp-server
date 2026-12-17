@@ -64,12 +64,15 @@ type ItemLine struct {
 	// The status as a list for a person has it, with ready or waiting in place of pending; nothing, when
 	// the status cannot be read.
 	State string `json:"-"`
+	// Only a table marks the item; the other answers have problems, which names its file.
+	ToCorrect bool `json:"-"`
 }
 
 func (p plan) line(item records.Item) ItemLine {
 	line := ItemLine{
 		Number: item.Number, Title: item.Title, Needs: p.needs(item),
 		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy, State: p.state(item),
+		ToCorrect: p.toCorrect[item.Number],
 	}
 	if item.Status == statusInProgress {
 		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt
@@ -101,7 +104,7 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 	var backlog Backlog
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
-		backlog.Project, backlog.Problems = project.Label, w.problems(project.Problems)
+		backlog.Project, backlog.Problems = project.Label, w.problems(project.ToCorrect())
 		plan := planOf(project)
 		for _, held := range project.Iterations {
 			if held.Status == statusClosed {
@@ -129,7 +132,7 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 		for _, iteration := range iterations {
 			n := slices.IndexFunc(iteration.Items(), func(item BacklogItem) bool {
 				isElsewhere := item.StartedOn != "" && item.StartedOn != here
-				return item.State == state && !isElsewhere && len(problemsOf(project, ofNumber(project, item.Number))) == 0
+				return item.State == state && !isElsewhere && len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
 				return iteration.Items()[n].Number
@@ -182,7 +185,7 @@ func (w Workspace) ReadIterations(project, status string) (Iterations, error) {
 	}
 	iterations := Iterations{Iterations: []ListedIteration{}}
 	err := w.read(project, func(project records.Project, _ fs.FS) error {
-		iterations.Project, iterations.Problems = project.Label, w.problems(project.Problems)
+		iterations.Project, iterations.Problems = project.Label, w.problems(project.ToCorrect())
 		plan := planOf(project)
 		for _, held := range project.Iterations {
 			if status == "" || held.Status == status {
@@ -204,8 +207,14 @@ type WholeIteration struct {
 	Iteration
 	Items []ListedItem `json:"items"`
 	// What goes in sequence and what can go in parallel, as in 78, 69 > 71, where 71 waits for both.
-	Tracks   []string `json:"tracks,omitempty"`
-	Problems []string `json:"problems,omitempty"`
+	Tracks []string `json:"tracks,omitempty"`
+	// Those of the check that touch an item of the iteration.
+	Proposals []string `json:"proposals,omitempty"`
+	// A file of the project has a problem, and so there are no proposals.
+	IsUnjudged bool `json:"-"`
+	// One of those files is not of the iteration, and so is not in its problems.
+	IsBrokenElsewhere bool     `json:"-"`
+	Problems          []string `json:"problems,omitempty"`
 }
 
 func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
@@ -223,7 +232,10 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 		plan := planOf(project)
 		whole.Items = plan.list(held, ItemFilter{})
 		whole.Tracks = plan.tracksOf(project, held)
-		whole.Problems = w.problems(problemsOf(project, inFolder(path.Dir(held.Path))))
+		whole.Proposals = proposalsIn(project, held)
+		whole.IsUnjudged = len(project.Problems) > 0
+		whole.IsBrokenElsewhere = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) < len(project.Problems)
+		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})
 	return whole, err
@@ -256,7 +268,7 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 	}
 	items := Items{Items: []ListedItem{}}
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
-		items.Project, items.Problems = project.Label, w.problems(project.Problems)
+		items.Project, items.Problems = project.Label, w.problems(project.ToCorrect())
 		iterations := project.Iterations
 		if filter.Iteration != "" {
 			number, err := parseIterationNumber(filter.Iteration)

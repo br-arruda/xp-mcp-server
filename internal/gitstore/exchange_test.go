@@ -329,6 +329,28 @@ func TestWhatThePersonIgnoresIsNotLostToWhatArrives(t *testing.T) {
 	checkContent(t, here.root, "sample/it01/S003.md", "mine")
 }
 
+func TestNothingArrivesThroughAFolderThatIsALink(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	mine, linked := t.TempDir(), filepath.Join(here.root, "acme/repo/sample/it01/K003")
+	if err := errors.Join(os.MkdirAll(filepath.Join(here.root, ".git/info"), 0o700),
+		os.WriteFile(filepath.Join(here.root, ".git/info/exclude"), []byte("K003\n"), 0o600), os.Symlink(mine, linked)); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, there.Store, "create", "sample/it01/K003/README.md", spikeText)
+	there.mustExchange(t)
+
+	checkSays(t, here.Exchange(), 0, linked+" is a link")
+
+	if left, err := os.ReadDir(mine); err != nil || len(left) != 0 {
+		t.Errorf("the folder of the person has %v (%v), want nothing", left, err)
+	}
+	if err := os.Remove(linked); err != nil {
+		t.Fatal(err)
+	}
+	here.mustExchange(t)
+	checkSame(t, here, there)
+}
+
 func TestWhatElseAPersonHasInTheRepositoryGoesAsItIs(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	if err := errors.Join(os.WriteFile(filepath.Join(here.root, "run.sh"), []byte("#!/bin/sh\n"), 0o700), os.Symlink("run.sh", filepath.Join(here.root, "link")),
@@ -375,14 +397,14 @@ func TestTheFirstUse(t *testing.T) {
 	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
 	mustWrite(t, here.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
 	mustWrite(t, here.Store, "create story", story, before)
-	if out := here.mustExchange(t); out.Sent != 3 {
-		t.Errorf("Exchange() with an empty remote = %+v, want the three commits sent", out)
+	if out := here.mustExchange(t); out.Sent != 4 {
+		t.Errorf("Exchange() with an empty remote = %+v, want the three commits and the one of the rules sent", out)
 	}
 
 	mustWrite(t, there.Store, "create project", "other/project.md", "---\n---\n")
 	mustWrite(t, there.Store, "create iteration", "other/it01/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
-	if out := there.mustExchange(t); out.Arrived != 3 || len(out.Renumbered) != 0 {
-		t.Errorf("Exchange() with no common history = %+v, want the three commits joined", out)
+	if out := there.mustExchange(t); out.Arrived != 4 || len(out.Renumbered) != 0 {
+		t.Errorf("Exchange() with no common history = %+v, want the four commits joined", out)
 	}
 	here.mustExchange(t)
 	checkSame(t, here, there)
@@ -557,7 +579,7 @@ func TestAnotherAddressOfTheRemoteStartsAgain(t *testing.T) {
 	here, _, _ := twoHosts(t)
 	elsewhere := host{gitstore.New(here.root, "acme/repo", newRemote(t)), here.root}
 
-	if out := elsewhere.mustSync(t); out.Sent != 4 {
+	if out := elsewhere.mustSync(t); out.Sent != 5 {
 		t.Errorf("Sync() with a new and empty remote = %+v, want all sent", out)
 	}
 }
@@ -613,7 +635,7 @@ func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T
 			here := newHost(t, "git@example.com:acme/records.git")
 			mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
 
-			checkSays(t, here.Exchange(), 1, "Permission denied (publickey)")
+			checkSays(t, here.Exchange(), 2, "Permission denied (publickey)")
 
 			content, _ := os.ReadFile(said)
 			if got := string(content); !strings.Contains(got, test.wants) || !strings.Contains(got, "GIT_TERMINAL_PROMPT=0\n") ||
@@ -648,7 +670,7 @@ func TestNoCredentialWrittenInTheAddressIsSaidOrKeptByXP(t *testing.T) {
 		out := here.Exchange()
 
 		left, _ := os.ReadFile(filepath.Join(here.root, ".git/xp-exchange"))
-		if out.Reason == "" || out.Waiting != 1 || strings.Contains(out.Reason+string(left), "s3cr3t") {
+		if out.Reason == "" || out.Waiting != 2 || strings.Contains(out.Reason+string(left), "s3cr3t") {
 			t.Errorf("with %s the outcome is %+v and what is left %s, want a reason without the credential", address, out, left)
 		}
 	}

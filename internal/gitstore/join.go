@@ -81,7 +81,7 @@ func (w writer) joinWith(at position, asked bool, out *Outcome) error {
 	for _, file := range joined.Conflicts {
 		out.Conflicts = append(out.Conflicts, w.Path(file))
 	}
-	return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, and a merge was opened; correct each file and run xp sync again, "+
+	return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, and a merge was opened; correct each file and run xp sync again, and not git add -A, "+
 		"or leave it with git merge --abort in %s", joined.inWords(), w.root)}
 }
 
@@ -140,15 +140,27 @@ func (w writer) projectsInFolder() ([]string, error) {
 
 func (w writer) commitAllByHand() error {
 	changed, err := w.status()
-	if err != nil || len(changed) == 0 {
+	if err != nil {
+		return err
+	}
+	rules, err := w.changedRules()
+	if err != nil || len(changed)+len(rules) == 0 {
 		return err
 	}
 	projects, err := w.projectsInFolder()
 	if err != nil {
 		return err
 	}
+	isChanged := func(place string) bool {
+		return slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, place) })
+	}
+	if len(rules) > 0 || slices.ContainsFunc(projects, isChanged) {
+		if err := w.commitRules(); err != nil {
+			return err
+		}
+	}
 	for _, project := range projects {
-		if !slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, project) }) {
+		if !isChanged(project) {
 			continue
 		}
 		of := w

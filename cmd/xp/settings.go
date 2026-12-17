@@ -37,7 +37,7 @@ func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputForm
 	project, output = settingsFlags(flags)
 	change = &core.SettingsChange{}
 	flags.StringVar(&change.Storage, "storage", "", "where the artifact lives: repository or local")
-	flags.StringVar(&change.Path, "path", "", "relative to the root of the repository, or to the folder of the project among the records when the storage is local")
+	flags.StringVar(&change.Path, "path", "", "relative to the root of the repository, or to the folder of the project among the records when the storage is local; the spikes take none when it is local")
 	flags.StringVar(&change.LanguageMode, "mode", "", "the language of the records: repository for the predominant language of the "+
 		"repository, user for the language of the user, fixed for the one named with --language")
 	flags.StringVar(&change.Language, "language", "", "the name of the language, only with --mode fixed; kept as written")

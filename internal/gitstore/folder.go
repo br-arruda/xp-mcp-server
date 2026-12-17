@@ -16,7 +16,11 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-const joinFile = "xp-joining"
+const (
+	joinFile = "xp-joining"
+	// It has the commit of each side while a merge is open, and until what git does not have of the spikes is in its place.
+	mergeFile = "xp-merging"
+)
 
 // advance takes the folder, the index and the branch from one commit to another. It is kept in a file
 // while it is done, so that the next command finishes what a killed one started.
@@ -26,6 +30,9 @@ type advance struct {
 	// Moved is the commit or the tree that has only that done, from which each file goes to what it is in Tree.
 	Moves []records.Move
 	Moved string
+	// The folders of the spikes that the other host moved, from where the moves leave them, for what git does not have.
+	// In a merge to solve, they go only when it is concluded.
+	Along []records.Move
 	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
 	Merging, Stages string
 	Conflicts       []string
@@ -146,6 +153,9 @@ func (w writer) look(file string) (content, error) {
 
 // put changes a file only while it is as it was seen, as any write of xp does.
 func (w writer) put(file string, seen, wanted content) error {
+	if err := w.refuseThroughLink(file); err != nil {
+		return err
+	}
 	target, written := w.Path(file), w.git("xp-new")
 	if wanted.mode != "" {
 		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.RemoveAll(written), w.create(written, target, wanted)); err != nil {
@@ -190,6 +200,21 @@ func (w writer) advance(a advance) (err error) {
 	if err != nil {
 		return err
 	}
+	before, err := w.entriesOf(a.Moved)
+	if err != nil {
+		return err
+	}
+	after, err := w.entriesOf(a.Tree)
+	if err != nil {
+		return err
+	}
+	along, err := w.goAlongInJoin(a, before, after, nil)
+	if err != nil {
+		return err
+	}
+	if a.Merging == "" {
+		a.Along = along
+	}
 	if err := w.keep(a); err != nil {
 		return err
 	}
@@ -218,6 +243,11 @@ func (w writer) advance(a advance) (err error) {
 			return err
 		}
 		undo = append(undo, func() error { return w.put(step.file, step.new, was) })
+	}
+	takeBack, err := w.takeAll(a.Along)
+	undo = append(undo, takeBack)
+	if err != nil {
+		return err
 	}
 	undo = append(undo, func() error { return w.resetIndex(a) })
 	return w.settle(a)
@@ -309,8 +339,13 @@ func (w writer) keep(a advance) error {
 	if err != nil {
 		return err
 	}
+	return w.writeWhole(joinFile, kept)
+}
+
+// writeWhole leaves no half of a file of xp when the command is killed.
+func (w writer) writeWhole(file string, content []byte) error {
 	written := w.git("xp-new")
-	return errors.Join(os.RemoveAll(written), os.WriteFile(written, kept, 0o600), os.Rename(written, w.git(joinFile)))
+	return errors.Join(os.RemoveAll(written), os.WriteFile(written, content, 0o600), os.Rename(written, w.git(file)))
 }
 
 // settle makes git know what the folder already has. The branch goes last, except for a merge, which
@@ -346,7 +381,7 @@ func (w writer) settle(a advance) error {
 		for _, file := range a.Conflicts {
 			message += listedConflict + file + "\n"
 		}
-		if err := errors.Join(os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
+		if err := errors.Join(w.writeWhole(mergeFile, []byte(a.Head+" "+a.Merging)), os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
 			os.WriteFile(w.git("MERGE_HEAD"), []byte(a.Merging+"\n"), 0o600)); err != nil {
 			return err
 		}
@@ -430,6 +465,9 @@ func (w writer) finish(a advance, steps []step) error {
 		if err := w.put(step.file, now, step.new); err != nil {
 			return err
 		}
+	}
+	if _, err := w.takeAll(a.Along); err != nil {
+		return err
 	}
 	return w.settle(a)
 }

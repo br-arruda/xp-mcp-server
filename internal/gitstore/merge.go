@@ -170,6 +170,13 @@ func (m *merged) mergeFile(w writer, file, base, ours, theirs string) (joined st
 	if err != nil {
 		return "", false, err
 	}
+	// Nobody wrote the default, so one that a person wrote, or that another version of xp has, takes its place.
+	if file == rulesFile && base == "" && string(texts[1]) == defaultRules {
+		return theirs, true, nil
+	}
+	if file == rulesFile && base == "" && string(texts[2]) == defaultRules {
+		return ours, true, nil
+	}
 	if slices.ContainsFunc(texts, isBinary) {
 		return ours, false, nil
 	}

@@ -21,7 +21,7 @@ type column struct {
 }
 
 var columns = []column{
-	{"number", func(item core.BacklogItem) string { return strconv.Itoa(item.Number) }, byNumber},
+	{"number", func(item core.BacklogItem) string { return numberOf(item.ItemLine) }, byNumber},
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
 	}},
@@ -30,7 +30,7 @@ var columns = []column{
 	}},
 	{"estimate", estimateInWords, byEstimate},
 	{"created", func(item core.BacklogItem) string { return orDash(dayOf(item)) }, func(a, b core.BacklogItem) int {
-		return strings.Compare(dayOf(a), dayOf(b))
+		return core.InstantOf(a.CreatedAt).Compare(core.InstantOf(b.CreatedAt))
 	}},
 	{"title", func(item core.BacklogItem) string { return orDash(item.Title) }, func(a, b core.BacklogItem) int {
 		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
@@ -38,6 +38,14 @@ var columns = []column{
 	{"needs", func(item core.BacklogItem) string { return numbers(item.Needs) }, func(a, b core.BacklogItem) int {
 		return slices.Compare(a.Needs, b.Needs)
 	}},
+}
+
+// numberOf marks what has something to correct, which the sentences below the table say.
+func numberOf(item core.ItemLine) string {
+	if item.ToCorrect {
+		return strconv.Itoa(item.Number) + " !"
+	}
+	return strconv.Itoa(item.Number)
 }
 
 func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, "normal") }
@@ -56,7 +64,7 @@ func byEstimate(a, b core.BacklogItem) int {
 func stateInWords(state string) string { return orDash(strings.ReplaceAll(state, "_", " ")) }
 
 func dayOf(item core.BacklogItem) string {
-	day, _, _ := strings.Cut(item.CreatedAt, "T")
+	day, _, _ := strings.Cut(core.LocalTime(item.CreatedAt), " ")
 	return day
 }
 

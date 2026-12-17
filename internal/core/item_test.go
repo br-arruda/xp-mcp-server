@@ -156,6 +156,9 @@ func TestAChangeThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 		{story, "started_by", "me", `the field "started_by" of a story is not changed here`},
 		{spike, "time_box", "", `"time_box" is missing`},
 		{spike, "uncertainties", "", `"## Uncertainties" is empty`},
+		{spike, "code", "spike/probe", `the field "code" is "spike/probe"; write the branch and the commit, such as spike/probe@1a2b3c4`},
+		{spike, "code", "spike/probe@HEAD", "such as spike/probe@1a2b3c4"},
+		{story, "code", "spike/probe@1a2b3c4", `the field "code" of a story is not changed here`},
 		{spike, "findings", "It does.", `the field "findings" of a spike is not changed here`},
 	} {
 		_, err := workspace.ChangeItem(core.ItemChange{
@@ -276,6 +279,7 @@ func TestAStatusChangeWithoutWhatItNeedsOrWithWhatItDoesNotIsRefused(t *testing.
 		`the argument "reason" applies only to a discard`:                                    {Number: "1", Status: "done", Reason: "a"},
 		`concluding a spike needs the argument "findings"`:                                   {Number: "2", Status: "done"},
 		`the argument "findings" applies only to concluding a spike`:                         {Number: "1", Status: "done", Findings: "a"},
+		`the argument "code" applies only to concluding a spike`:                             {Number: "1", Status: "done", Code: "a@1a2b3c4"},
 		`unknown story status "deleted"; use one of "pending", "in_progress", "done", "disc`: {Number: "1", Status: "deleted"},
 		`by "agent 7"`: {Number: "1", Status: "in_progress"},
 	} {
@@ -288,10 +292,9 @@ func TestADoneOrDiscardedItemIsNeverChanged(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Done")
 	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
-	want := "story 1 is done since " + done.ClosedAt + "; a done or discarded story never changes again"
+	want := "story 1 is done since " + core.LocalTime(done.ClosedAt) + "; a done or discarded story never changes again"
 	checkRefused(t, "ChangeItem()", errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: done.Version, Fields: map[string]any{"title": "b"}})), want)
 	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: done.Version})), want)
-	checkRefused(t, "RefuseIfClosed()", done.RefuseIfClosed(), want)
 }
 
 func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing.T) {

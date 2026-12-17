@@ -28,19 +28,27 @@ func New(root, folder, remote string) Store {
 	return Store{root: root, folder: folder, remote: remote}
 }
 
-// Change is what a write asks for; with neither a file nor a move, nothing is written.
+// Change is what a write asks for, and it is done in this order: the files and what is removed are where the
+// moves leave them. With none of the three, nothing is written.
 type Change struct {
 	Message string
-	Move    *records.Move
+	Moves   []records.Move
+	// What is removed has to be read by the plan, as what is replaced.
+	Removed []string
 	Files   []records.File
 }
 
 // Paths answers every one that the change writes, moves or removes.
 func (c Change) Paths() []string {
 	var paths []string
-	if c.Move != nil {
-		paths = append(paths, c.Move.From, c.Move.To)
+	for _, move := range c.Moves {
+		paths = append(paths, move.From, move.To)
 	}
+	return append(paths, c.written()...)
+}
+
+func (c Change) written() []string {
+	paths := slices.Clone(c.Removed)
 	for _, file := range c.Files {
 		paths = append(paths, file.Path)
 	}
@@ -48,11 +56,13 @@ func (c Change) Paths() []string {
 }
 
 // The file that holds the text now, when the change also moves it.
-func (c Change) sourceOf(file records.File) string {
-	if c.Move == nil || !inPath(file.Path, c.Move.To) {
-		return file.Path
+func (c Change) sourceOf(file string) string {
+	for _, move := range c.Moves {
+		if inPath(file, move.To) {
+			return move.From + strings.TrimPrefix(file, move.To)
+		}
 	}
-	return c.Move.From + strings.TrimPrefix(file.Path, c.Move.To)
+	return file
 }
 
 func inPath(file, place string) bool { return strings.HasPrefix(file+"/", place+"/") }
@@ -140,7 +150,10 @@ func (w writer) open() error {
 	if err := w.setOrigin(); err != nil {
 		return err
 	}
-	return w.finishJoin()
+	if err := w.finishJoin(); err != nil {
+		return err
+	}
+	return w.whole().finishMerge()
 }
 
 func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
@@ -148,6 +161,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 		return err
 	}
 	if err := w.refuseUnfinishedWork(); err != nil {
+		return err
+	}
+	if err := w.commitRules(); err != nil {
 		return err
 	}
 	waiting, err := w.commitWhatIsNot(project)
@@ -161,12 +177,18 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	}
 	change.Files = slices.DeleteFunc(change.Files, func(file records.File) bool {
 		before, existed := seen.contents[file.Path]
-		return existed && bytes.Equal(before, file.Content)
+		return existed && bytes.Equal(before, file.Content) && (file.Executable == nil || *file.Executable == w.IsExecutable(file.Path))
 	})
-	if change.Move == nil && len(change.Files) == 0 {
+	if len(change.Moves)+len(change.Removed)+len(change.Files) == 0 {
 		return nil
 	}
 	if err := w.refuseInsideAnother(change); err != nil {
+		return err
+	}
+	if err := w.refuseThroughLink(change.Paths()...); err != nil {
+		return err
+	}
+	if err := w.refuseIgnoredCode(change); err != nil {
 		return err
 	}
 	if err := w.refuseOver(waiting, change); err != nil {
@@ -183,13 +205,23 @@ func (w writer) refuseOver(waiting []string, change Change) error {
 		return err
 	}
 	var written []string
-	for _, file := range change.Files {
+	for _, file := range change.written() {
 		written = append(written, change.sourceOf(file))
+	}
+	var inSight []string
+	for _, entry := range left {
+		if !entry.ignored {
+			inSight = append(inSight, entry.file)
+		}
+	}
+	ignored, err := w.ignoredCode(w.there(inSight))
+	if err != nil {
+		return err
 	}
 	again := false
 	for _, entry := range left {
 		// Another repository keeps what is in it, and what is ignored and not written goes along in a move.
-		if strings.HasSuffix(entry.file, "/") || entry.ignored && !slices.Contains(written, entry.file) {
+		if strings.HasSuffix(entry.file, "/") || (entry.ignored || slices.Contains(ignored, entry.file)) && !slices.Contains(written, entry.file) {
 			continue
 		}
 		if records.RecordOf(entry.file) == "" || slices.Contains(waiting, entry.file) {
@@ -210,8 +242,8 @@ func (w writer) refuseOver(waiting []string, change Change) error {
 // Git says nothing of a file in a folder that is another repository, and takes none from there, unless
 // it already had something of that folder.
 func (w writer) refuseInsideAnother(change Change) error {
-	for _, file := range change.Files {
-		for _, place := range []string{file.Path, change.sourceOf(file)} {
+	for _, file := range change.written() {
+		for _, place := range []string{file, change.sourceOf(file)} {
 			for folder := w.Path(path.Dir(place)); folder != filepath.Clean(w.root); folder = filepath.Dir(folder) {
 				if _, err := os.Stat(filepath.Join(folder, ".git")); err != nil {
 					continue
@@ -224,6 +256,18 @@ func (w writer) refuseInsideAnother(change Change) error {
 					return fmt.Errorf("%s is a git repository of its own, whose files cannot be committed with the records, so nothing was "+
 						"changed; move or remove the .git in it, and try again", folder)
 				}
+			}
+		}
+	}
+	return nil
+}
+
+// What is below a link is in a folder of the person, which git does not take.
+func (w writer) refuseThroughLink(files ...string) error {
+	for _, file := range files {
+		for folder := w.Path(path.Dir(file)); folder != filepath.Clean(w.root); folder = filepath.Dir(folder) {
+			if info, err := os.Lstat(folder); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+				return fmt.Errorf("%s is a link, and xp changes nothing through one, so nothing was changed; remove it, and try again", folder)
 			}
 		}
 	}
@@ -269,6 +313,9 @@ func (w writer) refuseInCourse() error {
 // A record with a problem waits for its correction, and holds back no other.
 // It answers the paths that wait.
 func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
+	if err := w.commitTakenOut(project); err != nil {
+		return nil, err
+	}
 	all, err := w.notCommitted(project)
 	if err != nil || len(all) == 0 {
 		return nil, err
@@ -287,7 +334,13 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	if err := w.runOn(paths, "reset", "--quiet"); err != nil {
 		return nil, err
 	}
-	still, err := w.notCommitted(project)
+	// What the person added against a rule of their own was in the index, and is not after the reset.
+	added := w
+	added.ignored = map[string]bool{}
+	for _, file := range paths {
+		added.ignored[file] = true
+	}
+	still, err := added.notCommitted(project)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +437,8 @@ func (w writer) notCommitted(place string) ([]string, error) {
 			paths = append(paths, entry.file)
 		}
 	}
-	return paths, nil
+	ignored, err := w.ignoredCode(w.there(paths))
+	return slices.DeleteFunc(paths, func(file string) bool { return slices.Contains(ignored, file) && !w.ignored[file] }), err
 }
 
 type uncommitted struct {
@@ -414,8 +468,8 @@ func (w writer) commit(paths []string, message string) error {
 		return nil
 	}
 	// A person may have committed the change first, with everything else that was there.
-	left, err := w.notCommitted(".")
-	if err == nil && !slices.ContainsFunc(paths, func(file string) bool { return slices.Contains(left, file) }) {
+	left, err := w.status()
+	if err == nil && !slices.ContainsFunc(left, func(entry uncommitted) bool { return slices.Contains(paths, entry.file) }) {
 		return nil
 	}
 	return refused
@@ -424,6 +478,7 @@ func (w writer) commit(paths []string, message string) error {
 func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	var undo []func() error
 	var paths, added []string
+	var hidden []records.Move
 	defer func() {
 		if err == nil {
 			return
@@ -436,34 +491,59 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 			_ = w.runOn(paths, "reset", "--quiet")
 		}
 	}()
-	if change.Move != nil {
-		moved, undoMove, err := w.move(*change.Move, seen)
+	for _, move := range change.Moves {
+		along, err := w.goAlong(move)
 		if err != nil {
 			return err
 		}
-		undo, paths = append(undo, undoMove), moved
+		hidden = append(hidden, along...)
+		moved, undoMove, err := w.move(move, seen)
+		if err != nil {
+			return err
+		}
+		undo, paths = append(undo, undoMove), append(paths, moved...)
 		for _, file := range moved {
-			if inPath(file, change.Move.To) {
+			if inPath(file, move.To) {
 				added = append(added, file)
 			}
 		}
 	}
+	for _, file := range change.Removed {
+		undoRemoval, err := w.remove(file, seen[file])
+		if err != nil {
+			return err
+		}
+		undo = append(undo, undoRemoval)
+		added = slices.DeleteFunc(added, func(moved string) bool { return moved == file })
+		// Git never had a file that was moved and is not there any more.
+		if paths = slices.DeleteFunc(paths, func(moved string) bool { return moved == file }); change.sourceOf(file) == file {
+			paths = append(paths, file)
+		}
+	}
 	for _, file := range change.Files {
 		before, existed := seen[file.Path]
+		wasExecutable := w.IsExecutable(file.Path)
 		if err := w.replace(file, before, existed); err != nil {
 			return err
 		}
-		undo = append(undo, func() error { return w.restore(file, before, existed) })
+		undo = append(undo, func() error { return w.restore(file, before, existed, wasExecutable) })
 		added = append(added, file.Path)
 		if !slices.Contains(paths, file.Path) {
 			paths = append(paths, file.Path)
 		}
 	}
+	if err := w.refuseNoLongerIgnored(hidden, nil, "try again"); err != nil {
+		return err
+	}
 	// A record that the person ignores is in no commit yet, whether it is new or not.
 	if err := w.runOn(added, "add", "--force"); err != nil {
 		return err
 	}
-	return w.commit(paths, change.Message)
+	// Git takes a file out by itself when what is in a folder of the same name goes in, and refuses the name of one
+	// that is a folder now.
+	return w.commit(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
+		return slices.ContainsFunc(added, func(other string) bool { return other != file && inPath(other, file) })
+	}), change.Message)
 }
 
 // It answers where each committed file was and where it is now; what the person ignores goes along
@@ -488,6 +568,17 @@ func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string
 	return paths, func() error { return unlessChanged(renameToNothing(to, from)) }, nil
 }
 
+func (w writer) remove(file string, before []byte) (undo func() error, err error) {
+	was, err := w.look(file)
+	if err != nil {
+		return nil, err
+	}
+	if was.mode == "" || !bytes.Equal(was.text, before) {
+		return nil, errChangedMeanwhile
+	}
+	return func() error { return unlessChanged(w.put(file, content{}, was)) }, w.put(file, was, content{})
+}
+
 // A rename would take the place of a file that a person put there meanwhile.
 func renameToNothing(from, to string) error {
 	if _, err := os.Lstat(to); err == nil {
@@ -507,6 +598,7 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	if info, err := os.Stat(target); err == nil {
 		mode = info.Mode().Perm()
 	}
+	mode = modeFor(file, mode)
 	written := w.git("xp-new")
 	if err := errors.Join(os.RemoveAll(written), os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
 		return err
@@ -521,31 +613,52 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	return os.Rename(written, target)
 }
 
+func (s Store) IsExecutable(file string) bool {
+	info, err := os.Stat(s.Path(file))
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0o100 != 0
+}
+
+func modeFor(file records.File, now fs.FileMode) fs.FileMode {
+	switch {
+	case file.Executable == nil:
+		return now
+	case *file.Executable:
+		return now | 0o100
+	}
+	return now &^ 0o111
+}
+
 // A folder without its file is a broken record, so a command that is killed must not leave one.
 func (w writer) createWithFolder(file records.File) error {
 	written := w.git("xp-new")
 	if err := errors.Join(os.RemoveAll(written), os.Mkdir(written, 0o700)); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(written, path.Base(file.Path)), file.Content, 0o600); err != nil {
+	inside := filepath.Join(written, path.Base(file.Path))
+	if err := errors.Join(os.WriteFile(inside, file.Content, 0o600), os.Chmod(inside, modeFor(file, 0o600))); err != nil {
 		return err
 	}
-	return os.Rename(written, w.Path(path.Dir(file.Path)))
+	folder := w.Path(path.Dir(file.Path))
+	return errors.Join(os.MkdirAll(filepath.Dir(folder), 0o700), os.Rename(written, folder))
 }
 
 // What a person saved since it was written stays, also when that leaves the write half undone.
-func (w writer) restore(written records.File, before []byte, existed bool) error {
+func (w writer) restore(written records.File, before []byte, existed, wasExecutable bool) error {
 	if existed {
-		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before}, written.Content, true))
+		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before, Executable: &wasExecutable}, written.Content, true))
 	}
 	target := w.Path(written.Path)
 	if now, err := os.ReadFile(target); err != nil || !bytes.Equal(now, written.Content) {
 		return nil
 	}
-	err := os.Remove(target)
-	// It goes only when it is empty, as when it was created for the file.
-	_ = os.Remove(filepath.Dir(target))
-	return err
+	if err := os.Remove(target); err != nil {
+		return err
+	}
+	// They go only when they are empty, as when they were created for the file.
+	for folder := filepath.Dir(target); os.Remove(folder) == nil; {
+		folder = filepath.Dir(folder)
+	}
+	return nil
 }
 
 func unlessChanged(err error) error {

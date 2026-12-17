@@ -3,6 +3,7 @@ package main_test
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,12 +17,17 @@ import (
 // is seen there.
 func atATerminal(t *testing.T, checkout, answers, args string) (seen string, status int) {
 	t.Helper()
+	return atATerminalWith(t, checkout, strings.NewReader(answers), args)
+}
+
+func atATerminalWith(t *testing.T, checkout string, person io.Reader, args string) (seen string, status int) {
+	t.Helper()
 	script, err := exec.LookPath("script")
 	if err != nil || exec.Command(script, "--version").Run() != nil {
 		t.Skip("there is no script of util-linux to give a terminal")
 	}
 	cmd := exec.Command(script, "--quiet", "--return", "--command", binary+" "+args, os.DevNull)
-	cmd.Dir, cmd.Stdin = checkout, strings.NewReader(answers)
+	cmd.Dir, cmd.Stdin = checkout, person
 	output, err := cmd.CombinedOutput()
 	if _, failed := errors.AsType[*exec.ExitError](err); err != nil && !failed {
 		t.Fatal(err)
@@ -258,7 +264,8 @@ func TestTheShellOfTheEditorIsSettledBeforeItOpens(t *testing.T) {
 	}
 	_, stderr, status := runXP(t, checkout, "edit", "1")
 	checkSeen(t, stderr, status, 1, "the editor cannot be opened: sh was confirmed at /none/sh, which is gone")
-	seen, status := atATerminal(t, checkout, "\n", "edit 1")
+	// The second Enter is for the editor, which returns at once.
+	seen, status := atATerminal(t, checkout, "\n\n", "edit 1")
 	checkSeen(t, seen, status, 0, "sh ["+pathOf(t, "sh")+"]: ", "Nothing changed in story 1")
 }
 

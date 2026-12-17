@@ -48,6 +48,9 @@ The server computes the order from two things, which you set **with the user**:
   sign-out needs the session that the sign-in creates"), not a preference of order: that is a
   priority. A story depends on the spike whose findings it uses.
 
+`read_iteration` answers `proposals`, the doubts about what is already open. Show each to the client with
+your proposal, and change only with their yes.
+
 Question as you go ("does it make sense to split this?", "can these two go in parallel?").
 
 ## 5. Record and go on
@@ -62,6 +65,7 @@ then write it.
 3. A story whose acceptance or points wait for a spike is not created now. Create the spike;
    when it is concluded, create the story.
 4. Call `read_iteration` and show `tracks`: what goes in sequence, and what can go in parallel.
+   Show `proposals` again, as in section 4.
 5. The context of the iteration (its goal, the decisions it is linked to, the stories that
    wait for a spike, what was left out and why) goes in the text of the iteration; see
    [records.md](records.md).

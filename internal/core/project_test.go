@@ -22,8 +22,8 @@ func TestCreatingAProjectCreatesTheRepositoryUnderHomeAndItsFile(t *testing.T) {
 	}
 	want := map[string]string{"acme/repo/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n"}
 	checkSameFiles(t, want)
-	if log := lastCommits(t, "9"); log != "feature-a: created\n" {
-		t.Errorf("log = %q, want the creation alone", log)
+	if log := lastCommits(t, "9"); log != "feature-a: created\nThe .gitignore of the records: secrets and generated files stay out\n" {
+		t.Errorf("log = %q, want the creation after the .gitignore", log)
 	}
 	if _, err := os.Stat(os.Getenv("XDG_DATA_HOME")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("XDG_DATA_HOME was used: %v", err)
@@ -64,8 +64,8 @@ func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 			t.Errorf("%s = %q, want it as it was left", path, now[path])
 		}
 	}
-	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != "acme/repo/sample/it01/iteration.md\nacme/repo/sample/project.md\n" {
-		t.Errorf("files of the repository = %q, want the records alone", tracked)
+	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != ".gitignore\nacme/repo/sample/it01/iteration.md\nacme/repo/sample/project.md\n" {
+		t.Errorf("files of the repository = %q, want the records and the .gitignore alone", tracked)
 	}
 	checkRefused(t, "ReadBacklog() of a folder without its file", errorOf(workspace.ReadBacklog("old")), `project "old" does not exist`)
 }

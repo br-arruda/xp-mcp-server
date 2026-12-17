@@ -16,6 +16,30 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - **What was changed by hand is committed first,** apart from the write: by iteration, with each spike and
   its code in a commit of its own. A record with a problem waits for its correction and holds back no
   other.
+- **A record is written also when the person ignores it; the code of a spike that git ignores never is.** It may have
+  a secret. Git is asked, with the configuration of the person, so every `.gitignore` from the spike up and the rules
+  they have for all their repositories count; what git already has is not ignored. Those files go along
+  uncommitted when the spike moves or its number or the one of its iteration changes, here or by what another host
+  did, go over no other file, and are not in what `xp edit` opens. A move or a sync after which git would no longer
+  ignore them is refused before it changes anything, and the names of the files are said. When the sync opens a merge
+  to solve, they go when `xp sync` concludes it, or with the next write or sync when the person did so with git. When
+  another host took out the folder of the spike, they stay where they are, and a folder with no file at all is removed. One that the
+  person took out of git with `git rm --cached` is committed as taken out. In a folder that was edited, the rules in
+  place and the ones saved with it both count. When the person takes a rule out, what it ignored is code as any
+  other, and the next write commits it; on another host, the sync that brings that stops, as above.
+- **Secrets and generated files are left out by default,** by a `.gitignore` at the root of the repository, with
+  the usual names of secrets, dependencies and caches. xp writes it before its first commit, or, where there is none,
+  before the next one, in a commit of its own, so that nothing changed by hand goes in before it. A reading writes
+  no default. The text of one that is there is never changed, and it is committed as it is, whoever wrote it, before
+  anything else at each write and each join with the remote: one that stayed uncommitted would stop the join, and
+  moving it away would let out what it kept in. An empty one turns the default off, and a deleted one comes back as
+  the default. When two hosts each got one, the default gives way to the other in the join, since nobody wrote it. It has no
+  name of a common folder of code, such as `bin/` or `target/`: those go in the `.gitignore` of each spike. Nor does
+  it take the folders back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
+- **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration, a
+  discarded one in an iteration that ended as finished and a done one with no date are in files that can be
+  read whole, and the commands can correct the first: they finish or discard the item, or move it once it is
+  pending.
 - **Nothing done by hand is overwritten with no commit.** Right before a write, git itself is asked about
   the very paths it touches, also ignored ones, and the write is refused when one has a change that
   could not be committed. The content the write was made from is compared with the file again right
@@ -29,8 +53,29 @@ saved after it looked. The records must be readable at every moment, and nobody'
   conversion of line ends, whatever git is set to do.
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what
   it left.
-- **Drafts.** What `xp edit` opens in the editor is a file in `.drafts/`, at the root of the repository of
-  the records, which git ignores. It is removed when it is written, and kept when it is refused.
+- **An item is edited whole.** `xp edit` opens the file of the item as it is, and what is saved is checked by the
+  reader of the records, with no rules of its own. It is refused when it changes a field that xp writes, with
+  the command that does it, when it changes more than the prose of a done or discarded item, and when the file
+  is not the one that was opened any more.
+- **A folder is many files under the same rules.** `xp edit iteration` and `xp edit project` open a copy of the
+  folder, with the names of the records and without what is deleted. What was saved is written in one commit, or
+  nothing is; a refusal says what is wrong in each file. A new markdown file with fields is a new story, and a new
+  folder with such a `README.md` a new spike: the number of its name is kept when no file of the project has it or
+  almost has it. A file in another
+  iteration is the item moved. Of a file that is gone or renamed the person is asked whether the item is deleted or
+  the file comes back; where there is no terminal that is refused. Iterations are not created, closed or deleted
+  there, nor the settings changed, which have commands of their own. What the person changed has to be there as it
+  was opened. The spike that receives code, and the iteration that receives an item, only have to be the same record,
+  by its `created_at`, and not deleted, because their numbers may be of others after a sync. Another process may
+  change everything else meanwhile.
+- **Drafts.** What `xp edit` opens in the editor is a file or a folder in `.drafts/`, at the root of the repository of
+  the records, which git ignores. It is removed when it is written. Refused for what is in it, it opens again in
+  the terminal with the reason above the text, in lines that start with `# xp: ` and are taken out when it is read
+  back. It is kept, without them, when the person leaves it as it is, when what refused it is not in the text,
+  and where there is no terminal. In a folder, the reasons are in the file they are about, and what is not of a
+  record is named and stays in the copy, which is then kept with it.
+- **An editor that does not wait** is one that returns in less than 3 seconds with nothing changed. In a terminal,
+  xp then waits for Enter before it reads the file.
 
 ## Alternatives considered
 - A lock file created exclusively — rejected because a crash leaves the lock behind.
@@ -38,8 +83,16 @@ saved after it looked. The records must be readable at every moment, and nobody'
   command.
 - The changes by hand inside the commit of the next write — rejected: the history would say that xp made
   them.
+- A contradiction that refuses a write, as a broken file does — rejected: the person would be locked out of
+  the commands that correct it, and what was changed by hand would not be committed.
+- The fields in YAML, with the sections among them, and the prose apart — replaced: the person saw the item in two
+  pieces, in a form that is not the one of the file.
+- The folder of the records itself opened in the editor, with a check after it — rejected: another process would
+  read and commit what is half done, and nothing could refuse it.
 - A library of git in place of the program — not adopted: the person uses the same repository with git,
   whose locks and rules xp has to share.
+- The default in `.git/info/exclude` or in the configuration of xp — rejected: it would not reach another host, and
+  the person would not find it where git users look.
 
 ## Consequences
 - The history tells what xp wrote from what a person did, and any state can be taken back with git.
@@ -47,4 +100,6 @@ saved after it looked. The records must be readable at every moment, and nobody'
   replaced. It is as short as two calls of the system, and no lock closes it, since editors take none.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
-- A file in the folder that is not of a record is never committed by xp.
+- A file in the folder that is not of a record is never committed by xp, except the `.gitignore` at the root.
+- An organization, a repository or a project with a name that the default has, such as `node_modules`, is ignored
+  by it: a new record made there by hand is committed only when xp writes it. What xp creates is committed as any other.

@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAnnouncesIt(t *testing.T) {
+func TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame(t *testing.T) {
 	released := filepath.Join(t.TempDir(), "xp")
 	flags := "-X main.version=0.3.0 -X main.commit=1a2b3c4 -X main.date=2026-12-15T17:04:44Z"
 	if output, err := exec.Command("go", "build", "-ldflags", flags, "-o", released, ".").CombinedOutput(); err != nil {
@@ -24,12 +25,10 @@ func TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServer
 		t.Errorf("xp --version: error = %v, printed %q; want %q", err, output, want)
 	}
 
-	if announced, want := announcedVersion(t, released), "0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)"; announced != want {
-		t.Errorf("xp mcp announced the version %q, want %q", announced, want)
-	}
+	assertTheServerAndTheSkillSay(t, released, "0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)")
 }
 
-func TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAnnouncesIt(t *testing.T) {
+func TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame(t *testing.T) {
 	head, err := exec.Command("git", "rev-parse", "HEAD").Output()
 	if err != nil {
 		t.Skipf("the source has no git information, so the build has no commit to say: %v", err)
@@ -42,12 +41,30 @@ func TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndI
 	if err != nil || (description != commit+", tree clean)" && description != commit+", tree modified)") {
 		t.Errorf("xp --version: error = %v, printed %q; want xp %s, tree clean or tree modified)", err, output, commit)
 	}
-	if announced := announcedVersion(t, binary); announced != description {
-		t.Errorf("xp mcp announced the version %q, want %q, what xp --version says", announced, description)
+	assertTheServerAndTheSkillSay(t, binary, description)
+}
+
+func assertTheServerAndTheSkillSay(t *testing.T, built, description string) {
+	t.Helper()
+	server := startedServer(t, built)
+	if server.ServerInfo.Version != description {
+		t.Errorf("xp mcp announced the version %q, want %q", server.ServerInfo.Version, description)
+	}
+	if want := "Version of this server: " + description + ". "; !strings.HasPrefix(server.Instructions, want) {
+		t.Errorf("the instructions of xp mcp are %q, want them to start with %q", server.Instructions, want)
+	}
+
+	home := gittest.IsolateOnANewHost(t)
+	if output, err := exec.Command(built, "install", "skill").CombinedOutput(); err != nil {
+		t.Fatalf("xp install skill: %v\n%s", err, output)
+	}
+	skill, err := os.ReadFile(filepath.Join(home, ".agents", "skills", "xp", "SKILL.md"))
+	if want := "\nVersion of this skill: " + description + ". "; err != nil || !strings.Contains(string(skill), want) {
+		t.Errorf("the installed skill (%v) does not say %q:\n%.1200s", err, want, skill)
 	}
 }
 
-func announcedVersion(t *testing.T, built string) string {
+func startedServer(t *testing.T, built string) *mcp.InitializeResult {
 	t.Helper()
 	gittest.IsolateFromTheUser(t)
 	server := exec.Command(built, "mcp")
@@ -58,5 +75,5 @@ func announcedVersion(t *testing.T, built string) string {
 		t.Fatal(err)
 	}
 	defer func() { _ = session.Close() }()
-	return session.InitializeResult().ServerInfo.Version
+	return session.InitializeResult()
 }

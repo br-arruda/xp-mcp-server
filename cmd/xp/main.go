@@ -21,9 +21,11 @@ const usage = `usage: %[1]s <verb> [type] [flags] <number>
 The verb comes first, then the type of record. For a story or a spike the type may be left out,
 because one number names one story or spike in the whole project: 66, or S066 as its file is named.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
+A flag is given only once, except --acceptance-criteria, --uncertainties and --program.
 
   mcp                                start the MCP server over standard input and output
   backlog                            print the open backlog of the project
+  check                              list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
   list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
@@ -37,6 +39,8 @@ The label of a project cannot be a word of the command line: a verb, a type, a s
   create spike                       create a pending spike in an iteration
   edit [story|spike]                 change the title or the fields of a story or a spike, with flags or in $EDITOR
   edit text [story|spike|iteration]  replace the text of a story, a spike or an iteration in $EDITOR, or write it from a file
+  edit iteration                     open in $EDITOR the folder of an iteration, with all its stories and spikes, and write what was saved in one commit
+  edit project                       open in $EDITOR the folder of the project, with all its iterations; a file moved to another one is the item moved
   edit settings                      change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
   move [story|spike]                 move a pending story or spike to another open iteration
   status [story|spike]               change the status of a story or a spike
@@ -75,6 +79,7 @@ type subcommand func(args []string, stdout io.Writer) error
 var subcommands = map[string]subcommand{
 	"mcp":     serveMCP,
 	"backlog": printBacklog,
+	"check":   checkRecords,
 	"list":    list,
 	"show":    showItem,
 	"create":  create,
@@ -93,6 +98,7 @@ func main() {
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
+	startedAs = name
 	opened, noticesAreTold, answerIsLost = core.Workspace{}, false, false
 	program.Use(program.Choice{})
 	status := runCommand(name, args, stdout, stderr)
@@ -149,7 +155,7 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 	if errors.As(err, &asked) {
 		return printCommandHelp(name, asked, stdout)
 	}
-	if errors.Is(err, errStartLost) || errors.Is(err, errMergeOpen) {
+	if errors.Is(err, errStartLost) || errors.Is(err, errMergeOpen) || errors.Is(err, errToCorrect) {
 		return 1
 	}
 	var wrongUse misuse
@@ -292,6 +298,7 @@ var textTypeWords = []string{"story", "spike", iterationType}
 
 const (
 	iterationType = "iteration"
+	projectType   = "project"
 	textType      = "text"
 	settingsType  = "settings"
 )
@@ -300,19 +307,20 @@ func textFlags(flags *flag.FlagSet) (project *string, output *outputFormat, path
 	return projectFlag(flags), outputFlag(flags), flags.Bool("path", false, "print only the path of the file")
 }
 
-// The words "iteration", "text" and "settings" are the type of what is shown or edited, so like any type
+// The words "iteration", "project", "text" and "settings" are the type of what is shown or edited, so like any type
 // they may come before or after the flags.
 func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
 	define(flags)
-	recordType, positional, _ := typed(flags, args, []string{word}, nil)
-	switch {
-	case recordType == "":
-		return nil, false
-	case args[0] == word:
+	if len(args) > 0 && args[0] == word {
 		return args[1:], true
 	}
-	return append(slices.Clone(args[:len(args)-len(positional)-1]), positional...), true
+	// What is wrong in the flags is told by the command that takes them, so here it is not.
+	flags.SetOutput(io.Discard)
+	if flags.Parse(args) != nil || flags.Arg(0) != word {
+		return nil, false
+	}
+	return slices.Concat(args[:len(args)-flags.NArg()], flags.Args()[1:]), true
 }
 
 func showText(args []string, stdout io.Writer) error {
@@ -381,6 +389,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	reason := flags.String("reason", "", "why the item is discarded; needed to discard it")
 	findings := flags.String("findings", "", "what the spike found out, one markdown text; needed to conclude a spike")
+	code := flags.String("code", "", codeUsage+"; only to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
 	takeOver := flags.Bool("take-over", false, "start also what is already in progress, after you agreed with who has it")
 	itemType, positional, err := parseItem(flags, args, numberArgument, "<status>")
@@ -399,7 +408,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
-		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings, By: *by, TakeOver: *takeOver,
+		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings, Code: *code, By: *by, TakeOver: *takeOver,
 	})
 	if err != nil {
 		return err
@@ -408,6 +417,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return errors.Join(writeRecord(stdout, *output, item, func() error { return nil }), errStartLost)
 	}
 	more := ""
+	if *code != "" {
+		more = "Its code: " + placeOf(*item.Code) + "\n"
+	}
 	if item.TakenFrom != "" {
 		more = "It was taken over from who had it " + item.TakenFrom + ".\n"
 	}
@@ -492,7 +504,36 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	if err != nil {
 		return misuse{err.Error()}
 	}
+	if name := givenTwice(flags, args); name != "" {
+		return invalidValue{"--" + name + " is given more than once; give it only once"}
+	}
 	return nil
+}
+
+var repeatableFlags = []string{"acceptance-criteria", "uncertainties", "program"}
+
+// givenTwice reads again what was already accepted, because the package flag keeps only the last value.
+func givenTwice(flags *flag.FlagSet, args []string) (name string) {
+	seen := map[string]bool{}
+	again := flag.NewFlagSet("", flag.ContinueOnError)
+	again.SetOutput(io.Discard)
+	flags.VisitAll(func(each *flag.Flag) {
+		note := func(string) error {
+			if seen[each.Name] && !slices.Contains(repeatableFlags, each.Name) {
+				name = each.Name
+				return errors.New("given twice")
+			}
+			seen[each.Name] = true
+			return nil
+		}
+		if yesOrNo, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && yesOrNo.IsBoolFlag() {
+			again.BoolFunc(each.Name, "", note)
+			return
+		}
+		again.Func(each.Name, "", note)
+	})
+	_ = again.Parse(args)
+	return name
 }
 
 func checkCount(positional, arguments []string) error {
@@ -539,6 +580,8 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 	}
 	return "", positional, nil
 }
+
+var startedAs string
 
 // What the command has to say besides its answer is told by run after it, also when the command failed.
 var (

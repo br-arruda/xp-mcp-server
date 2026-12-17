@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,11 +30,63 @@ func sampleBacklog() core.Backlog {
 	}}
 }
 
+func inZone(t *testing.T, hours int) {
+	t.Helper()
+	usual := time.Local
+	time.Local = time.FixedZone("", hours*60*60)
+	t.Cleanup(func() { time.Local = usual })
+}
+
+func createdAt(number int, at string) core.BacklogItem {
+	return core.BacklogItem{ItemLine: core.ItemLine{Number: number}, CreatedAt: at}
+}
+
+func TestTheDayOfTheCreationIsTheLocalOneAndADateWrittenByHandStaysAsItIs(t *testing.T) {
+	for _, shown := range []struct {
+		hours    int
+		at, want string
+	}{
+		{-3, "2026-12-17T00:44:10.000Z", "2026-12-16"},
+		{-3, "2026-12-17T03:00:00.000Z", "2026-12-17"},
+		{14, "2026-12-16T09:59:59.999Z", "2026-12-16"},
+		{14, "2026-12-16T10:00:00.000Z", "2026-12-17"},
+		{-3, "2026-12-16", "2026-12-16"},
+		{14, "2026-12-16", "2026-12-16"},
+	} {
+		inZone(t, shown.hours)
+		if got := dayOf(createdAt(1, shown.at)); got != shown.want {
+			t.Errorf("the day of %s at %+d hours = %q, want %q", shown.at, shown.hours, got, shown.want)
+		}
+	}
+}
+
+func TestTheBacklogIsSortedByTheInstantOfTheCreationAndADateWithNoTimeIsTheStartOfItsLocalDay(t *testing.T) {
+	inZone(t, -3)
+	items := []core.BacklogItem{
+		createdAt(1, "2026-12-17T03:00:00.001Z"), createdAt(2, "2026-12-17"), createdAt(3, "2026-12-17T02:59:59.000Z"),
+		createdAt(4, "2026-12-17T10:00:00+14:00"), createdAt(5, "2026-12-17T02:59:59Z"), createdAt(6, ""),
+	}
+	var order sortOrder
+	if err := order.Set("created"); err != nil {
+		t.Fatal(err)
+	}
+
+	order.sort(items)
+
+	var got []int
+	for _, item := range items {
+		got = append(got, item.Number)
+	}
+	if want := []int{6, 4, 3, 5, 2, 1}; !slices.Equal(got, want) {
+		t.Errorf("sorted by created = %v, want %v", got, want)
+	}
+}
+
 func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *testing.T) {
-	at := time.Date(2026, 12, 16, 22, 32, 10, 0, time.Local).UTC().Format(time.RFC3339)
+	inZone(t, -3)
 	backlog := sampleBacklog()
 	first := &backlog.Iterations[0].InProgress[0]
-	first.StartedOn, first.StartedBy, first.StartedAt = "a-machine-with-a-long-name", "agent 7", at
+	first.StartedOn, first.StartedBy, first.StartedAt = "a-machine-with-a-long-name", "agent 7", "2026-12-17T01:32:10.000Z"
 	backlog.Iterations[0].InProgress = append(backlog.Iterations[0].InProgress,
 		core.BacklogItem{ItemLine: core.ItemLine{Number: 80, State: "in_progress", Title: "By hand"}, CreatedAt: "2026-12-16"})
 	var out strings.Builder
@@ -78,13 +131,14 @@ func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 }
 
 func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *testing.T) {
+	inZone(t, -3)
 	for given, want := range map[string]string{
 		"number":          "9 78 83 84 85",
 		"priority":        "83 84 78 85 9",
 		"status,priority": "78 84 9 83 85",
 		"status, number":  "78 9 84 83 85",
 		"estimate":        "84 85 78 9 83",
-		"created":         "85 84 9 78 83",
+		"created":         "85 84 9 83 78",
 		"title":           "85 84 78 83 9",
 		"needs":           "9 78 84 85 83",
 	} {

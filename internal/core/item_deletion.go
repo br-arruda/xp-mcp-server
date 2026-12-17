@@ -12,12 +12,16 @@ import (
 func (w Workspace) DeleteItem(name ItemName) (Item, error) {
 	return w.writeItem(name, named{}, findItemEvenDeleted, func(d *draft, held records.Item) error {
 		if held.Status == statusDeleted {
-			return fmt.Errorf("%s %d is already deleted since %s", held.Type, held.Number, held.DeletedAt)
+			return fmt.Errorf("%s %d is already deleted since %s", held.Type, held.Number, LocalTime(held.DeletedAt))
 		}
-		d.says(held.Path, "deleted")
-		return d.edit(held.Path, records.SetField("status", statusDeleted),
-			records.SetField("status_before_deletion", held.Status), records.SetField("deleted_at", now()))
+		return d.delete(held)
 	})
+}
+
+func (d *draft) delete(held records.Item) error {
+	d.says(held.Path, "deleted")
+	return d.edit(held.Path, records.SetField("status", statusDeleted),
+		records.SetField("status_before_deletion", held.Status), records.SetField("deleted_at", now()))
 }
 
 type ItemRecovery struct {
@@ -52,7 +56,7 @@ func checkRecovery(project records.Project, item records.Item, status string) er
 	case statusDiscarded:
 		iteration, err := findIteration(project, item.Iteration)
 		if err == nil && iteration.Ending == endingFinished {
-			err = fmt.Errorf("iteration %d closed as finished on %s; a discarded item would contradict it", iteration.Number, iteration.ClosedAt)
+			err = fmt.Errorf("iteration %d closed as finished on %s; a discarded item would contradict it", iteration.Number, LocalTime(iteration.ClosedAt))
 		}
 		return err
 	case statusPending, statusInProgress:

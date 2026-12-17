@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -32,18 +31,9 @@ func startInWords(host, by, when, at string) string {
 		known = append(known, fmt.Sprintf("by %q", by))
 	}
 	if at != "" {
-		known = append(known, when+" "+localTime(at))
+		known = append(known, when+" "+LocalTime(at))
 	}
 	return strings.Join(known, ", ")
-}
-
-// A date that a person wrote with no time stays as it is.
-func localTime(text string) string {
-	at, err := time.Parse(time.RFC3339, text)
-	if err != nil {
-		return text
-	}
-	return at.Local().Format("2006-01-02 15:04")
 }
 
 func howToTakeOver(number int) string {

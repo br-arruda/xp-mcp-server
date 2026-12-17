@@ -36,7 +36,10 @@ Write the complete request, in this order:
 - **Screen:** when there is an interface, who uses it, the tasks and the main action, and the
   usability rules of the project.
 - **Limits:** what not to touch, the authorizations in force, how the commits name the story
-  and, for a spike, its folder among the records, where the writer may write its code.
+  and, for a spike, the folder for its code, where the writer may write: the one of the spike among the
+  records or, when the setting `spikes` says `repository`, the one in the checkout, with its branch. Say there
+  too what [spike.md](spike.md) asks in its step 4 of the `.gitignore` and of secrets, and ask for the list of
+  the files that will be sent, which you look at before you conclude the spike.
 - **Procedure:** the absolute paths of `references/code.md` and `references/writer.md` of
   this skill, with the instruction to read both first and act as the writer.
 

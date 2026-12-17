@@ -13,15 +13,33 @@ const draftsFolder = ".drafts"
 
 // NewDraft creates a file in the folder that git does not see, at the root of the repository, with a name
 // that os.CreateTemp makes from the pattern.
-func (s Store) NewDraft(pattern string) (file *os.File, err error) {
-	folder := filepath.Join(s.root, draftsFolder)
+func (s Store) NewDraft(pattern string) (path string, err error) {
+	folder, err := s.drafts()
+	if err != nil {
+		return "", err
+	}
+	file, err := os.CreateTemp(folder, pattern)
+	if err != nil {
+		return "", err
+	}
+	return file.Name(), file.Close()
+}
+
+// NewDraftFolder creates a folder, as NewDraft does a file.
+func (s Store) NewDraftFolder(pattern string) (path string, err error) {
+	folder, err := s.drafts()
+	if err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(folder, pattern)
+}
+
+func (s Store) drafts() (folder string, err error) {
 	if err := s.locked(func(w writer) error { return errors.Join(w.open(), w.ignoreDrafts()) }); err != nil {
-		return nil, err
+		return "", err
 	}
-	if err := os.MkdirAll(folder, 0o700); err != nil {
-		return nil, err
-	}
-	return os.CreateTemp(folder, pattern)
+	folder = filepath.Join(s.root, draftsFolder)
+	return folder, os.MkdirAll(folder, 0o700)
 }
 
 // The file where git has what to ignore only in this host is also of the person.

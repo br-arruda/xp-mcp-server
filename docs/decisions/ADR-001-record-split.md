@@ -30,7 +30,9 @@ in order to change the code without breaking a decision; the progress of the wor
   (acceptance criteria, uncertainties, findings). It keeps any other heading and text as it is, and
   gives it no meaning. What must be consulted as data becomes a field.
 - **Spikes:** the file of a spike is the `README.md` of a folder of its own (`K074/`), where its report
-  and its code stay together.
+  and its code stay together. A project may set the repository of the code for the code instead (ADR-002),
+  in a folder of the spike (`spikes/K074/`); the record then keeps the branch and the commit, because a path
+  alone means nothing in a checkout of another branch.
 - **The evolution of the project** is the list of iterations, not a table maintained by hand.
 
 A repository of records may be private while the code is public.

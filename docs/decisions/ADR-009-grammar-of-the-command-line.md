@@ -4,7 +4,8 @@
 **Status:** Accepted — revised in place on 2026-12-15: the type after the flags; the words of
 the command line reserved, so that no label can be one; the flags of the program itself and the
 verb that installs the skill. Revised in place on 2026-12-16: items and iterations are named by their
-number, and only a project has a label; the verb `sync`
+number, and only a project has a label; the verbs `sync` and `check`; a flag given more
+than once
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -29,6 +30,8 @@ so a person could not find the name of a record to act on it.
 - New kinds of record enter as types, not as verbs: the text of an item and the settings of a
   project are read with `show` and changed with `edit`. `text` goes before the type and the
   number of the record it belongs to (`xp show text 12`, `xp edit text iteration 3`).
+- `xp edit iteration 3` and `xp edit project` open a folder with all its records. `project` takes no number and no
+  label there: as in every command, `--project` names it when there is more than one.
 - `settings` is a type that takes no number, since a project has one set of them.
 - The words of the command line are reserved: no project can be created with a label equal to one of
   them, through a tool or through the command line. They are the verbs, the type words in the singular
@@ -39,11 +42,18 @@ so a person could not find the name of a record to act on it.
   type.
 - `xp sync` is a verb with no type: it acts on all the records of the repository (ADR-011). It exits with
   1 while something waits to be sent or a merge is open.
+- `xp check` is a verb with no type: it reads the records of one project, open and closed, lists all that is to
+  correct by hand, and writes nothing. It exits with 1 when there is something, so that a script can tell.
+  Apart from that, it says what to think about in the priorities and the dependencies of what is open
+  (ADR-004), which alone exits with 0.
 - The program has flags of its own, read only as its first word: `--help` and `--version`.
   They are not verbs and reserve no word.
 - `xp install skill` follows the grammar with a type that takes no number, as `settings` does.
   It needs no project and no repository (ADR-010), as `xp edit settings --program`, which is of the host
   (ADR-003).
+- A flag is given only once, and given again it is refused, so that nothing the person wrote is lost in silence.
+  `--program` may be repeated, and so may `--acceptance-criteria` and `--uncertainties`, which hold one
+  markdown text: given more than once, each is an item of a list, in the order given.
 - What a command has to say besides its answer, as what waits to be sent or a number that changed, goes to
   the error output, and into the record with `--output json` or `--output yaml`.
 - The verbs match the tools of the MCP server, which already put the verb first

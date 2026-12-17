@@ -19,7 +19,7 @@ type ItemChange struct {
 
 var changeableFields = map[string][]string{
 	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin"},
-	spikeType: {"title", "uncertainties", "time_box", "priority", "depends_on", "theme", "origin"},
+	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
@@ -28,7 +28,7 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		if err := refuseIfClosed(held); err != nil {
 			return err
 		}
-		edits, err := editsOf(held.Type, change.Fields)
+		edits, err := editsOf(d.project, held, change.Fields)
 		if err != nil {
 			return err
 		}
@@ -40,7 +40,8 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 	})
 }
 
-func editsOf(itemType string, fields map[string]any) ([]records.Edit, error) {
+func editsOf(project records.Project, held records.Item, fields map[string]any) ([]records.Edit, error) {
+	itemType := held.Type
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("give at least one field of the %s to change: %s", itemType, strings.Join(changeableFields[itemType], ", "))
 	}
@@ -71,6 +72,8 @@ func editsOf(itemType string, fields map[string]any) ([]records.Edit, error) {
 			edits = append(edits, records.SetSection(name, text))
 		case text == "":
 			edits = append(edits, records.RemoveField(name))
+		case name == "code":
+			edits = append(edits, editOfCode(project, held, text))
 		default:
 			edits = append(edits, records.SetField(name, text))
 		}

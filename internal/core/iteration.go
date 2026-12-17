@@ -72,7 +72,7 @@ func findOpenIteration(project records.Project, number int, refusal string) (rec
 		return records.Iteration{}, err
 	}
 	if iteration.Status == statusClosed {
-		return records.Iteration{}, fmt.Errorf("iteration %d is closed since %s; %s", number, iteration.ClosedAt, refusal)
+		return records.Iteration{}, fmt.Errorf("iteration %d is closed since %s; %s", number, LocalTime(iteration.ClosedAt), refusal)
 	}
 	return iteration, broken(project, func(path string) bool { return path == iteration.Path })
 }

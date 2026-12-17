@@ -7,7 +7,7 @@ says where the records are, and `XDG_CONFIG_HOME` is followed to find that file
 ## Context
 ADR-002 says the server identifies its target from the git `origin`, which assumes the server
 knows where the checkout is. Two spikes checked how Claude Code and Codex start a server over
-standard input and output (`spikes/server-working-directory/`). The server process is born in the
+standard input and output. The server process is born in the
 working directory of the session, which may be a subdirectory or a linked worktree. Neither
 assistant restarts the server when the session later enters a worktree or changes directory, so
 the server keeps seeing the checkout it was born in. Every linked worktree reports the same

@@ -37,6 +37,9 @@ type Item struct {
 	Uncertainties      string `json:"uncertainties,omitempty"`
 	Findings           string `json:"findings,omitempty"`
 
+	// Where the code of a spike is, when it has any.
+	Code *SpikeCode `json:"code,omitempty"`
+
 	StatusBeforeDeletion string `json:"status_before_deletion,omitempty"`
 	DeletedAt            string `json:"deleted_at,omitempty"`
 
@@ -55,9 +58,12 @@ type Item struct {
 
 // What an item needs is left out of the version, because it comes from the others: what was read of this
 // one stays valid when one of them is done. The prose outside the sections is left out too: it has a
-// version of its own, that of the text.
+// version of its own, that of the text; and so is the code beside the report, which is written apart.
 func versionOfItem(item Item) (string, error) {
 	item.Version, item.Path, item.Problems, item.Needs = "", "", nil, nil
+	if item.Code != nil && item.Code.Commit == "" {
+		item.Code = nil
+	}
 	content, err := json.Marshal(item)
 	return versionOf(content), err
 }
@@ -77,8 +83,8 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Uncertainties: held.Uncertainties, Findings: held.Findings,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
-		Needs: planOf(project).needs(held),
-		Path:  w.pathOf(held.Path), Problems: w.problems(problemsOf(project, ofNumber(project, held.Number))),
+		Needs: planOf(project).needs(held), Code: w.codeOf(held),
+		Path: w.pathOf(held.Path), Problems: w.problems(concerning(project.ToCorrect(), ofNumber(project, held.Number))),
 	}
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {

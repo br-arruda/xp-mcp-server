@@ -15,7 +15,9 @@ type StatusChange struct {
 	Status   string
 	Reason   string
 	Findings string
-	By       string
+	// Where a concluded spike has its code in the repository of the code, as records.ParseCode reads it.
+	Code string
+	By   string
 	// Starts also what somebody has in progress.
 	TakeOver bool
 }
@@ -41,6 +43,9 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		edits, err := editsOfStatus(change, now())
 		if err != nil {
 			return err
+		}
+		if change.Code != "" {
+			edits = append(edits, editOfCode(d.project, held, change.Code))
 		}
 		return d.edit(held.Path, edits...)
 	})
@@ -103,7 +108,7 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 			return AlreadyInProgress{fmt.Sprintf("%s %d is already in progress %s; %s", item.Type, item.Number, who, howToTakeOver(item.Number))}
 		}
 	} else if item.Status == change.Status {
-		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, item.UpdatedAt)
+		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, LocalTime(item.UpdatedAt))
 	}
 	if change.TakeOver && change.Status != statusInProgress {
 		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
@@ -122,20 +127,15 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	if !concludesASpike && change.Findings != "" {
 		return ArgumentError{Argument: findingsField, After: " applies only to concluding a spike"}
 	}
+	if !concludesASpike && change.Code != "" {
+		return ArgumentError{Argument: "code", After: " applies only to concluding a spike"}
+	}
 	return nil
 }
 
 func refuseIfClosed(item records.Item) error {
-	return refuseClosed(item.Type, item.Number, item.Status, item.ClosedAt)
-}
-
-func (item Item) RefuseIfClosed() error {
-	return refuseClosed(item.Type, item.Number, item.Status, item.ClosedAt)
-}
-
-func refuseClosed(itemType string, number int, status, closedAt string) error {
-	if status == statusDone || status == statusDiscarded {
-		return fmt.Errorf("%s %d is %s since %s; a done or discarded %s never changes again", itemType, number, status, closedAt, itemType)
+	if item.Status == statusDone || item.Status == statusDiscarded {
+		return fmt.Errorf("%s %d is %s since %s; a done or discarded %[1]s never changes again", item.Type, item.Number, item.Status, LocalTime(item.ClosedAt))
 	}
 	return nil
 }

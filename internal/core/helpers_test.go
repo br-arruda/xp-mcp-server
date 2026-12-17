@@ -153,6 +153,7 @@ func replaceByHand(t *testing.T, path, old, replacement string) {
 	writeByHand(t, path, strings.Replace(string(content), old, replacement, 1))
 }
 
+// files answers what is in the repository, without the file of xp that is of no project.
 func files(t *testing.T) map[string]string {
 	t.Helper()
 	all := map[string]string{}
@@ -170,6 +171,7 @@ func files(t *testing.T) map[string]string {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
+	delete(all, ".gitignore")
 	return all
 }
 

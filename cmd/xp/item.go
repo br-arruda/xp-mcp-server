@@ -17,17 +17,17 @@ func writeItem(w io.Writer, item core.Item) error {
 	if item.Status == inProgress {
 		out.printf("Started: %s\n", whoHas(item.StartedOn, item.StartedBy, item.StartedAt))
 	} else if item.StartedAt != "" {
-		out.printf("Started: %s", item.StartedAt)
+		out.printf("Started: %s", core.LocalTime(item.StartedAt))
 		if item.StartedBy != "" {
 			out.printf(" by %s", item.StartedBy)
 		}
 		out.printf("\n")
 	}
 	if item.ClosedAt != "" {
-		out.printf("Closed: %s\n", item.ClosedAt)
+		out.printf("Closed: %s\n", core.LocalTime(item.ClosedAt))
 	}
 	if item.DeletedAt != "" {
-		out.printf("Deleted: %s, was %s\n", item.DeletedAt, item.StatusBeforeDeletion)
+		out.printf("Deleted: %s, was %s\n", core.LocalTime(item.DeletedAt), item.StatusBeforeDeletion)
 	}
 	writeField(&out, "Priority", item.Priority)
 	writeField(&out, "Depends on", numbers(item.DependsOn))
@@ -39,11 +39,22 @@ func writeItem(w io.Writer, item core.Item) error {
 	writeField(&out, "Origin", item.Origin)
 	writeField(&out, "Discard reason", item.DiscardReason)
 	writeField(&out, "File", item.Path)
+	if item.Code != nil {
+		writeField(&out, "Code", placeOf(*item.Code))
+		writeField(&out, "To open it", item.Code.Open)
+	}
 	writeSection(&out, "Acceptance criteria", item.AcceptanceCriteria)
 	writeSection(&out, "Uncertainties", item.Uncertainties)
 	writeSection(&out, "Findings", item.Findings)
 	writeProblems(&out, item.Problems)
 	return out.err
+}
+
+func placeOf(code core.SpikeCode) string {
+	if code.Commit == "" {
+		return code.Folder
+	}
+	return strings.TrimSpace(code.Folder + " in the commit " + code.Commit + " of the branch " + code.Branch)
 }
 
 const inProgress = "in_progress"

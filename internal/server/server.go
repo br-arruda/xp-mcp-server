@@ -38,7 +38,9 @@ func New(workingDir, build string) *Server {
 	// What stops the repository from being found now is told by each call, which looks for it again.
 	_, _ = found.open()
 	server := &Server{
-		Server:  mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{Instructions: instructions}),
+		Server: mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{
+			Instructions: "Version of this server: " + build + ". " + instructions,
+		}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
 	addToolAfter(server, found, "create_project", confirmProgramsIn(workingDir), createProject,
@@ -75,10 +77,11 @@ func New(workingDir, build string) *Server {
 			"started it and, of one in progress, on which host and when), in the order in which they are to be done: in progress, ready, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
-			"sequence can go in parallel. Changes nothing.")
+			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
+			"is wrong, and a change is for the client to decide. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
 		"Read one story or spike "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria of "+
-			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file and its "+
+			"a story, the uncertainties and the findings of a spike), each as one markdown text, the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
 	addTool(server, found, "read_text", readText,
 		"Read the text of one story, spike or iteration "+projectFound+": all that is below the fields in its file, with the "+
@@ -127,7 +130,9 @@ func New(workingDir, build string) *Server {
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
 			"Each comes with its key, its storage, repository or local, its path as set, of a file for the project document and "+
 			"of a folder for the others, and the path resolved: relative to the root of the repository when the storage is "+
-			"repository, absolute in the folder of the project among the records when it is local. It also answers records, that "+
+			"repository, absolute in the folder of the project among the records when it is local. The spikes are where the code of "+
+			"a new spike goes: in a folder of the spike, as K074, inside that path; or, when local, beside its report, in its own "+
+			"folder among the records, with no path set. It also answers records, that "+
 			"folder, where the configuration of the host says, and the language "+
 			"in which the records are written: its mode, repository for the predominant language of the repository, user for the "+
 			"language of the user, or fixed with the language named as it was written; the server never detects one and never "+
@@ -138,7 +143,7 @@ func New(workingDir, build string) *Server {
 			"records are written, its mode and, for the mode fixed, the language; or the heading of one section of the records, "+
 			"only while no record has it. It answers the settings as read_settings does. A change of a destination moves no "+
 			"file: what is at the old destination stays there, and the answer says so. The server never reads or writes the "+
-			"project document, the decisions, the contracts or the spikes: it only keeps and answers where they are. It needs "+
+			"project document, the decisions, the contracts or the code of a spike: it only keeps and answers where they are. It needs "+
 			"the version answered by read_settings; when the settings changed since, nothing changes and the refusal carries "+
 			"the settings as they are now, with their version.")
 	addTool(server, found, "sync_records", syncRecords,
@@ -430,6 +435,7 @@ type changeItemStatusArguments struct {
 	Status   string `json:"status" jsonschema:"the new status: pending, in_progress, done or discarded"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why the item is discarded; required to discard it and refused with any other status"`
 	Findings string `json:"findings,omitempty" jsonschema:"what the spike found out, one markdown text without headings of level 2; required to conclude a spike, the change to done, and refused for a story or with any other status"`
+	Code     string `json:"code,omitempty" jsonschema:"where a spike that is concluded has its code in the repository of the code, after it was pushed: <branch>@<commit>, as spike/probe@1a2b3c4; the server adds the folder of the setting, and :<folder> after it names another. Code beside the report needs none"`
 	By       string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
 	TakeOver bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
 }
@@ -437,7 +443,7 @@ type changeItemStatusArguments struct {
 func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
 	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Number: string(in.Number), Version: in.Version, Status: in.Status, Reason: in.Reason,
-		Findings: in.Findings, By: in.By, TakeOver: in.TakeOver,
+		Findings: in.Findings, Code: in.Code, By: in.By, TakeOver: in.TakeOver,
 	})
 }
 
@@ -449,6 +455,7 @@ type changeItemArguments struct {
 	Uncertainties      *string  `json:"uncertainties,omitempty" jsonschema:"of a spike: the new uncertainties, whole"`
 	Points             *int     `json:"points,omitempty" jsonschema:"of a story: the new estimate; 0 takes it away"`
 	TimeBox            *string  `json:"time_box,omitempty" jsonschema:"of a spike: the new time box"`
+	Code               *string  `json:"code,omitempty" jsonschema:"of a spike: where its code is in the repository of the code, <branch>@<commit> or <branch>@<commit>:<folder>; empty takes it away"`
 	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, high, normal or low; empty takes it away, which is normal"`
 	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the stories and spikes that have to be done before this one, in place of the ones it has; an empty list takes them away"`
 	Theme              *string  `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`
@@ -459,7 +466,7 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	fields := map[string]any{}
 	for name, given := range map[string]*string{
 		"title": in.Title, "acceptance_criteria": in.AcceptanceCriteria, "uncertainties": in.Uncertainties,
-		"time_box": in.TimeBox, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority,
+		"time_box": in.TimeBox, "code": in.Code, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority,
 	} {
 		if given != nil {
 			fields[name] = *given
@@ -509,7 +516,7 @@ type changeSettingsArguments struct {
 	projectArgument
 	Artifact     string `json:"artifact,omitempty" jsonschema:"the artifact whose destination changes: project_document, decisions, contracts or spikes"`
 	Storage      string `json:"storage,omitempty" jsonschema:"repository or local"`
-	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the folder of the project among the records when the storage is local, and staying inside it; of a file for project_document, of a folder for the others"`
+	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the folder of the project among the records when the storage is local, and staying inside it; of a file for project_document, of a folder for the others; none for the spikes when the storage is local"`
 	LanguageMode string `json:"language_mode,omitempty" jsonschema:"the language in which the records are written: repository for the predominant language of the repository, user for the language of the user, fixed for the language named in language"`
 	Language     string `json:"language,omitempty" jsonschema:"the name of the language, only with the mode fixed; kept as written"`
 	Section      string `json:"section,omitempty" jsonschema:"the section whose heading changes: acceptance_criteria, uncertainties or findings"`

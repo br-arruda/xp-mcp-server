@@ -61,6 +61,10 @@ lower-case letters, digits and hyphens, starting with a letter or a digit.
 `mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
 beside any `xp` skill you already have.
 
+The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
+to the assistant when it starts. When they differ, the assistant tells you: after an upgrade, install the
+skill again and restart the assistant.
+
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that
 one off in the project where you use this one, so that only one of them reaches the assistant.
 In Claude Code that is the `skillOverrides` setting, in the `.claude/settings.local.json` of that
@@ -137,8 +141,56 @@ updated_at: 2026-12-16T17:54:11.486Z
 - A visitor signs out.
 ```
 
+The dates are in UTC there, and `xp` shows them in the local time of the machine.
+
 Each write of `xp` is a commit, so `git log` there tells what changed and when. The type, the number and the
 iteration come from the path.
+
+### The code of a spike
+
+It goes beside the report, and `xp` commits it with its next write. To keep the code of the next spikes in the
+repository of your code, in a folder of each one such as `spikes/K002/`, run
+`xp edit settings --storage repository --path spikes/ spikes`, and give its branch and its commit when you conclude
+the spike:
+
+```sh
+xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
+```
+
+`xp show 2` says where the code is, and prints a command that opens it, whatever branch is checked out:
+
+```text
+Code: spikes/K002 in the commit 1a2b3c4 of the branch spike/sign-in
+To open it: d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
+```
+
+`xp` does not check the commit. When it came from another machine, run `git fetch` first. The folder is the one of
+the setting and of the number as they are now: when the code was committed in another, as before the spike took
+another number, give it too, as in `--code spike/sign-in@1a2b3c4:spikes/K001`. A done spike does not change any more.
+
+What git ignores beside the report, by a `.gitignore` there or above or by your own rules for all repositories, is never
+committed: it stays on this machine, goes along when the spike moves or takes another number, also by a sync, and is not
+in what `xp edit iteration` opens. When git would not ignore it in the new place, `xp` stops and names the file: put the
+rule in the `.gitignore` of the spike, or, when it is already there, move the file out of the spike, and try again.
+
+Code beside the report with a `.git` of its own, as `git init` and `cargo new` leave, is not committed: `xp` points to
+it until you remove that `.git`.
+
+#### Secrets and generated files
+
+`xp` writes a `.gitignore` at the root of the records, `~/.local/share/xp/.gitignore`, in a commit of its own. It leaves
+out `.env` and its variants (not `.env.example`, `.env.sample` and `.env.template`), private keys and certificates, files of credentials, the state and the
+variables of Terraform, kubeconfigs, and the dependencies and caches that the common languages keep in folders such as
+`node_modules/`. Binaries and outputs depend on the language, so they go in a `.gitignore` in the folder of the spike.
+
+The file is yours to change: `xp` never writes over it, and commits it as you left it before anything else, at its next
+write or `xp sync`. An empty one turns it off; a deleted one comes back as `xp` wrote it. To keep one file that it leaves
+out, write `!server.key` in the `.gitignore` of the spike; that does not work for a file inside a folder that is left out
+whole, such as `.cache/`.
+
+A `.gitignore` goes by names, so it does not see a password inside a file of code. Nor does it take out a secret that git
+already has: `git rm --cached` takes the file out of the next commits only, and the history, here and on the remote, still
+has it. Change that password or key where it is used.
 
 ### Editing by hand
 
@@ -152,11 +204,28 @@ To correct by hand:
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
-records, and any other file you put there is yours to commit.
+records and the `.gitignore` at the root, and any other file you put there is yours to commit.
 
-`xp edit 1` opens the fields in your editor and checks them before it writes, and `xp edit text 1` opens the
-text. Set `EDITOR` to a command that waits until the file is closed, such as `EDITOR="codium --wait"`. What
-is refused is kept in `~/.local/share/xp/.drafts/`.
+`xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
+writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
+discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused
+opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is
+kept in `~/.local/share/xp/.drafts/`. Set `EDITOR` to a command that waits until the file is closed, such as
+`EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
+
+`xp edit iteration 1` opens the folder of an iteration, and `xp edit project` that of the whole project, for an
+editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and
+written in one commit, under the rules of `xp edit 1`:
+
+- A new markdown file with a title and the section of its criteria is a new story, such as `it01/sign-up.md`:
+  `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. A new folder with the
+  `README.md` of a spike is a new spike, with its code. `xp` writes the status and the dates, and gives the number
+  when the name has none or one that is taken.
+- A file moved to the folder of another iteration is the item moved, in `xp edit project`.
+- When a file is gone or has another name, `xp` asks whether to delete the item or to bring the file back.
+- Any other file is left out, with a warning, and stays in the copy.
+- When another process changed meanwhile a file that you changed too, or when the spike or the iteration that you
+  added something to was deleted or has another number now, `xp` names the file, writes nothing and keeps your copy.
 
 ### What to back up
 
@@ -199,9 +268,9 @@ xp edit settings --program git=/usr/bin/git --program sh=/usr/bin/sh
 ```
 
 The settings of a project are among the records. `xp show settings` shows where its project document, its
-decisions and its contracts live, in which language the records are written, the headings of the
-sections, and the programs in use; `xp edit settings` changes them. The server never reads or writes files of your repository: the
-assistant does.
+decisions, its contracts and the code of its spikes live, in which language the records are written, the
+headings of the sections, and the programs in use; `xp edit settings` changes them. The server never reads or
+writes files of your repository: the assistant does.
 
 ### Two machines
 
@@ -233,10 +302,15 @@ xp: 1 commit waits here to go to the remote: ...
   ```
 
 - **Both changed the same field or section.** Nothing is chosen for you. `xp sync` opens a merge, prints the
-  files and exits with 1. Correct them, with the usual marks of git, and run `xp sync` again.
+  files and exits with 1. Correct them, with the usual marks of git, and run `xp sync` again, and not
+  `git add -A`: `xp sync` concludes the merge and takes what git ignores to the new place of its spike, while
+  `git add -A` may commit it.
 - **An item is in progress on the other machine.** The backlog shows where, and a second start is refused:
   agree with who has it, or run `xp status --take-over <number> in_progress`.
 - **The history of the remote was rewritten.** `xp` neither joins nor sends, and prints the choices.
+
+**Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and
+says to remove it; removing it there removes it on every machine.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
@@ -259,6 +333,7 @@ or a spike the type may be left out.
 ```sh
 xp backlog
 xp backlog --sort status,priority
+xp check
 xp list projects
 xp list iterations --status closed
 xp list items
@@ -270,6 +345,8 @@ xp show --output json 1
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
 xp edit --depends-on 1,2 3
+xp edit iteration 1
+xp edit project
 xp edit text 1
 xp edit text --append --from notes.md 1
 xp edit text iteration --from notes.md 1
@@ -279,6 +356,7 @@ xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
 xp status 1 done
 xp status --findings "It does." 2 done
+xp status --findings "It does." --code spike/sign-in@1a2b3c4 2 done
 xp status --reason "Not wanted" 3 discarded
 xp close iteration 1
 xp close iteration --reason "Signing out was not wanted" 2
@@ -290,9 +368,17 @@ xp sync
 ```
 
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
-own, such as `## Notes`. `--project <label>` is for a repository with more than one project. `--output json`
-or `yaml` prints the record for a script. `xp --help` lists the commands, and
-`xp <verb> [type] --help` the flags of one.
+own, such as `## Notes`. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
+an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
+repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
+lists the commands, and `xp <verb> [type] --help` the flags of one.
+
+The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed
+iteration, the lists put a `!` beside its number and say below what to correct, in which file. `xp check` lists
+all of it, closed iterations included, and exits with 1 when there is something. It also says, as
+`xp show iteration` does, what to think about in the priorities and the dependencies of what is open, such as an
+item of low priority that one of high priority depends on, a circle, or what may leave an iteration. Those are
+only proposals: they change nothing, and alone exit with 0. There are none until every file can be read whole.
 
 Deleting and recovering are only for a person at the terminal: the server offers neither, and answers only that
 the number is of a deleted item. `xp delete` removes no file, and `xp recover` brings the item back with the
