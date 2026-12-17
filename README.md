@@ -209,8 +209,13 @@ and `xp setup` asks again after a no, or when git does not run them any more. Wi
 says where that is set and does not install the hook of git; when you had said yes before, it still downloads the hooks,
 and `xp` goes on checking what it writes. With `color.ui` or `color.diff` set to `always`, the hooks find no secret in
 your own commits, and it says so.
-With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the remote,
-and `xp setup` has only the hooks to ask about.
+With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the
+remote, and `xp setup` has only the hooks to ask about.
+
+Your yes is for the `.pre-commit-config.yaml` that you saw, since a hook in it is a command that runs on your machine.
+When it changes, by a sync or by hand, `xp` runs none of its hooks and refuses to write until you run `xp setup`, which
+shows what changed and asks again; `git commit` by hand runs them all the same. Reading goes on, and `xp sync` brings
+what is new and keeps here what you changed by hand. `--accept-hooks` accepts only what `xp setup` already showed.
 
 With them, what `xp` writes is checked before it is written. A write that they refuse changes nothing, and says the file,
 the line and the rule, never the secret:

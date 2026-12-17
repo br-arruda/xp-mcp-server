@@ -4,7 +4,8 @@
 **Status:** Accepted — extends ADR-004 and ADR-007. Revised in place on 2026-12-16, with another title and
 file name: it told how the database of a project was opened; it tells now how the files are written,
 beside a person and other assistants that write them too.
-Revised in place on 2026-12-17: `xp setup` and its hooks, which what xp writes goes through too
+Revised in place on 2026-12-17: `xp setup` and its hooks, which what xp writes goes through too,
+and which run only as the person accepted them
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -54,6 +55,18 @@ saved after it looked. The records must be readable at every moment, and nobody'
   writes also then, and the hooks are downloaded for it. Nor do they count with a
   `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothing in a commit made by hand, and `xp setup`
   says so. Who creates the repository is told once about `xp setup`; no tool of the server runs it.
+- **A yes to the hooks is for the text that the person saw.** The configuration travels by the remote, and a hook in it is
+  a command, so one added on another host would run here with nobody looking. What was accepted is kept whole in
+  `.git/xp-hooks` of the records, which goes to no remote, so that `xp setup` shows what changed. While the file is
+  another, by a sync or by hand, xp runs no hook of it, downloads nothing, and refuses every write, also the commit of
+  what was changed by hand; readings go on. A join brings what is new, the configuration included, and then what was
+  changed by hand stays, nothing is sent, and the reason is said; with nothing changed by hand, all that waits was
+  checked and goes. `xp setup` asks before it commits anything, also with a merge open, which could not be concluded
+  otherwise. With a configuration that nobody accepted yet, it shows what is different from the one that xp writes.
+  `--accept-hooks` accepts only what was shown before, kept in `.git/xp-hooks-shown`, because a sync may bring another
+  between the question and the yes. What is shown is data of another host, so what a terminal would obey is written out.
+  A configuration that was taken out runs nothing, and refuses as hooks that cannot run. xp does not control the hook
+  of git in a commit by hand.
 - **What xp writes goes through the hooks, where the person accepted them.** xp still commits with no hook of git. It
   calls `pre-commit run` itself, before it changes anything, in a repository apart inside `.git`, which has only the
   files of the write: in its one commit as they were, and then staged as they would be. So a hook sees what it sees in
@@ -148,6 +161,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   corrected only in the commits by hand.
 - The hooks downloaded by the write that needs them — rejected: what another host changed in the configuration would
   bring programs to this one with nobody looking.
+- The hash of the accepted configuration in the `config.toml` of the host — rejected: it tells that the file changed, and
+  not what changed, which is what the person decides on.
 - Files of the hooks written by every write, as the `.gitignore` — rejected: who does not want them would delete them
   each time.
 

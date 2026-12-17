@@ -24,7 +24,8 @@ what they answered.
 - `[projects."<organization>/<repository>/<project>"]` gives another `folder`, with its own `remote`,
   to one project.
 - `[hooks]` has, by the folder of each repository of records, whether the person accepted its hooks on this host
-  (ADR-008). A no is kept too, so that nothing insists, and only `xp setup` asks again.
+  (ADR-008). A no is kept too, so that nothing insists, and only `xp setup` asks again. Which text of the hooks the yes
+  was for is kept in the `.git` of that repository.
 - It is read again at each command and at each call of a tool. What is wrong in it is refused with its
   line, and xp never falls back to the default place.
 - The address of the remote becomes the `origin` of the repository of the records.
