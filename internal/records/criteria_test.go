@@ -30,12 +30,14 @@ func TestACriterionIsAnItemOfAListAtTheFirstLevelOfTheSection(t *testing.T) {
 		"- [ ] One,\n  in two lines.\n\n  More of it.\n  - [ ] Nested.\n  - Nested too.\n- [X] Two.": {{text: "One, in two lines."}, {text: "Two.", isMet: true}},
 		"Before:\n\n* [x] One.\n\nBetween.\n\n### More\n\n1. [ ] Two.\n2) [x] Three.\n\nAfter.":      {{text: "One.", isMet: true}, {text: "Two."}, {text: "Three.", isMet: true}},
 		"It works\nfor everybody.\n\nAnd always.":                                                    {{text: "It works for everybody."}},
-		"- [] One.\n- [y] Two.\n- [x]Three.\n- [x](a.md) Four.":                                      {{text: "One."}, {text: "[y] Two."}, {text: "[x]Three."}, {text: "[x](a.md) Four."}},
-		"- One.\n-\n- [ ]\n- Two.":                                                                   {{text: "One."}, {text: "Two."}},
-		"> - [ ] Quoted.\n\n```\n- [ ] Code.\n```\n\n- [x] One.":                                     {{text: "One.", isMet: true}},
-		"- [ ] (client) One.\n- (Client) Two.\n- [ ] (client-side) Three.":                           {{text: "One.", isOfClient: true}, {text: "Two.", isOfClient: true}, {text: "(client-side) Three."}},
-		"- [x] (client, 2026-12-17) One.\n- [x] (client) Two.":                                       {{"One.", true, true, "2026-12-17"}, {"Two.", true, true, ""}},
-		"- [x] (client, 17/12/2026) One.\n- [x] (client, server) They talk.":                         {{"One.", true, true, ""}, {"(client, server) They talk.", true, false, ""}},
+		"[x] It works.\n\nAlways.":                                           {{text: "It works."}},
+		"[x] (client, 2026-12-17) It works.":                                 {{"It works.", false, true, "2026-12-17"}},
+		"- [] One.\n- [y] Two.\n- [x]Three.\n- [x](a.md) Four.":              {{text: "One."}, {text: "[y] Two."}, {text: "[x]Three."}, {text: "[x](a.md) Four."}},
+		"- One.\n-\n- [ ]\n- Two.":                                           {{text: "One."}, {text: "Two."}},
+		"> - [ ] Quoted.\n\n```\n- [ ] Code.\n```\n\n- [x] One.":             {{text: "One.", isMet: true}},
+		"- [ ] (client) One.\n- (Client) Two.\n- [ ] (client-side) Three.":   {{text: "One.", isOfClient: true}, {text: "Two.", isOfClient: true}, {text: "(client-side) Three."}},
+		"- [x] (client, 2026-12-17) One.\n- [x] (client) Two.":               {{"One.", true, true, "2026-12-17"}, {"Two.", true, true, ""}},
+		"- [x] (client, 17/12/2026) One.\n- [x] (client, server) They talk.": {{"One.", true, true, ""}, {"(client, server) They talk.", true, false, ""}},
 	} {
 		if got := readCriteria(text); !slices.Equal(got, want) {
 			t.Errorf("criteria of %q = %+v, want %+v", text, got, want)
@@ -65,6 +67,7 @@ func TestACriterionGivenWithNoBoxGetsOneWhenItIsWritten(t *testing.T) {
 		"- [] One.":                            "- [ ] One.",
 		"It works.":                            "- [ ] It works.",
 		"(client) It works.":                   "- [ ] (client) It works.",
+		"[x] It works.":                        "- [ ] It works.",
 		"It works\nhere.\n\nAnd there:\n\n> x": "- [ ] It works\n  here.\n\n  And there:\n\n  > x",
 		"```\nexit 0\n```":                     "- [ ]\n  ```\n  exit 0\n  ```",
 		"1. ```\n   exit 0\n   ```":            "1. [ ]\n   ```\n   exit 0\n   ```",

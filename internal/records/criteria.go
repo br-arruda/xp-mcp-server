@@ -35,6 +35,9 @@ type Criterion struct {
 // A box is what GitHub reads as one, and then it has a mark or a space inside. An empty one is not, and a box takes its place.
 var headOfCriterion = regexp.MustCompile(`(?i)^(?:\[([ x]?)\](?:\s+|$))?(\(client(?:,\s*(\d[^)]*))?\)\s*)?`)
 
+// Outside a list GitHub shows no box, so a mark there counts for nothing.
+var boxWithNoList = regexp.MustCompile(`^ {0,3}\[[ xX]?\]\s+`)
+
 // Criteria answers none for what is not a story.
 func (i Item) Criteria() []Criterion {
 	return criteriaOf(inAList(i.AcceptanceCriteria))
@@ -84,11 +87,11 @@ func (c Criterion) head(section string) string {
 // inAList makes one item of a section that has no list. A text that cannot be the one of a section stays as it is,
 // because inside an item nobody would see why.
 func inAList(section string) string {
-	lines := splitLines(section)
-	o := outlineOf(lines, 0)
+	o := outlineOf(splitLines(section), 0)
 	if strings.TrimSpace(section) == "" || len(o.sections) > 0 || len(o.problems()) > 0 || len(listsIn([]byte(section))) > 0 {
 		return section
 	}
+	lines := splitLines(boxWithNoList.ReplaceAllString(section, ""))
 	for n := range lines {
 		if n > 0 && strings.TrimSpace(lines[n]) != "" {
 			lines[n] = "  " + lines[n]
