@@ -36,6 +36,7 @@ type shown struct {
 	title, version string
 	problems       []string
 	sections       []core.Section
+	isTextUnread   bool
 }
 
 func (s shown) write(w io.Writer, format outputFormat, only string) error {
@@ -98,7 +99,7 @@ func isNamed(section core.Section, name string) bool {
 }
 
 func (s shown) hasNo(name string) error {
-	if len(s.sections) == 0 && len(s.problems) > 0 {
+	if s.isTextUnread {
 		command := "xp show"
 		if s.recordType == iterationType {
 			command += " " + iterationType

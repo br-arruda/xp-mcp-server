@@ -291,7 +291,7 @@ func showItem(args []string, stdout io.Writer) error {
 		return err
 	}
 	if *only != "" {
-		return shown{item.Type, item.Number, item.Title, item.Version, item.Problems, item.Sections}.write(stdout, *output, *only)
+		return shown{item.Type, item.Number, item.Title, item.Version, item.Problems, item.Sections, item.IsTextUnread}.write(stdout, *output, *only)
 	}
 	record := struct {
 		core.Item

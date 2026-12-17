@@ -192,7 +192,7 @@ func showIteration(args []string, stdout io.Writer) error {
 		return err
 	}
 	if *only != "" {
-		return shown{iterationType, iteration.Number, iteration.Title, "", iteration.Problems, iteration.Sections}.write(stdout, *output, *only)
+		return shown{iterationType, iteration.Number, iteration.Title, "", iteration.Problems, iteration.Sections, iteration.IsTextUnread}.write(stdout, *output, *only)
 	}
 	record := struct {
 		core.WholeIteration

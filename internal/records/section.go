@@ -148,18 +148,18 @@ type Section struct {
 	Text    string
 }
 
-// Sections answers all the text of a record in its order, starting with what is before any heading.
-func (p Project) Sections(file string, content []byte) []Section {
+// Sections answers all the text of a record in its order, starting with what is before any heading, and whether
+// the file could be read.
+func (p Project) Sections(file string, content []byte) (sections []Section, isRead bool) {
 	d, broken := open(content, schemaOf(file).headings(p.Settings.Sections))
 	if broken != nil {
-		return nil
+		return nil, false
 	}
 	found := d.outline().sections
 	before := len(d.lines)
 	if len(found) > 0 {
 		before = found[0].heading
 	}
-	var sections []Section
 	if first, end := withoutEmpty(d.lines, d.closing+1, before); first < end {
 		sections = append(sections, Section{Text: plainText(strings.Join(d.lines[first:end], ""))})
 	}
@@ -172,7 +172,7 @@ func (p Project) Sections(file string, content []byte) []Section {
 		}
 		sections = append(sections, section)
 	}
-	return sections
+	return sections, true
 }
 
 func (s section) isNamed(name string) bool {

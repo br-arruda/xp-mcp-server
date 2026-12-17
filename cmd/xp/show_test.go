@@ -128,6 +128,25 @@ func TestANameIsNotSaidToBeOfNoSectionWhenTheFileCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestAFileWithNoSectionIsNotSaidToBeUnreadableForWhatIsWrongInItsFieldsOrInAnotherFile(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	story := recordPath("feature-a/it01/S001.md")
+	fields, _ := splitRecord(t, story)
+	writeFile(t, story, strings.Replace(fields, "pending", "waiting", 1))
+
+	_, ofIteration, _ := runXP(t, checkout, "show", "iteration", "--only", "review", "1")
+	_, ofStory, _ := runXP(t, checkout, "show", "--only", "result", "1")
+
+	if want := `xp show: iteration 1 has no section "review", nor any other` + "\n"; ofIteration != want {
+		t.Errorf("xp show iteration --only with a story to correct: error output %q, want %q", ofIteration, want)
+	}
+	if want := `xp show: story 1 has no section "result", nor any other` + "\n"; ofStory != want {
+		t.Errorf("xp show --only of a story with a wrong status: error output %q, want %q", ofStory, want)
+	}
+}
+
 func TestOnlyTheSectionsOfAFileWithSomethingToCorrectStillSayWhat(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
