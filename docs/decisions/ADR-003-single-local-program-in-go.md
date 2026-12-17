@@ -30,8 +30,9 @@ machine, because it is a single binary.
 - Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
   that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
   which an assistant gives only with the yes of the person.
-- The questions that create an item (ADR-009) are a form of `huh`, a library compiled into the binary, with the versions of
-  `bubbletea` and `lipgloss` that its release was made with. A question with one short answer, as the path of a program, stays a line.
+- The questions that create an item (ADR-009) are a form of `huh`, a library compiled into the binary, with the version of
+  `lipgloss` that its release was made with. `bubbletea` is newer: the one of that release sometimes stopped drawing after the
+  editor closed, which 2.1.2 corrects. A question with one short answer, as the path of a program, stays a line.
 - There is no web interface.
 
 ## Alternatives considered
@@ -56,7 +57,7 @@ machine, because it is a single binary.
 - `git` has to be installed. The way to the remote and its credentials are the ones the person already
   has in it.
 - The binaries come from cross-compilation, with no cgo.
-- The forms add 2.4 MiB to the binary of a release, from 11.8 to 14.2, and nothing to the start of a command that asks nothing.
+- The forms add 2.5 MiB to the binary of a release, from 11.8 to 14.3, and nothing to the start of a command that asks nothing.
 - There are fewer MCP servers written in Go than in TypeScript or Python, so fewer ready-made
   examples. Verified on 2026-12-13: the official SDK is at version 1.9.1 and covers what this
   project uses, typed tools over standard input and output.

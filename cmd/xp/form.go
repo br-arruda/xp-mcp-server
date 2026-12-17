@@ -31,16 +31,21 @@ var findPerson = func() *person {
 
 var errGaveUp = errors.New("given up; nothing was created")
 
-func (p *person) answer(form *huh.Form) error {
-	form.WithTheme(huh.ThemeFunc(plainTheme)).WithKeyMap(formKeys())
+// answer asks before the person loses what changed.
+func (p *person) answer(form *huh.Form, hasChanged func() bool) error {
+	dressed(form)
 	form.SubmitCmd, form.CancelCmd = tea.Quit, tea.Quit
-	if err := p.run(page{form}); err != nil && !errors.Is(err, tea.ErrInterrupted) {
+	if err := p.run(&page{form: form, hasChanged: hasChanged}); err != nil && !errors.Is(err, tea.ErrInterrupted) {
 		return err
 	}
 	if form.State != huh.StateCompleted {
 		return errGaveUp
 	}
 	return nil
+}
+
+func dressed(form *huh.Form) *huh.Form {
+	return form.WithTheme(huh.ThemeFunc(plainTheme)).WithKeyMap(formKeys())
 }
 
 const editorKey = "ctrl+e"
@@ -71,17 +76,35 @@ func plainTheme(isDark bool) *huh.Styles {
 	return theme
 }
 
-// page gives to a form the keys that huh does not.
-type page struct{ form *huh.Form }
+// page gives to a form the keys that huh does not, and asks before it is given up.
+type page struct {
+	form       *huh.Form
+	hasChanged func() bool
+	size       tea.WindowSizeMsg
+	// The question about giving up, while it is on the screen, and its answer.
+	leaving *huh.Form
+	leaves  bool
+}
 
-func (p page) Init() tea.Cmd { return p.form.Init() }
+var giveUpKey = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 
-func (p page) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (p *page) Init() tea.Cmd { return p.form.Init() }
+
+func (p *page) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, isSize := msg.(tea.WindowSizeMsg); isSize {
+		p.size = size
+	}
+	if p.leaving != nil {
+		return p, p.updateLeaving(msg)
+	}
 	if pressed, isKey := msg.(tea.KeyPressMsg); isKey {
 		switch {
-		case key.Matches(pressed, key.NewBinding(key.WithKeys("esc"))) && !p.hasUseFor(pressed):
-			msg = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
-		case p.hasNoOption() && key.Matches(pressed, key.NewBinding(key.WithKeys("up", "down", "ctrl+p", "ctrl+n", "ctrl+u"))):
+		case key.Matches(pressed, formKeys().Quit), isEsc(pressed) && !hasUseFor(p.form, pressed):
+			if p.hasChanged() {
+				return p, p.askToLeave()
+			}
+			msg = giveUpKey
+		case hasNoOption(p.form) && key.Matches(pressed, key.NewBinding(key.WithKeys("up", "down", "ctrl+p", "ctrl+n", "ctrl+u"))):
 			return p, nil
 		}
 	}
@@ -89,15 +112,53 @@ func (p page) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, cmd
 }
 
-func (p page) View() tea.View { return tea.NewView(p.form.View()) }
+func (p *page) askToLeave() tea.Cmd {
+	p.leaves = false
+	p.leaving = dressed(huh.NewForm(huh.NewGroup(huh.NewSelect[bool]().Title("Give up? What you wrote is lost").
+		Options(huh.NewOption("Go on", false), huh.NewOption("Give up", true)).Value(&p.leaves))))
+	start := p.leaving.Init()
+	_, sized := p.leaving.Update(p.size)
+	return tea.Batch(start, sized)
+}
 
-func (p page) hasUseFor(pressed tea.KeyPressMsg) bool {
-	return slices.ContainsFunc(p.form.KeyBinds(), func(one key.Binding) bool { return key.Matches(pressed, one) })
+func (p *page) updateLeaving(msg tea.Msg) tea.Cmd {
+	if pressed, isKey := msg.(tea.KeyPressMsg); isKey && isEsc(pressed) && !hasUseFor(p.leaving, pressed) {
+		p.leaving = nil
+		return nil
+	}
+	if _, isSize := msg.(tea.WindowSizeMsg); isSize {
+		p.form.Update(msg)
+	}
+	_, cmd := p.leaving.Update(msg)
+	switch {
+	case p.leaving.State == huh.StateNormal:
+		return cmd
+	case p.leaving.State == huh.StateAborted || p.leaves:
+		_, cmd = p.form.Update(giveUpKey)
+		return cmd
+	}
+	p.leaving = nil
+	return nil
+}
+
+func (p *page) View() tea.View {
+	if p.leaving != nil && p.form.State == huh.StateNormal {
+		return tea.NewView(p.leaving.View())
+	}
+	return tea.NewView(p.form.View())
+}
+
+func isEsc(pressed tea.KeyPressMsg) bool {
+	return key.Matches(pressed, key.NewBinding(key.WithKeys("esc")))
+}
+
+func hasUseFor(form *huh.Form, pressed tea.KeyPressMsg) bool {
+	return slices.ContainsFunc(form.KeyBinds(), func(one key.Binding) bool { return key.Matches(pressed, one) })
 }
 
 // Where a filter left no option, huh would go to one before the first, and fail when it is chosen.
-func (p page) hasNoOption() bool {
-	list, isList := p.form.GetFocusedField().(interface{ Hovered() (string, bool) })
+func hasNoOption(form *huh.Form) bool {
+	list, isList := form.GetFocusedField().(interface{ Hovered() (string, bool) })
 	if !isList {
 		return false
 	}

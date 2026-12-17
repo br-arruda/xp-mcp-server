@@ -12,17 +12,19 @@ const (
 	stateBlocked = "blocked"
 	stateWaiting = "waiting"
 
-	normalPriority = "normal"
-	lowPriority    = "low"
+	lowPriority = "low"
 )
+
+// NormalPriority is the one of an item that says none.
+const NormalPriority = "normal"
 
 // Priorities and States are in the order in which a list has them.
 var (
-	Priorities = []string{"high", normalPriority, lowPriority}
+	Priorities = []string{"high", NormalPriority, lowPriority}
 	States     = []string{statusInProgress, stateReady, stateBlocked, stateWaiting, "", statusDone, statusDiscarded}
 )
 
-func priorityOf(item records.Item) string { return cmp.Or(item.Priority, normalPriority) }
+func priorityOf(item records.Item) string { return cmp.Or(item.Priority, NormalPriority) }
 
 // plan tells in what order the items of a project are to be done, from which of them are done, and which
 // have something to correct.

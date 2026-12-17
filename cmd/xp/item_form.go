@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,8 @@ type itemForm struct {
 	itemType string
 	rules    core.ItemRules
 	asked    *core.NewItem
+	// What was asked for before the person answered anything.
+	opened core.NewItem
 	// The ones that exist, for the fields whose answers are among them.
 	iterations, items []huh.Option[string]
 	// Why a value that was given is not among the ones to choose.
@@ -38,7 +41,7 @@ func (p *person) askItem(workspace core.Workspace, itemType string, given core.N
 		return core.NewItem{}, err
 	}
 	for {
-		if err := p.answer(form.whole()); err != nil {
+		if err := p.answer(form.whole(), form.hasChanged); err != nil {
 			return core.NewItem{}, err
 		}
 		item, err := rules.Preview(given)
@@ -56,7 +59,7 @@ func (p *person) askItem(workspace core.Workspace, itemType string, given core.N
 		decision := create
 		if err := p.answer(huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Create this "+itemType+"?").Options(
 			huh.NewOption("Create it", create), huh.NewOption("Change something", change), huh.NewOption("Give up", giveUp),
-		).Value(&decision)))); err != nil {
+		).Value(&decision))), form.hasChanged); err != nil {
 			return core.NewItem{}, err
 		}
 		switch decision {
@@ -88,10 +91,12 @@ func (f *itemForm) readChoices(workspace core.Workspace) error {
 		item := f.check("iteration", func(n *core.NewItem) { n.Iteration = given })
 		f.asked.Iteration = strconv.Itoa(item.Iteration)
 	}
+	if f.asked.Iteration == "" || f.refused["iteration"] != "" {
+		f.asked.Iteration = f.iterations[0].Value
+	}
 	if f.check("priority", func(n *core.NewItem) { n.Priority = f.asked.Priority }); f.refused["priority"] != "" {
 		f.asked.Priority = ""
 	}
-	f.asked.Priority = cmp.Or(f.asked.Priority, "normal")
 	if f.check("points", func(n *core.NewItem) { n.Points = f.asked.Points }); f.refused["points"] != "" {
 		f.asked.Points = 0
 	}
@@ -102,6 +107,7 @@ func (f *itemForm) readChoices(workspace core.Workspace) error {
 			f.dependOn(workspace, number)
 		}
 	}
+	f.opened = *f.asked
 	return nil
 }
 
@@ -174,7 +180,12 @@ func (f *itemForm) field(name string) huh.Field {
 		return huh.NewSelect[string]().Title("Iteration").Options(f.iterations...).Height(heightOf(f.iterations)).
 			Value(&f.asked.Iteration).Validate(func(value string) error { return f.refuse(func(n *core.NewItem) { n.Iteration = value }) })
 	case "priority":
-		return huh.NewSelect[string]().Title("Priority").Options(huh.NewOptions(core.Priorities...)...).Inline(true).Value(&f.asked.Priority)
+		priorities := huh.NewOptions(core.Priorities...)
+		if f.opened.Priority != core.NormalPriority {
+			// As without questions, only who gives it has it written.
+			priorities[slices.Index(core.Priorities, core.NormalPriority)].Value = ""
+		}
+		return huh.NewSelect[string]().Title("Priority").Options(priorities...).Inline(true).Value(&f.asked.Priority)
 	case "points":
 		scale := []huh.Option[int]{huh.NewOption("not estimated", 0)}
 		for _, points := range core.StoryPoints {
@@ -196,6 +207,13 @@ func heightOf(options []huh.Option[string]) int {
 	return 1 + min(lines, most)
 }
 
+func (f *itemForm) hasChanged() bool {
+	asked, opened := *f.asked, f.opened
+	haveTheSame := slices.Equal(slices.Sorted(slices.Values(asked.DependsOn)), slices.Sorted(slices.Values(opened.DependsOn)))
+	asked.DependsOn, opened.DependsOn = nil, nil
+	return !haveTheSame || !reflect.DeepEqual(asked, opened)
+}
+
 type fieldOf func(*core.NewItem) *string
 
 func (f *itemForm) refuse(set func(*core.NewItem)) error {
@@ -203,18 +221,19 @@ func (f *itemForm) refuse(set func(*core.NewItem)) error {
 	return err
 }
 
-func (f *itemForm) accepts(of fieldOf) func(string) error {
-	return func(value string) error { return f.refuse(func(n *core.NewItem) { *of(n) = value }) }
+func (f *itemForm) accepts(of fieldOf, text *fieldText) func(string) error {
+	return func(shown string) error { return f.refuse(func(n *core.NewItem) { *of(n) = text.behind(shown) }) }
 }
 
 func (f *itemForm) line(title, description string, of fieldOf) huh.Field {
-	return huh.NewInput().Title(title).Description(description).Value(of(f.asked)).Validate(f.accepts(of))
+	text := keep(of(f.asked), shownInALine)
+	return huh.NewInput().Title(title).Description(description).Accessor(text).Validate(f.accepts(of, text))
 }
 
 func (f *itemForm) lines(title, description string, of fieldOf) huh.Field {
-	text := of(f.asked)
+	text := keep(of(f.asked), shownInLines)
 	return &editableText{
-		Text: huh.NewText().Title(title).Description(description + "; Tab goes on").Lines(5).ExternalEditor(hasEditor()).Value(text).Validate(f.accepts(of)),
+		Text: huh.NewText().Title(title).Description(description + "; Tab goes on").Lines(5).ExternalEditor(hasEditor()).Accessor(text).Validate(f.accepts(of, text)),
 		text: text, named: "the text of the new " + f.itemType, draft: f.draft,
 	}
 }

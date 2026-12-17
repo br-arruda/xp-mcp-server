@@ -126,7 +126,7 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 	if item.Type != storyType {
 		listed.Type = item.Type
 	}
-	if item.Priority != normalPriority {
+	if item.Priority != NormalPriority {
 		listed.Priority = item.Priority
 	}
 	if item.IsBlocked() && item.Status == statusInProgress {

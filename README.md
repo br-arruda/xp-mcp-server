@@ -451,7 +451,7 @@ At a terminal, `xp create story`, `xp create spike` and `xp create bug` with not
 needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in:
 `xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and
 Ctrl+E opens your `$EDITOR`. The item is shown before it is created, to create it, change something or give up. Ctrl+C,
-Ctrl+D and Esc give up too: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions
+Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions
 do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
 
 `xp show` prints all the text of the file, and `--only` the sections that you name, by their headings.

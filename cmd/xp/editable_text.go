@@ -17,7 +17,7 @@ import (
 // what is saved in one that does not wait.
 type editableText struct {
 	*huh.Text
-	text   *string
+	text   *fieldText
 	named  string
 	draft  func() (string, error)
 	failed error
@@ -34,8 +34,9 @@ func (e *editableText) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case editorClosed:
 		if msg.editableText == e {
-			*e.text, e.failed = msg.saved, msg.err
-			e.Value(e.text)
+			e.text.open(msg.saved)
+			e.Accessor(e.text)
+			e.failed = msg.err
 		}
 		return e, nil
 	case tea.KeyPressMsg:
@@ -44,7 +45,7 @@ func (e *editableText) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
 			if !hasEditor() {
 				return e, nil
 			}
-			opened := &inEditor{e, *e.text}
+			opened := &inEditor{e, e.text.Get()}
 			return e, tea.Exec(opened, func(err error) tea.Msg { return editorClosed{opened, err} })
 		}
 	}

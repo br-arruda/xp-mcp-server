@@ -54,7 +54,7 @@ func numberOf(item core.ItemLine) string {
 	return strconv.Itoa(item.Number)
 }
 
-func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, "normal") }
+func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, core.NormalPriority) }
 
 func byNumber(a, b core.BacklogItem) int { return cmp.Compare(a.Number, b.Number) }
 

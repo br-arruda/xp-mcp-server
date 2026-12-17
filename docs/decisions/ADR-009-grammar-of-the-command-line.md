@@ -35,7 +35,7 @@ so a person could not find the name of a record to act on it.
   ask only with `--interactive`, and fill it in, so that a command that lacks something is refused and never waits; at a terminal the refusal
   names the flag. Where there is no terminal nothing is asked, also with the flag.
   - A form has no rule of its own: each answer is checked as the creation would, and the item is shown as it would be written.
-  - Giving up exits with 130, as a program stopped with Ctrl+C, so that a script tells it from a refusal.
+  - Giving up asks first when the person wrote something, and a second Ctrl+C gives up at once. It exits with 130, as a program stopped with Ctrl+C, so that a script tells it from a refusal.
 - `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`, `bugs`, `criteria`.
 - `xp list criteria` takes `--iteration`, `--status` of the item and `--client`, and may end with the number of one story or bug,
   as the other verbs do: `xp list criteria --client 12`. It is a list, and no flag of `show`, because with no number it
