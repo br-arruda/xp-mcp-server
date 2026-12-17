@@ -75,7 +75,7 @@ func TestAnItemThatBreaksARuleIsNotCreated(t *testing.T) {
 		"heading of level 2":                                   with(func(i *core.NewItem) { i.AcceptanceCriteria = "a\n## b" }),
 		`iteration 7 does not exist in project "sample"`:       with(func(i *core.NewItem) { i.Iteration = "7" }),
 		"a story, spike or bug goes only to an open iteration": with(func(i *core.NewItem) { i.Iteration = "2" }),
-		`"" is not the number of an iteration`:                 with(func(i *core.NewItem) { i.Iteration = "" }),
+		`the story is missing the field "iteration"`:           with(func(i *core.NewItem) { i.Iteration = "" }),
 		`"S001" is not the number of an iteration`:             with(func(i *core.NewItem) { i.Iteration = "S001" }),
 	} {
 		checkRefused(t, "CreateStory()", errorOf(workspace.CreateStory(story)), says)

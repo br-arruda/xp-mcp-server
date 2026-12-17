@@ -14,6 +14,8 @@ import (
 
 const StoryPointScale = "1, 2, 3, 5, 8, 13 or 21"
 
+var StoryPoints = []int{1, 2, 3, 5, 8, 13, 21}
+
 type Item struct {
 	Number    int    `json:"number"`
 	Type      string `json:"type"`

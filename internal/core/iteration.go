@@ -33,8 +33,8 @@ func (w Workspace) answerIteration(held records.Iteration) Iteration {
 }
 
 func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, err error) {
-	if err := refuseMissing(iterationType, [][2]string{{"title", request.Title}}); err != nil {
-		return Iteration{}, err
+	if request.Title == "" {
+		return Iteration{}, MissingField{recordType: iterationType, field: "title"}
 	}
 	var created records.File
 	err = w.write(request.Project, named{}, func(d *draft) error {

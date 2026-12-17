@@ -93,6 +93,10 @@ func (w Workspace) sectionsOf(project records.Project, path string) (sections []
 	if err != nil {
 		return nil, true
 	}
+	return sectionsIn(project, path, content)
+}
+
+func sectionsIn(project records.Project, path string, content []byte) (sections []Section, isUnreadable bool) {
 	inFile, isRead := project.Sections(path, content)
 	for _, held := range inFile {
 		sections = append(sections, Section{Name: held.Name, Heading: held.Heading, Text: held.Text})
