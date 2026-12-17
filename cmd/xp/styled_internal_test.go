@@ -256,3 +256,45 @@ func TestOnlyAnAddressOfTheWebOrOfTheMailIsClicked(t *testing.T) {
 		}
 	}
 }
+
+func TestEachParagraphOfAnItemOfAListIsApart(t *testing.T) {
+	const given = "- First point.\n\n  **More** about it, which goes on in the next line.\n\n  And more.\n\n" +
+		"  - Nested.\n\n    More of the nested.\n\n  After the nested.\n\n" +
+		"- [x] Met.\n\n  ```\n  code\n  ```\n\n  After the code.\n\n" +
+		"> 1. Quoted.\n>\n>    More of the quoted.\n"
+	const want = `
+  • First point.
+
+    More about it, which goes on
+    in the next line.
+
+    And more.
+    • Nested.
+
+      More of the nested.
+  After the nested.
+  [✓] Met.
+    code
+  After the code.
+
+  │
+  │ 1. Quoted.
+  │
+  │    More of the quoted.
+
+`
+	if got := seenIn(t, 34, given); got != want {
+		t.Errorf("the list is\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestASymbolThatXPUsesForItselfIsShownAsItsCode(t *testing.T) {
+	const given = "A \U0001D041 \U0001D07F \U0001D00A &#x1D041; `\U0001D07F` [\U0001D041](https://example.com/\U0001D07F)\n\n" +
+		"| TITLE |\n|---|\n| \U0001D041 \\* |\n\n```\n\U0001D07F\n```\n"
+
+	got := seenIn(t, 120, given)
+
+	if visible(got) != got || strings.Count(got, "<U+1D041>") != 4 || strings.Count(got, "<U+1D07F>") != 4 || strings.Count(got, "<U+1D00A>") != 1 {
+		t.Errorf("the text is %q, want the code of each symbol", got)
+	}
+}

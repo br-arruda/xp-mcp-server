@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -61,7 +62,7 @@ func styled(markdown string, width int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s := styling{width: width, glamour: renderer, source: []byte(markdown)}
+	s := styling{width: width, glamour: renderer, source: []byte(withItsSymbolsFree(markdown))}
 	context := parser.NewContext()
 	document := markdownOfGitHub.Parser().Parse(text.NewReader(s.source), parser.WithContext(context))
 	s.references = context.References()
@@ -76,6 +77,7 @@ func styled(markdown string, width int) (string, error) {
 
 func (s *styling) visit(node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
+		s.endParagraph(node)
 		return ast.WalkContinue, nil
 	}
 	switch found := node.(type) {
@@ -102,12 +104,20 @@ func (s *styling) visit(node ast.Node, entering bool) (ast.WalkStatus, error) {
 const unbreakable = "\u00a0"
 
 // Glamour takes a backslash out of a code, decodes an entity there, leaves out what looks like HTML, as <name>, and keeps
-// some of the escapes of a text. A character that it must not touch goes through it as a symbol that no text has, and which
-// for markdown is punctuation too.
+// some of the escapes of a text. A character that it must not touch goes through it as a symbol, which for
+// markdown is punctuation too. A text that brings one of these symbols has its code in its place.
 const firstUntouched = 0x1D000
 
 func untouched(character byte) string {
 	return string(rune(firstUntouched + int(character)))
+}
+
+var symbol = regexp.MustCompile(`[\x{1D000}-\x{1D07F}]`)
+
+func withItsSymbolsFree(text string) string {
+	return symbol.ReplaceAllStringFunc(text, func(found string) string {
+		return fmt.Sprintf("<U+%04X>", []rune(found)[0])
+	})
 }
 
 var (
@@ -128,7 +138,7 @@ func asMeant(given string) string {
 		if len(found) == 2 {
 			meant = found[1:]
 		} else if len(found) > 2 {
-			meant = visibleInALine(string(util.ResolveEntityNames(util.ResolveNumericReferences([]byte(found)))))
+			meant = withItsSymbolsFree(visibleInALine(string(util.ResolveEntityNames(util.ResolveNumericReferences([]byte(found))))))
 		}
 		var kept strings.Builder
 		for _, character := range meant {
@@ -153,6 +163,18 @@ func (s *styling) rewriteText(found *ast.Text) {
 	} else if found.SoftLineBreak() {
 		s.prose.WriteString(lineGoesOn)
 	}
+}
+
+// endParagraph parts the paragraphs of one item of a list, which glamour puts together.
+func (s *styling) endParagraph(node ast.Node) {
+	next := node.NextSibling()
+	if node.Kind() != ast.KindParagraph || node.Parent().Kind() != ast.KindListItem || next == nil || next.Kind() != ast.KindParagraph {
+		return
+	}
+	end := node.Lines().At(node.Lines().Len() - 1).Stop
+	s.prose.Write(s.source[s.taken:end])
+	s.prose.WriteString(lineIsBroken + lineIsBroken)
+	s.taken = end
 }
 
 func segments(all ...text.Segment) *text.Segments {
@@ -262,7 +284,10 @@ var (
 func wrapped(line string, width int) string {
 	below := notOfAQuote.ReplaceAllString(marker.FindString(escapes.Strip(line)), " ")
 	lines := brokenAtSpaces(line, width, width-lipgloss.Width(below))
-	return strings.Join(lines, "\n"+below)
+	for n, line := range lines[1:] {
+		lines[n+1] = strings.TrimRight(below+line, " ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // isCopiedWhole is true for an address, a path and a code: glamour puts the unbreakable space around a code.
