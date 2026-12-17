@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	escapes "github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/ast"
 	extended "github.com/yuin/goldmark/extension/ast"
 )
 
@@ -26,7 +27,12 @@ func (s *styling) lay(found *extended.Table) error {
 			if cell.Lines().Len() > 0 {
 				at := cell.Lines().At(0)
 				start, end = min(start, at.Start), max(end, at.Stop)
-				raw = strings.ReplaceAll(string(at.Value(s.source)), `\|`, "|")
+				inside := styling{source: s.source, taken: at.Start}
+				if err := ast.Walk(cell, inside.visit); err != nil {
+					return err
+				}
+				inside.prose.Write(s.source[inside.taken:at.Stop])
+				raw = strings.ReplaceAll(inside.prose.String(), `\|`, "|")
 			}
 			shown, err := s.inCell(raw)
 			if err != nil {

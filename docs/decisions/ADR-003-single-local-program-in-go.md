@@ -68,6 +68,9 @@ machine, because it is a single binary.
   `chroma`, which colors code and reads all its languages and styles as the program starts, whether they are used or not; no version
   of it up to 2.27.0 does otherwise. `go-runewidth`, which cost more than that in other versions, builds its table only when it is needed
   since the one that the forms already brought, and so is not pinned.
+- `lipgloss`, which the forms and `glamour` need, runs `tmux info` as the program starts, with the `tmux` of the `PATH`, when the output is a
+  terminal inside tmux and `COLORTERM` does not say `truecolor`. It is the one program that xp runs and nobody confirmed; the library has no way
+  to turn it off. `xp mcp` does not, because its output is not a terminal.
 - There are fewer MCP servers written in Go than in TypeScript or Python, so fewer ready-made
   examples. Verified on 2026-12-13: the official SDK is at version 1.9.1 and covers what this
   project uses, typed tools over standard input and output.

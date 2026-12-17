@@ -1,11 +1,11 @@
 package main
 
 import (
-	"html"
 	"io"
 	"os"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/glamour/v2"
 	"charm.land/glamour/v2/ansi"
@@ -35,8 +35,9 @@ func shownAt(out io.Writer, markdown string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The environment says how many colors there are. Detect would also run, inside tmux, the one that is in the PATH.
 	var shown strings.Builder
-	_, err = (&colorprofile.Writer{Forward: &shown, Profile: colorprofile.Detect(out, os.Environ())}).WriteString(whole)
+	_, err = (&colorprofile.Writer{Forward: &shown, Profile: colorprofile.Env(os.Environ())}).WriteString(whole)
 	return shown.String(), err
 }
 
@@ -60,7 +61,7 @@ func styled(markdown string, width int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s := styling{width: width, glamour: renderer, source: []byte(withEntitiesVisible(markdown))}
+	s := styling{width: width, glamour: renderer, source: []byte(markdown)}
 	context := parser.NewContext()
 	document := markdownOfGitHub.Parser().Parse(text.NewReader(s.source), parser.WithContext(context))
 	s.references = context.References()
@@ -78,15 +79,17 @@ func (s *styling) visit(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		return ast.WalkContinue, nil
 	}
 	switch found := node.(type) {
+	case *ast.Text:
+		s.rewriteText(found)
 	case *ast.FencedCodeBlock, *ast.CodeBlock:
-		s.rewrite(node.Lines(), ofCode)
+		s.rewrite(node.Lines(), ofCode.Replace)
 	case *ast.HTMLBlock:
-		s.rewrite(found.Lines(), ofHTML)
+		s.rewrite(found.Lines(), ofHTML.Replace)
 		if found.HasClosure() {
-			s.rewrite(segments(found.ClosureLine), ofHTML)
+			s.rewrite(segments(found.ClosureLine), ofHTML.Replace)
 		}
 	case *ast.RawHTML:
-		s.rewrite(found.Segments, ofHTML)
+		s.rewrite(found.Segments, ofHTML.Replace)
 	case *extended.Table:
 		if found.Parent().Kind() != ast.KindDocument {
 			break
@@ -98,12 +101,59 @@ func (s *styling) visit(node ast.Node, entering bool) (ast.WalkStatus, error) {
 
 const unbreakable = "\u00a0"
 
+// Glamour takes a backslash out of a code, decodes an entity there, leaves out what looks like HTML, as <name>, and keeps
+// some of the escapes of a text. A character that it must not touch goes through it as a symbol that no text has, and which
+// for markdown is punctuation too.
+const firstUntouched = 0x1D000
+
+func untouched(character byte) string {
+	return string(rune(firstUntouched + int(character)))
+}
+
 var (
-	// The lines of a code are not broken, and glamour takes a backslash out of them.
-	ofCode = strings.NewReplacer(" ", unbreakable, `\`, `\\`)
-	// What looks like HTML, as <name>, glamour leaves out.
-	ofHTML = strings.NewReplacer("<", `\<`)
+	ofCodeSpan = strings.NewReplacer(`\`, untouched('\\'), "&", untouched('&'))
+	// The lines of a code are not broken.
+	ofCode = strings.NewReplacer(" ", unbreakable, `\`, untouched('\\'), "&", untouched('&'))
+	ofHTML = strings.NewReplacer("<", untouched('<'), `\`, untouched('\\'), "&", untouched('&'))
+
+	lineGoesOn, lineIsBroken = untouched(' '), untouched('\n')
+
+	escapeEntityOrMark = regexp.MustCompile(escapeOrEntity.String() + `|[&\\]`)
 )
+
+// asMeant is a text with its escapes and its entities as a reader of markdown shows them.
+func asMeant(given string) string {
+	return escapeEntityOrMark.ReplaceAllStringFunc(given, func(found string) string {
+		meant := found
+		if len(found) == 2 {
+			meant = found[1:]
+		} else if len(found) > 2 {
+			meant = visibleInALine(string(util.ResolveEntityNames(util.ResolveNumericReferences([]byte(found)))))
+		}
+		var kept strings.Builder
+		for _, character := range meant {
+			if character < utf8.RuneSelf && strings.ContainsRune("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", character) {
+				kept.WriteString(untouched(byte(character)))
+			} else {
+				kept.WriteRune(character)
+			}
+		}
+		return kept.String()
+	})
+}
+
+func (s *styling) rewriteText(found *ast.Text) {
+	if found.Parent().Kind() == ast.KindCodeSpan {
+		s.rewrite(segments(found.Segment), ofCodeSpan.Replace)
+		return
+	}
+	s.rewrite(segments(found.Segment), asMeant)
+	if found.HardLineBreak() {
+		s.prose.WriteString(lineIsBroken)
+	} else if found.SoftLineBreak() {
+		s.prose.WriteString(lineGoesOn)
+	}
+}
 
 func segments(all ...text.Segment) *text.Segments {
 	list := text.NewSegments()
@@ -111,10 +161,10 @@ func segments(all ...text.Segment) *text.Segments {
 	return list
 }
 
-func (s *styling) rewrite(lines *text.Segments, as *strings.Replacer) {
+func (s *styling) rewrite(lines *text.Segments, as func(string) string) {
 	for _, line := range lines.Sliced(0, lines.Len()) {
 		s.prose.Write(s.source[s.taken:line.Start])
-		s.prose.WriteString(as.Replace(string(s.source[line.Start:line.Stop])))
+		s.prose.WriteString(as(string(s.source[line.Start:line.Stop])))
 		s.taken = line.Stop
 	}
 }
@@ -133,7 +183,7 @@ func (s *styling) endProse(at int) error {
 	}
 	lines := strings.Split(shown, "\n")
 	for n, line := range lines {
-		lines[n] = wrapped(strings.TrimRight(line, " "), s.width)
+		lines[n] = wrapped(strings.TrimRight(strings.ReplaceAll(line, lineIsBroken, "\n"), " "), s.width)
 	}
 	s.parts = append(s.parts, strings.Trim(strings.Join(lines, "\n"), "\n"))
 	return nil
@@ -142,34 +192,65 @@ func (s *styling) endProse(at int) error {
 func (s *styling) render(prose string) (string, error) {
 	// What a link refers to may be in another part.
 	for _, one := range s.references {
-		prose = "[" + string(one.Label()) + "]: <" + string(one.Destination()) + ">\n\n" + prose
+		for _, label := range []string{string(one.Label()), asMeant(string(one.Label()))} {
+			prose = "[" + label + "]: <" + string(one.Destination()) + ">\n\n" + prose
+		}
 	}
-	return s.glamour.Render(prose)
+	shown, err := s.glamour.Render(prose)
+	if err != nil {
+		return "", err
+	}
+	shown = endOfLine.ReplaceAllStringFunc(shown, func(end string) string {
+		sequences := strings.Join(sequence.FindAllString(end, -1), "")
+		if strings.HasPrefix(end, lineIsBroken) {
+			return lineIsBroken + sequences
+		}
+		return " " + sequences
+	})
+	return restored(clickable(shown)), nil
+}
+
+// restored has the characters that were untouched, but not yet the ends of the lines.
+func restored(shown string) string {
+	return strings.Map(func(character rune) rune {
+		if character > firstUntouched+' ' && character < firstUntouched+utf8.RuneSelf {
+			return character - firstUntouched
+		}
+		return character
+	}, shown)
+}
+
+var (
+	sequence  = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
+	endOfLine = regexp.MustCompile(`[` + lineGoesOn + lineIsBroken + `](?:` + sequence.String() + `| )*(?:\n(?:` + sequence.String() + `|[ │])*)?`)
+	link      = regexp.MustCompile(`(\x1b\]8;[^;]*;)([^\a]*)\a([^\a]*)(\x1b\]8;;\a)`)
+	ofTheWeb  = regexp.MustCompile(`(?i)^(https?|mailto):`)
+)
+
+// clickable leaves to be clicked only the links of the web and of the mail, with no space where the line could be broken.
+func clickable(shown string) string {
+	return link.ReplaceAllStringFunc(shown, func(whole string) string {
+		parts := link.FindStringSubmatch(whole)
+		address, seen := parts[2], parts[3]
+		if seen == address {
+			seen = strings.ReplaceAll(seen, " ", unbreakable)
+		}
+		if !ofTheWeb.MatchString(address) {
+			return seen
+		}
+		return parts[1] + strings.ReplaceAll(address, " ", "%20") + "\a" + seen + parts[4]
+	})
 }
 
 // inCell gives to glamour only what has something for it, because a table has many cells.
 func (s *styling) inCell(cell string) (string, error) {
 	if !strings.ContainsAny(cell, "\\*_~<&[`") && !strings.Contains(cell, "://") {
-		return cell, nil
+		return restored(cell), nil
 	}
 	// After something, no mark is taken as one of the start of a line, such as that of a list.
 	const before = "\u2060"
 	shown, err := s.render(before + " " + cell)
 	return strings.TrimSpace(strings.Replace(shown, before, "", 1)), err
-}
-
-var entity = regexp.MustCompile(`&#?\w+;?`)
-
-// withEntitiesVisible finds the ones that markdown, or glamour, would turn into what a terminal obeys.
-func withEntitiesVisible(markdown string) string {
-	return entity.ReplaceAllStringFunc(markdown, func(found string) string {
-		for _, meant := range []string{html.UnescapeString(found), string(util.ResolveNumericReferences([]byte(found)))} {
-			if shown := visible(meant); shown != meant {
-				return shown
-			}
-		}
-		return found
-	})
 }
 
 var (
@@ -186,11 +267,10 @@ func wrapped(line string, width int) string {
 
 // isCopiedWhole is true for an address, a path and a code: glamour puts the unbreakable space around a code.
 func isCopiedWhole(word string) bool {
-	return strings.ContainsAny(word, "/"+unbreakable)
+	return strings.ContainsAny(word, "/"+unbreakable) || strings.Contains(word, "mailto:")
 }
 
-// brokenAtSpaces leaves an address whole, for the terminal to go
-// on with it in the next row. The first line may have another width than the others.
+// brokenAtSpaces leaves an address whole, for the terminal to go on with it in the next row. The first line may have another width than the others.
 func brokenAtSpaces(line string, first, others int) []string {
 	var lines strings.Builder
 	at, room, isBlank := 0, first, true
@@ -227,7 +307,7 @@ func styleOfBothBackgrounds() ansi.StyleConfig {
 	color := func(number string) *string { return &number }
 	style := styles.DarkStyleConfig
 	style.Document.Color = nil
-	style.Heading.Color = color("33")
+	style.Heading.Color = color("27")
 	style.H6.Color = color("29")
 	style.LinkText.Color = color("29")
 	style.Image.Color = color("162")

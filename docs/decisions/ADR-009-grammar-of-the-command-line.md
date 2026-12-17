@@ -112,7 +112,8 @@ so a person could not find the name of a record to act on it.
   - The colors are read on a light and on a dark background; those of the tables are the ones that the person gave to the terminal. It is not
     asked for its background: one that does not answer holds the command, and a late answer ends in the next line that the person types.
   - An address, a path and the lines of a code are not broken. What is wider than the window goes on in the next row by the terminal
-    itself, which copies it whole; an address can also be clicked where the terminal knows how.
+    itself, which copies it whole; one of `http`, `https` or `mailto` can also be clicked where the terminal knows how.
+  - What is seen is what a reader of markdown shows: escapes and entities are resolved in a text, and not inside a code.
   - What a terminal would obey in a text is shown, as `␛` or `<U+202E>`, and not passed on, in the markdown too; at a terminal also what an entity
     such as `&#27;` would become. The data of `--output` is shown so only at a terminal; in a pipe or a file its bytes stay as they are.
   - The places of the criteria in `list criteria` are written out and not a numbered list, because markdown counts the items by itself.

@@ -186,12 +186,73 @@ func TestNothingOfATextReachesTheTerminalAsACommand(t *testing.T) {
 	if left := ours.ReplaceAllString(got, ""); visible(left) != left {
 		t.Errorf("without the style the text is %q, want nothing in it that a terminal obeys", left)
 	}
-	if seen := escapes.Strip(got); !strings.Contains(seen, "<U+009B>31mred, ␛[31mred, ␛[31mred, <U+009B>31mred, <U+200F>right and  ␛[2J␛[2J") {
+	if seen := escapes.Strip(got); !strings.Contains(seen, "<U+009B>31mred, ␛[31mred, &#x1B[31mred, <U+009B>31mred, <U+200F>right and  ␛[2J&#27;[2J") {
 		t.Errorf("what is seen is\n%s\nwant the characters shown", seen)
 	}
 	for _, link := range regexp.MustCompile(`\x1b\]8;[^\a\x1b]*\a`).FindAllString(got, -1) {
 		if inside := strings.Trim(link, "\x1b\a"); visible(inside) != inside {
 			t.Errorf("the link %q has what a terminal obeys", link)
+		}
+	}
+}
+
+func TestATextIsSeenAsAMarkdownReaderShowsIt(t *testing.T) {
+	const marks = "\\!\\\"\\#\\$\\%\\&\\'\\(\\)\\*\\+\\,\\-\\.\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~"
+	for given, want := range map[string]string{
+		"# " + inline("Move ~/.xp to ~/.config/<app>"): "Move ~/.xp to ~/.config/<app>",
+		"# " + inline("R&D of <name>, &lt; and \\~"):   "R&D of <name>, &lt; and \\~",
+		"- " + marks + ".": "• !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~.",
+		"| TITLE |\n|---|\n| " + marks + " `a\\|b \\&lt;` |": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~  a|b \\&lt;",
+		"C:\\dir &copy; &copy 1 &lt;b&gt; &amp;lt; *\\\"a*.": "C:\\dir © &copy 1 <b> &lt; \"a.",
+		"In code: `&lt;`, `&#27;[2J` and `\\~`.":             "In code:  &lt; ,  &#27;[2J  and  \\~ .",
+		"```\n&lt; &#27; \\~\n```":                           "&lt; &#27; \\~",
+		"See [R&D] and [it][R&D].\n\n[R&D]: https://a.org/b": "See R&D https://a.org/b and it https://a.org/b.",
+	} {
+		if got := seenIn(t, 80, given); !strings.Contains(got, want) {
+			t.Errorf("%s\nis seen as\n%s\nwant %q in it", given, got, want)
+		}
+	}
+}
+
+func TestALineThatThePersonBrokeStaysBroken(t *testing.T) {
+	const want = `
+  One
+  two three **
+  four
+
+  • Five
+    six seven
+
+`
+	if got := seenIn(t, 60, "One  \ntwo\nthree \\*\\*\\\nfour\n\n- **Five**  \n  six\n  seven\n"); got != want {
+		t.Errorf("the text is\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestOnlyAnAddressOfTheWebOrOfTheMailIsClicked(t *testing.T) {
+	for address, target := range map[string]string{
+		"https://example.com/a b of many words/c": "https://example.com/a%20b%20of%20many%20words/c",
+		"HTTP://example.com/a":                    "HTTP://example.com/a",
+		"mailto:ana@example.com":                  "mailto:ana@example.com",
+		"file:///etc/a file of many words":        "",
+		"docs/a file of many words.md":            "",
+		"ssh://example.com":                       "",
+	} {
+		for width := 20; width < 60; width++ {
+			got := styledIn(t, width, "A text that says where [it is](<"+address+">) to who reads it.")
+
+			var targets []string
+			for _, found := range regexp.MustCompile(`\x1b\]8;([^\a]*)\a`).FindAllStringSubmatch(got, -1) {
+				if _, at, _ := strings.Cut(found[1], ";"); at != "" {
+					targets = append(targets, at)
+				}
+			}
+			if target == "" && strings.Contains(got, "\x1b]8") || target != "" && (len(targets) == 0 || strings.Trim(strings.Join(targets, "\n"), "\n") != strings.TrimSpace(strings.Repeat(target+"\n", len(targets)))) {
+				t.Errorf("in %d columns the targets of %s are %q, want %q", width, address, targets, target)
+			}
+			if seen := escapes.Strip(got); !strings.Contains(seen, address) {
+				t.Errorf("in %d columns the address %s is seen as\n%s\nwant it whole", width, address, seen)
+			}
 		}
 	}
 }
