@@ -68,7 +68,7 @@ func TestSecretsAndWhatIsGeneratedBesideASpikeStayOutByDefault(t *testing.T) {
 		"node_modules/a/index.js", ".venv/a.py", "__pycache__/a.pyc", ".gradle/a", ".cache/a",
 	}
 	taken := []string{
-		".env.example", ".terraform.lock.hcl", "bin/a", "build/a", "credentials/a.go", "dist/a", "id_rsa.pub", "kubeconfig.go", "lib/a", "main.tf", "out/a",
+		".env.example", ".env.sample", ".env.template", ".terraform.lock.hcl", "bin/a", "build/a", "credentials/a.go", "dist/a", "id_rsa.pub", "kubeconfig.go", "lib/a", "main.tf", "out/a",
 		"package.json", "target/a", "vendor/a",
 	}
 	store, root := twoIterationsWithASpike(t)
