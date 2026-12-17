@@ -499,8 +499,9 @@ notes list only the subjects that start with `feat` or `fix`. Such a commit alon
 whose notes hold only the pull requests it brings.
 
 The job pushes the tag before it publishes the release. When a release fails after that, run the job
-again: it finds the last tag without a release and publishes it, with the same notes. Otherwise the
-next push to `master` publishes it, before its own release. A failure while the files are sent may
+again: when the latest tag has no release, it publishes it, with the same notes. Otherwise the
+next push to `master` publishes it, before its own release. A tag that can never be published, such as one
+whose own commit has a broken `.goreleaser.yaml`, stops every later run: delete it on GitHub. A failure while the files are sent may
 also leave a draft on GitHub, which only who can write to the repository sees: delete it by hand.
 
 Each release ([GoReleaser](https://goreleaser.com), configured in
