@@ -1,8 +1,10 @@
 package records
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,10 +32,17 @@ type Criterion struct {
 	isBlock bool
 	// As it is written, or nothing.
 	client string
+	// A start of the client that is not read as the mark, as it is written.
+	odd string
 }
 
 // A box is what GitHub reads as one, and then it has a mark or a space inside. An empty one is not, and a box takes its place.
-var headOfCriterion = regexp.MustCompile(`(?i)^(?:\[([ x]?)\](?:\s+|$))?(\(client(?:,\s*(\d[^)]*))?\)\s*)?`)
+var (
+	boxOfCriterion = regexp.MustCompile(`(?i)^\[([ x]?)\](?:\s+|$)`)
+	markOfClient   = regexp.MustCompile(`(?i)^\(client(?:, (\d{4}-\d{2}-\d{2}))?\)\s*`)
+	// What a person may have meant as the mark, so that it is never taken for a criterion that anybody may tick.
+	startOfClient = regexp.MustCompile(`(?i)^[*_]*\(\s*client\s*(?:\)|,[^)\n]*\)?)[*_]*`)
+)
 
 // Outside a list GitHub shows no box, so a mark there counts for nothing; a line that starts with one is a criterion.
 var boxWithNoList = regexp.MustCompile(`^ {0,3}\[[ xX]?\]\s+`)
@@ -103,6 +112,24 @@ func inAList(section string) string {
 	return strings.Join(lines, "")
 }
 
+// oddMarks are the problems of a section whose criteria start as of the client and cannot be read so.
+func oddMarks(section string) []Problem {
+	var found []Problem
+	for _, c := range criteriaOf(inAList(section)) {
+		if c.odd != "" {
+			found = append(found, Problem{Text: fmt.Sprintf("the acceptance criterion %d starts with %s, which is not read as the mark of the client; "+
+				"write (client), or (client, 2026-12-17) with the day on which they validated it", c.Place, strconv.Quote(c.odd))})
+		}
+	}
+	return found
+}
+
+// isDay is also of no day, which the mark of the client may leave out.
+func isDay(text string) bool {
+	_, err := time.Parse(time.DateOnly, text)
+	return text == "" || err == nil
+}
+
 func listsIn(section []byte) []ast.Node {
 	var lists []ast.Node
 	for node := blocks.Parse(text.NewReader(section)).FirstChild(); node != nil; node = node.NextSibling() {
@@ -136,15 +163,19 @@ func criterionIn(item ast.Node, source []byte) Criterion {
 	c := Criterion{start: first.Pos(), end: first.Pos(), isBlock: kind != ast.KindParagraph && kind != ast.KindTextBlock}
 	if !c.isBlock {
 		written := string(source[c.start:first.Lines().At(first.Lines().Len()-1).Stop])
-		head := headOfCriterion.FindStringSubmatch(written)
-		c.end += len(head[0])
-		c.hasBox, c.IsMet = head[1] != "", strings.EqualFold(head[1], "x")
-		c.client = strings.TrimSpace(head[2])
-		c.IsOfClient = c.client != ""
-		if _, err := time.Parse(time.DateOnly, head[3]); err == nil {
-			c.ValidatedOn = head[3]
+		if box := boxOfCriterion.FindStringSubmatch(written); box != nil {
+			c.end += len(box[0])
+			c.hasBox, c.IsMet = box[1] != "", strings.EqualFold(box[1], "x")
 		}
-		c.Text = strings.Join(strings.Fields(written[len(head[0]):]), " ")
+		rest := written[c.end-c.start:]
+		if mark := markOfClient.FindStringSubmatch(rest); mark != nil && isDay(mark[1]) {
+			c.end += len(mark[0])
+			c.client, c.ValidatedOn = strings.TrimSpace(mark[0]), mark[1]
+		} else {
+			c.odd = startOfClient.FindString(rest)
+		}
+		c.IsOfClient = c.client != "" || c.odd != ""
+		c.Text = strings.Join(strings.Fields(written[c.end-c.start:]), " ")
 		first = first.NextSibling()
 	}
 	for ; c.Text == "" && first != nil; first = first.NextSibling() {

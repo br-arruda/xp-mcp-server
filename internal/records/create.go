@@ -144,6 +144,12 @@ func (p Project) refuse(file string, content []byte, before []Problem, texts []g
 				"it has a heading of level 2, which starts another section, or a block, such as a code fence, that does not close; use headings of level 3",
 				"## "+p.Settings.Sections[text.name])}
 		}
+		if text.name == acceptanceCriteria {
+			if odd := oddMarks(wanted); len(odd) > 0 {
+				odd[0].Path = file
+				return odd[0]
+			}
+		}
 	}
 	var refusals []error
 	for _, problem := range problems {

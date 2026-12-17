@@ -66,10 +66,8 @@ func (m Marks) refuse(held records.Item) error {
 			return fmt.Errorf("the acceptance criterion %d is given both as met and as not met", place)
 		}
 	}
-	if m.ValidatedOn != "" {
-		if _, err := time.Parse(time.DateOnly, m.ValidatedOn); err != nil {
-			return ArgumentError{Argument: "validated_on", After: fmt.Sprintf(" is %q; give a day as 2026-12-17", m.ValidatedOn)}
-		}
+	if m.ValidatedOn != "" && !isDayGone(m.ValidatedOn) {
+		return ArgumentError{Argument: "validated_on", After: fmt.Sprintf(" is %q, a day after today or none; give the day on which they validated it, as 2026-12-17", m.ValidatedOn)}
 	}
 	ofClient := slices.DeleteFunc(criteria, func(c records.Criterion) bool { return !c.IsOfClient || !slices.Contains(m.Met, c.Place) })
 	if len(ofClient) > 0 && m.ValidatedOn == "" {
@@ -118,16 +116,26 @@ func refuseNotMet(held records.Item) error {
 		held.Number, listedCriteria(notMet))
 }
 
-// refuseNotSaid is for a text that may be of an assistant: that the client validated something is said with the day. What the
-// person had ticked stays as it was.
+// isDayGone is of a day as 2026-12-17 that is not after today, on this host.
+func isDayGone(day string) bool {
+	_, err := time.Parse(time.DateOnly, day)
+	return err == nil && day <= time.Now().Format(time.DateOnly)
+}
+
+// refuseNotSaid is for a text that may be of an assistant: that the client validated something is said with a day that came.
+// What was already met, with the same words, stays as it was. A criterion of the client may come with other words, or in
+// another place, so both are looked at.
 func refuseNotSaid(before, after string) error {
-	was := map[string]records.Criterion{}
-	for _, c := range (records.Item{AcceptanceCriteria: before}).Criteria() {
-		was[c.Text] = c
+	old := (records.Item{AcceptanceCriteria: before}).Criteria()
+	byText := map[string]records.Criterion{}
+	for _, c := range old {
+		byText[c.Text] = c
 	}
 	for _, c := range (records.Item{AcceptanceCriteria: after}).Criteria() {
-		held := was[c.Text]
-		if c.IsMet && c.ValidatedOn == "" && (c.IsOfClient || held.IsOfClient) && !held.IsMet {
+		same, kept := byText[c.Text]
+		wasOfClient := kept && same.IsOfClient || c.Place <= len(old) && old[c.Place-1].IsOfClient
+		isTicked := c.IsMet && (!kept || !same.IsMet)
+		if isTicked && (c.IsOfClient || wasOfClient) && !isDayGone(c.ValidatedOn) {
 			return fmt.Errorf("only the person can validate the acceptance criterion %d, %q: ask them, and only with their yes mark it, "+
 				"with the day on which they did, as in - [x] (client, 2026-12-17)", c.Place, firstWords(c.Text))
 		}

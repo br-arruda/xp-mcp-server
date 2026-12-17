@@ -2,6 +2,7 @@ package records_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,14 +32,18 @@ func TestACriterionIsAnItemOfAListAtTheFirstLevelOfTheSection(t *testing.T) {
 		"Before:\n\n* [x] One.\n\nBetween.\n\n### More\n\n1. [ ] Two.\n2) [x] Three.\n\nAfter.":      {{text: "One.", isMet: true}, {text: "Two."}, {text: "Three.", isMet: true}},
 		"It works\nfor everybody.\n\nAnd always.":                                                    {{text: "It works for everybody."}},
 		"[x] It works.\n\nAlways.":                                           {{text: "It works."}},
-		"[ ] One.\n[x] Two,\nlong.":                                          {{text: "One."}, {text: "Two, long."}},
 		"[x] (client, 2026-12-17) It works.":                                 {{"It works.", false, true, "2026-12-17"}},
 		"- [] One.\n- [y] Two.\n- [x]Three.\n- [x](a.md) Four.":              {{text: "One."}, {text: "[y] Two."}, {text: "[x]Three."}, {text: "[x](a.md) Four."}},
 		"- One.\n-\n- [ ]\n- Two.":                                           {{text: "One."}, {text: "Two."}},
 		"> - [ ] Quoted.\n\n```\n- [ ] Code.\n```\n\n- [x] One.":             {{text: "One.", isMet: true}},
 		"- [ ] (client) One.\n- (Client) Two.\n- [ ] (client-side) Three.":   {{text: "One.", isOfClient: true}, {text: "Two.", isOfClient: true}, {text: "(client-side) Three."}},
 		"- [x] (client, 2026-12-17) One.\n- [x] (client) Two.":               {{"One.", true, true, "2026-12-17"}, {"Two.", true, true, ""}},
-		"- [x] (client, 17/12/2026) One.\n- [x] (client, server) They talk.": {{"One.", true, true, ""}, {"(client, server) They talk.", true, false, ""}},
+		"- [x] (client, 17/12/2026) One.\n- [x] (client, server) They talk.": {{"(client, 17/12/2026) One.", true, true, ""}, {"(client, server) They talk.", true, true, ""}},
+		"- [x] **(client)** One.\n- [x] ( Client ) Two.\n- [x] (client , 2026-12-17) Three.": {
+			{"**(client)** One.", true, true, ""}, {"( Client ) Two.", true, true, ""}, {"(client , 2026-12-17) Three.", true, true, ""},
+		},
+		"- [x] (client, 2026-13-45) One.": {{"(client, 2026-13-45) One.", true, true, ""}},
+		"[ ] One.\n[x] Two,\nlong.":       {{text: "One."}, {text: "Two, long."}},
 	} {
 		if got := readCriteria(text); !slices.Equal(got, want) {
 			t.Errorf("criteria of %q = %+v, want %+v", text, got, want)
@@ -85,6 +90,19 @@ func TestACriterionGivenWithNoBoxGetsOneWhenItIsWritten(t *testing.T) {
 		}
 		if again := records.MarkCriteria(want, nil, nil, ""); again != want {
 			t.Errorf("%q written again = %q, want it the same", want, again)
+		}
+	}
+}
+
+func TestAMarkOfTheClientThatIsNotReadAsOneIsRefusedSayingItsForm(t *testing.T) {
+	project := read(t, sampleTree())
+	for given, form := range map[string]string{
+		"- (client, Ana) Two.": "(client, Ana)", "- [ ] **(client)** Two.": "**(client)**", "- [ ] ( client ) Two.": "( client )",
+		"- [x] (client, today) Two.": "(client, today)", "- [x] (client , 2026-12-17) Two.": "(client , 2026-12-17)",
+	} {
+		_, err := project.NewStory(records.NewStory{Iteration: 6, Title: "Story", AcceptanceCriteria: "- One.\n" + given})
+		if err == nil || !strings.Contains(err.Error(), "criterion 2 starts with "+strconv.Quote(form)) || !strings.Contains(err.Error(), "(client, 2026-12-17)") {
+			t.Errorf("a story created with %q: %v, want the form refused", given, err)
 		}
 	}
 }

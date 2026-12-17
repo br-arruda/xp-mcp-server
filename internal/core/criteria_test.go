@@ -3,6 +3,7 @@ package core_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -53,7 +54,7 @@ func TestAMarkThatCannotBeGivenIsRefusedAndChangesNothing(t *testing.T) {
 		{"1", core.Marks{NotMet: []int{0}}, "no acceptance criterion 0"},
 		{"1", core.Marks{Met: []int{1}, NotMet: []int{1}}, "both as met and as not met"},
 		{"1", core.Marks{Met: []int{1, 2}}, "2. (client) Two.\nAsk them, and only with their yes give the argument \"validated_on\""},
-		{"1", core.Marks{Met: []int{2}, ValidatedOn: "yesterday"}, `"validated_on" is "yesterday"; give a day as 2026-12-17`},
+		{"1", core.Marks{Met: []int{2}, ValidatedOn: "yesterday"}, `"validated_on" is "yesterday", a day after today or none`},
 		{"1", core.Marks{Met: []int{1}, ValidatedOn: "2026-12-17"}, `"validated_on" applies only to`},
 		{"2", core.Marks{Met: []int{1}}, "a spike has no acceptance criteria to mark"},
 	} {
@@ -107,6 +108,35 @@ func TestNoTextOfAnAssistantTicksWhatTheClientValidatesWithoutTheDay(t *testing.
 	}
 	if said, err := changeFields(workspace, t, "1", map[string]any{"acceptance_criteria": "- [x] (client, 2026-12-17) Other."}); err != nil || said.AcceptanceCriteria != "- [x] (client, 2026-12-17) Other." {
 		t.Errorf("ChangeItem() = %+v, %v, want the day to be enough", said, err)
+	}
+}
+
+func TestNoTickOfWhatTheClientValidatesGoesWithoutARealDay(t *testing.T) {
+	workspace := newProject(t)
+	createStoryWith(t, workspace, "- One.\n- (client) The mail arrives.")
+	text := readText(t, workspace, core.ItemName{Number: "1"})
+	before := files(t)
+	for _, ticked := range []string{
+		"- [x] (client, 2099-01-01) The mail arrives.", "- [x] The mail arrives.", "- [x] A mail arrives", "- [x] (client) The mail arrives.",
+	} {
+		criteria := "- [ ] One.\n" + ticked
+		_, changed := changeFields(workspace, t, "1", map[string]any{"acceptance_criteria": criteria})
+		_, written := workspace.ChangeText(core.TextChange{Number: "1", Version: text.Version, Text: strings.Replace(text.Text, "- [ ] One.\n- [ ] (client) The mail arrives.", criteria, 1)})
+		for name, err := range map[string]error{"ChangeItem()": changed, "ChangeText()": written} {
+			checkRefused(t, name+" with "+ticked, err, "only the person can validate the acceptance criterion 2")
+		}
+		if strings.Contains(ticked, "(client") {
+			_, created := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "Other", AcceptanceCriteria: "- (client) Before.\n" + ticked})
+			checkRefused(t, "CreateStory() with "+ticked, created, "only the person can validate the acceptance criterion 2")
+		}
+	}
+	_, future := mark(workspace, t, "1", core.Marks{Met: []int{2}, ValidatedOn: "2099-01-01"})
+	checkRefused(t, "a mark on a day to come", future, `"validated_on" is "2099-01-01", a day after today`)
+	checkSameFiles(t, before)
+
+	today := time.Now().Format(time.DateOnly)
+	if said, err := changeFields(workspace, t, "1", map[string]any{"acceptance_criteria": "- [x] One.\n- [x] (client, " + today + ") The mail arrives."}); err != nil || !strings.Contains(said.AcceptanceCriteria, today) {
+		t.Errorf("ChangeItem() with the day of today = %+v, %v, want it accepted", said, err)
 	}
 }
 
