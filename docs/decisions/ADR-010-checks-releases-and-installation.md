@@ -66,8 +66,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   and that job fails; its check runs.
 - The release job runs only on `master`, so a pull request cannot prove it; every pull request
   validates the release configuration and builds the four platforms without publishing.
-- The tag is pushed before the release is published: when a release fails after that, the tag
-  is deleted on GitHub and the job run again.
+- The tag is pushed before the release is published. When a release fails after that, the next
+  run of the job, the same one again or that of a later push, publishes the last tag that has no
+  release before anything else. A draft does not count as a release: GoReleaser leaves one when
+  it stops while it sends the files, the next run publishes a new release beside it, and the
+  draft is deleted by hand.
 - The first release, `v0.1.0`, lists the `feat` and `fix` commits of the whole history.
 - The version and the notes read the commits by two rules: `svu` also counts a breaking mark on
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects

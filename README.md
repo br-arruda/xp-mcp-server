@@ -485,8 +485,10 @@ breaking mark on any type (`refactor!:`) and for `feat:` or `fix:` anywhere in a
 notes list only the subjects that start with `feat` or `fix`. Such a commit alone cuts a release
 whose notes hold only the pull requests it brings.
 
-The job pushes the tag before it publishes the release, so when a release fails after that, running
-the job again finds the tag and releases nothing: delete the tag on GitHub, then run the job again.
+The job pushes the tag before it publishes the release. When a release fails after that, run the job
+again: it finds the last tag without a release and publishes it, with the same notes. Otherwise the
+next push to `master` publishes it, before its own release. A failure while the files are sent may
+also leave a draft on GitHub, which only who can write to the repository sees: delete it by hand.
 
 Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
