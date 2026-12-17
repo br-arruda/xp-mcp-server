@@ -395,6 +395,8 @@ xp list projects
 xp list iterations --status closed
 xp list items
 xp list stories --iteration 1 --status done
+xp list items --only decisions,result --iteration 1
+xp list spikes --only findings --closed-since 2026-12-01 --closed-until 2026-12-17
 xp show 1
 xp show iteration 1
 xp show --only decisions,result 1
@@ -428,6 +430,10 @@ xp setup
 ```
 
 `xp show` prints all the text of the file, and `--only` the sections that you name, by their headings.
+In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions
+and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by
+`--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and
+`--closed-until`, where closed is done or discarded.
 `--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
 own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a

@@ -6,7 +6,8 @@ the command line reserved, so that no label can be one; the flags of the program
 verb that installs the skill. Revised in place on 2026-12-16: items and iterations are named by their
 number, and only a project has a label; the verbs `sync` and `check`; a flag given more
 than once.
-Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone
+Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
+the lists take `--only` too, and are narrowed by days
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -38,6 +39,20 @@ so a person could not find the name of a record to act on it.
   hyphen), in any case; one that is of no section is refused with the ones there are. With `--output json` or `yaml`, a
   section with no field of its own is in `other_sections`, and `--only` keeps the type, the number, the title and
   the version.
+- `xp list items`, `stories` and `spikes` take `--only` with the same names, and it is the view of what came out:
+  `xp list items --only decisions,result --iteration 9`, `xp list spikes --only findings`. It is a flag of the lists, and no
+  verb, because their filters choose the items.
+  - In place of the table there is each item, its title as a heading, with the sections asked for. The order is the one
+    in which they were done, the oldest first, then what is open, then what was discarded; these two say their state.
+  - An item that lacks a section says so and is no refusal, unlike in `show`, because few lists have it in all. Refused is
+    a name that no item chosen has and that is none of the settings.
+  - With `--output json` or `yaml`, each item has the fields of the list and the sections as `show` has them, with
+    `missing_sections`, and `is_unreadable` when its file cannot be read.
+  - `read_iteration` answers the same with `item_sections`, and then no tracks or proposals. The name is another because
+    `--only` in `xp show iteration` is of the text of the iteration itself.
+- The lists of iterations and of items take `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, with a day as
+  `2026-12-17`, of this host and included. Closed is what is done or discarded, as the field `closed_at` says; with
+  `--status done` only the first. `--deleted` takes no filter.
 - `xp edit iteration 3` and `xp edit project` open a folder with all its records. `project` takes no number and no
   label there: as in every command, `--project` names it when there is more than one.
 - `settings` is a type that takes no number, since a project has one set of them.

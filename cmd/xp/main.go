@@ -28,7 +28,7 @@ A flag is given only once, except --acceptance-criteria, --uncertainties and --p
   check                              list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
   list projects                      list the projects of this repository
   list iterations                    list the iterations of the project, open and closed
-  list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done
+  list items|stories|spikes          list the stories and spikes of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
   show [story|spike]                 print a story or a spike whole, or only the sections that --only names
   show iteration                     print an iteration whole, with all its stories and spikes and what can go in parallel, or only the sections that --only names
   show settings                      print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
