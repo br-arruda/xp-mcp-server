@@ -81,7 +81,7 @@ func writeData(w io.Writer, write func(io.Writer) error) error {
 		return err
 	}
 	printed := data.String()
-	if isTerminal(w) {
+	if isReadByAPerson(w) {
 		printed = visible(printed)
 	}
 	_, err := io.WriteString(w, printed)

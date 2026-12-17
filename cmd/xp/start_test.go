@@ -192,6 +192,8 @@ func TestAStartSeesWhoHasTheItemNowHoweverRecentTheLastFetchIs(t *testing.T) {
 }
 
 func TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage(t *testing.T) {
+	// A terminal of which nothing is known, as the one of a CI, is still read by a person.
+	t.Setenv("TERM", "")
 	checkout, remote, on := hosts(t)
 	on("laptop")
 	mustRun(t, checkout, "create", "project", "feature-a")

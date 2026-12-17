@@ -307,6 +307,7 @@ func editorOfManyOpenings(t *testing.T, scripts ...string) (seen func(opening in
 const reasonAbove = "# xp: story 1 was not written. Correct this and save, or close it as it is to leave, with your text kept. These lines are taken out.\n"
 
 func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T) {
+	styledTerminal(t)
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
@@ -448,6 +449,7 @@ func (e *enterOnceThere) Read(p []byte) (int, error) {
 }
 
 func TestAnEditorThatReturnsAtOnceMakesXPWaitForEnter(t *testing.T) {
+	styledTerminal(t)
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
@@ -504,4 +506,12 @@ func TestAnItemFileThatBecameALinkIsGoneAndItsTargetStays(t *testing.T) {
 			}
 		})
 	}
+}
+
+// styledTerminal is one that shows the style, wherever the tests run.
+func styledTerminal(t *testing.T) {
+	t.Helper()
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("XP_STYLE", "none")
 }
