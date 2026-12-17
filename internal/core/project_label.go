@@ -34,7 +34,7 @@ func checkFolderName(name string) error {
 var reservedLabels = func() []string {
 	words := slices.Concat(
 		[]string{"mcp", "backlog", "list", "show", "create", "edit", "move", "status", "close", "delete", "recover", "install", "sync", "check", "setup"},
-		[]string{"project", "projects", "iteration", "iterations", "item", "items", "story", "stories", "spike", "spikes",
+		[]string{"project", "projects", "iteration", "iterations", "item", "items", "story", "stories", "spike", "spikes", "criteria",
 			"text", "settings", "language", "skill"},
 		itemStatuses, []string{statusDeleted}, iterationStatuses, sectionNames)
 	for _, destination := range defaultStorage {

@@ -60,3 +60,40 @@ func TestWhatThePersonTicksInTheEditorNeedsNoDayAndWhatComesFromAFileDoes(t *tes
 		mustRun(t, checkout, "edit", "--not-met", "3", "1")
 	}
 }
+
+func TestListCriteriaPrintsWhatIsLeftFirstWhatHoldsOthersBackAndTheBacklogCountsTheValidations(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "edit", "--acceptance-criteria", criteriaGiven, "1")
+	mustRun(t, checkout, "edit", "--met", "1", "1")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- (client) Four.", "--priority", "high", "Story two")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] Five.", "--depends-on", "1", "Story three")
+
+	for _, run := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"list", "criteria"}, "Project feature-a\n\n" +
+			"Story 1: Story one\n  Iteration 1, ready, normal priority; 1 of 3 met; 1 item waits for it\n  2. Two.\n  3. (client) Three.\n\n" +
+			"Story 2: Story two\n  Iteration 1, ready, high priority; 0 of 1 met\n  1. (client) Four.\n"},
+		{[]string{"list", "criteria", "--client", "--status", "pending", "--iteration", "1", "S001"}, "Project feature-a\n\n" +
+			"Story 1: Story one\n  Iteration 1, ready, normal priority; 1 of 3 met; 1 item waits for it\n  3. (client) Three.\n"},
+		{[]string{"list", "criteria", "3"}, "Project feature-a\n\nNo acceptance criterion chosen is left to meet.\n"},
+		{[]string{"backlog"}, "Project feature-a\n\n2 validations wait for you: xp list criteria --client\n"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, run.args...)
+		if !strings.HasPrefix(stdout, run.want) || stderr != "" || status != 0 {
+			t.Errorf("xp %q: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.want)
+		}
+	}
+	asJSON, _, _ := runXP(t, checkout, "list", "criteria", "--output", "json", "--client", "2")
+	if !strings.Contains(asJSON, `"waiting_items": 0`) || !strings.Contains(asJSON, `"is_of_client": true`) || strings.Contains(asJSON, `"Story one"`) {
+		t.Errorf("xp list criteria --output json printed %s, want story 2 with its fields", asJSON)
+	}
+	mustRun(t, checkout, "edit", "--met", "1", "--validated-on", "2026-12-17", "2")
+	mustRun(t, checkout, "edit", "--met", "3", "--validated-on", "2026-12-17", "1")
+	if backlog, _, _ := runXP(t, checkout, "backlog"); strings.Contains(backlog, "validation") {
+		t.Errorf("xp backlog with no validation waiting printed %q, want no line of them", backlog)
+	}
+}

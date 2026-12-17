@@ -159,7 +159,7 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 // The table has the items of every state together; the other formats keep the states apart.
 func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter) error {
 	return writeTable(w, func(out *printer) {
-		out.printf("Project %s\n", backlog.Project)
+		out.printf("Project %s\n%s", backlog.Project, validationsLine(backlog.WaitingValidations))
 		if len(backlog.Iterations) == 0 {
 			out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
 		}

@@ -397,6 +397,9 @@ xp list items
 xp list stories --iteration 1 --status done
 xp list items --only decisions,result --iteration 1
 xp list spikes --only findings --closed-since 2026-12-01 --closed-until 2026-12-17
+xp list criteria
+xp list criteria --client
+xp list criteria --iteration 1 3
 xp show 1
 xp show iteration 1
 xp show --only decisions,result 1
@@ -447,6 +450,9 @@ Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, a
 met. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box
 gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it
 without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions.
+`xp list criteria` prints the criteria not met of the open stories, with how many of each story are met, first the stories
+that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which
+`xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one story.
 
 A story or a spike is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
 when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to

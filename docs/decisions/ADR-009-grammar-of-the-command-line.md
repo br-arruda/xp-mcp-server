@@ -7,7 +7,8 @@ verb that installs the skill. Revised in place on 2026-12-16: items and iteratio
 number, and only a project has a label; the verbs `sync` and `check`; a flag given more
 than once.
 Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
-the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places
+the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places; `list criteria`,
+which alone among the lists takes a number
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -28,7 +29,10 @@ so a person could not find the name of a record to act on it.
   yaml story 12`): flags come before what is not a flag, and a person adds the type where the
   number is. `create` and `list`, where the type is required, take it right after the verb.
 - `create` takes no number, since xp gives it, but the title; `create project` takes the label.
-- `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`.
+- `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`, `criteria`.
+- `xp list criteria` takes `--iteration`, `--status` of the story and `--client`, and may end with the number of one story,
+  as the other verbs do: `xp list criteria --client 12`. It is a list, and no flag of `show`, because with no number it
+  goes through all the open stories; the other lists take no number, since their filters already choose the items.
 - New kinds of record enter as types, not as verbs: the settings of a project are read with `show` and
   changed with `edit`. `text` is a type only of `edit`, and goes before the type and the number of the record
   it belongs to (`xp edit text iteration 3`).
