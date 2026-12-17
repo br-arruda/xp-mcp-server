@@ -14,13 +14,9 @@ type judgement struct {
 	project records.Project
 	open    []int
 	items   map[int]records.Item
-	// What the files of these say is not all known, and only who waits for whom is taken from it.
-	unsure map[int]bool
 	// For each open item, the open ones that it waits for, directly or not.
-	waits map[int]map[int]bool
-	// A file whose name is wrong may be the one of a number that no item has.
-	isMisnamed bool
-	proposals  []proposal
+	waits     map[int]map[int]bool
+	proposals []proposal
 }
 
 // proposal touches the open items that it speaks of.
@@ -43,39 +39,34 @@ func textsOf(proposals []proposal) []string {
 	return texts
 }
 
+// What cannot be read of one file may make any sentence false.
 func proposalsOf(project records.Project) []proposal {
+	if len(project.Problems) > 0 {
+		return nil
+	}
 	j := judgementOf(project)
 	j.judgeCircles()
 	for _, number := range j.open {
-		if !j.unsure[number] {
-			j.judgePriority(j.items[number])
-			for _, needed := range j.items[number].DependsOn {
-				j.judgeDependency(j.items[number], needed)
-			}
-			j.judgeStay(j.items[number])
+		j.judgePriority(j.items[number])
+		for _, needed := range j.items[number].DependsOn {
+			j.judgeDependency(j.items[number], needed)
 		}
+		j.judgeStay(j.items[number])
 	}
 	return j.proposals
 }
 
 func judgementOf(project records.Project) judgement {
-	j := judgement{project: project, items: map[int]records.Item{}, unsure: map[int]bool{}, waits: map[int]map[int]bool{}}
-	wrong := map[string]bool{}
-	for _, problem := range project.Problems {
-		wrong[problem.Path] = true
-		j.isMisnamed = j.isMisnamed || problem.Record != ""
-	}
+	j := judgement{project: project, items: map[int]records.Item{}, waits: map[int]map[int]bool{}}
 	for _, iteration := range project.Iterations {
 		for _, item := range iteration.Items {
 			j.items[item.Number] = item
-			j.unsure[item.Number] = j.unsure[item.Number] || wrong[item.Path]
 			if iteration.Status != statusClosed && (item.Status == statusPending || item.Status == statusInProgress) {
 				j.open = append(j.open, item.Number)
 			}
 		}
 	}
 	slices.Sort(j.open)
-	j.open = slices.Compact(j.open)
 	needs := map[int][]int{}
 	for _, number := range j.open {
 		needs[number] = slices.DeleteFunc(slices.Clone(j.items[number].DependsOn), func(needed int) bool { return !slices.Contains(j.open, needed) })
@@ -106,7 +97,7 @@ func (j *judgement) judgePriority(item records.Item) {
 	var named []string
 	for _, priority := range Priorities[:slices.Index(Priorities, priorityOf(item))] {
 		for _, number := range j.open {
-			if j.waits[number][item.Number] && !j.inOneCircle(number, item.Number) && !j.unsure[number] && priorityOf(j.items[number]) == priority {
+			if j.waits[number][item.Number] && !j.inOneCircle(number, item.Number) && priorityOf(j.items[number]) == priority {
 				numbers, named = append(numbers, number), append(named, fmt.Sprintf("%d (%s)", number, priority))
 			}
 		}
@@ -120,9 +111,9 @@ func (j *judgement) judgePriority(item records.Item) {
 func (j *judgement) judgeDependency(item records.Item, number int) {
 	needed, exists := j.items[number]
 	switch {
-	case !exists && !j.isMisnamed:
+	case !exists:
 		j.propose([]int{item.Number}, "%d depends on %d, which does not exist; take %d out of what %d depends on, or correct the number", item.Number, number, number, item.Number)
-	case !exists || j.unsure[number] || j.inOneCircle(item.Number, number):
+	case j.inOneCircle(item.Number, number):
 	case needed.Status == statusDiscarded:
 		j.propose([]int{item.Number}, "%d depends on %d, which was discarded; take %d out of what %d depends on, or put another in its place", item.Number, number, number, item.Number)
 	case needed.Status == statusDeleted:

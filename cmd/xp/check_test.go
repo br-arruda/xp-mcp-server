@@ -69,7 +69,8 @@ func TestCheckListsAllThatIsToCorrectInTheProjectWithExitStatusOneAndWritesNothi
 	asText, stderr, status := runXP(t, checkout, "check")
 	asJSON, _, jsonStatus := runXP(t, checkout, "check", "--project", "feature-a", "--output", "json")
 
-	if want := "Project feature-a\n" + problems; asText != want || stderr != "" || status != 1 {
+	unjudged := "\nThe priorities and the dependencies are judged once the files above are right.\n"
+	if want := "Project feature-a\n" + problems + unjudged; asText != want || stderr != "" || status != 1 {
 		t.Errorf("xp check: printed\n%s\nerror output %q, exit status %d; want\n%s\nnothing and 1", asText, stderr, status, want)
 	}
 	answer := decode(t, asJSON)
@@ -108,7 +109,8 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	asJSON := decode(t, mustRun(t, checkout, "check", "--output", "json"))
 	iteration := mustRun(t, checkout, "show", "iteration", "1")
 	mustRun(t, checkout, "create", "iteration", "Second")
-	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: opened")
+	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story three")
+	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: closed\nending: finished")
 	both, _, status := runXP(t, checkout, "check")
 
 	if want := "There is nothing to correct in the records of project feature-a.\n" + toThinkAbout; alone != want {
@@ -122,6 +124,33 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	}
 	if !strings.Contains(both, "\nTo correct by hand:\n") || !strings.HasSuffix(both, toThinkAbout) || status != 1 {
 		t.Errorf("xp check: printed\n%s\nexit status %d; want what is to correct, then\n%s\nand 1", both, status, toThinkAbout)
+	}
+}
+
+func TestWhileAFileHasAProblemOneLineBelowItIsInPlaceOfWhatToThinkAbout(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "edit", "--priority", "low", "1")
+	mustRun(t, checkout, "create", "iteration", "Second")
+	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: opened")
+	unjudged := "\nThe priorities and the dependencies are judged once the files above are right.\n"
+
+	check, _, status := runXP(t, checkout, "check")
+	asJSON, _, _ := runXP(t, checkout, "check", "--output", "json")
+	broken := mustRun(t, checkout, "show", "iteration", "2")
+	sound := mustRun(t, checkout, "show", "iteration", "1")
+
+	for command, printed := range map[string]string{"check": check, "show iteration 2": broken} {
+		if !strings.Contains(printed, "\nTo correct by hand:\n") || !strings.HasSuffix(printed, unjudged) || strings.Contains(printed, "To think about") {
+			t.Errorf("xp %s printed\n%s\nwant what is to correct, and then only\n%s", command, printed, unjudged)
+		}
+	}
+	if strings.Contains(sound, "judged") || strings.Contains(sound, "To think about") || status != 1 {
+		t.Errorf("xp show iteration 1 printed\n%s\nwant nothing of the file of iteration 2; xp check ended with %d, want 1", sound, status)
+	}
+	if answer := decode(t, asJSON); len(answer) != 2 {
+		t.Errorf("xp check --output json printed %s, want only the project and the problems", asJSON)
 	}
 }
 

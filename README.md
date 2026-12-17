@@ -352,7 +352,7 @@ iteration, the lists put a `!` beside its number and say below what to correct, 
 all of it, closed iterations included, and exits with 1 when there is something. It also says, as
 `xp show iteration` does, what to think about in the priorities and the dependencies of what is open, such as an
 item of low priority that one of high priority depends on, a circle, or what may leave an iteration. Those are
-only proposals: they change nothing, and alone exit with 0.
+only proposals: they change nothing, and alone exit with 0. There are none until every file can be read whole.
 
 Deleting and recovering are only for a person at the terminal: the server offers neither, and answers only that
 the number is of a deleted item. `xp delete` removes no file, and `xp recover` brings the item back with the

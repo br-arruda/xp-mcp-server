@@ -44,11 +44,14 @@ func writeCheck(w io.Writer, check core.Check) error {
 		out.printf("Project %s\n", check.Project)
 		writeProblems(&out, check.Problems)
 	}
-	writeProposals(&out, check.Proposals)
+	writeProposals(&out, check.Proposals, check.IsUnjudged)
 	return out.err
 }
 
-func writeProposals(out *printer, proposals []string) {
+func writeProposals(out *printer, proposals []string, isUnjudged bool) {
+	if isUnjudged {
+		out.printf("\nThe priorities and the dependencies are judged once the files above are right.\n")
+	}
 	if len(proposals) > 0 {
 		out.printf("\nTo think about:\n  %s\n", strings.Join(proposals, "\n  "))
 	}

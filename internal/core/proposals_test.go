@@ -46,13 +46,33 @@ func TestWhatIsNotOpenJudgesNoPriority(t *testing.T) {
 	checkProposals(t, workspace)
 }
 
-func TestAPriorityThatCannotBeReadIsNotTakenForNormal(t *testing.T) {
-	workspace := newProject(t)
-	createStories(t, workspace, "1", "high", "high 1", "low", "high 3")
-	replaceByHand(t, "sample/it01/S001.md", "priority: high", "priority: urgent")
-	replaceByHand(t, "sample/it01/S004.md", "priority: high", "priority: urgent")
+func TestNothingIsJudgedWhileAFileOfTheProjectHasAProblem(t *testing.T) {
+	for name, breakByHand := range map[string]func(*testing.T){
+		"a status that cannot be read": func(t *testing.T) { replaceByHand(t, "sample/it01/S002.md", "status: pending", "status: Pending") },
+		"a name that is wrong":         func(t *testing.T) { renameByHand(t, "sample/it01/S001.md", "sample/it01/s001.md") },
+		"a file of another iteration":  func(t *testing.T) { replaceByHand(t, "sample/it02/iteration.md", "status: open", "status: opened") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			workspace := newProject(t)
+			createStories(t, workspace, "1", "low", " 1", "low", "high 40")
 
-	checkProposals(t, workspace)
+			breakByHand(t)
+
+			checkProposals(t, workspace)
+			if whole, err := workspace.ReadIteration("", "1"); err != nil || whole.Proposals != nil {
+				t.Errorf("iteration 1: proposals = %q (%v), want none", whole.Proposals, err)
+			}
+		})
+	}
+}
+
+func TestAnOpenItemOfAClosedIterationIsNotJudgedAndHoldsBackNoOther(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "low", "high 3 40")
+	createStories(t, workspace, "2", "low")
+	replaceByHand(t, "sample/it01/iteration.md", "status: open", "status: closed\nending: finished")
+
+	checkProposals(t, workspace, "3 is low, and nothing open depends on it; it may leave iteration 2")
 }
 
 func TestACircleIsSaidOnceAndItsItemsAreNotComparedWithEachOther(t *testing.T) {
@@ -95,14 +115,6 @@ func TestADependencyThatWillNeverBeDoneIsSaid(t *testing.T) {
 		"3 depends on 1, which was discarded; take 1 out of what 3 depends on, or put another in its place",
 		"3 depends on 2, which was deleted; take 2 out of what 3 depends on, or recover 2",
 		"3 depends on 40, which does not exist; take 40 out of what 3 depends on, or correct the number")
-}
-
-func TestANumberThatAFileWithAWrongNameMayHaveIsNotSaidToNotExist(t *testing.T) {
-	workspace := newProject(t)
-	createStories(t, workspace, "1", "", " 1")
-	renameByHand(t, "sample/it01/S001.md", "sample/it01/s001.md")
-
-	checkProposals(t, workspace)
 }
 
 func TestADependencyInALaterIterationIsSaid(t *testing.T) {
@@ -166,6 +178,19 @@ func TestAnIterationHasTheProposalsThatTouchItsItems(t *testing.T) {
 		"2": {between, "5 depends on 3, which was discarded; take 3 out of what 5 depends on, or put another in its place",
 			"6 is low, and nothing open depends on it; it may leave iteration 2"},
 	} {
+		if whole, err := workspace.ReadIteration("", number); err != nil || !reflect.DeepEqual(whole.Proposals, want) {
+			t.Errorf("iteration %s: proposals = %q (%v), want %q", number, whole.Proposals, err, want)
+		}
+	}
+}
+
+func TestADependencyInALaterIterationIsSaidInBothIterations(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", " 2")
+	createStories(t, workspace, "2", "")
+	want := []string{"1 is in iteration 1, but depends on 2, which is in iteration 2; move 1 to iteration 2, move 2 to iteration 1, or take 2 out of what 1 depends on"}
+
+	for _, number := range []string{"1", "2"} {
 		if whole, err := workspace.ReadIteration("", number); err != nil || !reflect.DeepEqual(whole.Proposals, want) {
 			t.Errorf("iteration %s: proposals = %q (%v), want %q", number, whole.Proposals, err, want)
 		}
