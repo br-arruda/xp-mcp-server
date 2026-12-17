@@ -75,19 +75,22 @@ Infrastructure has its own shape of the cycle: [infra.md](infra.md).
 
 ## Bug cycle
 
-1. **Understand:** classify it (a bug, unexpected behaviour, an investigation); ask only what
-   is needed, one question at a time (when it started, whether it reproduces, the error
-   message, where). Read the code and state hypotheses in order of probability: "the problem
-   is in X because Y".
-2. **Reproduce:** preferably with an automated test; use the behaviour already confirmed and
-   ask only if the reproduction does not clearly match the report.
-3. **Fix with TDD:** reuse the test that captures the bug or add the missing coverage, apply
-   the minimum fix and run the whole suite. Explain gaps of coverage when they exist. Bad
-   design that caused the bug: point it out; refactoring beyond the authorized scope has to
-   be agreed.
-4. **Prevent:** state the cause and whether the bug revealed a rule the whole project should
-   follow. If so, suggest recording a decision or a rule ([decisions.md](decisions.md),
-   [contract.md](contract.md)).
+A reported defect is a bug in the records, also in the middle of another item: it comes first. A
+defect of a story not yet done belongs to that story.
+
+1. **Evidence:** ask only what is missing, one question at a time: the message, where, what was
+   expected. Call `create_bug`, with no secrets, and start it. What `to_resume` names stays as it is:
+   tell the user.
+2. **Investigate:** state hypotheses in order of probability: "the problem is in X because Y".
+   Reproduce, preferably with an automated test. Write in `findings`, with `change_item`, as you go:
+   what was ruled out, and how.
+3. **Cause:** last in the findings, under `### Root cause` (or its name in `read_settings`), apart from
+   the symptom. One not proven is said as a hypothesis.
+4. **Fix with TDD:** the test that captures the bug fails first; then the minimum fix and the whole
+   suite. Point out bad design that caused it; refactoring beyond the scope has to be agreed. With the
+   cause outside the project there is no commit, and the result says so.
+5. **Conclude:** `done`, or `discarded` when it was no bug or nobody can reproduce it. Suggest
+   recording a rule that it revealed ([contract.md](contract.md)). Then go back to what `to_resume` names.
 
 ## An item of the backlog
 
@@ -96,8 +99,7 @@ title, acceptance criteria and points, set it to `in_progress` when it is pendin
 TDD cycle per behaviour. When it is finished and its review approved it ([review.md](review.md)),
 set it to `done` and show the progress of the iteration. If it was the last one open, deliver the
 report of the iteration and go on to [closing.md](closing.md). New scope in the middle of the way
-becomes a new story; come back to the focus. Changing the status and writing the records belongs to the navigator; the
-cycles, to the writer.
+becomes a new story; come back to the focus.
 
 ## A new idea in the middle of the work
 

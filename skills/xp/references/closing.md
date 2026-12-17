@@ -1,14 +1,13 @@
 # Discarding an item, and the end of an iteration
 
-## A story or a spike that will not be done
+## An item that will not be done
 
 Set it to `discarded`, with `reason`: why it will not be done, in one or two sentences. The
 server records the date. It is never marked as done. If another item inherits its question,
 say so in the text of both ([records.md](records.md)): what will not be done, and why, keeps
 the idea from coming back by distraction or being rediscovered from scratch.
 
-An item whose content is wrong is not discarded: correct it with `change_item`
-([records.md](records.md)).
+An item whose content is wrong is not discarded: correct it with `change_item`.
 
 ## An iteration with nothing left open
 

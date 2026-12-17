@@ -1,6 +1,6 @@
 ---
 name: xp
-description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review a story, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's own git repository instead of backlog files in the project.
+description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review a story, or record a decision or a rule. Projects, iterations, stories, spikes and bugs live in the server's own git repository instead of backlog files in the project.
 ---
 
 # XP — coordinating the work
@@ -47,7 +47,7 @@ general audit. Without enough context, ask the smallest question that lets you c
 | Idea, problem or change without scope or acceptance | [references/refinement.md](references/refinement.md) |
 | Stories without acceptance, breakdown or priority | [references/planning-game.md](references/planning-game.md) |
 | A decision or an estimate depends on something nobody checked | [references/spike.md](references/spike.md) |
-| Story ready, a fix, or an authorized technical change | [references/code.md](references/code.md) |
+| A reported defect, a story ready, or an authorized technical change | [references/code.md](references/code.md) |
 | A story met its acceptance, the last item of the iteration is done, or the user asked for a review | [references/review.md](references/review.md) |
 | A decision or a rule confirmed without a record | [references/decisions.md](references/decisions.md), [references/contract.md](references/contract.md) |
 | A story that will not be done, or an iteration with nothing left open | [references/closing.md](references/closing.md) |

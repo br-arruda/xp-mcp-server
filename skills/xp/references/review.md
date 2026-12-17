@@ -102,7 +102,7 @@ with the range of the whole iteration, the stories one line each, and this list 
 
 Check each finding as you check a defect. One that stands becomes a correction, delegated to
 a writer and checked by you, or a note; none of them fails the delivery or reopens a story. A
-defect of behaviour met on the way is a fix like any other and goes through the review of a
+defect of behaviour met on the way is a bug like any other and goes through the review of a
 story. Without subagents, do the reading yourself and say so to the client.
 
 Then deliver the report below and go on to [closing.md](closing.md) and to the pull request. Write

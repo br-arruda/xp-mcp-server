@@ -4,7 +4,8 @@
 **Status:** Accepted — revised in place on 2026-12-14: the spike is an item of an iteration, with a
 record of its own. Revised in place on 2026-12-16: the structure and the prose of a record are one
 file, in a git repository of the records; the database is gone, and with it the text files beside it.
-Revised in place on 2026-12-17: the decisions and the result of an item are sections that xp reads
+Revised in place on 2026-12-17: the decisions and the result of an item are sections that xp reads; the bug is an
+item too
 
 ## Context
 The XP methodology kept every record in markdown files inside the repository of the code. The backlog
@@ -24,11 +25,11 @@ in order to change the code without breaking a decision; the progress of the wor
 - **In the repository of the code, as markdown files written by the skills:** decisions (ADR), the
   project contract, the UX contract with its `UX-NNN` records, and a single project document with the
   vision and the architecture. The server never reads or writes them (ADR-006).
-- **In the repository of the records** (ADR-004), outside the checkout: iterations, stories and spikes,
-  one file each, with the fields on top and the prose below: acceptance criteria, uncertainties,
+- **In the repository of the records** (ADR-004), outside the checkout: iterations, stories, spikes
+  and bugs, one file each, with the fields on top and the prose below: acceptance criteria, evidence, uncertainties,
   findings, decisions, result, context, refinement, lessons and the point a review reached.
 - **What is data and what is prose.** xp reads the fields and the few sections an item needs
-  (acceptance criteria, uncertainties, findings, decisions, result). It keeps any other heading and text as it is, and
+  (acceptance criteria, evidence, uncertainties, findings, decisions, result). It keeps any other heading and text as it is, and
   gives it no meaning. What must be consulted as data becomes a field.
 - **Spikes:** the file of a spike is the `README.md` of a folder of its own (`K074/`), where its report
   and its code stay together. A project may set the repository of the code for the code instead (ADR-002),

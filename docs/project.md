@@ -6,7 +6,7 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 # Vocabulary
 
 - **Repository:** the git repository of the code, identified by its `origin`.
-- **Records:** the projects, iterations, stories and spikes, one markdown file each, in a git repository
+- **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository
   of their own, outside the checkout.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, recorded inside a repository. A repository may
@@ -16,11 +16,13 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings.
   It is an item of an iteration, next to the stories, and not a kind of story.
+- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its
+  **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others.
 - **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the
   way, with the reason, and what came out.
-- **Item:** a story or a spike.
-- **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md` or
-  74 for `K074/`. xp gives it. Iterations have their own numbers, and a project has a **label**.
+- **Item:** a story, a spike or a bug.
+- **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md`, 74 for
+  `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
 - **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
 
 # Vision
@@ -41,8 +43,8 @@ Measurements from projects that use the methodology:
 
 ## Solution
 
-An MCP server and a command line keep the records of the work in progress (iterations, stories and
-spikes, with status, dates, priority, dependencies and their prose) as markdown files in a git
+An MCP server and a command line keep the records of the work in progress (iterations, stories,
+spikes and bugs, with status, dates, priority, dependencies and their prose) as markdown files in a git
 repository of their own, read and updated one item at a time. Each change is a commit. The person may
 write the same files with any editor. With a remote, the records follow the person to other machines,
 and work goes on with no network. What governs the code (decisions, contracts and the project document)

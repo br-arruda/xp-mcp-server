@@ -8,7 +8,7 @@ number, and only a project has a label; the verbs `sync` and `check`; a flag giv
 than once.
 Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
 the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places; `list criteria`,
-which alone among the lists takes a number
+which alone among the lists takes a number; the type `bug`
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -20,19 +20,21 @@ so a person could not find the name of a record to act on it.
 - A command is `xp <verb> [type] [flags] <number>`: the verb first, then the type of record.
 - The type is required where the number alone does not say what is meant: in `list` and `create`,
   and for an iteration in any verb (`xp show iteration 3`, `xp close iteration 3`).
-- For a story or a spike the type may be left out, because one number names one story or spike
+- For a story, a spike or a bug the type may be left out, because one number names one of them
   in the whole project: `xp show 12`, `xp edit 12`, `xp status 12 done`. Given, it is checked
-  against the record. The number may be written as the file is named, `S012`, `K012` or `it03`, and then
+  against the record. The number may be written as the file is named, `S012`, `K012`, `B012` or `it03`, and then
   the letter is checked too.
 - In the verbs that take a number (`show`, `edit`, `move`, `status`, `close`, `delete`,
   `recover`) the type may also come after the flags, right before the number (`xp show --output
   yaml story 12`): flags come before what is not a flag, and a person adds the type where the
   number is. `create` and `list`, where the type is required, take it right after the verb.
+- A bug has no verb and no flag of its own but `--evidence`, in `create bug` and `edit`. Its root cause is in the text of
+  `--findings`, under its heading, which `edit` takes while the bug is open and `status` at `done`.
 - `create` takes no number, since xp gives it, but the title; `create project` takes the label.
-- `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`, `criteria`.
-- `xp list criteria` takes `--iteration`, `--status` of the story and `--client`, and may end with the number of one story,
+- `list` takes the plural: `projects`, `iterations`, `items`, `stories`, `spikes`, `bugs`, `criteria`.
+- `xp list criteria` takes `--iteration`, `--status` of the item and `--client`, and may end with the number of one story or bug,
   as the other verbs do: `xp list criteria --client 12`. It is a list, and no flag of `show`, because with no number it
-  goes through all the open stories; the other lists take no number, since their filters already choose the items.
+  goes through all the open items; the other lists take no number, since their filters already choose the items.
 - New kinds of record enter as types, not as verbs: the settings of a project are read with `show` and
   changed with `edit`. `text` is a type only of `edit`, and goes before the type and the number of the record
   it belongs to (`xp edit text iteration 3`).
@@ -43,7 +45,7 @@ so a person could not find the name of a record to act on it.
   hyphen), in any case; one that is of no section is refused with the ones there are. With `--output json` or `yaml`, a
   section with no field of its own is in `other_sections`, and `--only` keeps the type, the number, the title and
   the version.
-- `xp list items`, `stories` and `spikes` take `--only` with the same names, and it is the view of what came out:
+- `xp list items`, `stories`, `spikes` and `bugs` take `--only` with the same names, and it is the view of what came out:
   `xp list items --only decisions,result --iteration 9`, `xp list spikes --only findings`. It is a flag of the lists, and no
   verb, because their filters choose the items.
   - In place of the table there is each item, its title as a heading, with the sections asked for. The order is the one

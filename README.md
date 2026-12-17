@@ -1,7 +1,7 @@
 # xp-mcp-server
 
 A local MCP server, and a command line, that keep the records of XP work in progress (iterations,
-stories and spikes) as markdown files in a git repository of their own, so that an assistant reads and
+stories, spikes and bugs) as markdown files in a git repository of their own, so that an assistant reads and
 updates one backlog item at a time, a person edits the same files in any editor, and both work with no
 network.
 
@@ -107,10 +107,10 @@ Iteration 1: First release    0 of 3 done
   3       S     normal    waiting  1 point   2026-12-16  Sign out          1
 ```
 
-The type is the letter that starts the name of the file: `S` is a story and `K` a spike.
+The type is the letter that starts the name of the file: `S` is a story, `K` a spike and `B` a bug.
 
-`xp` gives the numbers, one sequence for stories and spikes. The order is computed from what is in progress,
-the priority and what each item depends on.
+`xp` gives the numbers, one sequence for stories, spikes and bugs. The order is computed from what is in progress,
+the priority and what each item depends on, with the open bugs before all the rest.
 
 ## Where the records are
 
@@ -124,6 +124,7 @@ acme/sample/website/
     iteration.md
     S001.md             a story
     K002/README.md      a spike, whose report and code stay in its folder
+    B004.md             a bug
 ```
 
 The fields are on top of each file, and the prose below:
@@ -267,7 +268,7 @@ editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It
 written in one commit, under the rules of `xp edit 1`:
 
 - A new markdown file with a title and the section of its criteria is a new story, such as `it01/sign-up.md`:
-  `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. A new folder with the
+  `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. With a name such as `B9.md` it is a new bug, which needs `## Evidence`. A new folder with the
   `README.md` of a spike is a new spike, with its code. `xp` writes the status and the dates, and gives the number
   when the name has none or one that is taken.
 - A file moved to the folder of another iteration is the item moved, in `xp edit project`.
@@ -365,7 +366,8 @@ xp: 1 commit waits here to go to the remote: ...
 - **The history of the remote was rewritten.** `xp` neither joins nor sends, and prints the choices.
 
 **Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and
-says to remove it; removing it there removes it on every machine.
+says to remove it; removing it there removes it on every machine. Version 0.5.0 does not see the bugs, says nothing of
+them, and gives their numbers again to new items.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
@@ -382,8 +384,8 @@ env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "SSH_AUTH_SOCK"]
 
 ## Commands
 
-A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <number>`. For a story
-or a spike the type may be left out.
+A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <number>`. For a story,
+a spike or a bug the type may be left out.
 
 ```sh
 xp backlog
@@ -425,6 +427,11 @@ xp edit --met 2,3 --validated-on 2026-12-17 1
 xp status --result "A visitor signs in." 1 done
 xp status --findings "It does." --decisions none --result "The mail goes out." 2 done
 xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
+xp create bug --iteration 1 --evidence "The link of the mail answers 404; it should open the page." "The link does not open"
+xp list bugs
+xp status 4 in_progress
+xp edit --findings "- Not the mail: its link is right." 4
+xp status --reason "Nobody can make it happen again" 4 discarded
 xp status --reason "Not wanted" 3 discarded
 xp close iteration 1
 xp close iteration --reason "Signing out was not wanted" 2
@@ -441,24 +448,30 @@ In a list, `--only` prints those sections of each item in place of the table, th
 and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by
 `--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and
 `--closed-until`, where closed is done or discarded.
-`--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
+`--from -` reads the standard input. What `--append` adds to an item starts with a heading of its
 own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them
-met. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box
+met. A bug may have none. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box
 gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it
 without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions.
-`xp list criteria` prints the criteria not met of the open stories, with how many of each story are met, by iteration and in each first the stories
+`xp list criteria` prints the criteria not met of the open stories and bugs, with how many of each are met, by iteration and in each first those
 that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which
-`xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one story.
+`xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one item.
 
-A story or a spike is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
+A bug is created with its `--evidence`: what was seen (the message, the log or the command, with the secrets taken out),
+where, and what was expected. While it is open it comes before the rest of the backlog, and its start says what it
+interrupts. Its findings, which `xp edit --findings` writes on the way, say what was ruled out and how, and, under
+`### Root cause`, what made it happen, apart from the symptom; without that it is not done. When the cause is outside the
+project there is no commit, and the result says so.
+
+An item is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
 when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to
 a file or a commit of your repository, or of the one of the records, has to carry the full commit, and a commit of your
-repository is named by its link. When your project already gives the name `Result` or `Decisions` to another
+repository is named by its link. When your project already gives the name `Result`, `Decisions`, `Evidence` or `Root cause` to another
 section, such as the findings, `xp` says what to write under `sections` in `project.md`.
 
 The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed

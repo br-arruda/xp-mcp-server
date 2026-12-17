@@ -9,7 +9,7 @@
 - **Only the pilot project is modified by the migration; the other projects used as reference are
   read-only.**
   _Source: owner's decision 2026-12-13_
-- **Every tool that changes a story or a spike requires the version the caller read, and with a
+- **Every tool that changes an item requires the version the caller read, and with a
   stale one changes nothing and answers the current item; a command that edits, moves or
   changes the status follows the same rule, reading the version itself. Deleting and recovering
   take no version, nor does adding to the end of a text, which is refused when it would change a section

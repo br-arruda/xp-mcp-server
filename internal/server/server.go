@@ -77,25 +77,25 @@ func New(workingDir, build string) *Server {
 			"tell them at the start, and ask, with criteria client. Changes nothing.")
 	addTool(server, found, "read_iterations", readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
-			"dates, how it ended and the reason when closed, the path of its file, and how many of its stories, spikes and bugs are "+
+			"dates, how it ended and the reason when closed, the path of its file, and how many of its items are "+
 			"pending, in progress, done and discarded. Changes nothing.")
 	addTool(server, found, "read_iteration", readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, and all its stories, spikes and bugs, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, waiting for what they need, and closed, "+
+			"closed, the path of its file, and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
 			"is wrong, and a change is for the client to decide. Changes nothing.")
 	addTool(server, found, "read_item", readItem,
-		"Read one story, spike or bug "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria of "+
-			"a story, the uncertainties and the findings of a spike, the decisions and the result of both), the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
+		"Read one item "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria, "+
+			"the evidence of a bug, the uncertainties of a spike, the findings of both, the decisions and the result), the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
 	addTool(server, found, "read_text", readText,
-		"Read the text of one story, spike, bug or iteration "+projectFound+": all that is below the fields in its file, with the "+
+		"Read the text of one item or iteration "+projectFound+": all that is below the fields in its file, with the "+
 			"sections of an item and any other prose, such as the context of an item, or the review and the lessons of an iteration. "+
 			"It answers also the absolute path of the file, and the version that change_text needs. Changes nothing.")
 	addTool(server, found, "change_text", changeText,
-		"Write the text of one story, spike, bug or iteration "+projectFound+", the one that read_text reads, and answer what "+
+		"Write the text of one item or iteration "+projectFound+", the one that read_text reads, and answer what "+
 			"read_text answers for the new text. With the version answered by read_text, the text given replaces the whole "+
 			"text; when it changed since, by another agent or by a person in an editor, nothing is written and the "+
 			"refusal carries the text as it is now, with its version, to merge into and try again. With append, the "+
@@ -103,25 +103,25 @@ func New(workingDir, build string) *Server {
 			"would change a section of the item is refused. The sections an item needs have to "+
 			"stay, each under its heading. Of a done or discarded item the text is still written, except in its sections, and so is that of a closed iteration.")
 	addTool(server, found, "change_item_status", changeItemStatus,
-		"Change the status of one story, spike or bug "+projectFound+", and return it as it is after the change. A pending item may "+
+		"Change the status of one item "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
 			"then says who had it. An item may start before "+
 			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", changeItem,
-		"Change the title, the fields or the sections of one story, spike or bug "+projectFound+", and return it as it is after the "+
+		"Change the title, the fields or the sections of one item "+projectFound+", and return it as it is after the "+
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+
 			"A done or discarded item is never edited. "+staleVersion)
 	addTool(server, found, "change_item_iteration", changeItemIteration,
-		"Take one pending story, spike or bug "+projectFound+" to another open iteration, with its file, or with its whole folder "+
+		"Take one pending item "+projectFound+" to another open iteration, with its file, or with its whole folder "+
 			"when it is a spike, and return it as it is after the move. An item in progress stays in its iteration, and a done or "+
 			"discarded one never moves. The place of an "+
 			"item in its iteration is not set: it comes from its status, its priority and what it depends on. "+staleVersion)
 	addTool(server, found, "close_iteration", closeIteration,
 		"Close an iteration "+projectFound+", and return it without its items: with the date of the closing and how it ended: "+
-			"finished when every story, spike and bug of it is done, ended when at least one was discarded. It is refused while a story, spike or bug of it is pending or in progress, "+
-			"naming each. A closed iteration is no longer listed by read_backlog, receives no story, spike or bug and never reopens; "+
+			"finished when every item of it is done, ended when at least one was discarded. It is refused while an item of it is pending or in progress, "+
+			"naming each. A closed iteration is no longer listed by read_backlog, receives no item and never reopens; "+
 			"its items are still read with read_item.")
 	addTool(server, found, "read_settings", readSettings,
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
@@ -322,7 +322,7 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 
 type priorityArguments struct {
 	Priority  string   `json:"priority,omitempty" jsonschema:"high, normal or low; without it, normal"`
-	DependsOn []number `json:"depends_on,omitempty" jsonschema:"numbers of the stories, spikes and bugs of the project, in any iteration, that have to be done before this one"`
+	DependsOn []number `json:"depends_on,omitempty" jsonschema:"numbers of the items of the project, in any iteration, that have to be done before this one"`
 }
 
 func texts(numbers []number) []string {
@@ -394,7 +394,7 @@ func createBug(workspace core.Workspace, in createBugArguments) (core.Item, erro
 
 type readBacklogArguments struct {
 	projectArgument
-	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of the open stories, by iteration, and in each first those that hold back the most items"`
+	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of what is open, by iteration, and in each first those that hold back the most items"`
 }
 
 func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlog, error) {
@@ -421,7 +421,7 @@ func readIteration(workspace core.Workspace, in readIterationArguments) (core.Wh
 
 type readItemArguments struct {
 	projectArgument
-	Number number `json:"number" jsonschema:"number of the story, spike or bug"`
+	Number number `json:"number" jsonschema:"number of the item"`
 }
 
 func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error) {
@@ -430,8 +430,8 @@ func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error)
 
 type readTextArguments struct {
 	projectArgument
-	Number number `json:"number" jsonschema:"number of the story, spike, bug or iteration"`
-	Type   string `json:"type,omitempty" jsonschema:"iteration; without it, the number is of a story, spike or bug, whose type may be given to be checked"`
+	Number number `json:"number" jsonschema:"number of the item or the iteration"`
+	Type   string `json:"type,omitempty" jsonschema:"iteration; without it, the number is of an item, whose type may be given to be checked"`
 }
 
 func readText(workspace core.Workspace, in readTextArguments) (core.Text, error) {
@@ -478,8 +478,8 @@ type changeItemArguments struct {
 	readItemArguments
 	Version            string   `json:"version" jsonschema:"the version of the item as it was read"`
 	Title              *string  `json:"title,omitempty" jsonschema:"the new title"`
-	AcceptanceCriteria *string  `json:"acceptance_criteria,omitempty" jsonschema:"of a story: the new acceptance criteria, whole"`
-	Met                []int    `json:"met,omitempty" jsonschema:"of a story: the places, from 1, of the acceptance criteria that were verified"`
+	AcceptanceCriteria *string  `json:"acceptance_criteria,omitempty" jsonschema:"of a story or a bug: the new acceptance criteria, whole"`
+	Met                []int    `json:"met,omitempty" jsonschema:"the places, from 1, of the acceptance criteria that were verified"`
 	NotMet             []int    `json:"not_met,omitempty" jsonschema:"the places of the ones that are not met after all"`
 	ValidatedOn        string   `json:"validated_on,omitempty" jsonschema:"the day, as 2026-12-17, on which the person validated the ones in met that start with (client); only when they said so"`
 	Evidence           *string  `json:"evidence,omitempty" jsonschema:"of a bug: the new evidence, whole"`
@@ -491,7 +491,7 @@ type changeItemArguments struct {
 	TimeBox            *string  `json:"time_box,omitempty" jsonschema:"of a spike: the new time box"`
 	Code               *string  `json:"code,omitempty" jsonschema:"of a spike: where its code is in the repository of the code, <branch>@<commit> or <branch>@<commit>:<folder>; empty takes it away"`
 	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, high, normal or low; empty takes it away, which is normal"`
-	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the stories, spikes and bugs that have to be done before this one, in place of the ones it has; an empty list takes them away"`
+	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the items that have to be done before this one, in place of the ones it has; an empty list takes them away"`
 	Theme              *string  `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`
 	Origin             *string  `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
 }
@@ -536,7 +536,7 @@ func changeItemIteration(workspace core.Workspace, in changeItemIterationArgumen
 
 type closeIterationArguments struct {
 	iterationArguments
-	Reason string `json:"reason,omitempty" jsonschema:"required when a story, spike or bug of the iteration was discarded, and refused otherwise: what was not delivered and why, or that the discarded item was replaced by another"`
+	Reason string `json:"reason,omitempty" jsonschema:"required when an item of the iteration was discarded, and refused otherwise: what was not delivered and why, or that the discarded item was replaced by another"`
 }
 
 func closeIteration(workspace core.Workspace, in closeIterationArguments) (core.Iteration, error) {
