@@ -174,6 +174,20 @@ committed: it stays on this machine, goes along when the spike moves, and is not
 Code beside the report with a `.git` of its own, as `git init` and `cargo new` leave, is not committed: `xp` points to
 it until you remove that `.git`.
 
+#### Secrets and generated files
+
+`xp` writes a `.gitignore` at the root of the records, `~/.local/share/xp/.gitignore`, in a commit of its own. It leaves
+out `.env` and its variants (not `.env.example`), private keys and certificates, files of credentials, the state and the
+variables of Terraform, kubeconfigs, and the dependencies and caches that the common languages keep in folders such as
+`node_modules/`. Binaries and outputs depend on the language, so they go in a `.gitignore` in the folder of the spike.
+
+The file is yours to change, and to commit with `git`: `xp` never writes over it. An empty one turns it off; a deleted one
+comes back at the next write. To keep one file that it leaves out, write `!server.key` in the `.gitignore` of the spike.
+
+A `.gitignore` goes by names, so it does not see a password inside a file of code. Nor does it take out a secret that git
+already has: `git rm --cached` takes the file out of the next commits only, and the history, here and on the remote, still
+has it. Change that password or key where it is used.
+
 ### Editing by hand
 
 Edit, create and move these files with any editor: a story changes iteration when its file goes to another

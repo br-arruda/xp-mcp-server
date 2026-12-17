@@ -23,6 +23,13 @@ saved after it looked. The records must be readable at every moment, and nobody'
   git would no longer ignore them is refused. One that the person took out of git with `git rm --cached` is committed
   as taken out. In a folder that was edited, the rules in place and the ones saved with it both count. When the
   person takes a rule out, what it ignored is code as any other, and the next write commits it.
+- **Secrets and generated files are left out by default,** by a `.gitignore` at the root of the repository, with
+  the usual names of secrets, dependencies and caches. xp writes it before its first commit, or, where there is none,
+  before the next one, in a commit of its own, so that nothing changed by hand goes in before it. A reading writes
+  none. Any that is there is of the person and is never touched; an empty one turns it off, and a deleted one comes
+  back. When two hosts each got one, the default gives way to the other in the join, since nobody wrote it. It has no
+  name of a common folder of code, such as `bin/` or `target/`: those go in the `.gitignore` of each spike. Nor does
+  it take the folders back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
 - **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration, a
   discarded one in an iteration that ended as finished and a done one with no date are in files that can be
   read whole, and the commands can correct the first: they finish or discard the item, or move it once it is
@@ -78,6 +85,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   read and commit what is half done, and nothing could refuse it.
 - A library of git in place of the program — not adopted: the person uses the same repository with git,
   whose locks and rules xp has to share.
+- The default in `.git/info/exclude` or in the configuration of xp — rejected: it would not reach another host, and
+  the person would not find it where git users look.
 
 ## Consequences
 - The history tells what xp wrote from what a person did, and any state can be taken back with git.
@@ -85,4 +94,6 @@ saved after it looked. The records must be readable at every moment, and nobody'
   replaced. It is as short as two calls of the system, and no lock closes it, since editors take none.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
-- A file in the folder that is not of a record is never committed by xp.
+- A file in the folder that is not of a record is never committed by xp, except the `.gitignore` that it wrote.
+- An organization, a repository or a project with a name that the default has, such as `node_modules`, is ignored
+  by it: a new record made there by hand is committed only when xp writes it. What xp creates is committed as any other.
