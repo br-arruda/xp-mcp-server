@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/csv"
 	"io"
 	"slices"
@@ -85,4 +86,27 @@ func sheetOfProjects(projects []core.ListedProject) sheet {
 		made.rows = append(made.rows, []string{project.Label})
 	}
 	return made
+}
+
+// sheetOfBacklog has in state what the JSON says by the group of the item, and fills in the type, the priority and the
+// status, which the JSON leaves out when they are the usual ones.
+func sheetOfBacklog(backlog core.Backlog, order sortOrder) sheet {
+	made := sheet{columns: slices.Concat([]string{"number", "type", "iteration", "priority", "state", "status"}, columnsOfEveryItem)}
+	for _, iteration := range backlog.Iterations {
+		items := iteration.Items()
+		order.sort(items)
+		for _, item := range items {
+			made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(iteration.Number), priorityOf(item), item.State, statusOf(item)},
+				cellsOfEveryItem(item.ItemLine)))
+		}
+	}
+	return made
+}
+
+func statusOf(item core.BacklogItem) string {
+	switch item.State {
+	case "", inProgress:
+		return item.State
+	}
+	return cmp.Or(item.Status, "pending")
 }

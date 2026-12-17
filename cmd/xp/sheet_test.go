@@ -122,3 +122,53 @@ func TestAListWithNothingInItHasOnlyTheNamesOfTheColumnsInCSV(t *testing.T) {
 		t.Errorf("xp list projects --output csv printed %q, want only the columns", printed)
 	}
 }
+
+func TestTheBacklogInCSVAndTSVIsOneTableWithTheIterationAndTheStateOfEachItem(t *testing.T) {
+	checkout := projectForSheets(t)
+	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "a", "--priority", "high", "Started")
+	mustRun(t, checkout, "status", "--by", "ana", "8", "in_progress")
+	started := decode(t, mustRun(t, checkout, "show", "--output", "json", "8"))
+	one := decode(t, mustRun(t, checkout, "show", "--output", "json", "1"))
+
+	for _, format := range []string{"csv", "tsv"} {
+		columns, rows := readSheet(t, format, mustRun(t, checkout, "backlog", "--output", format))
+		_, sorted := readSheet(t, format, mustRun(t, checkout, "backlog", "--output", format, "--sort", "number"))
+		_, spikes := readSheet(t, format, mustRun(t, checkout, "backlog", "--output", format, "--type", "spike"))
+
+		if want := strings.Fields("number type iteration priority state status points time_box title needs started_on started_by started_at blocked blocked_at"); !slices.Equal(columns, want) {
+			t.Errorf("xp backlog --output %s has the columns %v, want %v", format, columns, want)
+		}
+		for _, run := range []struct {
+			rows []map[string]string
+			want string
+		}{
+			{rows, "5 spike 1 low ready pending|" +
+				"1 story 1 normal blocked in_progress|2 story 1 normal blocked pending|3 story 1 normal waiting pending|4 story 1 normal waiting pending|" +
+				"8 story 2 high in_progress in_progress|"},
+			{sorted, "1 story 1 normal blocked in_progress|2 story 1 normal blocked pending|3 story 1 normal waiting pending|4 story 1 normal waiting pending|" +
+				"5 spike 1 low ready pending|8 story 2 high in_progress in_progress|"},
+			{spikes, "5 spike 1 low ready pending|"},
+		} {
+			var got strings.Builder
+			for _, row := range run.rows {
+				got.WriteString(strings.Join([]string{row["number"], row["type"], row["iteration"], row["priority"], row["state"], row["status"]}, " ") + "|")
+			}
+			if got.String() != run.want {
+				t.Errorf("xp backlog --output %s has %s, want %s", format, got.String(), run.want)
+			}
+		}
+		byNumber := map[string]map[string]string{}
+		for _, row := range rows {
+			byNumber[row["number"]] = row
+		}
+		if got := byNumber["8"]; got["started_by"] != "ana" || got["started_on"] != started["started_on"] || got["started_at"] != started["started_at"] {
+			t.Errorf("the row of the story 8 is %v, want who has it, where and since when, as in %v", got, started)
+		}
+		if got := byNumber["1"]; got["blocked"] != one["blocked"] || got["blocked_at"] != one["blocked_at"] {
+			t.Errorf("the row of the story 1 is %v, want its reason and its date, as in %v", got, one)
+		}
+		if byNumber["3"]["title"] != hardTitle || byNumber["4"]["needs"] != "1 2" || byNumber["4"]["points"] != "3" || byNumber["5"]["time_box"] != "1h, or 2h" {
+			t.Errorf("the rows are %v, want the texts, the needs and the estimates", byNumber)
+		}
+	}
+}

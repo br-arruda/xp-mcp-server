@@ -241,7 +241,7 @@ func serveMCP(args []string, _ io.Writer) error {
 func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
 	project := projectFlag(flags)
-	output := outputFlag(flags)
+	output := outputFlagOfAList(flags)
 	var order sortOrder
 	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
 	var only typeFilter
@@ -263,7 +263,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 			order.sort(*state)
 		}
 	}
-	return writeRecord(stdout, *output, backlog, inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only) }))
+	return writeList(stdout, *output, backlog, sheetOfBacklog(backlog, order), inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only) }))
 }
 
 func showItem(args []string, stdout io.Writer) error {
