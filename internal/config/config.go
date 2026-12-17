@@ -1,5 +1,5 @@
 // Package config reads what the person says, for this host, about where the records are and which programs xp
-// calls, and keeps what they confirm about the programs.
+// calls, and keeps what they confirm about the programs and answer about the hooks.
 package config
 
 import (
@@ -24,6 +24,8 @@ type Config struct {
 	general  Place
 	projects map[string]Place
 	Programs program.Choice
+	// Hooks has, by the folder of a repository of records, whether the person accepted its hooks on this host.
+	Hooks map[string]bool
 }
 
 func (c Config) Of(repository, project string) Place {
@@ -59,13 +61,17 @@ folder = "~/other-records"
 remote = "git@example.com:acme/other-records.git"
 
 [programs]
-git = "/usr/bin/git"`
+git = "/usr/bin/git"
+
+[hooks]
+"~/records" = true`
 
 type document[Folder, Remote, Program any] struct {
 	Folder   Folder                           `toml:"folder"`
 	Remote   Remote                           `toml:"remote"`
 	Projects map[string]entry[Folder, Remote] `toml:"projects"`
 	Programs programs[Program]                `toml:"programs"`
+	Hooks    map[string]bool                  `toml:"hooks"`
 }
 
 type programs[Program any] struct {
@@ -155,6 +161,9 @@ func parse(file string, content []byte, home string) (Config, error) {
 		return Config{}, fmt.Errorf("%s: %w", file, err)
 	}
 	found.Programs = choiceIn(written.Programs, home)
+	if found.Hooks, err = hooksIn(written.Hooks, home); err != nil {
+		return Config{}, fmt.Errorf("%s: %w", file, err)
+	}
 	return found, nil
 }
 
@@ -169,6 +178,22 @@ func choiceIn(written programs[givenProgram], home string) program.Choice {
 		choice.Declined = append(choice.Declined, given.in(home))
 	}
 	return choice
+}
+
+func hooksIn(written map[string]bool, home string) (map[string]bool, error) {
+	found := map[string]bool{}
+	for name, accepted := range written {
+		var given givenFolder
+		if err := given.UnmarshalText([]byte(name)); err != nil {
+			return nil, err
+		}
+		folder := given.in(home)
+		if _, twice := found[folder]; twice {
+			return nil, fmt.Errorf("the folder %s has two answers in the table [hooks]; keep one", folder)
+		}
+		found[folder] = accepted
+	}
+	return found, nil
 }
 
 func decode(content []byte, into any) error {
