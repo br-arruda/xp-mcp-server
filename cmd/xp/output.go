@@ -24,6 +24,9 @@ type outputChoice struct {
 func (c *outputChoice) String() string { return string(c.chosen) }
 
 func (c *outputChoice) Set(value string) error {
+	if outputFormat(value).isOfSheets() && !slices.Contains(c.offers, value) {
+		return errors.New("the answer of this command is not a table; use " + c.inWords())
+	}
 	if !slices.Contains(c.offers, value) {
 		return errors.New("use " + c.inWords())
 	}

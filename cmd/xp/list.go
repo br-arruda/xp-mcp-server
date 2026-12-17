@@ -139,10 +139,13 @@ func itemList(plural, itemType, noun string) subcommand {
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
 		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready, blocked or waiting, in_progress, done or discarded; or blocked, which is pending or in_progress")
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
-		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open; "+sectionNamesUsage)
+		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open, with --output text, json or yaml; "+sectionNamesUsage)
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
 		if err := parse(flags, args); err != nil {
 			return err
+		}
+		if filter.Only != "" && output.isOfSheets() {
+			return invalidValue{"with --only the answer is not a table; use --output text, json or yaml"}
 		}
 		filter.Project = *project
 		workspace, err := openWorkspace()

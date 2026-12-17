@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -170,5 +171,42 @@ func TestTheBacklogInCSVAndTSVIsOneTableWithTheIterationAndTheStateOfEachItem(t 
 		if byNumber["3"]["title"] != hardTitle || byNumber["4"]["needs"] != "1 2" || byNumber["4"]["points"] != "3" || byNumber["5"]["time_box"] != "1h, or 2h" {
 			t.Errorf("the rows are %v, want the texts, the needs and the estimates", byNumber)
 		}
+	}
+}
+
+func TestWhatIsNoTableRefusesCSVAndTSVWithTheReasonAndTheHelpHasOnlyTheFormatsOfTheCommand(t *testing.T) {
+	checkout := projectForSheets(t)
+
+	for _, args := range [][]string{
+		{"list", "criteria"}, {"show", "1"}, {"show", "iteration", "1"}, {"show", "settings"}, {"check"}, {"sync"}, {"create", "story"}, {"edit", "1"},
+	} {
+		command := args[:len(args)-1]
+		number := args[len(args)-1:]
+		if _, err := strconv.Atoi(number[0]); err != nil {
+			command, number = args, nil
+		}
+		for _, format := range []string{"csv", "tsv"} {
+			stdout, stderr, status := runXP(t, checkout, slices.Concat(command, []string{"--output", format}, number)...)
+
+			want := "xp " + args[0] + `: invalid value "` + format + `" for flag -output: the answer of this command is not a table; use text, json or yaml` + "\n"
+			if stdout != "" || stderr != want || status != 2 {
+				t.Errorf("xp %v --output %s: printed %q, error output %q, exit status %d; want nothing, %q and 2", args, format, stdout, stderr, status, want)
+			}
+		}
+		if help := mustRun(t, checkout, append(command, "--help")...); !strings.Contains(help, "print in: text, json or yaml (default text)\n") {
+			t.Errorf("xp %v --help printed\n%s\nwant only its formats", command, help)
+		}
+	}
+	stdout, stderr, status := runXP(t, checkout, "list", "items", "--only", "decisions", "--output", "csv")
+	if want := "xp list: with --only the answer is not a table; use --output text, json or yaml\n"; stdout != "" || stderr != want || status != 2 {
+		t.Errorf("xp list items --only --output csv: printed %q, error output %q, exit status %d; want nothing, %q and 2", stdout, stderr, status, want)
+	}
+	for _, command := range [][]string{{"backlog"}, {"list", "items"}, {"list", "iterations"}, {"list", "projects"}} {
+		if help := mustRun(t, checkout, append(command, "--help")...); !strings.Contains(help, "print in: text, json, yaml, csv or tsv") {
+			t.Errorf("xp %v --help printed\n%s\nwant also csv and tsv", command, help)
+		}
+	}
+	if help := mustRun(t, checkout, "list", "stories", "--help"); !strings.Contains(help, "in place of the table, print only") || !strings.Contains(help, "with --output text, json or yaml; ") {
+		t.Errorf("xp list stories --help printed\n%s\nwant the formats of --only", help)
 	}
 }
