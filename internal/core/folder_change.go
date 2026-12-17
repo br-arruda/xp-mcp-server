@@ -181,34 +181,40 @@ func byTheRules(err error) error {
 	return NotAccepted{{Text: err.Error()}}
 }
 
+// refuseChangedMeanwhile looks also at the record that receives something, because its number may be of another one
+// now.
 func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
-	var changed []string
-	look := func(file string, was File, wasThere bool) {
-		now, err := fs.ReadFile(f.tree, file)
-		if (err == nil) != wasThere || string(now) != was.Text || f.workspace.storeOf(f.project.Label).IsExecutable(file) != was.Executable && isCode(file) {
-			changed = append(changed, file)
-		}
-	}
+	var looked []string
 	for _, edit := range edits {
-		if edit.read == "" {
-			continue
+		code := codeOfEdit(edit, f.was, f.is)
+		if edit.read != "" && (edit.read != edit.saved || f.was[edit.read] != f.is[edit.saved] || len(code) > 0) {
+			looked = append(looked, edit.read)
 		}
-		if edit.read != edit.saved || f.was[edit.read] != f.is[edit.saved] {
-			look(edit.read, f.was[edit.read], true)
+		for _, one := range code {
+			looked = append(looked, one.file)
 		}
-		for _, code := range codeOfEdit(edit, f.was, f.is) {
-			look(code.file, code.was, code.wasThere)
+		if parts := strings.Split(edit.saved, "/"); edit.read == "" || edit.moved() {
+			looked = append(looked, path.Join(parts[0], parts[1], "iteration.md"))
 		}
 	}
-	for _, file := range slices.Sorted(maps.Keys(f.was)) {
+	for file := range f.was {
 		if is, isThere := f.is[file]; isThere && !isItemFile(file) && !isCode(file) && is != f.was[file] {
-			look(file, f.was[file], true)
+			looked = append(looked, file)
 		}
 	}
+	slices.Sort(looked)
+	changed := slices.DeleteFunc(slices.Compact(looked), f.isAsItWas)
 	if len(changed) == 0 {
 		return nil
 	}
 	return f.changedMeanwhile(changed)
+}
+
+func (f *folderDraft) isAsItWas(file string) bool {
+	was, wasThere := f.was[file]
+	now, err := fs.ReadFile(f.tree, file)
+	return (err == nil) == wasThere && string(now) == was.Text &&
+		(!isCode(file) || f.workspace.storeOf(f.project.Label).IsExecutable(file) == was.Executable)
 }
 
 func (f *folderDraft) changedMeanwhile(files []string) error {

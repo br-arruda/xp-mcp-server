@@ -289,6 +289,80 @@ func TestWhatChangedElsewhereSinceTheFolderWasReadIsNamedAndNotWrittenOver(t *te
 	checkDone(t, changeFolder(t, workspace, read, saved), "story 2 of 1 changed text")
 }
 
+func TestWhatIsAddedDoesNotGoToTheRecordThatTookTheNumberOfTheOneThatWasOpen(t *testing.T) {
+	h := newHosts(t)
+	sync := func(workspace core.Workspace) {
+		t.Helper()
+		if _, err := workspace.Sync(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create := func(name, title string) core.Workspace {
+		workspace := h.on(t, name)
+		createIteration(t, workspace, title)
+		createSpike(t, workspace, "1", title)
+		return workspace
+	}
+	here := h.on(t, "here")
+	createProject(t, here, "sample")
+	createIteration(t, here, "First")
+	createStory(t, here, "1", "One")
+	sync(here)
+	sync(h.on(t, "there"))
+	back := h.away(t)
+	create("here", "Mine")
+	back()
+	sync(create("there", "Theirs"))
+	back = h.away(t)
+	here = h.on(t, "here")
+	read, _ := readFolder(t, here, "")
+	back()
+	another := h.on(t, "here")
+	sync(another)
+	told(t, another)
+	if now, _ := readFolder(t, here, ""); !strings.Contains(now.Files["it02/iteration.md"].Text, "Theirs") || !strings.Contains(now.Files["it01/K002/README.md"].Text, "Theirs") {
+		t.Fatalf("the records of here kept their numbers: %v", now.Files)
+	}
+
+	checkChangedElsewhere(t, here, read, map[string]func(saved map[string]string){
+		"sample/it01/K002/README.md": func(saved map[string]string) { saved["it01/K002/mine.txt"] = "mine" },
+		"sample/it02/iteration.md":   func(saved map[string]string) { saved["it02/new.md"] = newStory },
+		"sample/it02/iteration.md ":  func(saved map[string]string) { take(saved, "it01/S001.md", "it02/S001.md") },
+	})
+}
+
+func TestWhatIsAddedToARecordThatIsGoneMeanwhileIsNotWritten(t *testing.T) {
+	workspace := projectToEdit(t)
+	read, _ := readFolder(t, workspace, "")
+	if _, err := workspace.DeleteItem(core.ItemName{Number: "4"}); err != nil {
+		t.Fatal(err)
+	}
+
+	checkChangedElsewhere(t, workspace, read, map[string]func(saved map[string]string){
+		"sample/it01/K004/README.md": func(saved map[string]string) { saved["it01/K004/mine.txt"] = "mine" },
+	})
+}
+
+// checkChangedElsewhere takes what each change is refused for by the name of the file, which spaces may follow.
+func checkChangedElsewhere(t *testing.T, workspace core.Workspace, read core.Folder, changes map[string]func(saved map[string]string)) {
+	t.Helper()
+	before := files(t)
+	for name, change := range changes {
+		saved := textsOf(read.Files)
+		change(saved)
+
+		_, err := workspace.ChangeFolder(read, read.Records(filesOf(saved)))
+
+		checkRefused(t, "ChangeFolder()", err, "was also changed elsewhere since the folder was opened", pathOf(strings.TrimSpace(name)))
+		if err != nil && strings.Count(err.Error(), "\n") != 1 {
+			t.Errorf("%v names another file", err)
+		}
+		if !maps.Equal(files(t), before) {
+			t.Error("something was written")
+		}
+	}
+}
+
 func TestWhatIsGoneIsToldAndMayComeBack(t *testing.T) {
 	workspace := projectToEdit(t)
 	read, saved := readFolder(t, workspace, "")
