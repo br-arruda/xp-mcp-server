@@ -57,10 +57,12 @@ func inherited(except string) []string {
 	})
 }
 
+// Nor does a configuration of the person, or of the host, change a record.
+var withNoConfiguration = []string{"GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1"}
+
 func environment(more ...string) []string {
-	return append(append(inherited(""),
+	return append(append(append(inherited(""), withNoConfiguration...),
 		"LC_ALL=C",
-		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_LITERAL_PATHSPECS=1",
 		"GIT_AUTHOR_NAME=xp", "GIT_AUTHOR_EMAIL=xp@localhost",

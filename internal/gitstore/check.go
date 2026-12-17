@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -215,10 +214,6 @@ var (
 // runHooks ends with a time that corrects nothing, so that every search saw what is left there, however the hooks before
 // it changed the files or stopped the others. What a hook of markdown only complains of passes.
 func (w writer) runHooks(ctx context.Context, files []checked, skip ...string) error {
-	stops, err := w.mayStopAtAFailure()
-	if err != nil {
-		return err
-	}
 	seen, err := w.run(nil, "write-tree")
 	if err != nil {
 		return err
@@ -248,9 +243,10 @@ func (w writer) runHooks(ctx context.Context, files []checked, skip ...string) e
 		if len(refused) > 0 {
 			return refusedBy(refused, files)
 		}
-		if len(failed) == 0 || !stops {
+		if len(failed) == 0 {
 			return nil
 		}
+		// With fail_fast, the hooks after one that fails did not run, and pre-commit does not say so.
 		for _, one := range failed {
 			skip = append(skip, one.hook)
 		}
@@ -258,22 +254,13 @@ func (w writer) runHooks(ctx context.Context, files []checked, skip ...string) e
 	return couldNotRun("they go on changing the files, each time that they run")
 }
 
-// With fail_fast, the hooks after one that fails do not run, and pre-commit does not say so.
-func (w writer) mayStopAtAFailure() (bool, error) {
-	content, err := os.ReadFile(w.Path(hooksFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	return bytes.Contains(content, []byte("fail_fast")), err
-}
-
 func (w writer) runHooksOnce(ctx context.Context, skip []string) ([]failure, error) {
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
 	// No network is used while the lock is held, so what is not downloaded yet is not here.
 	const nowhere = "http://127.0.0.1:1"
 	// The configuration of git of the person changes the output that a hook reads, as with a color.ui that is always.
-	cmd.Dir, cmd.Env = w.root, append(inherited(""),
-		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "SKIP="+strings.Join(skip, ","), "GIT_ALLOW_PROTOCOL=file", "GOPROXY=off",
+	cmd.Dir, cmd.Env = w.root, append(append(inherited(""), withNoConfiguration...),
+		"SKIP="+strings.Join(skip, ","), "GIT_ALLOW_PROTOCOL=file", "GOPROXY=off",
 		"http_proxy="+nowhere, "https_proxy="+nowhere, "HTTP_PROXY="+nowhere, "HTTPS_PROXY="+nowhere, "no_proxy=", "NO_PROXY=")
 	if w.lock != nil {
 		cmd.ExtraFiles = []*os.File{w.lock}

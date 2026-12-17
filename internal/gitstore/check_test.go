@@ -113,7 +113,8 @@ func TestAWriteIsCommittedAsTheHooksCorrectItAndWhatOnlyComplainsRefusesNothing(
 	checkContent(t, root, story, before+"more\nCOMPLAINT\n")
 	checkCommits(t, root, "more M "+story)
 	checkStatus(t, root, "")
-	checkHookCalls(t, preCommit, "run "+ofRepository+story, "run "+ofRepository+story)
+	call := "run " + ofRepository + story
+	checkHookCalls(t, preCommit, call, call, call)
 }
 
 func configureHooks(t *testing.T, root, text string) {
