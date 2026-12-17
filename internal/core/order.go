@@ -12,11 +12,12 @@ const (
 	stateWaiting = "waiting"
 
 	normalPriority = "normal"
+	lowPriority    = "low"
 )
 
 // Priorities and States are in the order in which a list has them.
 var (
-	Priorities = []string{"high", normalPriority, "low"}
+	Priorities = []string{"high", normalPriority, lowPriority}
 	States     = []string{statusInProgress, stateReady, stateWaiting, "", statusDone, statusDiscarded}
 )
 

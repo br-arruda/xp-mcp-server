@@ -31,6 +31,7 @@ func proposalsOf(project records.Project) []string {
 			for _, needed := range j.items[number].DependsOn {
 				j.judgeDependency(j.items[number], needed)
 			}
+			j.judgeStay(j.items[number])
 		}
 	}
 	return j.proposals
@@ -118,5 +119,13 @@ func (j *judgement) judgeOrder(item, needed records.Item) {
 	if item.Status == statusInProgress {
 		j.propose("%d is in progress, but depends on %d, which is not done; finish %d first, or take it out of what %d depends on",
 			item.Number, needed.Number, needed.Number, item.Number)
+	}
+}
+
+// What is in progress stays, because an item changes iteration only before it is started.
+func (j *judgement) judgeStay(item records.Item) {
+	isNeeded := slices.ContainsFunc(j.open, func(other int) bool { return j.waits[other][item.Number] })
+	if priorityOf(item) == lowPriority && item.Status == statusPending && !isNeeded {
+		j.propose("%d is low, and nothing open depends on it; it may leave iteration %d", item.Number, item.Iteration)
 	}
 }

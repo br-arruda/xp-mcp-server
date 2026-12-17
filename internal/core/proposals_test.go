@@ -139,3 +139,17 @@ func TestAnItemOfACircleHasNoOtherSentenceForBeingInIt(t *testing.T) {
 
 	checkProposals(t, workspace, "1, 2 depend on each other in a circle; take out one of the dependencies between them")
 }
+
+func TestWhatIsLowAndNothingOpenDependsOnMayLeaveItsIteration(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "low", "low", "low", "low", "", "high")
+	createStories(t, workspace, "2", "low 1", " 2", "low")
+	changeStatus(t, workspace, core.StatusChange{Number: "8", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "in_progress"})
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "done"})
+
+	checkProposals(t, workspace,
+		"2 is low, and nothing open depends on it; it may leave iteration 1",
+		"7 is low, and nothing open depends on it; it may leave iteration 2",
+		"9 is low, and nothing open depends on it; it may leave iteration 2")
+}
