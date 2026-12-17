@@ -144,7 +144,11 @@ func (w writer) open() error {
 	if err := w.waitForGit(); err != nil {
 		return err
 	}
-	if err := w.initialize(); err != nil {
+	created, err := w.initialize()
+	if err != nil {
+		return err
+	}
+	if err := w.leaveToTell(Notices{Created: created}); err != nil {
 		return err
 	}
 	if err := w.setOrigin(); err != nil {
@@ -163,7 +167,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseUnfinishedWork(); err != nil {
 		return err
 	}
-	if err := w.commitRules(); err != nil {
+	if _, err := w.commitRoot(false); err != nil {
 		return err
 	}
 	waiting, err := w.commitWhatIsNot(project)

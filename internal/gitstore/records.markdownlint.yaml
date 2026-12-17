@@ -1,0 +1,33 @@
+# Written by "xp setup": the rules of the markdown of the records. https://github.com/DavidAnson/markdownlint
+# You may change it, and xp never writes over it. Deleted, only "xp setup" writes it again.
+
+# Lists
+MD004:
+  style: dash
+MD007:
+  indent: 2
+MD029:
+  style: ordered
+
+# Code
+MD046:
+  style: fenced
+MD048:
+  style: backtick
+
+# A record may start with no heading, and ends with one line end.
+MD041:
+  allow_preamble: true
+MD047: true
+
+# The length of a line, two quotes in sequence, and HTML are of who writes.
+MD013: false
+MD028: false
+MD033: false
+
+# These only complain, with no automatic correction: a heading repeated, two of the first level, emphasis in the
+# place of a heading, and the style of the pipes of a table.
+MD024: false
+MD025: false
+MD036: false
+MD060: false

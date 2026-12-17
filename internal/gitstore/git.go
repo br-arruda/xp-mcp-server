@@ -67,16 +67,17 @@ func environment(more ...string) []string {
 		"GIT_COMMITTER_NAME=xp", "GIT_COMMITTER_EMAIL=xp@localhost"), more...)
 }
 
-func (s Store) initialize() error {
+// initialize answers whether there was no repository.
+func (s Store) initialize() (created bool, err error) {
 	for _, part := range []string{"HEAD", "refs", "objects/info"} {
 		if _, err := os.Stat(s.git(part)); err != nil {
 			cmd := program.Command(context.Background(), "git", "init", "--quiet", "--template=", "--initial-branch=main", s.root)
 			cmd.Env = environment()
 			_, err := runCommand(cmd, "init")
-			return err
+			return part == "HEAD", err
 		}
 	}
-	return nil
+	return false, nil
 }
 
 func (w writer) setOrigin() error {
