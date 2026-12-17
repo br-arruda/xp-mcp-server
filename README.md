@@ -34,7 +34,8 @@ go install ./cmd/xp
 ```
 
 `xp` runs `git`, which has to be installed, and `sh` to open your editor. Where there is no `/proc`, as on
-macOS, it also runs `ps`.
+macOS, it also runs `ps`. Inside tmux, when `COLORTERM` does not say `truecolor`, a command run at the terminal also runs
+`tmux info`, with the `tmux` of the `PATH`, to know how many colors there are; that one is not asked for.
 
 Register the server in the assistant, from inside the repository whose work it will record:
 
@@ -109,8 +110,8 @@ $ xp backlog
   NUMBER │ TYPE │ PRIORITY │ STATUS  │ ESTIMATE │ CREATED    │ TITLE            │ NEEDS
   ───────┼──────┼──────────┼─────────┼──────────┼────────────┼──────────────────┼──────
   2      │ K    │ high     │ ready   │ 2h       │ 2026-12-16 │ Sign-in provider │
-  1      │ S    │ normal   │ ready   │ 3 points │ 2026-12-16 │ Sign in          │
-  3      │ S    │ normal   │ waiting │ 1 point  │ 2026-12-16 │ Sign out         │ 1
+  1      │ S    │ normal   │ ready   │ 3        │ 2026-12-16 │ Sign in          │
+  3      │ S    │ normal   │ waiting │ 1        │ 2026-12-16 │ Sign out         │ 1
 ```
 
 This is how a terminal shows it, with colors and at its width: in a narrow one the titles wrap and the headers are short, and
@@ -185,10 +186,15 @@ xp status --findings "It does." --decisions none --result "The mail goes out." -
 
 `xp show 2` says where the code is, and prints a command that opens it, whatever branch is checked out:
 
-```text
-Code: spikes/K002 in the commit 1a2b3c4 of the branch spike/sign-in
-To open it: d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
+````markdown
+- **Code:** spikes/K002 in the commit 1a2b3c4 of the branch spike/sign-in
+
+To open it:
+
 ```
+d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
+```
+````
 
 `xp` does not check the commit. When it came from another machine, run `git fetch` first. The folder is the one of
 the setting and of the number as they are now: when the code was committed in another, as before the spike took
@@ -392,6 +398,9 @@ xp: 1 commit waits here to go to the remote: ...
 **Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and
 says to remove it; removing it there removes it on every machine. Version 0.5.0 does not see the bugs, says nothing of
 them, and gives their numbers again to new items; it also takes `blocked` for a mistake, as the field `code` above.
+So update `xp` on every machine before the first bug or the first block is written on any of them. When an old one
+gave a number again, `xp check` names the two files; give the newer one a number that no item has by renaming its
+file, as `S004.md` to `S007.md`, and change the `depends_on` that meant it.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
@@ -429,8 +438,6 @@ xp list criteria --client
 xp list criteria --iteration 1 3
 xp show 1
 xp show iteration 1
-xp show --only decisions,result 1
-xp show iteration --only review 1
 xp show --output json 1
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
@@ -441,10 +448,12 @@ xp edit --blocked "" 3
 xp edit iteration 1
 xp edit project
 xp edit text 1
+printf '## Notes\n\nThe mail server is the one of the company.\n' > notes.md
 xp edit text --append --from notes.md 1
 xp edit text iteration --from notes.md 1
 xp edit settings --storage local --path docs/ contracts
 xp edit settings --mode fixed --language English language
+xp create iteration "Sign out"
 xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
 xp edit --decisions "- No password, because the mail is enough." 1
@@ -453,22 +462,21 @@ xp edit --not-met 3 1
 xp list criteria --client
 xp edit --met 2,3 --validated-on 2026-12-17 1
 xp status --result "A visitor signs in." 1 done
-xp status --findings "It does." --decisions none --result "The mail goes out." 2 done
+xp show --only decisions,result 1
 xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
-xp create story
 xp create bug --iteration 1 --evidence "The link of the mail answers 404; it should open the page." "The link does not open"
 xp list bugs
 xp status 4 in_progress
 xp edit --findings "- Not the mail: its link is right." 4
 xp status --reason "Nobody can make it happen again" 4 discarded
 xp status --reason "Not wanted" 3 discarded
-xp close iteration 1
+xp close iteration --reason "The bug could not be made to happen again" 1
+xp show iteration --only notes 1
 xp close iteration --reason "Signing out was not wanted" 2
 xp delete 1
 xp list items --deleted
 xp show --deleted 1
 xp recover 1 done
-xp sync
 xp setup
 ```
 
