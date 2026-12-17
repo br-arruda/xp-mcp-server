@@ -22,7 +22,8 @@ answer a question. Credentials in an address are taken out of every message.
 
 **The join** is made by xp, and not by the lines of git. Items are paired by type and number, wherever each
 side put them. Each field and each section joins by itself: what only one side changed is taken. The
-prose of a section joins by its lines. The status, the start and the end of the work go together, so that
+prose of a section joins by its lines. Of two dates given apart to a block the earliest stays, and the reason that is kept
+keeps its date. The status, the start and the end of the work go together, so that
 no item says what nobody wrote. It is computed apart, and the folder changes only when it is whole.
 
 **A conflict is never solved in silence.** What both sides changed differently waits, with nothing arriving
