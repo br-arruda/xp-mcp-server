@@ -54,3 +54,32 @@ func TestAPriorityThatCannotBeReadIsNotTakenForNormal(t *testing.T) {
 
 	checkProposals(t, workspace)
 }
+
+func TestACircleIsSaidOnceAndItsItemsAreNotComparedWithEachOther(t *testing.T) {
+	for name, c := range map[string]struct{ stories, want []string }{
+		"of two": {[]string{"low 2", "high 1"}, []string{"1, 2 depend on each other in a circle; take out one of the dependencies between them"}},
+		"of three, with one that waits for it and one that it waits for": {[]string{"", " 1 4", "low 2", "high 3", "high 3"}, []string{
+			"2, 3, 4 depend on each other in a circle; take out one of the dependencies between them",
+			"1 is normal, but is needed by 4 (high), 5 (high); raise 1 or lower 4, 5",
+			"2 is normal, but is needed by 5 (high); raise 2 or lower 5",
+			"3 is low, but is needed by 5 (high); raise 3 or lower 5"}},
+		"two apart": {[]string{" 4", " 3", " 2", " 1"}, []string{
+			"1, 4 depend on each other in a circle; take out one of the dependencies between them",
+			"2, 3 depend on each other in a circle; take out one of the dependencies between them"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workspace := newProject(t)
+			createStories(t, workspace, "1", c.stories...)
+
+			checkProposals(t, workspace, c.want...)
+		})
+	}
+}
+
+func TestACircleWithWhatIsDoneHoldsNothing(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", " 2", " 1")
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
+
+	checkProposals(t, workspace)
+}

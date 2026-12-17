@@ -22,6 +22,7 @@ type judgement struct {
 
 func proposalsOf(project records.Project) []string {
 	j := judgementOf(project)
+	j.judgeCircles()
 	for _, number := range j.open {
 		if !j.unsure[number] {
 			j.judgePriority(j.items[number])
@@ -61,12 +62,23 @@ func (j *judgement) propose(format string, values ...any) {
 	j.proposals = append(j.proposals, fmt.Sprintf(format, values...))
 }
 
+func (j *judgement) judgeCircles() {
+	for _, number := range j.open {
+		circle := slices.DeleteFunc(slices.Clone(j.open), func(other int) bool { return other != number && !j.inOneCircle(number, other) })
+		if len(circle) > 1 && circle[0] == number {
+			j.propose("%s depend on each other in a circle; take out one of the dependencies between them", inWords(circle))
+		}
+	}
+}
+
+func (j *judgement) inOneCircle(a, b int) bool { return j.waits[a][b] && j.waits[b][a] }
+
 func (j *judgement) judgePriority(item records.Item) {
 	var numbers []int
 	var named []string
 	for _, priority := range Priorities[:slices.Index(Priorities, priorityOf(item))] {
 		for _, number := range j.open {
-			if j.waits[number][item.Number] && !j.unsure[number] && priorityOf(j.items[number]) == priority {
+			if j.waits[number][item.Number] && !j.inOneCircle(number, item.Number) && !j.unsure[number] && priorityOf(j.items[number]) == priority {
 				numbers, named = append(numbers, number), append(named, fmt.Sprintf("%d (%s)", number, priority))
 			}
 		}
