@@ -26,8 +26,10 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - **Secrets and generated files are left out by default,** by a `.gitignore` at the root of the repository, with
   the usual names of secrets, dependencies and caches. xp writes it before its first commit, or, where there is none,
   before the next one, in a commit of its own, so that nothing changed by hand goes in before it. A reading writes
-  none. Any that is there is of the person and is never touched; an empty one turns it off, and a deleted one comes
-  back. When two hosts each got one, the default gives way to the other in the join, since nobody wrote it. It has no
+  no default. The text of one that is there is never changed, and it is committed as it is, whoever wrote it, before
+  anything else at each write and each join with the remote: one that stayed uncommitted would stop the join, and
+  moving it away would let out what it kept in. An empty one turns the default off, and a deleted one comes back as
+  the default. When two hosts each got one, the default gives way to the other in the join, since nobody wrote it. It has no
   name of a common folder of code, such as `bin/` or `target/`: those go in the `.gitignore` of each spike. Nor does
   it take the folders back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
 - **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration, a
@@ -94,6 +96,6 @@ saved after it looked. The records must be readable at every moment, and nobody'
   replaced. It is as short as two calls of the system, and no lock closes it, since editors take none.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
-- A file in the folder that is not of a record is never committed by xp, except the `.gitignore` that it wrote.
+- A file in the folder that is not of a record is never committed by xp, except the `.gitignore` at the root.
 - An organization, a repository or a project with a name that the default has, such as `node_modules`, is ignored
   by it: a new record made there by hand is committed only when xp writes it. What xp creates is committed as any other.

@@ -177,12 +177,14 @@ it until you remove that `.git`.
 #### Secrets and generated files
 
 `xp` writes a `.gitignore` at the root of the records, `~/.local/share/xp/.gitignore`, in a commit of its own. It leaves
-out `.env` and its variants (not `.env.example`), private keys and certificates, files of credentials, the state and the
+out `.env` and its variants (not `.env.example`, `.env.sample` and `.env.template`), private keys and certificates, files of credentials, the state and the
 variables of Terraform, kubeconfigs, and the dependencies and caches that the common languages keep in folders such as
 `node_modules/`. Binaries and outputs depend on the language, so they go in a `.gitignore` in the folder of the spike.
 
-The file is yours to change, and to commit with `git`: `xp` never writes over it. An empty one turns it off; a deleted one
-comes back at the next write. To keep one file that it leaves out, write `!server.key` in the `.gitignore` of the spike.
+The file is yours to change: `xp` never writes over it, and commits it as you left it before anything else, at its next
+write or `xp sync`. An empty one turns it off; a deleted one comes back as `xp` wrote it. To keep one file that it leaves
+out, write `!server.key` in the `.gitignore` of the spike; that does not work for a file inside a folder that is left out
+whole, such as `.cache/`.
 
 A `.gitignore` goes by names, so it does not see a password inside a file of code. Nor does it take out a secret that git
 already has: `git rm --cached` takes the file out of the next commits only, and the history, here and on the remote, still
@@ -200,7 +202,7 @@ To correct by hand:
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
-records, and any other file you put there is yours to commit.
+records and the `.gitignore` at the root, and any other file you put there is yours to commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
