@@ -16,8 +16,10 @@ type judgement struct {
 	// What the files of these say is not all known, and only who waits for whom is taken from it.
 	unsure map[int]bool
 	// For each open item, the open ones that it waits for, directly or not.
-	waits     map[int]map[int]bool
-	proposals []string
+	waits map[int]map[int]bool
+	// A file whose name is wrong may be the one of a number that no item has.
+	isMisnamed bool
+	proposals  []string
 }
 
 func proposalsOf(project records.Project) []string {
@@ -26,6 +28,9 @@ func proposalsOf(project records.Project) []string {
 	for _, number := range j.open {
 		if !j.unsure[number] {
 			j.judgePriority(j.items[number])
+			for _, needed := range j.items[number].DependsOn {
+				j.judgeDependency(j.items[number], needed)
+			}
 		}
 	}
 	return j.proposals
@@ -36,6 +41,7 @@ func judgementOf(project records.Project) judgement {
 	wrong := map[string]bool{}
 	for _, problem := range project.Problems {
 		wrong[problem.Path] = true
+		j.isMisnamed = j.isMisnamed || problem.Record != ""
 	}
 	for _, iteration := range project.Iterations {
 		for _, item := range iteration.Items {
@@ -86,5 +92,31 @@ func (j *judgement) judgePriority(item records.Item) {
 	if len(numbers) > 0 {
 		j.propose("%d is %s, but is needed by %s; raise %d or lower %s",
 			item.Number, priorityOf(item), strings.Join(named, ", "), item.Number, inWords(numbers))
+	}
+}
+
+func (j *judgement) judgeDependency(item records.Item, number int) {
+	needed, exists := j.items[number]
+	switch {
+	case !exists && !j.isMisnamed:
+		j.propose("%d depends on %d, which does not exist; take %d out of what %d depends on, or correct the number", item.Number, number, number, item.Number)
+	case !exists || j.unsure[number] || j.inOneCircle(item.Number, number):
+	case needed.Status == statusDiscarded:
+		j.propose("%d depends on %d, which was discarded; take %d out of what %d depends on, or put another in its place", item.Number, number, number, item.Number)
+	case needed.Status == statusDeleted:
+		j.propose("%d depends on %d, which was deleted; take %d out of what %d depends on, or recover %d", item.Number, number, number, item.Number, number)
+	case slices.Contains(j.open, number):
+		j.judgeOrder(item, needed)
+	}
+}
+
+func (j *judgement) judgeOrder(item, needed records.Item) {
+	if needed.Iteration > item.Iteration {
+		j.propose("%d is in iteration %d, but depends on %d, which is in iteration %d; move one of them, or take %d out of what %d depends on",
+			item.Number, item.Iteration, needed.Number, needed.Iteration, needed.Number, item.Number)
+	}
+	if item.Status == statusInProgress {
+		j.propose("%d is in progress, but depends on %d, which is not done; finish %d first, or take it out of what %d depends on",
+			item.Number, needed.Number, needed.Number, item.Number)
 	}
 }

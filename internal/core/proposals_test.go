@@ -83,3 +83,59 @@ func TestACircleWithWhatIsDoneHoldsNothing(t *testing.T) {
 
 	checkProposals(t, workspace)
 }
+
+func TestADependencyThatWillNeverBeDoneIsSaid(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "", " 1 2 40", "", " 4")
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "discarded", Reason: "a"})
+	deleteItem(t, workspace, "2")
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "done"})
+
+	checkProposals(t, workspace,
+		"3 depends on 1, which was discarded; take 1 out of what 3 depends on, or put another in its place",
+		"3 depends on 2, which was deleted; take 2 out of what 3 depends on, or recover 2",
+		"3 depends on 40, which does not exist; take 40 out of what 3 depends on, or correct the number")
+}
+
+func TestANumberThatAFileWithAWrongNameMayHaveIsNotSaidToNotExist(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", " 1")
+	renameByHand(t, "sample/it01/S001.md", "sample/it01/s001.md")
+
+	checkProposals(t, workspace)
+}
+
+func TestADependencyInALaterIterationIsSaid(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", " 2 4", "")
+	createStories(t, workspace, "2", " 2", "", " 6", " 5")
+
+	checkProposals(t, workspace,
+		"5, 6 depend on each other in a circle; take out one of the dependencies between them",
+		"1 is in iteration 1, but depends on 4, which is in iteration 2; move one of them, or take 4 out of what 1 depends on")
+
+	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Number: "5", Status: "done"})
+	checkProposals(t, workspace)
+}
+
+func TestAnItemStartedBeforeWhatItDependsOnIsSaidUntilThatIsDone(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", " 1", " 1")
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+
+	checkProposals(t, workspace,
+		"2 is in progress, but depends on 1, which is not done; finish 1 first, or take it out of what 2 depends on")
+
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
+	checkProposals(t, workspace)
+}
+
+func TestAnItemOfACircleHasNoOtherSentenceForBeingInIt(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "low 2")
+	createStories(t, workspace, "2", "high 1")
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+
+	checkProposals(t, workspace, "1, 2 depend on each other in a circle; take out one of the dependencies between them")
+}
