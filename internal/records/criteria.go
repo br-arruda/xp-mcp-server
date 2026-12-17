@@ -35,7 +35,7 @@ type Criterion struct {
 // A box is what GitHub reads as one, and then it has a mark or a space inside. An empty one is not, and a box takes its place.
 var headOfCriterion = regexp.MustCompile(`(?i)^(?:\[([ x]?)\](?:\s+|$))?(\(client(?:,\s*(\d[^)]*))?\)\s*)?`)
 
-// Outside a list GitHub shows no box, so a mark there counts for nothing.
+// Outside a list GitHub shows no box, so a mark there counts for nothing; a line that starts with one is a criterion.
 var boxWithNoList = regexp.MustCompile(`^ {0,3}\[[ xX]?\]\s+`)
 
 // Criteria answers none for what is not a story.
@@ -91,13 +91,16 @@ func inAList(section string) string {
 	if strings.TrimSpace(section) == "" || len(o.sections) > 0 || len(o.problems()) > 0 || len(listsIn([]byte(section))) > 0 {
 		return section
 	}
-	lines := splitLines(boxWithNoList.ReplaceAllString(section, ""))
-	for n := range lines {
-		if n > 0 && strings.TrimSpace(lines[n]) != "" {
-			lines[n] = "  " + lines[n]
+	lines := splitLines(section)
+	for n, line := range lines {
+		switch {
+		case n == 0 || boxWithNoList.MatchString(line):
+			lines[n] = "- " + boxWithNoList.ReplaceAllString(line, "")
+		case strings.TrimSpace(line) != "":
+			lines[n] = "  " + line
 		}
 	}
-	return "- " + strings.Join(lines, "")
+	return strings.Join(lines, "")
 }
 
 func listsIn(section []byte) []ast.Node {
