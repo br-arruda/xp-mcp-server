@@ -64,6 +64,11 @@ func (w writer) addAll(files []string) error {
 			paths = append(paths, file)
 		}
 	}
+	ignored, err := w.ignoredCode(w.there(paths))
+	if err != nil {
+		return err
+	}
+	paths = slices.DeleteFunc(paths, func(file string) bool { return slices.Contains(ignored, file) })
 	if len(paths) == 0 {
 		return nil
 	}

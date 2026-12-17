@@ -51,9 +51,14 @@ func Explain(err error) error {
 
 // A program started from a git hook inherits GIT_DIR and GIT_INDEX_FILE, which win over the
 // repository git was told to use.
+func inherited(except string) []string {
+	return slices.DeleteFunc(os.Environ(), func(v string) bool {
+		return strings.HasPrefix(v, "GIT_") && (except == "" || !strings.HasPrefix(v, except))
+	})
+}
+
 func environment(more ...string) []string {
-	inherited := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
-	return append(append(inherited,
+	return append(append(inherited(""),
 		"LC_ALL=C",
 		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",

@@ -182,6 +182,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseThroughLink(change.Paths()...); err != nil {
 		return err
 	}
+	if err := w.refuseIgnoredCode(change); err != nil {
+		return err
+	}
 	if err := w.refuseOver(waiting, change); err != nil {
 		return err
 	}
@@ -199,10 +202,20 @@ func (w writer) refuseOver(waiting []string, change Change) error {
 	for _, file := range change.written() {
 		written = append(written, change.sourceOf(file))
 	}
+	var inSight []string
+	for _, entry := range left {
+		if !entry.ignored {
+			inSight = append(inSight, entry.file)
+		}
+	}
+	ignored, err := w.ignoredCode(w.there(inSight))
+	if err != nil {
+		return err
+	}
 	again := false
 	for _, entry := range left {
 		// Another repository keeps what is in it, and what is ignored and not written goes along in a move.
-		if strings.HasSuffix(entry.file, "/") || entry.ignored && !slices.Contains(written, entry.file) {
+		if strings.HasSuffix(entry.file, "/") || (entry.ignored || slices.Contains(ignored, entry.file)) && !slices.Contains(written, entry.file) {
 			continue
 		}
 		if records.RecordOf(entry.file) == "" || slices.Contains(waiting, entry.file) {
@@ -294,6 +307,9 @@ func (w writer) refuseInCourse() error {
 // A record with a problem waits for its correction, and holds back no other.
 // It answers the paths that wait.
 func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
+	if err := w.commitTakenOut(project); err != nil {
+		return nil, err
+	}
 	all, err := w.notCommitted(project)
 	if err != nil || len(all) == 0 {
 		return nil, err
@@ -312,7 +328,13 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	if err := w.runOn(paths, "reset", "--quiet"); err != nil {
 		return nil, err
 	}
-	still, err := w.notCommitted(project)
+	// What the person added against a rule of their own was in the index, and is not after the reset.
+	added := w
+	added.ignored = map[string]bool{}
+	for _, file := range paths {
+		added.ignored[file] = true
+	}
+	still, err := added.notCommitted(project)
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +431,8 @@ func (w writer) notCommitted(place string) ([]string, error) {
 			paths = append(paths, entry.file)
 		}
 	}
-	return paths, nil
+	ignored, err := w.ignoredCode(w.there(paths))
+	return slices.DeleteFunc(paths, func(file string) bool { return slices.Contains(ignored, file) && !w.ignored[file] }), err
 }
 
 type uncommitted struct {
@@ -448,7 +471,7 @@ func (w writer) commit(paths []string, message string) error {
 
 func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	var undo []func() error
-	var paths, added []string
+	var paths, added, hidden []string
 	defer func() {
 		if err == nil {
 			return
@@ -462,6 +485,11 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 		}
 	}()
 	for _, move := range change.Moves {
+		along, err := w.goAlong(move)
+		if err != nil {
+			return err
+		}
+		hidden = append(hidden, along...)
 		moved, undoMove, err := w.move(move, seen)
 		if err != nil {
 			return err
@@ -496,6 +524,9 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 		if !slices.Contains(paths, file.Path) {
 			paths = append(paths, file.Path)
 		}
+	}
+	if err := w.refuseNoLongerIgnored(hidden); err != nil {
+		return err
 	}
 	// A record that the person ignores is in no commit yet, whether it is new or not.
 	if err := w.runOn(added, "add", "--force"); err != nil {

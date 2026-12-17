@@ -35,7 +35,7 @@ func twoIterationsWithASpike(t *testing.T) (gitstore.Store, string) {
 }
 
 func TestManyMovesRemovalsAndNewFoldersAreOneCommit(t *testing.T) {
-	for name, ignored := range map[string]string{"committed": "", "ignored by the person": "main.go\n"} {
+	for name, ignored := range map[string]string{"committed": "", "ignored by the person": "*.md\n"} {
 		t.Run(name, func(t *testing.T) {
 			store, root := twoIterationsWithASpike(t)
 			byHand(t, root, ".gitignore", ignored)
