@@ -68,7 +68,7 @@ func TestTheFolderOfAnIterationIsEditedWholeInOneCommit(t *testing.T) {
 		t.Errorf("the editor opened %s with %s, want %s with the records of the iteration", folder, files, name)
 	}
 	if want := "Warning: not in the copy, because they are not records: notes.md\n" +
-		"Warning: left out, because they are not records, and kept in " + folder + ": K004/.probe.py.swp, mine.txt\n"; stderr != want {
+		"Warning: left out, because they are not records or git ignores them, and kept in " + folder + ": K004/.probe.py.swp, mine.txt\n"; stderr != want {
 		t.Errorf("xp edit iteration said %q, want %q", stderr, want)
 	}
 	checkDrafts(t, folder)

@@ -242,7 +242,7 @@ func removeDraft(path string, read texts) error {
 	if len(left) == 0 {
 		return nil
 	}
-	_, err = fmt.Fprintf(os.Stderr, "Warning: left out, because they are not records, and kept in %s: %s\n", path, strings.Join(left, ", "))
+	_, err = fmt.Fprintf(os.Stderr, "Warning: left out, because they are not records or git ignores them, and kept in %s: %s\n", path, strings.Join(left, ", "))
 	return err
 }
 
