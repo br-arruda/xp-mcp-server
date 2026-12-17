@@ -63,19 +63,33 @@ func TestAnItemWithNoDecisionSaysItInAFieldAndHasNoSuchSection(t *testing.T) {
 
 func TestWhatWasWrittenWhileTheItemWasInProgressIsNotGivenAgain(t *testing.T) {
 	workspace := newProject(t)
-	for _, title := range []string{"By the tool", "By hand", "None"} {
+	for _, title := range []string{"By the tool", "By hand", "None", "None and then one"} {
 		createStory(t, workspace, "1", title)
 	}
 	_, decided := changeFields(workspace, t, "1", map[string]any{"decisions": "- One.", "result": "It works."})
 	writeByHand(t, "sample/it01/S002.md", files(t)["acme/repo/sample/it01/S002.md"]+"\n## Decisions\n\n- One.\n\n## Result\n\nIt works.\n")
 	_, said := changeFields(workspace, t, "3", map[string]any{"decisions": "none"})
+	if _, err := changeFields(workspace, t, "4", map[string]any{"decisions": "none"}); err != nil {
+		t.Fatal(err)
+	}
 	if decided != nil || said != nil {
 		t.Fatalf("ChangeItem() errors = %v and %v", decided, said)
 	}
-	_, contradicts := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none"})
-	checkRefused(t, "none over some", contradicts, "story 1 has some")
+	before := files(t)
+	for _, over := range []struct {
+		field  string
+		change core.StatusChange
+	}{
+		{"decisions", core.StatusChange{Number: "1", Decisions: "- Only the last."}}, {"decisions", core.StatusChange{Number: "1", Decisions: "none"}},
+		{"result", core.StatusChange{Number: "1", Result: "Other."}}, {"result", core.StatusChange{Number: "2", Result: "Other."}},
+	} {
+		_, err := conclude(workspace, t, over.change)
+		checkRefused(t, "done over the "+over.field+" of the item", err, `the argument "`+over.field+`" would replace what story `+over.change.Number+" already has",
+			"leave it out", "change_item or xp edit")
+	}
+	checkSameFiles(t, before)
 
-	for _, change := range []core.StatusChange{{Number: "1"}, {Number: "2"}, {Number: "3", Result: "It works."}} {
+	for _, change := range []core.StatusChange{{Number: "1"}, {Number: "2"}, {Number: "3", Result: "It works."}, {Number: "4", Decisions: "- One.", Result: "It works."}} {
 		done, err := conclude(workspace, t, change)
 		want := "- One."
 		if change.Number == "3" {

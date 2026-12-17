@@ -15,7 +15,7 @@ type StatusChange struct {
 	Status   string
 	Reason   string
 	Findings string
-	// What is already in the item does not have to be given again.
+	// What is already in the item is not given again.
 	Decisions string
 	Result    string
 	// Where a concluded spike has its code in the repository of the code, as records.ParseCode reads it.
@@ -159,10 +159,19 @@ func checkOutcome(item records.Item, change StatusChange) error {
 		return ArgumentError{Before: needs, Argument: decisionsField,
 			After: ": each decision taken on the way, in a line or two, with its reason, or the word " + records.NoDecisions + " when there were none"}
 	}
-	if change.Decisions == records.NoDecisions && item.Decisions != "" && item.Decisions != records.NoDecisions {
-		return ArgumentError{Argument: decisionsField, After: fmt.Sprintf(" says that there were none, and %s %d has some; leave it out to keep them", item.Type, item.Number)}
+	if change.Result != "" && item.Result != "" {
+		return wouldReplace(item, resultField)
+	}
+	if change.Decisions != "" && item.Decisions != "" && item.Decisions != records.NoDecisions {
+		return wouldReplace(item, decisionsField)
 	}
 	return nil
+}
+
+// wouldReplace refuses what may be only the last part of what was written on the way.
+func wouldReplace(item records.Item, name string) error {
+	return ArgumentError{Argument: name, After: fmt.Sprintf(" would replace what %s %d already has; leave it out to keep that, "+
+		"or write it whole before, with change_item or xp edit", item.Type, item.Number)}
 }
 
 func refuseIfClosed(item records.Item) error {
