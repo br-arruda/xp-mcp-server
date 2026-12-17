@@ -22,7 +22,7 @@ func recordPath(path string) string {
 	return filepath.Join(os.Getenv("HOME"), ".local/share/xp/acme/sample", filepath.FromSlash(path))
 }
 
-func today() string { return time.Now().UTC().Format(time.DateOnly) }
+func today() string { return time.Now().Format(time.DateOnly) }
 
 func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
@@ -136,11 +136,7 @@ func TestStatusTakesWhoStartsTheStoryThroughTheFlagBy(t *testing.T) {
 	if story.StartedBy != "agent 7" {
 		t.Errorf("story after xp status --by = %+v, want it started by \"agent 7\"", story)
 	}
-	at, err := time.Parse(time.RFC3339, story.StartedAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	who := `on laptop, by "agent 7", since ` + at.Local().Format("2006-01-02 15:04")
+	who := `on laptop, by "agent 7", since ` + core.LocalTime(story.StartedAt)
 	if want := `xp status: story 1 is already in progress ` + who + "; agree with who has it, or, with the yes of the person, take it over with xp status --take-over 1 in_progress, or with take_over in the tool\n"; again != want {
 		t.Errorf("xp status of a story in progress: error output %q, want %q", again, want)
 	}

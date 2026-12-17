@@ -27,7 +27,7 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 	open, _, _ := runXP(t, checkout, "list", "iterations", "--status", "open")
 	none, _, _ := runXP(t, checkout, "list", "iterations", "--project", "feature-a", "--status", "closed")
 
-	date := closed.ClosedAt
+	date := core.LocalTime(closed.ClosedAt)
 	want := "Project feature-a\n\n" +
 		"NUMBER  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  IN PROGRESS  READY  WAITING  DONE  DISCARDED  TITLE\n" +
 		"1       closed  finished  " + date + "  0            0      0        1     0          First\n" +
@@ -197,7 +197,7 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 	empty, _, _ := runXP(t, checkout, "show", "iteration", "--project", "feature-a", "2")
 	_, unknown, unknownStatus := runXP(t, checkout, "show", "iteration", "9")
 
-	want := "Iteration 1: First\nStatus: closed\nCreated: " + closed.CreatedAt + "\nClosed: " + closed.ClosedAt + ", ended\n" +
+	want := "Iteration 1: First\nStatus: closed\nCreated: " + core.LocalTime(closed.CreatedAt) + "\nClosed: " + core.LocalTime(closed.ClosedAt) + ", ended\n" +
 		"Reason: Spike 2 was not needed\nFile: " + closed.Path + "\n\n" +
 		"NUMBER  TYPE   PRIORITY  STATUS     ESTIMATE  TITLE      NEEDS\n" +
 		"1       story  normal    done       2         Story one\n" +

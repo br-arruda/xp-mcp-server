@@ -3,12 +3,12 @@ package main
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
 func TestAnItemIsPrintedWholeWithItsFieldsAndThenItsSections(t *testing.T) {
+	inZone(t, -3)
 	for name, printed := range map[string]struct {
 		item core.Item
 		want string
@@ -21,8 +21,8 @@ func TestAnItemIsPrintedWholeWithItsFieldsAndThenItsSections(t *testing.T) {
 		}, `Story 7: Command line
 Iteration: 2
 Status: discarded
-Started: 2026-12-14T10:00:00.000Z by agent 7
-Closed: 2026-12-14T11:00:00.000Z
+Started: 2026-12-14 07:00 by agent 7
+Closed: 2026-12-14 08:00
 Points: 3
 Theme: CLI
 Origin: review
@@ -33,9 +33,19 @@ Acceptance criteria:
 - It shows.
 - It edits.
 `},
+		"a deleted story with a date written by hand": {core.Item{
+			Type: "story", Number: 7, Iteration: 2, Title: "Gone", Status: "deleted", StatusBeforeDeletion: "done",
+			ClosedAt: "2026-12-16", DeletedAt: "2026-12-17T01:32:10.000Z", Path: "/S007.md",
+		}, `Story 7: Gone
+Iteration: 2
+Status: deleted
+Closed: 2026-12-16
+Deleted: 2026-12-16 22:32, was done
+File: /S007.md
+`},
 		"a story in progress": {core.Item{
 			Type: "story", Number: 8, Iteration: 2, Title: "Taken", Status: "in_progress", Path: "/S008.md",
-			StartedAt: time.Date(2026, 12, 16, 22, 32, 10, 0, time.Local).UTC().Format(time.RFC3339), StartedOn: "desk", StartedBy: "agent 7",
+			StartedAt: "2026-12-17T01:32:10.000Z", StartedOn: "desk", StartedBy: "agent 7",
 		}, `Story 8: Taken
 Iteration: 2
 Status: in_progress
@@ -57,8 +67,8 @@ File: /S009.md
 		}, `Spike 2: Worktrees
 Iteration: 1
 Status: done
-Started: 2026-12-14T10:00:00.000Z
-Closed: 2026-12-14T11:00:00.000Z
+Started: 2026-12-14 07:00
+Closed: 2026-12-14 08:00
 Time box: 2h
 File: /K002/README.md
 

@@ -133,7 +133,7 @@ func TestChangeItemStatusReturnsTheItemAsItIsAndWhoStartedItIsShown(t *testing.T
 		!reflect.DeepEqual(readItem(t, session, 1), discarded) {
 		t.Errorf("discarded = %+v, want its reason and its date", discarded)
 	}
-	if want := "story 1 is discarded since " + discarded.ClosedAt; !strings.Contains(reopened, want) || !strings.Contains(reopened, "never changes again") {
+	if want := "story 1 is discarded since " + core.LocalTime(discarded.ClosedAt); !strings.Contains(reopened, want) || !strings.Contains(reopened, "never changes again") {
 		t.Errorf("a change of a discarded story error = %q, want one containing %q", reopened, want)
 	}
 }

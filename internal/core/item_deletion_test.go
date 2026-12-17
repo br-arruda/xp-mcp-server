@@ -107,8 +107,8 @@ func TestARecoveryThatContradictsTheIterationOrTheStatusTheItemHadIsRefused(t *t
 	checkRefused(t, "another status", recoverAs("1", "done"), "story 1 was pending when it was deleted, and it comes back only as pending")
 	checkRefused(t, "not deleted", recoverAs("2", "done"), "story 2 is not deleted")
 	finished := closeIteration(t, workspace, core.IterationClosing{Number: "1"})
-	checkRefused(t, "open into closed", recoverAs("1", "pending"), "iteration 1 is closed since "+finished.ClosedAt, "a closed iteration never holds an open item")
-	checkRefused(t, "discarded into finished", recoverAs("4", "discarded"), "iteration 1 closed as finished on "+finished.ClosedAt)
+	checkRefused(t, "open into closed", recoverAs("1", "pending"), "iteration 1 is closed since "+core.LocalTime(finished.ClosedAt), "a closed iteration never holds an open item")
+	checkRefused(t, "discarded into finished", recoverAs("4", "discarded"), "iteration 1 closed as finished on "+core.LocalTime(finished.ClosedAt))
 	if err := recoverAs("3", "done"); err != nil {
 		t.Errorf("a done one into a closed iteration error = %v", err)
 	}

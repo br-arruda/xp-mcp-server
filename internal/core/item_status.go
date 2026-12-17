@@ -108,7 +108,7 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 			return AlreadyInProgress{fmt.Sprintf("%s %d is already in progress %s; %s", item.Type, item.Number, who, howToTakeOver(item.Number))}
 		}
 	} else if item.Status == change.Status {
-		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, item.UpdatedAt)
+		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, LocalTime(item.UpdatedAt))
 	}
 	if change.TakeOver && change.Status != statusInProgress {
 		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
@@ -135,7 +135,7 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 
 func refuseIfClosed(item records.Item) error {
 	if item.Status == statusDone || item.Status == statusDiscarded {
-		return fmt.Errorf("%s %d is %s since %s; a done or discarded %[1]s never changes again", item.Type, item.Number, item.Status, item.ClosedAt)
+		return fmt.Errorf("%s %d is %s since %s; a done or discarded %[1]s never changes again", item.Type, item.Number, item.Status, LocalTime(item.ClosedAt))
 	}
 	return nil
 }

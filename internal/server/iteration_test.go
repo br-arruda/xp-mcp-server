@@ -54,7 +54,7 @@ func TestCloseIterationEndsAnIterationWithADiscardedItemGivenTheReason(t *testin
 	late := callToolError(t, session, "create_story", map[string]any{"iteration": 1, "title": "Late", "acceptance_criteria": "It works."})
 
 	for message, want := range map[string]string{
-		opened: "story 1 (pending)", unexplained: `needs the argument "reason"`, late: "iteration 1 is closed since " + closed.ClosedAt,
+		opened: "story 1 (pending)", unexplained: `needs the argument "reason"`, late: "iteration 1 is closed since " + core.LocalTime(closed.ClosedAt),
 	} {
 		if !strings.Contains(message, want) {
 			t.Errorf("a refusal is %q, want it to say %q", message, want)

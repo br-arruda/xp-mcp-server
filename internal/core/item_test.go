@@ -292,7 +292,7 @@ func TestADoneOrDiscardedItemIsNeverChanged(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Done")
 	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
-	want := "story 1 is done since " + done.ClosedAt + "; a done or discarded story never changes again"
+	want := "story 1 is done since " + core.LocalTime(done.ClosedAt) + "; a done or discarded story never changes again"
 	checkRefused(t, "ChangeItem()", errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: done.Version, Fields: map[string]any{"title": "b"}})), want)
 	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: done.Version})), want)
 }

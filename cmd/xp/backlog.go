@@ -30,7 +30,7 @@ var columns = []column{
 	}},
 	{"estimate", estimateInWords, byEstimate},
 	{"created", func(item core.BacklogItem) string { return orDash(dayOf(item)) }, func(a, b core.BacklogItem) int {
-		return strings.Compare(dayOf(a), dayOf(b))
+		return core.InstantOf(a.CreatedAt).Compare(core.InstantOf(b.CreatedAt))
 	}},
 	{"title", func(item core.BacklogItem) string { return orDash(item.Title) }, func(a, b core.BacklogItem) int {
 		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
@@ -64,7 +64,7 @@ func byEstimate(a, b core.BacklogItem) int {
 func stateInWords(state string) string { return orDash(strings.ReplaceAll(state, "_", " ")) }
 
 func dayOf(item core.BacklogItem) string {
-	day, _, _ := strings.Cut(item.CreatedAt, "T")
+	day, _, _ := strings.Cut(core.LocalTime(item.CreatedAt), " ")
 	return day
 }
 

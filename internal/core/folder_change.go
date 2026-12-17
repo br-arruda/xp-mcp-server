@@ -483,7 +483,7 @@ func (f *folderDraft) changeOther(file string, wasThere bool, was, is []byte) er
 func refusedInIteration(held records.Iteration, was, is []byte) NotAccepted {
 	refused := changesOfXP(writtenInIterationByXP, held.Number, was, is)
 	if len(refused) == 0 && held.Status == statusClosed && len(records.FieldsChanged(was, is)) > 0 {
-		refused = NotAccepted{{Text: fmt.Sprintf("iteration %d is closed since %s, and only its text still changes; put its title back", held.Number, held.ClosedAt)}}
+		refused = NotAccepted{{Text: fmt.Sprintf("iteration %d is closed since %s, and only its text still changes; put its title back", held.Number, LocalTime(held.ClosedAt))}}
 	}
 	return refused
 }

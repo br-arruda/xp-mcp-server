@@ -70,7 +70,7 @@ func TestAnIterationThatCannotCloseSaysWhyAndStaysOpen(t *testing.T) {
 		t.Errorf("CloseIteration() = %+v, want it ended with the reason", closed)
 	}
 	checkRefused(t, "twice", errorOf(workspace.CloseIteration(core.IterationClosing{Number: "1"})),
-		"iteration 1 is closed since "+closed.ClosedAt+"; a closed iteration never reopens")
+		"iteration 1 is closed since "+core.LocalTime(closed.ClosedAt)+"; a closed iteration never reopens")
 }
 
 func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T) {

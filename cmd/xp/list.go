@@ -84,7 +84,7 @@ func writeIterations(w io.Writer, iterations core.Iterations, status string) err
 		}
 		for _, iteration := range iterations.Iterations {
 			out.printf("%d\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\n", iteration.Number, iteration.Status,
-				orDash(iteration.Ending), orDash(iteration.ClosedAt), iteration.InProgressItems, iteration.ReadyItems, iteration.WaitingItems,
+				orDash(iteration.Ending), orDash(core.LocalTime(iteration.ClosedAt)), iteration.InProgressItems, iteration.ReadyItems, iteration.WaitingItems,
 				iteration.DoneItems, iteration.DiscardedItems, iteration.Title)
 		}
 		writeProblems(out, iterations.Problems)
@@ -162,7 +162,7 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 			out.printf("NUMBER\tTYPE\tITERATION\tSTATUS BEFORE\tDELETED\tTITLE\n")
 		}
 		for _, item := range deleted.Items {
-			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, stateInWords(item.StatusBeforeDeletion), item.DeletedAt, item.Title)
+			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, stateInWords(item.StatusBeforeDeletion), core.LocalTime(item.DeletedAt), item.Title)
 		}
 	})
 }
@@ -195,9 +195,9 @@ func showIteration(args []string, stdout io.Writer) error {
 
 func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 	return writeTable(w, func(out *printer) {
-		out.printf("Iteration %d: %s\nStatus: %s\nCreated: %s\n", iteration.Number, iteration.Title, iteration.Status, iteration.CreatedAt)
+		out.printf("Iteration %d: %s\nStatus: %s\nCreated: %s\n", iteration.Number, iteration.Title, iteration.Status, core.LocalTime(iteration.CreatedAt))
 		if iteration.ClosedAt != "" {
-			out.printf("Closed: %s, %s\n", iteration.ClosedAt, iteration.Ending)
+			out.printf("Closed: %s, %s\n", core.LocalTime(iteration.ClosedAt), iteration.Ending)
 		}
 		if iteration.Reason != "" {
 			out.printf("Reason: %s\n", iteration.Reason)

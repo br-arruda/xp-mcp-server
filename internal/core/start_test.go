@@ -6,19 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
-
-// The person is three hours behind UTC.
-func inAnotherZone(t *testing.T) {
-	t.Helper()
-	usual := time.Local
-	time.Local = time.FixedZone("", -3*60*60)
-	t.Cleanup(func() { time.Local = usual })
-}
 
 func startedAtNight(t *testing.T, path, started string) {
 	t.Helper()
@@ -30,7 +21,7 @@ func start(workspace core.Workspace, number, version string, takeOver bool, by s
 }
 
 func TestStartingWhatIsInProgressIsRefusedSayingWhoHasItAndHowToTakeItOver(t *testing.T) {
-	inAnotherZone(t)
+	inZone(t, -3)
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 	createSpike(t, workspace, "1", "Spike")
@@ -57,7 +48,7 @@ func TestStartingWhatIsInProgressIsRefusedSayingWhoHasItAndHowToTakeItOver(t *te
 }
 
 func TestTakingAnItemOverRewritesItsStartAndSaysFromWhom(t *testing.T) {
-	inAnotherZone(t)
+	inZone(t, -3)
 	workspace := newProject(t)
 	stale := createStory(t, workspace, "1", "Story").Version
 	startedAtNight(t, "sample/it01/S001.md", changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 7"}).StartedAt)
@@ -96,7 +87,7 @@ func TestWhatAPersonPutInProgressByHandIsOfNobodyAndStartsWithNoTakeOver(t *test
 // Both hosts have a story that was started on the host there, whose clock is ahead, when here could not see it.
 func startedThere(t *testing.T) (h hosts, here core.Workspace) {
 	t.Helper()
-	inAnotherZone(t)
+	inZone(t, -3)
 	h = newHosts(t)
 	here = h.on(t, "here")
 	createProject(t, here, "sample")

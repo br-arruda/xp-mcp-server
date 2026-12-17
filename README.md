@@ -141,6 +141,8 @@ updated_at: 2026-12-16T17:54:11.486Z
 - A visitor signs out.
 ```
 
+The dates are in UTC there, and `xp` shows them in the local time of the machine.
+
 Each write of `xp` is a commit, so `git log` there tells what changed and when. The type, the number and the
 iteration come from the path.
 
