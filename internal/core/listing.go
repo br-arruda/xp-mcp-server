@@ -218,6 +218,8 @@ type WholeIteration struct {
 	// One of those files is not of the iteration, and so is not in its problems.
 	IsBrokenElsewhere bool     `json:"-"`
 	Problems          []string `json:"problems,omitempty"`
+	// As in an item.
+	Sections []Section `json:"-"`
 }
 
 func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) {
@@ -238,6 +240,7 @@ func (w Workspace) ReadIteration(project, given string) (WholeIteration, error) 
 		whole.Proposals = proposalsIn(project, held)
 		whole.IsUnjudged = len(project.Problems) > 0
 		whole.IsBrokenElsewhere = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) < len(project.Problems)
+		whole.Sections = w.sectionsOf(project, held.Path)
 		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})

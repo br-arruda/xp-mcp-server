@@ -73,7 +73,7 @@ func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommand
 	}
 	shown, stderr, status := runXP(t, checkout, "show", "--deleted", "1")
 	if wantStart := "Story 1: Story one\nIteration: 1\nStatus: deleted\nDeleted: " + date + ", was pending\n"; !strings.HasPrefix(shown, wantStart) ||
-		!strings.Contains(shown, "\nAcceptance criteria:\nIt works.\n") || stderr != "" || status != 0 {
+		!strings.Contains(shown, "\n## Acceptance criteria\n\nIt works.\n") || stderr != "" || status != 0 {
 		t.Errorf("xp show --deleted: printed %q, error output %q, exit status %d; want it starting with %q, nothing and 0",
 			shown, stderr, status, wantStart)
 	}

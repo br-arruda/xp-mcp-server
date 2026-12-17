@@ -292,7 +292,11 @@ func showItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+	record := struct {
+		core.Item
+		OtherSections []core.Section `json:"other_sections,omitempty"`
+	}{item, withoutField(item.Sections)}
+	return writeRecord(stdout, *output, record, func() error { return writeItem(stdout, item) })
 }
 
 func showFlags(flags *flag.FlagSet) (project *string, output *outputFormat, deleted *bool) {

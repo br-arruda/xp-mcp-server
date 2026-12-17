@@ -24,13 +24,13 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 			`Story 1 created in iteration 1.`},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainties", "Does it work?", "--time-box", "1h", "Spike one"},
 			`Spike 2 created in iteration 1.`},
-		{[]string{"show", "1"}, "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\nAcceptance criteria:\nIt works."},
-		{[]string{"show", "2"}, "Spike 2: Spike one\nIteration: 1\nStatus: pending\nTime box: 1h\n" + spike + "\nUncertainties:\nDoes it work?"},
+		{[]string{"show", "1"}, "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\n## Acceptance criteria\n\nIt works."},
+		{[]string{"show", "2"}, "Spike 2: Spike one\nIteration: 1\nStatus: pending\nTime box: 1h\n" + spike + "\n## Uncertainties\n\nDoes it work?"},
 		{[]string{"edit", "--title", "Story one, edited", "--acceptance-criteria", "It still works.", "1"},
-			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\nAcceptance criteria:\nIt still works."},
+			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\n" + story + "\n## Acceptance criteria\n\nIt still works."},
 		{[]string{"edit", "--decisions", "- Two words, because one was not clear.", "1"},
 			"Story 1: Story one, edited\nIteration: 1\nStatus: pending\nPoints: 2\n" + story +
-				"\nAcceptance criteria:\nIt still works.\n\nDecisions:\n- Two words, because one was not clear."},
+				"\n## Acceptance criteria\n\nIt still works.\n\n## Decisions\n\n- Two words, because one was not clear."},
 		{[]string{"status", "1", "in_progress"}, `Story 1 of iteration 1 is now in_progress.`},
 		{[]string{"status", "2", "in_progress"}, `Spike 2 of iteration 1 is now in_progress.`},
 		{[]string{"status", "--result", "It is kept.", "1", "done"}, `Story 1 of iteration 1 is now done.`},
@@ -46,7 +46,7 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 		}
 	}
 	shown, _, _ := runBuiltXP(t, checkout, "show", "2")
-	if !strings.Contains(shown, "Status: done\n") || !strings.Contains(shown, "Findings:\nIt works.\n") {
+	if !strings.Contains(shown, "Status: done\n") || !strings.Contains(shown, "## Findings\n\nIt works.\n") {
 		t.Errorf("xp show S1 at the end printed %q, want the spike done with its findings", shown)
 	}
 }

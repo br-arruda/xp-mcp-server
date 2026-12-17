@@ -17,7 +17,7 @@ func TestAnItemIsPrintedWholeWithItsFieldsAndThenItsSections(t *testing.T) {
 			Type: "story", Number: 7, Iteration: 2, Title: "Command line", Status: "discarded",
 			StartedAt: "2026-12-14T10:00:00.000Z", StartedBy: "agent 7", ClosedAt: "2026-12-14T11:00:00.000Z",
 			Points: 3, Theme: "CLI", Origin: "review", DiscardReason: "Replaced by 8", Path: "/S007.md",
-			AcceptanceCriteria: "- It shows.\n- It edits.",
+			Sections: []core.Section{{Heading: "Acceptance criteria", Text: "- It shows.\n- It edits."}},
 		}, `Story 7: Command line
 Iteration: 2
 Status: discarded
@@ -29,7 +29,8 @@ Origin: review
 Discard reason: Replaced by 8
 File: /S007.md
 
-Acceptance criteria:
+## Acceptance criteria
+
 - It shows.
 - It edits.
 `},
@@ -63,7 +64,9 @@ File: /S009.md
 		"a concluded spike": {core.Item{
 			Type: "spike", Number: 2, Iteration: 1, Title: "Worktrees", Status: "done",
 			StartedAt: "2026-12-14T10:00:00.000Z", ClosedAt: "2026-12-14T11:00:00.000Z",
-			TimeBox: "2h", Path: "/K002/README.md", Uncertainties: "Does it work?", Findings: "It works.", Decisions: "none", Result: "It is kept.",
+			TimeBox: "2h", Path: "/K002/README.md",
+			Sections: []core.Section{{Heading: "Uncertainties", Text: "Does it work?"}, {Heading: "Findings", Text: "It works."},
+				{Heading: "Decisions", Text: "none"}, {Heading: "Result", Text: "It is kept."}},
 		}, `Spike 2: Worktrees
 Iteration: 1
 Status: done
@@ -72,16 +75,20 @@ Closed: 2026-12-14 08:00
 Time box: 2h
 File: /K002/README.md
 
-Uncertainties:
+## Uncertainties
+
 Does it work?
 
-Findings:
+## Findings
+
 It works.
 
-Decisions:
+## Decisions
+
 none
 
-Result:
+## Result
+
 It is kept.
 `},
 		"a spike with code beside its report": {core.Item{

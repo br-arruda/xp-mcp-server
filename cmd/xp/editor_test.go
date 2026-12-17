@@ -38,7 +38,7 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
 	want := "Story 1: Edited\nIteration: 1\nStatus: pending\nPoints: 2\nOrigin: review\nFile: " + recordPath("feature-a/it01/S001.md") +
-		"\n\nAcceptance criteria:\n- It is edited.\n- It is fast.\n"
+		"\n\n## Acceptance criteria\n\n- It is edited.\n- It is fast.\n\n## Notes\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			edited, stderr, status, want)

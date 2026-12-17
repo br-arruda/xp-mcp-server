@@ -49,7 +49,7 @@ func TestATextIsReplacedOrAddedToByteForByteWithoutChangingTheFields(t *testing.
 	if err != nil || added.Text != replaced+"\n\n## More\n" || added != readText(t, workspace, core.ItemName{Number: "1"}) {
 		t.Errorf("ChangeText() with append = %+v, %v, want %q", added, err, replaced+"\n\n## More\n")
 	}
-	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, item) {
+	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(fieldsOf(now), fieldsOf(item)) {
 		t.Errorf("item = %+v, want it and its version as before, %+v", now, item)
 	}
 	if log := lastCommits(t, "1"); log != "sample it01: S001 text changed\n" {
@@ -116,7 +116,7 @@ func TestTheTextOfWhatIsClosedIsStillWrittenButNotTheSectionsOfAnItem(t *testing
 	if notes != nil || review != nil {
 		t.Errorf("ChangeText() of notes and of a review errors = %v and %v, want both written", notes, review)
 	}
-	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(now, done) {
+	if now := readItem(t, workspace, "1"); !reflect.DeepEqual(fieldsOf(now), fieldsOf(done)) {
 		t.Errorf("item = %+v, want it as it was done, %+v", now, done)
 	}
 }
@@ -137,7 +137,7 @@ func TestWhatIsAddedToTheEndWithNoVersionNeverChangesASectionOfAnOpenItem(t *tes
 			t.Errorf("ChangeText() of %s with a heading of its own error = %v", number, err)
 		}
 	}
-	if now := []core.Item{readItem(t, workspace, "1"), readItem(t, workspace, "2")}; !reflect.DeepEqual(now, []core.Item{story, spike}) {
+	if now := []core.Item{fieldsOf(readItem(t, workspace, "1")), fieldsOf(readItem(t, workspace, "2"))}; !reflect.DeepEqual(now, []core.Item{fieldsOf(story), fieldsOf(spike)}) {
 		t.Errorf("items = %+v, want them as before", now)
 	}
 }

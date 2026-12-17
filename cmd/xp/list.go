@@ -190,10 +190,30 @@ func showIteration(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iteration, func() error { return writeIteration(stdout, iteration) })
+	record := struct {
+		core.WholeIteration
+		OtherSections []core.Section `json:"other_sections,omitempty"`
+	}{iteration, withoutField(iteration.Sections)}
+	return writeRecord(stdout, *output, record, func() error { return writeIteration(stdout, iteration) })
 }
 
 func writeIteration(w io.Writer, iteration core.WholeIteration) error {
+	if err := writeStateOfIteration(w, iteration); err != nil {
+		return err
+	}
+	// The text stays out of the table, which would change its tabs and the spaces at the end of its lines.
+	out := printer{w: w}
+	writeSections(&out, iteration.Sections)
+	writeProblems(&out, iteration.Problems)
+	if iteration.IsBrokenElsewhere {
+		out.printf("\nThe priorities and the dependencies are judged once every file of the project is right; run xp check, which shows what to correct.\n")
+	} else {
+		writeProposals(&out, iteration.Proposals, iteration.IsUnjudged)
+	}
+	return out.err
+}
+
+func writeStateOfIteration(w io.Writer, iteration core.WholeIteration) error {
 	return writeTable(w, func(out *printer) {
 		out.printf("Iteration %d: %s\nStatus: %s\nCreated: %s\n", iteration.Number, iteration.Title, iteration.Status, core.LocalTime(iteration.CreatedAt))
 		if iteration.ClosedAt != "" {
@@ -221,11 +241,5 @@ func writeIteration(w io.Writer, iteration core.WholeIteration) error {
 		if len(iteration.Tracks) > 0 {
 			out.printf("\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
 		}
-		writeProblems(out, iteration.Problems)
-		if iteration.IsBrokenElsewhere {
-			out.printf("\nThe priorities and the dependencies are judged once every file of the project is right; run xp check, which shows what to correct.\n")
-			return
-		}
-		writeProposals(out, iteration.Proposals, iteration.IsUnjudged)
 	})
 }

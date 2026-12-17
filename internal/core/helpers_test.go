@@ -84,6 +84,12 @@ func readItem(t *testing.T, workspace core.Workspace, number string) core.Item {
 	return item
 }
 
+// fieldsOf leaves out the text, which has a version of its own.
+func fieldsOf(item core.Item) core.Item {
+	item.Sections = nil
+	return item
+}
+
 // changeStatus gives to what is done the outcome that the change left out.
 func changeStatus(t *testing.T, workspace core.Workspace, change core.StatusChange) core.Item {
 	t.Helper()

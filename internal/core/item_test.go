@@ -32,7 +32,7 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 		Uncertainties: "It may not be.", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
 		Project: "sample", Path: pathOf("sample/it01/K002/README.md"), Version: spike.Version,
 	}
-	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) {
+	if !reflect.DeepEqual(fieldsOf(story), wantStory) || !reflect.DeepEqual(fieldsOf(spike), wantSpike) {
 		t.Errorf("created =\n%+v\n%+v\nwant\n%+v\n%+v", story, spike, wantStory, wantSpike)
 	}
 	if _, err := time.Parse(time.RFC3339, story.CreatedAt); err != nil || len(story.Version) != 16 {
@@ -119,10 +119,10 @@ func TestAChangeTouchesOnlyWhatIsGivenAndAnEmptyFieldIsTakenAway(t *testing.T) {
 		"title": "b", "acceptance_criteria": "Two\n\n### More\n", "points": float64(5), "theme": nil, "origin": "a person",
 	}})
 
-	want := created
+	want := fieldsOf(created)
 	want.Title, want.AcceptanceCriteria, want.Points, want.Theme, want.Origin = "b", "Two\n\n### More", 5, "", "a person"
 	want.UpdatedAt, want.Version = changed.UpdatedAt, changed.Version
-	if err != nil || !reflect.DeepEqual(changed, want) || changed.Version == created.Version {
+	if err != nil || !reflect.DeepEqual(fieldsOf(changed), want) || changed.Version == created.Version {
 		t.Errorf("ChangeItem() = %+v, %v, want %+v with another version", changed, err, want)
 	}
 	if read := readItem(t, workspace, "1"); !reflect.DeepEqual(read, changed) {
