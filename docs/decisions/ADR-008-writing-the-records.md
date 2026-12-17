@@ -43,7 +43,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   When the person ignores them they are only of that host: unlike the `.gitignore`, they keep no secret out, so xp
   commits neither, and `xp setup` says so.
   The searches (secrets, private keys, large files, marks of a conflict) see every file; what rewrites sees only
-  markdown, and no code of a spike. The rules of markdown that only complain, and cannot correct, are off, so that the
+  markdown, and no code of a spike. The rules of markdown that complain most and cannot correct are off, so that the
   hooks accept every file that xp writes. Installing the hooks downloads programs and makes each write slower, so the person
   is asked, on each machine (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before
   they are installed, so a failure of the network leaves no hook that would stop a commit. They count as in place only when the person accepted

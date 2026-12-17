@@ -26,8 +26,9 @@ MD028: false
 MD033: false
 
 # These only complain, with no automatic correction: a heading repeated, two of the first level, emphasis in the
-# place of a heading, and the style of the pipes of a table.
+# place of a heading, a block of code with no language, and the style of the pipes of a table.
 MD024: false
 MD025: false
 MD036: false
+MD040: false
 MD060: false
