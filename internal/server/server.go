@@ -70,7 +70,8 @@ func New(workingDir, build string) *Server {
 			"ready or waiting (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
-			"and problems says what to correct in its file. Changes nothing.")
+			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
+			"tell them at the start, and ask, with criteria client. Changes nothing.")
 	addTool(server, found, "read_iterations", readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
 			"dates, how it ended and the reason when closed, the path of its file, and how many of its stories and spikes are "+
@@ -369,8 +370,26 @@ func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, 
 	})
 }
 
-func readBacklog(workspace core.Workspace, in projectArgument) (core.Backlog, error) {
-	return workspace.ReadBacklog(in.Project)
+type readBacklogArguments struct {
+	projectArgument
+	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of the open stories, first those that hold back the most items"`
+}
+
+type backlogWithCriteria struct {
+	core.Backlog
+	Criteria []core.StoryWithCriteria `json:"criteria,omitempty"`
+}
+
+func readBacklog(workspace core.Workspace, in readBacklogArguments) (backlogWithCriteria, error) {
+	if !slices.Contains([]string{"", "client", "all"}, in.Criteria) {
+		return backlogWithCriteria{}, core.ArgumentError{Argument: "criteria", After: fmt.Sprintf(" is %q; give client or all", in.Criteria)}
+	}
+	backlog, err := workspace.ReadBacklog(in.Project)
+	if err != nil || in.Criteria == "" {
+		return backlogWithCriteria{Backlog: backlog}, err
+	}
+	left, err := workspace.ReadCriteriaLeft(core.CriteriaFilter{Project: in.Project, OfClient: in.Criteria == "client"})
+	return backlogWithCriteria{backlog, left.Items}, err
 }
 
 func readIterations(workspace core.Workspace, in projectArgument) (core.Iterations, error) {
