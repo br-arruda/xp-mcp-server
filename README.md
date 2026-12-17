@@ -169,7 +169,9 @@ the setting and of the number as they are now: when the code was committed in an
 another number, give it too, as in `--code spike/sign-in@1a2b3c4:spikes/K001`. A done spike does not change any more.
 
 What git ignores beside the report, by a `.gitignore` there or above or by your own rules for all repositories, is never
-committed: it stays on this machine, goes along when the spike moves, and is not in what `xp edit iteration` opens.
+committed: it stays on this machine, goes along when the spike moves or takes another number, also by a sync, and is not
+in what `xp edit iteration` opens. When git would not ignore it in the new place, `xp` stops and names the file: put the
+rule in the `.gitignore` of the spike, and try again.
 
 Code beside the report with a `.git` of its own, as `git init` and `cargo new` leave, is not committed: `xp` points to
 it until you remove that `.git`.
