@@ -329,6 +329,28 @@ func TestWhatThePersonIgnoresIsNotLostToWhatArrives(t *testing.T) {
 	checkContent(t, here.root, "sample/it01/S003.md", "mine")
 }
 
+func TestNothingArrivesThroughAFolderThatIsALink(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	mine, linked := t.TempDir(), filepath.Join(here.root, "acme/repo/sample/it01/K003")
+	if err := errors.Join(os.MkdirAll(filepath.Join(here.root, ".git/info"), 0o700),
+		os.WriteFile(filepath.Join(here.root, ".git/info/exclude"), []byte("K003\n"), 0o600), os.Symlink(mine, linked)); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, there.Store, "create", "sample/it01/K003/README.md", spikeText)
+	there.mustExchange(t)
+
+	checkSays(t, here.Exchange(), 0, linked+" is a link")
+
+	if left, err := os.ReadDir(mine); err != nil || len(left) != 0 {
+		t.Errorf("the folder of the person has %v (%v), want nothing", left, err)
+	}
+	if err := os.Remove(linked); err != nil {
+		t.Fatal(err)
+	}
+	here.mustExchange(t)
+	checkSame(t, here, there)
+}
+
 func TestWhatElseAPersonHasInTheRepositoryGoesAsItIs(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	if err := errors.Join(os.WriteFile(filepath.Join(here.root, "run.sh"), []byte("#!/bin/sh\n"), 0o700), os.Symlink("run.sh", filepath.Join(here.root, "link")),

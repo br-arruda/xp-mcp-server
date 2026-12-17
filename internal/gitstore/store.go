@@ -179,6 +179,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseInsideAnother(change); err != nil {
 		return err
 	}
+	if err := w.refuseThroughLink(change.Paths()...); err != nil {
+		return err
+	}
 	if err := w.refuseOver(waiting, change); err != nil {
 		return err
 	}
@@ -234,6 +237,18 @@ func (w writer) refuseInsideAnother(change Change) error {
 					return fmt.Errorf("%s is a git repository of its own, whose files cannot be committed with the records, so nothing was "+
 						"changed; move or remove the .git in it, and try again", folder)
 				}
+			}
+		}
+	}
+	return nil
+}
+
+// What is below a link is in a folder of the person, which git does not take.
+func (w writer) refuseThroughLink(files ...string) error {
+	for _, file := range files {
+		for folder := w.Path(path.Dir(file)); folder != filepath.Clean(w.root); folder = filepath.Dir(folder) {
+			if info, err := os.Lstat(folder); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+				return fmt.Errorf("%s is a link, and xp changes nothing through one, so nothing was changed; remove it, and try again", folder)
 			}
 		}
 	}

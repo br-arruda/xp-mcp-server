@@ -146,6 +146,9 @@ func (w writer) look(file string) (content, error) {
 
 // put changes a file only while it is as it was seen, as any write of xp does.
 func (w writer) put(file string, seen, wanted content) error {
+	if err := w.refuseThroughLink(file); err != nil {
+		return err
+	}
 	target, written := w.Path(file), w.git("xp-new")
 	if wanted.mode != "" {
 		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.RemoveAll(written), w.create(written, target, wanted)); err != nil {

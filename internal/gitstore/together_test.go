@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
@@ -118,4 +119,40 @@ func TestAFileThatBecomesExecutableAloneIsAChangeAndIsTakenBackWhenGitRefusesIt(
 		t.Errorf("Write() error = %v, and the file is %v, want it executable", err, mode())
 	}
 	checkCommits(t, root, "executable M "+script)
+}
+
+func TestNothingIsWrittenMovedNorRemovedThroughAFolderThatIsALink(t *testing.T) {
+	const linked = "sample/it01/K002/linked"
+	for name, change := range map[string]gitstore.Change{
+		"a file there":     {Files: []records.File{{Path: linked + "/main.go", Content: []byte("new")}}},
+		"a new file":       {Files: []records.File{{Path: linked + "/new.go", Content: []byte("new")}}},
+		"a new folder":     {Files: []records.File{{Path: linked + "/a/b/new.go", Content: []byte("new")}}},
+		"a file to remove": {Removed: []string{linked + "/main.go"}},
+		"a move into it":   {Moves: []records.Move{{From: story, To: linked + "/S001.md"}}},
+		"a move out of it": {Moves: []records.Move{{From: linked + "/main.go", To: "sample/it02/main.go"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, _ := twoIterationsWithASpike(t)
+			mine := t.TempDir()
+			if err := errors.Join(os.WriteFile(mine+"/main.go", []byte("old"), 0o600), os.Symlink(mine, store.Path(linked))); err != nil {
+				t.Fatal(err)
+			}
+
+			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				change.Message = "through the link"
+				_, _ = fs.ReadFile(tree, linked+"/main.go")
+				return change, nil
+			}, noAnswer)
+
+			if err == nil || !strings.Contains(err.Error(), store.Path(linked)+" is a link") {
+				t.Errorf("Write() error = %v, want it to name the link", err)
+			}
+			if left, err := os.ReadDir(mine); err != nil || len(left) != 1 {
+				t.Errorf("the folder of the person has %v (%v), want only main.go", left, err)
+			}
+			if content, err := os.ReadFile(mine + "/main.go"); string(content) != "old" {
+				t.Errorf("the file of the person is %q (%v), want it as it was", content, err)
+			}
+		})
+	}
 }
