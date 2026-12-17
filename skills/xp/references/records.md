@@ -30,6 +30,10 @@ prepares it to keep secrets out and the markdown in order, and ask whether they 
 also prints what its hooks do and download: show that, and run `xp setup --accept-hooks` only after a yes to it, or
 `--decline-hooks` after a no. Never accept for them.
 
+**Hooks that are not the ones that the user accepted** refuse every write: their file changed, by another host or by hand, and
+its commands would run on this machine. Run `xp setup`, show the user what it says that changed, and ask. Run
+`xp setup --accept-hooks` only with their yes to that, or `--decline-hooks` with their no, which leaves `xp` writing with no hooks.
+
 **A refusal of the hooks** names the file, the line and the rule. Take the secret out of what you were writing, tell the user, and never work around it, as by
 splitting or encoding it. Only when the user says that it is no secret, write `gitleaks:allow` in that line.
 

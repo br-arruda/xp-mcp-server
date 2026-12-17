@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -42,5 +43,28 @@ func TestAToolThatWritesASecretIsRefusedWithTheFileTheLineAndTheRule(t *testing.
 	}
 	if strings.Contains(refusal, gittest.Secret) {
 		t.Errorf("the secret is in %q", refusal)
+	}
+}
+
+func TestAToolIsRefusedWithHooksThatThePersonDidNotAcceptAndTheAssistantIsToldToAskThem(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, origin))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	preCommit := gittest.AcceptHooks(t)
+	gittest.WriteFile(t, filepath.Join(home, ".local/share/xp/.pre-commit-config.yaml"), "repos: [other]\n")
+
+	refusal := callToolError(t, session, "create_iteration", map[string]any{"title": "First"})
+	callTool(t, session, "read_backlog", map[string]any{}, &struct{}{})
+
+	for _, part := range []string{".pre-commit-config.yaml are not the ones that the person accepted", "run xp setup", "the person decides, and nobody accepts for them"} {
+		if !strings.Contains(refusal, part) {
+			t.Errorf("the refusal is %q, want %q in it", refusal, part)
+		}
+	}
+	if calls := gittest.HookCalls(t, preCommit); len(calls) > 0 {
+		t.Errorf("the hooks were called with %q", calls)
+	}
+	if told := session.InitializeResult().Instructions; !strings.Contains(told, "When a refusal says that the hooks of the records are not the ones that the person accepted") {
+		t.Errorf("the instructions are %q, want what to do with hooks that changed", told)
 	}
 }
