@@ -36,7 +36,7 @@ are right, and give them in `programs` only with their yes. When there is more t
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`:
   what is after a `>` waits for what is before it, and what no line puts in sequence can go in parallel.
   `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change
-  needs the yes of the user. There are none while any file of the project has a problem.
+  needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
 - `read_text` brings all the prose of a story, a spike or an iteration (`type: iteration`).
 - `read_settings` answers where the artifacts live and the language of the records; see below.

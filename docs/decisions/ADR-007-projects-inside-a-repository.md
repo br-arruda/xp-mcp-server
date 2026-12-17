@@ -49,5 +49,5 @@ with a life cycle, and asked for the projects of a repository to be kept apart.
 - Until closing is built, a repository with a finished project and a new one needs the label in each
   call.
 
-A spike (`spikes/database-per-project/`) had validated one database file for each project, the way of
+A spike had validated one database file for each project, the way of
 version 0.1.0.

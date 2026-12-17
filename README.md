@@ -286,6 +286,9 @@ xp: 1 commit waits here to go to the remote: ...
   agree with who has it, or run `xp status --take-over <number> in_progress`.
 - **The history of the remote was rewritten.** `xp` neither joins nor sends, and prints the choices.
 
+**Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and
+says to remove it; removing it there removes it on every machine.
+
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
 **Codex forwards almost no variable to a server.** With `XDG_CONFIG_HOME` set, the command line and the server

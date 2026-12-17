@@ -53,7 +53,7 @@ own items, say: an item of lower priority than one that depends on it, a circle,
 done or is in a later iteration, an item started before what it depends on was done, and what is low and may
 leave its iteration because nothing open depends on it. None of these is a problem: nothing is marked, refused or
 changed for it, and a priority changes only with the yes of the client. The backlog does not have them, to stay
-small. Nothing is judged while a file of the project has a problem, for what is not read could make it false.
+small. Nothing is judged until every file of the project can be read whole, for what is not read could make it false.
 
 **Versions.** Every answer of an item carries a version, a short hash of what it holds. A tool that
 changes the item takes the version of the caller's last read; when the item is another by then, nothing
