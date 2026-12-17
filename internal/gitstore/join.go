@@ -140,7 +140,11 @@ func (w writer) projectsInFolder() ([]string, error) {
 
 func (w writer) commitAllByHand() error {
 	changed, err := w.status()
-	if err != nil || len(changed) == 0 {
+	if err != nil {
+		return err
+	}
+	rules, err := w.changedRules()
+	if err != nil || len(changed)+len(rules) == 0 {
 		return err
 	}
 	projects, err := w.projectsInFolder()
@@ -150,7 +154,7 @@ func (w writer) commitAllByHand() error {
 	isChanged := func(place string) bool {
 		return slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, place) })
 	}
-	if isChanged(rulesFile) || slices.ContainsFunc(projects, isChanged) {
+	if len(rules) > 0 || slices.ContainsFunc(projects, isChanged) {
 		if err := w.commitRules(); err != nil {
 			return err
 		}

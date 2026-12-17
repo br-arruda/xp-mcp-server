@@ -302,13 +302,13 @@ func withASecretOfThePerson(t *testing.T) (person, other host, remote string) {
 	return person, other, remote
 }
 
-func checkRulesOfThePersonWon(t *testing.T, person, other host, remote string) {
+func checkRulesOfThePersonWon(t *testing.T, person, other host, remote, rules string) {
 	t.Helper()
 	mustWrite(t, person.Store, "after", story, titled("after"))
 	person.mustSync(t)
 	other.mustSync(t)
 	checkSame(t, person, other)
-	if now := rulesIn(t, other.root); now != rulesOfAPerson {
+	if now := rulesIn(t, other.root); now != rules {
 		t.Errorf("the rules are %q, want the ones of the person", now)
 	}
 	if strings.Contains(gittest.Git(t, remote, "cat-file", "--batch-all-objects", "--batch"), "SECRET") {
@@ -330,7 +330,7 @@ func TestRulesThatAPersonDidNotCommitHoldWhenTheDefaultArrives(t *testing.T) {
 
 			next(t, person)
 
-			checkRulesOfThePersonWon(t, person, other, remote)
+			checkRulesOfThePersonWon(t, person, other, remote, rulesOfAPerson)
 		})
 	}
 }
@@ -342,7 +342,7 @@ func TestRulesThatAPersonDidNotCommitTakeThePlaceOfTheDefaultOfAnotherHost(t *te
 
 	other.mustSync(t)
 
-	checkRulesOfThePersonWon(t, person, other, remote)
+	checkRulesOfThePersonWon(t, person, other, remote, rulesOfAPerson)
 }
 
 func TestTheDefaultOfAKilledCommandIsCommittedByASynchronization(t *testing.T) {
@@ -393,6 +393,31 @@ func TestRulesThatWereChangedOrDeletedByHandAreCommittedByASynchronization(t *te
 		checkSame(t, here, there)
 		if now := rulesIn(t, there.root); now != want {
 			t.Errorf("the other host has the rules %q, want %q", now, want)
+		}
+	}
+}
+
+func TestRulesThatAreIgnoredThemselvesHoldWhenTheDefaultArrives(t *testing.T) {
+	const listed = rulesOfAPerson + ".gitignore\n"
+	for name, test := range map[string]struct{ rules, ofThisHost string }{
+		"by themselves":         {listed, ""},
+		"by a rule of the host": {rulesOfAPerson, ".gitignore\n"},
+	} {
+		for _, writes := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				person, other, remote := withASecretOfThePerson(t)
+				writeRules(t, person.root, test.rules)
+				gittest.WriteFile(t, filepath.Join(person.root, ".git/info/exclude"), test.ofThisHost)
+				mustWrite(t, other.Store, "upgraded", "sample/it01/S002.md", titled("upgraded"))
+				other.mustSync(t)
+				if writes {
+					mustWrite(t, person.Store, "more", story, titled("more"))
+				}
+
+				person.mustSync(t)
+
+				checkRulesOfThePersonWon(t, person, other, remote, test.rules)
+			})
 		}
 	}
 }

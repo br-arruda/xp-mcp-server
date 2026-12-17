@@ -29,12 +29,12 @@ func (w writer) commitRules() error {
 	if !strings.HasPrefix(there.mode, "100") {
 		return nil
 	}
-	changed, err := w.status("--", rulesFile)
+	changed, err := w.changedRules()
 	if err != nil || len(changed) == 0 {
 		return err
 	}
 	paths := []string{rulesFile}
-	if err := w.runOn(paths, "add"); err != nil {
+	if err := w.runOn(paths, "add", "--force"); err != nil {
 		return err
 	}
 	message := "The .gitignore of the records: secrets and generated files stay out"
@@ -42,4 +42,9 @@ func (w writer) commitRules() error {
 		message = "The .gitignore of the records changed by hand"
 	}
 	return w.commit(paths, message)
+}
+
+// The file may ignore itself, and what it keeps out still has to stay out when another one arrives.
+func (w writer) changedRules() ([]uncommitted, error) {
+	return w.status("--ignored", "--", rulesFile)
 }
