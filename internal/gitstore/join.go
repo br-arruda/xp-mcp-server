@@ -151,6 +151,9 @@ func (w writer) commitAllByHand() error {
 		if !slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, project) }) {
 			continue
 		}
+		if err := w.writeRules(); err != nil {
+			return err
+		}
 		of := w
 		of.folder, of.ignored = path.Dir(project), map[string]bool{}
 		if _, err := of.commitWhatIsNot(path.Base(project)); err != nil {

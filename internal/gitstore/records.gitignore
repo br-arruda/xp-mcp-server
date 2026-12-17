@@ -1,0 +1,50 @@
+# Written by xp, so that git leaves secrets and what programs generate out of the records.
+# You may change it, and xp never writes over it. Deleted, it comes back; an empty one turns it off.
+
+# Variables of the environment, which often hold passwords.
+.env
+.env.*
+!.env.example
+.envrc
+
+# Private keys, and the certificates that go with them.
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.crt
+*.cer
+id_rsa
+id_ecdsa
+id_ed25519
+
+# Credentials of clouds, registries and git.
+credentials.json
+client_secret*.json
+service-account*.json
+.aws/
+.git-credentials
+.netrc
+.npmrc
+.pypirc
+
+# The state of Terraform has every password in clear; its variables often have some.
+*.tfstate
+*.tfstate.*
+*.tfvars
+.terraform/
+
+# Access to a cluster. A folder of this name is code.
+kubeconfig
+!kubeconfig/
+kubeconfig.y*ml
+*.kubeconfig
+.kube/
+
+# Dependencies and caches, which are large and can be had again.
+node_modules/
+.venv/
+__pycache__/
+.gradle/
+.cache/

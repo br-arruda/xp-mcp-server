@@ -399,8 +399,8 @@ func TestEachCommitHasAMarkOfItsOwn(t *testing.T) {
 		marks[mark] = true
 	}
 
-	if len(marks) != 3 {
-		t.Errorf("marks = %v, want one for each of the three commits", marks)
+	if len(marks) != 4 {
+		t.Errorf("marks = %v, want one for each of the four commits", marks)
 	}
 }
 

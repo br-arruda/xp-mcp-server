@@ -160,6 +160,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseUnfinishedWork(); err != nil {
 		return err
 	}
+	if err := w.writeRules(); err != nil {
+		return err
+	}
 	waiting, err := w.commitWhatIsNot(project)
 	if err != nil {
 		return err
@@ -462,8 +465,8 @@ func (w writer) commit(paths []string, message string) error {
 		return nil
 	}
 	// A person may have committed the change first, with everything else that was there.
-	left, err := w.notCommitted(".")
-	if err == nil && !slices.ContainsFunc(paths, func(file string) bool { return slices.Contains(left, file) }) {
+	left, err := w.status()
+	if err == nil && !slices.ContainsFunc(left, func(entry uncommitted) bool { return slices.Contains(paths, entry.file) }) {
 		return nil
 	}
 	return refused

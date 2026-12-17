@@ -151,8 +151,8 @@ func TestTwoProcessesWritingAtOnceLoseNothingAndGiveNoNumberTwice(t *testing.T) 
 	if strings.Join(refused, "") != "" || len(backlog.Iterations[0].Items()) != 30 || len(backlog.Problems) != 0 {
 		t.Errorf("refused = %q and backlog = %+v, want the 30 stories", refused, backlog)
 	}
-	if count := gittest.Git(t, repository(), "rev-list", "--count", "HEAD"); count != "32\n" {
-		t.Errorf("commits = %s, want one for each write", count)
+	if count := gittest.Git(t, repository(), "rev-list", "--count", "HEAD"); count != "33\n" {
+		t.Errorf("commits = %s, want one for each write and the one of the .gitignore", count)
 	}
 }
 

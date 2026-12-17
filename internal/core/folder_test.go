@@ -606,9 +606,9 @@ func TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt(t *testing.T) {
 func projectWithSecrets(t *testing.T) core.Workspace {
 	t.Helper()
 	workspace := projectToEdit(t)
-	gittest.WriteFile(t, filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "git", "ignore"), "of-the-person.key\n")
-	writeByHand(t, "sample/.gitignore", "above.key\n")
-	writeByHand(t, "sample/it01/K004/.gitignore", ".env\n__pycache__/\n*.kept\n")
+	gittest.WriteFile(t, filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "git", "ignore"), "of-the-person.token\n")
+	writeByHand(t, "sample/.gitignore", "above.token\n")
+	writeByHand(t, "sample/it01/K004/.gitignore", ".secret\ngenerated/\n*.kept\n")
 	writeByHand(t, "sample/it01/K004/a.kept", "kept")
 	gittest.Git(t, repository(), "add", "--force", "acme/repo/sample/it01/K004/a.kept")
 	for _, secret := range secrets {
@@ -618,7 +618,7 @@ func projectWithSecrets(t *testing.T) core.Workspace {
 	return workspace
 }
 
-var secrets = []string{".env", "lib/__pycache__/a.pyc", "above.key", "of-the-person.key"}
+var secrets = []string{".secret", "lib/generated/a.pyc", "above.token", "of-the-person.token"}
 
 // checkSecrets looks also at what another write commits.
 func checkSecrets(t *testing.T, workspace core.Workspace, folder string) {
@@ -647,12 +647,12 @@ func TestWhatGitIgnoresIsNotInTheFolderThatIsReadAndStaysInItsPlace(t *testing.T
 	for _, secret := range secrets {
 		saved["K004/"+secret] = "SECRET of the copy"
 	}
-	saved["K004/new/.env"], saved["K004/new/b.py"] = "SECRET of the copy", "b"
+	saved["K004/new/.secret"], saved["K004/new/b.py"] = "SECRET of the copy", "b"
 
 	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code")
 
 	checkSecrets(t, workspace, "it01/K004")
-	if now := files(t); now["acme/repo/sample/it01/K004/new/b.py"] != "b" || now["acme/repo/sample/it01/K004/a.kept"] != "changed" || now["acme/repo/sample/it01/K004/new/.env"] != "" {
+	if now := files(t); now["acme/repo/sample/it01/K004/new/b.py"] != "b" || now["acme/repo/sample/it01/K004/a.kept"] != "changed" || now["acme/repo/sample/it01/K004/new/.secret"] != "" {
 		t.Errorf("the files are %v, want the code that git does not ignore", slices.Sorted(maps.Keys(now)))
 	}
 }
@@ -660,9 +660,9 @@ func TestWhatGitIgnoresIsNotInTheFolderThatIsReadAndStaysInItsPlace(t *testing.T
 func TestARuleSavedWithTheFolderIgnoresWhatIsSavedWithIt(t *testing.T) {
 	workspace := projectToEdit(t)
 	read, saved := readFolder(t, workspace, "")
-	saved["it01/K004/.gitignore"], saved["it01/K004/lib/.env"] = ".env\n", "SECRET"
+	saved["it01/K004/.gitignore"], saved["it01/K004/lib/.secret"] = ".secret\n", "SECRET"
 	saved["it02/probe/README.md"] = "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"
-	saved["it02/probe/.gitignore"], saved["it02/probe/.env"], saved["it02/probe/b.py"] = ".env\n", "SECRET", "b"
+	saved["it02/probe/.gitignore"], saved["it02/probe/.secret"], saved["it02/probe/b.py"] = ".secret\n", "SECRET", "b"
 
 	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code", "spike 6 of 2 created it02/probe/README.md")
 
@@ -674,8 +674,8 @@ func TestARuleSavedWithTheFolderIgnoresWhatIsSavedWithIt(t *testing.T) {
 	}
 
 	read, saved = readFolder(t, workspace, "")
-	saved["it01/K004/.gitignore"], saved["it01/K004/.env"] = "*.log\n", "SECRET"
-	if kept := recordsIn(t, workspace, read, filesOf(saved)); kept["it01/K004/.env"].Text != "" || kept["it01/K004/.gitignore"].Text != "*.log\n" {
+	saved["it01/K004/.gitignore"], saved["it01/K004/.secret"] = "*.log\n", "SECRET"
+	if kept := recordsIn(t, workspace, read, filesOf(saved)); kept["it01/K004/.secret"].Text != "" || kept["it01/K004/.gitignore"].Text != "*.log\n" {
 		t.Error("what the rule that is being taken out ignores is taken")
 	}
 }
@@ -686,12 +686,12 @@ func TestWhatGitIgnoresGoesAlongWithASpikeThatIsSavedInAnotherIteration(t *testi
 	for _, name := range []string{"README.md", ".gitignore", "a.kept", "probe.py", "lib/a.py"} {
 		take(saved, "it01/K004/"+name, "it02/K004/"+name)
 	}
-	saved["it02/K004/new/.env"] = "SECRET of the copy"
+	saved["it02/K004/new/.secret"] = "SECRET of the copy"
 
 	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 2 moved")
 
 	checkSecrets(t, workspace, "it02/K004")
-	if now := files(t); now["acme/repo/sample/it02/K004/a.kept"] != "kept" || now["acme/repo/sample/it02/K004/new/.env"] != "" {
+	if now := files(t); now["acme/repo/sample/it02/K004/a.kept"] != "kept" || now["acme/repo/sample/it02/K004/new/.secret"] != "" {
 		t.Errorf("the files are %v, want what git has and no more", slices.Sorted(maps.Keys(now)))
 	}
 	for file := range files(t) {
@@ -707,7 +707,7 @@ func TestASpikeThatTakesItsNameBackStillHasWhatGitIgnores(t *testing.T) {
 	for _, name := range []string{"README.md", ".gitignore", "a.kept", "probe.py", "lib/a.py"} {
 		take(saved, "K004/"+name, "K044/"+name)
 	}
-	saved["K044/.env"] = "SECRET of the copy"
+	saved["K044/.secret"] = "SECRET of the copy"
 	saved["K044/a.kept"] = "changed"
 
 	kept := recordsIn(t, workspace, read, filesOf(saved))

@@ -128,8 +128,8 @@ func TestProcessesThatWriteAtOnceLoseNothing(t *testing.T) {
 		t.Errorf("%d writes were accepted, want %d", len(lines), 2*each)
 	}
 	checkHolds(t, root, lines)
-	if count := len(commits(t, root)); count != 4+2*each {
-		t.Errorf("%d commits, want one for each write and no other", count)
+	if count := len(commits(t, root)); count != 5+2*each {
+		t.Errorf("%d commits, want one for each write, the one of the rules and no other", count)
 	}
 }
 

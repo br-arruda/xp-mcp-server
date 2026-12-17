@@ -66,7 +66,7 @@ func TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOth
 	if got := labels(t, workspace); got != "a-stays moves z-stays" {
 		t.Errorf("projects = %q, want the ones of the two repositories", got)
 	}
-	if log := gittest.Git(t, team, "log", "--format=%s"); log != "moves it01: S001 created\nmoves it01: created\nmoves: created\n" {
+	if log := gittest.Git(t, team, "log", "--format=%s"); log != "moves it01: S001 created\nmoves it01: created\nmoves: created\nThe .gitignore of the records: secrets and generated files stay out\n" {
 		t.Errorf("log = %q, want every write of the project", log)
 	}
 	if got := gittest.Git(t, team, "remote", "get-url", "origin"); got != remote+"\n" {

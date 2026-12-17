@@ -16,7 +16,7 @@ import (
 const spikeFolder = "sample/it01/K002"
 
 // Each is ignored by another rule: of the spike, of a folder above it and of the person, for all their repositories.
-var secrets = []string{"/.env", "/__pycache__/x.pyc", "/above.key", "/lib/of-the-person.key"}
+var secrets = []string{"/.secret", "/generated/x.pyc", "/above.token", "/lib/of-the-person.token"}
 
 // twoIterationsWithSecrets has them beside the code of the spike 2, which also has a file that git has against a rule.
 func twoIterationsWithSecrets(t *testing.T) (gitstore.Store, string) {
@@ -29,9 +29,9 @@ func twoIterationsWithSecrets(t *testing.T) (gitstore.Store, string) {
 
 func addSecrets(t *testing.T, root, spikeFolder string) {
 	t.Helper()
-	gittest.WriteFile(t, filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "git", "ignore"), "of-the-person.key\n")
-	byHand(t, root, "sample/.gitignore", "above.key\n")
-	byHand(t, root, spikeFolder+"/.gitignore", ".env\n__pycache__/\n*.kept\n")
+	gittest.WriteFile(t, filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "git", "ignore"), "of-the-person.token\n")
+	byHand(t, root, "sample/.gitignore", "above.token\n")
+	byHand(t, root, spikeFolder+"/.gitignore", ".secret\ngenerated/\n*.kept\n")
 	byHand(t, root, spikeFolder+"/a.kept", "kept")
 	gittest.Git(t, root, "add", "--force", "acme/repo/"+spikeFolder+"/a.kept")
 	for _, secret := range secrets {
@@ -70,7 +70,7 @@ func TestWhatGitIgnoresBesideASpikeIsNeverCommittedWhoeverMadeTheRule(t *testing
 }
 
 func TestNoWriteTakesCodeThatGitIgnores(t *testing.T) {
-	for _, file := range []string{spikeFolder + "/.env", spikeFolder + "/lib/.env", spikeFolder + "/of-the-person.key", spikeFolder + "/[a].kept"} {
+	for _, file := range []string{spikeFolder + "/.secret", spikeFolder + "/lib/.secret", spikeFolder + "/of-the-person.token", spikeFolder + "/[a].kept"} {
 		store, root := twoIterationsWithSecrets(t)
 		was := commits(t, root)
 
@@ -124,17 +124,17 @@ func TestWhatGitIgnoresGoesAlongWhenTheSpikeMovesAndIsStillNotCommitted(t *testi
 
 func TestASpikeDoesNotMoveToWhereGitWouldSeeWhatItIgnored(t *testing.T) {
 	store, root := twoIterationsWithASpike(t)
-	byHand(t, root, "sample/it01/.gitignore", ".env\n")
-	byHand(t, root, spikeFolder+"/.env", "SECRET")
+	byHand(t, root, "sample/it01/.gitignore", ".secret\n")
+	byHand(t, root, spikeFolder+"/.secret", "SECRET")
 
 	err := store.Write("sample", moveSpike, noAnswer)
 
-	if err == nil || !strings.Contains(err.Error(), store.Path("sample/it02/K002/.env")) || !strings.Contains(err.Error(), ".gitignore of the spike") {
+	if err == nil || !strings.Contains(err.Error(), store.Path("sample/it02/K002/.secret")) || !strings.Contains(err.Error(), ".gitignore of the spike") {
 		t.Errorf("Write() error = %v, want it to name the file and what to do", err)
 	}
-	checkContent(t, root, spikeFolder+"/.env", "SECRET")
+	checkContent(t, root, spikeFolder+"/.secret", "SECRET")
 	checkStatus(t, root, "?? acme/repo/sample/it01/.gitignore\n")
-	byHand(t, root, spikeFolder+"/.gitignore", ".env\n")
+	byHand(t, root, spikeFolder+"/.gitignore", ".secret\n")
 	if err := store.Write("sample", moveSpike, noAnswer); err != nil {
 		t.Errorf("Write() with the rule in the spike error = %v", err)
 	}
@@ -190,13 +190,13 @@ func TestWhatGitIgnoresGoesAlongWhenTheSpikeGetsAnotherNumber(t *testing.T) {
 		mustWrite(t, h.Store, "create 3", "sample/it01/K003/README.md", strings.Replace(spikeText, "title: ", "title: "+h.root, 1))
 	}
 	there.mustSync(t)
-	byHand(t, here.root, "sample/it01/K003/.gitignore", ".env\n")
-	byHand(t, here.root, "sample/it01/K003/.env", "SECRET")
+	byHand(t, here.root, "sample/it01/K003/.gitignore", ".secret\n")
+	byHand(t, here.root, "sample/it01/K003/.secret", "SECRET")
 
 	here.mustSync(t)
 	mustWrite(t, here.Store, "after", story, titled("after"))
 	here.mustSync(t)
 
-	checkContent(t, here.root, "sample/it01/K004/.env", "SECRET")
+	checkContent(t, here.root, "sample/it01/K004/.secret", "SECRET")
 	checkNotCommitted(t, here.root, "SECRET")
 }

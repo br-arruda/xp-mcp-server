@@ -198,7 +198,7 @@ func TestSyncSaysWhatItDidAndFailsWhenItCouldNot(t *testing.T) {
 	if synced, err := here.Sync(); err != nil || strings.Join(synced.Done, "|") != "there was nothing to send and nothing new" {
 		t.Errorf("Sync() = %+v, %v", synced, err)
 	}
-	if synced, err := h.on(t, "there").Sync(); err != nil || strings.Join(synced.Done, "|") != "2 commits arrived from the remote" {
+	if synced, err := h.on(t, "there").Sync(); err != nil || strings.Join(synced.Done, "|") != "3 commits arrived from the remote" {
 		t.Errorf("Sync() = %+v, %v", synced, err)
 	}
 
