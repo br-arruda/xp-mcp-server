@@ -422,6 +422,7 @@ xp list iterations --status closed
 xp list items
 xp list stories --iteration 1 --status done
 xp list items --only decisions,result --iteration 1
+xp list items --status done --output csv
 xp list spikes --only findings --closed-since 2026-12-01 --closed-until 2026-12-17
 xp list criteria
 xp list criteria --client
@@ -488,6 +489,14 @@ own, such as `## Notes`. One empty line goes before what is added, except when a
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
+
+`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, and the
+lists of projects, iterations and items, without `--only`. The first line has the names of the columns, the ones of the JSON, which are
+the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked` or `waiting`. The text is UTF-8, each line
+ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its
+numbers with a space between them. What is to correct in the records goes to the error output.
+**A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you
+open there the records that other people write.
 
 Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them
 met. A bug may have none. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box

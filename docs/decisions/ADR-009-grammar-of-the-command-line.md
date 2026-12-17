@@ -9,7 +9,7 @@ than once.
 Revised in place on 2026-12-17: the verb `setup`; `show` prints a record whole, and `show text` is gone;
 the lists take `--only` too, and are narrowed by days; `edit` marks the acceptance criteria by their places; `list criteria`,
 which alone among the lists takes a number; the type `bug`; `edit --blocked`; the questions of `create`;
-what is read is markdown, with style at a terminal
+what is read is markdown, with style at a terminal; the lists in CSV and TSV
 
 ## Context
 The command line grew one command at a time: `backlog`, `show`, `create <type>`, `edit`, `move`,
@@ -116,6 +116,18 @@ so a person could not find the name of a record to act on it.
   - What a terminal would obey in a text is shown, as `␛` or `<U+202E>`, and not passed on, in the markdown too; at a terminal also what an entity
     such as `&#27;` would become. With `--output json` or `yaml` nothing changes.
   - The places of the criteria in `list criteria` are written out and not a numbered list, because markdown counts the items by itself.
+- What is a table is also answered with `--output csv` or `tsv`: `backlog` and the lists of projects, iterations and items, with `--deleted`
+  too. Anything else refuses the two with the reason, `--only` included, and the help of each command has only the formats it takes.
+  - The columns have the names of the JSON and are always the same, also when empty. `backlog` is one table, with `iteration` a column and
+    the group of the JSON in `state`; it fills in the type, the priority and the status that the JSON leaves out. Its items stay by
+    iteration, and `--sort` sorts inside each, as in the other formats.
+  - CSV is the one of RFC 4180, in UTF-8 with no mark at the start, but a line ends in a line feed alone: the end of line that the RFC
+    asks for would leave a carriage return in the last cell for `cut` and `read`, and Go would write it inside the texts too.
+  - TSV has the same quotes, the form that Python and the spreadsheets read. `cut` and `awk` know neither quotes nor escapes, and read right
+    every cell with no tab, quote or end of line.
+  - The numbers of `needs` have a space between them, which needs no quotes in either; with a comma a spreadsheet may read a decimal number.
+  - A text goes as it is, also its control characters and what a spreadsheet takes for a formula, and at a terminal too.
+  - What is to correct goes to the error output, for it has no place in a table, and the exit status stays 0, as in the list.
 - The verbs match the tools of the MCP server, which already put the verb first
   (`create_story`, `read_item`, `close_iteration`, `sync_records`).
 - The server keeps `read_text` beside `read_item` and `read_iteration`, which the command line has as one `show`,
@@ -140,6 +152,11 @@ so a person could not find the name of a record to act on it.
 - Asking the terminal for its background, with a limit of time — rejected: a short limit fails over a slow connection, and the colors
   that serve both cost nothing.
 - Hiding the address behind the text of a link — rejected: where a terminal has no links it would be lost.
+
+- Escapes in TSV, as `\t` and `\n` — rejected: no common program takes them back, and a text that starts with a quote would lose it in
+  Python and in a spreadsheet. The form registered at IANA has no escape, and only forbids the tab in a text.
+- A mark before a formula, as `'=1+1` — rejected: it changes the text for every program that is no spreadsheet, and nobody can tell
+  it from one that was written.
 
 ## Consequences
 - The listing of deleted items is in `xp list`, not in `xp backlog`.
