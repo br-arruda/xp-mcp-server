@@ -222,5 +222,5 @@ func TestASyncThatCannotBringAndHasWhatWaitsSaysEachApart(t *testing.T) {
 
 	out := here.Sync()
 
-	checkSays(t, out, 0, "move the file, and run xp sync; besides, the files at the root of the records")
+	checkSays(t, out, 0, "commit the change or undo it with git, and run xp sync; besides, the files at the root of the records")
 }

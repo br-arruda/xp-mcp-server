@@ -299,8 +299,12 @@ func (w writer) refuseOverHand(a advance, steps []step) (map[string]content, err
 			return nil, err
 		}
 		if dirty[file] || (now.mode == "") != (step.old.mode == "") && (now.mode != folder || step.old.mode != "" || !w.isEmptied(step.file, steps)) {
+			wayOut := "move the file"
+			if dirty[file] {
+				wayOut = "commit the change or undo it with git"
+			}
 			return nil, stuck{fmt.Errorf("%s has a change by hand that xp cannot commit, and what another host wrote has the same file, so nothing arrives; "+
-				"correct the problems that the backlog shows, or move the file, and run xp sync", w.Path(file))}
+				"correct the problems that the backlog shows, or %s, and run xp sync", w.Path(file), wayOut)}
 		}
 		if now.mode == folder {
 			now = content{}
