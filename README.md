@@ -327,6 +327,8 @@ writes files of your repository: the assistant does.
 
 ### Two machines
 
+Update `xp` on every machine before using this version on one: 0.4.0 shows `decisions: none` as a field to remove.
+
 1. Create an empty private repository, with no README, where your `git` can push without a question, by an
    SSH key or a credential helper.
 2. On each machine, write its address in `~/.config/xp/config.toml`:
@@ -432,7 +434,9 @@ lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 A story or a spike is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
 when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to
-a file or a commit of your repository, or of the one of the records, has to carry the full commit.
+a file or a commit of your repository, or of the one of the records, has to carry the full commit, and a commit of your
+repository is named by its link. When your project already gives the name `Result` or `Decisions` to another
+section, such as the findings, `xp` says what to write under `sections` in `project.md`.
 
 The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed
 iteration, the lists put a `!` beside its number and say below what to correct, in which file. `xp check` lists

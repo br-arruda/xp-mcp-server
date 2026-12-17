@@ -98,9 +98,9 @@ your old content: that erases the other change. When the two contradict each oth
   shows that it is yours, go on without changing the status. Otherwise the refusal says on which machine,
   by whom and since when: tell the user, and take another item. Use `take_over` only with their yes to
   taking over that item.
-- **Deciding.** Write a decision in the item when it is taken, not at the end: `decisions` of `change_item`.
-  One is worth it when the user chose or has to know it, when an alternative was refused, or when it would
-  surprise who comes later; what the criteria or the code already say is not. One that governs the code is
+- **Deciding.** As soon as you decide, before you go on, write it with `change_item`, in `decisions`; never leave
+  it for `done`. Worth it is what the user chose or has to know, an alternative that was refused, or what would
+  surprise who comes later, not what the criteria or the code already say. One that governs the code is
   also recorded there ([decisions.md](decisions.md)).
 - **Finishing.** `done`, with the `result`, when the acceptance is met and verified. A spike has `findings` too.
 - **Giving up.** `discarded`, with `reason`. Stopping without finishing: back to `pending`.
