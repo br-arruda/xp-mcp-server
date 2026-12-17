@@ -112,7 +112,7 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"],
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings], Decisions: cmp.Or(held.sections[decisions], held.fields[decisions]), Result: held.sections[result],
-		closedAtIsWrong: held.wrong["closed_at"],
+		closedAtIsWrong: held.wrong["closed_at"], repeated: held.repeated,
 	}
 }
 

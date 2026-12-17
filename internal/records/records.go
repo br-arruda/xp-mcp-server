@@ -84,6 +84,8 @@ type Item struct {
 	Result    string
 
 	closedAtIsWrong bool
+	// As contents has it.
+	repeated int
 }
 
 type Problem struct {
