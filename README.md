@@ -206,7 +206,8 @@ large file and the marks of a conflict, and correct the markdown, in the commits
 those of `xp`. They are installed on each machine, only with your yes: about 600 MB are downloaded, and each commit takes
 about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`, and `xp setup` asks again after a no, or when git
 does not run them any more. With a `core.hooksPath` of your own, it says where that is set and installs nothing; when you had
-said yes before, `xp` goes on checking what it writes.
+said yes before, `xp` goes on checking what it writes. With `color.ui` or `color.diff` set to `always`, the hooks find no secret in
+your own commits, and it says so.
 With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the remote,
 and `xp setup` has only the hooks to ask about.
 
@@ -221,7 +222,8 @@ When the line has no secret, write `gitleaks:allow` in it, as in `<!-- gitleaks:
 changed by hand stops every write of `xp` in that project, and `xp sync`, until it is out of the file; reading goes on. The correction of the
 markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot
 correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses
-the write when it fails, with what it says, even if it says a secret that the others did not find.
+the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in
+a binary file, or in the name of a file or of a project.
 
 When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and
 `xp` says why: `xp setup` downloads what is missing, and `xp setup --decline-hooks` goes on without them.

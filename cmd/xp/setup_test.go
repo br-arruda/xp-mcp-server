@@ -207,6 +207,27 @@ func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
 	}
 }
 
+func TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace(t *testing.T) {
+	checkout, _, _ := onANewHostWith(t, "true")
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	mustWrite(t, config, "[color]\n\tui = always\n")
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+	says := []string{"find no secret in your own commits", "color.ui = always in " + config, "git config --global color.ui auto"}
+
+	checkSeen(t, mustRun(t, checkout, "setup", "--accept-hooks"), 0, 0, append(says, "Installed the hooks")...)
+	printed := mustRun(t, checkout, "setup")
+	checkSeen(t, printed, 0, 0, says...)
+	if strings.Contains(printed, "All is in place") || strings.Contains(printed, "Already there: the hooks") {
+		t.Errorf("xp setup printed %q, want no hooks in place", printed)
+	}
+
+	mustWrite(t, config, "[color]\n\tui = always\n\tdiff = auto\n")
+	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
+	mustWrite(t, config, "[color]\n\tdiff = always\n")
+	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "git config --global color.diff auto")
+}
+
 func TestSetupSaysThatAFileThePersonIgnoresStaysOnTheMachine(t *testing.T) {
 	checkout, root, _ := onANewHostWith(t, "")
 	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {

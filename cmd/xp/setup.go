@@ -54,8 +54,8 @@ func (a hooksAnswer) settle(setup *core.Setup) error {
 	if a.decline {
 		return setup.DeclineHooks()
 	}
-	if setup.HasHooks() {
-		return nil
+	if has, err := setup.HasHooks(); has || err != nil {
+		return err
 	}
 	found, err := core.FindProgram(program.PreCommit)
 	if err != nil {

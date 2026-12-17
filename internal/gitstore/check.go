@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -20,8 +21,11 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// What waits for the lock gives up after lockLimit, which has to be longer.
+// hooksLimit is for all that runs while the lock is held once. What waits for the lock gives up after lockLimit, which has
+// to be longer.
 var hooksLimit = 20 * time.Second
+
+const checkFolder = "xp-check"
 
 // Found is what a hook refuses in a file.
 type Found struct {
@@ -85,30 +89,62 @@ func (w writer) check(files []checked) (corrected map[string][]byte, err error) 
 	if files = slices.DeleteFunc(files, func(c checked) bool { return !c.isChanged() }); !w.checks || len(files) == 0 {
 		return nil, nil
 	}
-	room := writer{Store: New(w.git("xp-check"), "", ""), lock: w.lock}
+	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock}
 	defer func() { err = errors.Join(err, os.RemoveAll(room.root)) }()
 	if err := w.furnish(room, files); err != nil {
 		return nil, err
 	}
-	if err := room.runHooks(files); err != nil {
+	ctx, cancel := context.WithDeadline(context.Background(), w.hooksEnd)
+	defer cancel()
+	if err := room.runHooks(ctx, files); err != nil {
 		return nil, err
 	}
 	corrected = map[string][]byte{}
+	var asGiven []checked
 	for _, c := range files {
 		now, err := room.look(c.file)
 		if err != nil {
 			return nil, err
 		}
-		if now.mode != "" && !bytes.Equal(now.text, c.after.text) && w.readsTheSame(c.file, c.after.text, now.text) {
+		if now.mode == "" || bytes.Equal(now.text, c.after.text) {
+			continue
+		}
+		if w.readsTheSame(c.file, c.after.text, now.text) {
 			corrected[c.file] = now.text
+		} else {
+			asGiven = append(asGiven, c)
 		}
 	}
-	return corrected, nil
+	return corrected, room.checkAsGiven(ctx, asGiven)
+}
+
+// checkAsGiven is for the files whose correction is not taken: what will be committed was not there the last time.
+func (w writer) checkAsGiven(ctx context.Context, files []checked) error {
+	if len(files) == 0 {
+		return nil
+	}
+	for _, c := range files {
+		if err := w.place(c.file, c.after); err != nil {
+			return err
+		}
+	}
+	if err := w.stage(); err != nil {
+		return err
+	}
+	if err := w.runHooks(ctx, files, ofMarkdown...); err != nil {
+		return err
+	}
+	for _, c := range files {
+		if now, err := w.look(c.file); err != nil || !now.is(c.after) {
+			return errors.Join(err, couldNotRun("one that is not of xp setup changes in "+c.file+" what xp reads there"))
+		}
+	}
+	return nil
 }
 
 // What is at the root may be the configuration of a hook.
 func (w writer) furnish(room writer, files []checked) error {
-	if err := errors.Join(os.RemoveAll(room.root), os.Mkdir(room.root, 0o700)); err != nil {
+	if err := os.Mkdir(room.root, 0o700); err != nil {
 		return err
 	}
 	if _, err := room.initialize(); err != nil {
@@ -176,11 +212,19 @@ var (
 	ofMarkdown = []string{"end-of-file-fixer", "trailing-whitespace", "markdownlint-cli2"}
 )
 
-// runHooks does it again after a correction, which may leave more to correct, and makes a hook that only corrects pass.
-func (w writer) runHooks(files []checked) error {
-	skip := ""
-	for range 3 {
-		failed, err := w.runHooksOnce(skip)
+// runHooks ends with a time that corrects nothing, so that every search saw what is left there, however the hooks before
+// it changed the files or stopped the others. What a hook of markdown only complains of passes.
+func (w writer) runHooks(ctx context.Context, files []checked, skip ...string) error {
+	stops, err := w.mayStopAtAFailure()
+	if err != nil {
+		return err
+	}
+	seen, err := w.run(nil, "write-tree")
+	if err != nil {
+		return err
+	}
+	for range 10 {
+		failed, err := w.runHooksOnce(ctx, skip)
 		if err != nil {
 			return err
 		}
@@ -189,32 +233,47 @@ func (w writer) runHooks(files []checked) error {
 			// The output of the others could show what these refuse.
 			return refusedBy(slices.DeleteFunc(failed, func(one failure) bool { return !isSearch(one) }), files)
 		}
-		failed = slices.DeleteFunc(failed, func(one failure) bool { return slices.Contains(ofMarkdown, one.hook) })
-		changed, err := w.run(nil, "diff", "--name-only")
-		if err != nil {
+		// Compared as trees, what a hook puts in the index by itself counts too.
+		if _, err := w.run(nil, "add", "--update"); err != nil {
 			return err
 		}
-		if changed == "" && len(failed) > 0 {
-			return refusedBy(failed, files)
+		was := seen
+		if seen, err = w.run(nil, "write-tree"); err != nil {
+			return err
 		}
-		if changed == "" {
+		if seen != was {
+			continue
+		}
+		refused := slices.DeleteFunc(slices.Clone(failed), func(one failure) bool { return slices.Contains(ofMarkdown, one.hook) })
+		if len(refused) > 0 {
+			return refusedBy(refused, files)
+		}
+		if len(failed) == 0 || !stops {
 			return nil
 		}
-		if err := w.stage(); err != nil {
-			return err
+		for _, one := range failed {
+			skip = append(skip, one.hook)
 		}
-		skip = strings.Join(searches, ",")
 	}
-	return nil
+	return couldNotRun("they go on changing the files, each time that they run")
 }
 
-func (w writer) runHooksOnce(skip string) ([]failure, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), hooksLimit)
-	defer cancel()
+// With fail_fast, the hooks after one that fails do not run, and pre-commit does not say so.
+func (w writer) mayStopAtAFailure() (bool, error) {
+	content, err := os.ReadFile(w.Path(hooksFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return bytes.Contains(content, []byte("fail_fast")), err
+}
+
+func (w writer) runHooksOnce(ctx context.Context, skip []string) ([]failure, error) {
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
 	// No network is used while the lock is held, so what is not downloaded yet is not here.
 	const nowhere = "http://127.0.0.1:1"
-	cmd.Dir, cmd.Env = w.root, append(ofThePerson(), "SKIP="+skip, "GIT_ALLOW_PROTOCOL=file", "GOPROXY=off",
+	// The configuration of git of the person changes the output that a hook reads, as with a color.ui that is always.
+	cmd.Dir, cmd.Env = w.root, append(inherited(""),
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "SKIP="+strings.Join(skip, ","), "GIT_ALLOW_PROTOCOL=file", "GOPROXY=off",
 		"http_proxy="+nowhere, "https_proxy="+nowhere, "HTTP_PROXY="+nowhere, "HTTPS_PROXY="+nowhere, "no_proxy=", "NO_PROXY=")
 	if w.lock != nil {
 		cmd.ExtraFiles = []*os.File{w.lock}
@@ -225,7 +284,7 @@ func (w writer) runHooksOnce(skip string) ([]failure, error) {
 		return nil, nil
 	}
 	if ctx.Err() != nil {
-		return nil, couldNotRun(fmt.Sprintf("pre-commit did not end in %v", hooksLimit))
+		return nil, couldNotRun(fmt.Sprintf("pre-commit did not end in the %v that a write has for all of it", hooksLimit))
 	}
 	if _, ran := errors.AsType[*exec.ExitError](err); !ran {
 		return nil, couldNotRun(err.Error() + "; pre-commit is installed as https://pre-commit.com/#install says")
@@ -255,28 +314,29 @@ type failure struct {
 }
 
 var (
-	endOfHook  = regexp.MustCompile(`(?m)^.*\.\.\..*(?:Passed|Skipped|Failed)\n(?:- hook id: (.+)\n(?:- duration: .+\n)?(?:- exit code: (\d+)\n)?)?`)
+	endOfHook  = regexp.MustCompile(`(?m)^.*\.\.\..*(Passed|Skipped|Failed)\n(?:- hook id: (.+)\n(?:- duration: .+\n)?(?:- exit code: (\d+)\n)?)?`)
 	leak       = regexp.MustCompile(`(?m)^Fingerprint: (.+):([^:\n]+):(\d+)$`)
 	privateKey = regexp.MustCompile(`(?m)^Private key found: (.+)$`)
 	largeFile  = regexp.MustCompile(`(?m)^(.+) \((\d+ KB)\) exceeds (\d+ KB)\.$`)
 	keyLine    = regexp.MustCompile(`PRIVATE KEY|PuTTY-User-Key-File|OpenVPN Static key`)
 )
 
-// failuresIn reads what pre-commit prints: a line for each hook and, below it, the id and the output of the one that failed.
+// failuresIn reads what pre-commit prints: a line for each hook and, below it, the id and the output of the one that failed, or
+// that is verbose.
 func failuresIn(output string) []failure {
 	var failed []failure
 	found := endOfHook.FindAllStringSubmatchIndex(output, -1)
 	for n, at := range found {
-		if at[2] < 0 {
+		if output[at[2]:at[3]] != "Failed" || at[4] < 0 {
 			continue
 		}
 		end := len(output)
 		if n+1 < len(found) {
 			end = found[n+1][0]
 		}
-		one := failure{hook: output[at[2]:at[3]], output: strings.TrimSpace(output[at[1]:end])}
-		if at[4] >= 0 {
-			one.code, _ = strconv.Atoi(output[at[4]:at[5]])
+		one := failure{hook: output[at[4]:at[5]], output: strings.TrimSpace(output[at[1]:end])}
+		if at[6] >= 0 {
+			one.code, _ = strconv.Atoi(output[at[6]:at[7]])
 		}
 		failed = append(failed, one)
 	}

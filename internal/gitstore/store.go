@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -129,7 +130,7 @@ func (s Store) locked(act func(writer) error) error {
 	if err != nil {
 		return err
 	}
-	w := writer{Store: s, lock: lock, ignored: map[string]bool{}}
+	w := writer{Store: s, lock: lock, hooksEnd: time.Now().Add(hooksLimit), ignored: map[string]bool{}}
 	for range 10 {
 		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
@@ -141,6 +142,8 @@ func (s Store) locked(act func(writer) error) error {
 type writer struct {
 	Store
 	lock *os.File
+	// When the hooks have to end, whatever they check and however many times.
+	hooksEnd time.Time
 	// The records that the person ignores and that the write changes; the others stay ignored.
 	ignored map[string]bool
 }
@@ -151,6 +154,10 @@ var errChangedMeanwhile = errors.New("the records kept changing while they were 
 func (w writer) open() error {
 	w = w.whole()
 	if err := w.waitForGit(); err != nil {
+		return err
+	}
+	// What a killed xp was checking may have what the hooks refuse.
+	if err := os.RemoveAll(w.git(checkFolder)); err != nil {
 		return err
 	}
 	created, err := w.initialize()

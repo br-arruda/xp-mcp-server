@@ -104,12 +104,25 @@ the markdown is corrected.`, s.Folder)
 }
 
 // HasHooks answers whether the person accepted the hooks and git runs them.
-func (s *Setup) HasHooks() bool {
-	has := s.accepted && s.store.HasHooks()
-	if has {
+func (s *Setup) HasHooks() (bool, error) {
+	if !s.accepted || !s.store.HasHooks() {
+		return false, nil
+	}
+	isBlind, err := s.tellOfColors()
+	if !isBlind && err == nil {
 		s.InPlace = append(s.InPlace, hooksOnThisMachine)
 	}
-	return has
+	return true, err
+}
+
+func (s *Setup) tellOfColors() (bool, error) {
+	name, setting, err := s.store.AlwaysColored()
+	if err != nil || setting == "" {
+		return false, err
+	}
+	s.Left = append(s.Left, "the hooks find no secret in your own commits, because git gives gitleaks the changes with colors: "+setting+
+		"; change it, as with git config --global "+name+" auto when it is of all your repositories. What xp writes is checked without it")
+	return true, nil
 }
 
 // WhyNoHooks says what keeps the hooks from being installed, or nothing.
@@ -137,7 +150,8 @@ func (s *Setup) AcceptHooks() error {
 		return err
 	}
 	s.Done = append(s.Done, "Installed "+hooksOnThisMachine)
-	return nil
+	_, err := s.tellOfColors()
+	return err
 }
 
 func (s *Setup) DeclineHooks() error {

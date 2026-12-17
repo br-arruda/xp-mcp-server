@@ -44,12 +44,14 @@ saved after it looked. The records must be readable at every moment, and nobody'
   commits neither, and `xp setup` says so.
   The searches (secrets, private keys, large files, marks of a conflict) see every file; what rewrites sees only
   markdown, and no code of a spike. The rules of markdown that complain most and cannot correct are off, so that the
-  hooks accept every file that xp writes. Installing the hooks downloads programs and makes each write slower, so the person
+  hooks accept every file that xp writes. So are those whose correction changes what a text says, and not only its
+  form, as they correct what nobody looks at again: each rule with a correction was tried, and the text compared as it is shown. Installing the hooks downloads programs and makes each write slower, so the person
   is asked, on each machine (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before
   they are installed, so a failure of the network leaves no hook that would stop a commit. They count as in place only when the person accepted
   them and the hook that git would run there, with their configuration, is the one of pre-commit; with a `core.hooksPath`
   of the person they are not installed, because pre-commit refuses to with one. A yes given before holds for what xp writes
-  also then. Who creates the repository is
+  also then. Nor do they count with a `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothing in a commit
+  made by hand, and `xp setup` says so. Who creates the repository is
   told once about `xp setup`; no tool of the server runs it.
 - **What xp writes goes through the hooks, where the person accepted them.** xp still commits with no hook of git. It
   calls `pre-commit run` itself, before it changes anything, in a repository apart inside `.git`, which has only the
@@ -62,16 +64,19 @@ saved after it looked. The records must be readable at every moment, and nobody'
   - The searches refuse. The refusal says the file, the line and the rule, read from the output, and never repeats the
     output, because gitleaks hides in a line only the secret that it is telling of. A hook that a person added refuses
     too, with what it says, unless a search refuses.
-  - The hooks of markdown are told by their id. What they correct goes in the commit, after at most three passes,
-    unless xp would then read other fields or other sections, and then the text goes as it was given. What they only
-    complain of refuses nothing.
+  - The hooks of markdown are told by their id. What they correct goes in the commit, unless xp would then read other
+    fields or other sections, and then the text goes as it was given. What they only complain of refuses nothing.
+  - The hooks run again until nothing changes, all of them each time, so what is committed is what every search saw,
+    whatever a hook before it changed or, with `fail_fast`, stopped. A text that goes as it was given is seen once more.
+  - They run with no configuration of git of the person, which changes what a hook reads.
   - What was changed by hand and is refused stops the writes of its project and the exchange, and no reading. The
     person takes the secret out, or writes `gitleaks:allow` in a line that has none.
   - Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds
-    at most. Only `xp setup` downloads, also another version that the configuration came to ask for; with
+    at most in all, less than what another xp waits for the lock. Only `xp setup` downloads, also another version that the configuration came to ask for; with
     `--decline-hooks` it runs none.
+  - Not seen: a secret in a binary file, or in the name of a file or of a project.
   - Measured with the real hooks on one Linux machine: 0.9 s for a creation or an edit, which takes 0.06 s without
-    them; 2.2 s when the markdown is corrected; 1.8 s for a folder with 100 stories changed, or when something changed
+    them; 1.9 s when the markdown is corrected; 1.9 s for a folder with 100 stories changed, 3.3 s with all corrected; 1.8 s when something changed
     by hand goes first. Before this, a run of all the hooks was measured at about 0.9 s, and the search for secrets
     alone at 0.5 s.
 - **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration, a

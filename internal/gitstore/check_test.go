@@ -116,6 +116,94 @@ func TestAWriteIsCommittedAsTheHooksCorrectItAndWhatOnlyComplainsRefusesNothing(
 	checkHookCalls(t, preCommit, "run "+ofRepository+story, "run "+ofRepository+story)
 }
 
+func configureHooks(t *testing.T, root, text string) {
+	t.Helper()
+	gittest.WriteFile(t, filepath.Join(root, hooksFile), text+"\n")
+	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--all", "--message", "the hooks of the person")
+}
+
+func TestTheConfigurationOfGitOfThePersonChangesNothingInTheCheck(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T){
+		"in their file": func(t *testing.T) {
+			config := filepath.Join(t.TempDir(), "gitconfig")
+			gittest.WriteFile(t, config, "[color]\n\tui = always\n\tdiff = always\n")
+			t.Setenv("GIT_CONFIG_GLOBAL", config)
+		},
+		"in the environment": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_COUNT", "1")
+			t.Setenv("GIT_CONFIG_KEY_0", "color.diff")
+			t.Setenv("GIT_CONFIG_VALUE_0", "always")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, _ := withHooks(t)
+			set(t)
+
+			checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), story+":9: ", "false-rule")
+		})
+	}
+}
+
+func TestWhatIsCommittedWasSeenByEverySearch(t *testing.T) {
+	for name, test := range map[string]struct{ configuration, text string }{
+		"after a correction":            {"fail_fast: true", before + "TIDY\n"},
+		"after the correction shows it": {"repos: []", before + strings.Replace(gittest.Secret, "-", "-TIDY", 1) + "\n"},
+		"after a complaint":             {"fail_fast: true\n# complaints: first", before + "COMPLAINT\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, _ := withHooks(t)
+			configureHooks(t, root, test.configuration)
+			text := test.text
+			if !strings.Contains(text, "-TIDY") {
+				text += gittest.Secret + "\n"
+			}
+
+			checkHooksRefuse(t, root, write(store, "more", story, text), "false-rule")
+			checkContent(t, root, story, before)
+		})
+	}
+}
+
+func TestACorrectionOfAHookOfThePersonThatChangesWhatXPReadsRefusesTheWrite(t *testing.T) {
+	store, root, _ := withHooks(t)
+
+	err := write(store, "more", story, strings.Replace(before, "title: a", "title: aTIDY", 1))
+
+	checkHooksRefuse(t, root, err, "changes in "+ofRepository+story+" what xp reads there", "nothing was written")
+	checkContent(t, root, story, before)
+}
+
+func TestWithFailFastACorrectionAndAComplaintRefuseNothing(t *testing.T) {
+	store, root, _ := withHooks(t)
+	configureHooks(t, root, "fail_fast: true\n# complaints: first")
+
+	mustWrite(t, store, "more", story, before+"TIDYmore  \nCOMPLAINT\n")
+
+	checkContent(t, root, story, before+"more\nCOMPLAINT\n")
+}
+
+func TestAHookThatPassesWithMoreToSayRefusesNothing(t *testing.T) {
+	store, root, _ := withHooks(t)
+	configureHooks(t, root, "verbose: true")
+
+	mustWrite(t, store, "more", story, before+"more  \n")
+
+	checkContent(t, root, story, before+"more\n")
+	checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), "false-rule")
+}
+
+func TestWhatACheckThatWasKilledLeftIsTakenOutAlsoWithNoHooks(t *testing.T) {
+	store, root := sample(t)
+	left := filepath.Join(root, ".git", "xp-check")
+	gittest.WriteFile(t, filepath.Join(left, "S001.md"), gittest.Secret)
+
+	mustWrite(t, store, "more", story, before+"more\n")
+
+	if _, err := os.Stat(left); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("what was refused is still there (%v)", err)
+	}
+}
+
 func TestTheTextIsWrittenUncorrectedWhenTheCorrectionWouldChangeWhatXPReads(t *testing.T) {
 	store, root, _ := withHooks(t)
 	text := strings.Replace(before, "title: a\n", "title: |\n  a\n   \n  b\n", 1)
@@ -235,6 +323,13 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 			gitstore.HooksTakeOnly(t, 100)
 			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 20\n")
 		}, "did not end in"},
+		"each time is short but not all": {func(t *testing.T, root, preCommit string) {
+			gitstore.HooksTakeOnly(t, 1500)
+			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"; sleep 0.5\n")
+		}, "did not end in"},
+		"they never agree": {func(t *testing.T, _, preCommit string) {
+			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"\n")
+		}, "go on changing the files"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root, preCommit := withHooks(t)

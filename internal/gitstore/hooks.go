@@ -64,15 +64,36 @@ func (s Store) hookInUse() (string, error) {
 // HooksElsewhere answers the setting of the person that has git look for the hooks in a folder that they
 // chose, with which pre-commit refuses to install its own, or nothing.
 func (s Store) HooksElsewhere() (string, error) {
-	answer, err := s.askAsThePerson("config", "--show-origin", "--get", "core.hooksPath")
-	if failure, failed := errors.AsType[gitFailure](err); failed && failure.code == 1 {
-		return "", nil
-	}
-	file, folder, _ := strings.Cut(strings.TrimPrefix(answer, "file:"), "\t")
+	folder, file, err := s.settingOfThePerson("core.hooksPath")
 	if err != nil || folder == "" {
 		return "", err
 	}
 	return "core.hooksPath = " + folder + " in " + file, nil
+}
+
+// AlwaysColored answers the setting of the person with which gitleaks finds no secret in a commit made by hand, because
+// git colors the changes also for a program, and the name that it has, or nothing.
+func (s Store) AlwaysColored() (name, setting string, err error) {
+	// The first one wins.
+	for _, name := range []string{"color.diff", "color.ui"} {
+		value, file, err := s.settingOfThePerson(name)
+		if err != nil || value != "" && !strings.EqualFold(value, "always") {
+			return "", "", err
+		}
+		if value != "" {
+			return name, name + " = " + value + " in " + file, nil
+		}
+	}
+	return "", "", nil
+}
+
+func (s Store) settingOfThePerson(name string) (value, file string, err error) {
+	answer, err := s.askAsThePerson("config", "--show-origin", "--get", name)
+	if failure, failed := errors.AsType[gitFailure](err); failed && failure.code == 1 {
+		return "", "", nil
+	}
+	file, value, _ = strings.Cut(strings.TrimPrefix(answer, "file:"), "\t")
+	return value, file, err
 }
 
 func (s Store) askAsThePerson(args ...string) (string, error) {
