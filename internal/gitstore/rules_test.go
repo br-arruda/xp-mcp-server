@@ -128,27 +128,19 @@ func TestARepositoryWithNoRulesGetsThemInACommitOfTheirOwnBeforeWhatWasChangedBy
 	}
 }
 
-func TestTheRulesOfThePersonAreNeverTouched(t *testing.T) {
+func TestTheRulesOfThePersonAreCommittedAsTheyAreAndNeverChanged(t *testing.T) {
 	for _, rules := range []string{"", "*.mine\n"} {
-		for _, committed := range []bool{true, false} {
-			store, root := sample(t)
-			if committed {
-				writeRules(t, root, rules)
-				commitByPerson(t, root, ".gitignore")
-			} else {
-				withoutRules(t, root)
-				writeRules(t, root, rules)
-			}
-			was := gittest.Git(t, root, "status", "--porcelain")
+		store, root := sample(t)
+		writeRules(t, root, rules)
+		byHand(t, root, "sample/it01/K002/README.md", spikeText)
 
-			mustWrite(t, store, "more", story, before+"more\n")
+		mustWrite(t, store, "more", story, before+"more\n")
 
-			checkCommits(t, root, "more M "+story, "by a person "+map[bool]string{true: "M", false: "D"}[committed]+" .gitignore")
-			if now := rulesIn(t, root); now != rules {
-				t.Errorf("the rules are %q, want them as they were, %q", now, rules)
-			}
-			checkStatus(t, root, was)
+		checkCommits(t, root, "more M "+story, "sample it01: K002 changed by hand A sample/it01/K002/README.md", "The .gitignore of the records changed by hand M .gitignore", "create story A "+story)
+		if now := rulesIn(t, root); now != rules {
+			t.Errorf("the rules are %q, want them as they were, %q", now, rules)
 		}
+		checkStatus(t, root, "")
 	}
 }
 
@@ -292,5 +284,115 @@ func TestTwoHostsThatStartedWithNoNetworkJoinWithOneFileOfRules(t *testing.T) {
 	checkSame(t, here, there)
 	if _, err := os.Stat(filepath.Join(here.root, ".gitignore")); errors.Is(err, os.ErrNotExist) {
 		t.Error("the rules are gone")
+	}
+}
+
+const rulesOfAPerson = "password.txt\n"
+
+// The person has the rules only in the folder, with the secret that they keep out of the records.
+func withASecretOfThePerson(t *testing.T) (person, other host, remote string) {
+	t.Helper()
+	person, other, remote = twoHosts(t)
+	mustWrite(t, person.Store, "create spike", spikeFile, spikeText)
+	withoutRules(t, person.root)
+	person.mustExchange(t)
+	other.mustExchange(t)
+	writeRules(t, person.root, rulesOfAPerson)
+	byHand(t, person.root, "sample/it01/K003/password.txt", "SECRET")
+	return person, other, remote
+}
+
+func checkRulesOfThePersonWon(t *testing.T, person, other host, remote string) {
+	t.Helper()
+	mustWrite(t, person.Store, "after", story, titled("after"))
+	person.mustSync(t)
+	other.mustSync(t)
+	checkSame(t, person, other)
+	if now := rulesIn(t, other.root); now != rulesOfAPerson {
+		t.Errorf("the rules are %q, want the ones of the person", now)
+	}
+	if strings.Contains(gittest.Git(t, remote, "cat-file", "--batch-all-objects", "--batch"), "SECRET") {
+		t.Error("the remote has the secret")
+	}
+	checkContent(t, person.root, "sample/it01/K003/password.txt", "SECRET")
+}
+
+func TestRulesThatAPersonDidNotCommitHoldWhenTheDefaultArrives(t *testing.T) {
+	for name, next := range map[string]func(*testing.T, host){
+		"a synchronization": func(t *testing.T, h host) { h.mustSync(t) },
+		"a reading":         func(t *testing.T, h host) { h.mustExchange(t) },
+		"a write":           func(t *testing.T, h host) { mustWrite(t, h.Store, "more", story, titled("more")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			person, other, remote := withASecretOfThePerson(t)
+			mustWrite(t, other.Store, "upgraded", "sample/it01/S002.md", titled("upgraded"))
+			other.mustSync(t)
+
+			next(t, person)
+
+			checkRulesOfThePersonWon(t, person, other, remote)
+		})
+	}
+}
+
+func TestRulesThatAPersonDidNotCommitTakeThePlaceOfTheDefaultOfAnotherHost(t *testing.T) {
+	person, other, remote := withASecretOfThePerson(t)
+	mustWrite(t, other.Store, "upgraded", "sample/it01/S002.md", titled("upgraded"))
+	person.mustSync(t)
+
+	other.mustSync(t)
+
+	checkRulesOfThePersonWon(t, person, other, remote)
+}
+
+func TestTheDefaultOfAKilledCommandIsCommittedByASynchronization(t *testing.T) {
+	for name, ofTheRemote := range map[string]string{"the default": "", "of a person": "*.mine\n"} {
+		t.Run(name, func(t *testing.T) {
+			here, there, _ := twoHosts(t)
+			rules := rulesIn(t, here.root)
+			withoutRules(t, here.root)
+			here.mustExchange(t)
+			there.mustExchange(t)
+			writeRules(t, here.root, rules)
+			if ofTheRemote == "" {
+				ofTheRemote = rules
+			}
+			writeRules(t, there.root, ofTheRemote)
+			there.mustSync(t)
+
+			here.mustSync(t)
+			there.mustSync(t)
+
+			checkSame(t, here, there)
+			if now := rulesIn(t, here.root); now != ofTheRemote {
+				t.Errorf("the rules are %q, want %q", now, ofTheRemote)
+			}
+		})
+	}
+}
+
+func TestRulesThatWereChangedOrDeletedByHandAreCommittedByASynchronization(t *testing.T) {
+	for _, deleted := range []bool{false, true} {
+		here, there, _ := twoHosts(t)
+		want := rulesIn(t, here.root)
+		writeRules(t, here.root, "*.mine\n")
+		here.mustSync(t)
+		there.mustSync(t)
+		if deleted {
+			if err := os.Remove(filepath.Join(here.root, ".gitignore")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			want = "*.mine\n*.other\n"
+			writeRules(t, here.root, want)
+		}
+
+		here.mustSync(t)
+		there.mustSync(t)
+
+		checkSame(t, here, there)
+		if now := rulesIn(t, there.root); now != want {
+			t.Errorf("the other host has the rules %q, want %q", now, want)
+		}
 	}
 }

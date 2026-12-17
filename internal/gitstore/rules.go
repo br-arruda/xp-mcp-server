@@ -1,6 +1,9 @@
 package gitstore
 
-import _ "embed"
+import (
+	_ "embed"
+	"strings"
+)
 
 // rulesFile is at the root of the repository, so it is of no project.
 const rulesFile = ".gitignore"
@@ -8,20 +11,22 @@ const rulesFile = ".gitignore"
 //go:embed records.gitignore
 var defaultRules string
 
-// writeRules goes before anything is committed, because what was changed by hand may have a secret in it. Of a
-// command that was killed before its commit, the next one finds the file as it was written.
-func (w writer) writeRules() error {
+// commitRules goes before anything else is committed, because what was changed by hand may have a secret in it.
+// What is in the folder is committed as it is; only where there is nothing the default is written.
+func (w writer) commitRules() error {
 	w = w.whole()
-	rules := content{mode: "100644", text: []byte(defaultRules)}
 	there, err := w.look(rulesFile)
 	if err != nil {
 		return err
 	}
 	if there.mode == "" {
-		if err := w.put(rulesFile, there, rules); err != nil {
+		there = content{mode: "100644", text: []byte(defaultRules)}
+		if err := w.put(rulesFile, content{}, there); err != nil {
 			return err
 		}
-	} else if !there.is(rules) {
+	}
+	// Git reads no rules from a link or from a folder.
+	if !strings.HasPrefix(there.mode, "100") {
 		return nil
 	}
 	changed, err := w.status("--", rulesFile)
@@ -32,5 +37,9 @@ func (w writer) writeRules() error {
 	if err := w.runOn(paths, "add"); err != nil {
 		return err
 	}
-	return w.commit(paths, "The .gitignore of the records: secrets and generated files stay out")
+	message := "The .gitignore of the records: secrets and generated files stay out"
+	if string(there.text) != defaultRules {
+		message = "The .gitignore of the records changed by hand"
+	}
+	return w.commit(paths, message)
 }

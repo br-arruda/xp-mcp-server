@@ -147,12 +147,17 @@ func (w writer) commitAllByHand() error {
 	if err != nil {
 		return err
 	}
-	for _, project := range projects {
-		if !slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, project) }) {
-			continue
-		}
-		if err := w.writeRules(); err != nil {
+	isChanged := func(place string) bool {
+		return slices.ContainsFunc(changed, func(entry uncommitted) bool { return inPath(entry.file, place) })
+	}
+	if isChanged(rulesFile) || slices.ContainsFunc(projects, isChanged) {
+		if err := w.commitRules(); err != nil {
 			return err
+		}
+	}
+	for _, project := range projects {
+		if !isChanged(project) {
+			continue
 		}
 		of := w
 		of.folder, of.ignored = path.Dir(project), map[string]bool{}

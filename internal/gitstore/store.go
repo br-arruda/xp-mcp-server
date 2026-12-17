@@ -160,7 +160,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseUnfinishedWork(); err != nil {
 		return err
 	}
-	if err := w.writeRules(); err != nil {
+	if err := w.commitRules(); err != nil {
 		return err
 	}
 	waiting, err := w.commitWhatIsNot(project)
