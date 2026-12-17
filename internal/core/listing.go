@@ -18,7 +18,9 @@ type Backlog struct {
 	// is ready, of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
-	Problems   []string           `json:"problems,omitempty"`
+	// The acceptance criteria that only the person can validate and that are not met, of the open stories.
+	WaitingValidations int      `json:"waiting_validations,omitempty"`
+	Problems           []string `json:"problems,omitempty"`
 }
 
 // BacklogIteration has the items by their state, which so is said only once.
@@ -124,6 +126,7 @@ func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 			backlog.Iterations = append(backlog.Iterations, iteration)
 		}
 		backlog.Next = nextIn(project, backlog.Iterations)
+		backlog.WaitingValidations = plan.validationsWaiting(project)
 		return nil
 	})
 	return backlog, err

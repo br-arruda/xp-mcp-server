@@ -6,7 +6,8 @@ item requires the version that was read; a deleted item is a status, set and und
 line. Revised in place on 2026-12-16, with another title and file name: markdown files in git take the
 place of SQLite with a JSON document; xp gives the numbers; the order is computed. Revised in place on
 2026-12-17: an item is done only with its result, and with its decisions or the word that there were none; an
-acceptance criterion is a box to tick, and a story is done only with all of them met
+acceptance criterion is a box to tick, and a story is done only with all of them met; what is left to validate is
+listed in one view, and the backlog counts what waits for the person
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
@@ -67,6 +68,11 @@ and xp marks by its place.
   refused: the history shows both.
 - `done` is refused while one is not met, naming each, and of a story with no criterion. One that will not be met is taken out, with the reason in the
   decisions. The uncertainties of a spike have no boxes: its findings answer them.
+- What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`: the criteria not met of the open stories of
+  the open iterations, each story with how many are met. First come the stories that hold back the most open items, directly
+  or through others, then the priority, then the order of the backlog; a done item holds nothing back. `xp backlog` and
+  `read_backlog` count in one line the criteria of `(client)` not met, so that neither the person nor the assistant of a new
+  session misses them, and say nothing when there are none.
 
 **Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
