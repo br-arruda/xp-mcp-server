@@ -16,6 +16,13 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - **What was changed by hand is committed first,** apart from the write: by iteration, with each spike and
   its code in a commit of its own. A record with a problem waits for its correction and holds back no
   other.
+- **A record is written also when the person ignores it; the code of a spike that git ignores never is.** It may have
+  a secret. Git is asked, with the configuration of the person, so every `.gitignore` from the spike up and the rules
+  they have for all their repositories count; what git already has is not ignored. Those files stay in their place, go
+  along uncommitted when the spike moves or gets another number, and are not in what `xp edit` opens. A move to where
+  git would no longer ignore them is refused. One that the person took out of git with `git rm --cached` is committed
+  as taken out. In a folder that was edited, the rules in place and the ones saved with it both count. When the
+  person takes a rule out, what it ignored is code as any other, and the next write commits it.
 - **A contradiction is shown as a problem and refuses nothing.** An open item in a closed iteration, a
   discarded one in an iteration that ended as finished and a done one with no date are in files that can be
   read whole, and the commands can correct the first: they finish or discard the item, or move it once it is
@@ -40,7 +47,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - **A folder is many files under the same rules.** `xp edit iteration` and `xp edit project` open a copy of the
   folder, with the names of the records and without what is deleted. What was saved is written in one commit, or
   nothing is; a refusal says what is wrong in each file. A new markdown file with fields is a new story, and a new
-  folder with such a `README.md` a new spike: the number of its name is kept when it is free. A file in another
+  folder with such a `README.md` a new spike: the number of its name is kept when no file of the project has it or
+  almost has it. A file in another
   iteration is the item moved. Of a file that is gone or renamed the person is asked whether the item is deleted or
   the file comes back; where there is no terminal that is refused. Iterations are not created, closed or deleted
   there, nor the settings changed, which have commands of their own. What the person changed has to be there as it
