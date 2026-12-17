@@ -25,10 +25,10 @@ func TestChangingASectionKeepsTheOnesAfterACodeFence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			before := storyTop + "## Acceptance criteria\n" + text + "## Notes\nprecious\n"
 
-			got := change(t, storyPath, before, records.SetSection("acceptance_criteria", "- NEW"))
-			checkReplaced(t, before, got, "criteria\n"+text, "criteria\n- NEW\n")
+			got := change(t, storyPath, before, records.SetSection("acceptance_criteria", "- [ ] NEW"))
+			checkReplaced(t, before, got, "criteria\n"+text, "criteria\n- [ ] NEW\n")
 
-			windows := change(t, storyPath, string(withWindowsLineEnds(before)), records.SetSection("acceptance_criteria", "- NEW"))
+			windows := change(t, storyPath, string(withWindowsLineEnds(before)), records.SetSection("acceptance_criteria", "- [ ] NEW"))
 			if want := string(withWindowsLineEnds(got)); windows != want {
 				t.Errorf("with Windows line ends =\n%q\nwant\n%q", windows, want)
 			}
@@ -83,7 +83,7 @@ func TestASectionBeforeTheOneWithAnOpenFenceCanBeChanged(t *testing.T) {
 
 	got := change(t, storyPath, before, records.SetSection("acceptance_criteria", "b"))
 
-	checkReplaced(t, before, got, "criteria\na\n", "criteria\nb\n")
+	checkReplaced(t, before, got, "criteria\na\n", "criteria\n- [ ] b\n")
 }
 
 const spikeTop = "---\ntitle: a\nstatus: done\npriority: high\ntime_box: 2h\n---\n## Uncertainties\n"

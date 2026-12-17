@@ -20,8 +20,8 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 	projectWithAStory(t, checkout, "feature-a")
 	runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	runXP(t, checkout, "create", "iteration", "Second")
-	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
-	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "--depends-on", "2", "Story three")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "--depends-on", "2", "Story three")
 	closed, err := mustOpen(t, checkout).CloseIteration(core.IterationClosing{Number: "1"})
 	if err != nil {
 		t.Fatal(err)
@@ -53,8 +53,8 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
 	runXP(t, checkout, "create", "iteration", "Second")
-	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
-	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story three")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story three")
 	runXP(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	runXP(t, checkout, "delete", "4")
 
@@ -95,7 +95,7 @@ func TestEveryListIsNarrowedByTheLocalDaysOfTheCreationAndOfTheConclusionBothEnd
 	checkout := gittest.NewCheckout(t, origin)
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
-	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story open")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story open")
 	mustRun(t, checkout, "create", "iteration", "Second")
 	mustRun(t, checkout, "status", "--decisions", "none", "--result", "It is kept.", "1", "done")
 	mustRun(t, checkout, "status", "--reason", "Not needed", "2", "discarded")
@@ -154,10 +154,10 @@ func projectWithOutcomes(t *testing.T, checkout string) {
 	t.Helper()
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
-	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story open")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story open")
 	mustRun(t, checkout, "create", "iteration", "Second")
 	mustRun(t, checkout, "create", "spike", "--iteration", "2", "--uncertainties", "Why?", "--time-box", "1h", "Spike two")
-	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story out")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story out")
 	mustRun(t, checkout, "status", "--decisions", "- Files, because an editor opens them.", "--result", "It signs\tin.", "1", "done")
 	mustRun(t, checkout, "status", "--findings", "It does.", "--decisions", "none", "--result", "A report.", "2", "done")
 	mustRun(t, checkout, "status", "--findings", "Because.", "--decisions", "none", "--result", "Another.", "4", "done")
@@ -212,7 +212,7 @@ func TestAnItemDoneBeforeThereWereDecisionsAndResultsSaysThatItHasNone(t *testin
 		"decisions,result":                       "\nIt has no \"decisions\" and no \"result\".\n",
 		"result, notes by hand":                  "",
 		"notes, by hand":                         "\n## Notes, by hand\n\nSlow.\n",
-		"Acceptance-criteria, result, decisions": "\n## Acceptance criteria\n\nIt works.\n\nIt has no \"result\" and no \"decisions\".\n",
+		"Acceptance-criteria, result, decisions": "\n## Acceptance criteria\n\n- [x] It works.\n\nIt has no \"result\" and no \"decisions\".\n",
 	} {
 		printed, stderr, status := runXP(t, checkout, "list", "items", "--only", only)
 		if want == "" {

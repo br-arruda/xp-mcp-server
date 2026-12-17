@@ -51,7 +51,7 @@ func away(t *testing.T, remote string) (back func()) {
 
 func createStory(t *testing.T, checkout, title string, more ...string) (stdout, stderr string) {
 	t.Helper()
-	stdout, stderr, status := runBuiltXP(t, checkout, append(append([]string{"create", "story"}, more...), "--iteration", "1", "--acceptance-criteria", "It works.", title)...)
+	stdout, stderr, status := runBuiltXP(t, checkout, append(append([]string{"create", "story"}, more...), "--iteration", "1", "--acceptance-criteria", "- [x] It works.", title)...)
 	if status != 0 {
 		t.Fatalf("xp create story: exit status %d, %s", status, stderr)
 	}
@@ -293,7 +293,7 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWriteExceptToStartAnItem(t
 		{"edit", "--title", "Other", "1"}, {"edit", "--points", "3", "1"}, {"edit", "1"}, {"edit", "text", "--append", "--from", "more.md", "1"},
 		{"edit", "text", "--from", "mine.md", "2"}, {"edit", "text", "iteration", "--from", "mine.md", "1"},
 		{"edit", "settings", "--mode", "user", "language"}, {"move", "--iteration", "2", "2"}, {"status", "1", "in_progress"}, {"status", "--take-over", "1", "in_progress"}, {"status", "1", "pending"}, {"delete", "1"}, {"recover", "1", "pending"},
-		{"close", "iteration", "3"}, {"create", "iteration", "Fourth"}, {"create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Three"},
+		{"close", "iteration", "3"}, {"create", "iteration", "Fourth"}, {"create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Three"},
 	} {
 		fetchedLongAgo(t)
 		if err := os.WriteFile(called, nil, 0o600); err != nil {

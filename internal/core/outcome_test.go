@@ -44,7 +44,7 @@ func TestDoneIsRefusedWithoutTheResultAndWithoutTheDecisionsOrTheWordThatThereWe
 			t.Errorf("done = %+v, %v, want its decisions and its result", done, err)
 		}
 	}
-	if text := readText(t, workspace, core.ItemName{Number: "1"}).Text; text != "\n## Acceptance criteria\n\n- It works.\n\n## Decisions\n\n- Files, because an editor opens them.\n\n## Result\n\nIt works.\n" {
+	if text := readText(t, workspace, core.ItemName{Number: "1"}).Text; text != "\n## Acceptance criteria\n\n- [x] It works.\n\n## Decisions\n\n- Files, because an editor opens them.\n\n## Result\n\nIt works.\n" {
 		t.Errorf("text = %q, want the decisions and the result in sections of their own", text)
 	}
 }

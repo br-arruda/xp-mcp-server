@@ -20,7 +20,7 @@ func TestReadBacklogReturnsTheOpenIterationsWithWhatIsOpenAndTheCountsOfTheRest(
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
 	for range 4 {
 		callTool(t, session, "create_story", map[string]any{
-			"iteration": 1, "title": "Story", "acceptance_criteria": "It works.", "points": 3, "theme": "Storage",
+			"iteration": 1, "title": "Story", "acceptance_criteria": "- [x] It works.", "points": 3, "theme": "Storage",
 		}, &struct{}{})
 	}
 	changeStatus(t, session, 1, map[string]any{"status": "done"})
@@ -52,7 +52,7 @@ func TestCloseIterationEndsAnIterationWithADiscardedItemGivenTheReason(t *testin
 	callTool(t, session, "close_iteration", map[string]any{"project": "feature-a", "number": "it01", "reason": "Story 1 was replaced by story 2."}, &closed)
 	var backlog core.Backlog
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
-	late := callToolError(t, session, "create_story", map[string]any{"iteration": 1, "title": "Late", "acceptance_criteria": "It works."})
+	late := callToolError(t, session, "create_story", map[string]any{"iteration": 1, "title": "Late", "acceptance_criteria": "- [x] It works."})
 
 	for message, want := range map[string]string{
 		opened: "story 1 (pending)", unexplained: `needs the argument "reason"`, late: "iteration 1 is closed since " + core.LocalTime(closed.ClosedAt),
@@ -108,7 +108,7 @@ func TestTheIterationsAreReadOpenAndClosedWithNothingOfADeletedItem(t *testing.T
 func TestReadIterationAnswersTheSectionsAskedForOfEachItemInTheOrderInWhichTheyWereDoneAndNoTracks(t *testing.T) {
 	session := newSession(t)
 	for _, title := range []string{"Second", "Third"} {
-		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": title, "acceptance_criteria": "It works."}, &struct{}{})
+		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": title, "acceptance_criteria": "- [x] It works."}, &struct{}{})
 	}
 	changeStatus(t, session, 2, map[string]any{"status": "done", "decisions": "- Files.", "result": "It reads."})
 	changeStatus(t, session, 1, map[string]any{"status": "done", "decisions": "none", "result": "It writes."})

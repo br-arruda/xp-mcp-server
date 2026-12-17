@@ -285,7 +285,7 @@ func TestAStartThatWasLostInOneProjectIsNotOfTheItemWithTheSameNumberInAnother(t
 	}
 	createProject(t, here, "other")
 	_, withoutIteration := here.CreateIteration(core.NewIteration{Project: "other", Title: "First"})
-	other, err := here.CreateStory(core.NewItem{Project: "other", Iteration: "1", Title: "b", AcceptanceCriteria: "- b"})
+	other, err := here.CreateStory(core.NewItem{Project: "other", Iteration: "1", Title: "b", AcceptanceCriteria: "- [x] b"})
 	if err != nil || withoutIteration != nil {
 		t.Fatal(err, withoutIteration)
 	}

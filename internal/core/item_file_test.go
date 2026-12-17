@@ -50,7 +50,7 @@ func TestTheFileOfAnItemIsWrittenWholeInOneCommitByteForByte(t *testing.T) {
 
 	item, err := saveFile(workspace, read, content)
 
-	if err != nil || item.Title != "Edited" || item.AcceptanceCriteria != "- It is edited." || item.UpdatedAt == "2026-01-31" {
+	if err != nil || item.Title != "Edited" || item.AcceptanceCriteria != "- [x] It is edited." || item.UpdatedAt == "2026-01-31" {
 		t.Errorf("ChangeItemFile() = %+v, %v, want what was saved with the date of now", item, err)
 	}
 	if want := strings.Replace(content, "2026-01-31", item.UpdatedAt, 1); files(t)[storyFile] != want {

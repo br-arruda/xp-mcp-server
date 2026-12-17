@@ -14,8 +14,8 @@ func projectToCorrect(t *testing.T, checkout string) (problems string) {
 	t.Helper()
 	projectWithAStory(t, checkout, "feature-a")
 	mustRun(t, checkout, "create", "iteration", "Second")
-	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story two")
-	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story three")
+	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story two")
+	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story three")
 	replaceInFile(t, recordPath("feature-a/it01/iteration.md"), "status: open", "status: closed\nending: finished")
 	replaceInFile(t, recordPath("feature-a/it02/S003.md"), "status: pending", "status: waiting")
 	return "\nTo correct by hand:\n" +
@@ -101,7 +101,7 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "--priority", "high", "--depends-on", "1", "Story two")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "--priority", "high", "--depends-on", "1", "Story two")
 	proposal := "1 is normal, but is needed by 2 (high); raise 1 or lower 2"
 	toThinkAbout := "\nTo think about:\n  " + proposal + "\n"
 
@@ -109,7 +109,7 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	asJSON := decode(t, mustRun(t, checkout, "check", "--output", "json"))
 	iteration := mustRun(t, checkout, "show", "iteration", "1")
 	mustRun(t, checkout, "create", "iteration", "Second")
-	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Story three")
+	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story three")
 	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: closed\nending: finished")
 	both, _, status := runXP(t, checkout, "check")
 

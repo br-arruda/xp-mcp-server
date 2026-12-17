@@ -53,7 +53,7 @@ func TestChangeItemChangesOnlyWhatIsGivenAndAnswersTheItemWithItsNewVersion(t *t
 	session := newSession(t)
 	var created, changed core.Item
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": 1, "title": "Before", "acceptance_criteria": "It works.", "points": 3, "theme": "Storage",
+		"iteration": 1, "title": "Before", "acceptance_criteria": "- [x] It works.", "points": 3, "theme": "Storage",
 	}, &created)
 
 	callTool(t, session, "change_item", map[string]any{
@@ -68,7 +68,7 @@ func TestChangeItemChangesOnlyWhatIsGivenAndAnswersTheItemWithItsNewVersion(t *t
 	}
 	callTool(t, session, "change_item", map[string]any{"number": 2, "version": changed.Version, "points": 0}, &struct{}{})
 	changed = readItem(t, session, 2)
-	if changed.Points != 0 || changed.AcceptanceCriteria != "It works." {
+	if changed.Points != 0 || changed.AcceptanceCriteria != "- [x] It works." {
 		t.Errorf("change_item with no points returned %+v, want them taken away", changed)
 	}
 	refused := callToolError(t, session, "change_item", map[string]any{"number": 2, "version": changed.Version, "time_box": "2h"})
@@ -160,7 +160,7 @@ func TestChangeItemIterationMovesAPendingItemAndReadBacklogShowsItThere(t *testi
 	callTool(t, session, "create_iteration", map[string]any{"title": "Second"}, &struct{}{})
 	for iteration, title := range []string{"", "Two", "Three"} {
 		if title != "" {
-			callTool(t, session, "create_story", map[string]any{"iteration": iteration, "title": title, "acceptance_criteria": "It works."}, &struct{}{})
+			callTool(t, session, "create_story", map[string]any{"iteration": iteration, "title": title, "acceptance_criteria": "- [x] It works."}, &struct{}{})
 		}
 	}
 

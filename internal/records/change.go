@@ -65,7 +65,7 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 		case removeField:
 			d.removeField(edit.name)
 		case setSection:
-			text := withoutEmptyLinesAround(fmt.Sprint(edit.value))
+			text := textToWrite(edit.name, fmt.Sprint(edit.value))
 			texts = append(texts, given{edit.name, text})
 			err = p.setSection(&d, schemaOf(file), edit.name, text)
 		case setBody:
@@ -249,6 +249,14 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 	}
 	d.replace(found[n].heading+1, found[n].end, newLine+text+newLine+after)
 	return nil
+}
+
+func textToWrite(section, text string) string {
+	text = withoutEmptyLinesAround(text)
+	if section == acceptanceCriteria {
+		return MarkCriteria(text, nil, nil, "")
+	}
+	return text
 }
 
 func (d *document) removeSection(s section) {

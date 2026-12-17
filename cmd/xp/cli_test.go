@@ -345,7 +345,7 @@ func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-b")
 
 	story, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "1")
-	if want := "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\nIt works.\n"; story != want || stderr != "" || status != 0 {
+	if want := "Story 1: Story one\nIteration: 1\nStatus: pending\nPoints: 2\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
 		t.Errorf("xp show 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", story, stderr, status, want)
 	}
 	spike, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "2")
@@ -400,13 +400,13 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 			[]string{`Story 1 created in iteration 1.`}, nil},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainties", "Does it work?", "--time-box", "2h", "Worktrees"},
 			[]string{`Spike 2 created in iteration 1.`}, nil},
-		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "--points", "4", "Four"}, nil,
+		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "--points", "4", "Four"}, nil,
 			[]string{`xp create: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`}},
 		{[]string{"create", "story", "--iteration", "1", "No criteria"}, nil,
 			[]string{`xp create: the story is missing the field "acceptance_criteria"`}},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainties", "Why?", "No time box"}, nil,
 			[]string{`xp create: the spike is missing the field "time_box"`}},
-		{[]string{"create", "story", "--iteration", "2", "--acceptance-criteria", "It works.", "Elsewhere"}, nil,
+		{[]string{"create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Elsewhere"}, nil,
 			[]string{`xp create: iteration 2 does not exist in project "feature-a"`}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
@@ -419,7 +419,7 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 	}
 	story, _, _ := runXP(t, checkout, "show", "1")
 	want := "Story 1: Command line\nIteration: 1\nStatus: pending\nPoints: 13\nTheme: CLI\nOrigin: review\n" +
-		"File: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- It shows.\n- It edits.\n"
+		"File: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
 	if story != want {
 		t.Errorf("xp show 1 printed %q, want %q", story, want)
 	}
@@ -438,9 +438,9 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- It shows.\n- It edits.",
 		"--points", "2", "--theme", "CLI", "Command line")
 
-	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "It moves.", "--points", "3", "1")
+	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "- [x] It moves.", "--points", "3", "1")
 
-	want := "Story 1: Terminal\nIteration: 1\nStatus: pending\nPoints: 3\nTheme: CLI\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\nIt moves.\n"
+	want := "Story 1: Terminal\nIteration: 1\nStatus: pending\nPoints: 3\nTheme: CLI\nFile: " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
 	}
@@ -463,8 +463,8 @@ func TestMoveTakesAPendingItemToAnotherIterationWithTheRefusalsOfTheTool(t *test
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story two")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story three")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story three")
 	runXP(t, checkout, "create", "iteration", "Second")
 	runXP(t, checkout, "status", "1", "in_progress")
 
@@ -542,7 +542,7 @@ func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 		t.Fatal(err)
 	}
 	_, err = workspace.CreateStory(core.NewItem{
-		Project: project, Iteration: "1", Title: "Story one", AcceptanceCriteria: "It works.", Points: 2,
+		Project: project, Iteration: "1", Title: "Story one", AcceptanceCriteria: "- [x] It works.", Points: 2,
 	})
 	if err != nil {
 		t.Fatal(err)

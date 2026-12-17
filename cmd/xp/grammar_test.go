@@ -12,7 +12,7 @@ func TestTheTypeOfAStoryOrASpikeMayComeBeforeItsLabelAndIsCheckedAgainstTheRecor
 	checkout := gittest.NewCheckout(t, origin)
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", "Story two")
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "Story two")
 	runXP(t, checkout, "create", "iteration", "Second")
 
 	for _, run := range []struct {

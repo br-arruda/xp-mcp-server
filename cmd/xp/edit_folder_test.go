@@ -20,7 +20,7 @@ func projectToEdit(t *testing.T) (checkout string) {
 	checkout = gittest.NewCheckout(t, origin)
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	for _, title := range []string{"Story two", "Story three"} {
-		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "It works.", title)
+		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", title)
 	}
 	addSpike(t, workspace, "feature-a")
 	mustRun(t, checkout, "create", "iteration", "Second")
@@ -30,7 +30,7 @@ func projectToEdit(t *testing.T) (checkout string) {
 }
 
 const (
-	newStory  = `printf -- '---\ntitle: Story new\n---\n\n## Acceptance criteria\n\nIt works.\n'`
+	newStory  = `printf -- '---\ntitle: Story new\n---\n\n## Acceptance criteria\n\n- [x] It works.\n'`
 	keptIn    = "\nNothing was written; your text is kept in "
 	changeOne = `sed -i 's/Story one/Edited/' "$1/S001.md"; `
 )

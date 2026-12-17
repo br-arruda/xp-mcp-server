@@ -18,7 +18,7 @@ func TestShowBacklogAndTheListOfIterationsWithOutputJSONOrYAMLPrintWhatTheToolsA
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "title": "Story one",
-		"acceptance_criteria": "- It works.\n- Line one\n  line two", "points": 2,
+		"acceptance_criteria": "- [x] It works.\n- Line one\n  line two", "points": 2,
 	})
 	item := decode(t, callTool(t, session, "read_item", map[string]any{"number": 1}))
 	backlog := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
@@ -78,7 +78,7 @@ func TestACommandThatWritesPrintsTheResultingRecordWithOutputJSONOrYAMLInsteadOf
 
 	iteration, _, _ := runXP(t, checkout, "create", "iteration", "--output", "yaml", "First")
 	created, stderr, status := runXP(t, checkout, "create", "story", "--output", "json", "--iteration", "1",
-		"--acceptance-criteria", "It works.", "Story one")
+		"--acceptance-criteria", "- [x] It works.", "Story one")
 	shownCreated, _, _ := runXP(t, checkout, "show", "--output", "json", "1")
 	started, _, _ := runXP(t, checkout, "status", "--output", "yaml", "1", "in_progress")
 	shownStarted, _, _ := runXP(t, checkout, "show", "--output", "json", "1")

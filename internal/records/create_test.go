@@ -50,8 +50,8 @@ theme: uploads
 
 ## Acceptance criteria
 
-- One
-- Two
+- [ ] One
+- [ ] Two
 `)
 }
 

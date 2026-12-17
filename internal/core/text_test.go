@@ -10,7 +10,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-const storyText = "\n## Acceptance criteria\n\n- It works.\n"
+const storyText = "\n## Acceptance criteria\n\n- [x] It works.\n"
 
 func TestTheTextOfARecordIsAllThatIsBelowItsFields(t *testing.T) {
 	workspace := newProject(t)
@@ -97,7 +97,7 @@ func TestATextKeepsTheSectionsTheRecordNeeds(t *testing.T) {
 	if _, err := workspace.ChangeText(core.TextChange{Number: "1", Version: version, Text: changed}); err != nil {
 		t.Fatal(err)
 	}
-	if criteria := readItem(t, workspace, "1").AcceptanceCriteria; criteria != "- It works twice." {
+	if criteria := readItem(t, workspace, "1").AcceptanceCriteria; criteria != "- [x] It works twice." {
 		t.Errorf("criteria = %q, want the ones of the text", criteria)
 	}
 }

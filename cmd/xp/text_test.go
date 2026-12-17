@@ -12,7 +12,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-const storyText = "\n## Acceptance criteria\n\nIt works.\n"
+const storyText = "\n## Acceptance criteria\n\n- [x] It works.\n"
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()

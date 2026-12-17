@@ -66,7 +66,7 @@ func TestCreateStoryAndCreateSpikeCreatePendingItemsWithWhatWasGiven(t *testing.
 
 	wantStory := core.Item{
 		Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
-		AcceptanceCriteria: "- The story is created.", Points: 5, Theme: "Storage", Origin: "Planning game", Path: story.Path, Version: story.Version,
+		AcceptanceCriteria: "- [ ] The story is created.", Points: 5, Theme: "Storage", Origin: "Planning game", Path: story.Path, Version: story.Version,
 	}
 	wantSpike := core.Item{
 		Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
@@ -155,7 +155,7 @@ func newSessionIn(t *testing.T) (session *mcp.ClientSession, checkout string) {
 func startIterationWithAStory(t *testing.T, session *mcp.ClientSession) {
 	t.Helper()
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
-	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Only", "acceptance_criteria": "It works."}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Only", "acceptance_criteria": "- [x] It works."}, &struct{}{})
 }
 
 func readItem(t *testing.T, session *mcp.ClientSession, number any) core.Item {

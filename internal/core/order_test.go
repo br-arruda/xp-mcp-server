@@ -16,7 +16,7 @@ func createStories(t *testing.T, workspace core.Workspace, iteration string, sto
 	for _, story := range stories {
 		priority, dependsOn, _ := strings.Cut(story, " ")
 		_, err := workspace.CreateStory(core.NewItem{
-			Iteration: iteration, Title: "a", AcceptanceCriteria: "a", Priority: priority, DependsOn: strings.Fields(dependsOn),
+			Iteration: iteration, Title: "a", AcceptanceCriteria: "- [x] a", Priority: priority, DependsOn: strings.Fields(dependsOn),
 		})
 		if err != nil {
 			t.Fatal(err)

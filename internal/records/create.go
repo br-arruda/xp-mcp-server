@@ -116,8 +116,9 @@ func (p Project) create(file string, fields []given, texts ...given) (File, erro
 		fmt.Fprintf(&out, "%s: %s\n", value.name, written)
 	}
 	out.WriteString(mark + "\n")
-	for _, text := range texts {
-		fmt.Fprintf(&out, "\n## %s\n\n%s\n", p.Settings.Sections[text.name], withoutEmptyLinesAround(text.text))
+	for n, text := range texts {
+		texts[n].text = textToWrite(text.name, text.text)
+		fmt.Fprintf(&out, "\n## %s\n\n%s\n", p.Settings.Sections[text.name], texts[n].text)
 	}
 	content := []byte(out.String())
 	if err := p.refuse(file, content, nil, texts); err != nil {
@@ -137,7 +138,7 @@ func (p Project) sectionsUnknown() Problem {
 func (p Project) refuse(file string, content []byte, before []Problem, texts []given) error {
 	held, problems := inspect(file, content, p.Settings.Sections)
 	for _, text := range texts {
-		wanted := withoutEmptyLinesAround(text.text)
+		wanted := text.text
 		if wanted != "" && (len(outlineOf(splitLines(wanted), 0).problems()) > 0 || held.sections[text.name] != wanted) {
 			return Problem{Path: file, Text: fmt.Sprintf("the text of the section %q cannot be written: "+
 				"it has a heading of level 2, which starts another section, or a block, such as a code fence, that does not close; use headings of level 3",

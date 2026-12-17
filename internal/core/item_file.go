@@ -90,7 +90,7 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		return err
 	}
 	if !reflect.DeepEqual(edited, held) {
-		edits := []records.Edit{records.SetField("updated_at", now())}
+		edits := append(editsOfCriteria(held, edited), records.SetField("updated_at", now()))
 		if edited.Code != "" && edited.Code != held.Code {
 			edits = append(edits, editOfCode(d.project, held, edited.Code))
 		}

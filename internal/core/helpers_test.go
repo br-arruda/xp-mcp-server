@@ -59,7 +59,7 @@ func createIteration(t *testing.T, workspace core.Workspace, title string) core.
 
 func createStory(t *testing.T, workspace core.Workspace, iteration, title string) core.Item {
 	t.Helper()
-	story, err := workspace.CreateStory(core.NewItem{Iteration: iteration, Title: title, AcceptanceCriteria: "- It works."})
+	story, err := workspace.CreateStory(core.NewItem{Iteration: iteration, Title: title, AcceptanceCriteria: "- [x] It works."})
 	if err != nil {
 		t.Fatal(err)
 	}

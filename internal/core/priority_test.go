@@ -12,7 +12,7 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAtItsCreationAndChangedLater(t
 	workspace := newProject(t)
 	createSpike(t, workspace, "2", "First")
 	created, err := workspace.CreateStory(core.NewItem{
-		Iteration: "1", Title: "a", AcceptanceCriteria: "a", Priority: "high", DependsOn: []string{"K001", "40"},
+		Iteration: "1", Title: "a", AcceptanceCriteria: "- [x] a", Priority: "high", DependsOn: []string{"K001", "40"},
 	})
 	if err != nil || created.Priority != "high" || !reflect.DeepEqual(created.DependsOn, []int{1, 40}) {
 		t.Fatalf("CreateStory() = %+v, %v, want it high and depending on 1 and 40", created, err)

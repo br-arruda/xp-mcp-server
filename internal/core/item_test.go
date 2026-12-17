@@ -24,7 +24,7 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 	}
 	wantStory := core.Item{
 		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Points: 3, Theme: "uploads",
-		Origin: "a person", AcceptanceCriteria: "- One\n- Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
+		Origin: "a person", AcceptanceCriteria: "- [ ] One\n- [ ] Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
 		Project: "sample", Path: pathOf("sample/it01/S001.md"), Version: story.Version,
 	}
 	wantSpike := core.Item{
@@ -120,7 +120,7 @@ func TestAChangeTouchesOnlyWhatIsGivenAndAnEmptyFieldIsTakenAway(t *testing.T) {
 	}})
 
 	want := fieldsOf(created)
-	want.Title, want.AcceptanceCriteria, want.Points, want.Theme, want.Origin = "b", "Two\n\n### More", 5, "", "a person"
+	want.Title, want.AcceptanceCriteria, want.Points, want.Theme, want.Origin = "b", "- [ ] Two\n\n  ### More", 5, "", "a person"
 	want.UpdatedAt, want.Version = changed.UpdatedAt, changed.Version
 	if err != nil || !reflect.DeepEqual(fieldsOf(changed), want) || changed.Version == created.Version {
 		t.Errorf("ChangeItem() = %+v, %v, want %+v with another version", changed, err, want)

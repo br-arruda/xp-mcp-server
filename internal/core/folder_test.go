@@ -169,7 +169,7 @@ func TestAllThatWasSavedInAFolderIsWrittenInOneCommit(t *testing.T) {
 	if moved.Title != "Two, moved" || moved.Iteration != 2 || moved.UpdatedAt == moved.CreatedAt {
 		t.Errorf("story 2 = %+v", moved)
 	}
-	if created.Title != "New" || created.Status != "pending" || created.CreatedAt == "" || created.Iteration != 2 {
+	if created.Title != "New" || created.Status != "pending" || created.CreatedAt == "" || created.Iteration != 2 || created.AcceptanceCriteria != "- [ ] It works." {
 		t.Errorf("story 6 = %+v", created)
 	}
 }

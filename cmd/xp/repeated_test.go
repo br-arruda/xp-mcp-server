@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 func TestCriteriaAndUncertaintiesGivenMoreThanOnceAreAllKeptAsAListInTheirOrder(t *testing.T) {
@@ -37,7 +38,11 @@ func TestCriteriaAndUncertaintiesGivenMoreThanOnceAreAllKeptAsAListInTheirOrder(
 			mustRun(t, checkout, repeated([]string{"edit"}, "--acceptance-criteria", "3")...)
 
 			for number, heading := range map[string]string{"1": "Acceptance criteria", "2": "Uncertainties", "3": "Acceptance criteria"} {
-				if text, want := mustRun(t, checkout, "show", "--only", heading, number), "\n\n## "+heading+"\n\n"+run.want+"\n"; !strings.HasSuffix(text, want) {
+				wanted := run.want
+				if heading == "Acceptance criteria" {
+					wanted = records.MarkCriteria(run.want, nil, nil, "")
+				}
+				if text, want := mustRun(t, checkout, "show", "--only", heading, number), "\n\n## "+heading+"\n\n"+wanted+"\n"; !strings.HasSuffix(text, want) {
 					t.Errorf("the text of %s is\n%s\nwant\n%s", number, text, want)
 				}
 			}

@@ -124,17 +124,10 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		if err := d.edit(record.path, records.SetBody(body)); err != nil {
 			return err
 		}
-		written := d.change.Files[0].Content
-		if record.recordType != iterationType && !reflect.DeepEqual(d.project.ItemWith(record.item, written), record.item) {
-			if err := refuseIfClosed(record.item); err != nil {
-				return onlyItsProse(err)
-			}
-			if change.Append {
-				return fmt.Errorf("the text added would change a section of %s %d, so nothing was written: start it with a heading of its own, "+
-					"such as ## Notes, or change the section with its version", record.recordType, record.number)
-			}
+		if record.recordType == iterationType {
+			return nil
 		}
-		return nil
+		return d.finishText(record.item, change)
 	}, func(project records.Project, now newNumbers) error {
 		text, err = w.writtenText(project, change.Type, now.of(record.number, change.Type == iterationType))
 		return err
@@ -143,6 +136,24 @@ func (w Workspace) ChangeText(change TextChange) (text Text, err error) {
 		return Text{}, err
 	}
 	return text, nil
+}
+
+func (d *draft) finishText(held records.Item, change TextChange) error {
+	file := &d.change.Files[0]
+	written := d.project.ItemWith(held, file.Content)
+	if reflect.DeepEqual(written, held) {
+		return nil
+	}
+	if err := refuseIfClosed(held); err != nil {
+		return onlyItsProse(err)
+	}
+	if change.Append {
+		return fmt.Errorf("the text added would change a section of %s %d, so nothing was written: start it with a heading of its own, "+
+			"such as ## Notes, or change the section with its version", held.Type, held.Number)
+	}
+	var err error
+	file.Content, err = d.project.Change(file.Path, file.Content, editsOfCriteria(held, written)...)
+	return err
 }
 
 // What may go on in the next line: a list, one with numbers, a table.

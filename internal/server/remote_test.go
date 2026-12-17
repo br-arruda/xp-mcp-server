@@ -47,7 +47,7 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 		}
 	}
 	story := func(title string) (out answered) {
-		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": title, "acceptance_criteria": "- It works."}, &out)
+		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": title, "acceptance_criteria": "- [x] It works."}, &out)
 		return out
 	}
 	edit := func(title string) (out answered) {
@@ -130,7 +130,7 @@ func TestAChangeOfTheTextKeepsWhatAnotherHostSentSinceItWasRead(t *testing.T) {
 	on("here")
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
-	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "one", "acceptance_criteria": "- It works."}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "one", "acceptance_criteria": "- [x] It works."}, &struct{}{})
 	var text, kept core.Text
 	callTool(t, session, "read_text", map[string]any{"number": 1}, &text)
 	on("there")

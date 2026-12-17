@@ -105,7 +105,7 @@ func TestTheHeadingOfASectionIsSetBeforeTheFirstRecordThatHasIt(t *testing.T) {
 		t.Errorf("ChangeSettings() = %+v, %v, want the new heading beside the others", settings, err)
 	}
 	story := createStory(t, workspace, "1", "Story")
-	if text := readText(t, workspace, core.ItemName{Number: "1"}).Text; text != "\n## Critérios de aceite\n\n- It works.\n" || story.AcceptanceCriteria != "- It works." {
+	if text := readText(t, workspace, core.ItemName{Number: "1"}).Text; text != "\n## Critérios de aceite\n\n- [x] It works.\n" || story.AcceptanceCriteria != "- [x] It works." {
 		t.Errorf("text = %q and criteria %q, want them under the heading of the project", text, story.AcceptanceCriteria)
 	}
 	checkRefused(t, "another heading", errorOf(set("acceptance_criteria", "Criteria")), `is already "## Critérios de aceite" in the records 1`)

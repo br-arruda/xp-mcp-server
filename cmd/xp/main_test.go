@@ -94,7 +94,7 @@ func TestServersStartedInTheCheckoutAndInALinkedWorktreeAnswerForTheSameProjects
 	inWorktree := startServer(t, worktree)
 	story := callTool(t, inWorktree, "create_story", map[string]any{
 		"iteration": "1", "title": "From the worktree",
-		"acceptance_criteria": "It works.",
+		"acceptance_criteria": "- [x] It works.",
 	})
 
 	if !strings.Contains(story, `"status":"pending"`) || !strings.Contains(story, `"title":"From the worktree"`) {
@@ -159,7 +159,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	created := decode(t, callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "title": "Journey",
-		"acceptance_criteria": "It works.", "points": 2,
+		"acceptance_criteria": "- [x] It works.", "points": 2,
 	}))
 
 	pending := decode(t, callTool(t, session, "read_backlog", map[string]any{}))
@@ -206,7 +206,7 @@ func TestAToolThatReadAnItemBeforeAPersonEditedItIsRefusedWithTheCurrentItemAndK
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "create_story", map[string]any{
 		"iteration": "1", "title": "Before",
-		"acceptance_criteria": "It works.", "points": 2,
+		"acceptance_criteria": "- [x] It works.", "points": 2,
 	})
 	read := decode(t, callTool(t, session, "read_item", map[string]any{"number": 1}))
 	if _, stderr, status := runXP(t, checkout, "edit", "--points", "5", "1"); status != 0 {
@@ -236,7 +236,7 @@ func TestAToolReadingAnItemDeletedAtTheCommandLineAnswersOnlyThatItsNumberIsOfAD
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"})
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": "1", "title": "Unwanted", "acceptance_criteria": "It works.",
+		"iteration": "1", "title": "Unwanted", "acceptance_criteria": "- [x] It works.",
 	})
 	if _, stderr, status := runXP(t, checkout, "delete", "1"); status != 0 {
 		t.Fatalf("xp delete: error output %q, exit status %d", stderr, status)
