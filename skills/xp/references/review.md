@@ -67,7 +67,7 @@ with the instruction to read it first. Write the request in the language of the 
 ask for the report in it. Label the delegation with the iteration and the story, as
 [navigator.md](navigator.md) says for the writer.
 
-Without subagents, do the attack yourself, after the acceptance, and tell the client that one
+Without subagents to run `xp-reviewer`, do the attack yourself, after the acceptance, and tell the client that one
 reader did both.
 
 Delegating the review to `xp-reviewer` is the rule, like delegating the writing to
@@ -77,7 +77,7 @@ Delegating the review to `xp-reviewer` is the rule, like delegating the writing 
 
 1. Check each defect before it counts: repeat the run, or open the line. The report is
    only a statement.
-2. **Failed:** the defects that stand go to the same writer, each with what it breaks and how
+2. **Failed:** the defects that stand go to the same writer (`xp-writer`), each with what it breaks and how
    to reproduce it. Then the reviewer reads again only what changed.
 3. **Failed a second time:** stop, and take it to the client: what the problem is, the
    reasoning of the reviewer, your own reading of it, and the alternatives (one more

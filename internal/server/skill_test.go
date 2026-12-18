@@ -94,71 +94,70 @@ func frontMatter(t *testing.T, content string) map[string]string {
 	return fields
 }
 
-func TestAParagraphThatDelegatesToTheWriterOrTheReviewerNamesItsAgent(t *testing.T) {
+func TestWhichSubagentNamesTheWriterAndTheReviewer(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join(skillFolder, "references", "navigator.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing := unnamedInWhichSubagent(string(content)); len(missing) > 0 {
+		t.Errorf("the section \"Which subagent\" of navigator.md does not name %v", missing)
+	}
+}
+
+func TestEmptyingWhichSubagentLeavesItsAgentsUnnamed(t *testing.T) {
+	emptied := "## Which subagent\n\nThe writer is any subagent that can edit files.\n\n## On the way back\n\n`xp-writer` `xp-reviewer`\n"
+	if missing := unnamedInWhichSubagent(emptied); !slices.Equal(missing, []string{"`xp-writer`", "`xp-reviewer`"}) {
+		t.Errorf("an emptied section leaves %v unnamed, want both agents", missing)
+	}
+}
+
+// unnamedInWhichSubagent gives the agents that the section "Which subagent" of the text does not name.
+func unnamedInWhichSubagent(text string) []string {
+	_, section, _ := strings.Cut(text, "\n## Which subagent\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	var missing []string
+	for _, agent := range []string{"`xp-writer`", "`xp-reviewer`"} {
+		if !strings.Contains(section, agent) {
+			missing = append(missing, agent)
+		}
+	}
+	return missing
+}
+
+func TestEveryParagraphThatSpeaksOfASubagentNamesTheAgentOrPointsToWhichSubagent(t *testing.T) {
 	for file, paragraph := range paragraphs(t, skillFolder) {
-		for _, agent := range unnamedAgents(paragraph) {
-			t.Errorf("%s delegates without naming %s nor pointing to \"Which subagent\":\n%s", file, agent, paragraph)
+		if speaksOfAnUnnamedSubagent(paragraph) {
+			t.Errorf("%s speaks of a subagent without naming the agent nor pointing to \"Which subagent\":\n%s", file, paragraph)
 		}
 	}
 }
 
-func TestOnlyADelegationAsksForTheNameOfItsAgent(t *testing.T) {
-	cases := []struct {
-		paragraph string
-		want      []string
-	}{
-		{"Without a subagent, do it yourself.", nil},
-		{"Delegate the attack to a reviewer subagent.", []string{"`xp-reviewer`"}},
-		{"Delegate the attack to the reviewer, `xp-reviewer`. Label it as for the writer.", nil},
-		{"Label the delegation as for the writer.", nil},
-		{"Do not review code line by line, and delegate.", nil},
-		{"Delegating the review is the rule.", []string{"`xp-reviewer`"}},
-		{"A correction, delegated to a writer and checked by you.", []string{"`xp-writer`"}},
-		{"Delegate it to the writer subagents.", []string{"`xp-writer`"}},
-		{"Delegate it as in \"Who reviews\", in place of \"What the reviewer attacks\".", []string{"`xp-reviewer`"}},
-		{"Hand the change to the reviewer, as \"Which subagent\" says.", nil},
-		{"| delegating and checking | [references/writer.md](references/writer.md) |", nil},
-	}
-	for _, c := range cases {
-		if got := unnamedAgents(c.paragraph); !slices.Equal(got, c.want) {
-			t.Errorf("unnamedAgents(%q) = %v, want %v", c.paragraph, got, c.want)
+func TestOnlyAParagraphThatNamesTheAgentOrPointsToWhichSubagentMaySpeakOfASubagent(t *testing.T) {
+	for paragraph, unnamed := range map[string]bool{
+		"Spawn a reviewer subagent to attack it.":                         true,
+		"Delegate it to a subagent.":                                      true,
+		"Pass the change to a reviewer.":                                  true,
+		"A correction, delegated to a writer and checked by you.":         true,
+		"Without subagents, do it yourself.":                              true,
+		"Without subagents, do it yourself, as \"Which\nsubagent\" says.": false,
+		"Delegate the attack to `xp-reviewer`.":                           false,
+		"You are the reviewer of the pair.":                               false,
+		"## Which subagent":                                               false,
+	} {
+		if got := speaksOfAnUnnamedSubagent(paragraph); got != unnamed {
+			t.Errorf("speaksOfAnUnnamedSubagent(%q) = %v, want %v", paragraph, got, unnamed)
 		}
 	}
 }
 
-var (
-	sentence   = regexp.MustCompile(`[.:;!?](?:\s|$)`)
-	delegation = regexp.MustCompile(`(?i)\bdelegat(?:e|es|ed|ing)\b|\bhand\w* [a-z ]*to the (?:writer|reviewer)|\b(?:start|resume)\w* a (?:new )?(?:writer|reviewer)`)
-	fileName   = regexp.MustCompile(`\[[^\]]*\]\([^)]*\)|[\w/-]+\.md`)
-	roles      = []struct {
-		words *regexp.Regexp
-		agent string
-	}{
-		{regexp.MustCompile(`(?i)\bwriters?\b|\bthe writing\b`), "`xp-writer`"},
-		{regexp.MustCompile(`(?i)\breviewers?\b|\bthe review\b`), "`xp-reviewer`"},
-	}
-)
+// A paragraph speaks of a subagent when it says the word, or hands something to a writer or to a reviewer.
+var subagentWords = regexp.MustCompile(`(?i)\bsubagents?\b|\bto (?:a|an|the|another|the same) (?:new )?(?:writer|reviewer)s?\b`)
 
-// unnamedAgents gives the agents that a paragraph leaves unnamed when one of its sentences
-// delegates to the writer or to the reviewer, unless it points to "Which subagent", where
-// navigator.md names them.
-func unnamedAgents(paragraph string) []string {
-	paragraph = strings.Join(strings.Fields(paragraph), " ")
-	if strings.HasPrefix(paragraph, "#") || strings.Contains(paragraph, `"Which subagent"`) {
-		return nil
-	}
-	var unnamed []string
-	for _, text := range sentence.Split(fileName.ReplaceAllString(paragraph, ""), -1) {
-		if !delegation.MatchString(text) {
-			continue
-		}
-		for _, role := range roles {
-			if role.words.MatchString(text) && !strings.Contains(paragraph, role.agent) && !slices.Contains(unnamed, role.agent) {
-				unnamed = append(unnamed, role.agent)
-			}
-		}
-	}
-	return unnamed
+func speaksOfAnUnnamedSubagent(paragraph string) bool {
+	text := strings.Join(strings.Fields(paragraph), " ")
+	return !strings.HasPrefix(text, "#") && subagentWords.MatchString(text) &&
+		!strings.Contains(text, "`xp-writer`") && !strings.Contains(text, "`xp-reviewer`") &&
+		!strings.Contains(text, `"Which subagent"`)
 }
 
 // paragraphs yields each paragraph of the skill, the text between two blank lines, with its file.

@@ -62,9 +62,10 @@ for Claude Code and for Codex. When the environment lets you choose, give the wr
 model than the one that plans.
 
 The navigator, the writer and the reviewer never share a context, so that none is biased by
-the work of another. Each delegation starts a new subagent with no history of the
-conversation, never a fork of it: the request carries what it needs. The reviewer is never a
-writer resumed, and a writer is resumed only for corrections of its own item.
+the work of another. Each delegation starts a new subagent, `xp-writer` or `xp-reviewer`,
+with no history of the conversation, never a fork of it: the request carries what it needs.
+The reviewer is never a writer resumed, and a writer is resumed only for corrections of its
+own item.
 
 - **Claude Code:** the Agent tool, with `xp-writer` or `xp-reviewer` as the type of subagent
   when it is listed; otherwise `general-purpose` for the writer and `Plan` for the reviewer,
@@ -76,6 +77,11 @@ writer resumed, and a writer is resumed only for corrections of its own item.
   `spawn_agent` offers no `agent_type`, spawn it with no type: the request carries the role. A
   subagent of Codex keeps the sandbox of the main conversation, so the request to the reviewer
   says that it changes no file.
+
+When the environment does not let the writer commit (in the sandbox `workspace-write` of Codex,
+`.git` is read-only), the writer leaves the change in the working tree and says so, and you
+ask the client to commit it or to allow commits. Never commit in a copy of the repository
+elsewhere.
 
 **Label the delegation.** When the environment lets a delegation carry a name or a short
 description, write there the iteration and the number of the story, in the client's language,
