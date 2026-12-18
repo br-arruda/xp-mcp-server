@@ -48,3 +48,23 @@ func TestTheTagsOfAnItemAreChangedWholeAndTakenAwayWithNone(t *testing.T) {
 	}
 	checkSameFiles(t, before)
 }
+
+func TestTagsEditedInTheFileAreWrittenInLowerCaseEachOnceAndWhatIsNoWordIsRefused(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	read := readFile(t, workspace, "1")
+
+	item, err := saveFile(workspace, read, edited(t, read.Content, "title: Story\n", "title: Story\ntags:\n  - Docs\n  - cli # mine\n  - docs\n"))
+
+	if err != nil || !reflect.DeepEqual(item.Tags, []string{"docs", "cli"}) {
+		t.Errorf("ChangeItemFile() = %+v, %v, want the tags docs and cli", item, err)
+	}
+	if content := files(t)[storyFile]; !strings.Contains(content, "\ntags: [docs, cli]\n") {
+		t.Errorf("the file is\n%s\nwant the tags on one line", content)
+	}
+	read = readFile(t, workspace, "1")
+	before := files(t)
+	_, err = saveFile(workspace, read, edited(t, read.Content, "tags: [docs, cli]", "tags: [docs, two words]"))
+	checkRefused(t, "ChangeItemFile()", err, `"two words" in the field "tags" is not a word`)
+	checkSameFiles(t, before)
+}

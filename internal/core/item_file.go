@@ -95,6 +95,13 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		if edited.Code != "" && edited.Code != held.Code {
 			edits = append(edits, editOfCode(d.project, held, edited.Code))
 		}
+		if tagsWereEdited(current, content) {
+			edit, err := editOfTags(edited.Tags)
+			if err != nil {
+				return err
+			}
+			edits = append(edits, edit)
+		}
 		var err error
 		if content, err = d.project.Change(held.Path, content, edits...); err != nil {
 			return err
@@ -102,6 +109,11 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 	}
 	d.change.Files = append(d.change.Files, records.File{Path: held.Path, Content: content})
 	return nil
+}
+
+// What a person wrote in another form is written as xp writes it, so that all the files have one.
+func tagsWereEdited(current, content []byte) bool {
+	return slices.ContainsFunc(records.FieldsChanged(current, content), func(change records.FieldChange) bool { return change.Name == tagsField })
 }
 
 func (w Workspace) refuseOldDependencies(label string, held, edited records.Item) error {
