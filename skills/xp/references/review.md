@@ -63,7 +63,9 @@ The request carries: the repository; the commit noted before the story and `HEAD
 with its acceptance criteria; the stories already done in the iteration, one line each with
 what they guarantee; the paths of the contract and of the pertinent decisions; the commands
 for tests, lint and types; and the absolute path of `references/reviewer.md` of this skill,
-with the instruction to read it first. Write the request in the language of the project and
+with the instruction to read it first. The range is of commits: a change the writer left in
+the working tree is reviewed only after the client commits it or allows the commit, and the
+item is done only when the reviewed commit holds it ([navigator.md](navigator.md)). Write the request in the language of the project and
 ask for the report in it. Label the delegation with the iteration and the story, as
 [navigator.md](navigator.md) says for the writer.
 

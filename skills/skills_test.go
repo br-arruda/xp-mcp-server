@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"io/fs"
 	"os"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/skills"
@@ -29,5 +31,23 @@ func TestTheBinaryCarriesEveryFileOfTheSkillAsItIsInTheCheckout(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTheNavigatorTrustsAnAgentByTheOpeningOfTheDescriptionTheBinaryCarries(t *testing.T) {
+	navigator, err := os.ReadFile("xp/references/navigator.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := strings.Join(strings.Fields(string(navigator)), " ")
+	for _, role := range []string{"writer", "reviewer"} {
+		quoted := regexp.MustCompile(`"(The ` + role + ` of the XP pair[^"]*)"`).FindStringSubmatch(said)
+		carried, err := fs.ReadFile(skills.Agents, "agents/"+role+".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if quoted == nil || !strings.Contains(string(carried), "\ndescription: "+quoted[1]) {
+			t.Errorf("navigator.md quotes %q, which does not open the description of the carried %s", quoted, role)
+		}
 	}
 }

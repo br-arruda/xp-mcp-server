@@ -137,6 +137,10 @@ func TestOnlyAParagraphThatNamesTheAgentOrPointsToWhichSubagentMaySpeakOfASubage
 		"Spawn a reviewer subagent to attack it.":                         true,
 		"Delegate it to a subagent.":                                      true,
 		"Pass the change to a reviewer.":                                  true,
+		"Ask the writer to implement the story.":                          true,
+		"Have a new reviewer read it again.":                              true,
+		"Tell the same writer what broke.":                                true,
+		"Ask the writer, `xp-writer`, to implement the story.":            false,
 		"A correction, delegated to a writer and checked by you.":         true,
 		"Without subagents, do it yourself.":                              true,
 		"Without subagents, do it yourself, as \"Which\nsubagent\" says.": false,
@@ -150,8 +154,10 @@ func TestOnlyAParagraphThatNamesTheAgentOrPointsToWhichSubagentMaySpeakOfASubage
 	}
 }
 
-// A paragraph speaks of a subagent when it says the word, or hands something to a writer or to a reviewer.
-var subagentWords = regexp.MustCompile(`(?i)\bsubagents?\b|\bto (?:a|an|the|another|the same) (?:new )?(?:writer|reviewer)s?\b`)
+// A paragraph speaks of a subagent when it says the word, hands something to a writer or to a reviewer, or
+// addresses one of them with a verb.
+var subagentWords = regexp.MustCompile(`(?i)\bsubagents?\b|` +
+	`\b(?:to|ask|tell|have|let|give|send|hand|start|resume|spawn|call|get|use) (?:a|an|the|another|the same) (?:new )?(?:writer|reviewer)s?\b`)
 
 func speaksOfAnUnnamedSubagent(paragraph string) bool {
 	text := strings.Join(strings.Fields(paragraph), " ")

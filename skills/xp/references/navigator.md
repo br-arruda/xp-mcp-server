@@ -58,7 +58,10 @@ answers ([records.md](records.md)). With the client, stay in the client's langua
 The writer is the agent `xp-writer` when the environment offers one by that name; otherwise
 any subagent that can edit files and run commands. The reviewer is the agent `xp-reviewer`, or
 else a subagent that cannot write ([review.md](review.md)). `xp install skill` installs both,
-for Claude Code and for Codex. When the environment lets you choose, give the writer a cheaper
+for Claude Code and for Codex, but leaves an agent of that name that someone else wrote. Use
+`xp-writer` only when its description opens with "The writer of the XP pair, which does the
+story", and `xp-reviewer` only when it opens with "The reviewer of the XP pair, which attacks
+the change"; otherwise use the fallback below and tell the client why. When the environment lets you choose, give the writer a cheaper
 model than the one that plans.
 
 The navigator, the writer and the reviewer never share a context, so that none is biased by
@@ -79,9 +82,10 @@ own item.
   says that it changes no file.
 
 When the environment does not let the writer commit (in the sandbox `workspace-write` of Codex,
-`.git` is read-only), the writer leaves the change in the working tree and says so, and you
+`.git` is read-only), `xp-writer` leaves the change in the working tree and says so, and you
 ask the client to commit it or to allow commits. Never commit in a copy of the repository
-elsewhere.
+elsewhere. The review is of the change that will be delivered: ask for it only once a commit
+holds the change, and set the item to `done` only when the reviewed commit holds it.
 
 **Label the delegation.** When the environment lets a delegation carry a name or a short
 description, write there the iteration and the number of the story, in the client's language,
