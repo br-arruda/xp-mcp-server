@@ -499,7 +499,7 @@ and the results of an iteration, to review its pull request, or the findings of 
 `--closed-until`, where closed is done or discarded.
 `--from -` reads the standard input. What `--append` adds to an item starts with a heading of its
 own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
-an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
+an item of a list; any other flag is given only once, except `--tag` and `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
 
@@ -531,6 +531,9 @@ An item that waits for something outside the backlog, such as a person, another 
 `--depends-on`. It keeps its status, pending or in progress, and `xp` adds since when. The backlog and the lists show it as
 `blocked`, with the reason below the table, and it is not started until `xp edit --blocked ""` takes the block away. It is
 still open, so its iteration does not close and what depends on it waits. Its end takes the block away too.
+
+`--tags cli,docs` gives an item the words to find it by, written in lower case and each once, and `--tag`, given more than once
+or with commas, narrows the backlog and the lists to the items that have all of them.
 
 An item is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
 when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to
