@@ -16,7 +16,7 @@ func folderFlags(flags *flag.FlagSet) (project *string, output *outputFormat) {
 }
 
 const folderNote = "It opens $EDITOR on a copy of the folder, with the names that the files have among the records, and writes all that was saved " +
-	"in one commit, or nothing. A new markdown file with a title and the sections of a story is a new story, and a new folder with such a README.md is a new spike; " +
+	"in one commit, or nothing. A new markdown file with a title and the sections of a story is a new story, one with the evidence of a bug and a name such as B9.md a new bug, and a new folder with such a README.md a new spike; " +
 	"xp gives the number when the name has none, or one that is taken. Of a file that is gone or has another name, it asks whether to delete the item or to bring the file back. " + draftNote
 
 func editIteration(args []string, stdout io.Writer) error {
@@ -73,7 +73,7 @@ func sayLeftOut(others []string) error {
 	if len(others) == 0 {
 		return nil
 	}
-	_, err := fmt.Fprintf(os.Stderr, "Warning: not in the copy, because they are not records: %s\n", strings.Join(others, ", "))
+	_, err := fmt.Fprintf(errorOutput, "Warning: not in the copy, because they are not records: %s\n", strings.Join(others, ", "))
 	return err
 }
 
@@ -98,7 +98,7 @@ func (a *answers) aboutWhatIsGone(folder core.Folder, path string, saved texts) 
 			continue
 		}
 		if gone.Type != "" && !a.toldWhere {
-			if _, err := fmt.Fprintf(os.Stderr, "Nothing is written yet; what you saved is in %s\n", path); err != nil {
+			if _, err := fmt.Fprintf(errorOutput, "Nothing is written yet; what you saved is in %s\n", path); err != nil {
 				return nil, err
 			}
 			a.toldWhere = true
@@ -121,7 +121,7 @@ func (a *answers) aboutWhatIsGone(folder core.Folder, path string, saved texts) 
 func askToDelete(gone core.Gone) (deletes bool, err error) {
 	files := strings.Join(gone.Files, ", ")
 	if gone.Type == "" {
-		_, err := fmt.Fprintf(os.Stderr, "%s was gone, and is back: it is not of a story or a spike, so it is not deleted here.\n", files)
+		_, err := fmt.Fprintf(errorOutput, "%s was gone, and is back: it is not of a story, a spike or a bug, so it is not deleted here.\n", files)
 		return false, err
 	}
 	question := fmt.Sprintf("%s is gone. Delete %s %d, as xp delete does, or bring it back?", gone.Files[0], gone.Type, gone.Number)
@@ -132,7 +132,7 @@ func askToDelete(gone core.Gone) (deletes bool, err error) {
 			gone.Files[0], gone.RenamedTo, gone.Type, gone.Number)
 	}
 	for {
-		if _, err := fmt.Fprint(os.Stderr, question+" [d to delete, Enter to bring back] "); err != nil {
+		if _, err := fmt.Fprint(errorOutput, question+" [d to delete, Enter to bring back] "); err != nil {
 			return false, err
 		}
 		answer, err := readLine(os.Stdin)

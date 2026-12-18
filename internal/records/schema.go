@@ -9,20 +9,26 @@ import (
 
 const (
 	acceptanceCriteria = "acceptance_criteria"
+	evidence           = "evidence"
 	uncertainties      = "uncertainties"
 	findings           = "findings"
+	// The heading, in the findings of a bug, of what made it happen.
+	rootCause = "root_cause"
 	// The section, or the field that says in its place that there were none.
 	decisions = "decisions"
 	result    = "result"
 
 	sectionsField = "sections"
 	dependsOn     = "depends_on"
+	blocked       = "blocked"
 )
 
 var englishSections = map[string]string{
 	acceptanceCriteria: "Acceptance criteria",
+	evidence:           "Evidence",
 	uncertainties:      "Uncertainties",
 	findings:           "Findings",
+	rootCause:          "Root cause",
 	decisions:          "Decisions",
 	result:             "Result",
 }
@@ -43,7 +49,7 @@ type field struct {
 	// text of the person, where YAML may hide a part.
 	correct func(value string) string
 	fields  []field
-	// A list of numbers of stories and spikes, in place of one value.
+	// A list of numbers of stories, spikes and bugs, in place of one value.
 	numbers bool
 }
 
@@ -78,6 +84,8 @@ var itemFields = []field{
 	{name: "started_at", correct: aDate},
 	{name: "started_on"},
 	{name: "started_by"},
+	{name: blocked},
+	{name: "blocked_at", correct: aDate},
 	{name: "closed_at", correct: aDate},
 	{name: "discard_reason", needed: when("status", "discarded")},
 	{name: "status_before_deletion", needed: when("status", "deleted"), correct: oneOf("pending", "in_progress", "done", "discarded")},
@@ -100,6 +108,12 @@ var spikeSchema = schema{
 	record:   "spike",
 	fields:   append(slices.Clone(itemFields), field{name: "time_box", needed: always}, field{name: code, correct: aCode}),
 	sections: append([]neededSection{{uncertainties, always}, {findings, when("status", "done")}}, outcomeSections...),
+}
+
+var bugSchema = schema{
+	record:   "bug",
+	fields:   itemFields,
+	sections: append([]neededSection{{evidence, always}, {id: acceptanceCriteria}, {findings, when("status", "done")}}, outcomeSections...),
 }
 
 var iterationSchema = schema{
@@ -139,7 +153,9 @@ var projectSchema = schema{
 			{name: "contracts", fields: destinationFields},
 			{name: "spikes", fields: spikesFields},
 		}},
-		{name: sectionsField, fields: []field{{name: acceptanceCriteria}, {name: uncertainties}, {name: findings}, {name: decisions}, {name: result}}},
+		{name: sectionsField, fields: []field{
+			{name: acceptanceCriteria}, {name: evidence}, {name: uncertainties}, {name: findings}, {name: rootCause}, {name: decisions}, {name: result},
+		}},
 	},
 }
 
@@ -151,9 +167,11 @@ func schemaOf(file string) schema {
 		return iterationSchema
 	case spikeFile:
 		return spikeSchema
-	default:
-		return storySchema
 	}
+	if TypeAt(file) == bug {
+		return bugSchema
+	}
+	return storySchema
 }
 
 func fieldNamed(fields []field, name string) (field, bool) {

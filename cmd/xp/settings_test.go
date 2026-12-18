@@ -14,19 +14,19 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-const sections = "SECTION              HEADING\nacceptance_criteria  Acceptance criteria\n" +
-	"decisions            Decisions\nfindings             Findings\nresult               Result\nuncertainties        Uncertainties\n"
+const sections = "| SECTION | HEADING |\n| --- | --- |\n| acceptance_criteria | Acceptance criteria |\n" +
+	"| decisions | Decisions |\n| evidence | Evidence |\n| findings | Findings |\n| result | Result |\n| root_cause | Root cause |\n| uncertainties | Uncertainties |\n"
 
 // programsOfTheTest is how the programs are shown where only git was confirmed.
 func programsOfTheTest(t *testing.T) string {
 	t.Helper()
-	shown := "\nPROGRAM     CONFIRMED  PATH\n"
+	shown := "\n| PROGRAM | CONFIRMED | PATH |\n| --- | --- | --- |\n"
 	for _, name := range []string{"git", "ps", "sh", "pre-commit"} {
 		path, err := exec.LookPath(name)
 		if err != nil {
 			path = "not found"
 		}
-		shown += fmt.Sprintf("%-10s  %-9s  %s\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], path)
+		shown += fmt.Sprintf("| %s | %s | %s |\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], path)
 	}
 	return shown
 }
@@ -38,14 +38,14 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 
 	stdout, stderr, status := runXP(t, checkout, "show", "settings")
 
-	want := "Project feature-a\n\nRecords: " + recordPath("feature-a") + "\n\n" +
-		"ARTIFACT          STORAGE     PATH             RESOLVED\n" +
-		"project_document  repository  docs/project.md  docs/project.md\n" +
-		"decisions         repository  docs/decisions/  docs/decisions/\n" +
-		"contracts         repository  docs/            docs/\n" +
-		"spikes            local                        " + recordPath("feature-a/itNN/KNNN") + "\n" +
-		"\nLanguage of the records: repository\n\n" + sections + programsOfTheTest(t)
-	if stdout != want || stderr != "" || status != 0 {
+	want := "# Project feature-a\n\n- **Records:** " + recordPath("feature-a") + "\n\n" +
+		"| ARTIFACT | STORAGE | PATH | RESOLVED |\n| --- | --- | --- | --- |\n" +
+		"| project_document | repository | docs/project.md | docs/project.md |\n" +
+		"| decisions | repository | docs/decisions/ | docs/decisions/ |\n" +
+		"| contracts | repository | docs/ | docs/ |\n" +
+		"| spikes | local | | " + recordPath("feature-a/itNN/KNNN") + " |\n" +
+		"\n- **Language of the records:** repository\n\n" + sections + programsOfTheTest(t)
+	if unpadded(stdout) != want || stderr != "" || status != 0 {
 		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 
@@ -78,7 +78,7 @@ func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenO
 		t.Fatal(stderr)
 	}
 
-	if shown, want := mustRun(t, checkout, "show", "settings"), "\nRecords: "+home+"/records/acme/sample/feature-a\n"; !strings.Contains(shown, want) {
+	if shown, want := mustRun(t, checkout, "show", "settings"), "\n- **Records:** "+home+"/records/acme/sample/feature-a\n"; !strings.Contains(shown, want) {
 		t.Errorf("xp show settings printed %q, want %q", shown, want)
 	}
 
@@ -103,13 +103,13 @@ func TestEditSettingsChangesOneArtifactReadingTheVersionItselfAndSaysNoFileMoved
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--storage", "repository", "--path", "docs/adr/", "decisions")
 
-	changed := "decisions         repository  docs/adr/        docs/adr/\n"
+	changed := "| decisions | repository | docs/adr/ | docs/adr/ |\n"
 	moved := "No file was moved: what is at the old destination stays there.\n"
-	if !strings.Contains(stdout, changed) || !strings.HasSuffix(stdout, "\n"+moved) || stderr != "" || status != 0 {
+	if !strings.Contains(unpadded(stdout), changed) || !strings.HasSuffix(stdout, "\n"+moved) || stderr != "" || status != 0 {
 		t.Errorf("xp edit settings: printed %q, error output %q, exit status %d; want the settings with %q and then %q",
 			stdout, stderr, status, changed, moved)
 	}
-	if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.Contains(shown, changed) {
+	if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.Contains(unpadded(shown), changed) {
 		t.Errorf("xp show settings after the edit printed %q, want %q", shown, changed)
 	}
 	stdout, stderr, status = runXP(t, checkout, "edit", "--project", "feature-a", "settings", "--storage", "github", "--path", "docs/", "decisions")
@@ -127,7 +127,7 @@ func TestEditSettingsChangesTheHeadingOfASection(t *testing.T) {
 	changed := mustRun(t, checkout, "edit", "settings", "--heading", "Descobertas", "findings")
 	_, stderr, status := runXP(t, checkout, "edit", "settings", "--heading", "Criteria", "acceptance_criteria")
 
-	if !strings.Contains(changed, "\nfindings             Descobertas\n") {
+	if !strings.Contains(unpadded(changed), "\n| findings | Descobertas |\n") {
 		t.Errorf("xp edit settings --heading printed %q, want the new heading", changed)
 	}
 	if !strings.Contains(stderr, "in the records 1") || status != 1 {
@@ -142,12 +142,12 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
 
-	want := "\nLanguage of the records: fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t)
-	if !strings.HasSuffix(stdout, "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
+	want := "\n- **Language of the records:** fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t)
+	if !strings.HasSuffix(unpadded(stdout), "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
 		t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
 			"nothing about files", stdout, stderr, status, want)
 	}
-	if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.HasSuffix(shown, want) {
+	if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.HasSuffix(unpadded(shown), want) {
 		t.Errorf("xp show settings after the edit printed %q, want it to end in %q", shown, want)
 	}
 	stdout, _, _ = runXP(t, checkout, "edit", "settings", "--output", "json", "--mode", "user", "language")

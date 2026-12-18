@@ -53,11 +53,13 @@ func linkedCommit(commit core.Commit) string {
 	if commit.URL == "" {
 		return commit.SHA
 	}
-	return "\x1b]8;;" + commit.URL + "\x1b\\" + commit.SHA + "\x1b]8;;\x1b\\"
+	linked := "\x1b]8;;" + visible(commit.URL) + "\x1b\\" + commit.SHA + "\x1b]8;;\x1b\\"
+	madeByXP = append(madeByXP, linked)
+	return linked
 }
 
 func isTerminal(out io.Writer) bool {
-	file, isFile := out.(*os.File)
+	file, isFile := fileOf(out).(*os.File)
 	return isFile && os.Getenv("TERM") != "" && os.Getenv("TERM") != "dumb" && isDeviceOfAPerson(file)
 }
 

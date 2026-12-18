@@ -41,7 +41,7 @@ func (d *draft) edit(file string, edits ...records.Edit) error {
 	}
 	for _, held := range allItems(d.project) {
 		if held.Path == file {
-			if err := d.refuseEvidence(held, d.project.ItemWith(held, changed), ""); err != nil {
+			if err := d.refuseNoPermalink(held, d.project.ItemWith(held, changed), ""); err != nil {
 				return err
 			}
 		}

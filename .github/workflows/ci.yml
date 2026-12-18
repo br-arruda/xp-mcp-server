@@ -90,20 +90,34 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          publish() {
+            # A tag that waited for its release may be behind the commit of this run.
+            git checkout --quiet "$1"
+            previous=()
+            if before="$(git describe --tags --abbrev=0 "$1^" 2>/dev/null)"; then
+              previous=(-f previous_tag_name="$before")
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$1" "${previous[@]}" \
+              --jq .body > "$RUNNER_TEMP/pull-requests.md"
+            goreleaser release --clean --release-footer "$RUNNER_TEMP/pull-requests.md"
+          }
           current="$(svu current)"
           next="$(svu next)"
+          # svu answers v0.0.0 before the first tag.
+          if [ -n "$(git tag --list "$current")" ]; then
+            # The list, because asking for one release fails the same way when it is missing and when GitHub is in error.
+            released="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq ".[] | select(.tag_name == \"$current\" and (.draft | not)) | .tag_name")"
+            if [ -z "$released" ]; then
+              echo "$current has a tag and no release: publishing it."
+              publish "$current"
+            fi
+          fi
           if [ "$next" = "$current" ]; then
             echo "No feat or fix commit since $current: nothing to release."
             exit 0
           fi
           # The changelog of GoReleaser and the notes of GitHub both compare tags that GitHub knows.
-          git tag "$next"
+          git tag "$next" "$GITHUB_SHA"
           git push origin "$next"
-          # svu answers v0.0.0 before the first tag, which GitHub does not know.
-          previous=()
-          if git rev-parse --quiet --verify "refs/tags/$current" >/dev/null; then
-            previous=(-f previous_tag_name="$current")
-          fi
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$next" "${previous[@]}" \
-            --jq .body > "$RUNNER_TEMP/pull-requests.md"
-          goreleaser release --clean --release-footer "$RUNNER_TEMP/pull-requests.md"
+          publish "$next"

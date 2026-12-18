@@ -7,7 +7,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-const deletedRefusal = `1 is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`
+const deletedRefusal = `1 is the number of a deleted story, spike or bug; only a person recovers it, at the command line, with "xp recover"`
 
 func TestADeletedItemStaysInItsFileAndComesBackExactlyAsItWas(t *testing.T) {
 	workspace := newProject(t)

@@ -117,7 +117,7 @@ func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T
 	// An answer that is neither is asked again.
 	printed, status := atATerminal(t, checkout, "\nwhat\nd\n\n", "edit iteration 1")
 
-	checkSeen(t, printed, status, 0, "iteration.md was gone, and is back: it is not of a story or a spike, so it is not deleted here.\n",
+	checkSeen(t, printed, status, 0, "iteration.md was gone, and is back: it is not of a story, a spike or a bug, so it is not deleted here.\n",
 		"Gone from the code of spike 4: K004/probe.py. Delete, or bring back? [d to delete, Enter to bring back] ",
 		"S002.md is gone. Delete story 2, as xp delete does, or bring it back? [d to delete, Enter to bring back] ",
 		"S003.md has another name, S033.md, and xp gives the names. Give it its name back, or delete story 3 and make a new one from S033.md? [d to delete, Enter to bring back] ",
@@ -165,7 +165,7 @@ func TestWithNoTerminalWhatIsGoneIsRefusedAndTheCopyIsKept(t *testing.T) {
 			t.Errorf("the copy has\n%s\nwant what was saved", text)
 		}
 	}
-	if stdout := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(stdout, "Story 1: Story one\n") {
+	if stdout := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(stdout, "# Story 1: Story one\n") {
 		t.Errorf("xp show printed %q, want it as it was", stdout)
 	}
 }

@@ -86,7 +86,12 @@ Delegating the review is part of this procedure, like delegating the writing.
 
 ## The end of the iteration
 
-When the last item is done, run the whole suite, the lint and the types once more over the
+When only blocked items are left, take each to the client, with its reason and since when, and ask: is it
+concluded, discarded with a reason, moved to another iteration (one in progress goes back to `pending`
+first) or kept waiting? One kept waiting keeps the iteration open, but
+only its closing waits: the reading of the set, the report and the pull request below go ahead.
+
+When the last item is done, or only those are left, run the whole suite, the lint and the types once more over the
 set. Then have the set read once, for what only shows with the stories side by side:
 
 - the same thing written in more than one place by different stories (a lookup, a way of
@@ -102,7 +107,7 @@ with the range of the whole iteration, the stories one line each, and this list 
 
 Check each finding as you check a defect. One that stands becomes a correction, delegated to
 a writer and checked by you, or a note; none of them fails the delivery or reopens a story. A
-defect of behaviour met on the way is a fix like any other and goes through the review of a
+defect of behaviour met on the way is a bug like any other and goes through the review of a
 story. Without subagents, do the reading yourself and say so to the client.
 
 Then deliver the report below and go on to [closing.md](closing.md) and to the pull request. Write

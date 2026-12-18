@@ -13,7 +13,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// ItemFile is a story or a spike with the file of it as it is, fields and text.
+// ItemFile is a story, a spike or a bug with the file of it as it is, fields and text.
 type ItemFile struct {
 	Item    Item
 	Content string
@@ -83,14 +83,15 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		return err
 	}
 	edited := d.project.ItemWith(held, content)
-	if err := d.refuseEvidence(held, edited, string(content)); err != nil {
+	if err := d.refuseNoPermalink(held, edited, string(content)); err != nil {
 		return err
 	}
 	if err := w.refuseOldDependencies(d.project.Label, held, edited); err != nil {
 		return err
 	}
 	if !reflect.DeepEqual(edited, held) {
-		edits := append(editsOfCriteria(held, edited), records.SetField("updated_at", now()))
+		at := now()
+		edits := append(editsOfCriteria(held, edited), editOfBlockedAt(held, edited.Blocked, at), records.SetField("updated_at", at))
 		if edited.Code != "" && edited.Code != held.Code {
 			edits = append(edits, editOfCode(d.project, held, edited.Code))
 		}
@@ -149,6 +150,7 @@ var writtenByXP = map[string]string{
 	"started_at":             "xp status %d in_progress",
 	"started_on":             "xp status %d in_progress",
 	"started_by":             "xp status --by <name> %d in_progress",
+	blockedAtField:           "xp edit --blocked <reason> %d",
 	"closed_at":              "xp status %d done",
 	"discard_reason":         "xp status --reason <reason> %d discarded",
 	"deleted_at":             "xp delete %d",
@@ -161,7 +163,8 @@ func changesOfXP(commands map[string]string, number int, current, content []byte
 	var refused NotAccepted
 	for _, change := range records.FieldsChanged(current, content) {
 		command, ofXP := commands[change.Name]
-		if !ofXP {
+		// Who takes a block away takes its date with it.
+		if !ofXP || change.Name == blockedAtField && change.Line == 0 {
 			continue
 		}
 		text := fmt.Sprintf("the field %q is written by xp alone; ", change.Name)

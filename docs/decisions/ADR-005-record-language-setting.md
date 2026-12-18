@@ -3,7 +3,8 @@
 **Date:** 2026-12-13
 **Status:** Accepted — revised in place on 2026-12-15: the server keeps and answers the setting,
 and the assistant finds the predominant language.
-Revised in place on 2026-12-16: the headings of the sections can be in that language too
+Revised in place on 2026-12-16: the headings of the sections can be in that language too.
+Revised in place on 2026-12-17: the evidence of a bug and the heading of its root cause
 
 ## Context
 The skills write the records of every project in Portuguese today. This repository is public and
@@ -19,8 +20,8 @@ are written cannot be fixed by the methodology.
 - The program's own text (names, messages, tool descriptions, status values) is English whatever
   the setting says.
 - The names of the fields in a file are English. The headings of the sections that xp reads (acceptance
-  criteria, uncertainties, findings, decisions, result) are a setting of the project, changed only while no record has
-  the old one.
+  criteria, evidence, uncertainties, findings, decisions, result), and the one of the root cause inside the findings of a
+  bug, are a setting of the project, changed only while no record has the old one.
 - For the construction of this project, the language is English.
 
 ## Alternatives considered

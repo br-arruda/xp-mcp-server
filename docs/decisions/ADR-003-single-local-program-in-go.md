@@ -3,7 +3,8 @@
 **Date:** 2026-12-13
 **Status:** Accepted — revised in place on 2026-12-16: the program runs the `git` of the machine, also
 for the network; no database driver; the person confirms the programs that it calls.
-Revised in place on 2026-12-17: `pre-commit`, only for who accepted the hooks of the records
+Revised in place on 2026-12-17: `pre-commit`, only for who accepted the hooks of the records; a library of forms for
+the terminal, and one that shows markdown there
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -29,6 +30,12 @@ machine, because it is a single binary.
 - Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
   that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
   which an assistant gives only with the yes of the person.
+- The questions that create an item (ADR-009) are a form of `huh`, a library compiled into the binary, with newer versions of
+  what it is made of: `bubbletea`, because the one of its release sometimes stopped drawing after the editor closed, which 2.1.2
+  corrects, and `lipgloss`, because `glamour` needs it. A question with one short answer, as the path of a program, stays a line.
+- What a person reads at a terminal (ADR-009) is shown by `glamour`, also compiled into the binary. The tables are laid out by xp
+  with `lipgloss`, and the lines are broken by xp: `glamour` chooses by itself which column shrinks, cuts the headers of the
+  narrow ones, and breaks an address in two.
 - There is no web interface.
 
 ## Alternatives considered
@@ -37,6 +44,12 @@ machine, because it is a single binary.
 - Refusing a path inside the repository of the code, or in a folder that others can write — rejected: where the
   programs are is the choice of the person.
 - A flag that accepts whatever is found — rejected because what is kept would not be what the person was shown.
+- Questions written by xp itself, one line after the other — rejected: filling in, filtering, going back and several
+  lines would be code of our own, and a later interface at the terminal needs the same family of libraries.
+- Style written by xp itself over `goldmark`, which it already has — rejected by the owner, who saw both at the terminal and
+  preferred `glamour`, knowing what it costs.
+- The accessible mode of `huh` — not used: it does not show what is filled in, refuses Enter on it, opens no editor and
+  fails with Ctrl+D. With a screen reader an item is created with the flags.
 - Python with the official SDK, run through `uv` — rejected because it needs an interpreter and
   dependencies on every machine; the program also being a command line weighed heavily.
 - TypeScript — rejected for the same installation cost and because the owner does not use it.
@@ -49,6 +62,15 @@ machine, because it is a single binary.
 - `git` has to be installed. The way to the remote and its credentials are the ones the person already
   has in it.
 - The binaries come from cross-compilation, with no cgo.
+- The forms add 2.5 MiB to the binary of a release, from 11.8 to 14.3, and nothing to the start of a command that asks nothing.
+- `glamour` adds 9.6 MiB to it, up to 23.9, and 13 ms to the start of every command, `xp mcp` too, on the machine where it was
+  measured: from 5 to 18 ms for `xp --version`, and from 26 to 38 ms for `xp mcp` until its first answer. Of these, 11 ms are of
+  `chroma`, which colors code and reads all its languages and styles as the program starts, whether they are used or not; no version
+  of it up to 2.27.0 does otherwise. `go-runewidth`, which cost more than that in other versions, builds its table only when it is needed
+  since the one that the forms already brought, and so is not pinned.
+- `lipgloss`, which the forms and `glamour` need, runs `tmux info` as the program starts, with the `tmux` of the `PATH`, when the output is a
+  terminal inside tmux and `COLORTERM` does not say `truecolor`. It is the one program that xp runs and nobody confirmed; the library has no way
+  to turn it off. `xp mcp` does not, because its output is not a terminal.
 - There are fewer MCP servers written in Go than in TypeScript or Python, so fewer ready-made
   examples. Verified on 2026-12-13: the official SDK is at version 1.9.1 and covers what this
   project uses, typed tools over standard input and output.

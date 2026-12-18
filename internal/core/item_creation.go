@@ -2,11 +2,12 @@ package core
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// NewItem holds what a story or a spike is created with; the number is given by xp.
+// NewItem holds what a story, a spike or a bug is created with; the number is given by xp.
 type NewItem struct {
 	Project   string
 	Iteration string
@@ -19,65 +20,119 @@ type NewItem struct {
 	Priority           string
 	DependsOn          []string
 	AcceptanceCriteria string
+	Evidence           string
 	Uncertainties      string
 }
 
 func (w Workspace) CreateStory(request NewItem) (Item, error) {
-	err := refuseMissing(storyType, [][2]string{{"title", request.Title}, {"acceptance_criteria", request.AcceptanceCriteria}})
-	if err != nil {
-		return Item{}, err
-	}
-	if err := refuseNotSaid("", request.AcceptanceCriteria); err != nil {
-		return Item{}, err
-	}
-	return w.createItem(request, func(project records.Project, iteration int, dependsOn []int) (records.File, error) {
-		return project.NewStory(records.NewStory{
-			Iteration: iteration, Title: request.Title, Points: request.Points, Theme: request.Theme, Origin: request.Origin,
-			Priority: request.Priority, DependsOn: dependsOn, CreatedAt: now(), AcceptanceCriteria: request.AcceptanceCriteria,
-		})
-	})
+	return w.createItem(storyType, request)
 }
 
 func (w Workspace) CreateSpike(request NewItem) (Item, error) {
-	err := refuseMissing(spikeType, [][2]string{
-		{"title", request.Title}, {"uncertainties", request.Uncertainties}, {"time_box", request.TimeBox},
-	})
-	if err != nil {
-		return Item{}, err
-	}
-	return w.createItem(request, func(project records.Project, iteration int, dependsOn []int) (records.File, error) {
-		return project.NewSpike(records.NewSpike{
-			Iteration: iteration, Title: request.Title, TimeBox: request.TimeBox, Theme: request.Theme, Origin: request.Origin,
-			Priority: request.Priority, DependsOn: dependsOn, CreatedAt: now(), Uncertainties: request.Uncertainties,
-		})
-	})
+	return w.createItem(spikeType, request)
 }
 
-func refuseMissing(recordType string, fields [][2]string) error {
-	for _, field := range fields {
-		if field[1] == "" {
-			return fmt.Errorf("the %s is missing the field %q", recordType, field[0])
+func (w Workspace) CreateBug(request NewItem) (Item, error) {
+	return w.createItem(bugType, request)
+}
+
+// MissingField is what a record cannot be created without.
+type MissingField struct{ recordType, field, about string }
+
+func (m MissingField) Error() string {
+	return fmt.Sprintf("the %s is missing the field %q%s", m.recordType, m.field, m.about)
+}
+
+const neededEvidence = ": what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected"
+
+type neededField struct{ field, value, about string }
+
+func (n NewItem) missing(itemType string) []MissingField {
+	needed := []neededField{{"title", n.Title, ""}}
+	switch itemType {
+	case storyType:
+		needed = append(needed, neededField{criteriaField, n.AcceptanceCriteria, ""})
+	case spikeType:
+		needed = append(needed, neededField{uncertaintiesField, n.Uncertainties, ""},
+			neededField{"time_box", n.TimeBox, ""})
+	case bugType:
+		needed = append(needed, neededField{evidenceField, strings.TrimSpace(n.Evidence), neededEvidence})
+	}
+	needed = append(needed, neededField{"iteration", n.Iteration, ""})
+	var missing []MissingField
+	for _, one := range needed {
+		if one.value == "" {
+			missing = append(missing, MissingField{itemType, one.field, one.about})
 		}
 	}
-	return nil
+	return missing
 }
 
-func (w Workspace) createItem(request NewItem, create func(records.Project, int, []int) (records.File, error)) (item Item, err error) {
-	iteration, err := parseIterationNumber(request.Iteration)
-	if err != nil {
-		return Item{}, err
+// Missing answers the names of the fields that are needed and have nothing.
+func (n NewItem) Missing(itemType string) []string {
+	var names []string
+	for _, one := range n.missing(itemType) {
+		names = append(names, one.field)
 	}
-	dependsOn, err := parseItemNumbers(request.DependsOn)
+	return names
+}
+
+// numbers refuses what can be told without the records.
+func (n NewItem) numbers(itemType string) (iteration int, dependsOn []int, err error) {
+	if missing := n.missing(itemType); len(missing) > 0 {
+		return 0, nil, missing[0]
+	}
+	if itemType != spikeType {
+		if err := refuseNotSaid("", n.AcceptanceCriteria); err != nil {
+			return 0, nil, err
+		}
+	}
+	if iteration, err = parseIterationNumber(n.Iteration); err != nil {
+		return 0, nil, err
+	}
+	dependsOn, err = parseItemNumbers(n.DependsOn)
+	return iteration, dependsOn, err
+}
+
+func (n NewItem) file(project records.Project, itemType string) (file records.File, err error) {
+	iteration, dependsOn, err := n.numbers(itemType)
 	if err != nil {
+		return records.File{}, err
+	}
+	if _, err := findOpenIteration(project, iteration, onlyToAnOpenIteration); err != nil {
+		return records.File{}, err
+	}
+	switch itemType {
+	case storyType:
+		file, err = project.NewStory(records.NewStory{
+			Iteration: iteration, Title: n.Title, Points: n.Points, Theme: n.Theme, Origin: n.Origin,
+			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), AcceptanceCriteria: n.AcceptanceCriteria,
+		})
+	case spikeType:
+		file, err = project.NewSpike(records.NewSpike{
+			Iteration: iteration, Title: n.Title, TimeBox: n.TimeBox, Theme: n.Theme, Origin: n.Origin,
+			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), Uncertainties: n.Uncertainties,
+		})
+	case bugType:
+		file, err = project.NewBug(records.NewBug{
+			Iteration: iteration, Title: n.Title, Theme: n.Theme, Origin: n.Origin,
+			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), Evidence: n.Evidence, AcceptanceCriteria: n.AcceptanceCriteria,
+		})
+	}
+	if err != nil {
+		return records.File{}, ofWhatWasGiven(err)
+	}
+	return file, nil
+}
+
+func (w Workspace) createItem(itemType string, request NewItem) (item Item, err error) {
+	if _, _, err := request.numbers(itemType); err != nil {
 		return Item{}, err
 	}
 	var created records.File
 	err = w.write(request.Project, named{items: request.DependsOn, iterations: []string{request.Iteration}}, func(d *draft) error {
-		if _, err := findOpenIteration(d.project, iteration, onlyToAnOpenIteration); err != nil {
+		if created, err = request.file(d.project, itemType); err != nil {
 			return err
-		}
-		if created, err = create(d.project, iteration, dependsOn); err != nil {
-			return ofWhatWasGiven(err)
 		}
 		d.change.Files = append(d.change.Files, created)
 		d.says(created.Path, "created")

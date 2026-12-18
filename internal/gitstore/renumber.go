@@ -178,11 +178,7 @@ func (r *renumbering) renumberProject(project, base, tip string) error {
 			continue
 		}
 		r.lastItem++
-		itemType := "story"
-		if strings.HasPrefix(path.Base(place), "K") {
-			itemType = "spike"
-		}
-		r.give(project, itemType, number, r.lastItem, place, records.ItemPlace(place, r.lastItem))
+		r.give(project, records.TypeAt(place), number, r.lastItem, place, records.ItemPlace(place, r.lastItem))
 	}
 	if len(r.records) == first {
 		return nil

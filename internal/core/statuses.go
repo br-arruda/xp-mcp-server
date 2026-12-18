@@ -5,11 +5,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 const (
 	storyType     = "story"
 	spikeType     = "spike"
+	bugType       = "bug"
 	iterationType = "iteration"
 
 	statusOpen   = "open"
@@ -23,6 +26,13 @@ const (
 )
 
 var itemStatuses = []string{statusPending, statusInProgress, statusDone, statusDiscarded}
+
+// listedStatuses also narrow a list to what is blocked, which is no status.
+var listedStatuses = append(slices.Clone(itemStatuses), stateBlocked)
+
+func isOfStatus(item records.Item, status string) bool {
+	return item.Status == status || status == stateBlocked && item.IsBlocked()
+}
 
 var iterationStatuses = []string{statusOpen, statusClosed}
 

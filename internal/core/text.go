@@ -25,7 +25,7 @@ type Text struct {
 	Version string `json:"version"`
 }
 
-// The type is that of the record whose text is read: an iteration, or else a story or a spike,
+// The type is that of the record whose text is read: an iteration, or else a story, a spike or a bug,
 // whose number alone names it in the whole project.
 func (w Workspace) ReadText(name ItemName) (text Text, err error) {
 	err = w.read(name.Project, func(project records.Project, tree fs.FS) error {

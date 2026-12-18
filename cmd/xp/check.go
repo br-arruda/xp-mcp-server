@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -24,7 +23,7 @@ func checkRecords(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := writeRecord(stdout, *output, check, func() error { return writeCheck(stdout, check) }); err != nil {
+	if err := writeRecord(stdout, *output, check, inMarkdown(stdout, func(w io.Writer) error { return writeCheck(w, check) })); err != nil {
 		return err
 	}
 	if len(check.Problems) > 0 {
@@ -39,9 +38,9 @@ var errToCorrect = errors.New("the records have something to correct")
 func writeCheck(w io.Writer, check core.Check) error {
 	out := printer{w: w}
 	if len(check.Problems) == 0 {
-		out.printf("There is nothing to correct in the records of project %s.\n", check.Project)
+		out.printf("There is nothing to correct in the records of project %s.\n", inline(check.Project))
 	} else {
-		out.printf("Project %s\n", check.Project)
+		out.printf("# Project %s\n", inline(check.Project))
 		writeProblems(&out, check.Problems)
 	}
 	writeProposals(&out, check.Proposals, check.IsUnjudged)
@@ -52,7 +51,5 @@ func writeProposals(out *printer, proposals []string, isUnjudged bool) {
 	if isUnjudged {
 		out.printf("\nThe priorities and the dependencies are judged once the files above are right.\n")
 	}
-	if len(proposals) > 0 {
-		out.printf("\nTo think about:\n  %s\n", strings.Join(proposals, "\n  "))
-	}
+	out.list("**To think about:**", inEachLine(proposals))
 }

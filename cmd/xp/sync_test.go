@@ -123,6 +123,10 @@ func TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty(t *testi
 	if err := json.Unmarshal([]byte(stdout), &offline); err != nil || offline.Number != 1 || offline.Remote.Waiting != 1 || len(offline.Remote.Notices) != 1 || stderr != "" {
 		t.Errorf("offline: %+v (%v) and %q, want what waits in the field remote", offline, err, stderr)
 	}
+	sheet, stderr, _ := runBuiltXP(t, checkout, "list", "items", "--output", "csv")
+	if strings.Count(sheet, "\n") != 2 || !strings.HasPrefix(stderr, "xp: 1 commit waits here to go to the remote: ") {
+		t.Errorf("xp list items --output csv offline printed %q and %q, want only the table, and what waits in the error output", sheet, stderr)
+	}
 	back()
 
 	stdout, stderr, _ = runBuiltXP(t, checkout, "list", "items", "--output", "yaml")
@@ -202,7 +206,7 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 	if solved := mustRun(t, checkout, "sync"); !strings.Contains(solved, "the merge was concluded\n") || !strings.Contains(solved, "went to the remote\n") {
 		t.Errorf("xp sync after the correction printed %q", solved)
 	}
-	if shown := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(shown, "Story 1: there\n") {
+	if shown := mustRun(t, checkout, "show", "1"); !strings.HasPrefix(shown, "# Story 1: there\n") {
 		t.Errorf("xp show printed %q, want the story as it was solved", shown)
 	}
 }

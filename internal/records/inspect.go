@@ -48,6 +48,7 @@ func inspect(file string, content []byte, sections map[string]string) (contents,
 	}
 	i.document = opened
 	i.checkFields(opened.fields, i.schema.fields, "")
+	i.checkBlocked()
 	i.checkSections(sections)
 	if path.Base(file) == projectFile {
 		i.checkSectionNames()
@@ -112,6 +113,13 @@ func (i *inspection) checkFields(mapping *yaml.Node, accepted []field, prefix st
 			state = "empty"
 		}
 		i.report(lines[f.name], "the field %q is %s; write its value%s", prefix+f.name, state, f.needed.because(prefix))
+	}
+}
+
+// Who wrote the field with nothing in it forgot the reason, or meant to take it out.
+func (i *inspection) checkBlocked() {
+	if i.written[blocked] > 0 && i.held.fields[blocked] == "" && !i.held.wrong[blocked] {
+		i.report(i.written[blocked], "the field %q is empty; write what the %s waits for, or take it out", blocked, i.schema.record)
 	}
 }
 

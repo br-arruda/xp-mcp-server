@@ -17,7 +17,7 @@ type JoinLines func(base, ours, theirs string) (text string, clean bool, err err
 // by the lines, which know no section: they would put in one what the other side removed with another.
 func Join(base, ours, theirs []byte, lines JoinLines) ([]byte, bool, error) {
 	texts, chosen := inOneStyle(string(base), string(ours), string(theirs))
-	text, clean, err := joinTexts(withTheLastUpdate(texts), lines)
+	text, clean, err := joinTexts(withTheFirstBlock(withTheLastUpdate(texts)), lines)
 	return []byte(chosen.put(text, clean)), clean, err
 }
 

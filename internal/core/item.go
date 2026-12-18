@@ -14,26 +14,32 @@ import (
 
 const StoryPointScale = "1, 2, 3, 5, 8, 13 or 21"
 
+var StoryPoints = []int{1, 2, 3, 5, 8, 13, 21}
+
 type Item struct {
-	Number             int    `json:"number"`
-	Type               string `json:"type"`
-	Iteration          int    `json:"iteration"`
-	Title              string `json:"title"`
-	Status             string `json:"status"`
-	Priority           string `json:"priority,omitempty"`
-	DependsOn          []int  `json:"depends_on,omitempty"`
-	Points             int    `json:"points,omitempty"`
-	TimeBox            string `json:"time_box,omitempty"`
-	Theme              string `json:"theme,omitempty"`
-	Origin             string `json:"origin,omitempty"`
-	CreatedAt          string `json:"created_at,omitempty"`
-	UpdatedAt          string `json:"updated_at,omitempty"`
-	StartedAt          string `json:"started_at,omitempty"`
-	StartedOn          string `json:"started_on,omitempty"`
-	StartedBy          string `json:"started_by,omitempty"`
+	Number    int    `json:"number"`
+	Type      string `json:"type"`
+	Iteration int    `json:"iteration"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Priority  string `json:"priority,omitempty"`
+	DependsOn []int  `json:"depends_on,omitempty"`
+	Points    int    `json:"points,omitempty"`
+	TimeBox   string `json:"time_box,omitempty"`
+	Theme     string `json:"theme,omitempty"`
+	Origin    string `json:"origin,omitempty"`
+	CreatedAt string `json:"created_at,omitempty"`
+	UpdatedAt string `json:"updated_at,omitempty"`
+	StartedAt string `json:"started_at,omitempty"`
+	StartedOn string `json:"started_on,omitempty"`
+	StartedBy string `json:"started_by,omitempty"`
+	// What an open item waits for outside the backlog, and since when.
+	Blocked            string `json:"blocked,omitempty"`
+	BlockedAt          string `json:"blocked_at,omitempty"`
 	ClosedAt           string `json:"closed_at,omitempty"`
 	DiscardReason      string `json:"discard_reason,omitempty"`
 	AcceptanceCriteria string `json:"acceptance_criteria,omitempty"`
+	Evidence           string `json:"evidence,omitempty"`
 	Uncertainties      string `json:"uncertainties,omitempty"`
 	Findings           string `json:"findings,omitempty"`
 	// The word none when there were none.
@@ -51,6 +57,8 @@ type Item struct {
 	// Only the answer to its start has them.
 	Warning   string `json:"warning,omitempty"`
 	TakenFrom string `json:"taken_from,omitempty"`
+	// Only of a bug, when it starts and when it is closed after that: what is in progress on this host besides it.
+	ToResume string `json:"to_resume,omitempty"`
 
 	// The label of the project, which the answers do not say of each item.
 	Project  string   `json:"-"`
@@ -89,7 +97,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
-		Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,
+		Evidence: held.Evidence, Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
 		Needs: planOf(project).needs(held), Code: w.codeOf(held),
 		Path: w.pathOf(held.Path), Problems: w.problems(concerning(project.ToCorrect(), ofNumber(project, held.Number))),
@@ -98,6 +106,9 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {
 		item.StartedOn = held.StartedOn
+	}
+	if held.IsBlocked() {
+		item.Blocked, item.BlockedAt = held.Blocked, held.BlockedAt
 	}
 	version, err := versionOfItem(item)
 	item.Version = version
@@ -123,7 +134,7 @@ func allItems(project records.Project) []records.Item {
 	return items
 }
 
-// ItemName names one story or spike by its number; the type may be left out, because the number is
+// ItemName names one story, spike or bug by its number; the type may be left out, because the number is
 // of one item in the whole project.
 type ItemName struct {
 	Project string
@@ -167,7 +178,7 @@ func findItemEvenDeleted(project records.Project, name ItemName) (records.Item, 
 		}
 		return item, nil
 	}
-	return records.Item{}, fmt.Errorf("story or spike %d does not exist in project %q%s", number, project.Label, perhapsBroken(project))
+	return records.Item{}, fmt.Errorf("story, spike or bug %d does not exist in project %q%s", number, project.Label, perhapsBroken(project))
 }
 
 // The record looked for may be one whose name is wrong, which is a problem and no record.
@@ -179,7 +190,7 @@ func perhapsBroken(project records.Project) string {
 }
 
 func deletedNumber(number int) error {
-	return fmt.Errorf(`%d is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`, number)
+	return fmt.Errorf(`%d is the number of a deleted story, spike or bug; only a person recovers it, at the command line, with "xp recover"`, number)
 }
 
 type itemFinder func(records.Project, ItemName) (records.Item, error)

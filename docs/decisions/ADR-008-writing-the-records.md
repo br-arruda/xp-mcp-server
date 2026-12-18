@@ -133,7 +133,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   is not the one that was opened any more.
 - **A folder is many files under the same rules.** `xp edit iteration` and `xp edit project` open a copy of the
   folder, with the names of the records and without what is deleted. What was saved is written in one commit, or
-  nothing is; a refusal says what is wrong in each file. A new markdown file with fields is a new story, and a new
+  nothing is; a refusal says what is wrong in each file. A new markdown file with fields is a new story, or a new bug when its name starts as `B9`, and a new
   folder with such a `README.md` a new spike: the number of its name is kept when no file of the project has it or
   almost has it. A file in another
   iteration is the item moved. Of a file that is gone or renamed the person is asked whether the item is deleted or

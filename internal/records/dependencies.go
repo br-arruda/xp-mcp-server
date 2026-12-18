@@ -16,7 +16,7 @@ func (i *inspection) checkNumbers(value *yaml.Node, name string) {
 		return
 	}
 	if value.Kind != yaml.SequenceNode {
-		i.report(value.Line+1, "the field %q needs a list of numbers of stories and spikes, such as [63, 77]", name)
+		i.report(value.Line+1, "the field %q needs a list of numbers of stories, spikes and bugs, such as [63, 77]", name)
 		return
 	}
 	itemType, own := itemAt(i.file)
@@ -26,7 +26,7 @@ func (i *inspection) checkNumbers(value *yaml.Node, name string) {
 		case each.Kind != yaml.ScalarNode:
 			i.report(each.Line+1, "the field %q holds a list or a group of fields inside the list; write %s", name, likeNumbers)
 		case !isNumber:
-			i.report(each.Line+1, "%q in the field %q is not the number of a story or spike; write %s", each.Value, name, likeNumbers)
+			i.report(each.Line+1, "%q in the field %q is not the number of a story, spike or bug; write %s", each.Value, name, likeNumbers)
 		case number == own:
 			i.report(each.Line+1, "the %s %d cannot depend on itself; take %d out of %q", itemType, own, own, name)
 		}

@@ -50,7 +50,7 @@ func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommand
 	workspace := projectWithAStory(t, checkout, "feature-a")
 	addSpike(t, workspace, "feature-a")
 	empty, _, _ := runXP(t, checkout, "list", "items", "--deleted")
-	if want := "Project feature-a\n\nThere is no deleted story or spike in this project.\n"; empty != want {
+	if want := "# Project feature-a\n\nThere is no deleted story, spike or bug in this project.\n"; empty != want {
 		t.Errorf("xp list items --deleted with nothing deleted printed %q, want %q", empty, want)
 	}
 	deleted, err := workspace.DeleteItem(core.ItemName{Number: "1"})
@@ -60,19 +60,19 @@ func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommand
 
 	date := core.LocalTime(deleted.DeletedAt)
 	listed, stderr, status := runXP(t, checkout, "list", "items", "--deleted")
-	table := "NUMBER  TYPE   ITERATION  STATUS BEFORE  DELETED" + strings.Repeat(" ", len(date)-len("DELETED")) + "  TITLE\n" +
-		"1       story  1          pending        " + date + "  Story one\n"
-	if want := "Project feature-a\n\n" + table; listed != want || stderr != "" || status != 0 {
+	table := "| NUMBER | TYPE | ITERATION | STATUS BEFORE | DELETED | TITLE |\n| --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | story | 1 | pending | " + date + " | Story one |\n"
+	if want := "# Project feature-a\n\n" + table; unpadded(listed) != want || stderr != "" || status != 0 {
 		t.Errorf("xp list items --deleted: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
 	if stories, _, _ := runXP(t, checkout, "list", "stories", "--deleted"); stories != listed {
 		t.Errorf("xp list stories --deleted printed %q, want %q", stories, listed)
 	}
-	if want := "Project feature-a\n\nThere is no deleted spike in this project.\n"; !strings.HasSuffix(mustRun(t, checkout, "list", "spikes", "--deleted"), want) {
+	if want := "# Project feature-a\n\nThere is no deleted spike in this project.\n"; !strings.HasSuffix(mustRun(t, checkout, "list", "spikes", "--deleted"), want) {
 		t.Errorf("xp list spikes --deleted with no spike deleted, want %q", want)
 	}
 	shown, stderr, status := runXP(t, checkout, "show", "--deleted", "1")
-	if wantStart := "Story 1: Story one\nIteration: 1\nStatus: deleted\nDeleted: " + date + ", was pending\n"; !strings.HasPrefix(shown, wantStart) ||
+	if wantStart := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** deleted\n- **Deleted:** " + date + ", was pending\n"; !strings.HasPrefix(shown, wantStart) ||
 		!strings.Contains(shown, "\n## Acceptance criteria\n\n- [x] It works.\n") || stderr != "" || status != 0 {
 		t.Errorf("xp show --deleted: printed %q, error output %q, exit status %d; want it starting with %q, nothing and 0",
 			shown, stderr, status, wantStart)
@@ -89,7 +89,7 @@ func TestListWithDeletedAndShowWithDeletedPrintTheDeletedItemsAndTheOtherCommand
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the record with its date of deletion", run.args, printed, stderr, status)
 		}
 	}
-	locked := `1 is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"` + "\n"
+	locked := `1 is the number of a deleted story, spike or bug; only a person recovers it, at the command line, with "xp recover"` + "\n"
 	for _, run := range [][]string{{"show", "1"}, {"edit", "--title", "Renamed", "1"}, {"move", "1"}, {"move", "--iteration", "2", "1"}, {"status", "1", "done"}} {
 		stdout, stderr, status := runXP(t, checkout, run...)
 		if want := "xp " + run[0] + ": " + locked; stdout != "" || stderr != want || status != 1 {

@@ -1,6 +1,6 @@
 ---
 name: xp
-description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review a story, or record a decision or a rule. Projects, iterations, stories and spikes live in the server's own git repository instead of backlog files in the project.
+description: Extreme Programming with the records kept by the xp MCP server. Use when starting or resuming a project, when asking what comes next, to shape the vision or the architecture, to refine an idea, to run a planning game, to implement a story, fix a bug, run a spike, review a story, or record a decision or a rule. Projects, iterations, stories, spikes and bugs live in the server's own git repository instead of backlog files in the project.
 ---
 
 # XP — coordinating the work
@@ -26,6 +26,7 @@ one describes backlog files, this one prevails: the backlog lives in the xp serv
    it: see "A new project" in [references/records.md](references/records.md). Tell the user what
    `problems`, `already_started` and `remote` say, as that file explains.
    With `waiting_validations`, read them with `criteria: client` and ask the user about each, as "What needs the client" says.
+   Ask too whether each item under `blocked` still is.
 3. Read only what the next activity needs. The project document, the contract, the decisions
    and the code come in when the table below or the chosen activity asks for them.
 4. Find the work in progress, the last point reached, the authorizations already given and
@@ -47,7 +48,7 @@ general audit. Without enough context, ask the smallest question that lets you c
 | Idea, problem or change without scope or acceptance | [references/refinement.md](references/refinement.md) |
 | Stories without acceptance, breakdown or priority | [references/planning-game.md](references/planning-game.md) |
 | A decision or an estimate depends on something nobody checked | [references/spike.md](references/spike.md) |
-| Story ready, a fix, or an authorized technical change | [references/code.md](references/code.md) |
+| A reported defect, a story ready, or an authorized technical change | [references/code.md](references/code.md) |
 | A story met its acceptance, the last item of the iteration is done, or the user asked for a review | [references/review.md](references/review.md) |
 | A decision or a rule confirmed without a record | [references/decisions.md](references/decisions.md), [references/contract.md](references/contract.md) |
 | A story that will not be done, or an iteration with nothing left open | [references/closing.md](references/closing.md) |
@@ -58,7 +59,8 @@ a spike does not require a final architecture. Keep the choices already confirme
 
 In the backlog, take the item that `next` names, unless the user names another. One already in
 progress is resumed without changing its status, when it is yours. An item under `waiting`
-depends on others that are not done: do not start it unless the user asks.
+depends on others that are not done: do not start it unless the user asks. One under `blocked` waits for
+something outside the backlog: do not start it before the user says that the wait is over.
 
 **Signs of a spike.** Propose one, with its uncertainties and a time box, when the next
 decision or estimate depends on something nobody has done or checked: whether it can be done;

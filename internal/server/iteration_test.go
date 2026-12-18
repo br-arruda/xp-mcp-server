@@ -134,7 +134,7 @@ func TestReadIterationAnswersTheSectionsAskedForOfEachItemInTheOrderInWhichTheyW
 	if usual["tracks"] == nil || !reflect.DeepEqual(usual["items"].([]any)[0], item(3, "Third", "pending", nil)) {
 		t.Errorf("read_iteration returned %v, want the open story first, with no section, and the tracks", usual)
 	}
-	if want := `no story or spike chosen has a section "outcome"; they have "Acceptance criteria", "Decisions", "Result"`; unknown != want {
+	if want := `no story, spike or bug chosen has a section "outcome"; they have "Acceptance criteria", "Decisions", "Result"`; unknown != want {
 		t.Errorf("read_iteration of a section that no item has: error %q, want %q", unknown, want)
 	}
 }

@@ -73,9 +73,9 @@ func TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneL
 	for _, line := range strings.Split(blocks[2], "\n") {
 		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	want := "mcp|backlog|check|list projects|list iterations|list items|stories|spikes|list criteria|show [story|spike]|show iteration|show settings|" +
-		"create project|create iteration|create story|create spike|edit [story|spike]|edit text [story|spike|iteration]|edit iteration|edit project|edit settings|move [story|spike]|" +
-		"status [story|spike]|close iteration|delete [story|spike]|recover [story|spike]|sync|setup|install skill"
+	want := "mcp|backlog|check|list projects|list iterations|list items|stories|spikes|bugs|list criteria|show [story|spike|bug]|show iteration|show settings|" +
+		"create project|create iteration|create story|create spike|create bug|edit [story|spike|bug]|edit text [story|spike|bug|iteration]|edit iteration|edit project|edit settings|move [story|spike|bug]|" +
+		"status [story|spike|bug]|close iteration|delete [story|spike|bug]|recover [story|spike|bug]|sync|setup|install skill"
 	if blocks[0] != "usage: xp <verb> [type] [flags] <number>" || !strings.Contains(blocks[1], "type may be left out") ||
 		strings.Join(commands, "|") != want || !strings.Contains(blocks[3], "xp <verb> [type] --help") {
 		t.Errorf("xp printed %q, want the grammar first, one line for each of %s by verb, and how to see the flags of one", stderr.String(), want)
@@ -193,7 +193,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	if !reflect.DeepEqual(read, done) {
 		t.Errorf("read_item returned %v, want %v", read, done)
 	}
-	if want := "Project feature-a\n\nIteration 1: First    1 of 1 done\n"; printed != want || stderr != "" || status != 0 {
+	if want := "# Project feature-a\n\n## Iteration 1: First\n\n1 of 1 done\n"; printed != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, want)
 	}
 }
@@ -244,7 +244,7 @@ func TestAToolReadingAnItemDeletedAtTheCommandLineAnswersOnlyThatItsNumberIsOfAD
 
 	refusal := callToolError(t, session, "read_item", map[string]any{"number": 1})
 
-	want := `1 is the number of a deleted story or spike; only a person recovers it, at the command line, with "xp recover"`
+	want := `1 is the number of a deleted story, spike or bug; only a person recovers it, at the command line, with "xp recover"`
 	if refusal != want {
 		t.Errorf("read_item of a story deleted at the command line error = %q, want only %q", refusal, want)
 	}

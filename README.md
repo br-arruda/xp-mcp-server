@@ -1,7 +1,7 @@
 # xp-mcp-server
 
 A local MCP server, and a command line, that keep the records of XP work in progress (iterations,
-stories and spikes) as markdown files in a git repository of their own, so that an assistant reads and
+stories, spikes and bugs) as markdown files in a git repository of their own, so that an assistant reads and
 updates one backlog item at a time, a person edits the same files in any editor, and both work with no
 network.
 
@@ -34,7 +34,8 @@ go install ./cmd/xp
 ```
 
 `xp` runs `git`, which has to be installed, and `sh` to open your editor. Where there is no `/proc`, as on
-macOS, it also runs `ps`.
+macOS, it also runs `ps`. Inside tmux, when `COLORTERM` does not say `truecolor`, a command run at the terminal also runs
+`tmux info`, with the `tmux` of the `PATH`, to know how many colors there are; that one is not asked for.
 
 Register the server in the assistant, from inside the repository whose work it will record:
 
@@ -97,20 +98,47 @@ Spike 2 created in iteration 1.
 $ xp create story --iteration 1 --acceptance-criteria "- A visitor signs out." --points 1 --depends-on 1 "Sign out"
 Story 3 created in iteration 1.
 $ xp backlog
-Project website
 
-Iteration 1: First release    0 of 3 done
+   Project website
 
-  NUMBER  TYPE  PRIORITY  STATUS   ESTIMATE  CREATED     TITLE             NEEDS
-  2       K     high      ready    2h        2026-12-16  Sign-in provider
-  1       S     normal    ready    3 points  2026-12-16  Sign in
-  3       S     normal    waiting  1 point   2026-12-16  Sign out          1
+  1 validation waits for you:  xp list criteria --client
+
+  ## Iteration 1: First release
+
+  0 of 3 done
+
+  NUMBER │ TYPE │ PRIORITY │ STATUS  │ ESTIMATE │ CREATED    │ TITLE            │ NEEDS
+  ───────┼──────┼──────────┼─────────┼──────────┼────────────┼──────────────────┼──────
+  2      │ K    │ high     │ ready   │ 2h       │ 2026-12-16 │ Sign-in provider │
+  1      │ S    │ normal   │ ready   │ 3        │ 2026-12-16 │ Sign in          │
+  3      │ S    │ normal   │ waiting │ 1        │ 2026-12-16 │ Sign out         │ 1
 ```
 
-The type is the letter that starts the name of the file: `S` is a story and `K` a spike.
+This is how a terminal shows it, with colors and at its width: in a narrow one the titles wrap and the headers are short, and
+where not even that fits each row becomes lines such as `TITLE: Sign in`. In a pipe, in a file, or with `NO_COLOR` set, what
+the commands that read print is plain markdown, to paste in an issue or a pull request:
 
-`xp` gives the numbers, one sequence for stories and spikes. The order is computed from what is in progress,
-the priority and what each item depends on.
+```markdown
+## Iteration 1: First release
+
+0 of 3 done
+
+| NUMBER | TYPE | PRIORITY | STATUS  | ESTIMATE | CREATED    | TITLE            | NEEDS |
+| ------ | ---- | -------- | ------- | -------- | ---------- | ---------------- | ----- |
+| 2      | K    | high     | ready   | 2h       | 2026-12-16 | Sign-in provider |       |
+```
+
+A code has the colors of its language when the background of the terminal is known: from `COLORFGBG`, or by asking
+the terminal, only when there is a code to show; with no answer, it has none.
+`XP_STYLE=dark`, `light` or `none` says it, and nothing is asked.
+
+A link, a path and the lines of a code are never broken by `xp`, so they are copied whole. What a terminal would obey in a text,
+which may have come from another machine, is shown as a symbol, such as `␛`.
+
+The type is the letter that starts the name of the file: `S` is a story, `K` a spike and `B` a bug.
+
+`xp` gives the numbers, one sequence for stories, spikes and bugs. The order is computed from what is in progress,
+the priority and what each item depends on, with the open bugs before all the rest.
 
 ## Where the records are
 
@@ -124,6 +152,7 @@ acme/sample/website/
     iteration.md
     S001.md             a story
     K002/README.md      a spike, whose report and code stay in its folder
+    B004.md             a bug
 ```
 
 The fields are on top of each file, and the prose below:
@@ -161,10 +190,15 @@ xp status --findings "It does." --decisions none --result "The mail goes out." -
 
 `xp show 2` says where the code is, and prints a command that opens it, whatever branch is checked out:
 
-```text
-Code: spikes/K002 in the commit 1a2b3c4 of the branch spike/sign-in
-To open it: d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
+````markdown
+- **Code:** spikes/K002 in the commit 1a2b3c4 of the branch spike/sign-in
+
+To open it:
+
 ```
+d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
+```
+````
 
 `xp` does not check the commit. When it came from another machine, run `git fetch` first. The folder is the one of
 the setting and of the number as they are now: when the code was committed in another, as before the spike took
@@ -249,7 +283,8 @@ line and what to write, and the other records work as usual:
 
 ```text
 To correct by hand:
-  /home/ana/.local/share/xp/acme/sample/website/it01/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
+
+• /home/ana/.local/share/xp/acme/sample/website/it01/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
@@ -267,7 +302,7 @@ editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It
 written in one commit, under the rules of `xp edit 1`:
 
 - A new markdown file with a title and the section of its criteria is a new story, such as `it01/sign-up.md`:
-  `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. A new folder with the
+  `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. With a name such as `B9.md` it is a new bug, which needs `## Evidence`. A new folder with the
   `README.md` of a spike is a new spike, with its code. `xp` writes the status and the dates, and gives the number
   when the name has none or one that is taken.
 - A file moved to the folder of another iteration is the item moved, in `xp edit project`.
@@ -365,7 +400,11 @@ xp: 1 commit waits here to go to the remote: ...
 - **The history of the remote was rewritten.** `xp` neither joins nor sends, and prints the choices.
 
 **Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and
-says to remove it; removing it there removes it on every machine.
+says to remove it; removing it there removes it on every machine. Version 0.5.0 does not see the bugs, says nothing of
+them, and gives their numbers again to new items; it also takes `blocked` for a mistake, as the field `code` above.
+So update `xp` on every machine before the first bug or the first block is written on any of them. When an old one
+gave a number again, `xp check` names the two files; give the newer one a number that no item has by renaming its
+file, as `S004.md` to `S007.md`, and change the `depends_on` that meant it.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
@@ -382,8 +421,8 @@ env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "SSH_AUTH_SOCK"]
 
 ## Commands
 
-A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <number>`. For a story
-or a spike the type may be left out.
+A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <number>`. For a story,
+a spike or a bug the type may be left out.
 
 ```sh
 xp backlog
@@ -396,25 +435,29 @@ xp list iterations --status closed
 xp list items
 xp list stories --iteration 1 --status done
 xp list items --only decisions,result --iteration 1
+xp list items --status done --output csv
 xp list spikes --only findings --closed-since 2026-12-01 --closed-until 2026-12-17
 xp list criteria
 xp list criteria --client
 xp list criteria --iteration 1 3
 xp show 1
 xp show iteration 1
-xp show --only decisions,result 1
-xp show iteration --only review 1
 xp show --output json 1
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
 xp edit --depends-on 1,2 3
+xp edit --blocked "The mail server is not ready" 3
+xp list items --status blocked
+xp edit --blocked "" 3
 xp edit iteration 1
 xp edit project
 xp edit text 1
+printf '## Notes\n\nThe mail server is the one of the company.\n' > notes.md
 xp edit text --append --from notes.md 1
 xp edit text iteration --from notes.md 1
 xp edit settings --storage local --path docs/ contracts
 xp edit settings --mode fixed --language English language
+xp create iteration "Sign out"
 xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
 xp edit --decisions "- No password, because the mail is enough." 1
@@ -423,42 +466,76 @@ xp edit --not-met 3 1
 xp list criteria --client
 xp edit --met 2,3 --validated-on 2026-12-17 1
 xp status --result "A visitor signs in." 1 done
-xp status --findings "It does." --decisions none --result "The mail goes out." 2 done
+xp show --only decisions,result 1
 xp status --findings "It does." --decisions none --result "The mail goes out." --code spike/sign-in@1a2b3c4 2 done
+xp create bug --iteration 1 --evidence "The link of the mail answers 404; it should open the page." "The link does not open"
+xp list bugs
+xp status 4 in_progress
+xp edit --findings "- Not the mail: its link is right." 4
+xp status --reason "Nobody can make it happen again" 4 discarded
 xp status --reason "Not wanted" 3 discarded
-xp close iteration 1
+xp close iteration --reason "The bug could not be made to happen again" 1
+xp show iteration --only notes 1
 xp close iteration --reason "Signing out was not wanted" 2
 xp delete 1
 xp list items --deleted
 xp show --deleted 1
 xp recover 1 done
-xp sync
 xp setup
+xp create story  # at a terminal, it asks for each field
 ```
+
+At a terminal, `xp create story`, `xp create spike` and `xp create bug` with nothing after them ask for each field: first what is
+needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in:
+`xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and
+Ctrl+E opens your `$EDITOR`. The item is shown before it is created, to create it, change something or give up. Ctrl+C,
+Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions
+do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
 
 `xp show` prints all the text of the file, and `--only` the sections that you name, by their headings.
 In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions
 and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by
 `--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and
 `--closed-until`, where closed is done or discarded.
-`--from -` reads the standard input. What `--append` adds to a story or a spike starts with a heading of its
+`--from -` reads the standard input. What `--append` adds to an item starts with a heading of its
 own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is
 an item of a list; any other flag is given only once, except `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
 
+`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, and the
+lists of projects, iterations and items, without `--only`. The first line has the names of the columns, the ones of the JSON, which are
+the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, or `unknown_status` when
+the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open
+item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its
+numbers with a space between them. What is to correct in the records goes to the error output.
+**A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you
+open there the records that other people write.
+
 Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them
-met. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box
+met. A bug may have none. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box
 gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it
 without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions.
-`xp list criteria` prints the criteria not met of the open stories, with how many of each story are met, by iteration and in each first the stories
+`xp list criteria` prints the criteria not met of the open stories and bugs, with how many of each are met, by iteration and in each first those
 that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which
-`xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one story.
+`xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one item.
 
-A story or a spike is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
+A bug is created with its `--evidence`: what was seen (the message, the log or the command, with the secrets taken out),
+where, and what was expected. While it is open it comes before the rest of the backlog, and its start says what it
+interrupts. Its findings, which `xp edit --findings` writes on the way, say what was ruled out and how, and, under
+`### Root cause`, what made it happen, apart from the symptom; without that it is not done. When the cause is outside the
+project there is no commit, and the result says so.
+
+An item that waits for something outside the backlog, such as a person, another machine or a service, is blocked with
+`xp edit --blocked <reason>`, or with `blocked: <reason>` among its fields in the editor; what waits for another item has
+`--depends-on`. It keeps its status, pending or in progress, and `xp` adds since when. The backlog and the lists show it as
+`blocked`, with the reason below the table, and it is not started until `xp edit --blocked ""` takes the block away. It is
+still open, so its iteration does not close and what depends on it waits. Its end takes the block away too.
+
+An item is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none`
 when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to
 a file or a commit of your repository, or of the one of the records, has to carry the full commit, and a commit of your
-repository is named by its link. When your project already gives the name `Result` or `Decisions` to another
+repository is named by its link. When your project already gives the name `Result`, `Decisions`, `Evidence` or `Root cause` to another
 section, such as the findings, `xp` says what to write under `sections` in `project.md`.
 
 The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed
@@ -485,8 +562,11 @@ breaking mark on any type (`refactor!:`) and for `feat:` or `fix:` anywhere in a
 notes list only the subjects that start with `feat` or `fix`. Such a commit alone cuts a release
 whose notes hold only the pull requests it brings.
 
-The job pushes the tag before it publishes the release, so when a release fails after that, running
-the job again finds the tag and releases nothing: delete the tag on GitHub, then run the job again.
+The job pushes the tag before it publishes the release. When a release fails after that, run the job
+again: when the latest tag has no release, it publishes it, with the same notes. Otherwise the
+next push to `master` publishes it, before its own release. A tag that can never be published, such as one
+whose own commit has a broken `.goreleaser.yaml`, stops every later run: delete it on GitHub. A failure while the files are sent may
+also leave a draft on GitHub, which only who can write to the repository sees: delete it by hand.
 
 Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each

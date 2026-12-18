@@ -15,14 +15,14 @@ import (
 type Backlog struct {
 	Project string `json:"project"`
 	// The number of the item to take: the first in progress that no other host has, or else the first that
-	// is ready, of those whose files have no problem.
+	// is ready, of the bugs and only then of the others, and of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
-	// The acceptance criteria that only the person can validate and that are not met, of the open stories.
+	// The acceptance criteria that only the person can validate and that are not met, of the open items.
 	WaitingValidations int `json:"waiting_validations,omitempty"`
 	// Only when asked for, from the same reading as the count.
-	Criteria []StoryWithCriteria `json:"criteria,omitempty"`
-	Problems []string            `json:"problems,omitempty"`
+	Criteria []ItemWithCriteria `json:"criteria,omitempty"`
+	Problems []string           `json:"problems,omitempty"`
 }
 
 // BacklogIteration has the items by their state, which so is said only once.
@@ -32,7 +32,9 @@ type BacklogIteration struct {
 	DoneItems  int           `json:"done_items"`
 	InProgress []BacklogItem `json:"in_progress,omitempty"`
 	Ready      []BacklogItem `json:"ready,omitempty"`
-	Waiting    []BacklogItem `json:"waiting,omitempty"`
+	// Also what is in progress, with its status.
+	Blocked []BacklogItem `json:"blocked,omitempty"`
+	Waiting []BacklogItem `json:"waiting,omitempty"`
 	// What has a status that cannot be read; problems says why.
 	UnknownStatus []BacklogItem `json:"unknown_status,omitempty"`
 	// Those of every type, also when only one is shown.
@@ -41,7 +43,16 @@ type BacklogIteration struct {
 
 // Items answers those of every state, in the order in which they are to be done.
 func (i BacklogIteration) Items() []BacklogItem {
-	return slices.Concat(i.InProgress, i.Ready, i.Waiting, i.UnknownStatus)
+	var items []BacklogItem
+	for _, group := range i.Groups() {
+		items = append(items, *group...)
+	}
+	return bugsFirst(items, BacklogItem.isOpenBug)
+}
+
+// Groups answers the items of each state apart, for who narrows or sorts them in their place.
+func (i *BacklogIteration) Groups() []*[]BacklogItem {
+	return []*[]BacklogItem{&i.InProgress, &i.Ready, &i.Blocked, &i.Waiting, &i.UnknownStatus}
 }
 
 func (i *BacklogIteration) add(item BacklogItem) {
@@ -51,6 +62,8 @@ func (i *BacklogIteration) add(item BacklogItem) {
 		group = &i.InProgress
 	case stateReady:
 		group = &i.Ready
+	case stateBlocked:
+		group = &i.Blocked
 	case stateWaiting:
 		group = &i.Waiting
 	}
@@ -70,7 +83,10 @@ type ItemLine struct {
 	StartedOn string `json:"started_on,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
 	StartedAt string `json:"started_at,omitempty"`
-	// The status as a list for a person has it, with ready or waiting in place of pending; nothing, when
+	// Only of an open item: what it waits for outside the backlog, and since when.
+	Blocked   string `json:"blocked,omitempty"`
+	BlockedAt string `json:"blocked_at,omitempty"`
+	// The status as a list for a person has it, with ready, blocked or waiting in its place; nothing, when
 	// the status cannot be read.
 	State string `json:"-"`
 	// Only a table marks the item; the other answers have problems, which names its file.
@@ -86,6 +102,9 @@ func (p plan) line(item records.Item) ItemLine {
 	if item.Status == statusInProgress {
 		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt
 	}
+	if item.IsBlocked() {
+		line.Blocked, line.BlockedAt = item.Blocked, item.BlockedAt
+	}
 	return line
 }
 
@@ -94,17 +113,24 @@ type BacklogItem struct {
 	// Nothing for a story and for the normal priority, which most items have.
 	Type     string `json:"type,omitempty"`
 	Priority string `json:"priority,omitempty"`
+	// Only of a blocked item in progress, which its group does not tell.
+	Status string `json:"status,omitempty"`
 	// Only a person looks at it, in the table.
 	CreatedAt string `json:"-"`
 }
+
+func (i BacklogItem) isOpenBug() bool { return i.Type == bugType && i.State != "" }
 
 func (p plan) backlogItem(item records.Item) BacklogItem {
 	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt}
 	if item.Type != storyType {
 		listed.Type = item.Type
 	}
-	if item.Priority != normalPriority {
+	if item.Priority != NormalPriority {
 		listed.Priority = item.Priority
+	}
+	if item.IsBlocked() && item.Status == statusInProgress {
+		listed.Status = item.Status
 	}
 	return listed
 }
@@ -151,19 +177,26 @@ func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, e
 func nextIn(project records.Project, iterations []BacklogIteration) int {
 	// Without the name of this host, what any host has is taken for the one of another.
 	here, _ := hostName()
-	for _, state := range []string{statusInProgress, stateReady} {
-		for _, iteration := range iterations {
-			n := slices.IndexFunc(iteration.Items(), func(item BacklogItem) bool {
-				isElsewhere := item.StartedOn != "" && item.StartedOn != here
-				return item.State == state && !isElsewhere && len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
+	var items []BacklogItem
+	for _, iteration := range iterations {
+		items = append(items, iteration.Items()...)
+	}
+	for _, isBug := range []bool{true, false} {
+		for _, state := range []string{statusInProgress, stateReady} {
+			n := slices.IndexFunc(items, func(item BacklogItem) bool {
+				return item.isOpenBug() == isBug && item.State == state && !isElsewhere(item.StartedOn, here) &&
+					len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
-				return iteration.Items()[n].Number
+				return items[n].Number
 			}
 		}
 	}
 	return 0
 }
+
+// isElsewhere is of another host; what nobody is known to have may be of this one.
+func isElsewhere(startedOn, here string) bool { return startedOn != "" && startedOn != here }
 
 func itemsIn(iteration records.Iteration, status string) int {
 	count := 0
@@ -197,7 +230,10 @@ type ListedIteration struct {
 	InProgressItems int `json:"in_progress_items"`
 	DoneItems       int `json:"done_items"`
 	DiscardedItems  int `json:"discarded_items"`
-	// The pending ones, as a list for a person tells them apart.
+	// They are among the pending and the in progress.
+	BlockedItems int `json:"blocked_items"`
+	// The open ones by their state, as a list for a person tells them apart.
+	StartedItems int `json:"-"`
 	ReadyItems   int `json:"-"`
 	WaitingItems int `json:"-"`
 }
@@ -223,7 +259,8 @@ func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
 					Iteration: w.answerIteration(held), PendingItems: itemsIn(held, statusPending),
 					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
 					DiscardedItems: itemsIn(held, statusDiscarded),
-					ReadyItems:     plan.count(held, stateReady), WaitingItems: plan.count(held, stateWaiting),
+					StartedItems:   plan.count(held, statusInProgress), ReadyItems: plan.count(held, stateReady),
+					BlockedItems: plan.count(held, stateBlocked), WaitingItems: plan.count(held, stateWaiting),
 				})
 			}
 		}
@@ -314,8 +351,8 @@ type ListedItem struct {
 }
 
 func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
-	if filter.Status != "" && !slices.Contains(itemStatuses, filter.Status) {
-		return Items{}, unknownStatus("item", filter.Status, itemStatuses)
+	if filter.Status != "" && !slices.Contains(listedStatuses, filter.Status) {
+		return Items{}, unknownStatus("item", filter.Status, listedStatuses)
 	}
 	var items Items
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
@@ -345,7 +382,7 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 }
 
 func (f ItemFilter) leavesOut(item records.Item) bool {
-	return f.Type != "" && item.Type != f.Type || f.Status != "" && item.Status != f.Status ||
+	return f.Type != "" && item.Type != f.Type || f.Status != "" && !isOfStatus(item, f.Status) ||
 		!f.Created.have(item.CreatedAt) || !f.Closed.have(item.ClosedAt)
 }
 
@@ -381,7 +418,7 @@ func (w Workspace) addSections(project records.Project, items []records.Item, li
 		known = append(known, Section{Name: name, Heading: project.Settings.Sections[name]})
 	}
 	names, err := NamesOfSections(only, known, func(name string) error {
-		return fmt.Errorf("no story or spike chosen has a section %q; they have %s", name, cmp.Or(Headings(all), "none"))
+		return fmt.Errorf("no story, spike or bug chosen has a section %q; they have %s", name, cmp.Or(Headings(all), "none"))
 	})
 	if err != nil {
 		return err

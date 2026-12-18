@@ -8,26 +8,49 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
 
 type outputFormat string
 
-func (f *outputFormat) String() string { return string(*f) }
+// outputChoice is the flag of a command, which takes only the formats that its answer can have.
+type outputChoice struct {
+	chosen outputFormat
+	offers []string
+}
 
-func (f *outputFormat) Set(value string) error {
-	if !slices.Contains([]string{"text", "json", "yaml"}, value) {
-		return errors.New("use text, json or yaml")
+func (c *outputChoice) String() string { return string(c.chosen) }
+
+func (c *outputChoice) Set(value string) error {
+	if outputFormat(value).isOfSheets() && !slices.Contains(c.offers, value) {
+		return errors.New("the answer of this command is not a table; use " + c.inWords())
 	}
-	*f = outputFormat(value)
+	if !slices.Contains(c.offers, value) {
+		return errors.New("use " + c.inWords())
+	}
+	c.chosen = outputFormat(value)
 	return nil
 }
 
+func (c *outputChoice) inWords() string {
+	last := len(c.offers) - 1
+	return strings.Join(c.offers[:last], ", ") + " or " + c.offers[last]
+}
+
 func outputFlag(flags *flag.FlagSet) *outputFormat {
-	format := outputFormat("text")
-	flags.Var(&format, "output", "`format` to print in: text, json or yaml")
-	return &format
+	return offer(flags, "text", "json", "yaml")
+}
+
+func outputFlagOfAList(flags *flag.FlagSet) *outputFormat {
+	return offer(flags, "text", "json", "yaml", string(csvFormat), string(tsvFormat))
+}
+
+func offer(flags *flag.FlagSet, formats ...string) *outputFormat {
+	choice := &outputChoice{chosen: "text", offers: formats}
+	flags.Var(choice, "output", "`format` to print in: "+choice.inWords())
+	return &choice.chosen
 }
 
 func printf(w io.Writer, format string, args ...any) func() error {
@@ -42,10 +65,26 @@ func printf(w io.Writer, format string, args ...any) func() error {
 func writeRecord(w io.Writer, format outputFormat, record any, asText func() error) error {
 	write := asText
 	if format != "text" {
-		write = func() error { return writeForAProgram(w, format, record) }
+		write = func() error {
+			return writeData(w, func(data io.Writer) error { return writeForAProgram(data, format, record) })
+		}
 	}
 	err := write()
 	noticesAreTold, answerIsLost = format != "text" && err == nil, err != nil
+	return err
+}
+
+// writeData keeps every byte for a program. At a terminal there is none to read it, and a text could command it.
+func writeData(w io.Writer, write func(io.Writer) error) error {
+	var data strings.Builder
+	if err := write(&data); err != nil {
+		return err
+	}
+	printed := data.String()
+	if isReadByAPerson(w) {
+		printed = visible(printed)
+	}
+	_, err := io.WriteString(w, printed)
 	return err
 }
 

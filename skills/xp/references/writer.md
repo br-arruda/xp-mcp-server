@@ -5,7 +5,7 @@ and do not talk to the client; the navigator receives your report.
 
 ## Rules
 
-- If the request brings no story with acceptance criteria (or no symptom, for a bug; or no
+- If the request brings no story with acceptance criteria (or no evidence, for a bug; or no
   uncertainties and limits, for a spike), hand back "incomplete request", saying what is
   missing, without writing code.
 - Read the project's instructions (`AGENTS.md` or `CLAUDE.md`) and the rules cited in the
@@ -31,6 +31,7 @@ with no command output and no narrative of the process:
 
 - **State:** finished, stopped by a gap, or blocked.
 - **Behaviours delivered:** one per line, with the test that proves it.
+- **Findings,** of a bug: the path, with what was ruled out and how, and the root cause.
 - **Commits:** short hash and message.
 - **Verification:** the commands run (suite, lint, types) and the result of each; say what
   did not run.

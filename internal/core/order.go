@@ -9,19 +9,22 @@ import (
 
 const (
 	stateReady   = "ready"
+	stateBlocked = "blocked"
 	stateWaiting = "waiting"
 
-	normalPriority = "normal"
-	lowPriority    = "low"
+	lowPriority = "low"
 )
+
+// NormalPriority is the one of an item that says none.
+const NormalPriority = "normal"
 
 // Priorities and States are in the order in which a list has them.
 var (
-	Priorities = []string{"high", normalPriority, lowPriority}
-	States     = []string{statusInProgress, stateReady, stateWaiting, "", statusDone, statusDiscarded}
+	Priorities = []string{"high", NormalPriority, lowPriority}
+	States     = []string{statusInProgress, stateReady, stateBlocked, stateWaiting, "", statusDone, statusDiscarded}
 )
 
-func priorityOf(item records.Item) string { return cmp.Or(item.Priority, normalPriority) }
+func priorityOf(item records.Item) string { return cmp.Or(item.Priority, NormalPriority) }
 
 // plan tells in what order the items of a project are to be done, from which of them are done, and which
 // have something to correct.
@@ -51,9 +54,11 @@ func (p plan) needs(item records.Item) []int {
 	return open
 }
 
-// state is the status, with what is pending told apart by whether it can start.
+// state is the status, with what is blocked told apart, and what is pending by whether it can start.
 func (p plan) state(item records.Item) string {
 	switch {
+	case item.IsBlocked():
+		return stateBlocked
 	case item.Status != statusPending:
 		return item.Status
 	case len(p.needs(item)) == 0:
@@ -62,7 +67,7 @@ func (p plan) state(item records.Item) string {
 	return stateWaiting
 }
 
-// inOrder leaves out the deleted items, which no list has.
+// inOrder has the open bugs before all the rest, and leaves out the deleted items, which no list has.
 func (p plan) inOrder(items []records.Item) []records.Item {
 	groups := map[string][]records.Item{}
 	for _, item := range items {
@@ -73,12 +78,17 @@ func (p plan) inOrder(items []records.Item) []records.Item {
 		slices.SortStableFunc(groups[state], func(a, b records.Item) int {
 			return cmp.Or(cmp.Compare(slices.Index(Priorities, priorityOf(a)), slices.Index(Priorities, priorityOf(b))), cmp.Compare(a.Number, b.Number))
 		})
-		if state == stateWaiting {
+		if state == stateBlocked || state == stateWaiting {
 			groups[state] = afterWhatTheyNeed(groups[state])
 		}
 		ordered = append(ordered, groups[state]...)
 	}
-	return ordered
+	return bugsFirst(ordered, func(item records.Item) bool { return item.Type == bugType && item.IsOpen() })
+}
+
+func bugsFirst[T any](items []T, isOpenBug func(T) bool) []T {
+	isOther := func(item T) bool { return !isOpenBug(item) }
+	return append(slices.DeleteFunc(slices.Clone(items), isOther), slices.DeleteFunc(slices.Clone(items), isOpenBug)...)
 }
 
 // afterWhatTheyNeed keeps the order, except that an item waits for those that it depends on, where they

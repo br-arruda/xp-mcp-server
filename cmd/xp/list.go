@@ -4,7 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -13,17 +13,18 @@ import (
 var listings = map[string]subcommand{
 	"projects":   listProjects,
 	"iterations": listIterations,
-	"items":      itemList("items", "", "story or spike"),
+	"items":      itemList("items", "", "story, spike or bug"),
 	"stories":    itemList("stories", "story", "story"),
 	"spikes":     itemList("spikes", "spike", "spike"),
+	"bugs":       itemList("bugs", "bug", "bug"),
 	"criteria":   listCriteria,
 }
 
-var list = byType(listings, "projects, iterations, items, stories, spikes or criteria")
+var list = byType(listings, "projects, iterations, items, stories, spikes, bugs or criteria")
 
 func listProjects(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)
-	output := outputFlag(flags)
+	output := outputFlagOfAList(flags)
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -35,29 +36,37 @@ func listProjects(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, projects, func() error { return writeProjects(stdout, projects) })
+	return writeList(stdout, *output, projects, sheetOfProjects(projects.Projects), problemsOf(projects), inMarkdown(stdout, func(w io.Writer) error { return writeProjects(w, projects) }))
 }
 
 func writeProjects(w io.Writer, projects core.Projects) error {
-	var problems []string
-	return writeTable(w, func(out *printer) {
-		if len(projects.Projects) == 0 {
-			out.printf("There is no project in this repository.\n")
-		} else {
-			out.printf("LABEL\n")
-		}
-		for _, project := range projects.Projects {
-			out.printf("%s\n", project.Label)
-			problems = append(problems, project.Problems...)
-		}
-		writeProblems(out, problems)
-	})
+	out := printer{w: w}
+	out.printf("# Projects\n")
+	if len(projects.Projects) == 0 {
+		out.printf("\nThere is no project in this repository.\n")
+	}
+	var rows [][]string
+	for _, project := range projects.Projects {
+		rows = append(rows, []string{project.Label})
+	}
+	if len(rows) > 0 {
+		out.table([]string{"LABEL"}, rows)
+	}
+	writeProblems(&out, problemsOf(projects))
+	return out.err
+}
+
+func problemsOf(projects core.Projects) (problems []string) {
+	for _, project := range projects.Projects {
+		problems = append(problems, project.Problems...)
+	}
+	return problems
 }
 
 func listIterations(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list iterations", flag.ContinueOnError)
 	project := projectFlag(flags)
-	output := outputFlag(flags)
+	output := outputFlagOfAList(flags)
 	var filter core.IterationFilter
 	flags.StringVar(&filter.Status, "status", "", "only the iterations in this status: open or closed")
 	daysFlags(flags, &filter.Created, &filter.Closed, "closed")
@@ -73,31 +82,33 @@ func listIterations(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, iterations, func() error { return writeIterations(stdout, iterations, filter) })
+	return writeList(stdout, *output, iterations, sheetOfIterations(iterations.Iterations), iterations.Problems, inMarkdown(stdout, func(w io.Writer) error { return writeIterations(w, iterations, filter) }))
 }
 
 func writeIterations(w io.Writer, iterations core.Iterations, filter core.IterationFilter) error {
-	return writeTable(w, func(out *printer) {
-		out.printf("Project %s\n\n", iterations.Project)
-		if len(iterations.Iterations) == 0 {
-			status, ofThoseDays := filter.Status, ""
-			if status != "" {
-				status += " "
-			}
-			if filter.Created != (core.Days{}) || filter.Closed != (core.Days{}) {
-				ofThoseDays = " of those days"
-			}
-			out.printf("There is no %siteration%s in this project.\n", status, ofThoseDays)
-		} else {
-			out.printf("NUMBER\tSTATUS\tENDING\tCLOSED\tIN PROGRESS\tREADY\tWAITING\tDONE\tDISCARDED\tTITLE\n")
+	out := printer{w: w}
+	out.printf("# Project %s\n", inline(iterations.Project))
+	if len(iterations.Iterations) == 0 {
+		status, ofThoseDays := filter.Status, ""
+		if status != "" {
+			status += " "
 		}
-		for _, iteration := range iterations.Iterations {
-			out.printf("%d\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%s\n", iteration.Number, iteration.Status,
-				orDash(iteration.Ending), orDash(core.LocalTime(iteration.ClosedAt)), iteration.InProgressItems, iteration.ReadyItems, iteration.WaitingItems,
-				iteration.DoneItems, iteration.DiscardedItems, iteration.Title)
+		if filter.Created != (core.Days{}) || filter.Closed != (core.Days{}) {
+			ofThoseDays = " of those days"
 		}
-		writeProblems(out, iterations.Problems)
-	})
+		out.printf("\nThere is no %siteration%s in this project.\n", status, ofThoseDays)
+	}
+	var rows [][]string
+	for _, one := range iterations.Iterations {
+		rows = append(rows, []string{strconv.Itoa(one.Number), one.Status, orDash(one.Ending), orDash(core.LocalTime(one.ClosedAt)),
+			strconv.Itoa(one.StartedItems), strconv.Itoa(one.ReadyItems), strconv.Itoa(one.BlockedItems), strconv.Itoa(one.WaitingItems),
+			strconv.Itoa(one.DoneItems), strconv.Itoa(one.DiscardedItems), one.Title})
+	}
+	if len(rows) > 0 {
+		out.table([]string{numberHeader, statusHeader, "ENDING", "CLOSED", "IN PROGRESS", "READY", "BLOCKED", "WAITING", "DONE", "DISCARDED", titleHeader}, rows)
+	}
+	writeProblems(&out, iterations.Problems)
+	return out.err
 }
 
 func daysFlags(flags *flag.FlagSet, created, closed *core.Days, closedInWords string) {
@@ -129,14 +140,17 @@ func itemList(plural, itemType, noun string) subcommand {
 		flags := flag.NewFlagSet("list "+plural, flag.ContinueOnError)
 		filter := core.ItemFilter{Type: itemType}
 		project := projectFlag(flags)
-		output := outputFlag(flags)
+		output := outputFlagOfAList(flags)
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
-		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready or waiting, in_progress, done or discarded")
+		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready, blocked or waiting, in_progress, done or discarded; or blocked, which is pending or in_progress")
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
-		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open; "+sectionNamesUsage)
+		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open, with --output text, json or yaml; "+sectionNamesUsage)
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
 		if err := parse(flags, args); err != nil {
 			return err
+		}
+		if filter.Only != "" && output.isOfSheets() {
+			return invalidValue{"with --only the answer is not a table; use --output text, json or yaml"}
 		}
 		filter.Project = *project
 		workspace, err := openWorkspace()
@@ -154,28 +168,30 @@ func itemList(plural, itemType, noun string) subcommand {
 		if filter.Only != "" {
 			write = writeItemsWithSections
 		}
-		return writeRecord(stdout, *output, items, func() error { return write(stdout, items, noun) })
+		return writeList(stdout, *output, items, sheetOfItems(items.Items), items.Problems, inMarkdown(stdout, func(w io.Writer) error { return write(w, items, noun) }))
 	}
 }
 
 func writeNothingToList(out *printer, noun string) {
-	out.printf("There is no %s to list in this project.\n", noun)
+	out.printf("\nThere is no %s to list in this project.\n", noun)
 }
 
 func writeItems(w io.Writer, items core.Items, noun string) error {
-	return writeTable(w, func(out *printer) {
-		out.printf("Project %s\n\n", items.Project)
-		if len(items.Items) == 0 {
-			writeNothingToList(out, noun)
-		} else {
-			out.printf("NUMBER\tTYPE\tITERATION\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
-		}
-		for _, item := range items.Items {
-			out.printf("%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", numberOf(item.ItemLine), item.Type, item.Iteration, item.Priority, stateInWords(item.State),
-				estimate(item.ItemLine), item.Title, numbers(item.Needs))
-		}
-		writeProblems(out, items.Problems)
-	})
+	out := printer{w: w}
+	out.printf("# Project %s\n", inline(items.Project))
+	var rows [][]string
+	for _, item := range items.Items {
+		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, strconv.Itoa(item.Iteration), item.Priority, stateInWords(item.State),
+			estimate(item.ItemLine), item.Title, numbers(item.Needs)})
+	}
+	if len(rows) == 0 {
+		writeNothingToList(&out, noun)
+	} else {
+		out.table([]string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
+	}
+	writeBlocked(&out, linesOf(items.Items))
+	writeProblems(&out, items.Problems)
+	return out.err
 }
 
 func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, output outputFormat, stdout io.Writer) error {
@@ -186,21 +202,31 @@ func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, 
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, output, items, func() error { return writeDeletedItems(stdout, items, noun) })
+	return writeList(stdout, output, items, sheetOfDeletedItems(items.Items), nil, inMarkdown(stdout, func(w io.Writer) error { return writeDeletedItems(w, items, noun) }))
 }
 
 func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) error {
-	return writeTable(w, func(out *printer) {
-		out.printf("Project %s\n\n", deleted.Project)
-		if len(deleted.Items) == 0 {
-			out.printf("There is no deleted %s in this project.\n", noun)
-		} else {
-			out.printf("NUMBER\tTYPE\tITERATION\tSTATUS BEFORE\tDELETED\tTITLE\n")
-		}
-		for _, item := range deleted.Items {
-			out.printf("%d\t%s\t%d\t%s\t%s\t%s\n", item.Number, item.Type, item.Iteration, stateInWords(item.StatusBeforeDeletion), core.LocalTime(item.DeletedAt), item.Title)
-		}
-	})
+	out := printer{w: w}
+	out.printf("# Project %s\n", inline(deleted.Project))
+	if len(deleted.Items) == 0 {
+		out.printf("\nThere is no deleted %s in this project.\n", noun)
+		return out.err
+	}
+	var rows [][]string
+	for _, item := range deleted.Items {
+		rows = append(rows, []string{strconv.Itoa(item.Number), item.Type, strconv.Itoa(item.Iteration), stateInWords(item.StatusBeforeDeletion),
+			core.LocalTime(item.DeletedAt), item.Title})
+	}
+	out.table([]string{numberHeader, typeHeader, "ITERATION", "STATUS BEFORE", "DELETED", titleHeader}, rows)
+	return out.err
+}
+
+func linesOf(items []core.ListedItem) []core.ItemLine {
+	lines := make([]core.ItemLine, len(items))
+	for n, item := range items {
+		lines[n] = item.ItemLine
+	}
+	return lines
 }
 
 func showIteration(args []string, stdout io.Writer) error {
@@ -234,52 +260,42 @@ func showIteration(args []string, stdout io.Writer) error {
 		core.WholeIteration
 		OtherSections []core.Section `json:"other_sections,omitempty"`
 	}{iteration, withoutField(iteration.Sections)}
-	return writeRecord(stdout, *output, record, func() error { return writeIteration(stdout, iteration) })
+	return writeRecord(stdout, *output, record, inMarkdown(stdout, func(w io.Writer) error { return writeIteration(w, iteration) }))
 }
 
 func writeIteration(w io.Writer, iteration core.WholeIteration) error {
-	if err := writeStateOfIteration(w, iteration); err != nil {
-		return err
-	}
-	// The text stays out of the table, which would change its tabs and the spaces at the end of its lines.
 	out := printer{w: w}
+	writeStateOfIteration(&out, iteration)
 	writeSections(&out, iteration.Sections)
 	writeProblems(&out, iteration.Problems)
 	if iteration.IsBrokenElsewhere {
-		out.printf("\nThe priorities and the dependencies are judged once every file of the project is right; run xp check, which shows what to correct.\n")
+		out.printf("\nThe priorities and the dependencies are judged once every file of the project is right; run `xp check`, which shows what to correct.\n")
 	} else {
 		writeProposals(&out, iteration.Proposals, iteration.IsUnjudged)
 	}
 	return out.err
 }
 
-func writeStateOfIteration(w io.Writer, iteration core.WholeIteration) error {
-	return writeTable(w, func(out *printer) {
-		out.printf("Iteration %d: %s\nStatus: %s\nCreated: %s\n", iteration.Number, iteration.Title, iteration.Status, core.LocalTime(iteration.CreatedAt))
-		if iteration.ClosedAt != "" {
-			out.printf("Closed: %s, %s\n", core.LocalTime(iteration.ClosedAt), iteration.Ending)
-		}
-		if iteration.Reason != "" {
-			out.printf("Reason: %s\n", iteration.Reason)
-		}
-		out.printf("File: %s\n", iteration.Path)
-		out.printf("\n")
-		if len(iteration.Items) == 0 {
-			out.printf("There is no story or spike in this iteration.\n")
-		} else {
-			out.printf("NUMBER\tTYPE\tPRIORITY\tSTATUS\tESTIMATE\tTITLE\tNEEDS\n")
-		}
-		for _, item := range iteration.Items {
-			out.printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine),
-				item.Title, numbers(item.Needs))
-		}
-		lines := make([]core.ItemLine, len(iteration.Items))
-		for n, item := range iteration.Items {
-			lines[n] = item.ItemLine
-		}
-		writeInProgress(out, "", lines)
-		if len(iteration.Tracks) > 0 {
-			out.printf("\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  %s\n", strings.Join(iteration.Tracks, "\n  "))
-		}
-	})
+func writeStateOfIteration(out *printer, iteration core.WholeIteration) {
+	out.printf("# Iteration %d: %s\n\n", iteration.Number, inline(iteration.Title))
+	out.field("Status", iteration.Status)
+	out.field("Created", core.LocalTime(iteration.CreatedAt))
+	if iteration.ClosedAt != "" {
+		out.field("Closed", core.LocalTime(iteration.ClosedAt)+", "+iteration.Ending)
+	}
+	out.field("Reason", iteration.Reason)
+	out.field("File", iteration.Path)
+	var rows [][]string
+	for _, item := range iteration.Items {
+		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine), item.Title, numbers(item.Needs)})
+	}
+	if len(rows) == 0 {
+		out.printf("\nThere is no story, spike or bug in this iteration.\n")
+	} else {
+		out.table([]string{numberHeader, typeHeader, priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
+	}
+	lines := linesOf(iteration.Items)
+	writeInProgress(out, lines)
+	writeBlocked(out, lines)
+	out.list("**Tracks** (what is after a `>` waits for all that is right before it; what no line puts in sequence can go in parallel):", iteration.Tracks)
 }

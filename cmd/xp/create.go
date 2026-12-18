@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,9 +18,10 @@ var creations = map[string]subcommand{
 	"iteration": createIteration,
 	"story":     createStory,
 	"spike":     createSpike,
+	"bug":       createBug,
 }
 
-var create = byType(creations, "project, iteration, story or spike")
+var create = byType(creations, "project, iteration, story, spike or bug")
 
 func byType(types map[string]subcommand, names string) subcommand {
 	return func(args []string, stdout io.Writer) error {
@@ -84,37 +86,74 @@ func createStory(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create story", flag.ContinueOnError)
 	fields := map[string]any{}
 	storyFlags(flags, fields)
-	return createItem(flags, args, fields, stdout, core.Workspace.CreateStory)
+	return createItem(flags, args, fields, stdout, "story", core.Workspace.CreateStory)
 }
 
 func createSpike(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create spike", flag.ContinueOnError)
 	fields := map[string]any{}
 	spikeFlags(flags, fields)
-	return createItem(flags, args, fields, stdout, core.Workspace.CreateSpike)
+	return createItem(flags, args, fields, stdout, "spike", core.Workspace.CreateSpike)
 }
 
-func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdout io.Writer,
+func createBug(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("create bug", flag.ContinueOnError)
+	fields := map[string]any{}
+	evidenceFlag(flags, fields)
+	criteriaFlag(flags, fields)
+	return createItem(flags, args, fields, stdout, "bug", core.Workspace.CreateBug)
+}
+
+func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdout io.Writer, itemType string,
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
 	commonFlags(flags, fields)
 	project := projectFlag(flags)
 	iteration := flags.String("iteration", "", "number of the iteration it goes to")
+	interactive := flags.Bool("interactive", false, "ask for each field at the terminal, with what was given already filled in; with no parameter at all it is asked too")
 	output := outputFlag(flags)
-	if err := parse(flags, args, "<title>"); err != nil {
-		return err
-	}
-	workspace, err := openToWrite()
-	if err != nil {
+	if err := parseFlags(flags, args, []string{titleArgument}); err != nil {
 		return err
 	}
 	points, _ := fields["points"].(int)
 	dependsOn, _ := fields["depends_on"].([]string)
 	text := func(field string) string { given, _ := fields[field].(string); return given }
-	item, err := create(workspace, core.NewItem{
+	request := core.NewItem{
 		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
 		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Origin: text("origin"),
-		AcceptanceCriteria: text("acceptance_criteria"), Uncertainties: text("uncertainties"),
-	})
+		AcceptanceCriteria: text("acceptance_criteria"), Evidence: text("evidence"), Uncertainties: text("uncertainties"),
+	}
+	asked, howToBeAsked := findPerson(), ""
+	if asked != nil {
+		howToBeAsked = "; with --interactive, xp asks for what is missing"
+	}
+	open := openToWrite
+	switch {
+	case flags.NArg() > 1:
+		return checkCount(flags.Args(), []string{titleArgument})
+	case *interactive && asked == nil:
+		return nobodyToAsk(request.Missing(itemType))
+	case *interactive || len(args) == 0 && asked != nil:
+		open = openToChange
+	case flags.NArg() == 0:
+		return misuse{"needs " + titleArgument + howToBeAsked}
+	default:
+		asked = nil
+	}
+	workspace, err := open()
+	if err != nil {
+		return err
+	}
+	var item core.Item
+	if asked != nil {
+		item, err = asked.createAsked(workspace, itemType, request, func(confirmed core.NewItem) (core.Item, error) {
+			return create(workspace, confirmed)
+		})
+	} else {
+		item, err = create(workspace, request)
+	}
+	if _, isMissing := errors.AsType[core.MissingField](err); isMissing {
+		return fmt.Errorf("%w%s", err, howToBeAsked)
+	}
 	if err != nil {
 		return err
 	}
@@ -122,8 +161,27 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 		printf(stdout, "%s %d created in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
 }
 
+const titleArgument = "<title>"
+
+func nobodyToAsk(missing []string) error {
+	says := "--interactive asks at a terminal, and there is none here"
+	if canAsk() {
+		says = fmt.Sprintf("--interactive cannot draw at a terminal with TERM=%q", os.Getenv("TERM"))
+	}
+	if len(missing) == 0 {
+		return invalidValue{says + "; leave it out, since nothing is missing"}
+	}
+	for n, name := range missing {
+		missing[n] = "--" + strings.ReplaceAll(name, "_", "-")
+		if name == "title" {
+			missing[n] = titleArgument
+		}
+	}
+	return invalidValue{says + "; leave it out, and give what is missing: " + strings.Join(missing, ", ")}
+}
+
 func storyFlags(flags *flag.FlagSet, fields map[string]any) {
-	listFlag(flags, fields, "acceptance-criteria", "acceptance_criteria", "the acceptance criteria, one markdown text")
+	criteriaFlag(flags, fields)
 	flags.Func("points", "estimate of the story, one of "+core.StoryPointScale, func(value string) error {
 		points, err := strconv.Atoi(value)
 		if err != nil {
@@ -134,6 +192,14 @@ func storyFlags(flags *flag.FlagSet, fields map[string]any) {
 	})
 }
 
+func criteriaFlag(flags *flag.FlagSet, fields map[string]any) {
+	listFlag(flags, fields, "acceptance-criteria", "acceptance_criteria", "the acceptance criteria, one markdown text")
+}
+
+func evidenceFlag(flags *flag.FlagSet, fields map[string]any) {
+	textFlag(flags, fields, "evidence", "evidence", "the evidence of the bug, one markdown text: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected")
+}
+
 func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 	listFlag(flags, fields, "uncertainties", "uncertainties", "the uncertainties the spike answers, one markdown text")
 	textFlag(flags, fields, "time-box", "time_box", `how long the spike may take, such as "2h" or "30min"`)
@@ -141,12 +207,12 @@ func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 
 func commonFlags(flags *flag.FlagSet, fields map[string]any) {
 	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
-	flags.Func("depends-on", `numbers of the stories and spikes that have to be done before it, such as "63,77"`, func(value string) error {
+	flags.Func("depends-on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`, func(value string) error {
 		fields["depends_on"] = strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' })
 		return nil
 	})
-	textFlag(flags, fields, "theme", "theme", "theme the story or the spike belongs to")
-	textFlag(flags, fields, "origin", "origin", "where the story or the spike came from")
+	textFlag(flags, fields, "theme", "theme", "theme the item belongs to")
+	textFlag(flags, fields, "origin", "origin", "where the item came from")
 }
 
 func textFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage string) {

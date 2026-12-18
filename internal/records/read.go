@@ -107,10 +107,11 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"], Code: held.fields[code],
 		Priority: held.fields["priority"], DependsOn: held.dependsOn,
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
-		StartedAt: held.fields["started_at"], StartedOn: held.fields["started_on"], StartedBy: held.fields["started_by"], ClosedAt: held.fields["closed_at"],
+		StartedAt: held.fields["started_at"], StartedOn: held.fields["started_on"], StartedBy: held.fields["started_by"],
+		Blocked: held.fields[blocked], BlockedAt: held.fields["blocked_at"], ClosedAt: held.fields["closed_at"],
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
 		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"],
-		AcceptanceCriteria: held.sections[acceptanceCriteria], Uncertainties: held.sections[uncertainties],
+		AcceptanceCriteria: held.sections[acceptanceCriteria], Evidence: held.sections[evidence], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings], Decisions: cmp.Or(held.sections[decisions], held.fields[decisions]), Result: held.sections[result],
 		closedAtIsWrong: held.wrong["closed_at"], repeated: held.repeated,
 	}

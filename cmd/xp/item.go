@@ -2,8 +2,8 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -12,36 +12,46 @@ import (
 
 func writeItem(w io.Writer, item core.Item) error {
 	out := printer{w: w}
-	out.printf("%s %d: %s\n", capitalized(item.Type), item.Number, item.Title)
-	out.printf("Iteration: %d\nStatus: %s\n", item.Iteration, item.Status)
+	// An item that is about to be created has no number.
+	name := capitalized(item.Type)
+	if item.Number != 0 {
+		name += " " + strconv.Itoa(item.Number)
+	}
+	out.printf("# %s: %s\n\n", name, inline(item.Title))
+	out.field("Iteration", strconv.Itoa(item.Iteration))
+	out.field("Status", item.Status)
 	if item.Status == inProgress {
-		out.printf("Started: %s\n", whoHas(item.StartedOn, item.StartedBy, item.StartedAt))
+		out.field("Started", whoHas(item.StartedOn, item.StartedBy, item.StartedAt))
 	} else if item.StartedAt != "" {
-		out.printf("Started: %s", core.LocalTime(item.StartedAt))
+		started := core.LocalTime(item.StartedAt)
 		if item.StartedBy != "" {
-			out.printf(" by %s", item.StartedBy)
+			started += " by " + item.StartedBy
 		}
-		out.printf("\n")
+		out.field("Started", started)
+	}
+	if item.Blocked != "" {
+		out.field("Blocked", core.BlockInWords(item.Blocked, item.BlockedAt))
 	}
 	if item.ClosedAt != "" {
-		out.printf("Closed: %s\n", core.LocalTime(item.ClosedAt))
+		out.field("Closed", core.LocalTime(item.ClosedAt))
 	}
 	if item.DeletedAt != "" {
-		out.printf("Deleted: %s, was %s\n", core.LocalTime(item.DeletedAt), item.StatusBeforeDeletion)
+		out.field("Deleted", core.LocalTime(item.DeletedAt)+", was "+item.StatusBeforeDeletion)
 	}
-	writeField(&out, "Priority", item.Priority)
-	writeField(&out, "Depends on", numbers(item.DependsOn))
+	out.field("Priority", item.Priority)
+	out.field("Depends on", numbers(item.DependsOn))
 	if item.Points != 0 {
-		writeField(&out, "Points", strconv.Itoa(item.Points))
+		out.field("Points", strconv.Itoa(item.Points))
 	}
-	writeField(&out, "Time box", item.TimeBox)
-	writeField(&out, "Theme", item.Theme)
-	writeField(&out, "Origin", item.Origin)
-	writeField(&out, "Discard reason", item.DiscardReason)
-	writeField(&out, "File", item.Path)
+	out.field("Time box", item.TimeBox)
+	out.field("Theme", item.Theme)
+	out.field("Origin", item.Origin)
+	out.field("Discard reason", item.DiscardReason)
+	out.field("File", item.Path)
 	if item.Code != nil {
-		writeField(&out, "Code", placeOf(*item.Code))
-		writeField(&out, "To open it", item.Code.Open)
+		out.field("Code", placeOf(*item.Code))
+		// As a block it is copied whole, with nothing that markdown would change.
+		out.printf("\nTo open it:\n\n```\n%s\n```\n", item.Code.Open)
 	}
 	writeSections(&out, item.Sections)
 	writeProblems(&out, item.Problems)
@@ -62,15 +72,36 @@ func whoHas(host, by, at string) string {
 }
 
 // writeInProgress says below a table who has what, so that no row gets wider for it.
-func writeInProgress(out *printer, indent string, lines []core.ItemLine) {
-	lines = slices.DeleteFunc(lines, func(line core.ItemLine) bool { return line.State != inProgress })
-	if len(lines) == 0 {
-		return
-	}
-	out.printf("\n%sIn progress:\n", indent)
+func writeInProgress(out *printer, lines []core.ItemLine) {
+	var started []string
 	for _, line := range lines {
-		out.printf("%s  %d  %s\n", indent, line.Number, whoHas(line.StartedOn, line.StartedBy, line.StartedAt))
+		// Where and when are only of what is in progress, also when it is blocked.
+		if line.State == inProgress || line.StartedAt != "" {
+			started = append(started, ofItem(line, whoHas(line.StartedOn, line.StartedBy, line.StartedAt)))
+		}
 	}
+	out.list("**In progress:**", started)
+}
+
+func ofItem(line core.ItemLine, said string) string {
+	return fmt.Sprintf("%d: %s", line.Number, inline(said))
+}
+
+func stateWithReason(state, blocked, at string) string {
+	if blocked == "" {
+		return stateInWords(state)
+	}
+	return stateInWords(state) + ": " + core.BlockInWords(blocked, at)
+}
+
+func writeBlocked(out *printer, lines []core.ItemLine) {
+	var blocked []string
+	for _, line := range lines {
+		if line.Blocked != "" {
+			blocked = append(blocked, ofItem(line, core.BlockInWords(line.Blocked, line.BlockedAt)))
+		}
+	}
+	out.list("**Blocked:**", blocked)
 }
 
 func numbers(all []int) string {
@@ -79,12 +110,6 @@ func numbers(all []int) string {
 		texts[n] = strconv.Itoa(number)
 	}
 	return strings.Join(texts, ", ")
-}
-
-func writeField(out *printer, name, value string) {
-	if value != "" {
-		out.printf("%s: %s\n", name, value)
-	}
 }
 
 func capitalized(word string) string {

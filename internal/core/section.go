@@ -57,6 +57,7 @@ func Headings(sections []Section) string {
 // ChosenSections is what an answer has of the text of a record when only some of its sections are asked for.
 type ChosenSections struct {
 	AcceptanceCriteria string    `json:"acceptance_criteria,omitempty"`
+	Evidence           string    `json:"evidence,omitempty"`
 	Uncertainties      string    `json:"uncertainties,omitempty"`
 	Findings           string    `json:"findings,omitempty"`
 	Decisions          string    `json:"decisions,omitempty"`
@@ -69,7 +70,7 @@ type ChosenSections struct {
 func ChooseSections(sections []Section, names []string) ChosenSections {
 	var chosen ChosenSections
 	fields := map[string]*string{
-		criteriaField: &chosen.AcceptanceCriteria, uncertaintiesField: &chosen.Uncertainties, findingsField: &chosen.Findings,
+		criteriaField: &chosen.AcceptanceCriteria, evidenceField: &chosen.Evidence, uncertaintiesField: &chosen.Uncertainties, findingsField: &chosen.Findings,
 		decisionsField: &chosen.Decisions, resultField: &chosen.Result,
 	}
 	for _, section := range sections {
@@ -92,6 +93,10 @@ func (w Workspace) sectionsOf(project records.Project, path string) (sections []
 	if err != nil {
 		return nil, true
 	}
+	return sectionsIn(project, path, content)
+}
+
+func sectionsIn(project records.Project, path string, content []byte) (sections []Section, isUnreadable bool) {
 	inFile, isRead := project.Sections(path, content)
 	for _, held := range inFile {
 		sections = append(sections, Section{Name: held.Name, Heading: held.Heading, Text: held.Text})
@@ -99,12 +104,17 @@ func (w Workspace) sectionsOf(project records.Project, path string) (sections []
 	return sections, !isRead
 }
 
+// sectionTexts answers the text of each section that xp reads, by the name that it gives to the section.
+func sectionTexts(item records.Item) map[string]string {
+	return map[string]string{
+		criteriaField: item.AcceptanceCriteria, evidenceField: item.Evidence, uncertaintiesField: item.Uncertainties,
+		findingsField: item.Findings, decisionsField: item.Decisions, resultField: item.Result,
+	}
+}
+
 func (w Workspace) sectionsOfItem(project records.Project, held records.Item) (sections []Section, isUnreadable bool) {
 	sections, isUnreadable = w.sectionsOf(project, held.Path)
-	fields := map[string]string{
-		"acceptance_criteria": held.AcceptanceCriteria, "uncertainties": held.Uncertainties, "findings": held.Findings,
-		decisionsField: held.Decisions, "result": held.Result,
-	}
+	fields := sectionTexts(held)
 	for n, section := range sections {
 		sections[n].HasField = section.Text != "" && section.Text == fields[section.Name]
 	}

@@ -33,8 +33,8 @@ func (w Workspace) answerIteration(held records.Iteration) Iteration {
 }
 
 func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, err error) {
-	if err := refuseMissing(iterationType, [][2]string{{"title", request.Title}}); err != nil {
-		return Iteration{}, err
+	if request.Title == "" {
+		return Iteration{}, MissingField{recordType: iterationType, field: "title"}
 	}
 	var created records.File
 	err = w.write(request.Project, named{}, func(d *draft) error {
@@ -56,7 +56,7 @@ func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, e
 	return iteration, err
 }
 
-const onlyToAnOpenIteration = "a story or spike goes only to an open iteration"
+const onlyToAnOpenIteration = "a story, spike or bug goes only to an open iteration"
 
 func findIteration(project records.Project, number int) (records.Iteration, error) {
 	n := slices.IndexFunc(project.Iterations, func(iteration records.Iteration) bool { return iteration.Number == number })
@@ -131,7 +131,11 @@ func refuseOpenItems(iteration records.Iteration) error {
 	var open []string
 	for _, item := range iteration.Items {
 		if item.IsOpen() {
-			open = append(open, fmt.Sprintf("%s %d (%s)", item.Type, item.Number, item.Status))
+			why := ""
+			if item.IsBlocked() {
+				why = ", blocked: " + BlockInWords(item.Blocked, item.BlockedAt)
+			}
+			open = append(open, fmt.Sprintf("%s %d (%s%s)", item.Type, item.Number, item.Status, why))
 		}
 	}
 	if len(open) == 0 {

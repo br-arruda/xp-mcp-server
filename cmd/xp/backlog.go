@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -32,7 +30,7 @@ var columns = []column{
 	{"status", func(item core.BacklogItem) string { return stateInWords(item.State) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.States, a.State), slices.Index(core.States, b.State))
 	}},
-	{"estimate", estimateInWords, byEstimate},
+	{"estimate", func(item core.BacklogItem) string { return estimate(item.ItemLine) }, byEstimate},
 	{"created", func(item core.BacklogItem) string { return orDash(dayOf(item)) }, func(a, b core.BacklogItem) int {
 		return core.InstantOf(a.CreatedAt).Compare(core.InstantOf(b.CreatedAt))
 	}},
@@ -54,12 +52,12 @@ func numberOf(item core.ItemLine) string {
 	return strconv.Itoa(item.Number)
 }
 
-func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, "normal") }
+func priorityOf(item core.BacklogItem) string { return cmp.Or(item.Priority, core.NormalPriority) }
 
 func byNumber(a, b core.BacklogItem) int { return cmp.Compare(a.Number, b.Number) }
 
 // The stories come first, by their points, then the spikes, by the text of their time box, and then what
-// has no estimate.
+// has no estimate, as the bugs.
 func byEstimate(a, b core.BacklogItem) int {
 	group := func(item core.BacklogItem) int {
 		return slices.Index([]bool{item.Points > 0, item.TimeBox != "", true}, true)
@@ -72,18 +70,6 @@ func stateInWords(state string) string { return orDash(strings.ReplaceAll(state,
 func dayOf(item core.BacklogItem) string {
 	day, _, _ := strings.Cut(core.LocalTime(item.CreatedAt), " ")
 	return day
-}
-
-func estimateInWords(item core.BacklogItem) string {
-	switch {
-	case item.Type == "spike":
-		return orDash(item.TimeBox)
-	case item.Points == 0:
-		return "-"
-	case item.Points == 1:
-		return "1 point"
-	}
-	return strconv.Itoa(item.Points) + " points"
 }
 
 // sortOrder is the columns that the backlog is sorted by; with none, it stays in the order in which it is
@@ -139,7 +125,7 @@ func (f *typeFilter) Set(value string) error {
 			return nil
 		}
 	}
-	return errors.New("use story or spike, or the letter S or K")
+	return errors.New("use story, spike or bug, or the letter S, K or B")
 }
 
 func (f *typeFilter) apply(backlog *core.Backlog) {
@@ -148,8 +134,7 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 	}
 	isOther := func(item core.BacklogItem) bool { return typeOf(item) != string(*f) }
 	for n := range backlog.Iterations {
-		iteration := &backlog.Iterations[n]
-		for _, state := range []*[]core.BacklogItem{&iteration.InProgress, &iteration.Ready, &iteration.Waiting, &iteration.UnknownStatus} {
+		for _, state := range backlog.Iterations[n].Groups() {
 			*state = slices.DeleteFunc(*state, isOther)
 		}
 	}
@@ -158,38 +143,34 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 
 // The table has the items of every state together; the other formats keep the states apart.
 func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter) error {
-	return writeTable(w, func(out *printer) {
-		out.printf("Project %s\n%s", backlog.Project, validationsLine(backlog.WaitingValidations))
-		if len(backlog.Iterations) == 0 {
-			out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
-		}
-		for _, iteration := range backlog.Iterations {
-			items := iteration.Items()
-			order.sort(items)
-			out.printf("\nIteration %d: %s    %d of %d done\n", iteration.Number, iteration.Title, iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
-			if len(items) > 0 {
-				out.printf("\n")
-				writeRow(out, func(c column) string { return strings.ToUpper(c.name) })
-			}
-			for _, item := range items {
-				writeRow(out, func(c column) string { return c.text(item) })
-			}
-			lines := make([]core.ItemLine, len(items))
-			for n, item := range items {
-				lines[n] = item.ItemLine
-			}
-			writeInProgress(out, "  ", lines)
-		}
-		writeProblems(out, backlog.Problems)
-	})
-}
-
-func writeRow(out *printer, text func(column) string) {
-	cells := make([]string, len(columns))
-	for n, c := range columns {
-		cells[n] = text(c)
+	out := printer{w: w}
+	out.printf("# Project %s\n%s", inline(backlog.Project), validationsLine(backlog.WaitingValidations))
+	if len(backlog.Iterations) == 0 {
+		out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
 	}
-	out.printf("  %s\n", strings.Join(cells, "\t"))
+	for _, iteration := range backlog.Iterations {
+		items := iteration.Items()
+		order.sort(items)
+		out.printf("\n## Iteration %d: %s\n\n%d of %d done\n", iteration.Number, inline(iteration.Title), iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
+		headers, rows := make([]string, len(columns)), make([][]string, len(items))
+		lines := make([]core.ItemLine, len(items))
+		for n, c := range columns {
+			headers[n] = strings.ToUpper(c.name)
+			for row, item := range items {
+				rows[row] = append(rows[row], c.text(item))
+			}
+		}
+		for n, item := range items {
+			lines[n] = item.ItemLine
+		}
+		if len(items) > 0 {
+			out.table(headers, rows)
+		}
+		writeInProgress(&out, lines)
+		writeBlocked(&out, lines)
+	}
+	writeProblems(&out, backlog.Problems)
+	return out.err
 }
 
 func estimate(item core.ItemLine) string {
@@ -203,33 +184,13 @@ func estimate(item core.ItemLine) string {
 }
 
 func writeProblems(out *printer, problems []string) {
-	if len(problems) > 0 {
-		out.printf("\nTo correct by hand:\n  %s\n", strings.ReplaceAll(strings.Join(problems, "\n"), "\n", "\n  "))
-	}
+	out.list("**To correct by hand:**", inEachLine(problems))
 }
 
-var spacesAtTheEnd = regexp.MustCompile(`(?m) +$`)
-
-func writeTable(w io.Writer, write func(out *printer)) error {
-	var aligned strings.Builder
-	table := tabwriter.NewWriter(&aligned, 0, 0, 2, ' ', 0)
-	out := printer{w: table}
-	write(&out)
-	if err := errors.Join(out.err, table.Flush()); err != nil {
-		return err
+func inEachLine(texts []string) []string {
+	lines := make([]string, len(texts))
+	for n, each := range texts {
+		lines[n] = inline(each)
 	}
-	// The last column is empty in most rows.
-	_, err := io.WriteString(w, spacesAtTheEnd.ReplaceAllString(aligned.String(), ""))
-	return err
-}
-
-type printer struct {
-	w   io.Writer
-	err error
-}
-
-func (p *printer) printf(format string, args ...any) {
-	if p.err == nil {
-		_, p.err = fmt.Fprintf(p.w, format, args...)
-	}
+	return lines
 }

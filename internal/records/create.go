@@ -45,6 +45,19 @@ type NewSpike struct {
 	Uncertainties string
 }
 
+type NewBug struct {
+	Iteration int
+	Title     string
+	Priority  string
+	DependsOn []int
+	Origin    string
+	Theme     string
+	CreatedAt string
+	Evidence  string
+	// With none, the bug has no such section.
+	AcceptanceCriteria string
+}
+
 type given struct{ name, text string }
 
 func NewProject(label, repository string) (File, error) {
@@ -79,13 +92,24 @@ func (p Project) NewSpike(asked NewSpike) (File, error) {
 	}, given{uncertainties, asked.Uncertainties})
 }
 
-func (p Project) createItem(itemType string, iteration int, fields []given, text given) (File, error) {
+func (p Project) NewBug(asked NewBug) (File, error) {
+	texts := []given{{evidence, asked.Evidence}}
+	if asked.AcceptanceCriteria != "" {
+		texts = append(texts, given{acceptanceCriteria, asked.AcceptanceCriteria})
+	}
+	return p.createItem(bug, asked.Iteration, []given{
+		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
+		{"origin", asked.Origin}, {"theme", asked.Theme},
+	}, texts...)
+}
+
+func (p Project) createItem(itemType string, iteration int, fields []given, texts ...given) (File, error) {
 	home, err := p.iteration(iteration)
 	if err != nil {
 		return File{}, err
 	}
 	fields = slices.Insert(fields, 1, given{"status", "pending"})
-	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem()+1), fields, text)
+	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem()+1), fields, texts...)
 }
 
 func (p Project) iteration(number int) (Iteration, error) {

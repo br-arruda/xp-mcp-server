@@ -55,12 +55,12 @@ func TestAMoveThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 7"})
 	before := files(t)
 	for says, move := range map[string]core.ItemMove{
-		"only a pending story changes iteration":          {Number: "1", Iteration: "2"},
-		"story 2 is already in iteration 1":               {Number: "2", Iteration: "1"},
-		`moving a story needs the argument "iteration"`:   {Number: "2"},
-		"a story or spike goes only to an open iteration": {Number: "2", Iteration: "3"},
-		"iteration 9 does not exist":                      {Number: "2", Iteration: "9"},
-		`"S001" is not the number of an iteration`:        {Number: "2", Iteration: "S001"},
+		"only a pending story changes iteration":               {Number: "1", Iteration: "2"},
+		"story 2 is already in iteration 1":                    {Number: "2", Iteration: "1"},
+		`moving a story needs the argument "iteration"`:        {Number: "2"},
+		"a story, spike or bug goes only to an open iteration": {Number: "2", Iteration: "3"},
+		"iteration 9 does not exist":                           {Number: "2", Iteration: "9"},
+		`"S001" is not the number of an iteration`:             {Number: "2", Iteration: "S001"},
 	} {
 		move.Version = readItem(t, workspace, move.Number).Version
 		checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(move)), says)

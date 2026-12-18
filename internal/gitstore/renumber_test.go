@@ -149,3 +149,18 @@ func TestTheLinkToACommitOfThisHostIsGivenOnlyWhenItWasSent(t *testing.T) {
 		there.mustExchange(t)
 	}
 }
+
+func TestABugWithTheNumberOfAnItemThatWasSentIsStillABugWithTheNextOne(t *testing.T) {
+	const bug = "---\ntitle: It stops\nstatus: pending\n---\n\n## Evidence\n\nIt stops.\n"
+	here, there, _ := twoHosts(t)
+	mustWrite(t, there.Store, "create 3", "sample/it01/S003.md", titled("three from there"))
+	there.mustExchange(t)
+	mustWrite(t, here.Store, "create 3", "sample/it01/B003.md", bug)
+
+	out := here.mustExchange(t)
+
+	if len(out.Renumbered) != 1 || out.Renumbered[0].Type != "bug" || out.Renumbered[0].To != 4 {
+		t.Errorf("renumbered = %+v, want the bug 3 as 4", out.Renumbered)
+	}
+	checkContent(t, here.root, "sample/it01/B004.md", bug)
+}

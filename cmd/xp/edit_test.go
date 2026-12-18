@@ -10,7 +10,7 @@ import (
 
 // The path of the file comes after it.
 const changedElsewhere = `story 1 changed since it was read, and nothing was changed; this is the story now:` + "\n" +
-	"Story 1: Changed elsewhere\nIteration: 1\nStatus: pending\nFile: "
+	"# Story 1: Changed elsewhere\n\n- **Iteration:** 1\n- **Status:** pending\n- **File:** "
 
 func TestAChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 	workspace, read := storyChangedElsewhere(t)

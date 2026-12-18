@@ -27,7 +27,7 @@ func TestTheTextOfARecordIsAllThatIsBelowItsFields(t *testing.T) {
 		t.Errorf("ReadText() of the iteration = %+v, want it empty with its path and version", iteration)
 	}
 	for says, name := range map[string]core.ItemName{
-		"1 is a story, not a spike": {Number: "1", Type: "spike"}, "story or spike 7 does not exist": {Number: "7"},
+		"1 is a story, not a spike": {Number: "1", Type: "spike"}, "story, spike or bug 7 does not exist": {Number: "7"},
 		"iteration 7 does not exist": {Number: "7", Type: "iteration"},
 	} {
 		checkRefused(t, "ReadText()", errorOf(workspace.ReadText(name)), says)

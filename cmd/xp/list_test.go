@@ -32,17 +32,18 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 	none, _, _ := runXP(t, checkout, "list", "iterations", "--project", "feature-a", "--status", "closed")
 
 	date := core.LocalTime(closed.ClosedAt)
-	want := "Project feature-a\n\n" +
-		"NUMBER  STATUS  ENDING    CLOSED" + strings.Repeat(" ", len(date)-len("CLOSED")) + "  IN PROGRESS  READY  WAITING  DONE  DISCARDED  TITLE\n" +
-		"1       closed  finished  " + date + "  0            0      0        1     0          First\n" +
-		"2       open    -         -" + strings.Repeat(" ", len(date)-1) + "  0            1      1        0     0          Second\n"
-	if listed != want || stderr != "" || status != 0 {
+	want := "# Project feature-a\n\n" +
+		"| NUMBER | STATUS | ENDING | CLOSED | IN PROGRESS | READY | BLOCKED | WAITING | DONE | DISCARDED | TITLE |\n" +
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | closed | finished | " + date + " | 0 | 0 | 0 | 0 | 1 | 0 | First |\n" +
+		"| 2 | open | - | - | 0 | 1 | 0 | 1 | 0 | 0 | Second |\n"
+	if unpadded(listed) != want || stderr != "" || status != 0 {
 		t.Errorf("xp list iterations: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
-	if !strings.Contains(open, "\n2 ") || strings.Contains(open, "\n1 ") {
+	if !strings.Contains(open, "\n| 2 ") || strings.Contains(open, "\n| 1 ") {
 		t.Errorf("xp list iterations --status open printed %q, want only iteration 2", open)
 	}
-	if !strings.Contains(none, "\n1 ") || strings.Contains(none, "\n2 ") {
+	if !strings.Contains(none, "\n| 1 ") || strings.Contains(none, "\n| 2 ") {
 		t.Errorf("xp list iterations --status closed printed %q, want only iteration 1", none)
 	}
 }
@@ -62,29 +63,29 @@ func TestListItemsPrintsTheStoriesAndSpikesInTheOrderOfTheBacklogAndStoriesOrSpi
 		args []string
 		want string
 	}{
-		{[]string{"list", "items"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
-			"2       spike  1          normal    ready   30min     Spike one\n" +
-			"1       story  1          normal    done    2         Story one\n" +
-			"3       story  2          normal    ready   -         Story two\n"},
-		{[]string{"list", "stories", "--status", "pending"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
-			"3       story  2          normal    ready   -         Story two\n"},
-		{[]string{"list", "spikes", "--project", "feature-a"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
-			"2       spike  1          normal    ready   30min     Spike one\n"},
-		{[]string{"list", "items", "--iteration", "2"}, "Project feature-a\n\n" +
-			"NUMBER  TYPE   ITERATION  PRIORITY  STATUS  ESTIMATE  TITLE      NEEDS\n" +
-			"3       story  2          normal    ready   -         Story two\n"},
+		{[]string{"list", "items"}, "# Project feature-a\n\n" +
+			"| NUMBER | TYPE | ITERATION | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+			"| 2 | spike | 1 | normal | ready | 30min | Spike one | |\n" +
+			"| 1 | story | 1 | normal | done | 2 | Story one | |\n" +
+			"| 3 | story | 2 | normal | ready | - | Story two | |\n"},
+		{[]string{"list", "stories", "--status", "pending"}, "# Project feature-a\n\n" +
+			"| NUMBER | TYPE | ITERATION | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+			"| 3 | story | 2 | normal | ready | - | Story two | |\n"},
+		{[]string{"list", "spikes", "--project", "feature-a"}, "# Project feature-a\n\n" +
+			"| NUMBER | TYPE | ITERATION | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+			"| 2 | spike | 1 | normal | ready | 30min | Spike one | |\n"},
+		{[]string{"list", "items", "--iteration", "2"}, "# Project feature-a\n\n" +
+			"| NUMBER | TYPE | ITERATION | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+			"| 3 | story | 2 | normal | ready | - | Story two | |\n"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
-		if stdout != run.want || stderr != "" || status != 0 {
+		if unpadded(stdout) != run.want || stderr != "" || status != 0 {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.want)
 		}
 	}
 	_, stderr, status := runXP(t, checkout, "list", "items", "--status", "deleted")
-	if want := `xp list: unknown item status "deleted"; use one of "pending", "in_progress", "done", "discarded"` + "\n"; stderr != want || status != 1 {
+	if want := `xp list: unknown item status "deleted"; use one of "pending", "in_progress", "done", "discarded", "blocked"` + "\n"; stderr != want || status != 1 {
 		t.Errorf("xp list items --status deleted: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 }
@@ -139,7 +140,7 @@ func TestEveryListIsNarrowedByTheLocalDaysOfTheCreationAndOfTheConclusionBothEnd
 			t.Errorf("xp list %q answered %v, want %v", run.args, numbers, run.want)
 		}
 	}
-	if none, want := mustRun(t, checkout, "list", "iterations", "--closed-until", "2026-12-17"), "Project feature-a\n\nThere is no iteration of those days in this project.\n"; none != want {
+	if none, want := mustRun(t, checkout, "list", "iterations", "--closed-until", "2026-12-17"), "# Project feature-a\n\nThere is no iteration of those days in this project.\n"; none != want {
 		t.Errorf("xp list iterations of days with none printed %q, want %q", none, want)
 	}
 	_, stderr, status := runXP(t, checkout, "list", "items", "--closed-since", "yesterday")
@@ -173,7 +174,7 @@ func TestAListOfSectionsHasTheItemsInTheOrderInWhichTheyWereDoneAndThenWhatIsOpe
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithOutcomes(t, checkout)
 	const (
-		project = "Project feature-a\n"
+		project = "# Project feature-a\n"
 		first   = "\n# Spike 2: Spike one\n"
 		last    = "\n# Story 1: Story one\n"
 	)
@@ -216,12 +217,12 @@ func TestAnItemDoneBeforeThereWereDecisionsAndResultsSaysThatItHasNone(t *testin
 	} {
 		printed, stderr, status := runXP(t, checkout, "list", "items", "--only", only)
 		if want == "" {
-			if refused := `xp list: no story or spike chosen has a section "notes by hand"; they have "Acceptance criteria", "Notes, by hand"` + "\n"; printed != "" || stderr != refused || status != 1 {
+			if refused := `xp list: no story, spike or bug chosen has a section "notes by hand"; they have "Acceptance criteria", "Notes, by hand"` + "\n"; printed != "" || stderr != refused || status != 1 {
 				t.Errorf("xp list items --only %q printed %q, error output %q, exit status %d; want nothing, %q and 1", only, printed, stderr, status, refused)
 			}
 			continue
 		}
-		if want = "Project feature-a\n\n# Story 1: Story one\n" + want; printed != want {
+		if want = "# Project feature-a\n\n# Story 1: Story one\n" + want; printed != want {
 			t.Errorf("xp list items --only %q printed\n%s\nwant\n%s", only, printed, want)
 		}
 	}
@@ -237,7 +238,7 @@ func TestAListOfSectionsSaysWhichFileCouldNotBeReadAndNotThatItHasNoSection(t *t
 	listed := mustRun(t, checkout, "list", "items", "--only", "result")
 	asJSON := decode(t, mustRun(t, checkout, "list", "items", "--only", "result", "--output", "json"))["items"].([]any)[0].(map[string]any)
 
-	if strings.Contains(listed, "It has no") || !strings.Contains(listed, "\n\nIts sections cannot be read; what to correct in its file is below.\n\nTo correct by hand:\n  "+story+":1: ") {
+	if strings.Contains(listed, "It has no") || !strings.Contains(listed, "\n\nIts sections cannot be read; what to correct in its file is below.\n\n**To correct by hand:**\n\n- "+story+":1: ") {
 		t.Errorf("xp list items --only printed\n%s\nwant that the sections of story 1 cannot be read, and what to correct", listed)
 	}
 	if asJSON["is_unreadable"] != true || asJSON["missing_sections"] != nil {
@@ -293,10 +294,10 @@ func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {
 
 	listed, stderr, status := runXP(t, checkout, "list", "projects")
 
-	if want := "There is no project in this repository.\n"; none != want {
+	if want := "# Projects\n\nThere is no project in this repository.\n"; none != want {
 		t.Errorf("xp list projects without projects printed %q, want %q", none, want)
 	}
-	if want := "LABEL\nfeature-a\nfeature-b\n"; listed != want || stderr != "" || status != 0 {
+	if want := "# Projects\n\n| LABEL     |\n| --------- |\n| feature-a |\n| feature-b |\n"; listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list projects: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
 }
@@ -316,7 +317,7 @@ func TestListProjectsListsAProjectThatIsNotOfThisRepositoryWithItsProblem(t *tes
 	asJSON := mustRun(t, checkout, "list", "projects", "--output", "json")
 
 	problem := `project "feature-b" belongs to the repository other.example/acme/sample, not to example.com/acme/sample`
-	if want := "LABEL\nfeature-a\nfeature-b\n\nTo correct by hand:\n  " + problem + "\n"; listed != want || stderr != "" || status != 0 {
+	if want := "# Projects\n\n| LABEL     |\n| --------- |\n| feature-a |\n| feature-b |\n\n**To correct by hand:**\n\n- " + problem + "\n"; listed != want || stderr != "" || status != 0 {
 		t.Errorf("xp list projects: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
 	want := map[string]any{"projects": []any{
@@ -341,7 +342,7 @@ func TestARecordThatHasToBeCorrectedIsSaidByEveryListThatHasIt(t *testing.T) {
 	}
 
 	for _, args := range [][]string{{"backlog"}, {"list", "items"}, {"list", "iterations"}, {"show", "iteration", "1"}, {"show", "1"}} {
-		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, "\n\nTo correct by hand:\n  "+story+":3: ") {
+		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, "\n\n**To correct by hand:**\n\n- "+story+":3: ") {
 			t.Errorf("xp %v printed %q, want what to correct in %s", args, printed, story)
 		}
 	}
@@ -356,15 +357,15 @@ func TestAListWithNothingInItSaysSoInsteadOfPrintingAnEmptyTable(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"list", "iterations"}, "Project feature-a\n\nThere is no iteration in this project.\n"},
-		{[]string{"list", "iterations", "--status", "closed"}, "Project feature-a\n\nThere is no closed iteration in this project.\n"},
-		{[]string{"list", "items"}, "Project feature-a\n\nThere is no story or spike to list in this project.\n"},
-		{[]string{"list", "stories"}, "Project feature-a\n\nThere is no story to list in this project.\n"},
-		{[]string{"list", "spikes", "--status", "done"}, "Project feature-a\n\nThere is no spike to list in this project.\n"},
+		{[]string{"list", "iterations"}, "# Project feature-a\n\nThere is no iteration in this project.\n"},
+		{[]string{"list", "iterations", "--status", "closed"}, "# Project feature-a\n\nThere is no closed iteration in this project.\n"},
+		{[]string{"list", "items"}, "# Project feature-a\n\nThere is no story, spike or bug to list in this project.\n"},
+		{[]string{"list", "stories"}, "# Project feature-a\n\nThere is no story to list in this project.\n"},
+		{[]string{"list", "spikes", "--status", "done"}, "# Project feature-a\n\nThere is no spike to list in this project.\n"},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
-		if stdout != run.want || stderr != "" || status != 0 {
+		if unpadded(stdout) != run.want || stderr != "" || status != 0 {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, nothing and 0", run.args, stdout, stderr, status, run.want)
 		}
 	}
@@ -396,16 +397,16 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 	empty, _, _ := runXP(t, checkout, "show", "iteration", "--project", "feature-a", "2")
 	_, unknown, unknownStatus := runXP(t, checkout, "show", "iteration", "9")
 
-	want := "Iteration 1: First\nStatus: closed\nCreated: " + core.LocalTime(closed.CreatedAt) + "\nClosed: " + core.LocalTime(closed.ClosedAt) + ", ended\n" +
-		"Reason: Spike 2 was not needed\nFile: " + closed.Path + "\n\n" +
-		"NUMBER  TYPE   PRIORITY  STATUS     ESTIMATE  TITLE      NEEDS\n" +
-		"1       story  normal    done       2         Story one\n" +
-		"2       spike  normal    discarded  30min     Spike one\n"
-	if shown != want || stderr != "" || status != 0 {
+	want := "# Iteration 1: First\n\n- **Status:** closed\n- **Created:** " + core.LocalTime(closed.CreatedAt) + "\n- **Closed:** " + core.LocalTime(closed.ClosedAt) + ", ended\n" +
+		"- **Reason:** Spike 2 was not needed\n- **File:** " + closed.Path + "\n\n" +
+		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | story | normal | done | 2 | Story one | |\n" +
+		"| 2 | spike | normal | discarded | 30min | Spike one | |\n"
+	if unpadded(shown) != want || stderr != "" || status != 0 {
 		t.Errorf("xp show iteration 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", shown, stderr, status, want)
 	}
-	if want := "Status: open\n"; !strings.Contains(empty, want) || !strings.HasSuffix(empty, "\nThere is no story or spike in this iteration.\n") {
-		t.Errorf("xp show iteration 2 printed %q, want it open and saying it has no story or spike", empty)
+	if want := "- **Status:** open\n"; !strings.Contains(empty, want) || !strings.HasSuffix(empty, "\nThere is no story, spike or bug in this iteration.\n") {
+		t.Errorf("xp show iteration 2 printed %q, want it open and saying it has no story, spike or bug", empty)
 	}
 	if want := `xp show: iteration 9 does not exist in project "feature-a"` + "\n"; unknown != want || unknownStatus != 1 {
 		t.Errorf("xp show iteration 9: error output %q, exit status %d; want %q and 1", unknown, unknownStatus, want)
@@ -429,14 +430,14 @@ func TestShowIterationDrawsTheTracksOfWhatIsOpenAndItsHelpSaysTheirLimits(t *tes
 	shown := mustRun(t, checkout, "show", "iteration", "1")
 	help := mustRun(t, checkout, "show", "iteration", "--help")
 
-	want := "NUMBER  TYPE   PRIORITY  STATUS       ESTIMATE  TITLE      NEEDS\n" +
-		"1       story  normal    in progress  2         Story one\n" +
-		"3       story  normal    ready        -         a\n" +
-		"2       story  normal    waiting      -         a          1\n" +
-		"4       story  normal    waiting      -         a          1, 3\n" +
-		"\nIn progress:\n  1  " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
-		"\nTracks (what is after a \">\" waits for all that is right before it; what no line puts in sequence can go in parallel):\n  1 > 2\n  1, 3 > 4\n"
-	if !strings.HasSuffix(shown, "\n\n"+want) {
+	want := "| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | story | normal | in progress | 2 | Story one | |\n" +
+		"| 3 | story | normal | ready | - | a | |\n" +
+		"| 2 | story | normal | waiting | - | a | 1 |\n" +
+		"| 4 | story | normal | waiting | - | a | 1, 3 |\n" +
+		"\n**In progress:**\n\n- 1: " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
+		"\n**Tracks** (what is after a `>` waits for all that is right before it; what no line puts in sequence can go in parallel):\n\n- 1 > 2\n- 1, 3 > 4\n"
+	if !strings.HasSuffix(unpadded(shown), "\n\n"+want) {
 		t.Errorf("xp show iteration 1 printed %q, want it to end with %q", shown, want)
 	}
 	if !strings.Contains(help, "A number in more than one line is the same item") {

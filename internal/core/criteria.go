@@ -11,7 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// Marks are of the acceptance criteria of a story, by their places in the section, from 1.
+// Marks are of the acceptance criteria of a story or a bug, by their places in the section, from 1.
 type Marks struct {
 	Met    []int
 	NotMet []int
@@ -39,8 +39,8 @@ func (m Marks) withMarks(held records.Item, fields map[string]any) (map[string]a
 	if m.AreNone() {
 		return fields, nil
 	}
-	if held.Type != storyType {
-		return nil, fmt.Errorf("a %s has no acceptance criteria to mark", held.Type)
+	if len(held.Criteria()) == 0 {
+		return nil, fmt.Errorf("%s %d has no acceptance criteria to mark", held.Type, held.Number)
 	}
 	if _, isGiven := fields[criteriaField]; isGiven {
 		return nil, fmt.Errorf("give either the acceptance criteria whole, with their boxes, or the places of the ones to mark, not both")
@@ -60,7 +60,7 @@ func (m Marks) refuse(held records.Item) error {
 	criteria := held.Criteria()
 	for _, place := range slices.Concat(m.Met, m.NotMet) {
 		if place < 1 || place > len(criteria) {
-			return fmt.Errorf("story %d has no acceptance criterion %d; they go from 1 to %d, in the order of the section", held.Number, place, len(criteria))
+			return fmt.Errorf("%s %d has no acceptance criterion %d; they go from 1 to %d, in the order of the section", held.Type, held.Number, place, len(criteria))
 		}
 		if slices.Contains(m.Met, place) && slices.Contains(m.NotMet, place) {
 			return fmt.Errorf("the acceptance criterion %d is given both as met and as not met", place)
@@ -110,10 +110,10 @@ func refuseNotMet(held records.Item) error {
 	if len(notMet) == 0 {
 		return nil
 	}
-	return fmt.Errorf("story %d cannot be done while these acceptance criteria are not met:%s\n"+
+	return fmt.Errorf("%s %d cannot be done while these acceptance criteria are not met:%s\n"+
 		"With change_item or xp edit, mark as met each one that was verified, and one that starts with (client) only after the person "+
 		"validated it: ask them. Take out one that will not be met, and write why in the decisions",
-		held.Number, listedCriteria(notMet))
+		held.Type, held.Number, listedCriteria(notMet))
 }
 
 // isDayGone is of a day as 2026-12-17 that is not after today, on this host.

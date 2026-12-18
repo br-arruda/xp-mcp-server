@@ -96,23 +96,29 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 		t.Fatal(err)
 	}
 
-	want := `Project feature-a
+	want := `# Project feature-a
 
-Iteration 6: The records in git    3 of 9 done
+## Iteration 6: The records in git
 
-  NUMBER  TYPE  PRIORITY  STATUS       ESTIMATE  CREATED     TITLE                      NEEDS
-  78      S     normal    in progress  5 points  2026-12-16  Remote, offline first
-  80      S     normal    in progress  -         2026-12-16  By hand
-  84      S     high      ready        1 point   2026-12-14  Priority and dependencies
-  9       K     low       ready        2h        2026-12-15  Worktrees
-  83      S     high      waiting      -         2026-12-16  Skill and decisions        84, 9
-  85      S     normal    -            3 points  -           -
+3 of 9 done
 
-  In progress:
-    78  on a-machine-with-a-long-name, by "agent 7", since 2026-12-16 22:32
-    80  nobody is known to have it
+| NUMBER | TYPE | PRIORITY | STATUS      | ESTIMATE | CREATED    | TITLE                     | NEEDS |
+| ------ | ---- | -------- | ----------- | -------- | ---------- | ------------------------- | ----- |
+| 78     | S    | normal   | in progress | 5        | 2026-12-16 | Remote, offline first     |       |
+| 80     | S    | normal   | in progress | -        | 2026-12-16 | By hand                   |       |
+| 84     | S    | high     | ready       | 1        | 2026-12-14 | Priority and dependencies |       |
+| 9      | K    | low      | ready       | 2h       | 2026-12-15 | Worktrees                 |       |
+| 83     | S    | high     | waiting     | -        | 2026-12-16 | Skill and decisions       | 84, 9 |
+| 85     | S    | normal   | -           | 3        | -          | -                         |       |
 
-Iteration 7: Nothing open    1 of 1 done
+**In progress:**
+
+- 78: on a-machine-with-a-long-name, by "agent 7", since 2026-12-16 22:32
+- 80: nobody is known to have it
+
+## Iteration 7: Nothing open
+
+1 of 1 done
 `
 	if out.String() != want {
 		t.Errorf("writeBacklog() printed\n%s\nwant\n%s", out.String(), want)
@@ -126,7 +132,7 @@ func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := "Project feature-a\n\nThere is no open iteration in this project.\n"; out.String() != want {
+	if want := "# Project feature-a\n\nThere is no open iteration in this project.\n"; out.String() != want {
 		t.Errorf("writeBacklog() printed %q, want %q", out.String(), want)
 	}
 }

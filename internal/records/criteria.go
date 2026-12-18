@@ -49,7 +49,7 @@ var (
 // Outside a list GitHub shows no box, so a mark there counts for nothing until the line is a criterion of a list.
 var boxWithNoList = regexp.MustCompile(`^ {0,3}(\[[ xX]?\])[\s\p{Zs}]+`)
 
-// Criteria answers none for what is not a story.
+// Criteria answers none for a spike.
 func (i Item) Criteria() []Criterion {
 	return criteriaOf(inAList(i.AcceptanceCriteria, false))
 }

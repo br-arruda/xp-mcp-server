@@ -7,7 +7,8 @@ line. Revised in place on 2026-12-16, with another title and file name: markdown
 place of SQLite with a JSON document; xp gives the numbers; the order is computed. Revised in place on
 2026-12-17: an item is done only with its result, and with its decisions or the word that there were none; an
 acceptance criterion is a box to tick, and a story is done only with all of them met; what is left to validate is
-listed in one view, and the backlog counts what waits for the person
+listed in one view, and the backlog counts what waits for the person; the bug is an item of its own; an open item
+may be blocked
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
@@ -25,6 +26,7 @@ says another (ADR-002). A repository may hold the projects of many repositories 
   it06/
     iteration.md
     S066.md
+    B112.md
     K074/
       README.md
 ```
@@ -39,9 +41,27 @@ problem to correct, with its file and line.
 (ADR-002) and the number, when it was not given; it is written because both may be others later. xp never
 checks the commit, and shows it as given. Code beside the report needs no field: xp looks at the folder.
 
+**The bug.** A defect has to be solved before the work goes on, and its investigation needs a place. So a bug is
+an item of its own, `B112.md`, with the fields of a story but the points.
+
+- Its section `Evidence` is needed from the creation: what was seen (the message, the log or the command, with secrets taken
+  out), where, and what was expected. It is one text, and xp refuses only an empty one, for it cannot judge the prose. Output is
+  allowed there, because it is the symptom.
+- Its findings are the path followed, with what was ruled out and how, and the root cause, apart from the symptom. They are
+  written while the bug is open, as the decisions are. The root cause is under a heading of level 3 in them,
+  `### Root cause`, so that `done` is refused without it; its name is a setting (ADR-005). A cause that was not proven is said
+  as a hypothesis.
+- Acceptance criteria are optional, and follow the rules below when there are some. A commit is never asked for: the cause may be
+  outside the project, and the result says so. A bug that was none is discarded, and keeps its findings.
+- An open bug comes before all the rest: first in its iteration, also when it waits, and as `next`, over what is in
+  progress and over an iteration that comes before. One that waits, or that another host has, is not `next`. Among the bugs
+  the order is the usual one.
+- What was in progress stays so, and nothing is written in it. The answer to the start of a bug names what is in
+  progress on that host, and the answer to its end names it again, to be resumed.
+
 **The decisions and the result.** A decision that mattered to the owner was once left in the text of a
 conversation. So an item has the section `Decisions`, each with its reason, written when it is taken, and
-`Result`, what came out; a spike keeps its findings, with the detail. They are given with the change to `done`, or
+`Result`, what came out; a spike and a bug keep their findings, with the detail. They are given with the change to `done`, or
 are already in the file. When there was no decision, the field `decisions: none` says so, and there is no such section: a
 reader tells it from one that was forgotten. The evidence in both is permalinks: a link to a file, a folder or a
 commit of the repository of the code, or of the one of the records, is refused without a full commit, in the forms that GitHub
@@ -66,16 +86,30 @@ and xp marks by its place.
   write, with its form. What the person ticks in an editor
   needs no day: it is their hand. An edit that takes `(client)` out, followed by another that ticks the criterion, is not
   refused: the history shows both.
-- `done` is refused while one is not met, naming each, and of a story with no criterion. One that will not be met is taken out, with the reason in the
+- `done` is refused while one is not met, naming each, and of a story with no criterion; a bug may have none. One that will not be met is taken out, with the reason in the
   decisions. The uncertainties of a spike have no boxes: its findings answer them.
-- What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`: the criteria not met of the open stories of
-  the open iterations, each story with how many are met. The iterations come in their order, and in each first the stories that
+- What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`: the criteria not met of the open items of
+  the open iterations, each item with how many are met. The iterations come in their order, and in each first the items that
   hold back the most open items of any iteration, directly or through others, then the priority, then the order of the backlog;
   a done item holds nothing back. Across iterations it would put the refinements of a later one before the work of the first. `xp backlog` and
   `read_backlog` count in one line the criteria of `(client)` not met, so that neither the person nor the assistant of a new
   session misses them, and say nothing when there are none.
 
-**Numbers.** Stories and spikes share one sequence in the project, and iterations have their own. xp
+**The block.** An item that waits for something outside the backlog (a person, another machine, a service) has two fields:
+`blocked`, the reason, and `blocked_at`, the date, which xp writes. What waits for another item is said by `depends_on` alone.
+
+- It is no status: the item stays pending or in progress, and so goes back to where it was by itself. The lists show
+  it as `blocked` in the place of that, and are narrowed to it.
+- A reason is needed: an empty value takes both fields away, a blank one is refused, and so is the field left empty in a file.
+  Another reason keeps the date of the first.
+- It is never `next`, also when it is a bug or in progress, and its start is refused with the reason, also with `take_over`. To go on,
+  the block is taken away first, with the yes of the person; no flag starts it in one step.
+- It is open: it keeps its iteration from closing, and what depends on it waits. `done` and `discarded` are accepted and take
+  the block away, because the answer of the person ended it; git has what it was. In a closed item, where a join of two hosts may
+  leave the fields, they say nothing.
+- What a bug interrupts does not name it, because it cannot be resumed.
+
+**Numbers.** Stories, spikes and bugs share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
 
 **A person is a writer too.** A record may be edited, created or moved with any editor. xp judges the
@@ -83,8 +117,8 @@ state it finds and points at what to correct; a broken file hides no other, and 
 be read of it.
 
 **The order is computed.** An item has a `priority` (high, normal or low) and `depends_on`, the numbers
-of what has to be done before it. The backlog has, in this order, what is in progress, what is ready and
-what waits, each group by priority and number, and says which item is `next`. An iteration shows its
+of what has to be done before it. The backlog has, in this order, what is in progress, what is ready, what is blocked and
+what waits, each group by priority and number, with the open bugs before all that, and says which item is `next`. An iteration shows its
 tracks: what goes in sequence, and so what can go in parallel.
 
 **The order is judged, and only proposals come of it.** Of what is open, `xp check`, and an iteration for its
@@ -99,14 +133,14 @@ changes the item takes the version of the caller's last read; when the item is a
 changes and the answer has the item as it is now. Adding to the end of a text takes no version, because it
 overwrites nothing; when it would change a section of the item, it is refused.
 
-**Deletion.** Deleting a story or a spike sets the status `deleted` and keeps the file, with the status it
+**Deletion.** Deleting an item sets the status `deleted` and keeps the file, with the status it
 had and the date. It is left out of every list and count, and its number stays taken. Only the command
 line deletes, lists the deleted and recovers; a recovery gives back the status the item had, and a
 closed iteration takes back only what agrees with it.
 
 **The methodology's invariants** are enforced by xp at each write: a number is never reused, a done or
-discarded item never changes again, a discard requires a reason, a spike is concluded with its findings, an
-item is done only with its result, and with its decisions or the word that there were none, a story only with
+discarded item never changes again, a discard requires a reason, a spike is concluded with its findings, a bug with its root cause, an
+item is done only with its result, and with its decisions or the word that there were none, a story or a bug only with
 every acceptance criterion met, an iteration closes only whole and never reopens.
 
 ## Alternatives considered
@@ -135,6 +169,10 @@ every acceptance criterion met, an iteration closes only whole and never reopens
   join with what other hosts have open.
 - A criterion that is given up marked as such in its place — rejected: the decisions already say why, and the section
   says what the story is.
+- Blocked as a fifth status — rejected: the item would not know whether to go back to pending or to in progress.
+- A bug as a story with a theme, or with a section more — rejected: it has its own path, and comes first.
+- The root cause as a section of its own, or as an argument of its own — rejected: it belongs to the findings,
+  and one text is the simplest thing to give and to read.
 - Deletion as a tool of the MCP server — rejected by the owner because of the risk: an assistant must
   not be able to take a record out of sight, nor to bring one back.
 - A recovery to any status — rejected because a done item would be left without its date, or a concluded
@@ -144,6 +182,7 @@ every acceptance criterion met, an iteration closes only whole and never reopens
 - Every file of a project is read at each command; there is no index to go out of date.
 - xp 0.4.0 reads the boxes as text of the criteria and changes none by itself. It also concludes a story with one not
   met, so every host needs the new version for the rule to hold.
+- xp 0.5.0 takes the two fields of a block for a mistake, and does not write to that item, so every host needs the new version.
 - The invariants hold for what xp writes. A person can write anything by hand, and xp shows as a problem
   only what it can see in the files as they are.
 - Two callers that read the same item and both write: the second is refused and has to read again and

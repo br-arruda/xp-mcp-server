@@ -31,7 +31,7 @@ func editItem(args []string, stdout io.Writer) error {
 	if errors.As(err, &asked) {
 		asked.note = "Without field flags it opens $EDITOR on the whole file of the item, the fields on top and the text below, and writes what was saved. " + draftNote + " " +
 			`All the items of an iteration, or of the project, are opened together, as a folder, with "xp edit iteration <number>" and "xp edit project". ` +
-			`The text alone of a story, a spike or an iteration is edited with "xp edit text [story|spike|iteration] <number>", ` +
+			`The text alone of a story, a spike, a bug or an iteration is edited with "xp edit text [story|spike|bug|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
 			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
 			`the heading of a section with "xp edit settings --heading <text> <section>", ` +
@@ -58,7 +58,7 @@ func editItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, func() error { return writeItem(stdout, item) })
+	return writeRecord(stdout, *output, item, inMarkdown(stdout, func(w io.Writer) error { return writeItem(w, item) }))
 }
 
 const codeUsage = "where a spike has its code in the repository of the code: `<branch>@<commit>`, and :<folder> after it when the folder is not the usual one"
@@ -68,9 +68,12 @@ func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fiel
 	textFlag(flags, fields, "title", "title", "the new title")
 	storyFlags(flags, fields)
 	spikeFlags(flags, fields)
+	evidenceFlag(flags, fields)
+	textFlag(flags, fields, "findings", "findings", "the findings of a bug so far, one markdown text: the path followed, with what was ruled out and how, and the root cause")
 	textFlag(flags, fields, "code", "code", codeUsage)
 	textFlag(flags, fields, "decisions", "decisions", `all the decisions taken on the way, each with its reason, or "none"`)
 	textFlag(flags, fields, "result", "result", "what came out, in a few lines")
+	textFlag(flags, fields, "blocked", "blocked", `the reason why the item waits for something outside the backlog, such as a person, a machine or a service; "" takes the block away`)
 	commonFlags(flags, fields)
 	return project, output, fields
 }
@@ -107,7 +110,7 @@ func editInEditor(workspace core.Workspace, name core.ItemName, output outputFor
 		write: func(saved texts) (func() error, error) {
 			item, err := workspace.ChangeItemFile(core.FileChange{Project: name.Project, Number: name.Number, Read: read.Content, Content: saved[""].Text})
 			return func() error {
-				return writeRecord(stdout, output, item, func() error { return writeItem(stdout, item) })
+				return writeRecord(stdout, output, item, inMarkdown(stdout, func(w io.Writer) error { return writeItem(w, item) }))
 			}, err
 		},
 	}.run()
@@ -133,5 +136,5 @@ func shownIfStale(workspace core.Workspace, read core.Item, project string, err 
 		return err
 	}
 	return fmt.Errorf("%s %d changed since it was read, and nothing was changed; this is the %s now:\n%s",
-		current.Type, current.Number, current.Type, strings.TrimSuffix(shown.String(), "\n"))
+		current.Type, current.Number, current.Type, strings.TrimSuffix(visible(shown.String()), "\n"))
 }

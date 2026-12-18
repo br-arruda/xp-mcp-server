@@ -11,8 +11,8 @@ in a folder the request names.
 ## Before delegating
 
 1. Confirm with the client the behaviour, the acceptance and the decisions still missing. The
-   writer does not talk to the client. In a bug, the questions of "Understand" are yours; the
-   reading of the code and the hypotheses go with the writer.
+   writer does not talk to the client. In a bug, the evidence and the records are yours; the
+   investigation goes with the writer.
 2. Set the item to `in_progress` in the server, with `by`, unless you are resuming yours. A
    refusal or an `already_started` means that somebody else has it: stop
    ([records.md](records.md)).
@@ -25,8 +25,8 @@ in a folder the request names.
 
 Write the complete request, in this order:
 
-- **Story:** number, title and acceptance criteria, in full. For a bug: the symptom, how to
-  reproduce it and what the client confirmed. For a spike: its uncertainties, its time box
+- **Story:** number, title and acceptance criteria, in full. For a bug: its evidence
+  and what the client confirmed. For a spike: its uncertainties, its time box
   and its limits.
 - **Confirmed decisions** of the conversation that affect the change, one per line.
 - **Rules:** the paths of the project contract and of the pertinent recorded decisions.

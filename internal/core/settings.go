@@ -16,14 +16,22 @@ import (
 
 const (
 	criteriaField      = "acceptance_criteria"
+	evidenceField      = "evidence"
 	uncertaintiesField = "uncertainties"
 	findingsField      = "findings"
+	rootCauseField     = "root_cause"
 	decisionsField     = "decisions"
 	resultField        = "result"
+
+	blockedField   = "blocked"
+	blockedAtField = "blocked_at"
 )
 
 // They are the names xp gives to the sections; a project may give others to their headings.
-var sectionNames = []string{criteriaField, uncertaintiesField, findingsField, decisionsField, resultField}
+var sectionNames = []string{criteriaField, evidenceField, uncertaintiesField, findingsField, decisionsField, resultField}
+
+// headingNames has also the one of the heading inside the findings of a bug.
+var headingNames = append(slices.Clone(sectionNames), rootCauseField)
 
 type Settings struct {
 	Project string `json:"project"`
@@ -188,17 +196,18 @@ func (d *draft) changeSettings(change SettingsChange) error {
 
 // The records keep the heading they have, so under another name their texts would not be found.
 func (d *draft) refuseSectionInUse(change SettingsChange) error {
-	heading := d.project.Settings.Sections[change.Section]
+	heading, marks := d.project.Settings.Sections[change.Section], "## "
+	if change.Section == rootCauseField {
+		marks = "### "
+	}
 	if strings.EqualFold(heading, change.Heading) {
 		return nil
 	}
 	var using []string
 	for _, item := range allItems(d.project) {
-		texts := map[string]string{
-			criteriaField: item.AcceptanceCriteria, uncertaintiesField: item.Uncertainties, findingsField: item.Findings,
-			decisionsField: item.Decisions, resultField: item.Result,
-		}
-		if text := texts[change.Section]; text != "" && text != records.NoDecisions {
+		text := sectionTexts(item)[change.Section]
+		hasCause := change.Section == rootCauseField && item.Type == bugType && d.project.HasRootCause(item.Findings)
+		if hasCause || text != "" && text != records.NoDecisions {
 			using = append(using, fmt.Sprint(item.Number))
 		}
 	}
@@ -207,7 +216,7 @@ func (d *draft) refuseSectionInUse(change SettingsChange) error {
 	}
 	return fmt.Errorf("the heading of the section %s is already %q in the records %s, whose texts would not be found under another, so "+
 		"nothing was changed; name the sections before the first record, or correct the headings and project.md together by hand",
-		change.Section, "## "+heading, strings.Join(using, ", "))
+		change.Section, marks+heading, strings.Join(using, ", "))
 }
 
 func (change SettingsChange) changesLanguage() bool {
@@ -282,8 +291,8 @@ func (change SettingsChange) refuseUnacceptedLanguage() error {
 }
 
 func (change SettingsChange) refuseUnacceptedSection() error {
-	if !slices.Contains(sectionNames, change.Section) {
-		return fmt.Errorf("the section %q is not one of %s", change.Section, strings.Join(sectionNames, ", "))
+	if !slices.Contains(headingNames, change.Section) {
+		return fmt.Errorf("the section %q is not one of %s", change.Section, strings.Join(headingNames, ", "))
 	}
 	if change.Heading == "" {
 		return fmt.Errorf("the heading of the section %q is empty; give the text its heading has in the records", change.Section)

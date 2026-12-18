@@ -225,7 +225,7 @@ func (p Project) setSection(d *document, accepted schema, name, text string) err
 			return problem
 		}
 	}
-	if text == "" && accepted.sections[wanted].needed == (need{}) {
+	if text == "" && !accepted.sections[wanted].needed.always {
 		if n >= 0 {
 			d.removeSection(found[n])
 		}

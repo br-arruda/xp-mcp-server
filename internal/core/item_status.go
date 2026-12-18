@@ -1,8 +1,11 @@
 package core
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -27,7 +30,7 @@ type StatusChange struct {
 
 func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
-	for _, given := range []*string{&change.Decisions, &change.Result} {
+	for _, given := range []*string{&change.Findings, &change.Decisions, &change.Result} {
 		if strings.TrimSpace(*given) == "" {
 			*given = ""
 		}
@@ -35,9 +38,9 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	if change.Status == statusInProgress {
 		w.BringNow(change.Project)
 	}
-	takenFrom := ""
+	takenFrom, toResume := "", ""
 	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
-		if err := checkStatusChange(held, change); err != nil {
+		if err := checkStatusChange(d.project, held, change); err != nil {
 			return err
 		}
 		if err := w.refuseStale(d, held, change.Version); err != nil {
@@ -47,6 +50,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		if held.Status == statusInProgress && change.Status == statusInProgress {
 			takenFrom = whoHas(held)
 		}
+		toResume = resumptionAround(d.project, held, change.Status)
 		d.says(held.Path, change.Status)
 		edits, err := editsOfStatus(change, now())
 		if err != nil {
@@ -57,14 +61,42 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		}
 		return d.edit(held.Path, edits...)
 	})
-	if err != nil || change.Status != statusInProgress || w.LostStart(item) {
+	if err != nil || change.Status == statusInProgress && w.LostStart(item) {
 		return item, err
+	}
+	item.ToResume = toResume
+	if change.Status != statusInProgress {
+		return item, nil
 	}
 	item.TakenFrom = takenFrom
 	if len(item.Needs) > 0 {
 		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
 	}
 	return item, err
+}
+
+// resumptionAround answers what else is in progress on this host when a bug starts, or is closed after it started, for the person to come
+// back to it, or nothing.
+func resumptionAround(project records.Project, changed records.Item, status string) string {
+	interrupts := status == statusInProgress || changed.Status == statusInProgress && status != statusPending
+	if changed.Type != bugType || !interrupts {
+		return ""
+	}
+	here, _ := hostName()
+	var others []string
+	for _, item := range planOf(project).inOrder(allItems(project)) {
+		if item.Status == statusInProgress && !item.IsBlocked() && item.Number != changed.Number && !isElsewhere(item.StartedOn, here) {
+			others = append(others, fmt.Sprintf("%s %d, %q", item.Type, item.Number, item.Title))
+		}
+	}
+	if len(others) == 0 {
+		return ""
+	}
+	when := "To be resumed, now that bug %d is closed: %s"
+	if status == statusInProgress {
+		when = "Interrupted, and to be resumed when bug %d is closed: %s"
+	}
+	return fmt.Sprintf(when, changed.Number, strings.Join(others, "; "))
 }
 
 func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
@@ -82,9 +114,9 @@ func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
 			edits = append(edits, records.SetField("started_by", change.By))
 		}
 	case statusDiscarded:
-		edits = append(edits, records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
+		edits = append(edits, records.RemoveField(blockedField), records.RemoveField(blockedAtField), records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
 	case statusDone:
-		edits = append(edits, records.SetField("closed_at", at))
+		edits = append(edits, records.RemoveField(blockedField), records.RemoveField(blockedAtField), records.SetField("closed_at", at))
 		if change.Findings != "" {
 			edits = append(edits, records.SetSection(findingsField, change.Findings))
 		}
@@ -110,7 +142,7 @@ func (e ArgumentError) Error() string {
 	return e.Before + `the argument "` + e.Argument + `"` + e.After
 }
 
-func checkStatusChange(item records.Item, change StatusChange) error {
+func checkStatusChange(project records.Project, item records.Item, change StatusChange) error {
 	if !slices.Contains(itemStatuses, change.Status) {
 		return unknownStatus(item.Type, change.Status, itemStatuses)
 	}
@@ -124,6 +156,10 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	} else if item.Status == change.Status {
 		return fmt.Errorf("%s %d is already %s since %s", item.Type, item.Number, item.Status, LocalTime(item.UpdatedAt))
 	}
+	if change.Status == statusInProgress && item.IsBlocked() {
+		return fmt.Errorf(`%s %d is blocked: %s; to start it, take the block away first, with the yes of the person: xp edit --blocked "" %[2]d, or change_item with "blocked" empty`,
+			item.Type, item.Number, BlockInWords(item.Blocked, item.BlockedAt))
+	}
 	if change.TakeOver && change.Status != statusInProgress {
 		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
 	}
@@ -134,24 +170,69 @@ func checkStatusChange(item records.Item, change StatusChange) error {
 	if !discards && change.Reason != "" {
 		return ArgumentError{Argument: "reason", After: " applies only to a discard"}
 	}
-	concludesASpike := item.Type == spikeType && change.Status == statusDone
-	if concludesASpike && change.Findings == "" {
-		return ArgumentError{Before: "concluding a spike needs ", Argument: findingsField}
-	}
-	if !concludesASpike && change.Findings != "" {
-		return ArgumentError{Argument: findingsField, After: " applies only to concluding a spike"}
-	}
-	if !concludesASpike && change.Code != "" {
+	if change.Code != "" && (item.Type != spikeType || change.Status != statusDone) {
 		return ArgumentError{Argument: "code", After: " applies only to concluding a spike"}
 	}
+	if err := checkFindings(project, item, change); err != nil {
+		return err
+	}
 	return checkOutcome(item, change)
+}
+
+// BlockInWords answers, in one line, the reason of a block and, unless a person wrote it with no date, since when it is.
+func BlockInWords(reason, at string) string {
+	reason = strings.Join(strings.Fields(reason), " ")
+	if at == "" {
+		return reason
+	}
+	return reason + " (since " + LocalTime(at) + ")"
+}
+
+func checkFindings(project records.Project, item records.Item, change StatusChange) error {
+	concludes := change.Status == statusDone
+	switch {
+	case item.Type == bugType && concludes:
+		return checkRootCause(project, item, change)
+	case item.Type == bugType && change.Findings != "":
+		return onlyToDone(findingsField)
+	case item.Type == spikeType && concludes && change.Findings == "":
+		return ArgumentError{Before: "concluding a spike needs ", Argument: findingsField}
+	case (item.Type != spikeType || !concludes) && change.Findings != "":
+		return ArgumentError{Argument: findingsField, After: " applies only to concluding a spike or a bug"}
+	}
+	return nil
+}
+
+func checkRootCause(project records.Project, item records.Item, change StatusChange) error {
+	if item.Findings != "" && change.Findings != "" {
+		return wouldReplace(item, findingsField)
+	}
+	findings := cmp.Or(item.Findings, change.Findings)
+	if project.HasRootCause(findings) {
+		return nil
+	}
+	heading := strconv.Quote("### " + project.Settings.Sections[rootCauseField])
+	const cause = ", what made it happen, apart from the symptom; one that was not proven is said as a hypothesis"
+	if findings == "" {
+		return ArgumentError{Before: "concluding a bug needs ", Argument: findingsField,
+			After: ": the path followed, with what was ruled out and how, and then, under a heading " + heading + cause}
+	}
+	where := ""
+	if item.Findings != "" {
+		where = "; write it there, with change_item or xp edit"
+	}
+	return errors.New("concluding a bug needs the root cause in its findings, under a heading " + heading + cause + where)
+}
+
+func onlyToDone(name string) error {
+	return ArgumentError{Argument: name, After: " applies only to the change to done; change the item to write it before"}
 }
 
 func checkOutcome(item records.Item, change StatusChange) error {
 	if change.Status != statusDone {
 		for name, given := range map[string]string{decisionsField: change.Decisions, resultField: change.Result} {
 			if given != "" {
-				return ArgumentError{Argument: name, After: " applies only to the change to done; change the item to write it before"}
+				return onlyToDone(name)
 			}
 		}
 		return nil

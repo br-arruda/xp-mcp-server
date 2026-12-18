@@ -19,8 +19,9 @@ type ItemChange struct {
 }
 
 var changeableFields = map[string][]string{
-	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "theme", "origin", "decisions", "result"},
-	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "theme", "origin", "decisions", "result"},
+	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "blocked", "theme", "origin", "decisions", "result"},
+	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "blocked", "theme", "origin", "decisions", "result"},
+	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "blocked", "theme", "origin", "decisions", "result"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
@@ -37,7 +38,8 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		if err != nil {
 			return err
 		}
-		edits, err := editsOf(d.project, held, fields)
+		at := now()
+		edits, err := editsOf(d.project, held, fields, at)
 		if err != nil {
 			return err
 		}
@@ -47,7 +49,7 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 			}
 		}
 		d.says(held.Path, change.what())
-		return d.edit(held.Path, append(edits, records.SetField("updated_at", now()))...)
+		return d.edit(held.Path, append(edits, records.SetField("updated_at", at))...)
 	})
 }
 
@@ -62,7 +64,7 @@ func (c ItemChange) what() string {
 	return strings.Join(what, ", ")
 }
 
-func editsOf(project records.Project, held records.Item, fields map[string]any) ([]records.Edit, error) {
+func editsOf(project records.Project, held records.Item, fields map[string]any, at string) ([]records.Edit, error) {
 	itemType := held.Type
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("give at least one field of the %s to change: %s", itemType, strings.Join(changeableFields[itemType], ", "))
@@ -92,10 +94,17 @@ func editsOf(project records.Project, held records.Item, fields map[string]any) 
 		switch {
 		case name == decisionsField:
 			edits = append(edits, editsOfDecisions(text)...)
+		case name == blockedField && text != "" && strings.TrimSpace(text) == "":
+			return nil, ArgumentError{Before: "a block needs a reason in ", Argument: blockedField, After: ": what the item waits for; nothing at all takes the block away"}
 		case slices.Contains(sectionNames, name):
 			edits = append(edits, records.SetSection(name, text))
 		case text == "":
 			edits = append(edits, records.RemoveField(name))
+			if name == blockedField {
+				edits = append(edits, editOfBlockedAt(held, "", at))
+			}
+		case name == blockedField:
+			edits = append(edits, records.SetField(name, text), editOfBlockedAt(held, text, at))
 		case name == "code":
 			edits = append(edits, editOfCode(project, held, text))
 		default:
@@ -103,6 +112,17 @@ func editsOf(project records.Project, held records.Item, fields map[string]any) 
 		}
 	}
 	return edits, nil
+}
+
+// editOfBlockedAt keeps the date of the first reason, also where a person took it out.
+func editOfBlockedAt(held records.Item, reason, at string) records.Edit {
+	switch {
+	case reason == "":
+		return records.RemoveField(blockedAtField)
+	case held.IsBlocked() && held.BlockedAt != "":
+		at = held.BlockedAt
+	}
+	return records.SetField(blockedAtField, at)
 }
 
 // editsOfDecisions leaves a field in the place of the section when there were none.
@@ -136,7 +156,7 @@ func editOfDependencies(value any) (records.Edit, error) {
 	switch value.(type) {
 	case nil, []string, []any:
 	default:
-		return records.Edit{}, fmt.Errorf("the field %q must be a list of numbers of stories and spikes, such as [63, 77]", "depends_on")
+		return records.Edit{}, fmt.Errorf("the field %q must be a list of numbers of stories, spikes and bugs, such as [63, 77]", "depends_on")
 	}
 	numbers, err := parseItemNumbers(dependenciesIn(value))
 	if len(numbers) == 0 {
