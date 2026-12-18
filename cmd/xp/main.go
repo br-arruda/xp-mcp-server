@@ -21,7 +21,7 @@ const usage = `usage: %[1]s <verb> [type] [flags] <number>
 The verb comes first, then the type of record. For a story, a spike or a bug the type may be left out,
 because one number names one story, spike or bug in the whole project: 66, or S066 as its file is named.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
-A flag is given only once, except --acceptance-criteria, --uncertainties and --program.
+A flag is given only once, except --acceptance-criteria, --uncertainties, --tag and --program.
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
 it is the markdown itself. XP_STYLE=dark, light or none gives the background for the colors of a code.
 With --output json or yaml it is for a program, and so are the backlog and the lists of
@@ -252,6 +252,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
 	var only typeFilter
 	flags.Var(&only, "type", "only the ones of this `type`: story, spike or bug, or its letter in the column TYPE, S, K or B; in JSON and YAML, next is of the whole project")
+	var tags tagFilter
+	tagFlag(flags, &tags)
 	if err := parse(flags, args); err != nil {
 		return err
 	}
@@ -264,12 +266,13 @@ func printBacklog(args []string, stdout io.Writer) error {
 		return err
 	}
 	only.apply(&backlog)
+	tags.apply(&backlog)
 	for _, iteration := range backlog.Iterations {
 		for _, state := range iteration.Groups() {
 			order.sort(*state)
 		}
 	}
-	return writeList(stdout, *output, backlog, sheetOfBacklog(backlog, order), backlog.Problems, inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only) }))
+	return writeList(stdout, *output, backlog, sheetOfBacklog(backlog, order), backlog.Problems, inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only, tags) }))
 }
 
 func showItem(args []string, stdout io.Writer) error {
@@ -503,7 +506,7 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	return nil
 }
 
-var repeatableFlags = []string{"acceptance-criteria", "uncertainties", "program"}
+var repeatableFlags = []string{"acceptance-criteria", "uncertainties", "tag", "program"}
 
 // givenTwice reads again what was already accepted, because the package flag keeps only the last value.
 func givenTwice(flags *flag.FlagSet, args []string) (name string) {

@@ -92,7 +92,7 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 		core.BacklogItem{ItemLine: core.ItemLine{Number: 80, State: "in_progress", Title: "By hand"}, CreatedAt: "2026-12-16"})
 	var out strings.Builder
 
-	if err := writeBacklog(&out, backlog, nil, ""); err != nil {
+	if err := writeBacklog(&out, backlog, nil, "", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -128,7 +128,7 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 	var out strings.Builder
 
-	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}, nil, ""); err != nil {
+	if err := writeBacklog(&out, core.Backlog{Project: "feature-a"}, nil, "", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -170,7 +170,7 @@ func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *tes
 	}
 	for _, given := range []string{"kind", "status,", ""} {
 		var order sortOrder
-		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, type, priority, status, estimate, created, title or needs") {
+		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, type, priority, status, estimate, created, title, needs or tags") {
 			t.Errorf("sorting by %q error = %v, want the accepted names", given, err)
 		}
 	}

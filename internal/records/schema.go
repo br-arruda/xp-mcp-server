@@ -20,6 +20,7 @@ const (
 
 	sectionsField = "sections"
 	dependsOn     = "depends_on"
+	tagsField     = "tags"
 	blocked       = "blocked"
 )
 
@@ -51,7 +52,11 @@ type field struct {
 	fields  []field
 	// A list of numbers of stories, spikes and bugs, in place of one value.
 	numbers bool
+	// A list of tags, in place of one value.
+	words bool
 }
+
+func (f field) isList() bool { return f.numbers || f.words }
 
 type neededSection struct {
 	id     string
@@ -92,6 +97,7 @@ var itemFields = []field{
 	{name: "deleted_at", needed: when("status", "deleted"), correct: aDate},
 	{name: "origin"},
 	{name: "theme"},
+	{name: tagsField, words: true},
 	{name: decisions, correct: noDecisions},
 }
 

@@ -182,7 +182,11 @@ func joinParts(versions [3][]part, work *joinedWork, lines JoinLines) (joined st
 				found[n] = parts[at]
 			}
 		}
-		text, isClean, err := joinPart(found, lines)
+		join := joinPart
+		if name == "field "+tagsField {
+			join = joinTags
+		}
+		text, isClean, err := join(found, lines)
 		if err != nil {
 			return "", false, err
 		}

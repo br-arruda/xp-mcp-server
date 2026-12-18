@@ -49,8 +49,8 @@
 - **Never use the network while holding the lock of the records.**
   _Source: ADR-008-writing-the-records, ADR-011-exchange-between-hosts_
 - **Never choose in silence between what two hosts changed differently: it is a conflict, for a person to
-  solve in the files.**
-  _Source: ADR-011-exchange-between-hosts_
+  solve in the files. The one exception is the tags of an item, which keep what either host added and neither took out.**
+  _Source: ADR-011-exchange-between-hosts; ADR-004-records-as-files-in-git_
 - **Never join with, nor force a push over, a remote whose history was rewritten; refuse, and say what the
   person can choose.**
   _Source: ADR-011-exchange-between-hosts_

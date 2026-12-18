@@ -75,7 +75,8 @@ erases the other change. When the two contradict each other, ask the user.
 ## Writing
 
 - **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an
-  item of a list, and gets a box. One that only the user can validate starts with `(client)`.
+  item of a list, and gets a box. One that only the user can validate starts with `(client)`. `tags` is a list of words to
+  find the item by, as labels on GitHub; `theme` is one value.
 - **Order.** It comes from the status, `priority` (`high`, `normal`, `low`)
   and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with
   its reason; set or change one only with the user's yes.
@@ -89,7 +90,7 @@ erases the other change. When the two contradict each other, ask the user.
   `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
 - **Where the code of a spike is:** `code` of `read_item`. Tell the user the branch and the commit too, never the
   folder alone.
-- **Editing.** `change_item`, with only what changes. A section and `depends_on` are replaced whole. An
+- **Editing.** `change_item`, with only what changes. A section, `depends_on` and `tags` are replaced whole. An
   empty value, or 0 points, takes a field away. Correct an item this way instead of discarding it.
 - **Moving.** `change_item_iteration` takes a pending item to another open iteration.
 - **Starting.** `change_item_status` to `in_progress`, with `by` saying who you are. The server adds the

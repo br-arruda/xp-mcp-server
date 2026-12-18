@@ -76,9 +76,10 @@ type ItemLine struct {
 	Number int    `json:"number"`
 	Title  string `json:"title,omitempty"`
 	// What an open item depends on and is not done.
-	Needs   []int  `json:"needs,omitempty"`
-	Points  int    `json:"points,omitempty"`
-	TimeBox string `json:"time_box,omitempty"`
+	Needs   []int    `json:"needs,omitempty"`
+	Points  int      `json:"points,omitempty"`
+	TimeBox string   `json:"time_box,omitempty"`
+	Tags    []string `json:"tags,omitempty"`
 	// Where and when only for an item in progress, for they say who has it now.
 	StartedOn string `json:"started_on,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
@@ -96,7 +97,7 @@ type ItemLine struct {
 func (p plan) line(item records.Item) ItemLine {
 	line := ItemLine{
 		Number: item.Number, Title: item.Title, Needs: p.needs(item),
-		Points: item.Points, TimeBox: item.TimeBox, StartedBy: item.StartedBy, State: p.state(item),
+		Points: item.Points, TimeBox: item.TimeBox, Tags: item.Tags, StartedBy: item.StartedBy, State: p.state(item),
 		ToCorrect: p.toCorrect[item.Number],
 	}
 	if item.Status == statusInProgress {
@@ -106,6 +107,18 @@ func (p plan) line(item records.Item) ItemLine {
 		line.Blocked, line.BlockedAt = item.Blocked, item.BlockedAt
 	}
 	return line
+}
+
+// HasTags tells whether the item has all the tags given, as GitHub narrows by labels.
+func (l ItemLine) HasTags(given []string) bool { return hasTags(l.Tags, given) }
+
+func hasTags(tags, given []string) bool {
+	for _, tag := range given {
+		if !slices.Contains(tags, records.Tag(tag)) {
+			return false
+		}
+	}
+	return true
 }
 
 type BacklogItem struct {
@@ -326,6 +339,8 @@ type ItemFilter struct {
 	Created   Days
 	// Of what is done or discarded.
 	Closed Days
+	// It has all of them.
+	Tags []string
 	// The names of the sections to answer, with commas. With them the items are in the order in which they were done, and
 	// then what is open.
 	Only string
@@ -383,7 +398,7 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 
 func (f ItemFilter) leavesOut(item records.Item) bool {
 	return f.Type != "" && item.Type != f.Type || f.Status != "" && !isOfStatus(item, f.Status) ||
-		!f.Created.have(item.CreatedAt) || !f.Closed.have(item.ClosedAt)
+		!f.Created.have(item.CreatedAt) || !f.Closed.have(item.ClosedAt) || !hasTags(item.Tags, f.Tags)
 }
 
 func (w Workspace) list(project records.Project, items []records.Item, only string) ([]ListedItem, error) {

@@ -79,10 +79,12 @@ type Item struct {
 	DeletedAt            string
 	Origin               string
 	Theme                string
-	AcceptanceCriteria   string
-	Evidence             string
-	Uncertainties        string
-	Findings             string
+	// In lower case, each once.
+	Tags               []string
+	AcceptanceCriteria string
+	Evidence           string
+	Uncertainties      string
+	Findings           string
 	// NoDecisions when somebody said that there were none, and nothing when nobody said.
 	Decisions string
 	Result    string

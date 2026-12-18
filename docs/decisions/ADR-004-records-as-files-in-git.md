@@ -8,7 +8,7 @@ place of SQLite with a JSON document; xp gives the numbers; the order is compute
 2026-12-17: an item is done only with its result, and with its decisions or the word that there were none; an
 acceptance criterion is a box to tick, and a story is done only with all of them met; what is left to validate is
 listed in one view, and the backlog counts what waits for the person; the bug is an item of its own; an open item
-may be blocked
+may be blocked. Revised in place on 2026-12-18: an item may have tags
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
@@ -109,6 +109,22 @@ and xp marks by its place.
   leave the fields, they say nothing.
 - What a bug interrupts does not name it, because it cannot be resumed.
 
+**Tags.** A story, a spike or a bug may have `tags`, a list of words to find it by, as labels on GitHub: `tags: [cli, docs]`.
+With none, the field is not there. `theme` stays apart: it is one value, and says what the item belongs to.
+
+- A tag is a word of letters and digits, which may have `-`, `_`, `.` or `/` after the first letter or digit. What is not a list of
+  such words is a problem, with its line, and the words that can be read stay.
+- One is the same with other capitals and with spaces around it, and a repeated one is kept once. xp writes them in lower case, in
+  the order in which each came first, on one line: what a person saves in the editor in another form is written again so. Lower
+  case, and not the form of the first time, because a tag is then one text in every file and on every host, so that a list
+  narrowed by it, a join and a person reading the files see one spelling; the form of the first time would leave `API` in one
+  item and `api` in another, and two hosts that wrote it apart would not agree on which was first.
+- `--tags`, and `tags` in the tools, give all of them, in place of the ones the item has; nothing, or an empty list, takes them
+  away. `--tag` narrows the backlog and the lists to the items that have all those given.
+- When two hosts changed the tags of one item, the join keeps a tag that either added and that neither took out: one added on
+  each host is no conflict, and one taken out on a host stays out while the other adds another. A tag is a mark to find the
+  item by, which nobody writes against another; a value of any other field changed on both is still a conflict.
+
 **Numbers.** Stories, spikes and bugs share one sequence in the project, and iterations have their own. xp
 gives the next number at creation; nobody chooses it. The commands and the tools take the number.
 
@@ -173,6 +189,10 @@ every acceptance criterion met, an iteration closes only whole and never reopens
 - A bug as a story with a theme, or with a section more — rejected: it has its own path, and comes first.
 - The root cause as a section of its own, or as an argument of its own — rejected: it belongs to the findings,
   and one text is the simplest thing to give and to read.
+- The tags as one text, or in the field `theme` — rejected: an item may have many, and a list is what a filter and a join can
+  compare tag by tag.
+- The tags of two hosts as a conflict, as any other field — rejected: two machines that tag one item would stop the exchange
+  for something that has an answer.
 - Deletion as a tool of the MCP server — rejected by the owner because of the risk: an assistant must
   not be able to take a record out of sight, nor to bring one back.
 - A recovery to any status — rejected because a done item would be left without its date, or a concluded
@@ -190,3 +210,5 @@ every acceptance criterion met, an iteration closes only whole and never reopens
 - A number in the prose of a record, such as "see 66", is text: xp changes only `depends_on` when a
   number changes (ADR-011).
 - The records of 0.1.0 are not read, and nothing migrates them; their files stay where they are.
+- An xp before 0.7.0 takes the field `tags` for a problem, and a join it makes of two sets of tags is a conflict, so every host
+  needs the new version.

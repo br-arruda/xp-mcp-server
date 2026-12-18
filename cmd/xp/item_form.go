@@ -169,7 +169,7 @@ func numbered(number int, title string) huh.Option[string] {
 // whole has what is needed in its first page, and in the second what can be left as it is.
 func (f *itemForm) whole() *huh.Form {
 	needed := core.NewItem{}.Missing(f.itemType)
-	optional := []string{"priority", "points", "depends_on", "acceptance_criteria", "theme", "origin"}
+	optional := []string{"priority", "points", "depends_on", "acceptance_criteria", "theme", "tags", "origin"}
 	optional = slices.DeleteFunc(optional, func(name string) bool {
 		return slices.Contains(needed, name) || name == "points" && f.itemType != "story" ||
 			name == "acceptance_criteria" && f.itemType != "bug" || name == "depends_on" && len(f.items) == 0
@@ -199,6 +199,10 @@ func (f *itemForm) field(name string) huh.Field {
 		return f.line("Time box", "How long it may take, such as 2h or 30min", func(n *core.NewItem) *string { return &n.TimeBox })
 	case "theme":
 		return f.line("Theme", "", func(n *core.NewItem) *string { return &n.Theme })
+	case "tags":
+		tags := &wordsText{words: &f.asked.Tags}
+		return huh.NewInput().Title("Tags").Description("Words to find it by, such as cli, docs").Accessor(tags).
+			Validate(func(shown string) error { return f.refuse(func(n *core.NewItem) { n.Tags = tagsIn(shown) }) })
 	case "origin":
 		return f.line("Origin", "Where it came from", func(n *core.NewItem) *string { return &n.Origin })
 	case "acceptance_criteria":
@@ -244,6 +248,12 @@ func (f *itemForm) hasChanged() bool {
 	asked.DependsOn, opened.DependsOn = nil, nil
 	return !haveTheSame || !reflect.DeepEqual(asked, opened)
 }
+
+// wordsText shows a list of words in a line, as --tags takes them.
+type wordsText struct{ words *[]string }
+
+func (w *wordsText) Get() string      { return strings.Join(*w.words, ", ") }
+func (w *wordsText) Set(shown string) { *w.words = tagsIn(shown) }
 
 type fieldOf func(*core.NewItem) *string
 

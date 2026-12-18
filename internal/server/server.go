@@ -337,11 +337,12 @@ func texts(numbers []number) []string {
 // of the core, whose message names the field, rather than the schema validation of the SDK.
 type createStoryArguments struct {
 	projectArgument
-	Iteration          number `json:"iteration" jsonschema:"number of the iteration the story belongs to"`
-	Title              string `json:"title" jsonschema:"title of the story"`
-	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, each an item of a markdown list, without headings of level 2; each gets a box. One that only the person can validate starts with (client)"`
-	Points             int    `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
-	Theme              string `json:"theme,omitempty" jsonschema:"theme the story belongs to"`
+	Iteration          number   `json:"iteration" jsonschema:"number of the iteration the story belongs to"`
+	Title              string   `json:"title" jsonschema:"title of the story"`
+	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, each an item of a markdown list, without headings of level 2; each gets a box. One that only the person can validate starts with (client)"`
+	Points             int      `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
+	Theme              string   `json:"theme,omitempty" jsonschema:"theme the story belongs to"`
+	Tags               []string `json:"tags,omitempty" jsonschema:"words to find the story by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
 	Origin string `json:"origin,omitempty" jsonschema:"where the story came from"`
 }
@@ -349,18 +350,19 @@ type createStoryArguments struct {
 func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, error) {
 	return workspace.CreateStory(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, AcceptanceCriteria: in.AcceptanceCriteria,
-		Points: in.Points, Theme: in.Theme, Origin: in.Origin,
+		Points: in.Points, Theme: in.Theme, Tags: in.Tags, Origin: in.Origin,
 		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
 
 type createSpikeArguments struct {
 	projectArgument
-	Iteration     number `json:"iteration" jsonschema:"number of the iteration the spike belongs to"`
-	Title         string `json:"title" jsonschema:"title of the spike"`
-	Uncertainties string `json:"uncertainties,omitempty" jsonschema:"required: the uncertainties the spike sets out to answer, one markdown text without headings of level 2"`
-	TimeBox       string `json:"time_box,omitempty" jsonschema:"required: how long the spike may take, such as 2h or 30min"`
-	Theme         string `json:"theme,omitempty" jsonschema:"theme the spike belongs to"`
+	Iteration     number   `json:"iteration" jsonschema:"number of the iteration the spike belongs to"`
+	Title         string   `json:"title" jsonschema:"title of the spike"`
+	Uncertainties string   `json:"uncertainties,omitempty" jsonschema:"required: the uncertainties the spike sets out to answer, one markdown text without headings of level 2"`
+	TimeBox       string   `json:"time_box,omitempty" jsonschema:"required: how long the spike may take, such as 2h or 30min"`
+	Theme         string   `json:"theme,omitempty" jsonschema:"theme the spike belongs to"`
+	Tags          []string `json:"tags,omitempty" jsonschema:"words to find the spike by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
 	Origin string `json:"origin,omitempty" jsonschema:"where the spike came from"`
 }
@@ -368,18 +370,19 @@ type createSpikeArguments struct {
 func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, error) {
 	return workspace.CreateSpike(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Uncertainties: in.Uncertainties,
-		TimeBox: in.TimeBox, Theme: in.Theme, Origin: in.Origin,
+		TimeBox: in.TimeBox, Theme: in.Theme, Tags: in.Tags, Origin: in.Origin,
 		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
 
 type createBugArguments struct {
 	projectArgument
-	Iteration          number `json:"iteration" jsonschema:"number of the iteration the bug belongs to"`
-	Title              string `json:"title" jsonschema:"title of the bug"`
-	Evidence           string `json:"evidence,omitempty" jsonschema:"required: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected, one markdown text without headings of level 2. Output goes here, in a code block"`
-	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" jsonschema:"as of a story; a bug may have none"`
-	Theme              string `json:"theme,omitempty" jsonschema:"theme the bug belongs to"`
+	Iteration          number   `json:"iteration" jsonschema:"number of the iteration the bug belongs to"`
+	Title              string   `json:"title" jsonschema:"title of the bug"`
+	Evidence           string   `json:"evidence,omitempty" jsonschema:"required: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected, one markdown text without headings of level 2. Output goes here, in a code block"`
+	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty" jsonschema:"as of a story; a bug may have none"`
+	Theme              string   `json:"theme,omitempty" jsonschema:"theme the bug belongs to"`
+	Tags               []string `json:"tags,omitempty" jsonschema:"words to find the bug by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
 	Origin string `json:"origin,omitempty" jsonschema:"where the bug came from"`
 }
@@ -387,7 +390,7 @@ type createBugArguments struct {
 func createBug(workspace core.Workspace, in createBugArguments) (core.Item, error) {
 	return workspace.CreateBug(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Evidence: in.Evidence,
-		AcceptanceCriteria: in.AcceptanceCriteria, Theme: in.Theme, Origin: in.Origin,
+		AcceptanceCriteria: in.AcceptanceCriteria, Theme: in.Theme, Tags: in.Tags, Origin: in.Origin,
 		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
@@ -494,6 +497,7 @@ type changeItemArguments struct {
 	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the items that have to be done before this one, in place of the ones it has; an empty list takes them away"`
 	Blocked            *string  `json:"blocked,omitempty" jsonschema:"why it waits for something outside the backlog, as a person, a machine or a service; what waits for an item has depends_on. Empty takes the block away, only with the yes of the person"`
 	Theme              *string  `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`
+	Tags               []string `json:"tags,omitempty" jsonschema:"all the tags of the item, in place of the ones it has; an empty list takes them away"`
 	Origin             *string  `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
 }
 
@@ -510,6 +514,9 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	}
 	if in.DependsOn != nil {
 		fields["depends_on"] = texts(in.DependsOn)
+	}
+	if in.Tags != nil {
+		fields["tags"] = in.Tags
 	}
 	if in.Points != nil {
 		fields["points"] = *in.Points

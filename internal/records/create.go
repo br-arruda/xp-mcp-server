@@ -29,6 +29,7 @@ type NewStory struct {
 	DependsOn          []int
 	Origin             string
 	Theme              string
+	Tags               []string
 	CreatedAt          string
 	AcceptanceCriteria string
 }
@@ -41,6 +42,7 @@ type NewSpike struct {
 	DependsOn     []int
 	Origin        string
 	Theme         string
+	Tags          []string
 	CreatedAt     string
 	Uncertainties string
 }
@@ -52,6 +54,7 @@ type NewBug struct {
 	DependsOn []int
 	Origin    string
 	Theme     string
+	Tags      []string
 	CreatedAt string
 	Evidence  string
 	// With none, the bug has no such section.
@@ -81,14 +84,14 @@ func (p Project) NewStory(asked NewStory) (File, error) {
 	}
 	return p.createItem(story, asked.Iteration, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"points", points}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
-		{"origin", asked.Origin}, {"theme", asked.Theme},
+		{"origin", asked.Origin}, {"theme", asked.Theme}, {tagsField, listedTags(asked.Tags)},
 	}, given{acceptanceCriteria, asked.AcceptanceCriteria})
 }
 
 func (p Project) NewSpike(asked NewSpike) (File, error) {
 	return p.createItem(spike, asked.Iteration, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"time_box", asked.TimeBox}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
-		{"origin", asked.Origin}, {"theme", asked.Theme},
+		{"origin", asked.Origin}, {"theme", asked.Theme}, {tagsField, listedTags(asked.Tags)},
 	}, given{uncertainties, asked.Uncertainties})
 }
 
@@ -99,7 +102,7 @@ func (p Project) NewBug(asked NewBug) (File, error) {
 	}
 	return p.createItem(bug, asked.Iteration, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
-		{"origin", asked.Origin}, {"theme", asked.Theme},
+		{"origin", asked.Origin}, {"theme", asked.Theme}, {tagsField, listedTags(asked.Tags)},
 	}, texts...)
 }
 
@@ -201,6 +204,12 @@ func (p Project) NewItemFile(file string, content []byte, at string) ([]byte, []
 	for n := range problems {
 		if problems[n].Line > given.closing+added {
 			problems[n].Line -= added
+		}
+	}
+	// Only a file with nothing to correct, for the tags on one line would move the lines of what the person is told.
+	if held, _ := inspect(file, written, p.Settings.Sections); len(problems) == 0 && len(held.tags) > 0 {
+		if tagged, err := p.Change(file, written, SetField(tagsField, held.tags)); err == nil {
+			written = tagged
 		}
 	}
 	return written, problems

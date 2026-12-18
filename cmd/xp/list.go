@@ -4,7 +4,9 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"reflect"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -144,6 +146,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
 		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready, blocked or waiting, in_progress, done or discarded; or blocked, which is pending or in_progress")
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
+		tagFlag(flags, (*tagFilter)(&filter.Tags))
 		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open, with --output text, json or yaml; "+sectionNamesUsage)
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
 		if err := parse(flags, args); err != nil {
@@ -182,12 +185,12 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 	var rows [][]string
 	for _, item := range items.Items {
 		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, strconv.Itoa(item.Iteration), item.Priority, stateInWords(item.State),
-			estimate(item.ItemLine), item.Title, numbers(item.Needs)})
+			estimate(item.ItemLine), item.Title, numbers(item.Needs), tagsOf(item.ItemLine)})
 	}
 	if len(rows) == 0 {
 		writeNothingToList(&out, noun)
 	} else {
-		out.table([]string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
+		out.table(withTagsIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows))
 	}
 	writeBlocked(&out, linesOf(items.Items))
 	writeProblems(&out, items.Problems)
@@ -195,7 +198,7 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 }
 
 func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, output outputFormat, stdout io.Writer) error {
-	if filter != (core.ItemFilter{Project: filter.Project, Type: filter.Type}) {
+	if !reflect.DeepEqual(filter, core.ItemFilter{Project: filter.Project, Type: filter.Type}) {
 		return misuse{"--deleted lists every deleted one; it takes no other flag but --project and --output"}
 	}
 	items, err := workspace.ReadDeletedItems(filter.Project, filter.Type)
@@ -219,6 +222,22 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 	}
 	out.table([]string{numberHeader, typeHeader, "ITERATION", "STATUS BEFORE", "DELETED", titleHeader}, rows)
 	return out.err
+}
+
+// withTagsIfAny answers the headers and the rows, whose last cells are the tags, with the column of the tags only when an
+// item has some.
+func withTagsIfAny(items []core.ListedItem, headers []string, rows [][]string) ([]string, [][]string) {
+	if withTags(items, func(item core.ListedItem) core.ItemLine { return item.ItemLine }) {
+		return append(headers, strings.ToUpper(tagsColumn)), rows
+	}
+	for n, row := range rows {
+		rows[n] = row[:len(row)-1]
+	}
+	return headers, rows
+}
+
+func tagFlag(flags *flag.FlagSet, tags *tagFilter) {
+	flags.Var(tags, "tag", "only the ones that have this `tag`; given more than once, or with commas, the ones that have all of them")
 }
 
 func linesOf(items []core.ListedItem) []core.ItemLine {
@@ -287,12 +306,13 @@ func writeStateOfIteration(out *printer, iteration core.WholeIteration) {
 	out.field("File", iteration.Path)
 	var rows [][]string
 	for _, item := range iteration.Items {
-		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine), item.Title, numbers(item.Needs)})
+		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine), item.Title, numbers(item.Needs),
+			tagsOf(item.ItemLine)})
 	}
 	if len(rows) == 0 {
 		out.printf("\nThere is no story, spike or bug in this iteration.\n")
 	} else {
-		out.table([]string{numberHeader, typeHeader, priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
+		out.table(withTagsIfAny(iteration.Items, []string{numberHeader, typeHeader, priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows))
 	}
 	lines := linesOf(iteration.Items)
 	writeInProgress(out, lines)

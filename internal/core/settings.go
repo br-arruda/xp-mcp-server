@@ -25,6 +25,7 @@ const (
 
 	blockedField   = "blocked"
 	blockedAtField = "blocked_at"
+	tagsField      = "tags"
 )
 
 // They are the names xp gives to the sections; a project may give others to their headings.
