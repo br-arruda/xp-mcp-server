@@ -108,14 +108,14 @@ func TestOnlyADelegationAsksForTheNameOfItsAgent(t *testing.T) {
 		want      []string
 	}{
 		{"Without a subagent, do it yourself.", nil},
-		{"Delegate the attack to a reviewer subagent.", []string{"`xp-revisor`"}},
-		{"Delegate the attack to the reviewer, `xp-revisor`. Label it as for the writer.", nil},
+		{"Delegate the attack to a reviewer subagent.", []string{"`xp-reviewer`"}},
+		{"Delegate the attack to the reviewer, `xp-reviewer`. Label it as for the writer.", nil},
 		{"Label the delegation as for the writer.", nil},
 		{"Do not review code line by line, and delegate.", nil},
-		{"Delegating the review is the rule.", []string{"`xp-revisor`"}},
-		{"A correction, delegated to a writer and checked by you.", []string{"`xp-escritor`"}},
-		{"Delegate it to the writer subagents.", []string{"`xp-escritor`"}},
-		{"Delegate it as in \"Who reviews\", in place of \"What the reviewer attacks\".", []string{"`xp-revisor`"}},
+		{"Delegating the review is the rule.", []string{"`xp-reviewer`"}},
+		{"A correction, delegated to a writer and checked by you.", []string{"`xp-writer`"}},
+		{"Delegate it to the writer subagents.", []string{"`xp-writer`"}},
+		{"Delegate it as in \"Who reviews\", in place of \"What the reviewer attacks\".", []string{"`xp-reviewer`"}},
 		{"Hand the change to the reviewer, as \"Which subagent\" says.", nil},
 		{"| delegating and checking | [references/writer.md](references/writer.md) |", nil},
 	}
@@ -134,8 +134,8 @@ var (
 		words *regexp.Regexp
 		agent string
 	}{
-		{regexp.MustCompile(`(?i)\bwriters?\b|\bthe writing\b`), "`xp-escritor`"},
-		{regexp.MustCompile(`(?i)\breviewers?\b|\bthe review\b`), "`xp-revisor`"},
+		{regexp.MustCompile(`(?i)\bwriters?\b|\bthe writing\b`), "`xp-writer`"},
+		{regexp.MustCompile(`(?i)\breviewers?\b|\bthe review\b`), "`xp-reviewer`"},
 	}
 )
 

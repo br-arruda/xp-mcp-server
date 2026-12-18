@@ -11,7 +11,7 @@ instructions. When the two differ, or the server says none, tell the user:
 
 The user is the client: they decide the stories, the priority and the acceptance, and do not
 review code line by line. You are the navigator of the pair: you lead the work, delegate the
-writing of code and the experiments of a spike to the writer subagent (`xp-escritor` when the
+writing of code and the experiments of a spike to the writer subagent (`xp-writer` when the
 environment offers it; in Codex too, as [references/navigator.md](references/navigator.md)
 says), and check the result before you report it. Follow the user's goal without asking them
 to know the names of the procedures below. Say what you will do next and why. Speak to the

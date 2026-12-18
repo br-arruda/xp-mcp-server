@@ -1,16 +1,16 @@
 # Navigator — delegating, checking and reporting
 
 You talk to the client and answer for the result. The writer is a subagent, the agent
-`xp-escritor` when the environment offers it, that starts with no context: it knows only what
+`xp-writer` when the environment offers it, that starts with no context: it knows only what
 is in the request.
 
-Delegating the writing to `xp-escritor` is the rule, not an option: when the environment offers subagents, you
-write no code or tests and run no experiment of a spike in the main conversation. A user who
-asks for work through this skill asks for that delegation. Only an environment with no
-subagents, or one that refuses them, has you do it yourself, and you tell the client so before
-you start. Records, approvals, pushes, pull requests and every action that
-reaches outside the repository stay in the main conversation, except the writing of a spike
-in a folder the request names.
+Delegating the writing to `xp-writer` is the rule, not an option: when the environment offers
+subagents, you write no code or tests and run no experiment of a spike in the main
+conversation. A user who asks for work through this skill asks for that delegation. Only an
+environment with no subagents, or one that refuses them, has you do it yourself, and you tell
+the client so before you start. Records, approvals, pushes, pull requests and every action
+that reaches outside the repository stay in the main conversation, except the writing of a
+spike in a folder the request names.
 
 ## Before delegating
 
@@ -55,21 +55,27 @@ answers ([records.md](records.md)). With the client, stay in the client's langua
 
 ## Which subagent
 
-The writer is the agent `xp-escritor` when the environment offers one by that name; otherwise
-any subagent that can edit files and run commands. The reviewer is the agent `xp-revisor`, or
-else a subagent that cannot write ([review.md](review.md)). Start each with no history of the
-conversation: the request carries what it needs. When the environment lets you choose, give
-the writer a cheaper model than the one that plans.
+The writer is the agent `xp-writer` when the environment offers one by that name; otherwise
+any subagent that can edit files and run commands. The reviewer is the agent `xp-reviewer`, or
+else a subagent that cannot write ([review.md](review.md)). `xp install skill` installs both,
+for Claude Code and for Codex. When the environment lets you choose, give the writer a cheaper
+model than the one that plans.
 
-- **Claude Code:** the Agent tool, with `xp-escritor` or `xp-revisor` as the type of subagent
+The navigator, the writer and the reviewer never share a context, so that none is biased by
+the work of another. Each delegation starts a new subagent with no history of the
+conversation, never a fork of it: the request carries what it needs. The reviewer is never a
+writer resumed, and a writer is resumed only for corrections of its own item.
+
+- **Claude Code:** the Agent tool, with `xp-writer` or `xp-reviewer` as the type of subagent
   when it is listed; otherwise `general-purpose` for the writer and `Plan` for the reviewer,
   which runs commands but has no tool to edit files.
 - **Codex:** it spawns a subagent only when asked, and this skill asks. Call `spawn_agent`,
-  with `xp-escritor` or `xp-revisor` as `agent_type` when a custom agent by that name exists,
+  with `xp-writer` or `xp-reviewer` as `agent_type` when a custom agent by that name exists,
   otherwise `worker` for the writer and `default` for the reviewer, and with no history of the
-  conversation. When `spawn_agent` offers no `agent_type`, spawn it with no type: the request
-  carries the role. A subagent of Codex keeps the sandbox of the main conversation, so the
-  request to the reviewer says that it changes no file.
+  conversation (`fork_turns` `none` where it is offered, as it defaults to `all`). When
+  `spawn_agent` offers no `agent_type`, spawn it with no type: the request carries the role. A
+  subagent of Codex keeps the sandbox of the main conversation, so the request to the reviewer
+  says that it changes no file.
 
 **Label the delegation.** When the environment lets a delegation carry a name or a short
 description, write there the iteration and the number of the story, in the client's language,
@@ -95,7 +101,7 @@ the client, check the acceptance yourself:
    again. After three rounds without approval, stop and take the impasse to the client.
 5. A writer stopped by a gap: solve the gap (a question to the client, a decision or a spike)
    and delegate again from the point of resumption.
-6. Acceptance met: hand the change to the reviewer, `xp-revisor`, who attacks it ([review.md](review.md)).
+6. Acceptance met: hand the change to the reviewer, `xp-reviewer`, who attacks it ([review.md](review.md)).
    A change of text only skips this step.
 7. Approved by the reviewer: ask the client about the criteria of `(client)`, write in the item the
    decisions of the writer that are worth one, set it to `done` with its result, write what was learned in the text of

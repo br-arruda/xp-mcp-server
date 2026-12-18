@@ -18,7 +18,7 @@ its own record in the server.
    of a spike or of an iteration in its patterns, because the server may renumber both. The records leave out
    the usual names of secrets by themselves, but put no secret in the code or in the report at all: read it
    from the environment.
-5. **Delegate the experiments** to the writer subagent (`xp-escritor`), as a story
+5. **Delegate the experiments** to the writer subagent (`xp-writer`), as a story
    ([navigator.md](navigator.md)): the request carries the uncertainties, the time box, the
    limits and the folder of the code. You record the spike and check its report; you do not
    run the experiments in the main conversation.

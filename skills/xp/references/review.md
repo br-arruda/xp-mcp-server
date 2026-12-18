@@ -56,7 +56,7 @@ story, and drop the rest.
 
 ## Who reviews
 
-Delegate the attack to the reviewer subagent, the agent `xp-revisor` when the environment
+Delegate the attack to the reviewer subagent, the agent `xp-reviewer` when the environment
 offers it, otherwise one that cannot write, as "Which subagent" in [navigator.md](navigator.md)
 says for Claude Code and for Codex, with a clean context.
 The request carries: the repository; the commit noted before the story and `HEAD`; the story
@@ -70,8 +70,8 @@ ask for the report in it. Label the delegation with the iteration and the story,
 Without subagents, do the attack yourself, after the acceptance, and tell the client that one
 reader did both.
 
-Delegating the review to `xp-revisor` is the rule, like delegating the writing to
-`xp-escritor`.
+Delegating the review to `xp-reviewer` is the rule, like delegating the writing to
+`xp-writer`.
 
 ## After the verdict
 
@@ -104,12 +104,12 @@ set. Then have the set read once, for what only shows with the stories side by s
   a later story left behind;
 - leftovers no story owns.
 
-It is a reading, not a second attack, and gives no verdict. Delegate it to `xp-revisor` as in "Who reviews",
+It is a reading, not a second attack, and gives no verdict. Delegate it to `xp-reviewer` as in "Who reviews",
 with the range of the whole iteration, the stories one line each, and this list in place of
 "What the reviewer attacks". Label it with the iteration and "reading of the set".
 
 Check each finding as you check a defect. One that stands becomes a correction, delegated to
-a writer (`xp-escritor`) and checked by you, or a note; none of them fails the delivery or reopens a story. A
+a writer (`xp-writer`) and checked by you, or a note; none of them fails the delivery or reopens a story. A
 defect of behaviour met on the way is a bug like any other and goes through the review of a
 story. Without subagents, do the reading yourself and say so to the client.
 

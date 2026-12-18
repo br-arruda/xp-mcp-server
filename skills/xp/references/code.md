@@ -9,12 +9,12 @@ writing code or tests that assume that choice.
 ## Who writes
 
 The writing is delegated, so that commands, test output and attempts do not fill the
-conversation with the client. The pair is the navigator and the writer, `xp-escritor` when
+conversation with the client. The pair is the navigator and the writer, `xp-writer` when
 the environment offers it.
 
 - **You talk to the user: you are the navigator.** Do not write code or tests, nor run the
   experiments of a spike. Prepare the request, delegate the whole story, bug or spike to the
-  writer subagent (`xp-escritor` when the environment offers it, as "Which subagent" in
+  writer subagent (`xp-writer` when the environment offers it, as "Which subagent" in
   [navigator.md](navigator.md) says, also for Codex), check the result and report. The
   sections below describe the work you delegate and then check.
 - **You received the request from a navigator: you are the writer.** Do the sections below
