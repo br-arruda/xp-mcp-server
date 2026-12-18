@@ -13,8 +13,8 @@ its own record in the server.
    starts.
 4. **Isolate it:** no spike in production code. Its report stays in its folder among the records
    (`K074/`), and its code where the setting `spikes` says ([records.md](records.md)); what it creates
-   to run goes in a disposable place. **Before the first file of code beside the report,** write in that
-   folder a `.gitignore` for the language in use: its binaries, dependencies, caches and outputs. Put no number
+   to run goes in a disposable place. **Before the first file of code beside the report,** the writer writes in
+   that folder a `.gitignore` for the language in use: its binaries, dependencies, caches and outputs. Put no number
    of a spike or of an iteration in its patterns, because the server may renumber both. The records leave out
    the usual names of secrets by themselves, but put no secret in the code or in the report at all: read it
    from the environment.

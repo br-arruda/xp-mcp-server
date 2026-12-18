@@ -65,12 +65,13 @@ what they guarantee; the paths of the contract and of the pertinent decisions; t
 for tests, lint and types; and the absolute path of `references/reviewer.md` of this skill,
 with the instruction to read it first. Write the request in the language of the project and
 ask for the report in it. Label the delegation with the iteration and the story, as
-[navigator.md](navigator.md) says for the writer (`xp-escritor`).
+[navigator.md](navigator.md) says for the writer.
 
 Without subagents, do the attack yourself, after the acceptance, and tell the client that one
 reader did both.
 
-Delegating the review is the rule, like delegating the writing.
+Delegating the review to `xp-revisor` is the rule, like delegating the writing to
+`xp-escritor`.
 
 ## After the verdict
 
@@ -103,12 +104,12 @@ set. Then have the set read once, for what only shows with the stories side by s
   a later story left behind;
 - leftovers no story owns.
 
-It is a reading, not a second attack, and gives no verdict. Delegate it as in "Who reviews",
+It is a reading, not a second attack, and gives no verdict. Delegate it to `xp-revisor` as in "Who reviews",
 with the range of the whole iteration, the stories one line each, and this list in place of
 "What the reviewer attacks". Label it with the iteration and "reading of the set".
 
 Check each finding as you check a defect. One that stands becomes a correction, delegated to
-a writer and checked by you, or a note; none of them fails the delivery or reopens a story. A
+a writer (`xp-escritor`) and checked by you, or a note; none of them fails the delivery or reopens a story. A
 defect of behaviour met on the way is a bug like any other and goes through the review of a
 story. Without subagents, do the reading yourself and say so to the client.
 

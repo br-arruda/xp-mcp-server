@@ -9,7 +9,8 @@ writing code or tests that assume that choice.
 ## Who writes
 
 The writing is delegated, so that commands, test output and attempts do not fill the
-conversation with the client. The pair is the navigator and the writer.
+conversation with the client. The pair is the navigator and the writer, `xp-escritor` when
+the environment offers it.
 
 - **You talk to the user: you are the navigator.** Do not write code or tests, nor run the
   experiments of a spike. Prepare the request, delegate the whole story, bug or spike to the
