@@ -159,10 +159,9 @@ type tagFilter []string
 func (f *tagFilter) String() string { return strings.Join(*f, ",") }
 
 func (f *tagFilter) Set(value string) error {
-	for tag := range strings.SplitSeq(value, ",") {
-		*f = append(*f, records.Tag(tag))
-	}
-	return nil
+	tags, err := records.Tags(strings.Split(value, ","))
+	*f = append(*f, tags...)
+	return err
 }
 
 func (f tagFilter) apply(backlog *core.Backlog) {

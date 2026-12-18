@@ -18,6 +18,8 @@ func TestTheTagsThatTwoSidesChangedJoinAsTheAdditionsOfBothWithoutWhatEitherTook
 		"all taken out on one, one more on other": {"tags: [cli]\n", "", "tags: [cli, ux]\n", "tags: [ux]\n"},
 		"all taken out on both, in other ways":    {"tags: [cli, ux]\n", "", "tags: []\n", ""},
 		"on several lines with a comment":         {"tags: [cli]\n", "tags:\n  - cli\n  - docs # mine\n", "tags: [ux, cli]\n", "tags: [cli, docs, ux]\n"},
+		"a comment beside the line":               {"tags: [cli] # why\n", "tags: [cli, docs] # why\n", "tags: [cli, ux]   # mine\n", "tags: [cli, docs, ux] # why\n"},
+		"a comment beside the line of the other":  {"tags: [cli]\n", "tags: [cli, docs]\n", "tags: [cli, ux]   # mine\n", "tags: [cli, docs, ux]   # mine\n"},
 	} {
 		joined, clean, err := records.Join([]byte(with(test.base)), []byte(with(test.ours)), []byte(with(test.theirs)), marked)
 

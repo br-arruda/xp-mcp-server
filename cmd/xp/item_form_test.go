@@ -174,7 +174,7 @@ func TestWithNoParameterEachTypeAsksForWhatItNeedsAndThenForTheRest(t *testing.T
 		asks                 []string
 		want                 core.Item
 	}{
-		{"story", "Sign in<enter>- By mail<enter>- By key<tab><enter>" + "<right><enter><right><right><enter>/one<enter>x<enter>Access<enter>Docs, cli docs<enter>A talk<enter>" + "<enter>",
+		{"story", "Sign in<enter>- By mail<enter>- By key<tab><enter>" + "<right><enter><right><right><enter>/one<enter>x<enter>Access<enter>Docs, cli,docs<enter>A talk<enter>" + "<enter>",
 			"Story 3 created in iteration 2.\n", []string{"New story", "Title", "Acceptance criteria", "Iteration", "Priority", "Points", "Depends on", "Theme", "Tags", "Origin"},
 			core.Item{Title: "Sign in", AcceptanceCriteria: "- [ ] By mail\n- [ ] By key", Iteration: 2, Priority: "low", Points: 2, DependsOn: []int{1}, Theme: "Access", Tags: []string{"docs", "cli"}, Origin: "A talk"}},
 		{"spike", "Provider<enter>Is it fast?<tab>2h<enter><down><enter>" + "<enter><enter><enter><enter><enter>" + "<enter>",

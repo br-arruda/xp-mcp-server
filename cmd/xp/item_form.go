@@ -202,7 +202,7 @@ func (f *itemForm) field(name string) huh.Field {
 	case "tags":
 		tags := &wordsText{words: &f.asked.Tags}
 		return huh.NewInput().Title("Tags").Description("Words to find it by, such as cli, docs").Accessor(tags).
-			Validate(func(shown string) error { return f.refuse(func(n *core.NewItem) { n.Tags = wordsIn(shown) }) })
+			Validate(func(shown string) error { return f.refuse(func(n *core.NewItem) { n.Tags = tagsIn(shown) }) })
 	case "origin":
 		return f.line("Origin", "Where it came from", func(n *core.NewItem) *string { return &n.Origin })
 	case "acceptance_criteria":
@@ -253,7 +253,7 @@ func (f *itemForm) hasChanged() bool {
 type wordsText struct{ words *[]string }
 
 func (w *wordsText) Get() string      { return strings.Join(*w.words, ", ") }
-func (w *wordsText) Set(shown string) { *w.words = wordsIn(shown) }
+func (w *wordsText) Set(shown string) { *w.words = tagsIn(shown) }
 
 type fieldOf func(*core.NewItem) *string
 

@@ -210,7 +210,10 @@ func commonFlags(flags *flag.FlagSet, fields map[string]any) {
 	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
 	wordsFlag(flags, fields, "depends-on", "depends_on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`)
 	textFlag(flags, fields, "theme", "theme", "theme the item belongs to")
-	wordsFlag(flags, fields, "tags", "tags", `all the tags of the item, words to find it by, such as "cli,docs"; xp writes them in lower case, each once`)
+	flags.Func("tags", `all the tags of the item, words to find it by, between commas, such as "cli,docs"; xp writes them in lower case, each once`, func(value string) error {
+		fields["tags"] = tagsIn(value)
+		return nil
+	})
 	textFlag(flags, fields, "origin", "origin", "where the item came from")
 }
 
@@ -227,6 +230,14 @@ func wordsIn(value string) []string {
 		return words
 	}
 	return nil
+}
+
+// tagsIn takes the tags apart at their commas alone, so that a space inside one is refused with the rule of a tag.
+func tagsIn(value string) []string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return strings.Split(value, ",")
 }
 
 func textFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage string) {

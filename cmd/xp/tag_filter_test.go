@@ -42,3 +42,22 @@ func TestTheBacklogAndTheListsShowTheTagsAndAreNarrowedToTheItemsWithAllOfThem(t
 		t.Errorf("xp backlog --tag ux printed %q, want that there is none", none)
 	}
 }
+
+func TestAnEmptyTagOrOneWithASpaceIsRefusedByEveryFlag(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	for _, args := range [][]string{
+		{"backlog", "--tag", ""}, {"backlog", "--tag", "a,,b"}, {"backlog", "--tag", "cli docs"}, {"list", "items", "--tag", ""},
+		{"edit", "--tags", "two words", "1"}, {"edit", "--tags", "a,,b", "1"},
+		{"create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "cli docs", "Two"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, args...)
+		if status == 0 || !strings.Contains(stderr, "is not a tag; give words of letters and digits") {
+			t.Errorf("xp %q: printed %q, error output %q, exit status %d; want the tag refused with its rule", args, stdout, stderr, status)
+		}
+	}
+	if story := mustRun(t, checkout, "edit", "--tags", " CLI , docs ", "1"); !strings.Contains(story, "- **Tags:** cli, docs\n") {
+		t.Errorf("xp edit --tags printed %q, want both tags", story)
+	}
+}

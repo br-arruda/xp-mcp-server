@@ -1,6 +1,7 @@
 package records
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -80,12 +81,13 @@ func joinTags(versions [3]part, lines JoinLines) (string, bool, error) {
 		return joinPart(versions, lines)
 	}
 	var read [3][]string
+	var beside [3]string
 	for n, version := range versions {
-		tags, areTags := tagsIn(version.text)
+		tags, comment, areTags := tagsIn(version.text)
 		if !areTags {
 			return joinPart(versions, lines)
 		}
-		read[n] = tags
+		read[n], beside[n] = tags, comment
 	}
 	tookOut := func(side []string) func(string) bool {
 		return func(tag string) bool { return slices.Contains(read[0], tag) && !slices.Contains(side, tag) }
@@ -97,23 +99,29 @@ func joinTags(versions [3]part, lines JoinLines) (string, bool, error) {
 	if len(joined) == 0 {
 		return "", true, nil
 	}
-	return tagsField + ": " + listedTags(joined) + "\n", true, nil
+	return tagsField + ": " + listedTags(joined) + cmp.Or(beside[1], beside[2]) + "\n", true, nil
 }
 
-// tagsIn answers the tags of the text of the field, which may be absent.
-func tagsIn(text string) (tags []string, areTags bool) {
+// tagsIn answers the tags of the text of the field, which may be absent, and the comment beside its line, with the
+// spaces before it, as SetField keeps it.
+func tagsIn(text string) (tags []string, beside string, areTags bool) {
 	if text == "" {
-		return nil, true
+		return nil, "", true
 	}
 	fields, broken := parseFields(text)
 	if broken != nil || len(fields.Content) != 2 || fields.Content[1].Kind != yaml.SequenceNode && fields.Content[1].Tag != "!!null" {
-		return nil, false
+		return nil, "", false
 	}
 	for _, each := range fields.Content[1].Content {
 		if each.Kind != yaml.ScalarNode || !isTag(Tag(each.Value)) {
-			return nil, false
+			return nil, "", false
 		}
 		tags = withTag(tags, Tag(each.Value))
 	}
-	return tags, true
+	first, _, _ := strings.Cut(text, "\n")
+	if comment := commentOf(fields.Content[0], fields.Content[1]); comment != "" && strings.HasSuffix(first, comment) {
+		at := len(first) - len(comment)
+		beside = first[len(strings.TrimRight(first[:at], " \t")):]
+	}
+	return tags, beside, true
 }

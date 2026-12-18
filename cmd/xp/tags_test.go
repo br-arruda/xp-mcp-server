@@ -13,7 +13,7 @@ func TestTheTagsOfAnItemAreGivenAndChangedByFlagsAndInTheEditor(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-a")
 	mustRun(t, checkout, "create", "spike", "--iteration", "1", "--uncertainties", "a", "--time-box", "1h", "--tags", "api", "Spike")
 	mustRun(t, checkout, "create", "bug", "--iteration", "1", "--evidence", "a", "--tags", "UX", "Bug")
-	created := mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "CLI, docs cli", "--output", "json", "Story")
+	created := mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "CLI, docs,cli", "--output", "json", "Story")
 
 	shown := mustRun(t, checkout, "show", "4")
 	edited := mustRun(t, checkout, "edit", "--tags", "docs,perf", "4")
