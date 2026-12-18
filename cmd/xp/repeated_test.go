@@ -133,7 +133,7 @@ func TestTheUsageSaysWhichFlagsMayBeGivenMoreThanOnce(t *testing.T) {
 
 	usage := mustRun(t, gittest.NewCheckout(t, origin), "--help")
 
-	if !strings.Contains(usage, "\nA flag is given only once, except --acceptance-criteria, --uncertainties and --program.\n") {
+	if !strings.Contains(usage, "\nA flag is given only once, except --acceptance-criteria, --uncertainties, --tag and --program.\n") {
 		t.Errorf("xp --help printed %q, want which flags may be repeated", usage)
 	}
 }

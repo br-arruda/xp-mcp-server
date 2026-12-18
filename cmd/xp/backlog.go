@@ -40,6 +40,18 @@ var columns = []column{
 	{"needs", func(item core.BacklogItem) string { return numbers(item.Needs) }, func(a, b core.BacklogItem) int {
 		return slices.Compare(a.Needs, b.Needs)
 	}},
+	{tagsColumn, func(item core.BacklogItem) string { return tagsOf(item.ItemLine) }, func(a, b core.BacklogItem) int {
+		return slices.Compare(a.Tags, b.Tags)
+	}},
+}
+
+const tagsColumn = "tags"
+
+func tagsOf(item core.ItemLine) string { return strings.Join(item.Tags, ", ") }
+
+// withTags has the column of the tags only where an item has some, so that who uses none sees the table as it was.
+func withTags[T any](lines []T, line func(T) core.ItemLine) bool {
+	return slices.ContainsFunc(lines, func(each T) bool { return len(line(each).Tags) > 0 })
 }
 
 func typeOf(item core.BacklogItem) string { return cmp.Or(item.Type, "story") }
@@ -141,20 +153,53 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 	backlog.Iterations = slices.DeleteFunc(backlog.Iterations, func(i core.BacklogIteration) bool { return len(i.Items()) == 0 })
 }
 
+// tagFilter is the tags that every item shown has; with none, every item is shown.
+type tagFilter []string
+
+func (f *tagFilter) String() string { return strings.Join(*f, ",") }
+
+func (f *tagFilter) Set(value string) error {
+	for tag := range strings.SplitSeq(value, ",") {
+		*f = append(*f, records.Tag(tag))
+	}
+	return nil
+}
+
+func (f tagFilter) apply(backlog *core.Backlog) {
+	if len(f) == 0 {
+		return
+	}
+	for n := range backlog.Iterations {
+		for _, state := range backlog.Iterations[n].Groups() {
+			*state = slices.DeleteFunc(*state, func(item core.BacklogItem) bool { return !item.HasTags(f) })
+		}
+	}
+	backlog.Iterations = slices.DeleteFunc(backlog.Iterations, func(i core.BacklogIteration) bool { return len(i.Items()) == 0 })
+}
+
 // The table has the items of every state together; the other formats keep the states apart.
-func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter) error {
+func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter, tags tagFilter) error {
 	out := printer{w: w}
 	out.printf("# Project %s\n%s", inline(backlog.Project), validationsLine(backlog.WaitingValidations))
-	if len(backlog.Iterations) == 0 {
+	if len(backlog.Iterations) == 0 && len(tags) > 0 {
+		out.printf("\nThere is no open %s with the tags %s in this project.\n", cmp.Or(string(only), "item"), strings.Join(tags, ", "))
+	} else if len(backlog.Iterations) == 0 {
 		out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
 	}
+	var all []core.BacklogItem
+	for _, iteration := range backlog.Iterations {
+		all = append(all, iteration.Items()...)
+	}
+	shown := slices.DeleteFunc(slices.Clone(columns), func(c column) bool {
+		return c.name == tagsColumn && !withTags(all, func(item core.BacklogItem) core.ItemLine { return item.ItemLine })
+	})
 	for _, iteration := range backlog.Iterations {
 		items := iteration.Items()
 		order.sort(items)
 		out.printf("\n## Iteration %d: %s\n\n%d of %d done\n", iteration.Number, inline(iteration.Title), iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
-		headers, rows := make([]string, len(columns)), make([][]string, len(items))
+		headers, rows := make([]string, len(shown)), make([][]string, len(items))
 		lines := make([]core.ItemLine, len(items))
-		for n, c := range columns {
+		for n, c := range shown {
 			headers[n] = strings.ToUpper(c.name)
 			for row, item := range items {
 				rows[row] = append(rows[row], c.text(item))

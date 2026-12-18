@@ -422,3 +422,13 @@ func TestAStyleThatXPDoesNotKnowIsRefusedWithTheOnesItKnows(t *testing.T) {
 		t.Errorf("XP_STYLE=Dark gave the error %v, want it refused with the values it takes", err)
 	}
 }
+
+func TestTheTagsAreKeptWhenATableIsShortOrInLines(t *testing.T) {
+	const tagged = "| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS | TAGS |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 47 | B | high | in progress | - | 2026-11-30 | A reader with two cards is charged twice when both are returned at once | | cli, docs |\n"
+	for width, want := range map[int]string{90: "  TAGS\n", 40: "TAGS: cli, docs\n"} {
+		if got := seenIn(t, width, tagged); !strings.Contains(got, want) || !strings.Contains(got, "cli, docs") || width == 90 && !strings.Contains(got, "  #  ") {
+			t.Errorf("the items in %d columns are\n%s\nwant %q and the tags", width, got, want)
+		}
+	}
+}
