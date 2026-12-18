@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -195,7 +196,7 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 }
 
 func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, output outputFormat, stdout io.Writer) error {
-	if filter != (core.ItemFilter{Project: filter.Project, Type: filter.Type}) {
+	if !reflect.DeepEqual(filter, core.ItemFilter{Project: filter.Project, Type: filter.Type}) {
 		return misuse{"--deleted lists every deleted one; it takes no other flag but --project and --output"}
 	}
 	items, err := workspace.ReadDeletedItems(filter.Project, filter.Type)

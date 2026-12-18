@@ -109,3 +109,35 @@ func TestTheTagsThatTwoHostsChangeApartAreJoinedWithTheAdditionsOfBothAndTheRemo
 		}
 	}
 }
+
+func TestTheListsHaveTheTagsAndAreNarrowedToTheItemsThatHaveAllOfThoseGiven(t *testing.T) {
+	workspace := newProject(t)
+	for _, tags := range [][]string{{"cli", "docs"}, {"cli"}, nil} {
+		if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "- a", Tags: tags}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	numbersOf := func(items core.Items) (numbers []int) {
+		for _, item := range items.Items {
+			numbers = append(numbers, item.Number)
+		}
+		return numbers
+	}
+	for given, want := range map[string][]int{"": {1, 2, 3}, "cli": {1, 2}, " DOCS,cli": {1}, "docs,ux": nil} {
+		var tags []string
+		if given != "" {
+			tags = strings.Split(given, ",")
+		}
+		items, err := workspace.ReadItems(core.ItemFilter{Tags: tags})
+		if err != nil || !reflect.DeepEqual(numbersOf(items), want) {
+			t.Errorf("ReadItems(%q) = %v, %v, want %v", given, numbersOf(items), err, want)
+		}
+	}
+	if items, _ := workspace.ReadItems(core.ItemFilter{}); !reflect.DeepEqual(items.Items[0].Tags, []string{"cli", "docs"}) {
+		t.Errorf("the first item = %+v, want its tags", items.Items[0])
+	}
+	backlog := readBacklog(t, workspace)
+	if ready := backlog.Iterations[0].Ready; !reflect.DeepEqual(ready[1].Tags, []string{"cli"}) || !ready[0].HasTags([]string{"Docs ", "cli"}) || ready[1].HasTags([]string{"docs"}) {
+		t.Errorf("the backlog = %+v, want the tags of each item", ready)
+	}
+}
