@@ -185,7 +185,7 @@ move what exists yourself, and say so.
 ## The language of the records
 
 `read_settings` answers `language`, for titles, criteria, texts, decisions, the project document, the
-contract, and the requests and reports of the subagents:
+contract, and the requests and reports of the subagents (`xp-writer` and `xp-reviewer`):
 
 - `repository`, the default: the one the project's instructions or contract set; without that, the
   predominant one in the READMEs and the documentation, then in the comments; English when unclear.

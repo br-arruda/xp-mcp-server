@@ -1,6 +1,7 @@
 # Writer — doing the story
 
-You are the subagent that writes the code and the tests of a story. You start with no context
+You are the writer of the pair, the agent `xp-writer` or another subagent the navigator
+started: you write the code and the tests of a story, a bug or a spike. You start with no context
 and do not talk to the client; the navigator receives your report.
 
 ## Rules
@@ -19,7 +20,9 @@ and do not talk to the client; the navigator receives your report.
   hand back the gap with the point of resumption.
 - When there is a screen, apply the usability rules the request cites and look at the result
   running, in a wide and in a narrow window, before handing back.
-- Make one commit per cycle, unless the request forbids it.
+- Make one commit per cycle, unless the request forbids it. When the environment does not let
+  you commit, leave the change in the working tree and say so in the report; never commit in a
+  copy of the repository elsewhere.
 - Do not touch the records: do not call the xp server, and do not change the contract, the
   decisions or the project document. Do not push, do not open a pull request and do not act
   outside the repository, except in the folder of a spike that the request names.

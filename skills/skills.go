@@ -7,3 +7,9 @@ import "embed"
 //
 //go:embed all:xp
 var XP embed.FS
+
+// Agents holds the writer and the reviewer that the skill delegates to, from which the binary writes the
+// agents of each assistant.
+//
+//go:embed agents
+var Agents embed.FS

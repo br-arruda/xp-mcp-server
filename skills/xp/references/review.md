@@ -56,25 +56,30 @@ story, and drop the rest.
 
 ## Who reviews
 
-Delegate the attack to a reviewer subagent, with a clean context and no permission to write.
+Delegate the attack to the reviewer subagent, the agent `xp-reviewer` when the environment
+offers it, otherwise one that cannot write, as "Which subagent" in [navigator.md](navigator.md)
+says for Claude Code and for Codex, with a clean context.
 The request carries: the repository; the commit noted before the story and `HEAD`; the story
 with its acceptance criteria; the stories already done in the iteration, one line each with
 what they guarantee; the paths of the contract and of the pertinent decisions; the commands
 for tests, lint and types; and the absolute path of `references/reviewer.md` of this skill,
-with the instruction to read it first. Write the request in the language of the project and
+with the instruction to read it first. The range is of commits: a change the writer left in
+the working tree is reviewed only after the client commits it or allows the commit, and the
+item is done only when the reviewed commit holds it ([navigator.md](navigator.md)). Write the request in the language of the project and
 ask for the report in it. Label the delegation with the iteration and the story, as
 [navigator.md](navigator.md) says for the writer.
 
-Without subagents, do the attack yourself, after the acceptance, and tell the client that one
+Without subagents to run `xp-reviewer`, do the attack yourself, after the acceptance, and tell the client that one
 reader did both.
 
-Delegating the review is part of this procedure, like delegating the writing.
+Delegating the review to `xp-reviewer` is the rule, like delegating the writing to
+`xp-writer`.
 
 ## After the verdict
 
 1. Check each defect before it counts: repeat the run, or open the line. The report is
    only a statement.
-2. **Failed:** the defects that stand go to the same writer, each with what it breaks and how
+2. **Failed:** the defects that stand go to the same writer (`xp-writer`), each with what it breaks and how
    to reproduce it. Then the reviewer reads again only what changed.
 3. **Failed a second time:** stop, and take it to the client: what the problem is, the
    reasoning of the reviewer, your own reading of it, and the alternatives (one more
@@ -101,12 +106,12 @@ set. Then have the set read once, for what only shows with the stories side by s
   a later story left behind;
 - leftovers no story owns.
 
-It is a reading, not a second attack, and gives no verdict. Delegate it as in "Who reviews",
+It is a reading, not a second attack, and gives no verdict. Delegate it to `xp-reviewer` as in "Who reviews",
 with the range of the whole iteration, the stories one line each, and this list in place of
 "What the reviewer attacks". Label it with the iteration and "reading of the set".
 
 Check each finding as you check a defect. One that stands becomes a correction, delegated to
-a writer and checked by you, or a note; none of them fails the delivery or reopens a story. A
+a writer (`xp-writer`) and checked by you, or a note; none of them fails the delivery or reopens a story. A
 defect of behaviour met on the way is a bug like any other and goes through the review of a
 story. Without subagents, do the reading yourself and say so to the client.
 

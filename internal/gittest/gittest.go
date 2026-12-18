@@ -32,6 +32,8 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "xdg-data"))
 	t.Setenv("XP_HOST", "laptop")
+	// Codex reads its agents under CODEX_HOME when it is set, which would leave the home of the test.
+	t.Setenv("CODEX_HOME", "")
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	// No test leaves this host: what is not a folder or a server of the test itself is refused by git.

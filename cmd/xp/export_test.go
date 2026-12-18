@@ -12,6 +12,8 @@ var Run = run
 
 var CopySkill = &copySkill
 
+var WriteAgentContent = &writeAgentContent
+
 var InZone = inZone
 
 // AnswerForms has the forms answered by a test, in place of a person at a terminal.

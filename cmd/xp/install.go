@@ -39,8 +39,9 @@ func install(args []string, stdout io.Writer) error {
 	err := parse(flags, args[1:])
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Writes the skill this build carries to ~/.agents/skills/<name> and links it from ~/.claude/skills/<name>. " +
-			"Run again, it replaces what xp installed there before; a folder or a link that xp did not install is never replaced."
+		asked.note = "Writes the skill this build carries to ~/.agents/skills/<name> and links it from ~/.claude/skills/<name>, " +
+			"and writes its agents <name>-writer and <name>-reviewer to ~/.claude/agents and ~/.codex/agents. " +
+			"Run again, it replaces what xp installed there before; a folder, a link or an agent that xp did not write is never replaced."
 		return asked
 	}
 	if err != nil {
@@ -57,6 +58,10 @@ func install(args []string, stdout io.Writer) error {
 	if err := refuseWhatXPDidNotInstall(installed, link); err != nil {
 		return err
 	}
+	// The agents go first: the skill of before does not depend on them, so a failure leaves it whole.
+	if err := installAgents(home, *name, installed, updateCommand(*name), stdout); err != nil {
+		return err
+	}
 	if err := replaceSkill(installed, *name); err != nil {
 		return err
 	}
@@ -65,6 +70,15 @@ func install(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "Installed the skill %q of xp %s in %s\nLinked it from %s\n", *name, buildDescription(), installed, link)
 	return err
+}
+
+// updateCommand is the command that installs the skill named name again.
+func updateCommand(name string) string {
+	update := startedAs + " install skill"
+	if name != defaultSkillName {
+		update += " --name " + name
+	}
+	return update
 }
 
 // Both places are checked before anything is written, so that a refusal leaves nothing half done.
@@ -128,23 +142,41 @@ func writeSkill(installed, name string) error {
 	if err := copySkill(installed, carried); err != nil {
 		return err
 	}
-	skill, err := fs.ReadFile(carried, "SKILL.md")
-	if err != nil {
+	if err := nameTheAgents(installed, name); err != nil {
 		return err
 	}
-	update := startedAs + " install skill"
-	if name != defaultSkillName {
-		update += " --name " + name
+	skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md"))
+	if err != nil {
+		return err
 	}
 	adapted := strings.NewReplacer(
 		"---\nname: xp\n", "---\nname: "+name+"\n",
 		"Version of this skill: none, as xp did not install it.", "Version of this skill: "+buildDescription()+".",
-		"`xp install skill` updates this skill", "`"+update+"` updates this skill",
+		"`xp install skill` updates this skill", "`"+updateCommand(name)+"` updates this skill",
 	).Replace(string(skill))
 	if err := os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(installed, skillMarker), []byte(buildDescription()+"\n"), 0o644)
+}
+
+// nameTheAgents gives the agents the skill names the names installAgents writes them under, which start
+// with the name of the skill.
+func nameTheAgents(installed, name string) error {
+	if name == defaultSkillName {
+		return nil
+	}
+	named := strings.NewReplacer("`xp-writer`", "`"+name+"-writer`", "`xp-reviewer`", "`"+name+"-reviewer`")
+	return filepath.WalkDir(installed, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(path) != ".md" {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(path, []byte(named.Replace(string(content))), 0o644)
+	})
 }
 
 func linkSkill(installed, link string) error {

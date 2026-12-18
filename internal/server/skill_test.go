@@ -63,18 +63,9 @@ var (
 
 func citedTools(t *testing.T, folder string) map[string][]string {
 	t.Helper()
-	references, err := filepath.Glob(filepath.Join(folder, "references", "*.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	cited := map[string][]string{}
-	for _, path := range append([]string{filepath.Join(folder, "SKILL.md")}, references...) {
-		content, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		file, _ := filepath.Rel(folder, path)
-		for _, code := range inlineCode.FindAllStringSubmatch(string(content), -1) {
+	for file, paragraph := range paragraphs(t, folder) {
+		for _, code := range inlineCode.FindAllStringSubmatch(paragraph, -1) {
 			for _, name := range toolName.FindAllString(code[1], -1) {
 				if !slices.Contains(cited[name], file) {
 					cited[name] = append(cited[name], file)
@@ -101,4 +92,99 @@ func frontMatter(t *testing.T, content string) map[string]string {
 		fields[strings.TrimSpace(key)] = strings.TrimSpace(value)
 	}
 	return fields
+}
+
+func TestWhichSubagentNamesTheWriterAndTheReviewer(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join(skillFolder, "references", "navigator.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing := unnamedInWhichSubagent(string(content)); len(missing) > 0 {
+		t.Errorf("the section \"Which subagent\" of navigator.md does not name %v", missing)
+	}
+}
+
+func TestEmptyingWhichSubagentLeavesItsAgentsUnnamed(t *testing.T) {
+	emptied := "## Which subagent\n\nThe writer is any subagent that can edit files.\n\n## On the way back\n\n`xp-writer` `xp-reviewer`\n"
+	if missing := unnamedInWhichSubagent(emptied); !slices.Equal(missing, []string{"`xp-writer`", "`xp-reviewer`"}) {
+		t.Errorf("an emptied section leaves %v unnamed, want both agents", missing)
+	}
+}
+
+// unnamedInWhichSubagent gives the agents that the section "Which subagent" of the text does not name.
+func unnamedInWhichSubagent(text string) []string {
+	_, section, _ := strings.Cut(text, "\n## Which subagent\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	var missing []string
+	for _, agent := range []string{"`xp-writer`", "`xp-reviewer`"} {
+		if !strings.Contains(section, agent) {
+			missing = append(missing, agent)
+		}
+	}
+	return missing
+}
+
+func TestEveryParagraphThatSpeaksOfASubagentNamesTheAgentOrPointsToWhichSubagent(t *testing.T) {
+	for file, paragraph := range paragraphs(t, skillFolder) {
+		if speaksOfAnUnnamedSubagent(paragraph) {
+			t.Errorf("%s speaks of a subagent without naming the agent nor pointing to \"Which subagent\":\n%s", file, paragraph)
+		}
+	}
+}
+
+func TestOnlyAParagraphThatNamesTheAgentOrPointsToWhichSubagentMaySpeakOfASubagent(t *testing.T) {
+	for paragraph, unnamed := range map[string]bool{
+		"Spawn a reviewer subagent to attack it.":                         true,
+		"Delegate it to a subagent.":                                      true,
+		"Pass the change to a reviewer.":                                  true,
+		"Ask the writer to implement the story.":                          true,
+		"Have a new reviewer read it again.":                              true,
+		"Tell the same writer what broke.":                                true,
+		"Ask the writer, `xp-writer`, to implement the story.":            false,
+		"A correction, delegated to a writer and checked by you.":         true,
+		"Without subagents, do it yourself.":                              true,
+		"Without subagents, do it yourself, as \"Which\nsubagent\" says.": false,
+		"Delegate the attack to `xp-reviewer`.":                           false,
+		"You are the reviewer of the pair.":                               false,
+		"## Which subagent":                                               false,
+	} {
+		if got := speaksOfAnUnnamedSubagent(paragraph); got != unnamed {
+			t.Errorf("speaksOfAnUnnamedSubagent(%q) = %v, want %v", paragraph, got, unnamed)
+		}
+	}
+}
+
+// A paragraph speaks of a subagent when it says the word, hands something to a writer or to a reviewer, or
+// addresses one of them with a verb.
+var subagentWords = regexp.MustCompile(`(?i)\bsubagents?\b|` +
+	`\b(?:to|ask|tell|have|let|give|send|hand|start|resume|spawn|call|get|use) (?:a|an|the|another|the same) (?:new )?(?:writer|reviewer)s?\b`)
+
+func speaksOfAnUnnamedSubagent(paragraph string) bool {
+	text := strings.Join(strings.Fields(paragraph), " ")
+	return !strings.HasPrefix(text, "#") && subagentWords.MatchString(text) &&
+		!strings.Contains(text, "`xp-writer`") && !strings.Contains(text, "`xp-reviewer`") &&
+		!strings.Contains(text, `"Which subagent"`)
+}
+
+// paragraphs yields each paragraph of the skill, the text between two blank lines, with its file.
+func paragraphs(t *testing.T, folder string) func(func(string, string) bool) {
+	t.Helper()
+	references, err := filepath.Glob(filepath.Join(folder, "references", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(yield func(string, string) bool) {
+		for _, path := range append([]string{filepath.Join(folder, "SKILL.md")}, references...) {
+			content, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, _ := filepath.Rel(folder, path)
+			for paragraph := range strings.SplitSeq(string(content), "\n\n") {
+				if !yield(file, paragraph) {
+					return
+				}
+			}
+		}
+	}
 }
