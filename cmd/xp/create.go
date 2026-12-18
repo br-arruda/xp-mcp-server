@@ -116,10 +116,11 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	}
 	points, _ := fields["points"].(int)
 	dependsOn, _ := fields["depends_on"].([]string)
+	tags, _ := fields["tags"].([]string)
 	text := func(field string) string { given, _ := fields[field].(string); return given }
 	request := core.NewItem{
 		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
-		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Origin: text("origin"),
+		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Tags: tags, Origin: text("origin"),
 		AcceptanceCriteria: text("acceptance_criteria"), Evidence: text("evidence"), Uncertainties: text("uncertainties"),
 	}
 	asked, howToBeAsked := findPerson(), ""
@@ -207,12 +208,25 @@ func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 
 func commonFlags(flags *flag.FlagSet, fields map[string]any) {
 	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
-	flags.Func("depends-on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`, func(value string) error {
-		fields["depends_on"] = strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' })
+	wordsFlag(flags, fields, "depends-on", "depends_on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`)
+	textFlag(flags, fields, "theme", "theme", "theme the item belongs to")
+	wordsFlag(flags, fields, "tags", "tags", `all the tags of the item, words to find it by, such as "cli,docs"; xp writes them in lower case, each once`)
+	textFlag(flags, fields, "origin", "origin", "where the item came from")
+}
+
+func wordsFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage string) {
+	flags.Func(name, usage, func(value string) error {
+		fields[field] = wordsIn(value)
 		return nil
 	})
-	textFlag(flags, fields, "theme", "theme", "theme the item belongs to")
-	textFlag(flags, fields, "origin", "origin", "where the item came from")
+}
+
+// wordsIn answers nil for no word, as when nothing was given, so that a field that was emptied is no change.
+func wordsIn(value string) []string {
+	if words := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' }); len(words) > 0 {
+		return words
+	}
+	return nil
 }
 
 func textFlag(flags *flag.FlagSet, fields map[string]any, name, field, usage string) {
