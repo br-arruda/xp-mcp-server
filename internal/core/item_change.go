@@ -19,14 +19,14 @@ type ItemChange struct {
 }
 
 var changeableFields = map[string][]string{
-	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "blocked", "theme", "origin", "decisions", "result"},
-	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "blocked", "theme", "origin", "decisions", "result"},
-	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "blocked", "theme", "origin", "decisions", "result"},
+	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "blocked", "theme", "tags", "origin", "decisions", "result"},
+	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "blocked", "theme", "tags", "origin", "decisions", "result"},
+	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "blocked", "theme", "tags", "origin", "decisions", "result"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 	name := ItemName{Project: change.Project, Number: change.Number}
-	return w.writeItem(name, named{items: dependenciesIn(change.Fields["depends_on"])}, findItem, func(d *draft, held records.Item) error {
+	return w.writeItem(name, named{items: textsIn(change.Fields["depends_on"])}, findItem, func(d *draft, held records.Item) error {
 		if err := refuseIfClosed(held); err != nil {
 			return err
 		}
@@ -75,8 +75,7 @@ func editsOf(project records.Project, held records.Item, fields map[string]any, 
 			return nil, fmt.Errorf("the field %q of a %s is not changed here; the fields that are: %s",
 				name, itemType, strings.Join(changeableFields[itemType], ", "))
 		}
-		if name == "depends_on" {
-			edit, err := editOfDependencies(fields[name])
+		if edit, isList, err := editOfList(name, fields[name]); isList {
 			if err != nil {
 				return nil, err
 			}
@@ -137,8 +136,8 @@ func isNone(decisions string) bool {
 	return strings.EqualFold(strings.TrimSpace(decisions), records.NoDecisions)
 }
 
-// dependenciesIn answers nothing for what is not a list.
-func dependenciesIn(value any) []string {
+// textsIn answers the texts of a list, and nothing for what is not one.
+func textsIn(value any) []string {
 	switch value := value.(type) {
 	case []string:
 		return value
@@ -152,13 +151,38 @@ func dependenciesIn(value any) []string {
 	return nil
 }
 
+func editOfList(name string, value any) (edit records.Edit, isList bool, err error) {
+	switch name {
+	case "depends_on":
+		edit, err = editOfDependencies(value)
+	case tagsField:
+		edit, err = editOfTags(value)
+	default:
+		return records.Edit{}, false, nil
+	}
+	return edit, true, err
+}
+
+func editOfTags(value any) (records.Edit, error) {
+	switch value.(type) {
+	case nil, []string, []any:
+	default:
+		return records.Edit{}, fmt.Errorf("the field %q must be a list of words, such as [cli, docs]", tagsField)
+	}
+	tags, err := records.Tags(textsIn(value))
+	if len(tags) == 0 {
+		return records.RemoveField(tagsField), err
+	}
+	return records.SetField(tagsField, tags), err
+}
+
 func editOfDependencies(value any) (records.Edit, error) {
 	switch value.(type) {
 	case nil, []string, []any:
 	default:
 		return records.Edit{}, fmt.Errorf("the field %q must be a list of numbers of stories, spikes and bugs, such as [63, 77]", "depends_on")
 	}
-	numbers, err := parseItemNumbers(dependenciesIn(value))
+	numbers, err := parseItemNumbers(textsIn(value))
 	if len(numbers) == 0 {
 		return records.RemoveField("depends_on"), err
 	}

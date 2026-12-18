@@ -17,22 +17,23 @@ const StoryPointScale = "1, 2, 3, 5, 8, 13 or 21"
 var StoryPoints = []int{1, 2, 3, 5, 8, 13, 21}
 
 type Item struct {
-	Number    int    `json:"number"`
-	Type      string `json:"type"`
-	Iteration int    `json:"iteration"`
-	Title     string `json:"title"`
-	Status    string `json:"status"`
-	Priority  string `json:"priority,omitempty"`
-	DependsOn []int  `json:"depends_on,omitempty"`
-	Points    int    `json:"points,omitempty"`
-	TimeBox   string `json:"time_box,omitempty"`
-	Theme     string `json:"theme,omitempty"`
-	Origin    string `json:"origin,omitempty"`
-	CreatedAt string `json:"created_at,omitempty"`
-	UpdatedAt string `json:"updated_at,omitempty"`
-	StartedAt string `json:"started_at,omitempty"`
-	StartedOn string `json:"started_on,omitempty"`
-	StartedBy string `json:"started_by,omitempty"`
+	Number    int      `json:"number"`
+	Type      string   `json:"type"`
+	Iteration int      `json:"iteration"`
+	Title     string   `json:"title"`
+	Status    string   `json:"status"`
+	Priority  string   `json:"priority,omitempty"`
+	DependsOn []int    `json:"depends_on,omitempty"`
+	Points    int      `json:"points,omitempty"`
+	TimeBox   string   `json:"time_box,omitempty"`
+	Theme     string   `json:"theme,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
+	Origin    string   `json:"origin,omitempty"`
+	CreatedAt string   `json:"created_at,omitempty"`
+	UpdatedAt string   `json:"updated_at,omitempty"`
+	StartedAt string   `json:"started_at,omitempty"`
+	StartedOn string   `json:"started_on,omitempty"`
+	StartedBy string   `json:"started_by,omitempty"`
 	// What an open item waits for outside the backlog, and since when.
 	Blocked            string `json:"blocked,omitempty"`
 	BlockedAt          string `json:"blocked_at,omitempty"`
@@ -94,7 +95,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Project: project.Label,
 		Number:  held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
 		Priority: held.Priority, DependsOn: held.DependsOn,
-		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Origin: held.Origin,
+		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Tags: held.Tags, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Evidence: held.Evidence, Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,
