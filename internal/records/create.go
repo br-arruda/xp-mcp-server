@@ -206,6 +206,12 @@ func (p Project) NewItemFile(file string, content []byte, at string) ([]byte, []
 			problems[n].Line -= added
 		}
 	}
+	// Only a file with nothing to correct, for the tags on one line would move the lines of what the person is told.
+	if held, _ := inspect(file, written, p.Settings.Sections); len(problems) == 0 && len(held.tags) > 0 {
+		if tagged, err := p.Change(file, written, SetField(tagsField, held.tags)); err == nil {
+			written = tagged
+		}
+	}
 	return written, problems
 }
 

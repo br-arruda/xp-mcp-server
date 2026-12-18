@@ -10,6 +10,8 @@ func TestAFileThatAPersonWroteForANewItemGetsWhatXPWrites(t *testing.T) {
 	for given, want := range map[string]string{
 		"---\ntitle: 'a' # so\n---\n\n## Acceptance criteria\n\nb\n\n## Notes\n": "---\ntitle: 'a' # so\nstatus: pending\ncreated_at: " + createdAt + "\nupdated_at: " + createdAt +
 			"\n---\n\n## Acceptance criteria\n\nb\n\n## Notes\n",
+		"---\ntitle: a\ntags:\n  - Docs\n  - cli\n  - docs\n---\n\n## Acceptance criteria\n\nb\n": "---\ntitle: a\ntags: [docs, cli]\nstatus: pending\ncreated_at: " + createdAt +
+			"\nupdated_at: " + createdAt + "\n---\n\n## Acceptance criteria\n\nb\n",
 		// A copy of another item has the dates of that one.
 		"---\ntitle: a\nstatus: pending\ncreated_at: 2026-01-31\nupdated_at: yesterday\n---\n\n## Acceptance criteria\n\nb\n": "---\ntitle: a\nstatus: pending\ncreated_at: " +
 			createdAt + "\nupdated_at: " + createdAt + "\n---\n\n## Acceptance criteria\n\nb\n",
