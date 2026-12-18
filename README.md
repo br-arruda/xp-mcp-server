@@ -61,7 +61,7 @@ nothing, and `xp install skill --name <name>` installs this one under another na
 lower-case letters, digits and hyphens, starting with a letter or a digit.
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
-a file there that xp did not write is left as it is.
+a file there that xp did not write, or any link, is left as it is.
 `mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
 beside any `xp` skill you already have.
 

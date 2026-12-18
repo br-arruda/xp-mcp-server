@@ -124,16 +124,22 @@ func codexAgent(agent agent, mark string) ([]byte, error) {
 	return append([]byte(mark+"\n"), fields...), nil
 }
 
-// writeAgent writes content to path unless a file xp did not write is there, and answers what it did:
-// "Installed", "Updated", "Unchanged", or nothing when it left the file as it was.
+// writeAgent writes content to path unless something xp did not write is there, and answers what it did:
+// "Installed", "Updated", "Unchanged", or nothing when it left what is there as it was. A link is never
+// followed, whatever it points to.
 func writeAgent(path string, content []byte) (string, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "Installed", replaceAgent(path, content)
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil
+	}
 	earlier, err := os.ReadFile(path)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return "", err
-		}
-		return "Installed", os.WriteFile(path, content, 0o644)
 	case err != nil:
 		return "", err
 	case !bytes.HasPrefix(bytes.TrimPrefix(earlier, []byte("---\n")), []byte(agentMark+" ")):
@@ -141,5 +147,30 @@ func writeAgent(path string, content []byte) (string, error) {
 	case bytes.Equal(earlier, content):
 		return "Unchanged", nil
 	}
-	return "Updated", os.WriteFile(path, content, 0o644)
+	return "Updated", replaceAgent(path, content)
+}
+
+// replaceAgent writes content whole to a temporary file beside path and only then puts it in its place,
+// so that a failure half way leaves the file of before as it was.
+func replaceAgent(path string, content []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.installing-by-xp")
+	if err != nil {
+		return err
+	}
+	written := errors.Join(writeAgentContent(file, content), file.Chmod(0o644), file.Close())
+	if written == nil {
+		written = os.Rename(file.Name(), path)
+	}
+	if written != nil {
+		return errors.Join(written, os.Remove(file.Name()))
+	}
+	return nil
+}
+
+var writeAgentContent = func(file *os.File, content []byte) error {
+	_, err := file.Write(content)
+	return err
 }

@@ -25,7 +25,7 @@ func TestInstallSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSaysWhe
 
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
 
-	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n" + agentLines(home, "xp", "Installed")
+	want := agentLines(home, "xp", "Installed") + "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -86,7 +86,7 @@ func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeft
 
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
 
-	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n" + agentLines(home, "xp", "Unchanged")
+	want := agentLines(home, "xp", "Unchanged") + "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp install skill again: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -217,7 +217,7 @@ func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMa
 	mustInstall(t, "install", "skill", "--name", "0-"+strings.Repeat("x", 62))
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "xp-dev")
 
-	want := "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n" + agentLines(home, "xp-dev", "Installed")
+	want := agentLines(home, "xp-dev", "Installed") + "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp install skill --name xp-dev: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -303,8 +303,8 @@ func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucce
 
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
 
-	if stdout != "" || status != 1 || !strings.Contains(stderr, "no space left on device") {
-		t.Errorf("xp install skill failing half way: printed %q, error output %q, exit status %d; want nothing, the failure and 1", stdout, stderr, status)
+	if stdout != agentLines(home, "xp", "Unchanged") || status != 1 || !strings.Contains(stderr, "no space left on device") {
+		t.Errorf("xp install skill failing half way: printed %q, error output %q, exit status %d; want only the agents, the failure and 1", stdout, stderr, status)
 	}
 	assertUnchanged(t, before, snapshot(t, home))
 	*xp.CopySkill = saved
@@ -478,4 +478,77 @@ func TestAnAgentThatOnlyQuotesTheMarkOfXPLaterOnIsLeftAsItIs(t *testing.T) {
 	if kept, err := os.ReadFile(foreign); err != nil || string(kept) != written || !strings.Contains(stdout, "Left "+foreign+" as it is") {
 		t.Errorf("%s holds %q (%v) after the install, which printed:\n%s\nwant it left as it was", foreign, kept, err, stdout)
 	}
+}
+
+func TestALinkAtThePathOfAnAgentIsNeverFollowedNorReplacedDanglingOrNot(t *testing.T) {
+	for _, target := range []string{"missing.md", "marked.md"} {
+		home := gittest.IsolateOnANewHost(t)
+		elsewhere := filepath.Join(home, "elsewhere")
+		mustWrite(t, filepath.Join(elsewhere, "marked.md"), "---\n# Installed by xp 0.1.0\nname: xp-writer\n---\n")
+		link := filepath.Join(home, ".claude", "agents", "xp-writer.md")
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(elsewhere, target), link); err != nil {
+			t.Fatal(err)
+		}
+		before := snapshot(t, elsewhere)
+
+		stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+		if !strings.Contains(stdout, "Left "+link+" as it is, as xp did not write it") || stderr != "" || status != 0 {
+			t.Errorf("a link to %s: printed %q, error output %q, exit status %d; want the link left, said so, and 0", target, stdout, stderr, status)
+		}
+		if got, err := os.Readlink(link); err != nil || got != filepath.Join(elsewhere, target) {
+			t.Errorf("the link to %s now points to %q (%v)", target, got, err)
+		}
+		assertUnchanged(t, before, snapshot(t, elsewhere))
+	}
+}
+
+func TestAnAgentThatFailsHalfWayLeavesTheEarlierFileWholeAndNoTemporaryBesideIt(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	mustInstall(t, "install", "skill")
+	agents := filepath.Join(home, ".claude", "agents")
+	agent := filepath.Join(agents, "xp-writer.md")
+	earlier := "---\n# Installed by xp 0.1.0 (commit 0a0a0a0, built 2026-12-01T00:00:00Z)\nname: xp-writer\n---\nAn earlier build.\n"
+	mustWrite(t, agent, earlier)
+	saved := *xp.WriteAgentContent
+	t.Cleanup(func() { *xp.WriteAgentContent = saved })
+	*xp.WriteAgentContent = func(file *os.File, content []byte) error {
+		return errors.Join(saved(file, content[:len(content)/2]), errors.New("no space left on device"))
+	}
+
+	_, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+	if status != 1 || !strings.Contains(stderr, "no space left on device") {
+		t.Errorf("an agent failing half way: error output %q, exit status %d; want the failure and 1", stderr, status)
+	}
+	if got, err := os.ReadFile(agent); err != nil || string(got) != earlier {
+		t.Errorf("%s holds %q (%v), want the earlier file whole", agent, got, err)
+	}
+	if entries, err := os.ReadDir(agents); err != nil || len(entries) != 2 {
+		t.Errorf("%s holds %v (%v), want only the two agents of before", agents, entries, err)
+	}
+}
+
+func TestAnAgentThatCannotBeWrittenLeavesTheSkillOfBefore(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	mustInstall(t, "install", "skill")
+	skill := filepath.Join(home, ".agents", "skills", "xp")
+	left := filepath.Join(skill, "references", "left-the-skill.md")
+	mustWrite(t, left, "a reference an earlier build carried\n")
+	codexAgents := filepath.Join(home, ".codex", "agents")
+	if err := os.RemoveAll(codexAgents); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, codexAgents, "a file where the folder of the agents goes\n")
+	before := snapshot(t, skill)
+
+	_, _, status := runXP(t, t.TempDir(), "install", "skill")
+
+	if status != 1 {
+		t.Errorf("an install whose agents cannot be written ended with %d, want 1", status)
+	}
+	assertUnchanged(t, before, snapshot(t, skill))
 }

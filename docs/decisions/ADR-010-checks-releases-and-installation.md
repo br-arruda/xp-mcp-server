@@ -41,7 +41,7 @@ from `master` with a changelog, and for the installation with mise from the rele
   skill under another name. The development install uses the same command. The same command
   writes the agents of the writer and of the reviewer, `<name>-writer` and `<name>-reviewer`,
   for Claude Code (`~/.claude/agents/`) and for Codex (`~/.codex/agents/`), from files the
-  binary carries, and leaves an agent file without its mark as it is.
+  binary carries, before the skill, and leaves a link or an agent file without its mark as it is.
 - **The skill says its version** in the first lines of its body, in the words of `xp --version`, and
   the command that updates it, with the names of the program and of the skill; the server starts its
   instructions with its own. The skill tells the assistant to compare the two and to tell the person

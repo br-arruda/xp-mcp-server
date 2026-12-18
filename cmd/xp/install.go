@@ -58,16 +58,18 @@ func install(args []string, stdout io.Writer) error {
 	if err := refuseWhatXPDidNotInstall(installed, link); err != nil {
 		return err
 	}
+	// The agents go first: the skill of before does not depend on them, so a failure leaves it whole.
+	if err := installAgents(home, *name, installed, updateCommand(*name), stdout); err != nil {
+		return err
+	}
 	if err := replaceSkill(installed, *name); err != nil {
 		return err
 	}
 	if err := linkSkill(installed, link); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(stdout, "Installed the skill %q of xp %s in %s\nLinked it from %s\n", *name, buildDescription(), installed, link); err != nil {
-		return err
-	}
-	return installAgents(home, *name, installed, updateCommand(*name), stdout)
+	_, err = fmt.Fprintf(stdout, "Installed the skill %q of xp %s in %s\nLinked it from %s\n", *name, buildDescription(), installed, link)
+	return err
 }
 
 // updateCommand is the command that installs the skill named name again.
