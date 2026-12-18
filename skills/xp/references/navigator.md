@@ -1,10 +1,14 @@
 # Navigator — delegating, checking and reporting
 
-You talk to the client and answer for the result. The writer is a subagent that starts with
-no context: it knows only what is in the request.
+You talk to the client and answer for the result. The writer is a subagent, the agent
+`xp-escritor` when the environment offers it, that starts with no context: it knows only what
+is in the request.
 
-Delegating the writing is part of this procedure: a user who asks for work through this skill
-asks for that delegation. Records, approvals, pushes, pull requests and every action that
+Delegating the writing is the rule, not an option: when the environment offers subagents, you
+write no code or tests and run no experiment of a spike in the main conversation. A user who
+asks for work through this skill asks for that delegation. Only an environment with no
+subagents, or one that refuses them, has you do it yourself, and you tell the client so before
+you start. Records, approvals, pushes, pull requests and every action that
 reaches outside the repository stay in the main conversation, except the writing of a spike
 in a folder the request names.
 
@@ -18,8 +22,8 @@ in a folder the request names.
    ([records.md](records.md)).
 3. Note the current commit (`git rev-parse HEAD`) and check that the working tree is clean. A
    pending change that does not belong to the story: settle it with the client first.
-4. Delegate one whole story at a time, not one cycle at a time. A story of 13 points or more: break
-   it first. One writer at a time in the same working tree.
+4. Delegate one whole item at a time, not one cycle at a time: a story, a bug or a spike. A story
+   of 13 points or more: break it first. One writer at a time in the same working tree.
 
 ## The request to the writer
 
@@ -49,8 +53,21 @@ Write the request in the language of the project and ask for the report in that 
 language. The language of the project is the language of its records, which `read_settings`
 answers ([records.md](records.md)). With the client, stay in the client's language.
 
-Use a subagent that can edit files and run commands. When the environment lets you choose,
-give the writer a cheaper model than the one that plans.
+## Which subagent
+
+The writer is the agent `xp-escritor` when the environment offers one by that name; otherwise
+any subagent that can edit files and run commands. The reviewer is the agent `xp-revisor`, or
+else a subagent that cannot write ([review.md](review.md)). Start each with no history of the
+conversation: the request carries what it needs. When the environment lets you choose, give
+the writer a cheaper model than the one that plans.
+
+- **Claude Code:** the Agent tool, with `xp-escritor` or `xp-revisor` as the type of subagent
+  when it is listed, otherwise `general-purpose`.
+- **Codex:** it spawns a subagent only when asked, and this skill asks. Call `spawn_agent`,
+  with `xp-escritor` or `xp-revisor` as `agent_type` when a custom agent by that name exists,
+  otherwise `worker` for the writer and `default` for the reviewer, and with no history of the
+  conversation. A subagent of Codex keeps the sandbox of the main conversation, so the request
+  to the reviewer says that it changes no file.
 
 **Label the delegation.** When the environment lets a delegation carry a name or a short
 description, write there the iteration and the number of the story, in the client's language,

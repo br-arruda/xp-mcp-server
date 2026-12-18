@@ -56,19 +56,21 @@ story, and drop the rest.
 
 ## Who reviews
 
-Delegate the attack to a reviewer subagent, with a clean context and no permission to write.
+Delegate the attack to the reviewer subagent, the agent `xp-revisor` when the environment
+offers it, otherwise one that cannot write, as "Which subagent" in [navigator.md](navigator.md)
+says for Claude Code and for Codex, with a clean context.
 The request carries: the repository; the commit noted before the story and `HEAD`; the story
 with its acceptance criteria; the stories already done in the iteration, one line each with
 what they guarantee; the paths of the contract and of the pertinent decisions; the commands
 for tests, lint and types; and the absolute path of `references/reviewer.md` of this skill,
 with the instruction to read it first. Write the request in the language of the project and
 ask for the report in it. Label the delegation with the iteration and the story, as
-[navigator.md](navigator.md) says for the writer.
+[navigator.md](navigator.md) says for the writer (`xp-escritor`).
 
 Without subagents, do the attack yourself, after the acceptance, and tell the client that one
 reader did both.
 
-Delegating the review is part of this procedure, like delegating the writing.
+Delegating the review is the rule, like delegating the writing.
 
 ## After the verdict
 

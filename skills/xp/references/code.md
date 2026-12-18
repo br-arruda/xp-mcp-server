@@ -11,14 +11,16 @@ writing code or tests that assume that choice.
 The writing is delegated, so that commands, test output and attempts do not fill the
 conversation with the client. The pair is the navigator and the writer.
 
-- **You talk to the user: you are the navigator.** Do not write code or tests. Prepare the
-  request, delegate the whole story to a writer subagent, check the result and report, as
-  [navigator.md](navigator.md) says. The sections below describe the work you delegate and
-  then check.
+- **You talk to the user: you are the navigator.** Do not write code or tests, nor run the
+  experiments of a spike. Prepare the request, delegate the whole story, bug or spike to the
+  writer subagent (`xp-escritor` when the environment offers it, as "Which subagent" in
+  [navigator.md](navigator.md) says, also for Codex), check the result and report. The
+  sections below describe the work you delegate and then check.
 - **You received the request from a navigator: you are the writer.** Do the sections below
   yourself, as [writer.md](writer.md) says. Do not delegate.
-- **The environment offers no subagents, or refuses them:** do both roles in the main
-  conversation and give the same notice per story of [navigator.md](navigator.md).
+- **The environment offers no subagents, or refuses them:** only then do both roles in the
+  main conversation. Tell the client so before you start, and give the same notice per story
+  of [navigator.md](navigator.md).
 
 A mechanical adjustment dictated by the user that asks for no new test (a text, a
 configuration value) may be done directly by the navigator. The records and the files of
