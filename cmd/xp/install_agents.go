@@ -16,9 +16,9 @@ import (
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
 
-// agentMark is in every agent file xp writes: a file without it was written by someone else and is left
-// as it is.
-const agentMark = "Installed by xp"
+// agentMark opens the first line of every agent file xp writes, after the line that opens the front matter
+// of an agent of Claude Code: a file without it there was written by someone else and is left as it is.
+const agentMark = "# Installed by xp"
 
 // The roles the skill delegates to, in the order an install reports them.
 var agentRoles = []string{"writer", "reviewer"}
@@ -30,13 +30,22 @@ type agent struct {
 
 // assistant is where one assistant reads its agents, and how it writes one.
 type assistant struct {
-	title, folder, extension string
-	render                   func(agent agent, mark string) ([]byte, error)
+	title, extension string
+	agents           func(home string) string
+	render           func(agent agent, mark string) ([]byte, error)
 }
 
 var assistants = []assistant{
-	{"Claude Code", ".claude", ".md", claudeAgent},
-	{"Codex", ".codex", ".toml", codexAgent},
+	{"Claude Code", ".md", func(home string) string { return filepath.Join(home, ".claude", "agents") }, claudeAgent},
+	{"Codex", ".toml", codexAgents, codexAgent},
+}
+
+// codexAgents is where Codex reads its agents: under CODEX_HOME when it is set, as Codex itself does.
+func codexAgents(home string) string {
+	if codexHome := os.Getenv("CODEX_HOME"); codexHome != "" {
+		return filepath.Join(codexHome, "agents")
+	}
+	return filepath.Join(home, ".codex", "agents")
 }
 
 // installAgents writes the writer and the reviewer of the skill named skill, installed in installed, for
@@ -53,7 +62,7 @@ func installAgents(home, skill, installed, update string, stdout io.Writer) erro
 			if err != nil {
 				return err
 			}
-			path := filepath.Join(home, assistant.folder, "agents", agent.name+assistant.extension)
+			path := filepath.Join(assistant.agents(home), agent.name+assistant.extension)
 			done, err := writeAgent(path, content)
 			if err != nil {
 				return err
@@ -99,8 +108,8 @@ func carriedAgent(role, skill, references string) (agent, error) {
 }
 
 func claudeAgent(agent agent, mark string) ([]byte, error) {
-	return fmt.Appendf(nil, "---\nname: %s\ndescription: %s\ntools: %s\n---\n<!-- %s -->\n\n%s",
-		agent.name, strconv.Quote(agent.description), agent.tools, mark, agent.instructions), nil
+	return fmt.Appendf(nil, "---\n%s\nname: %s\ndescription: %s\ntools: %s\n---\n%s",
+		mark, agent.name, strconv.Quote(agent.description), agent.tools, agent.instructions), nil
 }
 
 func codexAgent(agent agent, mark string) ([]byte, error) {
@@ -112,7 +121,7 @@ func codexAgent(agent agent, mark string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append([]byte("# "+mark+"\n"), fields...), nil
+	return append([]byte(mark+"\n"), fields...), nil
 }
 
 // writeAgent writes content to path unless a file xp did not write is there, and answers what it did:
@@ -127,7 +136,7 @@ func writeAgent(path string, content []byte) (string, error) {
 		return "Installed", os.WriteFile(path, content, 0o644)
 	case err != nil:
 		return "", err
-	case !bytes.Contains(earlier, []byte(agentMark)):
+	case !bytes.HasPrefix(bytes.TrimPrefix(earlier, []byte("---\n")), []byte(agentMark+" ")):
 		return "", nil
 	case bytes.Equal(earlier, content):
 		return "Unchanged", nil

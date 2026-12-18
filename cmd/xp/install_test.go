@@ -448,3 +448,34 @@ func TestInstallSkillAgainSaysWhichAgentItUpdatedAndLeavesAnAgentXPDidNotWriteSa
 		t.Errorf("%s was changed (%v):\n%s", foreign, err, kept)
 	}
 }
+
+func TestInstallSkillWritesTheAgentsOfCodexWhereCODEX_HOMESaysWhenItIsSet(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	codexHome := filepath.Join(t.TempDir(), "codex")
+	t.Setenv("CODEX_HOME", codexHome)
+
+	stdout, _, status := runXP(t, t.TempDir(), "install", "skill")
+
+	for _, role := range []string{"writer", "reviewer"} {
+		path := filepath.Join(codexHome, "agents", "xp-"+role+".toml")
+		if _, err := os.Stat(path); err != nil || !strings.Contains(stdout, " for Codex in "+path+"\n") || status != 0 {
+			t.Errorf("the agent xp-%s of Codex is not at %s (%v), or the install did not say so:\n%s", role, path, err, stdout)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".codex")); !os.IsNotExist(err) {
+		t.Errorf("the install wrote to %s although CODEX_HOME is set (%v)", filepath.Join(home, ".codex"), err)
+	}
+}
+
+func TestAnAgentThatOnlyQuotesTheMarkOfXPLaterOnIsLeftAsItIs(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	foreign := filepath.Join(home, ".claude", "agents", "xp-writer.md")
+	written := "---\nname: xp-writer\n---\nMine. Installed by xp is what xp writes at the top of its own.\n"
+	mustWrite(t, foreign, written)
+
+	stdout, _, _ := runXP(t, t.TempDir(), "install", "skill")
+
+	if kept, err := os.ReadFile(foreign); err != nil || string(kept) != written || !strings.Contains(stdout, "Left "+foreign+" as it is") {
+		t.Errorf("%s holds %q (%v) after the install, which printed:\n%s\nwant it left as it was", foreign, kept, err, stdout)
+	}
+}
