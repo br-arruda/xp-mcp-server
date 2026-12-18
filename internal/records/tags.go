@@ -71,3 +71,49 @@ func listedTags(tags []string) string {
 	}
 	return "[" + strings.Join(tags, ", ") + "]"
 }
+
+// joinTags keeps what each side added and takes out what either took out, when both changed the tags: a tag added on
+// one host is no conflict with another added on the other. What cannot be read as tags joins as any field does.
+func joinTags(versions [3]part, lines JoinLines) (string, bool, error) {
+	base, ours, theirs := versions[0].text, versions[1].text, versions[2].text
+	if ours == theirs || base == ours || base == theirs {
+		return joinPart(versions, lines)
+	}
+	var read [3][]string
+	for n, version := range versions {
+		tags, areTags := tagsIn(version.text)
+		if !areTags {
+			return joinPart(versions, lines)
+		}
+		read[n] = tags
+	}
+	tookOut := func(side []string) func(string) bool {
+		return func(tag string) bool { return slices.Contains(read[0], tag) && !slices.Contains(side, tag) }
+	}
+	var joined []string
+	for _, tag := range slices.Concat(slices.DeleteFunc(slices.Clone(read[1]), tookOut(read[2])), slices.DeleteFunc(slices.Clone(read[2]), tookOut(read[1]))) {
+		joined = withTag(joined, tag)
+	}
+	if len(joined) == 0 {
+		return "", true, nil
+	}
+	return tagsField + ": " + listedTags(joined) + "\n", true, nil
+}
+
+// tagsIn answers the tags of the text of the field, which may be absent.
+func tagsIn(text string) (tags []string, areTags bool) {
+	if text == "" {
+		return nil, true
+	}
+	fields, broken := parseFields(text)
+	if broken != nil || len(fields.Content) != 2 || fields.Content[1].Kind != yaml.SequenceNode && fields.Content[1].Tag != "!!null" {
+		return nil, false
+	}
+	for _, each := range fields.Content[1].Content {
+		if each.Kind != yaml.ScalarNode || !isTag(Tag(each.Value)) {
+			return nil, false
+		}
+		tags = withTag(tags, Tag(each.Value))
+	}
+	return tags, true
+}

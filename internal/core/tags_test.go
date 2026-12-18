@@ -68,3 +68,44 @@ func TestTagsEditedInTheFileAreWrittenInLowerCaseEachOnceAndWhatIsNoWordIsRefuse
 	checkRefused(t, "ChangeItemFile()", err, `"two words" in the field "tags" is not a word`)
 	checkSameFiles(t, before)
 }
+
+func TestTheTagsThatTwoHostsChangeApartAreJoinedWithTheAdditionsOfBothAndTheRemovals(t *testing.T) {
+	h := newHosts(t)
+	here := h.on(t, "here")
+	createProject(t, here, "sample")
+	createIteration(t, here, "First")
+	createStory(t, here, "1", "a")
+	createStory(t, here, "1", "b")
+	for _, number := range []string{"1", "2"} {
+		if _, err := changeFields(here, t, number, map[string]any{"tags": []string{"cli", "docs"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := h.on(t, "there")
+	readBacklog(t, there)
+	back := h.away(t)
+	for number, tags := range map[string][]string{"1": {"cli", "docs", "ux"}, "2": {"docs", "api"}} {
+		if _, err := changeFields(there, t, number, map[string]any{"tags": tags}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	here = h.on(t, "here")
+	for number, tags := range map[string][]string{"1": {"cli", "docs", "perf"}, "2": {"docs"}} {
+		if _, err := changeFields(here, t, number, map[string]any{"tags": tags}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	back()
+	for _, name := range []string{"there", "here"} {
+		if _, err := h.on(t, name).Sync(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	here = h.on(t, "here")
+	for number, want := range map[string][]string{"1": {"cli", "docs", "perf", "ux"}, "2": {"docs", "api"}} {
+		if item := readItem(t, here, number); !reflect.DeepEqual(item.Tags, want) || len(item.Problems) > 0 {
+			t.Errorf("%s = %+v, want the tags %q", number, item, want)
+		}
+	}
+}
