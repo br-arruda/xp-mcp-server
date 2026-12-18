@@ -63,3 +63,11 @@ func Tags(given []string) ([]string, error) {
 	}
 	return tags, nil
 }
+
+// listedTags answers nothing for no tag, as the text of any field that is not given.
+func listedTags(tags []string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	return "[" + strings.Join(tags, ", ") + "]"
+}

@@ -1,6 +1,9 @@
 package records_test
 
 import (
+	"errors"
+	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"reflect"
 	"strings"
 	"testing"
@@ -49,6 +52,51 @@ func TestTagsThatAreNotAListOfWordsAreAProblemAndTheWordsThatCanBeReadStay(t *te
 		}
 		if story := itemOf(t, project, 66); !reflect.DeepEqual(story.Tags, want.tags) {
 			t.Errorf("with %q the tags = %q, want %q", written, story.Tags, want.tags)
+		}
+	}
+}
+
+func TestANewItemHasItsTagsOnlyWhenGiven(t *testing.T) {
+	project := read(t, sampleTree())
+	story, storyErr := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a", Tags: []string{"cli", "docs"}})
+	spike, spikeErr := project.NewSpike(records.NewSpike{Iteration: 6, Title: "a", TimeBox: "2h", Uncertainties: "a", Tags: []string{"cli"}})
+	bug, bugErr := project.NewBug(records.NewBug{Iteration: 6, Title: "a", Evidence: "a", Tags: []string{"ux"}})
+	plain, plainErr := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"})
+
+	for content, want := range map[string]string{string(story.Content): "\ntags: [cli, docs]\n", string(spike.Content): "\ntags: [cli]\n", string(bug.Content): "\ntags: [ux]\n"} {
+		if !strings.Contains(content, want) {
+			t.Errorf("item = %s, want %q", content, want)
+		}
+	}
+	if err := errors.Join(storyErr, spikeErr, bugErr, plainErr); err != nil || strings.Contains(string(plain.Content), "tags") {
+		t.Errorf("story = %s (%v), want no tags", plain.Content, err)
+	}
+}
+
+func TestTagsAreWrittenOnOneLineWhateverFormTheyHad(t *testing.T) {
+	for before, want := range map[string]string{
+		"":                           "tags: [cli, docs]\n---\n",
+		"tags: [ux] # why\n":         "\ntags: [cli, docs] # why\ncreated_at",
+		"tags:\n- ux\n- Docs\n":      "\ntags: [cli, docs]\ncreated_at",
+		"tags:\n  - ux\n# of more\n": "\ntags: [cli, docs]\n# of more\ncreated_at",
+	} {
+		project := read(t, sampleTree())
+
+		content, err := project.Change(storyPath, []byte(storyWith(before)), records.SetField("tags", []string{"cli", "docs"}))
+
+		if err != nil || !strings.Contains(string(content), want) {
+			t.Errorf("from %q Change() = %s (%v), want %q", before, content, err, want)
+		}
+	}
+}
+
+func TestTagsAreGivenBackInLowerCaseEachOnceOrRefusedWhenOneIsNoWord(t *testing.T) {
+	if tags, err := records.Tags([]string{" Docs", "CLI", "docs ", "ação"}); err != nil || !reflect.DeepEqual(tags, []string{"docs", "cli", "ação"}) {
+		t.Errorf("Tags() = %q, %v, want each once, in lower case", tags, err)
+	}
+	for _, given := range []string{"two words", "", "-x", "a,b", "#x"} {
+		if _, err := records.Tags([]string{"docs", given}); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q is not a tag", given)) {
+			t.Errorf("Tags(%q) error = %v, want it refused", given, err)
 		}
 	}
 }
