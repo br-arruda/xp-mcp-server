@@ -9,12 +9,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/skills"
+	"github.com/pelletier/go-toml/v2"
 )
 
 func TestInstallSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSaysWhereAndFromWhichBuild(t *testing.T) {
@@ -23,7 +25,7 @@ func TestInstallSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSaysWhe
 
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
 
-	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n" + agentLines(home, "xp", "Installed")
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -50,6 +52,10 @@ func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
 			if name != "xp" {
 				want = bytes.Replace(want, []byte("`xp install skill` updates"), []byte("`xp install skill --name "+name+"` updates"), 1)
 			}
+		}
+		if name != "xp" && strings.HasSuffix(path, ".md") {
+			want = bytes.ReplaceAll(want, []byte("`xp-writer`"), []byte("`"+name+"-writer`"))
+			want = bytes.ReplaceAll(want, []byte("`xp-reviewer`"), []byte("`"+name+"-reviewer`"))
 		}
 		if got, err := os.ReadFile(filepath.Join(installed, path)); err != nil || !bytes.Equal(got, want) {
 			t.Errorf("the installed %s differs from the skill the binary carries (%v)", path, err)
@@ -80,7 +86,7 @@ func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeft
 
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
 
-	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	want := "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n" + agentLines(home, "xp", "Unchanged")
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp install skill again: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -211,7 +217,7 @@ func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMa
 	mustInstall(t, "install", "skill", "--name", "0-"+strings.Repeat("x", 62))
 	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "xp-dev")
 
-	want := "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	want := "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n" + agentLines(home, "xp-dev", "Installed")
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp install skill --name xp-dev: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -317,5 +323,128 @@ func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t
 	assertTheSkillIsInstalled(t, filepath.Join(skillsFolder, "xp"), "xp")
 	if entries, err := os.ReadDir(skillsFolder); err != nil || len(entries) != 1 {
 		t.Errorf("%s holds %v (%v), want only the installed skill", skillsFolder, entries, err)
+	}
+}
+
+// agentLines is what an install says of the agents of the skill named skill, each with the verb
+// that says what happened to its file.
+func agentLines(home, skill, verb string) string {
+	var lines string
+	for _, role := range []string{"writer", "reviewer"} {
+		lines += fmt.Sprintf("%s the agent %s-%s for Claude Code in %s\n", verb, skill, role, filepath.Join(home, ".claude", "agents", skill+"-"+role+".md"))
+		lines += fmt.Sprintf("%s the agent %s-%s for Codex in %s\n", verb, skill, role, filepath.Join(home, ".codex", "agents", skill+"-"+role+".toml"))
+	}
+	return lines
+}
+
+func TestInstallSkillWritesTheWriterAndTheReviewerForClaudeCodeThatPointToTheInstalledSkill(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	references := filepath.Join(home, ".agents", "skills", "xp", "references")
+
+	mustInstall(t, "install", "skill")
+
+	for role, want := range map[string]struct{ reads, tools string }{
+		"writer":   {"/writer.md", "Edit"},
+		"reviewer": {"/reviewer.md", "Read"},
+	} {
+		path := filepath.Join(home, ".claude", "agents", "xp-"+role+".md")
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields := agentFrontMatter(t, string(content))
+		if fields["name"] != "xp-"+role || fields["description"] == "" || !strings.Contains(fields["tools"], want.tools) {
+			t.Errorf("%s has the front matter %v, want the name xp-%s, a description and tools with %s", path, fields, role, want.tools)
+		}
+		if !strings.Contains(string(content), references+want.reads) || !strings.Contains(string(content), "Installed by xp development build") {
+			t.Errorf("%s does not point to %s nor carry the mark of xp:\n%s", path, references+want.reads, content)
+		}
+		if tools := strings.Split(fields["tools"], ", "); role == "reviewer" && slices.ContainsFunc(tools, func(tool string) bool {
+			return tool == "Edit" || tool == "Write" || tool == "NotebookEdit"
+		}) {
+			t.Errorf("the reviewer can write: tools %q", fields["tools"])
+		}
+	}
+}
+
+func agentFrontMatter(t *testing.T, content string) map[string]string {
+	t.Helper()
+	rest, found := strings.CutPrefix(content, "---\n")
+	block, _, closed := strings.Cut(rest, "\n---\n")
+	if !found || !closed {
+		t.Fatalf("the agent does not open with a front matter:\n%s", content)
+	}
+	fields := map[string]string{}
+	for line := range strings.SplitSeq(block, "\n") {
+		key, value, _ := strings.Cut(line, ": ")
+		fields[key] = value
+	}
+	return fields
+}
+
+func TestInstallSkillWritesTheWriterAndTheReviewerForCodexAndTheReviewerChangesNoFile(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	references := filepath.Join(home, ".agents", "skills", "xp", "references")
+
+	mustInstall(t, "install", "skill")
+
+	for _, role := range []string{"writer", "reviewer"} {
+		path := filepath.Join(home, ".codex", "agents", "xp-"+role+".toml")
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var agent struct {
+			Name                  string `toml:"name"`
+			Description           string `toml:"description"`
+			DeveloperInstructions string `toml:"developer_instructions"`
+		}
+		if err := toml.Unmarshal(content, &agent); err != nil {
+			t.Fatalf("%s is no TOML: %v\n%s", path, err, content)
+		}
+		if agent.Name != "xp-"+role || agent.Description == "" || !strings.Contains(agent.DeveloperInstructions, references+"/"+role+".md") {
+			t.Errorf("%s has the name %q, the description %q and instructions that do not point to %s:\n%s",
+				path, agent.Name, agent.Description, references+"/"+role+".md", agent.DeveloperInstructions)
+		}
+		if role == "reviewer" && !strings.Contains(agent.DeveloperInstructions, "Change no file") {
+			t.Errorf("the instructions of the reviewer of Codex do not say that it changes no file:\n%s", agent.DeveloperInstructions)
+		}
+		if !strings.Contains(string(content), "Installed by xp development build") {
+			t.Errorf("%s does not carry the mark of xp:\n%s", path, content)
+		}
+	}
+}
+
+func TestInstallSkillAgainSaysWhichAgentItUpdatedAndLeavesAnAgentXPDidNotWriteSayingHowToReplaceIt(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	mustInstall(t, "install", "skill")
+	changed := filepath.Join(home, ".claude", "agents", "xp-writer.md")
+	content, err := os.ReadFile(changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, changed, string(content)+"A line an earlier build wrote.\n")
+	foreign := filepath.Join(home, ".codex", "agents", "xp-reviewer.toml")
+	mustWrite(t, foreign, "name = \"xp-reviewer\"\n")
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+	for _, line := range []string{
+		"Updated the agent xp-writer for Claude Code in " + changed + "\n",
+		"Unchanged the agent xp-writer for Codex in " + filepath.Join(home, ".codex", "agents", "xp-writer.toml") + "\n",
+		"Left " + foreign + " as it is, as xp did not write it: remove it and run xp install skill again to install the agent xp-reviewer for Codex there\n",
+	} {
+		if !strings.Contains(stdout, line) {
+			t.Errorf("xp install skill again printed %q, want the line %q", stdout, line)
+		}
+	}
+	if stderr != "" || status != 0 {
+		t.Errorf("xp install skill again: error output %q, exit status %d; want nothing and 0", stderr, status)
+	}
+	if again, err := os.ReadFile(changed); err != nil || !bytes.Equal(again, content) {
+		t.Errorf("%s was not put back as xp writes it (%v):\n%s", changed, err, again)
+	}
+	if kept, err := os.ReadFile(foreign); err != nil || string(kept) != "name = \"xp-reviewer\"\n" {
+		t.Errorf("%s was changed (%v):\n%s", foreign, err, kept)
 	}
 }
