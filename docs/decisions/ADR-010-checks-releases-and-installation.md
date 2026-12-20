@@ -3,7 +3,7 @@
 **Date:** 2026-12-15
 **Status:** Accepted — revised in place on 2026-12-15: the analysis moved to SonarQube Cloud, and
 the hook before the push is gone, with the analysis run by hand; and on 2026-12-16: the skill and
-the instructions of the server say their version
+the instructions of the server say their version; and on 2026-12-20: what goes away warns for one release
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -31,6 +31,12 @@ from `master` with a changelog, and for the installation with mise from the rele
   the file of their checksums. Its notes list the `feat` and `fix` commits since the release
   before, under two titles, with no author on the line; below them come the pull requests the
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
+- **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
+  away still works in the release that announces it, with a warning that names what takes its place and the release that
+  removes it, the next one. The command line writes it to the standard error, after the answer; the server puts it in
+  `deprecation_notices` of each answer and refusal of the tool, and first in its description. Both take it from
+  `internal/deprecation`, where a command, a flag or a tool is marked once with what takes its place and that release. A
+  field of the records changes only with a new model of the records (ADR-011), which says how records move between models.
 - **The program says its version:** `xp --version` prints the version, the commit and the date
   of a release, and for any other build that it is a development build, with its commit, and up to
   which model of the records it writes (ADR-011). The MCP server announces the same, also in its
@@ -61,6 +67,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   hundred lines of documentation, tests and refactorings.
 - The skill installed only from a clone — rejected by the owner: who installs the release would
   get a server with nothing to tell the assistant how to use it.
+- Removing at once, with a breaking mark in the commit — rejected: an assistant, a script or a person
+  with an older habit fails with no word of what replaced it.
+- A warning only in the notes of the release — rejected: nobody reads them before the command fails.
 - The owner's own Sonar server, with its token and address as secrets — used for the first
   release and replaced by the owner on 2026-12-15: its address is private, so it can serve no
   public badge.
@@ -91,4 +100,5 @@ from `master` with a changelog, and for the installation with mise from the rele
   the skill is assembled in, and can leave it with files missing while one of them says it was
   installed; a run alone afterwards repairs it. Kept as a limit by the owner's decision of
   2026-12-15: nobody runs two at once.
+- A command, a flag or a tool that goes away stays one release longer in the code, with its tests.
 - `install` and `skill` are words of the command line, reserved, so no project has them as its label (ADR-009).

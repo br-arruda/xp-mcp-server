@@ -412,7 +412,7 @@ So update `xp` on every machine before the first bug or the first block is writt
 gave a number again, `xp check` names the two files; give the newer one a number that no item has by renaming its
 file, as `S004.md` to `S007.md`, and change the `depends_on` that meant it.
 
-**The records say the version of their model**, apart from the releases of `xp`, in `xp-model` at their root,
+**The records say the version of their model**, apart from the releases of `xp` and from how they are numbered, in `xp-model` at their root,
 `~/.local/share/xp/xp-model`, with the release that raised them to it:
 
 ```text
@@ -616,6 +616,18 @@ on amd64 and arm64, with the file of their checksums. Its notes list the `feat` 
 since the release before, under Features and Fixes, and below them the pull requests the release
 brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
 records it writes.
+
+**What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
+away still works in the release that announces it, with a warning that names what takes its place and the release that
+removes it, the next one. At the command line the warning goes to the standard error, as in:
+
+```text
+xp: Warning: --old goes away in xp 1.4.0; use --new in its place
+```
+
+The server says it in `deprecation_notices`, in each answer and refusal of that tool, and first in its description. A field
+of the records changes only with a new model of the records ([Two machines](#two-machines)), whose numbering is apart from
+that of the releases: a change in how releases are numbered changes no model.
 
 ## Checking the code
 

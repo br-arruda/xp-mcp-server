@@ -66,6 +66,14 @@
   the server, and every join of what waits here with them, and keep reading them with a warning. Raise the model only in
   the commit of the write that first uses what came with it, never at the install, and keep the later one in a join.**
   _Source: owner's decision 2026-12-20 (refinement 118); ADR-011-exchange-between-hosts_
+- **A command, a flag, a field of the records or a tool of the server that goes away still works for one release, with a
+  warning that names what takes its place and the release that removes it; only the next release removes it. At the
+  command line the warning goes to the standard error, and the server puts it in `deprecation_notices` of each answer of
+  the tool; both mark it in one place, `internal/deprecation`. A field of the records changes only with a new model.**
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-010-checks-releases-and-installation_
+- **The version of the model of the records is apart from the numbering of the releases: a change of how the releases are
+  numbered changes no model, and the model names a release only as the one that raised it.**
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-011-exchange-between-hosts_
 - **Every write of the records is one commit, under the lock, with only the paths it changed.**
   _Source: ADR-008-writing-the-records_
 - **Nothing done by hand is overwritten with no commit: right before a write, ask git about the very paths it

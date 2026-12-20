@@ -44,7 +44,8 @@ seeing each other, the one already on the remote stays, and the other host is to
 **A remote that was rewritten is refused.** xp remembers what it sent and received. When that is no longer on
 the remote, it neither joins nor sends, never forces, and says what the person can choose.
 
-**The model of the records** has a version of its own, apart from the releases, in `xp-model` at the root of
+**The model of the records** has a version of its own, apart from the releases and from how they are numbered, so that
+a change of that numbering changes no model, in `xp-model` at the root of
 the repository of the records: its number, and the release of xp that raised it, so that an older one can name
 the release to install. Without the file it is 1, the model before the bugs, the blocks and the tags, which
 make 2. Each xp knows the last model it writes, and how a record shows that it uses each one; the next change
