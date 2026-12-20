@@ -76,17 +76,17 @@ func TestRecordsOfALaterModelAreReadWithAWarningOnceAndNeverWritten(t *testing.T
 	before := files(t)
 	later := []string{"the records in " + repository() + " are of model 3", "writes only up to model 2", "install xp 0.10.0 or a later release"}
 
+	readBacklog(t, workspace)
+	notices := workspace.ModelNotices()
 	_, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "- a"})
+	readBacklog(t, workspace)
 
 	checkRefused(t, "CreateStory()", err, later...)
 	checkSameFiles(t, before)
-	readBacklog(t, workspace)
-	notices := workspace.ModelNotices()
 	checkRefused(t, "ModelNotices()", errorsIn(notices), append(later, "so it only reads them")...)
 	if len(notices) != 1 {
 		t.Errorf("ModelNotices() = %q, want one", notices)
 	}
-	readBacklog(t, workspace)
 	if again := workspace.ModelNotices(); len(again) != 0 {
 		t.Errorf("ModelNotices() = %q the second time, want none", again)
 	}

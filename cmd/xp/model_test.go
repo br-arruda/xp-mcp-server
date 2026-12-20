@@ -10,14 +10,20 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefused(t *testing.T) {
+func withLaterModel(t *testing.T) (checkout, root string) {
+	t.Helper()
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
+	checkout = gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	root := filepath.Join(os.Getenv("HOME"), ".local", "share", "xp")
+	root = filepath.Join(os.Getenv("HOME"), ".local", "share", "xp")
 	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "3\nxp 0.10.0\n")
 	gittest.Git(t, root, "add", records.ModelFile)
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")
+	return checkout, root
+}
+
+func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefused(t *testing.T) {
+	checkout, root := withLaterModel(t)
 	later := "xp: the records in " + root + " are of model 3, and this xp writes only up to model 2, so it only reads them; " +
 		"to change them, install xp 0.10.0 or a later release\n"
 
@@ -30,4 +36,16 @@ func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefus
 	if !strings.HasPrefix(refused, "xp status: the records in "+root+" are of model 3") || !strings.Contains(refused, "install xp 0.10.0") || refusedStatus != 1 {
 		t.Errorf("xp status: error output %q, exit status %d; want the refusal and 1", refused, refusedStatus)
 	}
+}
+
+func TestTheRefusalOfAWriteIsTheWarningOfTheModel(t *testing.T) {
+	checkout, root := withLaterModel(t)
+
+	_, refused, status := runXP(t, checkout, "status", "1", "in_progress")
+	_, warned, _ := runXP(t, checkout, "backlog")
+
+	if strings.Count(refused, "are of model 3") != 1 || warned != "" || status != 1 {
+		t.Errorf("xp status: error output %q, exit status %d, then xp backlog: %q; want the refusal once, 1, and nothing more", refused, status, warned)
+	}
+	_ = root
 }

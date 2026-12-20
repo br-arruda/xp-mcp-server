@@ -38,6 +38,14 @@ func (w Workspace) ModelNotices() []string {
 	return notices
 }
 
+// refusedForModel keeps the refusal of a write as the warning, which would say the same again.
+func refusedForModel(err error) error {
+	if later, isLater := errors.AsType[records.Newer](err); isLater {
+		modelWarnings.Store(later.Root+"\x00"+later.Warning(), true)
+	}
+	return err
+}
+
 // modelOf answers the model that the project uses once the change is written.
 func modelOf(project records.Project, change gitstore.Change) records.ModelMark {
 	var items []records.Item

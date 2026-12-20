@@ -156,7 +156,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		}
 		return answer(project, nil)
 	}); err != nil {
-		return err
+		return refusedForModel(err)
 	}
 	return w.sendAnd(chosen, answer)
 }
