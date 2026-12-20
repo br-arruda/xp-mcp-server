@@ -314,6 +314,8 @@ written in one commit, under the rules of `xp edit 1`:
 - When another process changed meanwhile a file that you changed too, or when the spike or the iteration that you
   added something to was deleted or has another number now, `xp` names the file, writes nothing and keeps your copy.
 
+`xp edit iteration --title "Sign up" 1` changes only the title of an open iteration, in one commit, with no editor.
+
 ### What to back up
 
 `~/.local/share/xp/` and `~/.config/xp/`. Without a remote, that is the only copy of the records. With one,
@@ -453,6 +455,7 @@ xp edit --blocked "The mail server is not ready" 3
 xp list items --status blocked
 xp edit --blocked "" 3
 xp edit iteration 1
+xp edit iteration --title "Sign up and sign in" 1
 xp edit project
 xp edit text 1
 printf '## Notes\n\nThe mail server is the one of the company.\n' > notes.md

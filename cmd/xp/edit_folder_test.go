@@ -80,6 +80,37 @@ func TestTheFolderOfAnIterationIsEditedWholeInOneCommit(t *testing.T) {
 	}
 }
 
+func TestWithATitleTheIterationIsRenamedInOneCommitWithNoEditor(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	standInEditor(t, "exit 1")
+	before := countCommits(t)
+
+	renamed, stderr, status := runXP(t, checkout, "edit", "iteration", "--title", "Sign up", "1")
+
+	if want := "Iteration 1 is now titled \"Sign up\".\n"; renamed != want || stderr != "" || status != 0 {
+		t.Errorf("xp edit iteration --title printed %q, error output %q, exit status %d; want %q, nothing and 0", renamed, stderr, status, want)
+	}
+	if after := countCommits(t); after != before+1 || !strings.Contains(mustRead(t, recordPath("feature-a/it01/iteration.md")), "title: Sign up\n") {
+		t.Errorf("%d commits, want %d with the new title", after, before+1)
+	}
+	refusals := map[string][]string{
+		`xp edit: the iteration is missing the field "title"` + "\n": {"edit", "iteration", "--title", "", "1"},
+	}
+	mustRun(t, checkout, "status", "--decisions", "none", "--result", "It works.", "1", "done")
+	mustRun(t, checkout, "close", "iteration", "1")
+	refusals["xp edit: iteration 1 is closed since "] = []string{"edit", "iteration", "--title", "Late", "1"}
+	for want, args := range refusals {
+		if stdout, stderr, status := runXP(t, checkout, args...); stdout != "" || !strings.HasPrefix(stderr, want) || status != 1 {
+			t.Errorf("xp %q printed %q, error output %q, exit status %d; want nothing, %q and 1", args, stdout, stderr, status, want)
+		}
+	}
+	if after := countCommits(t); after != before+3 {
+		t.Errorf("%d commits, want %d, with none of the refusals", after, before+3)
+	}
+}
+
 func TestInTheFolderOfAProjectAFileInAnotherIterationIsTheItemMoved(t *testing.T) {
 	checkout := projectToEdit(t)
 	standInEditor(t, `mv "$1/it01/S002.md" "$1/it01/K004" "$1/it02"; sed -i 's/Story two/Moved/' "$1/it02/S002.md"`)

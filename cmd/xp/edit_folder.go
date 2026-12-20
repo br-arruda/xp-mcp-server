@@ -16,33 +16,63 @@ func folderFlags(flags *flag.FlagSet) (project *string, output *outputFormat) {
 }
 
 const folderNote = "It opens $EDITOR on a copy of the folder, with the names that the files have among the records, and writes all that was saved " +
-	"in one commit, or nothing. A new markdown file with a title and the sections of a story is a new story, one with the evidence of a bug and a name such as B9.md a new bug, and a new folder with such a README.md a new spike; " +
+	"in one commit, or nothing; with --title it changes only the title of the iteration, and opens no editor. A new markdown file with a title and the sections of a story is a new story, one with the evidence of a bug and a name such as B9.md a new bug, and a new folder with such a README.md a new spike; " +
 	"xp gives the number when the name has none, or one that is taken. Of a file that is gone or has another name, it asks whether to delete the item or to bring the file back. " + draftNote
 
 func editIteration(args []string, stdout io.Writer) error {
-	return editFolder("edit iteration", args, []string{numberArgument}, stdout)
+	flags := flag.NewFlagSet("edit iteration", flag.ContinueOnError)
+	project, output := folderFlags(flags)
+	// Nil when not given, since an empty title is refused rather than taken as no title.
+	var title *string
+	flags.Func("title", "the new title, written with no editor", func(given string) error {
+		title = &given
+		return nil
+	})
+	if err := parseFolder(flags, args, numberArgument); err != nil {
+		return err
+	}
+	if title != nil {
+		return retitleIteration(core.IterationChange{Project: *project, Number: flags.Arg(0), Title: *title}, *output, stdout)
+	}
+	return editFolder(*project, flags.Arg(0), *output, stdout)
 }
 
 func editProject(args []string, stdout io.Writer) error {
-	return editFolder("edit project", args, nil, stdout)
+	flags := flag.NewFlagSet("edit project", flag.ContinueOnError)
+	project, output := folderFlags(flags)
+	if err := parseFolder(flags, args); err != nil {
+		return err
+	}
+	return editFolder(*project, "", *output, stdout)
 }
 
-func editFolder(command string, args, arguments []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet(command, flag.ContinueOnError)
-	project, output := folderFlags(flags)
+func parseFolder(flags *flag.FlagSet, args []string, arguments ...string) error {
 	err := parse(flags, args, arguments...)
 	if asked, isHelp := errors.AsType[help](err); isHelp {
 		asked.note = folderNote
 		return asked
 	}
+	return err
+}
+
+func retitleIteration(change core.IterationChange, output outputFormat, stdout io.Writer) error {
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
+	iteration, err := workspace.ChangeIteration(change)
+	if err != nil {
+		return err
+	}
+	return writeRecord(stdout, output, iteration, printf(stdout, "Iteration %d is now titled %q.\n", iteration.Number, iteration.Title))
+}
+
+func editFolder(project, iteration string, output outputFormat, stdout io.Writer) error {
 	workspace, err := openToChange()
 	if err != nil {
 		return err
 	}
-	folder, err := workspace.ReadFolder(*project, flags.Arg(0))
+	folder, err := workspace.ReadFolder(project, iteration)
 	if err != nil {
 		return err
 	}
@@ -63,7 +93,7 @@ func editFolder(command string, args, arguments []string, stdout io.Writer) erro
 		write: func(saved texts) (func() error, error) {
 			edited, err := workspace.ChangeFolder(folder, saved)
 			return func() error {
-				return writeRecord(stdout, *output, edited, func() error { return writeEdited(stdout, edited) })
+				return writeRecord(stdout, output, edited, func() error { return writeEdited(stdout, edited) })
 			}, err
 		},
 	}.run()
