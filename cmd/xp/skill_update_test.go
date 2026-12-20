@@ -124,6 +124,8 @@ func TestOnlyTheSkillsThisProgramInstalledAreInstalledAgainAndNotByAskingForTheV
 		{"the same release, built again, installed it", "xp", "0.9.0 (commit 0a0a0a0, built 2026-12-19T00:00:00Z)", "xp setup --only skill", []string{"list", "projects"}},
 		{"only the hooks are set up", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "--only", "hooks"}},
 		{"only the hooks are set up, in one argument", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "--only=hooks"}},
+		{"only the hooks are set up, with one dash", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "-only", "hooks"}},
+		{"only the hooks are set up, with one dash in one argument", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "-only=hooks"}},
 	} {
 		t.Run(left.why, func(t *testing.T) {
 			home := gittest.IsolateOnANewHost(t)

@@ -132,12 +132,14 @@ func onlyTheHooks(args []string) bool {
 		return false
 	}
 	for i, arg := range args {
-		flag := strings.TrimPrefix(arg, "-")
-		value, given := strings.CutPrefix(flag, "-only=")
-		if !given && flag == "-only" && i+1 < len(args) {
+		// The parser of the flags takes one dash as it takes two.
+		flag, dashed := strings.CutPrefix(arg, "-")
+		flag = strings.TrimPrefix(flag, "-")
+		value, given := strings.CutPrefix(flag, "only=")
+		if !given && flag == "only" && i+1 < len(args) {
 			value, given = args[i+1], true
 		}
-		if given && value == "hooks" {
+		if dashed && given && value == "hooks" {
 			return true
 		}
 	}
