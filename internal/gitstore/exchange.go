@@ -1,7 +1,6 @@
 package gitstore
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +17,7 @@ const (
 	knownRefs   = "refs/xp/known"
 )
 
-// The limits of the network step. A read fetches when the last fetch is older than recent; after a
+// The limits of the network step, which count only the time that git waits on the remote. A read fetches when the last fetch is older than recent; after a
 // failure that made somebody wait, nobody waits again before pause.
 var (
 	networkLimit = 10 * time.Second
@@ -251,18 +250,16 @@ func (s Store) exchangeInTime(now bool) Outcome {
 func (s Store) Sync() Outcome { return s.exchange(syncLimit, true, true) }
 
 func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
 	err := s.locked(writer.open)
 	if err == nil {
 		var lock *os.File
-		if lock, err = s.networkLock(ctx, now); err == nil {
+		if lock, err = s.networkLock(now); err == nil {
 			defer func() { _ = lock.Close() }()
 		}
 	}
 	started := time.Now()
 	if err == nil {
-		err = s.meet(ctx, now, asked, &out)
+		err = s.meet(&remoteTime{limit}, now, asked, &out)
 	}
 	at, lost := s.unlocked().position()
 	out.Waiting = at.ahead
@@ -298,7 +295,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 
 // meet goes on until both sides have the same, or says why they cannot. The network is used with no
 // lock of xp, so what another command writes meanwhile goes in the next round.
-func (s Store) meet(ctx context.Context, now, asked bool, out *Outcome) error {
+func (s Store) meet(remote *remoteTime, now, asked bool, out *Outcome) error {
 	if asked {
 		if err := s.conclude(out); err != nil {
 			return stuck{err}
@@ -310,7 +307,7 @@ func (s Store) meet(ctx context.Context, now, asked bool, out *Outcome) error {
 	}
 	fetches := now || at.tip == "" || s.readState().isOld(time.Now())
 	for range 10 {
-		if err := s.receive(ctx, at, fetches, asked, out); err != nil {
+		if err := s.receive(remote, at, fetches, asked, out); err != nil {
 			return err
 		}
 		if at, err = s.unlocked().position(); err != nil || at.ahead == 0 {
@@ -323,7 +320,7 @@ func (s Store) meet(ctx context.Context, now, asked bool, out *Outcome) error {
 		if err := s.unlocked().refuseRewritten(at); err != nil {
 			return err
 		}
-		err = s.push(ctx, at)
+		err = s.push(remote, at)
 		fetches = errors.Is(err, errRemoteIsAhead)
 		if err == nil {
 			out.Sent += at.ahead
@@ -336,10 +333,10 @@ func (s Store) meet(ctx context.Context, now, asked bool, out *Outcome) error {
 	return errors.New("the remote kept changing while the commits were sent")
 }
 
-func (s Store) receive(ctx context.Context, at position, fetches, asked bool, out *Outcome) error {
+func (s Store) receive(remote *remoteTime, at position, fetches, asked bool, out *Outcome) error {
 	var unreached error
 	if fetches {
-		unreached = s.fetch(ctx, at)
+		unreached = s.fetch(remote, at)
 	}
 	if _, isStuck := errors.AsType[stuck](unreached); isStuck {
 		return unreached

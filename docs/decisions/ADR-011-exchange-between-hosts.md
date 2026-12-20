@@ -1,6 +1,6 @@
 # ADR-011 — The exchange of the records between hosts
 
-**Date:** 2026-12-16, revised 2026-12-20 with the model of the records
+**Date:** 2026-12-16, revised 2026-12-20 with the model of the records and with what the limit of the network counts
 **Status:** Accepted — extends ADR-002, ADR-004 and ADR-008
 
 ## Context
@@ -13,9 +13,12 @@ assistant that waits for a network that is not there stops working.
 **Offline first.** A write lands here and then goes. It never fails because of the network: what could not
 be sent waits, and each answer says how many commits wait and why. A read brings what is new when the
 last time was more than a minute ago. Only the start of an item goes to the remote first. The network
-step has a limit, 10 seconds, or 2 minutes when asked for with `xp sync` or `sync_records`, and after a
-failure that made somebody wait, the next commands do not try again for a minute. No lock of the
-records is held while the network is used.
+step has a limit, 10 seconds, or 2 minutes when asked for with `xp sync` or `sync_records`, which counts
+only the time spent waiting on the remote, in its fetches and pushes: neither the work of git here nor the
+wait for a lock spends it, so a loaded machine is not taken for a remote that did not answer. Who waits for
+another command at work with the remote waits as long as for the lock of the records. After a failure that
+made somebody wait, the next commands do not try again for a minute. No lock of the records is held while
+the network is used.
 
 **The way there** is the `git` of the person, with its configuration and credentials, and with nobody to
 answer a question. Credentials in an address are taken out of every message.
