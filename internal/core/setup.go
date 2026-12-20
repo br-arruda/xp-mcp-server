@@ -125,7 +125,7 @@ func (s Setup) downloadHooks() (done bool, err error) {
 		return false, nil
 	}
 	if err := s.store.DownloadHooks(); err != nil {
-		return false, fmt.Errorf("the hooks that the person accepted cannot run: %w\ntry again; or, to write without them from now on, only with the yes of the person: xp setup --decline-hooks", err)
+		return false, fmt.Errorf("the hooks that the person accepted cannot run: %w\ntry again; or, to write without them from now on, only with the yes of the person: xp setup --only hooks --decline-hooks", err)
 	}
 	return true, nil
 }

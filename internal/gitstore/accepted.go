@@ -32,7 +32,7 @@ type OtherHooks struct{ files []string }
 
 func (o OtherHooks) Error() string {
 	return "the files at the root of the records that the hooks run with are not the ones that the person accepted on this machine, by a sync or by hand: " +
-		strings.Join(o.files, ", ") + "; so xp runs no hook and writes nothing; run xp setup, which shows what changed and asks: the person decides, and nobody accepts for them"
+		strings.Join(o.files, ", ") + "; so xp runs no hook and writes nothing; run xp setup --only hooks, which shows what changed and asks: the person decides, and nobody accepts for them"
 }
 
 // rootOfHooks answers by its name what each file at the root has that git tracks, or that xp setup writes. Any may be the

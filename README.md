@@ -253,15 +253,15 @@ and `xp setup` asks again after a no, or when git does not run them any more. Wi
 says where that is set and does not install the hook of git; when you had said yes before, it still downloads the hooks,
 and `xp` goes on checking what it writes. With `color.ui` or `color.diff` set to `always`, the hooks find no secret in
 your own commits, and it says so.
-With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the
+With no terminal, `xp setup --only hooks --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the
 remote, and `xp setup` has only the hooks to ask about.
 
 Your yes is for the files at the root of the records as you saw them, the two above and any other that git tracks there,
 all but the `.gitignore` and an `xp-model` that holds the model of the records (see [Two machines](#two-machines)): a hook in
 `.pre-commit-config.yaml` is a command that runs on your machine, `.markdownlint-cli2.cjs` is a program, and
 `.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may hide a secret. When one is new, changed or gone, by a sync or
-by hand, `xp` runs no hook and refuses to write until you run `xp setup`, which shows what changed in each file and asks
-again; `git commit` by hand runs the hooks all the same. Reading goes on, and `xp sync` brings what is new and keeps here
+by hand, `xp` runs no hook and refuses to write until you run `xp setup --only hooks`, which shows what changed in each file
+and asks again; `git commit` by hand runs the hooks all the same. Reading goes on, and `xp sync` brings what is new and keeps here
 what you changed by hand. `--accept-hooks` accepts only what `xp setup` already showed. A file that git does not track, as
 a `.DS_Store` or a `.env`, came from no other machine: `xp` does not ask about it, and the hooks that it runs do not see it.
 
@@ -283,7 +283,7 @@ code.
 
 When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and
 `xp` says why. When it says that they took too long, try again first, since the first run after a download is slower.
-`xp setup` downloads what is missing, and `xp setup --decline-hooks` goes on without them.
+`xp setup --only hooks` downloads what is missing, and `xp setup --only hooks --decline-hooks` goes on without them.
 
 ### Editing by hand
 
@@ -444,7 +444,7 @@ xp status: the records in /home/ana/.local/share/xp are of model 3, and this xp 
 ```
 
 Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they
-take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup`
+take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup --only hooks`
 and accept it again.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.

@@ -32,8 +32,8 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
 	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
 	`"deprecation_notices" says that a tool goes away in a later release: use what it names in its place, and tell the person. ` +
-	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup, show them what it says that changed, and ask: ` +
-	`run xp setup --accept-hooks only with their yes to that, and --decline-hooks only with their no.`
+	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup --only hooks, show them what it says that changed, and ask: ` +
+	`run xp setup --only hooks --accept-hooks only with their yes to that, and xp setup --only hooks --decline-hooks only with their no.`
 
 const projectFound = "of a project of this repository"
 

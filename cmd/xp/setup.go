@@ -50,7 +50,7 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 	if err := checkSkillName(*name); err != nil {
 		return err
 	}
-	answer.command = setupCommand(*only, *name, *project)
+	answer.command = setupCommand(*project)
 	var skill core.Setup
 	var failed error
 	if *only != hooksPart {
@@ -72,15 +72,9 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup, failed == nil) }), failed)
 }
 
-// setupCommand is the command that was run, with no answer about the hooks, to run it again.
-func setupCommand(only, name, project string) string {
-	command := "xp setup"
-	if only == hooksPart {
-		command += " --only " + hooksPart
-	}
-	if name != defaultSkillName {
-		command += " --skill-name " + name
-	}
+// setupCommand is the command that asks again about the hooks, which leaves the skill as it is.
+func setupCommand(project string) string {
+	command := "xp setup --only " + hooksPart
 	if project != "" {
 		command += " --project " + project
 	}

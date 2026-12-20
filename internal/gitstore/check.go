@@ -67,10 +67,10 @@ func (u Unable) Error() string { return u.says }
 
 func couldNotRun(reason string) error {
 	return Unable{"the hooks that the person accepted for the records could not run, so nothing was written: " + reason +
-		"\nxp setup writes and downloads what they need; to write without them from now on, only with the yes of the person: xp setup --decline-hooks"}
+		"\nxp setup --only hooks writes and downloads what they need; to write without them from now on, only with the yes of the person: xp setup --only hooks --decline-hooks"}
 }
 
-const correctHooks = hooksFile + ", and run xp setup, which asks the person about the change"
+const correctHooks = hooksFile + ", and run xp setup --only hooks, which asks the person about the change"
 
 // checked is a file as a commit would leave it, and as it is before.
 type checked struct {

@@ -127,7 +127,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 	printed := mustRun(t, checkout, "setup")
 
 	confirm := "xp edit settings --program pre-commit=" + preCommitOf(t)
-	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", confirm+" && xp setup --accept-hooks\n")
+	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", confirm+" && xp setup --only hooks --accept-hooks\n")
 	checkHooksAnswer(t, root, "")
 	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
 	checkSeen(t, stderr, status, 1, "pre-commit was not confirmed", confirm)
@@ -166,7 +166,7 @@ func TestHooksThatCannotBeInstalledAreToldWithTheReasonAndNoAnswerIsKept(t *test
 
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 
-	checkSeen(t, seen, status, 1, "Wrote .gitignore\n", "Could not resolve host: github.com", "try again with: xp setup")
+	checkSeen(t, seen, status, 1, "Wrote .gitignore\n", "Could not resolve host: github.com", "try again with: xp setup --only hooks")
 	checkHooksAnswer(t, root, "")
 	checkCalls(t, calls, root+downloadsShown)
 	for range 2 {
@@ -209,7 +209,7 @@ func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
 
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	mustWrite(t, filepath.Join(root, ".git/hooks/pre-commit"), "#!/bin/sh\necho mine\n")
-	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "You accepted the hooks", "git does not run them", "What xp writes is still checked", "xp setup --accept-hooks")
+	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "You accepted the hooks", "git does not run them", "What xp writes is still checked", "xp setup --only hooks --accept-hooks")
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	checkCalls(t, calls, root+downloadsAccepted, root+downloadsAccepted, root+downloadsShown, root+" install")
 	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
@@ -339,13 +339,13 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	mustRun(t, checkout, "sync")
 
 	_, stderr, status := runXP(t, checkout, "create", "iteration", "Second")
-	checkSeen(t, stderr, status, 1, "the files at the root of the records", "are not the ones that the person accepted", root+"/.pre-commit-config.yaml", "run xp setup", "the person decides")
+	checkSeen(t, stderr, status, 1, "the files at the root of the records", "are not the ones that the person accepted", root+"/.pre-commit-config.yaml", "run xp setup --only hooks,", "the person decides")
 	checkSeen(t, mustRun(t, checkout, "backlog"), 0, 0, "Story one")
 	checkCalls(t, calls)
 
 	// With nobody to answer, nothing is downloaded either.
 	stays := mustRun(t, checkout, "setup")
-	checkSeen(t, stays, 0, 0, append(changesShown, "only with the yes of the person: xp setup --accept-hooks")...)
+	checkSeen(t, stays, 0, 0, append(changesShown, "only with the yes of the person: xp setup --only hooks --accept-hooks")...)
 	checkNothingIsObeyed(t, stays)
 	checkCalls(t, calls)
 
@@ -377,7 +377,7 @@ func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
 		// The second change comes between what the person saw and their yes.
 		mustWrite(t, filepath.Join(root, ".pre-commit-config.yaml"), mustRead(t, filepath.Join(root, ".pre-commit-config.yaml"))+change)
 		_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
-		checkSeen(t, stderr, status, 1, append(changesShown, change, "did not see this yet", "Only with their yes to it: xp setup --accept-hooks")...)
+		checkSeen(t, stderr, status, 1, append(changesShown, change, "did not see this yet", "Only with their yes to it: xp setup --only hooks --accept-hooks")...)
 		checkCalls(t, calls)
 	}
 
@@ -393,7 +393,7 @@ func TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent(t *testin
 	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
 
 	stdout, stderr, status := runXP(t, checkout, "sync")
-	checkSeen(t, stderr, status, 1, "what you changed by hand waits here to go to the remote: the files at the root of the records ", "run xp setup")
+	checkSeen(t, stderr, status, 1, "what you changed by hand waits here to go to the remote: the files at the root of the records ", "run xp setup --only hooks,")
 	if strings.Contains(stdout, "went to the remote") {
 		t.Errorf("xp sync printed %q, want nothing sent", stdout)
 	}
@@ -464,7 +464,7 @@ func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
 	gittest.Git(t, root, "add", "--all")
 
 	_, stderr, status := runXP(t, checkout, "sync")
-	checkSeen(t, stderr, status, 1, "run xp setup")
+	checkSeen(t, stderr, status, 1, "run xp setup --only hooks,")
 	seen, status := atATerminal(t, checkout, "y\n", "setup")
 
 	checkSeen(t, seen, status, 1, append(changesShown, "Installed the hooks on this machine\n", "there is a merge in course")...)
@@ -482,7 +482,7 @@ func TestAYesWhoseHooksAreNotKnownAnyMoreIsAskedAgainWithWhatTheHooksDo(t *testi
 
 	printed := mustRun(t, checkout, "setup")
 
-	checkSeen(t, printed, 0, 0, "a second longer", "only with the yes of the person: xp setup --accept-hooks")
+	checkSeen(t, printed, 0, 0, "a second longer", "only with the yes of the person: xp setup --only hooks --accept-hooks")
 	if strings.Contains(printed, "What changed") || strings.Contains(printed, "is still checked") {
 		t.Errorf("xp setup printed %q, want only what the hooks do", printed)
 	}

@@ -27,8 +27,8 @@ are right, and give them in `programs` only with their yes. When there is more t
 
 **`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup`
 prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which
-also prints what its hooks do and download: show that, and run `xp setup --accept-hooks` only after a yes to it, or
-`--decline-hooks` after a no. Never accept for them.
+also prints what its hooks do and download: show that, and run `xp setup --only hooks --accept-hooks` only after a
+yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept for them.
 
 **`model_notices`** in an answer, or a refusal that says that the records are of a later model, means that another machine
 raised them with a later `xp`, and this one only reads them. Tell the user which `xp` to install, and change nothing until then.
@@ -37,9 +37,10 @@ raised them with a later `xp`, and this one only reads them. Tell the user which
 release that removes it. Use what it names from then on, and tell the user.
 
 **Files at the root of the records that are not the ones that the user accepted** refuse every write: one is new, changed or
-gone, by another host or by hand, and the hooks would run with it on this machine. Run `xp setup`, show the user
-what it says that changed, and ask. Run `xp setup --accept-hooks` only with their yes to that, or `--decline-hooks` with
-their no, which leaves `xp` writing with no hooks.
+gone, by another host or by hand, and the hooks would run with it on this machine. Run `xp setup --only hooks`, which
+leaves the skill as it is, show the user what it says that changed, and ask. Run `xp setup --only hooks --accept-hooks`
+only with their yes to that, or `xp setup --only hooks --decline-hooks` with their no, which leaves `xp` writing with no
+hooks.
 
 **A refusal of the hooks** names the file, the line and the rule. Take the secret out of what you were writing, tell the user, and never work around it, as by
 splitting or encoding it. Only when the user says that it is no secret, write `gitleaks:allow` in that line.

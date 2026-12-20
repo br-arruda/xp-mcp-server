@@ -128,7 +128,7 @@ func TestWithoutItsConfigurationSetUpDownloadsNothingAndWhatWasAcceptedRunsAgain
 	if err := os.Remove(repository() + "/.pre-commit-config.yaml"); err != nil {
 		t.Fatal(err)
 	}
-	checkRefused(t, "CreateIteration", errorOf(workspace.CreateIteration(core.NewIteration{Title: "Third"})), "xp setup")
+	checkRefused(t, "CreateIteration", errorOf(workspace.CreateIteration(core.NewIteration{Title: "Third"})), "xp setup --only hooks")
 
 	if _, err := workspace.SetUp(""); err != nil {
 		t.Fatal(err)
