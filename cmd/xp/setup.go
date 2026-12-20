@@ -39,6 +39,7 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, linked from ~/.claude/skills/<name>, " +
+			"with the skill <name>-backlog beside it, which sends one idea to the backlog, " +
 			"and its agents <name>-writer and <name>-reviewer in ~/.claude/agents and ~/.codex/agents; a folder, a link or an agent that xp did not write is never replaced. " +
 			"Then it completes the repository of the records of the project, or creates it, and asks about its hooks on this machine. " +
 			"Run again, it says what was already in place and what it changed. " +

@@ -73,7 +73,9 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 
 	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
-	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\" of xp development build",
+	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp-backlog\" of xp development build",
+		" in "+filepath.Join(home, ".agents", "skills", "xp-backlog")+"\n",
+		"Linked the skill from "+filepath.Join(home, ".claude", "skills", "xp-backlog")+"\nInstalled the skill \"xp\" of xp development build",
 		" in "+filepath.Join(home, ".agents", "skills", "xp")+"\n",
 		"Linked the skill from "+filepath.Join(home, ".claude", "skills", "xp")+"\n")
 	checkSeen(t, seen, status, 0, root, "gitleaks, pre-commit-hooks and markdownlint-cli2", "a second longer", "[y/N]", "pre-commit ["+preCommitOf(t)+"]: ",
@@ -141,7 +143,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 		Done    []string
 		InPlace []string `json:"in_place"`
 	}
-	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 10 {
+	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 12 {
 		t.Errorf("xp setup --output json printed %s (%v)", printed, err)
 	}
 	checkCalls(t, calls, root+downloadsShown, root+" install")

@@ -12,7 +12,10 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-const skillFolder = "../../skills/xp"
+const (
+	skillFolder        = "../../skills/xp"
+	backlogSkillFolder = "../../skills/xp-backlog"
+)
 
 func TestTheSkillThatGoesWithTheServerIsNamedXpAndDescribed(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(skillFolder, "SKILL.md"))
@@ -31,16 +34,7 @@ func TestTheSkillThatGoesWithTheServerIsNamedXpAndDescribed(t *testing.T) {
 }
 
 func TestTheSkillCitesEveryToolOfTheServerAndNoOther(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	session := connect(t, gittest.NewCheckout(t, origin))
-	listed, err := session.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	registered := map[string]bool{}
-	for _, tool := range listed.Tools {
-		registered[tool.Name] = true
-	}
+	registered := registeredTools(t)
 
 	cited := citedTools(t, skillFolder)
 
@@ -55,6 +49,71 @@ func TestTheSkillCitesEveryToolOfTheServerAndNoOther(t *testing.T) {
 		}
 	}
 }
+
+func registeredTools(t *testing.T) map[string]bool {
+	t.Helper()
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, origin))
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := map[string]bool{}
+	for _, tool := range listed.Tools {
+		registered[tool.Name] = true
+	}
+	return registered
+}
+
+func TestTheBacklogSkillIsNamedXpBacklogAndDescribedAsSendingAnIdeaToTheServerXp(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join(backlogSkillFolder, "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fields := frontMatter(t, string(content))
+
+	if fields["name"] != "xp-backlog" {
+		t.Errorf("the front matter has name %q, want xp-backlog", fields["name"])
+	}
+	if !strings.Contains(fields["description"], "the MCP server `xp`") {
+		t.Errorf("the front matter has description %q, which does not name the MCP server `xp`", fields["description"])
+	}
+}
+
+func TestTheBacklogSkillCitesOnlyToolsOfTheServerAndTheOnesThatWriteAnIdea(t *testing.T) {
+	registered := registeredTools(t)
+
+	cited := citedTools(t, backlogSkillFolder)
+
+	for name := range cited {
+		if !registered[name] {
+			t.Errorf("the backlog skill cites %q, a tool the server does not register", name)
+		}
+	}
+	for _, name := range []string{"read_backlog", "read_settings", "create_story", "create_spike"} {
+		if _, found := cited[name]; !found {
+			t.Errorf("the backlog skill does not cite %q", name)
+		}
+	}
+}
+
+func TestTheBacklogSkillDelegatesNothingAndPointsOnlyToFilesOfTheSkillXp(t *testing.T) {
+	for file, paragraph := range paragraphs(t, backlogSkillFolder) {
+		if subagentWords.MatchString(strings.Join(strings.Fields(paragraph), " ")) || strings.Contains(paragraph, "`xp-writer`") ||
+			strings.Contains(paragraph, "`xp-reviewer`") {
+			t.Errorf("%s hands the work to another agent:\n%s", file, paragraph)
+		}
+		for _, link := range markdownLink.FindAllStringSubmatch(paragraph, -1) {
+			target, found := strings.CutPrefix(link[1], "../xp/")
+			if _, err := os.Stat(filepath.Join(skillFolder, target)); !found || err != nil {
+				t.Errorf("%s points to %s, which is not a file of the skill xp beside it (%v)", file, link[1], err)
+			}
+		}
+	}
+}
+
+var markdownLink = regexp.MustCompile(`\]\(([^)]+)\)`)
 
 var (
 	inlineCode = regexp.MustCompile("`([^`\n]+)`")

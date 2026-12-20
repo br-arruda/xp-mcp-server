@@ -12,8 +12,17 @@ import (
 )
 
 func TestTheBinaryCarriesEveryFileOfTheSkillAsItIsInTheCheckout(t *testing.T) {
+	assertCarried(t, "xp", skills.XP)
+}
+
+func TestTheBinaryCarriesTheBacklogSkillAsItIsInTheCheckout(t *testing.T) {
+	assertCarried(t, "xp-backlog", skills.Backlog)
+}
+
+func assertCarried(t *testing.T, folder string, carriedSkill fs.FS) {
+	t.Helper()
 	onDisk := os.DirFS(".")
-	err := fs.WalkDir(onDisk, "xp", func(path string, entry fs.DirEntry, err error) error {
+	err := fs.WalkDir(onDisk, folder, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -21,7 +30,7 @@ func TestTheBinaryCarriesEveryFileOfTheSkillAsItIsInTheCheckout(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		carried, err := fs.ReadFile(skills.XP, path)
+		carried, err := fs.ReadFile(carriedSkill, path)
 		if err != nil {
 			t.Errorf("the skill file %s is not in the binary: %v", path, err)
 		} else if !bytes.Equal(carried, want) {

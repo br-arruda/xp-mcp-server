@@ -76,7 +76,12 @@ It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skill
 before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it
 writes neither the skill nor its agents, still sets up the records, and says so; `xp setup --skill-name <name>`
 installs this one under another name: up to 64 lower-case letters, digits and hyphens, starting with a letter or a
-digit.
+digit and not ending in `-backlog`.
+Beside it, `~/.agents/skills/<name>-backlog/`, linked from `~/.claude/skills/<name>-backlog`, it installs a small
+skill that sends one idea to the backlog without stopping the work in progress: `/xp-backlog high <idea>` in Claude
+Code, `$xp-backlog high <idea>` in Codex, where `high` or `low`, when it is the first word, is the priority. It
+answers in one line with the number, the title, the iteration and the priority of what it wrote. It is installed,
+updated and refused with the skill.
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
 a file there that xp did not write, or any link, is left as it is.

@@ -94,6 +94,9 @@ func TestTheFirstCommandOfAnotherBuildInstallsAgainTheSkillAndItsAgentsWithTheir
 				t.Errorf("the marker of the skill holds %q (%v), want %s", marker, err, thisBuild)
 			}
 			assertTheAgentsAreOf(t, home, earlier.name, thisBuild)
+			if marker, err := os.ReadFile(filepath.Join(installed+"-backlog", ".installed-by-xp")); err != nil || string(marker) != thisBuild+"\n" {
+				t.Errorf("the marker of the backlog skill holds %q (%v), want %s", marker, err, thisBuild)
+			}
 			if _, again, _ := runXP(t, t.TempDir(), "list", "projects"); strings.Contains(again, "Updated the skill") {
 				t.Errorf("the next command said again %q", again)
 			}
@@ -226,8 +229,8 @@ func TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole(t
 		if marker, err := os.ReadFile(filepath.Join(installed, "xp", ".installed-by-xp")); err != nil || !strings.HasPrefix(string(marker), "0.9.0 ") {
 			t.Errorf("trial %d: the marker of the skill holds %q (%v), want xp 0.9.0", trial, marker, err)
 		}
-		if entries, err := os.ReadDir(installed); err != nil || len(entries) != 1 {
-			t.Errorf("trial %d: the folder of the skills holds %v (%v), want only the skill xp", trial, entries, err)
+		if entries, err := os.ReadDir(installed); err != nil || len(entries) != 2 {
+			t.Errorf("trial %d: the folder of the skills holds %v (%v), want only the skill xp and its backlog skill", trial, entries, err)
 		}
 	}
 }

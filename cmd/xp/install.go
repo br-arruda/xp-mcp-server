@@ -24,7 +24,10 @@ const (
 
 	defaultSkillName = "xp"
 
-	skillNameRule = "up to 64 lower-case letters, digits and hyphens, starting with a letter or a digit"
+	// The backlog skill is installed beside the skill, under its name with this ending.
+	backlogSuffix = "-backlog"
+
+	skillNameRule = "up to 64 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in " + backlogSuffix
 )
 
 // What the assistants accept as the name of a skill.
@@ -60,13 +63,14 @@ func skillNameFlag(flags *flag.FlagSet) *string {
 }
 
 func checkSkillName(name string) error {
-	if !skillName.MatchString(name) {
+	// A name ending as a backlog skill would take the place of the backlog skill of another.
+	if !skillName.MatchString(name) || strings.HasSuffix(name, backlogSuffix) {
 		return invalidValue{fmt.Sprintf("--skill-name %q is not the name of a skill: %s", name, skillNameRule)}
 	}
 	return nil
 }
 
-// installSkill installs or updates the skill named name and its agents, and tells in told what it did and what was
+// installSkill installs or updates the skill named name, its agents and its backlog skill, and tells in told what it did and what was
 // already as this build installs it.
 func installSkill(name string, told *core.Setup) error {
 	home, err := os.UserHomeDir()
@@ -75,7 +79,7 @@ func installSkill(name string, told *core.Setup) error {
 	}
 	// Refused before the folder of the skills is made, so that a refusal writes nothing; it is checked again once
 	// the folder is held.
-	if err := refuseWhatXPDidNotInstall(filepath.Join(skillsFolder(home), name), filepath.Join(home, ".claude", "skills", name)); err != nil {
+	if err := refuseWhatXPDidNotInstallOf(home, name); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(skillsFolder(home), 0o755); err != nil {
@@ -90,6 +94,21 @@ func installSkill(name string, told *core.Setup) error {
 }
 
 func skillsFolder(home string) string { return filepath.Join(home, ".agents", "skills") }
+
+// skillPlaces are where the skill named name goes and where it is linked from.
+func skillPlaces(home, name string) (installed, link string) {
+	return filepath.Join(skillsFolder(home), name), filepath.Join(home, ".claude", "skills", name)
+}
+
+// refuseWhatXPDidNotInstallOf checks the places of the skill named name and of its backlog skill.
+func refuseWhatXPDidNotInstallOf(home, name string) error {
+	for _, skill := range []string{name, name + backlogSuffix} {
+		if err := refuseWhatXPDidNotInstall(skillPlaces(home, skill)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // errSkillsHeld says that another run holds the folder of the skills.
 var errSkillsHeld = errors.New("another xp is installing a skill")
@@ -118,15 +137,25 @@ func lockSkills(home string, how int) (*os.File, error) {
 
 // installSkillHeld is installSkill for a run that holds the folder of the skills.
 func installSkillHeld(home, name string, told *core.Setup) error {
-	installed, link := filepath.Join(skillsFolder(home), name), filepath.Join(home, ".claude", "skills", name)
-	if err := refuseWhatXPDidNotInstall(installed, link); err != nil {
+	if err := refuseWhatXPDidNotInstallOf(home, name); err != nil {
 		return err
 	}
-	// The agents go first: the skill of before does not depend on them, so a failure leaves it whole.
+	installed, _ := skillPlaces(home, name)
+	// The agents and the backlog skill go first: the skill of before does not depend on them, and its version is
+	// what tells that the next build has to install all of them again, so a failure leaves it whole.
 	if err := installAgents(home, name, installed, updateCommand(name), told); err != nil {
 		return err
 	}
-	done, err := replaceSkill(installed, name)
+	if err := placeSkill(home, name+backlogSuffix, func(written string) error { return writeBacklogSkill(written, name) }, told); err != nil {
+		return err
+	}
+	return placeSkill(home, name, func(written string) error { return writeSkill(written, name) }, told)
+}
+
+// placeSkill puts in its place, with write, the skill folder named name and its link, and tells in told what it did.
+func placeSkill(home, name string, write func(written string) error, told *core.Setup) error {
+	installed, link := skillPlaces(home, name)
+	done, err := replaceSkill(installed, name, write)
 	if err != nil {
 		return err
 	}
@@ -188,13 +217,17 @@ func notInstalledByXP(path string) error {
 // half way leaves the earlier install as it was. The folders beside it start with a dot, which no
 // skill name does, so they are this command's own and a leftover of an interrupted run is removed.
 // It answers "Installed", "Updated" or unchanged.
-func replaceSkill(installed, name string) (string, error) {
+func replaceSkill(installed, name string, write func(written string) error) (string, error) {
 	written := filepath.Join(filepath.Dir(installed), "."+name+".installing-by-xp")
 	replaced := filepath.Join(filepath.Dir(installed), "."+name+".replaced-by-xp")
 	if err := errors.Join(os.RemoveAll(written), os.RemoveAll(replaced)); err != nil {
 		return "", err
 	}
-	if err := writeSkill(written, name); err != nil {
+	err := write(written)
+	if err == nil {
+		err = markSkill(written)
+	}
+	if err != nil {
 		return "", errors.Join(err, os.RemoveAll(written))
 	}
 	earlier, err := filesIn(installed)
@@ -258,10 +291,30 @@ func writeSkill(installed, name string) error {
 		"Version of this skill: none, as xp did not install it.", "Version of this skill: "+buildDescription()+".",
 		"`xp setup --only skill` updates this skill", "`"+updateCommand(name)+"` updates this skill",
 	).Replace(string(skill))
-	if err := os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644); err != nil {
+	return os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644)
+}
+
+// markSkill marks the skill folder installed as one xp installed, by this build.
+func markSkill(installed string) error {
+	return os.WriteFile(filepath.Join(installed, skillMarker), []byte(buildDescription()+"\n"), 0o644)
+}
+
+// writeBacklogSkill writes the backlog skill of the skill named skill, named after it and naming its server and
+// the references of the skill beside it, as the server is registered under the name of the skill.
+func writeBacklogSkill(installed, skill string) error {
+	carried, err := fs.ReadFile(skills.Backlog, "xp-backlog/SKILL.md")
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(installed, skillMarker), []byte(buildDescription()+"\n"), 0o644)
+	adapted := strings.NewReplacer(
+		"---\nname: xp-backlog\n", "---\nname: "+skill+backlogSuffix+"\n",
+		"the MCP server `xp`", "the MCP server `"+skill+"`",
+		"](../xp/", "](../"+skill+"/",
+	).Replace(string(carried))
+	if err := os.MkdirAll(installed, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644)
 }
 
 // nameTheAgents gives the agents the skill names the names installAgents writes them under, which start

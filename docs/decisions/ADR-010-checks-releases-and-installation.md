@@ -4,7 +4,8 @@
 **Status:** Accepted — revised in place on 2026-12-15: the analysis moved to SonarQube Cloud, and
 the hook before the push is gone, with the analysis run by hand; and on 2026-12-16: the skill and
 the instructions of the server say their version; and on 2026-12-20: what goes away warns for one release, and `xp setup` installs the skill and its agents in place of
-`xp install skill`, and the first command of a new build installs them again
+`xp install skill`, and the first command of a new build installs them again; and on 2026-12-20: the skill
+`<name>-backlog` comes with the skill
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -53,7 +54,12 @@ from `master` with a changelog, and for the installation with mise from the rele
   install uses the same command. `xp install skill` and its `--name` go away in 0.10.0, warning until then. The same command
   writes the agents of the writer and of the reviewer, `<name>-writer` and `<name>-reviewer`,
   for Claude Code (`~/.claude/agents/`) and for Codex (`~/.codex/agents/`), from files the
-  binary carries, before the skill, and leaves a link or an agent file without its mark as it is.
+  binary carries, before the skill, and leaves a link or an agent file without its mark as it is. Beside
+  the skill, and before it, it installs the small skill `<name>-backlog`, which sends one idea to the backlog
+  (`/xp-backlog high <idea>` in Claude Code, `$xp-backlog high <idea>` in Codex) and loads little: it names the
+  server `<name>` and points to the references of the skill beside it. It is installed, updated and refused as
+  the skill, under the same lock and in the same run; its `SKILL.md` carries no version, so it follows the
+  skill and is never taken for one. No skill name ends in `-backlog`, which would take its place.
 - **The skill says its version** in the first lines of its body, in the words of `xp --version`, and
   the command that updates it, with the names of the program and of the skill; the server starts its
   instructions with its own. The skill tells the assistant to compare the two and to tell the person
