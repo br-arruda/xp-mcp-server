@@ -48,10 +48,14 @@ func (m Machine) claudeCode() []Step {
 	failures = append(failures, failed...)
 	for _, name := range m.serversIn(ofTheProject.Servers) {
 		refused := refusing[name]
-		if slices.Contains(here.Refused, name) {
+		switch {
+		case slices.Contains(here.Refused, name):
 			off = append(off, Step{What: "approve again the server " + name + " of .mcp.json, which you refused, as Claude Code asks at its next start",
 				State: Disabled, Command: "claude mcp reset-project-choices"})
-		} else if len(refused) == 0 {
+		case len(refused) == 0 && len(failed) > 0:
+			// A file of settings that was not read may be one that refuses the server.
+			return []Step{step.unknownWhen(failed...)}
+		case len(refused) == 0:
 			return nil
 		}
 		for _, settings := range refused {

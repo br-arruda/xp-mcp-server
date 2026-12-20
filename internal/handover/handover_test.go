@@ -313,6 +313,24 @@ func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThat
 	checkSteps(t, machine, takeOut(user))
 }
 
+func TestAFileOfSettingsThatCannotBeReadMakesTheServerOfTheProjectUnknown(t *testing.T) {
+	for _, settings := range []string{"REPOSITORY/.claude/settings.local.json", "REPOSITORY/.claude/settings.json", "HOME/.claude/settings.json"} {
+		machine := aMachine(t, "claude")
+		write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
+		file := strings.NewReplacer("REPOSITORY", machine.Repository, "HOME", machine.Home).Replace(settings)
+		write(t, file, `{"disabledMcpjsonServers": [`)
+
+		steps := machine.Steps()
+
+		if len(steps) != 1 || steps[0].State != handover.Unknown || steps[0].Command != claudeCommand || !strings.HasPrefix(steps[0].Why, file+" cannot be read: ") {
+			t.Errorf("with %s not read, the steps are %#v, want one unknown, saying why, with %q", settings, steps, claudeCommand)
+		}
+
+		write(t, file, `{"disabledMcpjsonServers": ["other"]}`)
+		checkSteps(t, machine)
+	}
+}
+
 func TestOfTwoKeysOfTheSameFolderTheOneWrittenAsTheRepositoryIsRead(t *testing.T) {
 	machine := aMachine(t, "claude")
 	write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}, "projects": {
