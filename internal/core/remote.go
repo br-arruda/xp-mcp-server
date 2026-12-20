@@ -350,7 +350,7 @@ func counted(commits int) string {
 }
 
 // WithNotices answers a record in JSON with what there is to say besides it: already_started, which comes first
-// because it says that what was asked may not have been done, remote, program_notices and setup_notices.
+// because it says that what was asked may not have been done, remote, program_notices, setup_notices and model_notices.
 func (w Workspace) WithNotices(record any) ([]byte, error) {
 	var fields [][]byte
 	for _, part := range []any{
@@ -367,6 +367,9 @@ func (w Workspace) WithNotices(record any) ([]byte, error) {
 		struct {
 			Notices []string `json:"setup_notices,omitempty"`
 		}{w.SetupNotices()},
+		struct {
+			Notices []string `json:"model_notices,omitempty"`
+		}{w.ModelNotices()},
 	} {
 		content, err := json.Marshal(part)
 		if err != nil {

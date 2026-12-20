@@ -139,3 +139,12 @@ func (w writer) joinModels(ours, theirs []byte) (records.ModelMark, bool) {
 	}
 	return here, true
 }
+
+// LaterModel says, as a write would refuse, that the records are of a model that this xp only reads, or that the file
+// of the model cannot be read.
+func (s Store) LaterModel() error {
+	if !s.Exists() {
+		return nil
+	}
+	return s.unlocked().refuseLaterModel()
+}
