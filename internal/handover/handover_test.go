@@ -260,6 +260,44 @@ func TestAServerOfCodexThatIsTurnedOffIsToldTheLineThatTurnsItOn(t *testing.T) {
 		State: handover.Disabled, Command: "enabled = true"})
 }
 
+const serverOfCodex = "[mcp_servers.xp]\ncommand = \"xp\"\nargs = [\"mcp\"]\n"
+
+func TestTheConfigurationOfCodexOfTheProjectIsReadOverTheOneOfThePerson(t *testing.T) {
+	registered := aMachine(t, "codex")
+	write(t, filepath.Join(registered.Repository, ".codex", "config.toml"), serverOfCodex)
+	checkSteps(t, registered)
+
+	turnedOff := aMachine(t, "codex")
+	ofTheProject := filepath.Join(turnedOff.Repository, ".codex", "config.toml")
+	write(t, filepath.Join(turnedOff.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, ofTheProject, serverOfCodex+"enabled = false\n")
+	checkSteps(t, turnedOff, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofTheProject + " in place of enabled = false",
+		State: handover.Disabled, Command: "enabled = true"})
+
+	turnedOn := aMachine(t, "codex")
+	write(t, filepath.Join(turnedOn.Home, ".codex", "config.toml"), serverOfCodex+"enabled = false\n")
+	write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), serverOfCodex)
+	checkSteps(t, turnedOn)
+
+	ofAnother := aMachine(t, "codex")
+	write(t, filepath.Join(ofAnother.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, filepath.Join(ofAnother.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\ncommand = \"other\"\n")
+	checkSteps(t, ofAnother, missing("register xp in Codex", codexCommand))
+}
+
+func TestAConfigurationOfCodexOfTheProjectThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
+	machine := aMachine(t, "codex")
+	file := filepath.Join(machine.Repository, ".codex", "config.toml")
+	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, file, "[mcp_servers.xp\n")
+
+	steps := machine.Steps()
+
+	if len(steps) != 1 || steps[0].State != handover.Unknown || steps[0].Command != codexCommand || !strings.HasPrefix(steps[0].Why, file+" cannot be read: ") {
+		t.Errorf("the steps are %#v, want one unknown, saying why, with %q", steps, codexCommand)
+	}
+}
+
 func TestTheProjectOfClaudeCodeIsFoundThroughALinkAndWithASlashAtTheEnd(t *testing.T) {
 	machine := aMachine(t, "claude")
 	link := filepath.Join(t.TempDir(), "link")

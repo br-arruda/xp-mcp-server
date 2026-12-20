@@ -68,13 +68,15 @@ companions), with the aliases of any of them, and `.tool-versions`, which alone 
 mise; the files of an environment, as `mise.production.toml`, are not read. The lines are the tables above that the
 first of them does not have yet. It only reads where they keep this: `~/.claude.json`, the `.mcp.json` of the
 repository and the `disabledMcpjsonServers` of `.claude/settings.local.json`, `.claude/settings.json` and
-`~/.claude/settings.json` for Claude Code, and `config.toml` in `$CODEX_HOME`, or `~/.codex`, for Codex; a server
-counts when it runs this program with `mcp`. What is done, an assistant that is not installed, and mise in a
-repository with no file of its own are left out; when a file cannot be read, it says that it is unknown, and why. It
-never writes in them, nor runs the assistants. The command names this program as it was started, as `xp-dev` for the
-development build, and by its full path when the `PATH` does not find it by that name, quoted for the shell when it
-needs to be. With `--output json`, the list is in `for_the_person`, each with `what`, its `state`, `missing`,
-`disabled` or `unknown`, the `command` and, when unknown, `why`.
+`~/.claude/settings.json` for Claude Code, and `config.toml` in `$CODEX_HOME`, or `~/.codex`, for Codex, with the
+`.codex/config.toml` at the root of the repository over it, where a server of the same name takes the place of
+yours; a server counts when it runs this program with `mcp`. The file of the repository counts as if Codex trusts the
+project, which `xp` cannot tell: Codex reads it only in a project that you trust. What is done, an assistant that is
+not installed, and mise in a repository with no file of its own are left out; when a file cannot be read, it says
+that it is unknown, and why. It never writes in them, nor runs the assistants. The command names this program as it
+was started, as `xp-dev` for the development build, and by its full path when the `PATH` does not find it by that
+name, quoted for the shell when it needs to be. With `--output json`, the list is in `for_the_person`, each with
+`what`, its `state`, `missing`, `disabled` or `unknown`, the `command` and, when unknown, `why`.
 
 It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed
 before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it
