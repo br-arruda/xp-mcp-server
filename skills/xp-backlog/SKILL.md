@@ -32,18 +32,22 @@ says.
 
 ## What to write
 
-- **A story,** with `create_story`: a short title, acceptance criteria taken from the idea, the
-  points, the priority, the reasoning and the answers in `decisions`, the idea as the person said it
-  in `origin`, and the open iteration it fits, the one in progress when in doubt.
+- **A story,** with `create_story`: a short `title`, the `acceptance_criteria` taken from the idea,
+  the `points`, the `priority`, the idea as the person said it in `origin`, and the `iteration` it
+  fits, the one in progress when in doubt.
 - **A refinement,** a story titled `[Refine] <title>` whose acceptance is to refine it with the
   person ([refinement.md](../xp/references/refinement.md)), when no question is left that helps or
-  the person has no time now. Keep in it what was asked and answered.
+  the person has no time now.
 - **From 8 points,** write the story and suggest a refinement: it is to understand and reorganize
   the idea, not an obligation to break it.
 - **A spike first,** with `create_spike`, when an estimate or a decision of the idea depends on
   something nobody checked, by the signs of a spike in [SKILL.md](../xp/SKILL.md) and
-  [spike.md](../xp/references/spike.md): its uncertainties, a time box you propose, and the idea it
-  serves. The story comes with its findings; say so.
+  [spike.md](../xp/references/spike.md): its `uncertainties`, a `time_box` you propose, and the idea
+  it serves in `origin`. The story comes with its findings; say so.
+- **Then how it was written down,** with `change_text` on the item just created, with `append` and
+  a `text` that opens with a heading of its own, `## How it was written down`: the reasoning of the
+  way chosen, what was asked and answered, and what is still open. Never put these in the decisions
+  of the item, which hold only what was decided.
 
 ## The answer
 

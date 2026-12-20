@@ -79,7 +79,7 @@ func TestTheFirstCommandOfAnotherBuildInstallsAgainTheSkillAndItsAgentsWithTheir
 
 			_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-			line := "xp: Updated the skill \"" + earlier.name + "\" and its agents, which were of xp " + earlierBuild + ", to xp " + thisBuild + "\n"
+			line := "xp: Updated the skill \"" + earlier.name + "\", its backlog skill \"" + earlier.name + "-backlog\" and its agents, which were of xp " + earlierBuild + ", to xp " + thisBuild + "\n"
 			if strings.Count(stderr, line) != 1 {
 				t.Errorf("xp list projects after an update: error output %q, want the line %q once", stderr, line)
 			}
@@ -179,7 +179,7 @@ func TestASkillOfAnotherBuildWhoseLinkXPDidNotMakeIsLeftWithItsAgentsAndTheLineS
 
 	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-	line := "xp: the skill \"xp\" and its agents are of xp " + earlierBuild + ", and were not installed again: " + link + " is a folder that xp did not install"
+	line := "xp: the skill \"xp\", its backlog skill \"xp-backlog\" and its agents are of xp " + earlierBuild + ", and were not installed again: " + link + " is a folder that xp did not install"
 	if !strings.Contains(stderr, line) || !strings.Contains(stderr, "--skill-name <name> installs the skill under another name\n") {
 		t.Errorf("xp list projects: error output %q, want %q and how to install it under another name", stderr, line)
 	}
@@ -222,7 +222,7 @@ func TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole(t
 		runs.Wait()
 
 		all := strings.Join(errorOutputs, "")
-		if strings.Count(all, "xp: Updated the skill \"xp\"") != 1 || strings.Count(all, "skill") != 1 {
+		if strings.Count(all, "xp: Updated the skill \"xp\"") != 1 || strings.Count(all, "skill") != 2 {
 			t.Errorf("trial %d: the runs at once said %q, want the skill updated by one of them, and nothing else about it", trial, all)
 		}
 		installed := filepath.Join(home, ".agents", "skills")
@@ -256,7 +256,7 @@ func TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextC
 
 	_, stderr, _ := runBuiltXPAt(t, newer, "backlog")
 
-	line := "xp: Updated the skill \"xp\" and its agents, which were of xp 0.8.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), " +
+	line := "xp: Updated the skill \"xp\", its backlog skill \"xp-backlog\" and its agents, which were of xp 0.8.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), " +
 		"to xp 0.9.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)\n"
 	if !strings.Contains(stderr, line) {
 		t.Errorf("xp 0.9.0 backlog: error output %q, want %q", stderr, line)

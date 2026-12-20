@@ -84,8 +84,9 @@ digit and not ending in `-backlog`.
 Beside it, `~/.agents/skills/<name>-backlog/`, linked from `~/.claude/skills/<name>-backlog`, it installs a small
 skill that sends one idea to the backlog without stopping the work in progress: `/xp-backlog high <idea>` in Claude
 Code, `$xp-backlog high <idea>` in Codex, where `high` or `low`, when it is the first word, is the priority. It
-answers in one line with the number, the title, the iteration and the priority of what it wrote. It is installed,
-updated and refused with the skill.
+answers in one line with the number, the title, the iteration and the priority of what it wrote. It is installed
+and updated with the skill, and refused with it: a folder or a link of your own at `<name>-backlog` leaves the skill,
+its backlog skill and their agents as they are, also when an upgrade would install them again, and says so.
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
 a file there that xp did not write, or any link, is left as it is.

@@ -161,9 +161,12 @@ func updateTheSkills(name string, stderr io.Writer) error {
 	var failed []error
 	for _, skill := range skillsOfAnotherBuild(home) {
 		var told core.Setup
-		line := fmt.Sprintf("Updated the skill %q and its agents, which were of xp %s, to xp %s", skill.name, skill.build, buildDescription())
+		backlog := skill.name + backlogSuffix
+		line := fmt.Sprintf("Updated the skill %q, its backlog skill %q and its agents, which were of xp %s, to xp %s",
+			skill.name, backlog, skill.build, buildDescription())
 		if err := installSkillHeld(home, skill.name, &told); err != nil {
-			line = fmt.Sprintf("the skill %q and its agents are of xp %s, and were not installed again: %v", skill.name, skill.build, err)
+			line = fmt.Sprintf("the skill %q, its backlog skill %q and its agents are of xp %s, and were not installed again: %v",
+				skill.name, backlog, skill.build, err)
 		} else if len(told.Done) == 0 && len(told.Left) == 0 {
 			continue
 		}
