@@ -110,6 +110,7 @@ erases the other change. When the two contradict each other, ask the user.
 - **Blocking.** An item that waits for something outside the backlog (a person, a machine, a service), in progress too:
   `change_item` with `blocked`, the reason. What waits for another item has `depends_on`. An empty `blocked` takes it
   away, with the user's yes; so does the end of the item.
+- **Renaming an iteration.** `change_iteration` with the new `title`, while it is open.
 - **Closing.** `close_iteration`, when nothing in it is open; [closing.md](closing.md) says what comes first.
 
 ## The texts

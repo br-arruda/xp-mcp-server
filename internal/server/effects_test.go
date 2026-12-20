@@ -14,7 +14,7 @@ func TestEveryToolSaysWhetherItOnlyReadsAndNoneIsOpenToTheWorld(t *testing.T) {
 		"read_backlog": reads, "read_iterations": reads, "read_iteration": reads,
 		"read_item": reads, "read_text": reads, "read_settings": reads,
 		"create_project": writesOnce, "change_item_status": writesOnce, "change_item": writesOnce,
-		"change_item_iteration": writesOnce, "close_iteration": writesOnce, "change_settings": writesOnce,
+		"change_item_iteration": writesOnce, "close_iteration": writesOnce, "change_iteration": writesOnce, "change_settings": writesOnce,
 		"sync_records": writesOnce, "create_iteration": writesEachTime, "create_story": writesEachTime, "create_spike": writesEachTime,
 		"create_bug": writesEachTime, "change_text": writesEachTime,
 	}

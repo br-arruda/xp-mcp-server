@@ -126,6 +126,9 @@ func New(workingDir, build string) *Server {
 			"finished when every item of it is done, ended when at least one was discarded. It is refused while an item of it is pending or in progress, "+
 			"naming each. A closed iteration is no longer listed by read_backlog, receives no item and never reopens; "+
 			"its items are still read with read_item.")
+	addTool(server, found, "change_iteration", writesOnce, changeIteration,
+		"Change the title of an open iteration "+projectFound+", and return it without its items, as it is after the change. "+
+			"The title follows the rules of the creation. Of a closed iteration only the text changes, with change_text.")
 	addTool(server, found, "read_settings", readsOnly, readSettings,
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
 			"Each comes with its key, its storage, repository or local, its path as set, of a file for the project document and "+
@@ -569,6 +572,16 @@ type closeIterationArguments struct {
 
 func closeIteration(workspace core.Workspace, in closeIterationArguments) (core.Iteration, error) {
 	return workspace.CloseIteration(core.IterationClosing{Project: in.Project, Number: string(in.Number), Reason: in.Reason})
+}
+
+// The title is left out of "required", so that an iteration without it is refused by the core, as at its creation.
+type changeIterationArguments struct {
+	iterationArguments
+	Title string `json:"title,omitempty" jsonschema:"required: the new title of the iteration"`
+}
+
+func changeIteration(workspace core.Workspace, in changeIterationArguments) (core.Iteration, error) {
+	return workspace.ChangeIteration(core.IterationChange{Project: in.Project, Number: string(in.Number), Title: in.Title})
 }
 
 func readSettings(workspace core.Workspace, in projectArgument) (core.Settings, error) {

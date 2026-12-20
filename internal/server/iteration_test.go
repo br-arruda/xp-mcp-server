@@ -69,6 +69,28 @@ func TestCloseIterationEndsAnIterationWithADiscardedItemGivenTheReason(t *testin
 	}
 }
 
+func TestChangeIterationChangesTheTitleOfAnOpenIterationOnly(t *testing.T) {
+	session := newSession(t)
+
+	var changed core.Iteration
+	callTool(t, session, "change_iteration", map[string]any{"number": 1, "title": "Renamed"}, &changed)
+	untitled := callToolError(t, session, "change_iteration", map[string]any{"number": 1})
+	changeStatus(t, session, 1, map[string]any{"status": "done"})
+	callTool(t, session, "close_iteration", map[string]any{"number": 1}, &struct{}{})
+	closed := callToolError(t, session, "change_iteration", map[string]any{"project": "feature-a", "number": "it01", "title": "Late"})
+
+	if changed.Number != 1 || changed.Title != "Renamed" || changed.Status != "open" {
+		t.Errorf("change_iteration returned %+v, want iteration 1 open with the new title", changed)
+	}
+	for message, want := range map[string]string{
+		untitled: `the iteration is missing the field "title"`, closed: "only the text of a closed iteration still changes",
+	} {
+		if !strings.Contains(message, want) {
+			t.Errorf("a refusal is %q, want it to say %q", message, want)
+		}
+	}
+}
+
 func TestTheIterationsAreReadOpenAndClosedWithNothingOfADeletedItem(t *testing.T) {
 	session, checkout := newSessionIn(t)
 	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Secret", "acceptance_criteria": "Hidden."}, &struct{}{})
