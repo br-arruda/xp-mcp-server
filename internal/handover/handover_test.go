@@ -116,14 +116,22 @@ func TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 	file := filepath.Join(machine.Home, ".claude.json")
 	write(t, file, `{"mcpServers": `)
 
-	steps := machine.Steps()
-
-	if len(steps) != 1 || steps[0].State != handover.Unknown || steps[0].Command != claudeCommand || !strings.HasPrefix(steps[0].Why, file+" cannot be read: ") {
-		t.Errorf("the steps are %#v, want one unknown, saying why, with %q", steps, claudeCommand)
+	unknown := func(where string) {
+		t.Helper()
+		steps := machine.Steps()
+		if len(steps) != 1 || steps[0].State != handover.Unknown || steps[0].Command != claudeCommand || !strings.HasPrefix(steps[0].Why, file+" cannot be read: ") {
+			t.Errorf("%s, the steps are %#v, want one unknown, saying why, with %q", where, steps, claudeCommand)
+		}
 	}
+	unknown("with no server anywhere")
 
 	write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
-	checkSteps(t, machine)
+	unknown("with a server of the project, which that file may refuse")
+
+	settings := filepath.Join(machine.Home, ".claude", "settings.json")
+	write(t, settings, `{"disabledMcpjsonServers": ["xp"]}`)
+	checkSteps(t, machine, handover.Step{What: "open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
+		State: handover.Disabled, Command: `"${EDITOR:-vi}" ` + settings})
 }
 
 func TestCodexIsInstalledWhenThePATHFindsItOrItsHomeHasMoreThanTheAgentsOfXP(t *testing.T) {

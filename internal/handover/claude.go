@@ -31,7 +31,8 @@ func (m Machine) claudeCode() []Step {
 	var ofTheProject struct {
 		Servers servers `json:"mcpServers"`
 	}
-	failures := []error{readFile(file, &ofThePerson, json.Unmarshal)}
+	unreadOfThePerson := readFile(file, &ofThePerson, json.Unmarshal)
+	failures := []error{unreadOfThePerson}
 	if m.Repository != "" {
 		failures = append(failures, readFile(filepath.Join(m.Repository, ".mcp.json"), &ofTheProject, json.Unmarshal))
 	}
@@ -46,15 +47,16 @@ func (m Machine) claudeCode() []Step {
 	}
 	refusing, failed := m.settingsThatRefuse()
 	failures = append(failures, failed...)
+	// A file that was not read may be one that refuses a server of .mcp.json, as the one of the person keeps their answer.
+	mayBeRefused := step.unknownWhen(append([]error{unreadOfThePerson}, failed...)...)
 	for _, name := range m.serversIn(ofTheProject.Servers) {
 		refused := refusing[name]
 		switch {
 		case slices.Contains(here.Refused, name):
 			off = append(off, Step{What: "approve again the server " + name + " of .mcp.json, which you refused, as Claude Code asks at its next start",
 				State: Disabled, Command: "claude mcp reset-project-choices"})
-		case len(refused) == 0 && len(failed) > 0:
-			// A file of settings that was not read may be one that refuses the server.
-			return []Step{step.unknownWhen(failed...)}
+		case len(refused) == 0 && mayBeRefused.State == Unknown:
+			return []Step{mayBeRefused}
 		case len(refused) == 0:
 			return nil
 		}
