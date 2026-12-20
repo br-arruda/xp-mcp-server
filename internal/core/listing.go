@@ -232,7 +232,8 @@ func (p plan) count(iteration records.Iteration, state string) int {
 	return count
 }
 
-// IterationPoints leaves the spikes out, which have a time box in place of points, and the discarded and deleted items.
+// IterationPoints is of the stories alone, for only they have points: a spike has a time box and a bug neither. The discarded
+// and deleted stories are left out.
 type IterationPoints struct {
 	Points     int `json:"points"`
 	PointsDone int `json:"points_done"`
@@ -244,7 +245,7 @@ func pointsOf(iteration records.Iteration) IterationPoints {
 	var points IterationPoints
 	for _, item := range iteration.Items {
 		switch {
-		case item.Type == spikeType || item.Status == statusDiscarded || item.Status == statusDeleted:
+		case item.Type != storyType || item.Status == statusDiscarded || item.Status == statusDeleted:
 		case item.Points == 0:
 			points.ItemsWithoutEstimate++
 		case item.Status == statusDone:

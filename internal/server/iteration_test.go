@@ -161,7 +161,7 @@ func TestReadIterationAnswersTheSectionsAskedForOfEachItemInTheOrderInWhichTheyW
 	}
 }
 
-func TestAnIterationAnswersItsPointsWithTheDoneApartLeavingOutTheDiscardedAndCountingWhatHasNoEstimate(t *testing.T) {
+func TestAnIterationAnswersThePointsOfItsStoriesWithTheDoneApartLeavingOutTheDiscardedAndCountingWhatHasNoEstimate(t *testing.T) {
 	session := newSession(t)
 	for _, points := range []int{5, 8, 3} {
 		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Estimated", "acceptance_criteria": "- [x] It works.", "points": points}, &struct{}{})
@@ -177,7 +177,7 @@ func TestAnIterationAnswersItsPointsWithTheDoneApartLeavingOutTheDiscardedAndCou
 	callTool(t, session, "read_iteration", map[string]any{"number": 1}, &iteration)
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 
-	want := map[string]any{"points": 13.0, "points_done": 5.0, "items_without_estimate": 2.0}
+	want := map[string]any{"points": 13.0, "points_done": 5.0, "items_without_estimate": 1.0}
 	for tool, answered := range map[string]map[string]any{
 		"read_iterations": iterations["iterations"].([]any)[0].(map[string]any), "read_iteration": iteration,
 		"read_backlog": backlog["iterations"].([]any)[0].(map[string]any),
