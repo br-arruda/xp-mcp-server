@@ -41,3 +41,6 @@ func FetchRecently(t *testing.T) { set(t, &recent, time.Minute) }
 func HooksTakeOnly(t *testing.T, milliseconds int) {
 	set(t, &hooksLimit, time.Duration(milliseconds)*time.Millisecond)
 }
+
+// ModelsUpTo has this xp write the records up to a model that is later than its own.
+func ModelsUpTo(t *testing.T, version int) { set(t, &lastModel, version) }

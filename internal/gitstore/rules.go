@@ -185,6 +185,9 @@ func (s Store) Prepare() (done Prepared, err error) {
 		if err := w.refuseUnfinishedWork(); err != nil {
 			return err
 		}
+		if err := w.refuseLaterModel(); err != nil {
+			return err
+		}
 		return w.commitRoot()
 	})
 	if err != nil {
