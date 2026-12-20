@@ -218,11 +218,11 @@ func addToolAfter[In, Out any](server *Server, found *foundRepository, name stri
 		var nothing answer[Out]
 		server.answers.wait()
 		if err := before(in); err != nil {
-			return nil, nothing, err
+			return nil, nothing, refused(err, warnings)
 		}
 		workspace, err := found.open()
 		if err != nil {
-			return nil, nothing, err
+			return nil, nothing, refused(err, warnings)
 		}
 		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
@@ -242,6 +242,11 @@ func withNotices(refusal error, workspace core.Workspace, warnings []string) err
 		texts = append(texts, remote.Notices...)
 	}
 	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices(), warnings), "\n"))
+}
+
+// refused is a refusal from before there is a workspace, which still says what does not depend on one.
+func refused(refusal error, warnings []string) error {
+	return errors.New(strings.Join(slices.Concat([]string{refusal.Error()}, program.Notices(), warnings), "\n"))
 }
 
 // answer is what a tool gives, with what there is to say besides it.
