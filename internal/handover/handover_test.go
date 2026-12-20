@@ -274,9 +274,20 @@ func TestTheConfigurationOfCodexOfTheProjectIsReadOverTheOneOfThePerson(t *testi
 	checkSteps(t, turnedOff, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofTheProject + " in place of enabled = false",
 		State: handover.Disabled, Command: "enabled = true"})
 
+	onlyTurnedOff := aMachine(t, "codex")
+	ofTheProject = filepath.Join(onlyTurnedOff.Repository, ".codex", "config.toml")
+	write(t, filepath.Join(onlyTurnedOff.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, ofTheProject, "[mcp_servers.xp]\nenabled = false\n")
+	checkSteps(t, onlyTurnedOff, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofTheProject + " in place of enabled = false",
+		State: handover.Disabled, Command: "enabled = true"})
+
 	turnedOn := aMachine(t, "codex")
-	write(t, filepath.Join(turnedOn.Home, ".codex", "config.toml"), serverOfCodex+"enabled = false\n")
-	write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), serverOfCodex)
+	ofThePerson := filepath.Join(turnedOn.Home, ".codex", "config.toml")
+	write(t, ofThePerson, serverOfCodex+"enabled = false\n")
+	write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\ncommand = \"/opt/bin/xp\"\n")
+	checkSteps(t, turnedOn, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofThePerson + " in place of enabled = false",
+		State: handover.Disabled, Command: "enabled = true"})
+	write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\nenabled = true\n")
 	checkSteps(t, turnedOn)
 
 	ofAnother := aMachine(t, "codex")

@@ -26,8 +26,8 @@ func (m Machine) codex() (Step, bool) {
 		Command: "codex mcp add " + quoted(m.Name) + " -- " + quoted(m.Command) + " mcp"}
 	files := []string{filepath.Join(home, "config.toml")}
 	if m.Repository != "" {
-		// Codex reads the file of a project that it trusts over the one of the person, as
-		// https://learn.chatgpt.com/docs/config-file/config-basic says. Whether it trusts this one is not told here.
+		// Codex reads the file of a project that it trusts over the one of the person, the nearest file winning key by
+		// key, as https://learn.chatgpt.com/docs/config-file/config-basic says. Whether it trusts this one is not told here.
 		files = append(files, filepath.Join(m.Repository, ".codex", "config.toml"))
 	}
 	servers := map[string]codexServer{}
@@ -39,20 +39,22 @@ func (m Machine) codex() (Step, bool) {
 			return step.unknownWhen(err), true
 		}
 		for name, server := range config.Servers {
-			server.file = file
-			servers[name] = server
+			if server.Enabled != nil {
+				server.decidedIn = file
+			}
+			servers[name] = server.over(servers[name])
 		}
 	}
 	var off *Step
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[name]
-		if !m.runs(server.Command, server.Args) {
+		if server.Command == nil || server.Args == nil || !m.runs(*server.Command, *server.Args) {
 			continue
 		}
 		if server.Enabled == nil || *server.Enabled {
 			return Step{}, false
 		}
-		off = &Step{What: "turn on " + m.Name + " in Codex, in [mcp_servers." + name + "] of " + server.file + " in place of enabled = false",
+		off = &Step{What: "turn on " + m.Name + " in Codex, in [mcp_servers." + name + "] of " + server.decidedIn + " in place of enabled = false",
 			State: Disabled, Command: "enabled = true"}
 	}
 	if off != nil {
@@ -61,10 +63,24 @@ func (m Machine) codex() (Step, bool) {
 	return step, true
 }
 
+// codexServer has nil in each key that its file does not set, which is then the one of the file under it.
 type codexServer struct {
-	Command string   `toml:"command"`
-	Args    []string `toml:"args"`
-	Enabled *bool    `toml:"enabled"`
-	// The file that has the entry, which is where the person turns it on.
-	file string
+	Command *string   `toml:"command"`
+	Args    *[]string `toml:"args"`
+	Enabled *bool     `toml:"enabled"`
+	// The file that sets enabled, which is where the person turns the server on.
+	decidedIn string
+}
+
+func (s codexServer) over(under codexServer) codexServer {
+	if s.Command == nil {
+		s.Command = under.Command
+	}
+	if s.Args == nil {
+		s.Args = under.Args
+	}
+	if s.Enabled == nil {
+		s.Enabled, s.decidedIn = under.Enabled, under.decidedIn
+	}
+	return s
 }
