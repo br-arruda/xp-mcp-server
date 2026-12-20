@@ -14,6 +14,9 @@ const ModelFile = "xp-model"
 // LastModel is the version of the model of the records that this xp writes; it only reads records of a later one.
 const LastModel = 2
 
+// UpToModel says to the person and to an assistant what this xp writes.
+func UpToModel() string { return fmt.Sprintf("which writes the records up to model %d", LastModel) }
+
 // FirstModel is of the records that have no ModelFile: those of the versions of xp that wrote none, and those that use
 // nothing that came after them.
 var FirstModel = ModelMark{Version: 1}

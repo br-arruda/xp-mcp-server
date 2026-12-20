@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 const versionFlag = "--version"
@@ -17,7 +19,7 @@ func printVersion(name string) subcommand {
 		if len(args) > 0 {
 			return misuse{"unexpected argument " + args[0]}
 		}
-		_, err := fmt.Fprintln(stdout, name+" "+buildDescription())
+		_, err := fmt.Fprintln(stdout, name+" "+buildDescription()+", "+records.UpToModel())
 		return err
 	}
 }

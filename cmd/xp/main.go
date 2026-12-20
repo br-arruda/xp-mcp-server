@@ -108,6 +108,7 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 	startedAs = name
 	opened, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, false, false, nil
 	program.Use(program.Choice{})
+	core.SetRelease(version)
 	status := runCommand(name, args, stdout, stderr)
 	if !noticesAreTold {
 		answerIsLost = tellNotices(name, stderr) != nil || answerIsLost
@@ -136,7 +137,7 @@ func tellNotices(name string, stderr io.Writer) error {
 			failed = append(failed, err)
 		}
 	}
-	for _, notice := range append(program.Notices(), opened.SetupNotices()...) {
+	for _, notice := range slices.Concat(program.Notices(), opened.SetupNotices(), opened.ModelNotices()) {
 		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, notice)
 		failed = append(failed, err)
 	}

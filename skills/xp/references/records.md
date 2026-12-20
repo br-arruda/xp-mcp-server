@@ -30,6 +30,9 @@ prepares it to keep secrets out and the markdown in order, and ask whether they 
 also prints what its hooks do and download: show that, and run `xp setup --accept-hooks` only after a yes to it, or
 `--decline-hooks` after a no. Never accept for them.
 
+**`model_notices`** in an answer, or a refusal that says that the records are of a later model, means that another machine
+raised them with a later `xp`, and this one only reads them. Tell the user which `xp` to install, and change nothing until then.
+
 **Files at the root of the records that are not the ones that the user accepted** refuse every write: one is new, changed or
 gone, by another host or by hand, and the hooks would run with it on this machine. Run `xp setup`, show the user
 what it says that changed, and ask. Run `xp setup --accept-hooks` only with their yes to that, or `--decline-hooks` with
