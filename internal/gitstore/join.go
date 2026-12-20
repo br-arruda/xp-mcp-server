@@ -42,7 +42,15 @@ func (s Store) join(asked bool, out *Outcome) error {
 		if err := w.refuseUnfinishedWork(); err != nil {
 			return stuck{err}
 		}
-		byHand := heldByHooks(w.commitAllByHand())
+		here, err := w.model()
+		if err != nil {
+			return stuck{err}
+		}
+		var byHand error
+		// What the person changed here waits, as any write of a model that this xp only reads.
+		if w.laterThanKnown(here) == nil {
+			byHand = heldByHooks(w.commitAllByHand())
+		}
 		// The hooks that the person accepts next may be among what is new, and what they did not see stays here.
 		if _, isOther := errors.AsType[OtherHooks](byHand); byHand != nil && !isOther {
 			return byHand
@@ -67,6 +75,9 @@ func (w writer) joinWhatIsNew(asked bool, out *Outcome) error {
 	// From here on it was received, also when there is a conflict in it.
 	if err := w.remember(at.branch, at.tip); err != nil || at.behind == 0 {
 		return err
+	}
+	if err := w.refuseJoinOfLaterModel(at); err != nil {
+		return stuck{err}
 	}
 	return w.joinWith(at, asked, out)
 }

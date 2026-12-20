@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 // The files at the root that the person accepted, and the last ones that they were shown. They are in the folder of
@@ -31,12 +32,12 @@ type OtherHooks struct{ files []string }
 
 func (o OtherHooks) Error() string {
 	return "the files at the root of the records that the hooks run with are not the ones that the person accepted on this machine, by a sync or by hand: " +
-		strings.Join(o.files, ", ") + "; so xp runs no hook and writes nothing; run xp setup, which shows what changed and asks: the person decides, and nobody accepts for them"
+		strings.Join(o.files, ", ") + "; so xp runs no hook and writes nothing; run xp setup --only hooks, which shows what changed and asks: the person decides, and nobody accepts for them"
 }
 
 // rootOfHooks answers by its name what each file at the root has that git tracks, or that xp setup writes. Any may be the
 // configuration of a hook, or a program that one runs. The .gitignore is of git only, and one that git does not track
-// came from no other host.
+// came from no other host. The model of the records is a number, which no hook can run, and is raised by a write.
 func (s Store) rootOfHooks() (map[string][]byte, error) {
 	w := s.unlocked()
 	tracked, err := w.run(nil, "ls-files", "-z")
@@ -51,6 +52,9 @@ func (s Store) rootOfHooks() (map[string][]byte, error) {
 		there, err := w.look(name)
 		if err != nil {
 			return nil, err
+		}
+		if _, err := records.ReadModel(there.text); name == records.ModelFile && there.mode == "100644" && err == nil {
+			continue
 		}
 		if strings.HasPrefix(there.mode, "100") {
 			files[name] = there.text

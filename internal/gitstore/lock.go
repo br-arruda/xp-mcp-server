@@ -19,12 +19,14 @@ import (
 const (
 	lockFile = "xp-lock"
 
-	lockLimit = 30 * time.Second
 	retryTime = 10 * time.Millisecond
 	staleAge  = 2 * time.Second
 )
 
-var gitLimit = 10 * time.Second
+var (
+	lockLimit = 30 * time.Second
+	gitLimit  = 10 * time.Second
+)
 
 // The system frees the lock when the last process that holds the file ends, killed or not.
 func takeLock(path string, flags, how int) (*os.File, error) {

@@ -23,6 +23,27 @@ func TestAnIterationIsCreatedOpenWithTheNextNumberAndATitle(t *testing.T) {
 	checkRefused(t, "CreateIteration()", errorOf(workspace.CreateIteration(core.NewIteration{})), `the iteration is missing the field "title"`)
 }
 
+func TestTheTitleOfAnOpenIterationChangesInOneCommitWithTheRulesOfTheCreation(t *testing.T) {
+	workspace := newProject(t)
+
+	changed, err := workspace.ChangeIteration(core.IterationChange{Number: "it01", Title: "Renamed"})
+
+	if err != nil || changed.Number != 1 || changed.Title != "Renamed" || changed.Status != "open" {
+		t.Errorf("ChangeIteration() = %+v, %v, want iteration 1 open with the new title", changed, err)
+	}
+	if log := lastCommits(t, "1"); log != "sample it01: title changed\n" {
+		t.Errorf("log = %q", log)
+	}
+	before := files(t)
+	checkRefused(t, "without a title", errorOf(workspace.ChangeIteration(core.IterationChange{Number: "1"})), `the iteration is missing the field "title"`)
+	checkSameFiles(t, before)
+	closed := closeIteration(t, workspace, core.IterationClosing{Number: "1"})
+	before = files(t)
+	checkRefused(t, "of a closed one", errorOf(workspace.ChangeIteration(core.IterationChange{Number: "1", Title: "Late"})),
+		"iteration 1 is closed since "+core.LocalTime(closed.ClosedAt)+"; only the text of a closed iteration still changes")
+	checkSameFiles(t, before)
+}
+
 func TestAnIterationWithEveryItemDoneOrWithNoneClosesFinished(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
@@ -88,7 +109,7 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 
 	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/it01/iteration.md")}
 	want := core.Iterations{Project: "sample", Iterations: []core.ListedIteration{
-		{Iteration: first, PendingItems: 1, ReadyItems: 1, InProgressItems: 1, StartedItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},
+		{Iteration: first, IterationPoints: core.IterationPoints{ItemsWithoutEstimate: 3}, PendingItems: 1, ReadyItems: 1, InProgressItems: 1, StartedItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},
 	}}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadIterations() = %+v, %v, want %+v", all, err, want)

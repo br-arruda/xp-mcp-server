@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/deprecation"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
 )
@@ -44,7 +46,7 @@ projects, iterations and items with csv or tsv.
   create bug                             create a pending bug in an iteration, which comes before every story and spike, asking in the same way
   edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in $EDITOR
   edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in $EDITOR, or write it from a file
-  edit iteration                         open in $EDITOR the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit
+  edit iteration                         open in $EDITOR the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
   edit project                           open in $EDITOR the folder of the project, with all its iterations; a file moved to another one is the item moved
   edit settings                          change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
   move [story|spike|bug]                 move a pending story, spike or bug to another open iteration
@@ -53,8 +55,8 @@ projects, iterations and items with csv or tsv.
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
   recover [story|spike|bug]              bring a deleted story, spike or bug back with the status it had
   sync                                   send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
-  setup                                  complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine
-  install skill                          install the skill this build carries, which tells the assistant how to use the server
+  setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
+  install skill                          goes away in xp 0.10.0: use setup --only skill
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
 Run "%[1]s --version" to see which build of %[1]s this is.`
@@ -95,9 +97,9 @@ var subcommands = map[string]subcommand{
 	"close":   closeRecord,
 	"delete":  deleteItem,
 	"recover": recoverItem,
-	"install": install,
+	"install": goingAway(deprecation.GoingAway{What: "xp install skill", InPlaceOf: "xp setup --only skill", RemovedIn: installGoesAwayIn}, install),
 	"sync":    syncRecords,
-	"setup":   setUpRecords,
+	"setup":   setUpTheMachine,
 }
 
 func main() {
@@ -106,9 +108,15 @@ func main() {
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
 	startedAs = name
-	opened, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, false, false, nil
+	opened, noticesAreTold, answerIsLost, toCorrect, warnings = core.Workspace{}, false, false, nil, nil
 	program.Use(program.Choice{})
+	core.SetRelease(version)
 	status := runCommand(name, args, stdout, stderr)
+	if updatesTheSkills(args) {
+		answerIsLost = updateTheSkills(name, stderr) != nil || answerIsLost
+	}
+	// Unlike the notices, a warning is in no answer for a program, so it is told whatever the format.
+	answerIsLost = tellWarnings(name, stderr) != nil || answerIsLost
 	if !noticesAreTold {
 		answerIsLost = tellNotices(name, stderr) != nil || answerIsLost
 	}
@@ -136,7 +144,7 @@ func tellNotices(name string, stderr io.Writer) error {
 			failed = append(failed, err)
 		}
 	}
-	for _, notice := range append(program.Notices(), opened.SetupNotices()...) {
+	for _, notice := range slices.Concat(program.Notices(), opened.SetupNotices(), opened.ModelNotices()) {
 		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, notice)
 		failed = append(failed, err)
 	}
@@ -240,8 +248,22 @@ func serveMCP(args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if started, err := startedFrom(); err == nil {
+		program.WatchSelf(started, buildDescription())
+	}
+	program.NoticeAlso(skillNotices)
 	serves := server.New(workingDir, buildDescription())
 	return serves.Run(context.Background(), serves.Over(os.Stdin, os.Stdout))
+}
+
+// startedFrom answers the path that the server was started by, with its links kept: an update may point a link to
+// a new folder and leave the old binary in place, which the resolved path, the one os.Executable gives, would miss.
+func startedFrom() (string, error) {
+	given, err := exec.LookPath(os.Args[0])
+	if err != nil {
+		return os.Executable()
+	}
+	return filepath.Abs(given)
 }
 
 func printBacklog(args []string, stdout io.Writer) error {
@@ -500,27 +522,34 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	if err != nil {
 		return misuse{err.Error()}
 	}
-	if name := givenTwice(flags, args); name != "" {
-		return invalidValue{"--" + name + " is given more than once; give it only once"}
+	warnOfFlagsGiven(flags)
+	if repeated := givenTwice(flags, args); repeated != "" {
+		return invalidValue{repeated}
 	}
 	return nil
 }
 
 var repeatableFlags = []string{"acceptance-criteria", "uncertainties", "tag", "program"}
 
-// givenTwice reads again what was already accepted, because the package flag keeps only the last value.
-func givenTwice(flags *flag.FlagSet, args []string) (name string) {
-	seen := map[string]bool{}
+// givenTwice reads again what was already accepted, because the package flag keeps only the last value. A flag that goes
+// away is one with the flag that takes its place.
+func givenTwice(flags *flag.FlagSet, args []string) (repeated string) {
+	seen := map[string]string{}
 	again := flag.NewFlagSet("", flag.ContinueOnError)
 	again.SetOutput(io.Discard)
 	flags.VisitAll(func(each *flag.Flag) {
+		one := oneFlagWith(flags, each)
 		note := func(string) error {
-			if seen[each.Name] && !slices.Contains(repeatableFlags, each.Name) {
-				name = each.Name
-				return errors.New("given twice")
+			first, given := seen[one]
+			if !given || slices.Contains(repeatableFlags, each.Name) {
+				seen[one] = each.Name
+				return nil
 			}
-			seen[each.Name] = true
-			return nil
+			repeated = "--" + each.Name + " is given more than once; give it only once"
+			if first != each.Name {
+				repeated = "--" + first + " and --" + each.Name + " are one flag; give only one of them"
+			}
+			return errors.New("given twice")
 		}
 		if yesOrNo, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && yesOrNo.IsBoolFlag() {
 			again.BoolFunc(each.Name, "", note)
@@ -529,7 +558,7 @@ func givenTwice(flags *flag.FlagSet, args []string) (name string) {
 		again.Func(each.Name, "", note)
 	})
 	_ = again.Parse(args)
-	return name
+	return repeated
 }
 
 func checkCount(positional, arguments []string) error {

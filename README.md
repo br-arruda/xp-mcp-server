@@ -37,10 +37,10 @@ go install ./cmd/xp
 macOS, it also runs `ps`. Inside tmux, when `COLORTERM` does not say `truecolor`, a command run at the terminal also runs
 `tmux info`, with the `tmux` of the `PATH`, to know how many colors there are; that one is not asked for.
 
-Register the server in the assistant, from inside the repository whose work it will record:
+Register the server in the assistant; `xp setup` ends with these lines when it is missing (see below):
 
 ```sh
-claude mcp add xp -- xp mcp
+claude mcp add --scope user xp -- xp mcp
 codex mcp add xp -- xp mcp
 ```
 
@@ -48,26 +48,62 @@ To try the code of a clone beside the installed `xp`, `mise run install-dev` bui
 `xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
 
 The server comes with a skill that tells the assistant how to keep its XP records through it, in
-`skills/xp/`, and the binary carries it. Install it with:
+`skills/xp/`, and the binary carries it. Prepare the machine with:
 
 ```sh
-xp install skill
+xp setup
 ```
 
-It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`. Run it
-again after an upgrade to replace what it installed before. It never replaces a folder or a link
-it did not install: when you already have a skill named `xp` there, it refuses and changes
-nothing, and `xp install skill --name <name>` installs this one under another name: up to 64
-lower-case letters, digits and hyphens, starting with a letter or a digit.
+It installs the skill, with its agents, and then, inside the repository of your code, completes the repository of the
+records and asks about its hooks (see [Hooks](#hooks)). Outside a repository of code it installs the skill and says how
+to create the records or bring those of another machine. `xp setup --only skill` installs only the skill, and
+`xp setup --only hooks` only the records and their hooks. Run it again after an upgrade: it says what was already in
+place and what it changed.
+
+At its end, `xp setup` with no `--only` lists what only you can do, each with what to paste: registering the server in
+Claude Code and in Codex, turning it on where you turned it off or refused it, and declaring `xp` in mise when the
+repository of your code has a file of mise. Those files are the ones that the configuration of mise lists for a
+project (`mise.toml`, `mise.local.toml`, `.config/mise.toml`, the `conf.d` folders, their dotfiles and local
+companions), with the aliases of any of them, and `.tool-versions`, which alone does not say that the project uses
+mise; the files of an environment, as `mise.production.toml`, are not read. The lines are the tables above that the
+first of them does not have yet. It only reads where they keep this: `~/.claude.json`, the `.mcp.json` of the
+repository and the `disabledMcpjsonServers` of `.claude/settings.local.json`, `.claude/settings.json` and
+`~/.claude/settings.json` for Claude Code, and `config.toml` in `$CODEX_HOME`, or `~/.codex`, for Codex, with the
+`.codex/config.toml` at the root of the repository over it, where each key that it sets of a server of the same name
+comes before yours; a server counts when it runs this program with `mcp`. The file of the repository counts only when
+your `config.toml` says that you trust the repository, with `trust_level = "trusted"` in `[projects."<its path>"]`,
+as Codex reads it only in a project that you trust; `xp` looks for the path of the repository itself, not for a
+folder above it. What is done, an assistant that is not installed, and mise in a repository with no file of its own
+are left out; when a file cannot be read, it says that it is unknown, and why. It never writes in them, nor runs the
+assistants. The command names this program as it was started, as `xp-dev` for the development build, and by its full
+path when the `PATH` does not find it by that name, quoted for the shell when it needs to be. With `--output json`,
+the list is in `for_the_person`, each with `what`, its `state`, `missing`, `disabled` or `unknown`, the `command`
+and, when unknown, `why`.
+
+It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed
+before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it
+writes neither the skill nor its agents, still sets up the records, and says so; `xp setup --skill-name <name>`
+installs this one under another name: up to 56 lower-case letters, digits and hyphens, starting with a letter or a
+digit and not ending in `-backlog`, so that `<name>-backlog` fits in the 64 characters of the name of a skill.
+Beside it, `~/.agents/skills/<name>-backlog/`, linked from `~/.claude/skills/<name>-backlog`, it installs a small
+skill that sends one idea to the backlog without stopping the work in progress: `/xp-backlog high <idea>` in Claude
+Code, `$xp-backlog high <idea>` in Codex, where `high` or `low`, when it is the first word, is the priority. It
+answers in one line with the number, the title, the iteration and the priority of what it wrote. It is installed
+and updated with the skill, and refused with it: a folder or a link of your own at `<name>-backlog` leaves the skill,
+its backlog skill and their agents as they are, also when an upgrade would install them again, and says so.
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
 a file there that xp did not write, or any link, is left as it is.
-`mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
-beside any `xp` skill you already have.
+`mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
+beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a
+warning.
 
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
-to the assistant when it starts. When they differ, the assistant tells you: after an upgrade, install the
-skill again and restart the assistant.
+to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `xp setup --only hooks`,
+`--version` and `--help` installs again, under their names, the skills and agents that an earlier release of the same
+program installed, or, for a development build, another commit; and says so in one line. A release never takes back the
+skill of a later one, and a development build and a release leave each other's alone. The server only
+tells the assistant that they are of another version. Restart the assistant to use the new server.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that
 one off in the project where you use this one, so that only one of them reaches the assistant.
@@ -108,7 +144,7 @@ $ xp backlog
 
   ## Iteration 1: First release
 
-  0 of 3 done
+  0 of 3 done, 0 of 4 points done
 
   NUMBER │ TYPE │ PRIORITY │ STATUS  │ ESTIMATE │ CREATED    │ TITLE            │ NEEDS
   ───────┼──────┼──────────┼─────────┼──────────┼────────────┼──────────────────┼──────
@@ -124,7 +160,7 @@ the commands that read print is plain markdown, to paste in an issue or a pull r
 ```markdown
 ## Iteration 1: First release
 
-0 of 3 done
+0 of 3 done, 0 of 4 points done
 
 | NUMBER | TYPE | PRIORITY | STATUS  | ESTIMATE | CREATED    | TITLE            | NEEDS |
 | ------ | ---- | -------- | ------- | -------- | ---------- | ---------------- | ----- |
@@ -233,7 +269,7 @@ has it. Change that password or key where it is used.
 
 #### Hooks
 
-`xp setup` completes the repository of the records, or creates it: the `.gitignore` above, `.pre-commit-config.yaml` and
+Besides the skill, `xp setup` completes the repository of the records, or creates it: the `.gitignore` above, `.pre-commit-config.yaml` and
 `.markdownlint.yaml`. The first write that creates the repository reminds you of it. Run again, it changes nothing, and it
 never writes over a file that is there; one that you deleted it writes again. When git ignores one of the last two, it stays
 only on this machine.
@@ -246,15 +282,15 @@ and `xp setup` asks again after a no, or when git does not run them any more. Wi
 says where that is set and does not install the hook of git; when you had said yes before, it still downloads the hooks,
 and `xp` goes on checking what it writes. With `color.ui` or `color.diff` set to `always`, the hooks find no secret in
 your own commits, and it says so.
-With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the
+With no terminal, `xp setup --only hooks --accept-hooks` or `--decline-hooks` answers. On a second machine the files arrive by the
 remote, and `xp setup` has only the hooks to ask about.
 
 Your yes is for the files at the root of the records as you saw them, the two above and any other that git tracks there,
-all but the `.gitignore`: a hook in
+all but the `.gitignore` and an `xp-model` that holds the model of the records (see [Two machines](#two-machines)): a hook in
 `.pre-commit-config.yaml` is a command that runs on your machine, `.markdownlint-cli2.cjs` is a program, and
 `.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may hide a secret. When one is new, changed or gone, by a sync or
-by hand, `xp` runs no hook and refuses to write until you run `xp setup`, which shows what changed in each file and asks
-again; `git commit` by hand runs the hooks all the same. Reading goes on, and `xp sync` brings what is new and keeps here
+by hand, `xp` runs no hook and refuses to write until you run `xp setup --only hooks`, which shows what changed in each file
+and asks again; `git commit` by hand runs the hooks all the same. Reading goes on, and `xp sync` brings what is new and keeps here
 what you changed by hand. `--accept-hooks` accepts only what `xp setup` already showed. A file that git does not track, as
 a `.DS_Store` or a `.env`, came from no other machine: `xp` does not ask about it, and the hooks that it runs do not see it.
 
@@ -276,7 +312,7 @@ code.
 
 When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and
 `xp` says why. When it says that they took too long, try again first, since the first run after a download is slower.
-`xp setup` downloads what is missing, and `xp setup --decline-hooks` goes on without them.
+`xp setup --only hooks` downloads what is missing, and `xp setup --only hooks --decline-hooks` goes on without them.
 
 ### Editing by hand
 
@@ -291,7 +327,8 @@ To correct by hand:
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
-records and the files of `xp setup` at the root, and any other file you put there is yours to commit.
+records and the files of `xp setup` at the root, and any other file you put there is yours to commit. It never
+writes over an `xp-model` that you changed and did not commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
@@ -313,6 +350,8 @@ written in one commit, under the rules of `xp edit 1`:
 - Any other file is left out, with a warning, and stays in the copy.
 - When another process changed meanwhile a file that you changed too, or when the spike or the iteration that you
   added something to was deleted or has another number now, `xp` names the file, writes nothing and keeps your copy.
+
+`xp edit iteration --title "Sign up" 1` changes only the title of an open iteration, in one commit, with no editor.
 
 ### What to back up
 
@@ -409,6 +448,34 @@ So update `xp` on every machine before the first bug or the first block is writt
 gave a number again, `xp check` names the two files; give the newer one a number that no item has by renaming its
 file, as `S004.md` to `S007.md`, and change the `depends_on` that meant it.
 
+**The records say the version of their model**, apart from the releases of `xp` and from how they are numbered, in `xp-model` at their root,
+`~/.local/share/xp/xp-model`, with the release that raised them to it:
+
+```text
+2
+xp 0.9.0
+```
+
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the
+tags. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit;
+installing `xp` writes nothing, so machines of different versions work together until then. Of two machines that raised
+it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+
+```text
+xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
+```
+
+An `xp` older than the records only reads them, and says so once; every write, by the command line and by the server, is
+refused, and so is the join of what waits on that machine with them, which waits for the newer `xp`:
+
+```text
+xp status: the records in /home/ana/.local/share/xp are of model 3, and this xp writes only up to model 2, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
+```
+
+Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they
+take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup`
+and accept it again.
+
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
 **Codex forwards almost no variable to a server.** With `XDG_CONFIG_HOME` set, the command line and the server
@@ -453,6 +520,7 @@ xp edit --blocked "The mail server is not ready" 3
 xp list items --status blocked
 xp edit --blocked "" 3
 xp edit iteration 1
+xp edit iteration --title "Sign up and sign in" 1
 xp edit project
 xp edit text 1
 printf '## Notes\n\nThe mail server is the one of the company.\n' > notes.md
@@ -505,6 +573,10 @@ own, such as `## Notes`. One empty line goes before what is added, except when a
 an item of a list; any other flag is given only once, except `--tag` and `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
+
+`xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its
+stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum.
+Spikes and bugs, which have no points, and a discarded story are left out.
 
 `--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, and the
 lists of projects, iterations and items, without `--only`. The first line has the names of the columns, the ones of the JSON, which are
@@ -578,7 +650,22 @@ Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
 on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
 since the release before, under Features and Fixes, and below them the pull requests the release
-brings. `xp --version` answers the version, the commit and the date of the build.
+brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
+records it writes.
+
+**What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
+away still works in the release that announces it, with a warning that names what takes its place and the release that
+removes it, the next one. At the command line the warning goes to the standard error, also with `--output json`, `yaml`,
+`csv` or `tsv`, and the help of the command or the flag says it too, as in:
+
+```text
+xp: Warning: --old goes away in xp 1.4.0; use --new in its place
+```
+
+The server says it in `deprecation_notices` of each answer of that tool, as a line of each of its refusals, which are text,
+and first in its description. A field
+of the records changes only with a new model of the records ([Two machines](#two-machines)), whose numbering is apart from
+that of the releases: a change in how releases are numbered changes no model.
 
 ## Checking the code
 

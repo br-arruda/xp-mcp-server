@@ -57,7 +57,7 @@ answers ([records.md](records.md)). With the client, stay in the client's langua
 
 The writer is the agent `xp-writer` when the environment offers one by that name; otherwise
 any subagent that can edit files and run commands. The reviewer is the agent `xp-reviewer`, or
-else a subagent that cannot write ([review.md](review.md)). `xp install skill` installs both,
+else a subagent that cannot write ([review.md](review.md)). `xp setup` installs both,
 for Claude Code and for Codex, but leaves an agent of that name that someone else wrote. Use
 `xp-writer` only when its description opens with "The writer of the XP pair, which does the
 story", and `xp-reviewer` only when it opens with "The reviewer of the XP pair, which attacks

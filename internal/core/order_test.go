@@ -172,12 +172,12 @@ func TestTheAnswerOfTheBacklogHasOnlyWhatChoosingTheNextItemNeeds(t *testing.T) 
 	backlog.Problems = nil
 
 	answered, err := json.Marshal(backlog)
-	want := `{"project":"sample","next":4,"iterations":[{"number":1,"title":"First","done_items":1,` +
+	want := `{"project":"sample","next":4,"iterations":[{"number":1,"title":"First","done_items":1,"points":0,"points_done":0,"items_without_estimate":4,` +
 		`"in_progress":[{"number":4,"title":"b","time_box":"2h","started_on":"laptop","started_by":"agent 7","started_at":"2026-12-17T01:32:10.000Z","type":"spike"}],` +
 		`"ready":[{"number":1,"title":"a"}],` +
 		`"waiting":[{"number":2,"title":"a","needs":[1],"priority":"high"}],` +
 		`"unknown_status":[{"number":5,"title":"a"}]},` +
-		`{"number":2,"title":"Second","done_items":0}]}`
+		`{"number":2,"title":"Second","done_items":0,"points":0,"points_done":0,"items_without_estimate":0}]}`
 	if err != nil || string(answered) != want {
 		t.Errorf("the backlog is answered as\n%s (%v), want\n%s", answered, err, want)
 	}

@@ -112,7 +112,7 @@ func TestAnyOtherFlagGivenTwiceIsRefusedInEveryCommandNamingIt(t *testing.T) {
 		"delete --project feature-a --project feature-b 1":       "project",
 		"recover --project feature-a --project feature-b 1 done": "project",
 		"sync --output json --output yaml":                       "output",
-		"install skill --name one --name two":                    "name",
+		"setup --skill-name one --skill-name two":                "skill-name",
 	} {
 		args := strings.Fields(command)
 

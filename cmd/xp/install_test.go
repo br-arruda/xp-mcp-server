@@ -19,20 +19,59 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-func TestInstallSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSaysWhereAndFromWhichBuild(t *testing.T) {
+func TestSetupOfTheSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSaysWhereAndFromWhichBuild(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
 
-	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
-	want := agentLines(home, "xp", "Installed") + "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	want := agentLines(home, "xp", "Installed") + skillLines(home, "xp-backlog", "Installed") + skillLines(home, "xp", "Installed")
 	if stdout != want || stderr != "" || status != 0 {
-		t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+		t.Errorf("xp setup --only skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 	assertTheSkillIsInstalled(t, installed, "xp")
+	assertTheBacklogSkillIsInstalled(t, home, "xp", "xp")
 	if target, err := os.Readlink(link); err != nil || target != installed {
 		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
 	}
+}
+
+// skillLines is what setup says of the skill folder named name and of its link, when it did verb to both, or when
+// both were already there.
+func skillLines(home, name, verb string) string {
+	installed, link := filepath.Join(home, ".agents", "skills", name), filepath.Join(home, ".claude", "skills", name)
+	if verb == "Already there:" {
+		return fmt.Sprintf("Already there: the skill %q of xp development build in %s\nAlready there: the link to the skill from %s\n", name, installed, link)
+	}
+	return fmt.Sprintf("%s the skill %q of xp development build in %s\nLinked the skill from %s\n", verb, name, installed, link)
+}
+
+// assertTheBacklogSkillIsInstalled checks that the backlog skill of the skill named skill is installed beside it,
+// linked, named after it, and naming its references and the server, which is registered as program.
+func assertTheBacklogSkillIsInstalled(t *testing.T, home, program, skill string) {
+	t.Helper()
+	name := skill + "-backlog"
+	installed, link := filepath.Join(home, ".agents", "skills", name), filepath.Join(home, ".claude", "skills", name)
+	want := backlogSkillOf(t, program, skill)
+	if got, err := os.ReadFile(filepath.Join(installed, "SKILL.md")); err != nil || string(got) != want {
+		t.Errorf("the installed %s/SKILL.md (%v) is\n%s\nwant\n%s", name, err, got, want)
+	}
+	if marker, err := os.ReadFile(filepath.Join(installed, ".installed-by-xp")); err != nil || !strings.Contains(string(marker), "development build") {
+		t.Errorf("the marker of the installed %s holds %q (%v), want the description of the build", name, marker, err)
+	}
+	if target, err := os.Readlink(link); err != nil || target != installed {
+		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	}
+}
+
+func backlogSkillOf(t *testing.T, program, skill string) string {
+	t.Helper()
+	carried, err := fs.ReadFile(skills.Backlog, "xp-backlog/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.NewReplacer("\nname: xp-backlog\n", "\nname: "+skill+"-backlog\n", "the MCP server `xp`", "the MCP server `"+program+"`",
+		"](../xp/", "](../"+skill+"/").Replace(string(carried))
 }
 
 func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
@@ -50,7 +89,7 @@ func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
 			want = bytes.Replace(want, []byte("\nname: xp\n"), []byte("\nname: "+name+"\n"), 1)
 			want = bytes.Replace(want, []byte("Version of this skill: none, as xp did not install it."), []byte("Version of this skill: development build."), 1)
 			if name != "xp" {
-				want = bytes.Replace(want, []byte("`xp install skill` updates"), []byte("`xp install skill --name "+name+"` updates"), 1)
+				want = bytes.Replace(want, []byte("`xp setup --only skill` updates"), []byte("`xp setup --only skill --skill-name "+name+"` updates"), 1)
 			}
 		}
 		if name != "xp" && strings.HasSuffix(path, ".md") {
@@ -70,10 +109,10 @@ func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
 	}
 }
 
-func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeftTheSkillLeaveTheFolder(t *testing.T) {
+func TestSetupOfTheSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeftTheSkillLeaveTheFolder(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
-	if _, stderr, status := runXP(t, t.TempDir(), "install", "skill"); status != 0 {
+	if _, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill"); status != 0 {
 		t.Fatalf("the first install failed: %s", stderr)
 	}
 	left := filepath.Join(installed, "references", "left-the-skill.md")
@@ -84,11 +123,12 @@ func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeft
 		t.Fatal(err)
 	}
 
-	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
-	want := agentLines(home, "xp", "Unchanged") + "Installed the skill \"xp\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	want := "Updated the skill \"xp\" of xp development build in " + installed + "\n" + agentLines(home, "xp", "Already there:") +
+		skillLines(home, "xp-backlog", "Already there:") + "Already there: the link to the skill from " + link + "\n"
 	if stdout != want || stderr != "" || status != 0 {
-		t.Errorf("xp install skill again: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+		t.Errorf("xp setup --only skill again: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 	if _, err := os.Lstat(left); !os.IsNotExist(err) {
 		t.Errorf("%s is still there after the reinstall (%v)", left, err)
@@ -99,7 +139,7 @@ func TestInstallSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatLeft
 	}
 }
 
-func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereAndHowToUseAnotherName(t *testing.T) {
+func TestSetupOfTheSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereAndHowToUseAnotherName(t *testing.T) {
 	for _, foreign := range []struct {
 		name  string
 		place func(t *testing.T, installed, link string)
@@ -122,7 +162,7 @@ func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereA
 			mustWrite(t, link, "not a skill\n")
 		}, "%[2]s is a file that xp did not install"},
 		{"a link at the destination to a folder xp installed", func(t *testing.T, installed, _ string) {
-			mustInstall(t, "install", "skill")
+			mustInstall(t, "setup", "--only", "skill")
 			elsewhere := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(installed))), "elsewhere")
 			if err := os.Rename(installed, elsewhere); err != nil {
 				t.Fatal(err)
@@ -131,8 +171,14 @@ func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereA
 				t.Fatal(err)
 			}
 		}, "%[1]s is a link to " + "%[3]s that xp did not install"},
+		{"a folder of the backlog skill without the marker", func(t *testing.T, installed, _ string) {
+			mustWrite(t, filepath.Join(installed+"-backlog", "SKILL.md"), "---\nname: xp-backlog\n---\nAnother skill.\n")
+		}, "%[1]s-backlog is a folder that xp did not install"},
+		{"a regular file at the path of the link of the backlog skill", func(t *testing.T, _, link string) {
+			mustWrite(t, link+"-backlog", "not a skill\n")
+		}, "%[2]s-backlog is a file that xp did not install"},
 		{"a link at the destination to another skill xp installed", func(t *testing.T, installed, _ string) {
-			mustInstall(t, "install", "skill", "--name", "other")
+			mustInstall(t, "setup", "--only", "skill", "--skill-name", "other")
 			if err := os.Symlink(filepath.Join(filepath.Dir(installed), "other"), installed); err != nil {
 				t.Fatal(err)
 			}
@@ -144,11 +190,11 @@ func TestInstallSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereA
 			foreign.place(t, installed, link)
 			before := snapshot(t, home)
 
-			stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+			stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 			says := fmt.Sprintf(foreign.says, installed, link, filepath.Join(home, "elsewhere"), filepath.Join(home, ".agents", "skills", "other"))
-			if stdout != "" || status != 1 || !strings.Contains(stderr, says) || !strings.Contains(stderr, "--name <name>") {
-				t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want nothing, an error saying %q and --name <name>, and 1",
+			if stdout != "" || status != 1 || !strings.Contains(stderr, says) || !strings.Contains(stderr, "--skill-name <name>") {
+				t.Errorf("xp setup --only skill: printed %q, error output %q, exit status %d; want nothing, an error saying %q and --skill-name <name>, and 1",
 					stdout, stderr, status, says)
 			}
 			assertUnchanged(t, before, snapshot(t, home))
@@ -210,21 +256,22 @@ func snapshot(t *testing.T, root string) map[string]string {
 	return entries
 }
 
-func TestInstallSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMatter(t *testing.T) {
+func TestSetupOfTheSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFrontMatter(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp-dev"), filepath.Join(home, ".claude", "skills", "xp-dev")
 
-	mustInstall(t, "install", "skill", "--name", "0-"+strings.Repeat("x", 62))
-	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "xp-dev")
+	mustInstall(t, "setup", "--only", "skill", "--skill-name", "0-"+strings.Repeat("x", 54))
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill", "--skill-name", "xp-dev")
 
-	want := agentLines(home, "xp-dev", "Installed") + "Installed the skill \"xp-dev\" of xp development build in " + installed + "\nLinked it from " + link + "\n"
+	want := agentLines(home, "xp-dev", "Installed") + skillLines(home, "xp-dev-backlog", "Installed") + skillLines(home, "xp-dev", "Installed")
 	if stdout != want || stderr != "" || status != 0 {
-		t.Errorf("xp install skill --name xp-dev: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+		t.Errorf("xp setup --only skill --skill-name xp-dev: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 	if skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md")); err != nil || !strings.HasPrefix(string(skill), "---\nname: xp-dev\n") {
 		t.Errorf("the installed SKILL.md starts %.30q (%v), want the name xp-dev in its front matter", skill, err)
 	}
 	assertTheSkillIsInstalled(t, installed, "xp-dev")
+	assertTheBacklogSkillIsInstalled(t, home, "xp", "xp-dev")
 	if target, err := os.Readlink(link); err != nil || target != installed {
 		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
 	}
@@ -234,36 +281,48 @@ func TestTheInstalledSkillSaysTheCommandThatUpdatesItWithTheNameOfTheProgramAndO
 	for _, install := range []struct {
 		program, skill, command string
 	}{
-		{"xp", "xp", "xp install skill"},
-		{"xp", "records", "xp install skill --name records"},
-		{"xp-dev", "xp-dev", "xp-dev install skill --name xp-dev"},
+		{"xp", "xp", "xp setup --only skill"},
+		{"xp", "records", "xp setup --only skill --skill-name records"},
+		{"xp-dev", "xp-dev", "xp-dev setup --only skill --skill-name xp-dev"},
 	} {
 		home := gittest.IsolateOnANewHost(t)
-		if status := xp.Run(install.program, []string{"install", "skill", "--name", install.skill}, io.Discard, io.Discard); status != 0 {
-			t.Fatalf("%s install skill --name %s: exit status %d", install.program, install.skill, status)
+		if status := xp.Run(install.program, []string{"setup", "--only", "skill", "--skill-name", install.skill}, io.Discard, io.Discard); status != 0 {
+			t.Fatalf("%s setup --only skill --skill-name %s: exit status %d", install.program, install.skill, status)
 		}
 
 		skill, err := os.ReadFile(filepath.Join(home, ".agents", "skills", install.skill, "SKILL.md"))
-		want := "tell the user:\n`" + install.command + "` updates this skill, and restarting the assistant updates the server."
+		want := "tell the user:\n`" + install.command + "` updates this skill, which the next command of xp also does by itself,\nand restarting the assistant updates the server."
 		if err != nil || !strings.Contains(string(skill), want) {
 			t.Errorf("the skill %s installed by %s (%v) does not say %q:\n%.1200s", install.skill, install.program, err, want, skill)
 		}
 	}
 }
 
-func TestInstallSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseThatWritesNothing(t *testing.T) {
-	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp", "x p", "x\ndescription: y", "a: b", "#x", "[x]",
-		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 65)} {
+func TestTheBacklogSkillNamesTheServerAsTheProgramWasStartedWhateverTheNameOfTheSkill(t *testing.T) {
+	for _, install := range []struct{ program, skill string }{{"xp", "records"}, {"xp-dev", "xp-dev"}, {"xp-dev", "xp"}} {
 		home := gittest.IsolateOnANewHost(t)
 
-		stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", name)
+		if status := xp.Run(install.program, []string{"setup", "--only", "skill", "--skill-name", install.skill}, io.Discard, io.Discard); status != 0 {
+			t.Fatalf("%s setup --only skill --skill-name %s: exit status %d", install.program, install.skill, status)
+		}
 
-		if stdout != "" || status != 2 || !strings.Contains(stderr, "lower-case letters, digits and hyphens") {
-			t.Errorf("xp install skill --name %q: printed %q, error output %q, exit status %d; want nothing, a wrong use and 2",
+		assertTheBacklogSkillIsInstalled(t, home, install.program, install.skill)
+	}
+}
+
+func TestSetupOfTheSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseThatWritesNothing(t *testing.T) {
+	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp", "x p", "x\ndescription: y", "a: b", "#x", "[x]",
+		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 57), "xp-backlog", "records-backlog"} {
+		home := gittest.IsolateOnANewHost(t)
+
+		stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill", "--skill-name", name)
+
+		if stdout != "" || status != 2 || !strings.Contains(stderr, "up to 56 lower-case letters, digits and hyphens") || !strings.Contains(stderr, "-backlog") {
+			t.Errorf("xp setup --only skill --skill-name %q: printed %q, error output %q, exit status %d; want nothing, a wrong use and 2",
 				name, stdout, stderr, status)
 		}
 		if written := snapshot(t, home); len(written) != 1 {
-			t.Errorf("xp install skill --name %q wrote %v", name, written)
+			t.Errorf("xp setup --only skill --skill-name %q wrote %v", name, written)
 		}
 	}
 }
@@ -280,20 +339,20 @@ func TestInstallWithoutTheTypeSkillIsAWrongUse(t *testing.T) {
 	}
 }
 
-func TestTheHelpOfInstallSkillSaysWhereItInstallsAndExplainsTheFlags(t *testing.T) {
+func TestTheHelpOfSetupSaysWhereItInstallsTheSkillAndExplainsTheFlags(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 
-	stdout, _, status := runXP(t, t.TempDir(), "install", "skill", "--help")
-	if !strings.HasPrefix(stdout, "usage: xp install skill [flags]\n") || !strings.Contains(stdout, "-name") ||
+	stdout, _, status := runXP(t, t.TempDir(), "setup", "--help")
+	if !strings.HasPrefix(stdout, "usage: xp setup [flags]\n") || !strings.Contains(stdout, "-skill-name") || !strings.Contains(stdout, "-only") ||
 		!strings.Contains(stdout, ".agents/skills") || status != 0 {
-		t.Errorf("xp install skill --help printed %q with exit status %d; want its usage, where it installs, the flag --name and 0", stdout, status)
+		t.Errorf("xp setup --help printed %q with exit status %d; want its usage, where it installs the skill, the flags --only and --skill-name and 0", stdout, status)
 	}
 }
 
 func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucceeds(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	installed := filepath.Join(home, ".agents", "skills", "xp")
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 	before := snapshot(t, home)
 	saved := *xp.CopySkill
 	t.Cleanup(func() { *xp.CopySkill = saved })
@@ -301,14 +360,14 @@ func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucce
 		return errors.Join(saved(dir, skill), errors.New("no space left on device"))
 	}
 
-	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
-	if stdout != agentLines(home, "xp", "Unchanged") || status != 1 || !strings.Contains(stderr, "no space left on device") {
-		t.Errorf("xp install skill failing half way: printed %q, error output %q, exit status %d; want only the agents, the failure and 1", stdout, stderr, status)
+	if stdout != agentLines(home, "xp", "Already there:")+skillLines(home, "xp-backlog", "Already there:") || status != 1 || !strings.Contains(stderr, "no space left on device") {
+		t.Errorf("xp setup --only skill failing half way: printed %q, error output %q, exit status %d; want only the agents, the failure and 1", stdout, stderr, status)
 	}
 	assertUnchanged(t, before, snapshot(t, home))
 	*xp.CopySkill = saved
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 	assertTheSkillIsInstalled(t, installed, "xp")
 }
 
@@ -318,11 +377,11 @@ func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t
 	mustWrite(t, filepath.Join(skillsFolder, ".xp.installing-by-xp", "SKILL.md"), "half of a skill\n")
 	mustWrite(t, filepath.Join(skillsFolder, ".xp.replaced-by-xp", "SKILL.md"), "an earlier install\n")
 
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 
 	assertTheSkillIsInstalled(t, filepath.Join(skillsFolder, "xp"), "xp")
-	if entries, err := os.ReadDir(skillsFolder); err != nil || len(entries) != 1 {
-		t.Errorf("%s holds %v (%v), want only the installed skill", skillsFolder, entries, err)
+	if entries, err := os.ReadDir(skillsFolder); err != nil || len(entries) != 2 {
+		t.Errorf("%s holds %v (%v), want only the installed skill and its backlog skill", skillsFolder, entries, err)
 	}
 }
 
@@ -337,11 +396,11 @@ func agentLines(home, skill, verb string) string {
 	return lines
 }
 
-func TestInstallSkillWritesTheWriterAndTheReviewerForClaudeCodeThatPointToTheInstalledSkill(t *testing.T) {
+func TestSetupOfTheSkillWritesTheWriterAndTheReviewerForClaudeCodeThatPointToTheInstalledSkill(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	references := filepath.Join(home, ".agents", "skills", "xp", "references")
 
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 
 	for role, want := range map[string]struct{ reads, tools string }{
 		"writer":   {"/writer.md", "Edit"},
@@ -382,11 +441,11 @@ func agentFrontMatter(t *testing.T, content string) map[string]string {
 	return fields
 }
 
-func TestInstallSkillWritesTheWriterAndTheReviewerForCodexAndTheReviewerChangesNoFile(t *testing.T) {
+func TestSetupOfTheSkillWritesTheWriterAndTheReviewerForCodexAndTheReviewerChangesNoFile(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	references := filepath.Join(home, ".agents", "skills", "xp", "references")
 
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 
 	for _, role := range []string{"writer", "reviewer"} {
 		path := filepath.Join(home, ".codex", "agents", "xp-"+role+".toml")
@@ -415,9 +474,9 @@ func TestInstallSkillWritesTheWriterAndTheReviewerForCodexAndTheReviewerChangesN
 	}
 }
 
-func TestInstallSkillAgainSaysWhichAgentItUpdatedAndLeavesAnAgentXPDidNotWriteSayingHowToReplaceIt(t *testing.T) {
+func TestSetupOfTheSkillAgainSaysWhichAgentItUpdatedAndLeavesAnAgentXPDidNotWriteSayingHowToReplaceIt(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 	changed := filepath.Join(home, ".claude", "agents", "xp-writer.md")
 	content, err := os.ReadFile(changed)
 	if err != nil {
@@ -427,19 +486,19 @@ func TestInstallSkillAgainSaysWhichAgentItUpdatedAndLeavesAnAgentXPDidNotWriteSa
 	foreign := filepath.Join(home, ".codex", "agents", "xp-reviewer.toml")
 	mustWrite(t, foreign, "name = \"xp-reviewer\"\n")
 
-	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 	for _, line := range []string{
 		"Updated the agent xp-writer for Claude Code in " + changed + "\n",
-		"Unchanged the agent xp-writer for Codex in " + filepath.Join(home, ".codex", "agents", "xp-writer.toml") + "\n",
-		"Left " + foreign + " as it is, as xp did not write it: remove it and run xp install skill again to install the agent xp-reviewer for Codex there\n",
+		"Already there: the agent xp-writer for Codex in " + filepath.Join(home, ".codex", "agents", "xp-writer.toml") + "\n",
+		"Left " + foreign + " as it is, as xp did not write it: remove it and run xp setup --only skill again to install the agent xp-reviewer for Codex there\n",
 	} {
 		if !strings.Contains(stdout, line) {
-			t.Errorf("xp install skill again printed %q, want the line %q", stdout, line)
+			t.Errorf("xp setup --only skill again printed %q, want the line %q", stdout, line)
 		}
 	}
 	if stderr != "" || status != 0 {
-		t.Errorf("xp install skill again: error output %q, exit status %d; want nothing and 0", stderr, status)
+		t.Errorf("xp setup --only skill again: error output %q, exit status %d; want nothing and 0", stderr, status)
 	}
 	if again, err := os.ReadFile(changed); err != nil || !bytes.Equal(again, content) {
 		t.Errorf("%s was not put back as xp writes it (%v):\n%s", changed, err, again)
@@ -449,12 +508,12 @@ func TestInstallSkillAgainSaysWhichAgentItUpdatedAndLeavesAnAgentXPDidNotWriteSa
 	}
 }
 
-func TestInstallSkillWritesTheAgentsOfCodexWhereCODEX_HOMESaysWhenItIsSet(t *testing.T) {
+func TestSetupOfTheSkillWritesTheAgentsOfCodexWhereCODEX_HOMESaysWhenItIsSet(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	codexHome := filepath.Join(t.TempDir(), "codex")
 	t.Setenv("CODEX_HOME", codexHome)
 
-	stdout, _, status := runXP(t, t.TempDir(), "install", "skill")
+	stdout, _, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 	for _, role := range []string{"writer", "reviewer"} {
 		path := filepath.Join(codexHome, "agents", "xp-"+role+".toml")
@@ -473,7 +532,7 @@ func TestAnAgentThatOnlyQuotesTheMarkOfXPLaterOnIsLeftAsItIs(t *testing.T) {
 	written := "---\nname: xp-writer\n---\nMine. Installed by xp is what xp writes at the top of its own.\n"
 	mustWrite(t, foreign, written)
 
-	stdout, _, _ := runXP(t, t.TempDir(), "install", "skill")
+	stdout, _, _ := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 	if kept, err := os.ReadFile(foreign); err != nil || string(kept) != written || !strings.Contains(stdout, "Left "+foreign+" as it is") {
 		t.Errorf("%s holds %q (%v) after the install, which printed:\n%s\nwant it left as it was", foreign, kept, err, stdout)
@@ -494,7 +553,7 @@ func TestALinkAtThePathOfAnAgentIsNeverFollowedNorReplacedDanglingOrNot(t *testi
 		}
 		before := snapshot(t, elsewhere)
 
-		stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+		stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 		if !strings.Contains(stdout, "Left "+link+" as it is, as xp did not write it") || stderr != "" || status != 0 {
 			t.Errorf("a link to %s: printed %q, error output %q, exit status %d; want the link left, said so, and 0", target, stdout, stderr, status)
@@ -508,7 +567,7 @@ func TestALinkAtThePathOfAnAgentIsNeverFollowedNorReplacedDanglingOrNot(t *testi
 
 func TestAnAgentThatFailsHalfWayLeavesTheEarlierFileWholeAndNoTemporaryBesideIt(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 	agents := filepath.Join(home, ".claude", "agents")
 	agent := filepath.Join(agents, "xp-writer.md")
 	earlier := "---\n# Installed by xp 0.1.0 (commit 0a0a0a0, built 2026-12-01T00:00:00Z)\nname: xp-writer\n---\nAn earlier build.\n"
@@ -519,7 +578,7 @@ func TestAnAgentThatFailsHalfWayLeavesTheEarlierFileWholeAndNoTemporaryBesideIt(
 		return errors.Join(saved(file, content[:len(content)/2]), errors.New("no space left on device"))
 	}
 
-	_, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 	if status != 1 || !strings.Contains(stderr, "no space left on device") {
 		t.Errorf("an agent failing half way: error output %q, exit status %d; want the failure and 1", stderr, status)
@@ -534,7 +593,7 @@ func TestAnAgentThatFailsHalfWayLeavesTheEarlierFileWholeAndNoTemporaryBesideIt(
 
 func TestAnAgentThatCannotBeWrittenLeavesTheSkillOfBefore(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
-	mustInstall(t, "install", "skill")
+	mustInstall(t, "setup", "--only", "skill")
 	skill := filepath.Join(home, ".agents", "skills", "xp")
 	left := filepath.Join(skill, "references", "left-the-skill.md")
 	mustWrite(t, left, "a reference an earlier build carried\n")
@@ -545,10 +604,59 @@ func TestAnAgentThatCannotBeWrittenLeavesTheSkillOfBefore(t *testing.T) {
 	mustWrite(t, codexAgents, "a file where the folder of the agents goes\n")
 	before := snapshot(t, skill)
 
-	_, _, status := runXP(t, t.TempDir(), "install", "skill")
+	_, _, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 	if status != 1 {
 		t.Errorf("an install whose agents cannot be written ended with %d, want 1", status)
 	}
 	assertUnchanged(t, before, snapshot(t, skill))
+}
+
+func TestInstallSkillStillInstallsForOneReleaseAndWarnsThatSetupOnlySkillTakesItsPlace(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
+
+	want := "xp: Warning: xp install skill goes away in xp 0.10.0; use xp setup --only skill in its place\n"
+	if !strings.Contains(stdout, "Installed the skill \"xp\"") || stderr != want || status != 0 {
+		t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want the skill installed, %q and 0", stdout, stderr, status, want)
+	}
+	assertTheSkillIsInstalled(t, filepath.Join(home, ".agents", "skills", "xp"), "xp")
+}
+
+func TestTheNameOfInstallSkillStillNamesTheSkillForOneReleaseAndWarnsThatSkillNameTakesItsPlace(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+
+	_, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "records")
+
+	if !strings.Contains(stderr, "xp: Warning: --name goes away in xp 0.10.0; use --skill-name in its place\n") || status != 0 {
+		t.Errorf("xp install skill --name records: error output %q, exit status %d; want the warning of --name and 0", stderr, status)
+	}
+	assertTheSkillIsInstalled(t, filepath.Join(home, ".agents", "skills", "records"), "records")
+}
+
+// skillInPlace is what setup says of the skill named skill, and of its agents, when all of it is as this build installs it.
+func skillInPlace(home, skill string) string {
+	return agentLines(home, skill, "Already there:") +
+		skillLines(home, skill+"-backlog", "Already there:") + skillLines(home, skill, "Already there:")
+}
+
+func TestTheHelpOfInstallSkillSaysThatItGoesAwayAndNameAndSkillNameAreGivenOnlyOnce(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+
+	help, _, _ := runXP(t, t.TempDir(), "install", "skill", "--help")
+	_, refused, status := runXP(t, t.TempDir(), "install", "skill", "--name", "a", "--skill-name", "b")
+
+	for _, want := range []string{"xp install skill goes away in xp 0.10.0; use xp setup --only skill in its place.", "  -name string\n",
+		`use --skill-name in its place (default "xp")`} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the help of xp install skill is %q, want %q in it", help, want)
+		}
+	}
+	if strings.Contains(help, "panic") {
+		t.Errorf("the help of xp install skill is %q, with a panic in it", help)
+	}
+	if want := "--name and --skill-name are one flag; give only one of them"; status != 2 || !strings.Contains(refused, want) {
+		t.Errorf("xp install skill with --name and --skill-name exited %d saying %q, want 2 and %q", status, refused, want)
+	}
 }

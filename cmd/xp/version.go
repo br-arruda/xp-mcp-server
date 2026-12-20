@@ -4,9 +4,14 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 const versionFlag = "--version"
+
+// developmentBuild opens the description of every build that was not released.
+const developmentBuild = "development build"
 
 // Set at build time with -ldflags "-X main.version=... -X main.commit=... -X main.date=...", the names
 // GoReleaser sets by default, so that a release needs no configuration of its own for them.
@@ -17,7 +22,7 @@ func printVersion(name string) subcommand {
 		if len(args) > 0 {
 			return misuse{"unexpected argument " + args[0]}
 		}
-		_, err := fmt.Fprintln(stdout, name+" "+buildDescription())
+		_, err := fmt.Fprintln(stdout, name+" "+buildDescription()+", "+records.UpToModel())
 		return err
 	}
 }
@@ -40,11 +45,11 @@ func developmentDescription(info *debug.BuildInfo) string {
 		}
 	}
 	if settings["vcs.revision"] == "" {
-		return "development build"
+		return developmentBuild
 	}
 	tree := "tree clean"
 	if settings["vcs.modified"] == "true" {
 		tree = "tree modified"
 	}
-	return fmt.Sprintf("development build (commit %s, %s)", settings["vcs.revision"], tree)
+	return fmt.Sprintf("%s (commit %s, %s)", developmentBuild, settings["vcs.revision"], tree)
 }

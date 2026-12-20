@@ -11,7 +11,9 @@ import (
 	"sync"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/deprecation"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -25,12 +27,19 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
-	`"program_notices" says that another git was found: tell the person, and choose only with their yes. ` +
+	`"program_notices" says that another git was found: tell the person, and choose only with their yes; or that the binary of this server is now another version: ` +
+	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
+	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
-	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup, show them what it says that changed, and ask: ` +
-	`run xp setup --accept-hooks only with their yes to that, and --decline-hooks only with their no.`
+	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
+	`"deprecation_notices" says that a tool goes away in a later release: use what it names in its place, and tell the person. ` +
+	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup --only hooks, show them what it says that changed, and ask: ` +
+	`run xp setup --only hooks --accept-hooks only with their yes to that, and xp setup --only hooks --decline-hooks only with their no.`
 
 const projectFound = "of a project of this repository"
+
+const iterationPoints = "its points: points, the sum of those of its stories, points_done, of those that are done, and items_without_estimate, " +
+	"the stories that have no points and so are in no sum; spikes and bugs, which have no points, and discarded stories are left out"
 
 const staleVersion = "When the item changed since its version was read, nothing changes, and the refusal carries it as it is now, with its version."
 
@@ -45,56 +54,56 @@ func New(workingDir, build string) *Server {
 	_, _ = found.open()
 	server := &Server{
 		Server: mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{
-			Instructions: "Version of this server: " + build + ". " + instructions,
+			Instructions: "Version of this server: " + build + ", " + records.UpToModel() + ". " + instructions,
 		}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
-	addToolAfter(server, found, "create_project", confirmProgramsIn(workingDir), createProject,
+	addToolAfter(server, found, "create_project", writesOnce, confirmProgramsIn(workingDir), createProject,
 		"Create a project of this repository with the given label, and return it. "+
 			"A label cannot be a word of the command line; the refusal lists them. "+
 			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+
 			"ask the person whether they are right, and give them in programs only with their yes.")
-	addTool(server, found, "create_iteration", createIteration,
+	addTool(server, found, "create_iteration", writesEachTime, createIteration,
 		"Create an iteration, open, in a project of this repository, and return it with the number it was given.")
-	addTool(server, found, "create_story", createStory,
+	addTool(server, found, "create_story", writesEachTime, createStory,
 		"Create a story, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
 			"What it depends on may be in any iteration, and may still not exist.")
-	addTool(server, found, "create_spike", createSpike,
+	addTool(server, found, "create_spike", writesEachTime, createSpike,
 		"Create a spike, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
 			"What it depends on may be in any iteration, and may still not exist. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
 			"with findings, given when it is concluded.")
-	addTool(server, found, "create_bug", createBug,
+	addTool(server, found, "create_bug", writesEachTime, createBug,
 		"Create a bug, pending, in an iteration "+projectFound+", and return it with the number it was given. A bug is a defect with its evidence. "+
 			"It comes before every story and spike, and ends with its root cause in its findings.")
-	addTool(server, found, "read_backlog", readBacklog,
+	addTool(server, found, "read_backlog", readsOnly, readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
 			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the bugs and only then of the rest, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
-			"each with how many of its items are done and with the others, in the order in which they are to be done, under in_progress, "+
+			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready, blocked (with the reason, and its status when in progress) or waiting, the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
 			"tell them at the start, and ask, with criteria client. Changes nothing.")
-	addTool(server, found, "read_iterations", readIterations,
+	addTool(server, found, "read_iterations", readsOnly, readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
 			"dates, how it ended and the reason when closed, the path of its file, and how many of its items are "+
-			"pending, in progress, done and discarded, and how many of the open ones are blocked. Changes nothing.")
-	addTool(server, found, "read_iteration", readIteration,
+			"pending, in progress, done and discarded, how many of the open ones are blocked, and "+iterationPoints+". Changes nothing.")
+	addTool(server, found, "read_iteration", readsOnly, readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
+			"closed, the path of its file, "+iterationPoints+", and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
 			"is wrong, and a change is for the client to decide. Changes nothing.")
-	addTool(server, found, "read_item", readItem,
+	addTool(server, found, "read_item", readsOnly, readItem,
 		"Read one item "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria, "+
 			"the evidence of a bug, the uncertainties of a spike, the findings of both, the decisions and the result), the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
-	addTool(server, found, "read_text", readText,
+	addTool(server, found, "read_text", readsOnly, readText,
 		"Read the text of one item or iteration "+projectFound+": all that is below the fields in its file, with the "+
 			"sections of an item and any other prose, such as the context of an item, or the review and the lessons of an iteration. "+
 			"It answers also the absolute path of the file, and the version that change_text needs. Changes nothing.")
-	addTool(server, found, "change_text", changeText,
+	addTool(server, found, "change_text", writesEachTime, changeText,
 		"Write the text of one item or iteration "+projectFound+", the one that read_text reads, and answer what "+
 			"read_text answers for the new text. With the version answered by read_text, the text given replaces the whole "+
 			"text; when it changed since, by another agent or by a person in an editor, nothing is written and the "+
@@ -102,28 +111,31 @@ func New(workingDir, build string) *Server {
 			"text given goes to the end, after one empty line unless a list or a table goes on; start it with a heading of its own, because what "+
 			"would change a section of the item is refused. The sections an item needs have to "+
 			"stay, each under its heading. Of a done or discarded item the text is still written, except in its sections, and so is that of a closed iteration.")
-	addTool(server, found, "change_item_status", changeItemStatus,
+	addTool(server, found, "change_item_status", writesOnce, changeItemStatus,
 		"Change the status of one item "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
 			"then says who had it. The start of a blocked item is refused, with the reason. An item may start before "+
 			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
-	addTool(server, found, "change_item", changeItem,
+	addTool(server, found, "change_item", writesOnce, changeItem,
 		"Change the title, the fields or the sections of one item "+projectFound+", and return it as it is after the "+
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+
 			"A done or discarded item is never edited. "+staleVersion)
-	addTool(server, found, "change_item_iteration", changeItemIteration,
+	addTool(server, found, "change_item_iteration", writesOnce, changeItemIteration,
 		"Take one pending item "+projectFound+" to another open iteration, with its file, or with its whole folder "+
 			"when it is a spike, and return it as it is after the move. An item in progress stays in its iteration, and a done or "+
 			"discarded one never moves. The place of an "+
 			"item in its iteration is not set: it comes from its status, its priority and what it depends on. "+staleVersion)
-	addTool(server, found, "close_iteration", closeIteration,
+	addTool(server, found, "close_iteration", writesOnce, closeIteration,
 		"Close an iteration "+projectFound+", and return it without its items: with the date of the closing and how it ended: "+
 			"finished when every item of it is done, ended when at least one was discarded. It is refused while an item of it is pending or in progress, "+
 			"naming each. A closed iteration is no longer listed by read_backlog, receives no item and never reopens; "+
 			"its items are still read with read_item.")
-	addTool(server, found, "read_settings", readSettings,
+	addTool(server, found, "change_iteration", writesOnce, changeIteration,
+		"Change the title of an open iteration "+projectFound+", and return it without its items, as it is after the change. "+
+			"The title follows the rules of the creation. Of a closed iteration only the text changes, with change_text.")
+	addTool(server, found, "read_settings", readsOnly, readSettings,
 		"Read where each artifact "+projectFound+" lives: the project document, the decisions, the contracts and the spikes. "+
 			"Each comes with its key, its storage, repository or local, its path as set, of a file for the project document and "+
 			"of a folder for the others, and the path resolved: relative to the root of the repository when the storage is "+
@@ -133,13 +145,13 @@ func New(workingDir, build string) *Server {
 			"in which they are written, which the server never detects or translates; sections, the heading of each in their files; "+
 			"the programs that xp calls on this host and whether the person confirmed them; and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
-	addTool(server, found, "change_settings", changeSettings,
+	addTool(server, found, "change_settings", writesOnce, changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
 			"records are written; or the heading of one section of the records, "+
 			"only while no record has it. It answers the settings as read_settings does. A change of a destination moves no "+
 			"file: what is at the old destination stays there, and the answer says so. When the settings changed since the version, nothing changes and the refusal carries "+
 			"them as they are now, with their version.")
-	addTool(server, found, "sync_records", syncRecords,
+	addTool(server, found, "sync_records", writesOnce, syncRecords,
 		"Send the records of this repository to their remote and bring what other hosts wrote, now, whatever the last failure; "+
 			"it is xp sync, and the other tools already do the same by themselves when it is time to. It answers what was done. "+
 			"With a change that cannot be joined, it opens an ordinary git merge and answers the files in conflicts, each with the "+
@@ -147,6 +159,21 @@ func New(workingDir, build string) *Server {
 			"merge and sends it, or is refused while marks or problems are left. While the merge is open no record is written.")
 	return server
 }
+
+// effect is what a tool does to the records, said to the assistant so that it does not ask before a tool that only
+// reads. Without it MCP takes a tool as destructive and open to the world.
+type effect struct{ annotations *mcp.ToolAnnotations }
+
+// No tool is destructive, because no tool deletes, and none is open to the world: the remote of the records,
+// which sync_records reaches, is the same records on other hosts, not an outside entity.
+var (
+	closed      = false
+	destructive = false
+	readsOnly   = effect{&mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}}
+	// A call repeated with the same arguments is refused or finds nothing left to do.
+	writesOnce     = effect{&mcp.ToolAnnotations{DestructiveHint: &destructive, IdempotentHint: true, OpenWorldHint: &closed}}
+	writesEachTime = effect{&mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closed}}
+)
 
 // foundRepository is looked for until it is found, and then it is the same while the server runs.
 type foundRepository struct {
@@ -169,35 +196,45 @@ func (f *foundRepository) open() (core.Workspace, error) {
 	return workspace, err
 }
 
-func addTool[In, Out any](server *Server, found *foundRepository, name string, act func(core.Workspace, In) (Out, error), description string) {
-	addToolAfter(server, found, name, func(In) error { return nil }, act, description)
+func addTool[In, Out any](server *Server, found *foundRepository, name string, does effect,
+	act func(core.Workspace, In) (Out, error), description string) {
+	addToolAfter(server, found, name, does, func(In) error { return nil }, act, description)
 }
 
+// toolsGoingAway still answer for one release, with a warning in their description and in each answer, by their names.
+var toolsGoingAway = map[string]deprecation.GoingAway{}
+
 // addToolAfter is for a tool with something to do before the repository is looked for.
-func addToolAfter[In, Out any](server *Server, found *foundRepository, name string, before func(In) error,
+func addToolAfter[In, Out any](server *Server, found *foundRepository, name string, does effect, before func(In) error,
 	act func(core.Workspace, In) (Out, error), description string) {
+	var warnings []string
+	if going, goes := toolsGoingAway[name]; goes {
+		warnings = []string{going.Warning()}
+		description = going.Warning() + ". " + description
+	}
 	mcp.AddTool(server.Server, &mcp.Tool{
 		Name: name, Description: description, InputSchema: argumentsSchema[In](), OutputSchema: answerSchema[Out](),
+		Annotations: does.annotations,
 	}, func(_ context.Context, call *mcp.CallToolRequest, in In) (*mcp.CallToolResult, answer[Out], error) {
 		var nothing answer[Out]
 		server.answers.wait()
 		if err := before(in); err != nil {
-			return nil, nothing, err
+			return nil, nothing, refused(err, warnings)
 		}
 		workspace, err := found.open()
 		if err != nil {
-			return nil, nothing, err
+			return nil, nothing, refused(err, warnings)
 		}
 		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
 		if err != nil {
-			return nil, nothing, withNotices(err, workspace)
+			return nil, nothing, withNotices(err, workspace, warnings)
 		}
-		return nil, answer[Out]{record: out, workspace: workspace}, nil
+		return nil, answer[Out]{record: out, workspace: workspace, warnings: warnings}, nil
 	})
 }
 
-func withNotices(refusal error, workspace core.Workspace) error {
+func withNotices(refusal error, workspace core.Workspace, warnings []string) error {
 	texts := []string{refusal.Error()}
 	for _, one := range workspace.AlreadyStarted() {
 		texts = append(texts, one.Notice)
@@ -205,16 +242,26 @@ func withNotices(refusal error, workspace core.Workspace) error {
 	if remote := workspace.Remote(); remote != nil {
 		texts = append(texts, remote.Notices...)
 	}
-	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices()), "\n"))
+	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices(), warnings), "\n"))
+}
+
+// refused is a refusal from before there is a workspace, which still says what does not depend on one.
+func refused(refusal error, warnings []string) error {
+	return errors.New(strings.Join(slices.Concat([]string{refusal.Error()}, program.Notices(), warnings), "\n"))
 }
 
 // answer is what a tool gives, with what there is to say besides it.
 type answer[Out any] struct {
 	record    Out
 	workspace core.Workspace
+	warnings  []string
 }
 
-func (a answer[Out]) MarshalJSON() ([]byte, error) { return a.workspace.WithNotices(a.record) }
+func (a answer[Out]) MarshalJSON() ([]byte, error) {
+	return a.workspace.WithNotices(a.record, struct {
+		Notices []string `json:"deprecation_notices,omitempty"`
+	}{a.warnings})
+}
 
 // number is how a call names an item or an iteration: 66, "66" or "S066".
 type number string
@@ -243,6 +290,8 @@ func answerSchema[Out any]() *jsonschema.Schema {
 	}
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
 	schema.Properties["setup_notices"] = schemaOf[[]string](nil)
+	schema.Properties["model_notices"] = schemaOf[[]string](nil)
+	schema.Properties["deprecation_notices"] = schemaOf[[]string](nil)
 	schema.Properties["already_started"] = schemaOf[[]core.AlreadyStarted](nil)
 	if reflect.TypeFor[Out]() != reflect.TypeFor[core.Synced]() {
 		schema.Properties["remote"] = schemaOf[core.Remote](nil)
@@ -549,6 +598,16 @@ type closeIterationArguments struct {
 
 func closeIteration(workspace core.Workspace, in closeIterationArguments) (core.Iteration, error) {
 	return workspace.CloseIteration(core.IterationClosing{Project: in.Project, Number: string(in.Number), Reason: in.Reason})
+}
+
+// The title is left out of "required", so that an iteration without it is refused by the core, as at its creation.
+type changeIterationArguments struct {
+	iterationArguments
+	Title string `json:"title,omitempty" jsonschema:"required: the new title of the iteration"`
+}
+
+func changeIteration(workspace core.Workspace, in changeIterationArguments) (core.Iteration, error) {
+	return workspace.ChangeIteration(core.IterationChange{Project: in.Project, Number: string(in.Number), Title: in.Title})
 }
 
 func readSettings(workspace core.Workspace, in projectArgument) (core.Settings, error) {

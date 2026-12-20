@@ -12,7 +12,7 @@ func TestAReleaseBuildSaysItsVersionCommitAndDateOnOneLine(t *testing.T) {
 
 	status := run("xp", []string{"--version"}, &stdout, &stderr)
 
-	if want := "xp 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)\n"; stdout.String() != want || stderr.Len() != 0 || status != 0 {
+	if want := "xp 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 2\n"; stdout.String() != want || stderr.Len() != 0 || status != 0 {
 		t.Errorf("xp --version printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout.String(), stderr.String(), status, want)
 	}

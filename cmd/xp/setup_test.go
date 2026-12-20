@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -66,11 +67,17 @@ func checkHooksAnswer(t *testing.T, root, answer string) {
 	}
 }
 
-func TestSetupPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
+func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
 	checkout, root, calls := onANewHostWith(t, "true")
 
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp-backlog\" of xp development build",
+		" in "+filepath.Join(home, ".agents", "skills", "xp-backlog")+"\n",
+		"Linked the skill from "+filepath.Join(home, ".claude", "skills", "xp-backlog")+"\nInstalled the skill \"xp\" of xp development build",
+		" in "+filepath.Join(home, ".agents", "skills", "xp")+"\n",
+		"Linked the skill from "+filepath.Join(home, ".claude", "skills", "xp")+"\n")
 	checkSeen(t, seen, status, 0, root, "gitleaks, pre-commit-hooks and markdownlint-cli2", "a second longer", "[y/N]", "pre-commit ["+preCommitOf(t)+"]: ",
 		"Created the repository of the records in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
 	checkCalls(t, calls, root+downloadsShown, root+" install")
@@ -83,8 +90,10 @@ func TestSetupPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllI
 	}
 
 	seen, status = atATerminal(t, checkout, "", "setup")
+	// The binary at the terminal says the commit it was built from, which a run in the test does not.
+	seen = regexp.MustCompile(` \(commit [0-9a-f]+, tree (clean|modified)\)`).ReplaceAllString(seen, "")
 
-	want := "Already there: the repository of the records in " + root + "\nAlready there: .gitignore\nAlready there: .pre-commit-config.yaml\n" +
+	want := skillInPlace(home, "xp") + "Already there: the repository of the records in " + root + "\nAlready there: .gitignore\nAlready there: .pre-commit-config.yaml\n" +
 		"Already there: .markdownlint.yaml\nAlready there: the hooks on this machine\nAll is in place.\n"
 	if seen != want || status != 0 {
 		t.Errorf("the second time printed %q with exit status %d, want %q", seen, status, want)
@@ -120,7 +129,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 	printed := mustRun(t, checkout, "setup")
 
 	confirm := "xp edit settings --program pre-commit=" + preCommitOf(t)
-	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", confirm+" && xp setup --accept-hooks\n")
+	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", confirm+" && xp setup --only hooks --accept-hooks\n")
 	checkHooksAnswer(t, root, "")
 	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
 	checkSeen(t, stderr, status, 1, "pre-commit was not confirmed", confirm)
@@ -134,7 +143,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 		Done    []string
 		InPlace []string `json:"in_place"`
 	}
-	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 4 {
+	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 12 {
 		t.Errorf("xp setup --output json printed %s (%v)", printed, err)
 	}
 	checkCalls(t, calls, root+downloadsShown, root+" install")
@@ -159,7 +168,7 @@ func TestHooksThatCannotBeInstalledAreToldWithTheReasonAndNoAnswerIsKept(t *test
 
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 
-	checkSeen(t, seen, status, 1, "Wrote .gitignore\n", "Could not resolve host: github.com", "try again with: xp setup")
+	checkSeen(t, seen, status, 1, "Wrote .gitignore\n", "Could not resolve host: github.com", "try again with: xp setup --only hooks")
 	checkHooksAnswer(t, root, "")
 	checkCalls(t, calls, root+downloadsShown)
 	for range 2 {
@@ -202,7 +211,7 @@ func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
 
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	mustWrite(t, filepath.Join(root, ".git/hooks/pre-commit"), "#!/bin/sh\necho mine\n")
-	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "You accepted the hooks", "git does not run them", "What xp writes is still checked", "xp setup --accept-hooks")
+	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "You accepted the hooks", "git does not run them", "What xp writes is still checked", "xp setup --only hooks --accept-hooks")
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	checkCalls(t, calls, root+downloadsAccepted, root+downloadsAccepted, root+downloadsShown, root+" install")
 	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
@@ -332,13 +341,13 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	mustRun(t, checkout, "sync")
 
 	_, stderr, status := runXP(t, checkout, "create", "iteration", "Second")
-	checkSeen(t, stderr, status, 1, "the files at the root of the records", "are not the ones that the person accepted", root+"/.pre-commit-config.yaml", "run xp setup", "the person decides")
+	checkSeen(t, stderr, status, 1, "the files at the root of the records", "are not the ones that the person accepted", root+"/.pre-commit-config.yaml", "run xp setup --only hooks,", "the person decides")
 	checkSeen(t, mustRun(t, checkout, "backlog"), 0, 0, "Story one")
 	checkCalls(t, calls)
 
 	// With nobody to answer, nothing is downloaded either.
 	stays := mustRun(t, checkout, "setup")
-	checkSeen(t, stays, 0, 0, append(changesShown, "only with the yes of the person: xp setup --accept-hooks")...)
+	checkSeen(t, stays, 0, 0, append(changesShown, "only with the yes of the person: xp setup --only hooks --accept-hooks")...)
 	checkNothingIsObeyed(t, stays)
 	checkCalls(t, calls)
 
@@ -347,7 +356,7 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	checkNothingIsObeyed(t, seen)
 	checkCalls(t, calls, root+downloadsShown, root+" install")
 	mustRun(t, checkout, "create", "iteration", "Second")
-	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
+	checkSeen(t, mustRun(t, checkout, "setup", "--only", "hooks"), 0, 0, "All is in place.")
 }
 
 func TestANoToHooksThatChangedHasXPWriteWithNone(t *testing.T) {
@@ -370,7 +379,7 @@ func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
 		// The second change comes between what the person saw and their yes.
 		mustWrite(t, filepath.Join(root, ".pre-commit-config.yaml"), mustRead(t, filepath.Join(root, ".pre-commit-config.yaml"))+change)
 		_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
-		checkSeen(t, stderr, status, 1, append(changesShown, change, "did not see this yet", "Only with their yes to it: xp setup --accept-hooks")...)
+		checkSeen(t, stderr, status, 1, append(changesShown, change, "did not see this yet", "Only with their yes to it: xp setup --only hooks --accept-hooks")...)
 		checkCalls(t, calls)
 	}
 
@@ -386,7 +395,7 @@ func TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent(t *testin
 	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
 
 	stdout, stderr, status := runXP(t, checkout, "sync")
-	checkSeen(t, stderr, status, 1, "what you changed by hand waits here to go to the remote: the files at the root of the records ", "run xp setup")
+	checkSeen(t, stderr, status, 1, "what you changed by hand waits here to go to the remote: the files at the root of the records ", "run xp setup --only hooks,")
 	if strings.Contains(stdout, "went to the remote") {
 		t.Errorf("xp sync printed %q, want nothing sent", stdout)
 	}
@@ -457,7 +466,7 @@ func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
 	gittest.Git(t, root, "add", "--all")
 
 	_, stderr, status := runXP(t, checkout, "sync")
-	checkSeen(t, stderr, status, 1, "run xp setup")
+	checkSeen(t, stderr, status, 1, "run xp setup --only hooks,")
 	seen, status := atATerminal(t, checkout, "y\n", "setup")
 
 	checkSeen(t, seen, status, 1, append(changesShown, "Installed the hooks on this machine\n", "there is a merge in course")...)
@@ -475,7 +484,7 @@ func TestAYesWhoseHooksAreNotKnownAnyMoreIsAskedAgainWithWhatTheHooksDo(t *testi
 
 	printed := mustRun(t, checkout, "setup")
 
-	checkSeen(t, printed, 0, 0, "a second longer", "only with the yes of the person: xp setup --accept-hooks")
+	checkSeen(t, printed, 0, 0, "a second longer", "only with the yes of the person: xp setup --only hooks --accept-hooks")
 	if strings.Contains(printed, "What changed") || strings.Contains(printed, "is still checked") {
 		t.Errorf("xp setup printed %q, want only what the hooks do", printed)
 	}
@@ -522,4 +531,98 @@ func TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName(t *testing.T
 	}
 	stays, _, status := runXP(t, checkout, "setup")
 	checkSeen(t, stays, status, 0, "\n.gitleaks.toml, gone:\n@@", "\n-[allowlist]\n")
+}
+
+func TestSetupOutsideARepositoryOfCodeInstallsTheSkillAndSaysHowToCreateOrBringTheRecords(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	folder := t.TempDir()
+
+	stdout, stderr, status := runXP(t, folder, "setup")
+
+	checkSeen(t, stdout, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\"",
+		"\nThe records were not set up, because "+folder+" is not inside a git repository; in the repository of your code, xp setup creates them,",
+		"or brings those of another machine when its remote is in ~/.config/xp/config.toml, as in remote = \"git@example.com:acme/records.git\"\n")
+	if stderr != "" {
+		t.Errorf("xp setup outside a repository said %q on the standard error, want nothing", stderr)
+	}
+	assertTheSkillIsInstalled(t, filepath.Join(home, ".agents", "skills", "xp"), "xp")
+	if _, err := os.Lstat(filepath.Join(home, ".local", "share", "xp")); !os.IsNotExist(err) {
+		t.Errorf("xp setup outside a repository created the records (%v)", err)
+	}
+}
+
+func TestSetupOnlySkillLooksAtNoRecordsAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
+	checkout, root, calls := onANewHostWith(t, "true")
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+
+	printed := mustRun(t, checkout, "setup", "--only", "skill")
+
+	checkSeen(t, printed, 0, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\"")
+	if strings.Contains(printed, "records") || strings.Contains(printed, "hooks") {
+		t.Errorf("xp setup --only skill printed %q, want nothing of the records nor of the hooks", printed)
+	}
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		t.Errorf("xp setup --only skill created the records (%v)", err)
+	}
+	checkCalls(t, calls)
+	if again := mustRun(t, checkout, "setup", "--only", "skill"); again != skillInPlace(home, "xp")+"All is in place.\n" {
+		t.Errorf("xp setup --only skill the second time printed %q", again)
+	}
+}
+
+func TestSetupOnlyHooksLeavesTheSkillOut(t *testing.T) {
+	checkout, root, _ := onANewHostWith(t, "true")
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+
+	printed := mustRun(t, checkout, "setup", "--only", "hooks")
+
+	checkSeen(t, printed, 0, 0, "Created the repository of the records in "+root+"\n", "Wrote .gitignore\n")
+	if strings.Contains(printed, "skill") || strings.Contains(printed, "agent") {
+		t.Errorf("xp setup --only hooks printed %q, want nothing of the skill nor of its agents", printed)
+	}
+	for _, place := range []string{".agents", ".claude", ".codex"} {
+		if _, err := os.Lstat(filepath.Join(home, place)); !os.IsNotExist(err) {
+			t.Errorf("xp setup --only hooks wrote to %s (%v)", place, err)
+		}
+	}
+}
+
+func TestSetupWithAPartThatIsNoneOrWithFlagsOfThePartLeftOutIsAWrongUse(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	for args, says := range map[string]string{
+		"--only story":                    `--only "story" is not a part of setup: give skill or hooks`,
+		"--only skill --accept-hooks":     "--accept-hooks is of the records, which --only skill leaves out",
+		"--only skill --decline-hooks":    "--decline-hooks is of the records, which --only skill leaves out",
+		"--only skill --project website":  "--project is of the records, which --only skill leaves out",
+		"--only hooks --skill-name other": "--skill-name is of the skill, which --only hooks leaves out",
+	} {
+		stdout, stderr, status := runXP(t, t.TempDir(), append([]string{"setup"}, strings.Fields(args)...)...)
+
+		if stdout != "" || status != 2 || !strings.Contains(stderr, says) {
+			t.Errorf("xp setup %s: printed %q, error output %q, exit status %d; want nothing, %q and 2", args, stdout, stderr, status, says)
+		}
+	}
+	if written := snapshot(t, home); len(written) != 1 {
+		t.Errorf("the wrong uses wrote %v", written)
+	}
+}
+
+func TestSetupThatFindsASkillXPDidNotInstallLeavesItAndItsAgentsAndStillSetsUpTheRecords(t *testing.T) {
+	checkout, root, _ := onANewHostWith(t, "true")
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	foreign := filepath.Join(home, ".agents", "skills", "xp")
+	mustWrite(t, filepath.Join(foreign, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+	before := snapshot(t, filepath.Join(home, ".agents"))
+
+	stdout, stderr, status := runXP(t, checkout, "setup")
+
+	checkSeen(t, stdout, status, 1, "Created the repository of the records in "+root+"\n", "Wrote .gitignore\n")
+	checkSeen(t, stderr, status, 1, foreign+" is a folder that xp did not install, so the skill and its agents were not written", "--skill-name <name>")
+	if strings.Contains(stderr, "nothing was written") {
+		t.Errorf("xp setup said %q, although it set up the records", stderr)
+	}
+	assertUnchanged(t, before, snapshot(t, filepath.Join(home, ".agents")))
+	if _, err := os.Lstat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
+		t.Errorf("xp setup wrote agents or a link beside a skill it did not install (%v)", err)
+	}
 }

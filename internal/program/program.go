@@ -89,9 +89,24 @@ func Find(name string) Finding {
 	return finding
 }
 
-// Notices say, of the programs called so far, which of them the PATH finds elsewhere.
+// alsoNoticed answers, each time the notices are asked for, what the program that uses this package has to add to them.
+var alsoNoticed atomic.Pointer[func() []string]
+
+// NoticeAlso makes the notices say also what notices answers when they are asked for.
+func NoticeAlso(notices func() []string) { alsoNoticed.Store(&notices) }
+
+// Notices say, of the programs called so far, which of them the PATH finds elsewhere, whether the binary of
+// this run became another build, and what NoticeAlso added.
 func Notices() []string {
 	var notices []string
+	if also := alsoNoticed.Load(); also != nil {
+		notices = append(notices, (*also)()...)
+	}
+	if running := watched.Load(); running != nil {
+		if replaced := running.notice(); replaced != "" {
+			notices = append(notices, replaced)
+		}
+	}
 	current.Load().findings.Range(func(_, value any) bool {
 		if finding := value.(Finding); finding.State == Another {
 			notices = append(notices, fmt.Sprintf("the PATH finds %s at %s, and xp goes on with %s, which was confirmed; "+

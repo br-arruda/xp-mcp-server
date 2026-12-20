@@ -30,10 +30,12 @@
 ## Integrations
 - **Call a program only through `internal/program`, by the full path that the person confirmed, and never change
   that path without their yes; in the `config.toml` of the host, write nothing but the tables `[programs]` and `[hooks]`.
-  The one exception is `tmux info`, which `lipgloss`, the library of the forms and of the style, runs with the `tmux` of the
+  There are two exceptions. One is `tmux info`, which `lipgloss`, the library of the forms and of the style, runs with the `tmux` of the
   `PATH` as the program starts, when its output is a terminal inside tmux and `COLORTERM` does not say `truecolor`: the
-  library has no way to turn it off, and it only asks how many colors the terminal has.**
-  _Source: ADR-003-single-local-program-in-go, ADR-002-storage-configuration_
+  library has no way to turn it off, and it only asks how many colors the terminal has. The other is the file at the path
+  that the server itself was started by, which the server runs with `--version` once the file changes, to say that the
+  assistant must restart: it is xp itself, by the path that started it, and only its version is asked.**
+  _Source: ADR-003-single-local-program-in-go, ADR-002-storage-configuration; refinement 118 for the path that started the server_
 - **xp uses the network only through `git`, and only to reach the remote that the `config.toml` of the host
   gives; it talks to no other service. The one exception is `pre-commit`, which `xp setup` calls to download the hooks,
   only with the yes of the person on that machine.**
@@ -62,6 +64,18 @@
 - **xp reads the fields and the sections an item needs; it keeps every other heading and text of a record as
   it is, and gives it no meaning.**
   _Source: ADR-001-record-split_
+- **Never write records of a later model than the one this xp knows: refuse every write, by the command line and by
+  the server, and every join of what waits here with them, and keep reading them with a warning. Raise the model only in
+  the commit of the write that first uses what came with it, never at the install, and keep the later one in a join.**
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-011-exchange-between-hosts_
+- **A command, a flag, a field of the records or a tool of the server that goes away still works for one release, with a
+  warning that names what takes its place and the release that removes it; only the next release removes it. At the
+  command line the warning goes to the standard error, and the server puts it in `deprecation_notices` of each answer of
+  the tool; both mark it in one place, `internal/deprecation`. A field of the records changes only with a new model.**
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-010-checks-releases-and-installation_
+- **The version of the model of the records is apart from the numbering of the releases: a change of how the releases are
+  numbered changes no model, and the model names a release only as the one that raised it.**
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-011-exchange-between-hosts_
 - **Every write of the records is one commit, under the lock, with only the paths it changed.**
   _Source: ADR-008-writing-the-records_
 - **Nothing done by hand is overwritten with no commit: right before a write, ask git about the very paths it
@@ -113,8 +127,9 @@
   _Source: ADR-010-checks-releases-and-installation: the workflows sign in to Sonar and write
   releases, in a public repository_
 
-- **`xp install skill` replaces only a real folder that holds its own mark; anything else at the
-  destination or at the link is refused, and nothing is written.**
+- **`xp setup` replaces only a real skill folder that holds its own mark; anything else at the
+  destination or at the link, of the skill or of its backlog skill, is refused, and neither the skills
+  nor their agents are written. The records are a part apart, still set up.**
   _Source: owner's decision 2026-12-15: it must never conflict with a skill the person already
   has; ADR-010-checks-releases-and-installation_
 

@@ -5,48 +5,129 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/handover"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
 type hooksAnswer struct {
 	accept, decline bool
-	// The command without the answer, to run it again.
+	// The command that asks again about the hooks, with no answer and leaving the skill as it is.
 	command string
 }
 
-func setUpRecords(args []string, stdout io.Writer) error {
+// The parts of setup that --only chooses.
+const (
+	skillPart = "skill"
+	hooksPart = "hooks"
+)
+
+func setUpTheMachine(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	project, output := settingsFlags(flags)
 	var answer hooksAnswer
 	flags.BoolVar(&answer.accept, "accept-hooks", false, "install the hooks on this machine with no question; only with the yes of the person")
 	flags.BoolVar(&answer.decline, "decline-hooks", false, "install no hooks on this machine, and ask nothing")
-	if err := parse(flags, args); err != nil {
+	only := flags.String("only", "", "set up only one part: "+skillPart+", the skill and its agents, or "+hooksPart+", the repository of the records and its hooks")
+	name := skillNameFlag(flags)
+	err := parse(flags, args)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, linked from ~/.claude/skills/<name>, " +
+			"with the skill <name>-backlog beside it, which sends one idea to the backlog, " +
+			"and its agents <name>-writer and <name>-reviewer in ~/.claude/agents and ~/.codex/agents; a folder, a link or an agent that xp did not write is never replaced. " +
+			"Then it completes the repository of the records of the project, or creates it, and asks about its hooks on this machine. " +
+			"Run again, it says what was already in place and what it changed. " +
+			"At its end it lists what only the person can do, with what to paste: the server registered in Claude Code and in Codex, and xp declared in mise; it never writes there."
+		return asked
+	}
+	if err != nil {
 		return err
+	}
+	if err := checkParts(flags, *only, answer); err != nil {
+		return err
+	}
+	if err := checkSkillName(*name); err != nil {
+		return err
+	}
+	answer.command = setupCommand(*project)
+	var skill core.Setup
+	var failed error
+	if *only != hooksPart {
+		failed = installSkill(*name, &skill)
+	}
+	setup := skill
+	if *only != skillPart {
+		// The records are a part that may be left for later only when nothing was asked of them.
+		required := *only == hooksPart || answer.accept || answer.decline || *project != ""
+		records, reached, err := setUpRecords(answer, *project, required)
+		if !reached && *only == hooksPart {
+			return err
+		}
+		setup = records
+		setup.Done, setup.InPlace, setup.Left = append(skill.Done, records.Done...), append(skill.InPlace, records.InPlace...), append(skill.Left, records.Left...)
+		failed = errors.Join(failed, err)
+	}
+	if *only == "" {
+		setup.ForThePerson = whatOnlyThePersonDoes()
+	}
+	// What was done before a failure is told also when it fails.
+	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup, failed == nil) }), failed)
+}
+
+// setupCommand is the command that asks again about the hooks, which leaves the skill as it is.
+func setupCommand(project string) string {
+	command := "xp setup --only " + hooksPart
+	if project != "" {
+		command += " --project " + project
+	}
+	return command
+}
+
+// checkParts refuses a flag of the part that --only leaves out.
+func checkParts(flags *flag.FlagSet, only string, answer hooksAnswer) error {
+	if only != "" && only != skillPart && only != hooksPart {
+		return invalidValue{fmt.Sprintf("--only %q is not a part of setup: give %s or %s", only, skillPart, hooksPart)}
 	}
 	if answer.accept && answer.decline {
 		return misuse{"give only one of --accept-hooks and --decline-hooks"}
 	}
-	answer.command = "xp setup"
-	if *project != "" {
-		answer.command += " --project " + *project
-	}
+	var leftOut error
+	flags.Visit(func(given *flag.Flag) {
+		switch {
+		case only == skillPart && slices.Contains([]string{"accept-hooks", "decline-hooks", "project"}, given.Name):
+			leftOut = misuse{"--" + given.Name + " is of the records, which --only " + skillPart + " leaves out"}
+		case only == hooksPart && given.Name == "skill-name":
+			leftOut = misuse{"--skill-name is of the skill, which --only " + hooksPart + " leaves out"}
+		}
+	})
+	return leftOut
+}
+
+// setUpRecords answers whether it reached the repository of the records, to tell what it did there. Outside a
+// repository of code, and only when it is not required, it tells how to have the records.
+func setUpRecords(answer hooksAnswer, project string, required bool) (core.Setup, bool, error) {
 	workspace, err := openToWrite()
+	if outside, is := errors.AsType[core.NoRepository](err); is && !required {
+		return core.Setup{Left: []string{"the records were not set up, because " + outside.Error() + "; in the repository of your code, xp setup creates them, " +
+			`or brings those of another machine when its remote is in ~/.config/xp/config.toml, as in remote = "git@example.com:acme/records.git"`}}, true, nil
+	}
 	if err != nil {
-		return err
+		return core.Setup{}, false, err
 	}
 	if answer.decline {
 		workspace = workspace.WithoutHooks()
 	}
-	setup, err := workspace.SetUp(*project)
+	setup, err := workspace.SetUp(project)
 	if err != nil {
-		return err
+		return core.Setup{}, false, err
 	}
-	// What was done before the hooks is told also when they fail.
-	refused := answer.settle(&setup)
-	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup, refused == nil) }), refused)
+	return setup, true, answer.settle(&setup)
 }
 
 func (a hooksAnswer) settle(setup *core.Setup) error {
@@ -151,6 +232,42 @@ func howToConfirm(found program.Finding) string {
 	return "xp edit settings " + program.Flag(found.Name, found.Found)
 }
 
+// whatOnlyThePersonDoes is found by reading where the assistants and mise keep their configuration.
+func whatOnlyThePersonDoes() []handover.Step {
+	home, _ := os.UserHomeDir()
+	workingDir, _ := os.Getwd()
+	return handover.Machine{
+		Home: home, CodexHome: os.Getenv("CODEX_HOME"), Repository: handover.RepositoryOf(workingDir),
+		Name: startedAs, Command: commandOfThisProgram(), InPath: inPath,
+	}.Steps()
+}
+
+// commandOfThisProgram is its name when the PATH finds this same file by it, so that it goes on working after an update.
+func commandOfThisProgram() string {
+	started, err := startedFrom()
+	if err != nil {
+		return startedAs
+	}
+	if found, err := exec.LookPath(startedAs); err == nil && isSameFile(found, started) {
+		return startedAs
+	}
+	return started
+}
+
+func isSameFile(one, other string) bool {
+	first, err := os.Stat(one)
+	if err != nil {
+		return false
+	}
+	second, err := os.Stat(other)
+	return err == nil && os.SameFile(first, second)
+}
+
+func inPath(program string) bool {
+	_, err := exec.LookPath(program)
+	return err == nil
+}
+
 func writeSetup(stdout io.Writer, setup core.Setup, isWhole bool) error {
 	var lines []string
 	lines = append(lines, setup.Done...)
@@ -160,8 +277,17 @@ func writeSetup(stdout io.Writer, setup core.Setup, isWhole bool) error {
 	for _, one := range setup.Left {
 		lines = append(lines, capitalized(one))
 	}
-	if isWhole && len(setup.Done)+len(setup.Left) == 0 {
+	for _, step := range setup.ForThePerson {
+		if step.State == handover.Unknown {
+			lines = append(lines, "It is unknown whether it is needed, because "+step.Why+".")
+		}
+		lines = append(lines, "To "+step.What+", paste:\n"+indented(step.Command))
+	}
+	if isWhole && len(setup.Done)+len(setup.Left)+len(setup.ForThePerson) == 0 {
 		lines = append(lines, "All is in place.")
+	}
+	if len(lines) == 0 {
+		return nil
 	}
 	_, err := fmt.Fprintln(stdout, strings.Join(lines, "\n"))
 	return err

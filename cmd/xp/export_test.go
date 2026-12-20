@@ -32,3 +32,10 @@ func AnswerForms(t *testing.T, run func(tea.Model) error, printed io.Writer) {
 	}
 	t.Cleanup(func() { findPerson = before })
 }
+
+// BuiltAs makes the run of this test say it is the release version, as -ldflags would.
+func BuiltAs(t *testing.T, release, ofCommit, builtOn string) {
+	before := []string{version, commit, date}
+	version, commit, date = release, ofCommit, builtOn
+	t.Cleanup(func() { version, commit, date = before[0], before[1], before[2] })
+}

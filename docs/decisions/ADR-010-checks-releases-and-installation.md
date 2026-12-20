@@ -3,7 +3,9 @@
 **Date:** 2026-12-15
 **Status:** Accepted — revised in place on 2026-12-15: the analysis moved to SonarQube Cloud, and
 the hook before the push is gone, with the analysis run by hand; and on 2026-12-16: the skill and
-the instructions of the server say their version
+the instructions of the server say their version; and on 2026-12-20: what goes away warns for one release, and `xp setup` installs the skill and its agents in place of
+`xp install skill`, and the first command of a new build installs them again; and on 2026-12-20: the skill
+`<name>-backlog` comes with the skill
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -31,24 +33,54 @@ from `master` with a changelog, and for the installation with mise from the rele
   the file of their checksums. Its notes list the `feat` and `fix` commits since the release
   before, under two titles, with no author on the line; below them come the pull requests the
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
+- **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
+  away still works in the release that announces it, with a warning that names what takes its place and the release that
+  removes it, the next one. The command line writes it to the standard error, after the answer, in every format, and in
+  the help of the command or the flag; the server puts it in `deprecation_notices` of each answer of the tool, as a line
+  of each of its refusals, which are text, and first in its description. Both take it from
+  `internal/deprecation`, where a command, a flag or a tool is marked once with what takes its place and that release. A
+  field of the records changes only with a new model of the records (ADR-011), which says how records move between models.
 - **The program says its version:** `xp --version` prints the version, the commit and the date
-  of a release, and for any other build that it is a development build, with its commit. The
-  MCP server announces the same, also in its instructions.
+  of a release, and for any other build that it is a development build, with its commit, and up to
+  which model of the records it writes (ADR-011). The MCP server announces the same, also in its
+  instructions.
 - **The skill comes inside the program.** The binary carries the skill of its own commit, and
-  `xp install skill` writes it to `~/.agents/skills/<name>`, linked from
-  `~/.claude/skills/<name>`. It marks the folder it installs and replaces only a real folder
-  that holds its mark; anything else at either place is refused, and `--name` installs the
-  skill under another name. The development install uses the same command. The same command
+  `xp setup` writes it to `~/.agents/skills/<name>`, linked from
+  `~/.claude/skills/<name>`, with the records and their hooks, or alone with `--only skill`, which needs no
+  repository. Run again, it says what was already in place and what it changed. It marks the folder it
+  installs and replaces only a real folder that holds its mark; anything else at either place is refused, and
+  `--skill-name` installs the skill under another name, which the command that updates it carries, in the
+  skill and in the first line of each agent. The skill asks for no yes; the hooks still do. The development
+  install uses the same command. `xp install skill` and its `--name` go away in 0.10.0, warning until then. The same command
   writes the agents of the writer and of the reviewer, `<name>-writer` and `<name>-reviewer`,
   for Claude Code (`~/.claude/agents/`) and for Codex (`~/.codex/agents/`), from files the
-  binary carries, before the skill, and leaves a link or an agent file without its mark as it is.
+  binary carries, before the skill, and leaves a link or an agent file without its mark as it is. Beside
+  the skill, and before it, it installs the small skill `<name>-backlog`, which sends one idea to the backlog
+  (`/xp-backlog high <idea>` in Claude Code, `$xp-backlog high <idea>` in Codex) and loads little: it points
+  to the references of the skill beside it, and names the server as the program was started (`xp`, or `xp-dev`
+  for the development build), which is the name `xp setup` gives to register it, whatever the name of the skill.
+  It is installed, updated and refused as
+  the skill, under the same lock and in the same run; its `SKILL.md` carries no version, so it follows the
+  skill and is never taken for one. No skill name ends in `-backlog`, which would take its place.
 - **The skill says its version** in the first lines of its body, in the words of `xp --version`, and
   the command that updates it, with the names of the program and of the skill; the server starts its
   instructions with its own. The skill tells the assistant to compare the two and to tell the person
   when they differ. The installation writes both in the copy; the text in the repository says that it
   was not installed. The line is not in the description of the skill, which every session pays for.
+- **The skill and its agents follow the program.** The first command of a build, other than `xp mcp`,
+  `xp setup --only hooks`, `--version` and `--help`, installs again as `xp setup --only skill` does each skill of
+  `~/.agents/skills` that holds the mark of xp and that an earlier release of the same program installed, or, for a
+  development build, one of another commit, and says so in one line on the standard error. A release never takes
+  back the skill of a later one, so that releases pinned per folder do not rewrite it back and forth. The same
+  program is told by the command that the skill says updates it, with the name the program was started by and the
+  name of the skill, and by the kind of build: a development build and a release leave each other's skill alone,
+  even under the same names. One run at a time installs a skill, holding the folder of the skills with a lock of
+  the system; a run that finds it held leaves the update to the other and says nothing. A skill whose link xp did not make is left, and the
+  line says why and how to install it. With no skill installed nothing is installed. `xp mcp` never writes them:
+  its `program_notices` say that they are of another version and the command that installs them again. A run
+  with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.
 - **Installation:** with mise, from the release (`github:br-arruda/xp-mcp-server`), then
-  `xp install skill`; from a clone, with Go, for whoever changes the code.
+  `xp setup`; from a clone, with Go, for whoever changes the code.
 
 ## Alternatives considered
 - A pull request of release kept by a tool, with a changelog file versioned — rejected by the
@@ -60,6 +92,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   hundred lines of documentation, tests and refactorings.
 - The skill installed only from a clone — rejected by the owner: who installs the release would
   get a server with nothing to tell the assistant how to use it.
+- Removing at once, with a breaking mark in the commit — rejected: an assistant, a script or a person
+  with an older habit fails with no word of what replaced it.
+- A warning only in the notes of the release — rejected: nobody reads them before the command fails.
 - The owner's own Sonar server, with its token and address as secrets — used for the first
   release and replaced by the owner on 2026-12-15: its address is private, so it can serve no
   public badge.
@@ -82,12 +117,13 @@ from `master` with a changelog, and for the installation with mise from the rele
   only its pull requests. No commit of the history does it; kept as a limit.
 - Windows is compiled by nobody and released for nobody; the binaries for macOS are built on
   Linux and were never run by the project.
-- `xp install skill` writes outside the folder of the project, in the home of whoever runs it,
+- `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
 - Two development builds of one commit, both with a modified tree, say the same version and can differ.
-- Two runs of `xp install skill` for the same name within a few milliseconds share the folder
+- Two runs of `xp setup` for the same name of the skill within a few milliseconds share the folder
   the skill is assembled in, and can leave it with files missing while one of them says it was
   installed; a run alone afterwards repairs it. Kept as a limit by the owner's decision of
   2026-12-15: nobody runs two at once.
+- A command, a flag or a tool that goes away stays one release longer in the code, with its tests.
 - `install` and `skill` are words of the command line, reserved, so no project has them as its label (ADR-009).

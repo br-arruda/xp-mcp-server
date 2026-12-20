@@ -1,9 +1,19 @@
 package gitstore
 
 import (
+	"os"
 	"testing"
 	"time"
 )
+
+// A limit that a person meets counts the time of git and of the machine too, which a loaded machine stretches.
+// A test of another behaviour waits as long as waitUntil does, so that only a hang fails it; a test of a limit
+// sets its own. What waits for the lock still waits longer than what holds it.
+func TestMain(m *testing.M) {
+	networkLimit, syncLimit, slow = time.Minute, time.Minute, time.Minute
+	hooksLimit, gitLimit, lockLimit = time.Minute, time.Minute, 2*time.Minute
+	os.Exit(m.Run())
+}
 
 func WaitForGitOnly(t *testing.T, limit time.Duration) {
 	usual := gitLimit
@@ -26,8 +36,14 @@ func NetworkTakesOnly(t *testing.T, limit time.Duration) {
 	set(t, &slow, limit)
 }
 
+// SlowAfter is how long the remote has to make somebody wait for the next commands to pause.
+func SlowAfter(t *testing.T, limit time.Duration) { set(t, &slow, limit) }
+
 func FetchRecently(t *testing.T) { set(t, &recent, time.Minute) }
 
 func HooksTakeOnly(t *testing.T, milliseconds int) {
 	set(t, &hooksLimit, time.Duration(milliseconds)*time.Millisecond)
 }
+
+// ModelsUpTo has this xp write the records up to a model that is later than its own.
+func ModelsUpTo(t *testing.T, version int) { set(t, &lastModel, version) }

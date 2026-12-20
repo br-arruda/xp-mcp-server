@@ -46,6 +46,8 @@ type Change struct {
 	// What is removed has to be read by the plan, as what is replaced.
 	Removed []string
 	Files   []records.File
+	// The model of the records that what is written uses; a later one than theirs is written in the same commit.
+	Model records.ModelMark
 }
 
 // Paths answers every one that the change writes, moves or removes.
@@ -181,6 +183,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 		return err
 	}
 	if err := w.refuseUnfinishedWork(); err != nil {
+		return err
+	}
+	if err := w.refuseLaterModel(); err != nil {
 		return err
 	}
 	if err := w.RefuseOtherHooks(); err != nil {
@@ -563,6 +568,13 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	}
 	if err := w.refuseNoLongerIgnored(hidden, nil, "try again"); err != nil {
 		return err
+	}
+	raised, undoRaise, err := w.raiseModel(change.Model)
+	if err != nil {
+		return err
+	}
+	if raised != "" {
+		undo, paths, added = append(undo, undoRaise), append(paths, raised), append(added, raised)
 	}
 	// A record that the person ignores is in no commit yet, whether it is new or not.
 	if err := w.runOn(added, "add", "--force"); err != nil {

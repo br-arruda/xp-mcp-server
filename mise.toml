@@ -31,10 +31,11 @@ run = [
 [tasks.test]
 description = "Run the tests and write the coverage profile that Sonar reads"
 # With `-coverpkg=./...` a line counts as covered when any test of the module runs it; otherwise a
-# helper used only by other packages' tests counts as 0%.
+# helper used only by other packages' tests counts as 0%. The tests of a package run one after another, and those
+# of gitstore pass 10 minutes, the default of go test, beside the checks of other worktrees.
 run = [
   "mkdir -p coverage",
-  "go test -coverpkg=./... -coverprofile=coverage/go.out ./...",
+  "go test -timeout=30m -coverpkg=./... -coverprofile=coverage/go.out ./...",
 ]
 
 [tasks.build]
@@ -54,5 +55,5 @@ run = [
   'mkdir -p "$HOME/.local/bin"',
   'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
   'echo "Installed the development build at $HOME/.local/bin/xp-dev"',
-  '"$HOME/.local/bin/xp-dev" install skill --name xp-dev',
+  '"$HOME/.local/bin/xp-dev" setup --only skill --skill-name xp-dev',
 ]

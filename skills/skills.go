@@ -13,3 +13,8 @@ var XP embed.FS
 //
 //go:embed agents
 var Agents embed.FS
+
+// Backlog is the small skill that sends one idea to the backlog, installed beside the skill and named after it.
+//
+//go:embed xp-backlog
+var Backlog embed.FS

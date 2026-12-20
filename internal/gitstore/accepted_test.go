@@ -15,7 +15,7 @@ import (
 const otherHooks = "repos: [other]\n"
 
 func asksForSetup(root string) []string {
-	return []string{"the files at the root of the records", "are not the ones that the person accepted on this machine", "xp setup", "the person decides"}
+	return []string{"the files at the root of the records", "are not the ones that the person accepted on this machine", "run xp setup --only hooks,", "the person decides"}
 }
 
 func TestHooksThatThePersonDidNotAcceptRunForNoWriteAndAReadingGoesOn(t *testing.T) {

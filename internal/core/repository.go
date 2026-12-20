@@ -25,18 +25,23 @@ func (f gitFailure) Error() string {
 
 const gitExitNoSuchRemote = 2
 
+// NoRepository is of a folder that is not in a repository of code that xp can name, so that no records are found from it.
+type NoRepository struct{ reason string }
+
+func (n NoRepository) Error() string { return n.reason }
+
 func FindRepository(workingDir string) (Repository, error) {
 	topLevel, err := runGit(workingDir, "rev-parse", "--show-toplevel")
 	var failure gitFailure
 	if errors.As(err, &failure) && strings.Contains(failure.message, "not a git repository") {
-		return Repository{}, fmt.Errorf("%s is not inside a git repository", workingDir)
+		return Repository{}, NoRepository{fmt.Sprintf("%s is not inside a git repository", workingDir)}
 	}
 	if err != nil {
 		return Repository{}, err
 	}
 	origin, err := runGit(topLevel, "remote", "get-url", "origin")
 	if errors.As(err, &failure) && failure.exitCode == gitExitNoSuchRemote {
-		return Repository{}, fmt.Errorf(`the git repository at %s has no remote named "origin"`, topLevel)
+		return Repository{}, NoRepository{fmt.Sprintf(`the git repository at %s has no remote named "origin"`, topLevel)}
 	}
 	if err != nil {
 		return Repository{}, err

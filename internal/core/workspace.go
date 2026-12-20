@@ -110,6 +110,7 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	if err != nil {
 		return err
 	}
+	w.tellOf(w.config.Of(w.name(), chosen))
 	return w.storeOf(chosen).Read(func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)
 		if err != nil {
@@ -146,6 +147,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		if err := d.refuseBrokenPlaces(); err != nil {
 			return gitstore.Change{}, w.withWholePaths(err)
 		}
+		d.change.Model = modelOf(project, d.change)
 		return d.change, nil
 	}, func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)
@@ -154,7 +156,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		}
 		return answer(project, nil)
 	}); err != nil {
-		return err
+		return refusedForModel(err)
 	}
 	return w.sendAnd(chosen, answer)
 }

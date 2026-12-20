@@ -221,6 +221,60 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 	}
 }
 
+// holdFor takes a lock of xp in the folder of git, as another command at work, and frees it after a while.
+func holdFor(t *testing.T, h host, file string, hold time.Duration) {
+	t.Helper()
+	lock, err := os.OpenFile(filepath.Join(h.root, ".git", file), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(hold)
+		_ = lock.Close()
+	}()
+}
+
+func TestTheLimitOfTheRemoteCountsNeitherTheWorkHereNorTheWaitForALock(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+
+	mustWrite(t, here.Store, "change 1", story, titled("after the lock of the records"))
+	holdFor(t, here, "xp-lock", 3*time.Second)
+	here.mustExchange(t)
+
+	mustWrite(t, here.Store, "change 1", story, titled("after the lock of the network"))
+	holdFor(t, here, "xp-network", 3*time.Second)
+	if out := here.ExchangeNow(); out.Waiting != 0 || out.Reason != "" {
+		t.Errorf("ExchangeNow() = %+v, want all sent and nothing to say", out)
+	}
+
+	mustWrite(t, here.Store, "change 1", story, titled("on a loaded machine"))
+	// Each count of commits here takes as long as a loaded machine may.
+	gittest.BeforeGit(t, "rev-list", "sleep 1")
+	here.mustExchange(t)
+}
+
+func TestAFailureOfTheRemoteThatMadeNobodyWaitPausesNothingOnALoadedMachine(t *testing.T) {
+	here, _, remote := twoHosts(t)
+	gitstore.SlowAfter(t, time.Second)
+	away := remote + ".away"
+	if err := os.Rename(remote, away); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, here.Store, "change 1", story, titled("offline"))
+	gittest.BeforeGit(t, "rev-list", "sleep 1")
+
+	checkSays(t, here.Exchange(), 1, "does not appear to be a git repository")
+
+	if err := os.Rename(away, remote); err != nil {
+		t.Fatal(err)
+	}
+	here.mustExchange(t)
+}
+
 func TestAnotherCommandWritesWhileTheNetworkHangsAndWhatItWroteGoesWithTheOther(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	folder := t.TempDir()

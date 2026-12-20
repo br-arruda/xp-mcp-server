@@ -21,7 +21,7 @@ func TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServer
 
 	output, err := exec.Command(released, "--version").Output()
 
-	if want := "xp 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)\n"; err != nil || string(output) != want {
+	if want := "xp 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 2\n"; err != nil || string(output) != want {
 		t.Errorf("xp --version: error = %v, printed %q; want %q", err, output, want)
 	}
 
@@ -36,7 +36,7 @@ func TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndI
 
 	output, err := exec.Command(binary, "--version").Output()
 
-	description := strings.TrimPrefix(strings.TrimSuffix(string(output), "\n"), "xp ")
+	description := strings.TrimPrefix(strings.TrimSuffix(string(output), ", which writes the records up to model 2\n"), "xp ")
 	commit := "development build (commit " + strings.TrimSpace(string(head))
 	if err != nil || (description != commit+", tree clean)" && description != commit+", tree modified)") {
 		t.Errorf("xp --version: error = %v, printed %q; want xp %s, tree clean or tree modified)", err, output, commit)
@@ -50,13 +50,13 @@ func assertTheServerAndTheSkillSay(t *testing.T, built, description string) {
 	if server.ServerInfo.Version != description {
 		t.Errorf("xp mcp announced the version %q, want %q", server.ServerInfo.Version, description)
 	}
-	if want := "Version of this server: " + description + ". "; !strings.HasPrefix(server.Instructions, want) {
+	if want := "Version of this server: " + description + ", which writes the records up to model 2. "; !strings.HasPrefix(server.Instructions, want) {
 		t.Errorf("the instructions of xp mcp are %q, want them to start with %q", server.Instructions, want)
 	}
 
 	home := gittest.IsolateOnANewHost(t)
-	if output, err := exec.Command(built, "install", "skill").CombinedOutput(); err != nil {
-		t.Fatalf("xp install skill: %v\n%s", err, output)
+	if output, err := exec.Command(built, "setup", "--only", "skill").CombinedOutput(); err != nil {
+		t.Fatalf("xp setup --only skill: %v\n%s", err, output)
 	}
 	skill, err := os.ReadFile(filepath.Join(home, ".agents", "skills", "xp", "SKILL.md"))
 	if want := "\nVersion of this skill: " + description + ". "; err != nil || !strings.Contains(string(skill), want) {

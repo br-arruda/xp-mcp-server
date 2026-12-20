@@ -90,13 +90,15 @@ so a person could not find the name of a record to act on it.
   correct by hand, and writes nothing. It exits with 1 when there is something, so that a script can tell.
   Apart from that, it says what to think about in the priorities and the dependencies of what is open
   (ADR-004), which alone exits with 0.
-- `xp setup` is a verb with no type: it acts on one repository of records, the one of the project that `--project` names,
-  or of the only one. It exits with 0 when only the hooks wait for an answer or for `pre-commit`.
+- `xp setup` is a verb with no type: it installs the skill and its agents, which are of the host, and acts on one
+  repository of records, the one of the project that `--project` names, or of the only one. `--only skill` or
+  `--only hooks` chooses one part, and a flag of the part left out is refused. Outside a repository of code it installs the
+  skill and says how to have the records. It exits with 0 when only the hooks wait for an answer or for `pre-commit`.
 - The program has flags of its own, read only as its first word: `--help` and `--version`.
   They are not verbs and reserve no word.
-- `xp install skill` follows the grammar with a type that takes no number, as `settings` does.
-  It needs no project and no repository (ADR-010), as `xp edit settings --program`, which is of the host
-  (ADR-003).
+- `xp install skill` followed the grammar with a type that takes no number, as `settings` does. It goes away in
+  0.10.0, and until then it warns that `xp setup --only skill` takes its place, which needs no project and no
+  repository (ADR-010), as `xp edit settings --program`, which is of the host (ADR-003).
 - A flag is given only once, and given again it is refused, so that nothing the person wrote is lost in silence.
   `--program` may be repeated, and so may `--acceptance-criteria` and `--uncertainties`, which hold one
   markdown text: given more than once, each is an item of a list, in the order given.

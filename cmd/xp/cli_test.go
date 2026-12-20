@@ -31,7 +31,7 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 
 	stdout, stderr, status := runXP(t, checkout, "backlog")
 
-	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 1 done\n\n" +
+	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 1 done, 0 of 2 points done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
 		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n"
 	if unpadded(stdout) != want || stderr != "" || status != 0 {
@@ -281,8 +281,8 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 		{[]string{"create", "story", "--points", "two", "Story"},
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
 		{[]string{"show", "--deleted=perhaps", "1"}, `xp show: invalid boolean value "perhaps" for -deleted: parse error`},
-		{[]string{"install", "skill", "--name", "a b"},
-			`xp install: --name "a b" is not the name of a skill: up to 64 lower-case letters, digits and hyphens, starting with a letter or a digit`},
+		{[]string{"setup", "--skill-name", "a b"},
+			`xp setup: --skill-name "a b" is not the name of a skill: up to 56 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in -backlog`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -381,7 +381,7 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 		}
 	}
 	backlog, _, _ := runXP(t, checkout, "backlog", "--project", "feature-b")
-	if !strings.Contains(backlog, "\n## Iteration 1: Second\n\n0 of 0 done\n") {
+	if !strings.Contains(backlog, "\n## Iteration 1: Second\n\n0 of 0 done, 0 of 0 points done\n") {
 		t.Errorf("xp backlog --project feature-b printed %q, want the iteration created by xp create iteration", backlog)
 	}
 }
@@ -567,7 +567,7 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 	addSpike(t, workspace, "feature-a")
 
 	backlog, stderr, status := runXP(t, checkout, "backlog")
-	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 2 done\n\n" +
+	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 2 done, 0 of 2 points done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
 		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n" +
 		"| 2 | K | normal | ready | 30min | " + today() + " | Spike one | |\n"

@@ -1,0 +1,56 @@
+---
+name: xp-backlog
+description: Sends one idea to the backlog kept by the MCP server `xp`, without stopping the work in progress. Use when the person calls it with an idea, which may start with high or low.
+---
+
+# Sending an idea to the backlog
+
+What follows the call is the idea, in the words of the person. Write it down and go back to what
+was in progress: start nothing of the idea, change no code for it, and set nothing to `in_progress`.
+This is a short detour; do it yourself, with no one else.
+
+## Priority
+
+The first word is the priority only when it is exactly `high` or `low`; then it is not part of the
+idea. A word in another language is never a priority. Without it, choose `normal` or `low` from
+the idea, and say which in the answer, with a reason of a few words. `high` is only what the person
+says.
+
+## Before writing
+
+1. Call `read_backlog` of the MCP server `xp`: it names the open iterations and shows what is
+   already there. When an item already asks for the idea, write nothing and answer with that item.
+2. Call `read_settings`: the language of the records, and where the decisions of the project live.
+   Read the decisions that touch the idea.
+3. Look for the distinct ways to solve the problem. When the decisions point to one, write the item
+   with it and the reasoning of why, and ask nothing.
+4. Otherwise ask at most 3 questions, in one prompt of options of the assistant, each with
+   "I do not know" among its options; where there is no such prompt, as a numbered list in the
+   text, with the options lettered. "I do not know" leads to another way, or to another question
+   that helps to answer the first, within the same 3.
+5. Estimate in the points of [planning-game.md](../xp/references/planning-game.md).
+
+## What to write
+
+- **A story,** with `create_story`: a short `title`, the `acceptance_criteria` taken from the idea,
+  the `points`, the `priority`, the idea as the person said it in `origin`, and the `iteration` it
+  fits, the one in progress when in doubt.
+- **A refinement,** a story titled `[Refine] <title>` whose acceptance is to refine it with the
+  person ([refinement.md](../xp/references/refinement.md)), when no question is left that helps or
+  the person has no time now.
+- **From 8 points,** write the story and suggest a refinement: it is to understand and reorganize
+  the idea, not an obligation to break it.
+- **A spike first,** with `create_spike`, when an estimate or a decision of the idea depends on
+  something nobody checked, by the signs of a spike in [SKILL.md](../xp/SKILL.md) and
+  [spike.md](../xp/references/spike.md): its `uncertainties`, a `time_box` you propose, and the idea
+  it serves in `origin`. The story comes with its findings; say so.
+- **Then how it was written down,** with `change_text` on the item just created, with `append` and
+  a `text` that opens with a heading of its own, `## How it was written down`: the reasoning of the
+  way chosen, what was asked and answered, and what is still open. Never put these in the decisions
+  of the item, which hold only what was decided.
+
+## The answer
+
+One line: the number, the title, the iteration and the priority, with the reason when you chose it,
+and the suggestion of a refinement or the spike when there is one. Then go back to the work in
+progress.

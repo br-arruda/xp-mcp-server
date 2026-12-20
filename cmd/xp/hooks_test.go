@@ -59,9 +59,9 @@ func TestSetupDownloadsWhatAnAcceptedConfigurationNeedsAndTurnsOffHooksThatCanno
 	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
 
 	_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
-	checkSeen(t, stderr, status, 1, "could not run", "no network", "xp setup --decline-hooks")
+	checkSeen(t, stderr, status, 1, "could not run", "no network", "xp setup --only hooks --decline-hooks")
 	_, stderr, status = runXP(t, checkout, "setup")
-	checkSeen(t, stderr, status, 1, "cannot run", "no network", "xp setup --decline-hooks")
+	checkSeen(t, stderr, status, 1, "cannot run", "no network", "xp setup --only hooks --decline-hooks")
 
 	printed := mustRun(t, checkout, "setup", "--decline-hooks")
 

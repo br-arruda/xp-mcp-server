@@ -8,14 +8,17 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/handover"
 )
 
 // Setup is what was done to the repository of the records, what was already there, and what is left for the person.
 type Setup struct {
-	Folder  string   `json:"folder"`
+	Folder  string   `json:"folder,omitempty"`
 	Done    []string `json:"done,omitempty"`
 	InPlace []string `json:"in_place,omitempty"`
 	Left    []string `json:"left,omitempty"`
+	// ForThePerson is what xp never does by itself, as registering its server in an assistant.
+	ForThePerson []handover.Step `json:"for_the_person,omitempty"`
 
 	workspace Workspace
 	place     config.Place
@@ -73,7 +76,7 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 func (s *Setup) complete() error {
 	prepared, err := s.store.Prepare()
 	if _, s.waits = errors.AsType[gitstore.OtherHooks](err); err != nil && !s.waits {
-		return err
+		return refusedForModel(err)
 	}
 	said := func(file string) string {
 		if slices.Contains(prepared.Ignored, file) {
@@ -125,7 +128,7 @@ func (s Setup) downloadHooks() (done bool, err error) {
 		return false, nil
 	}
 	if err := s.store.DownloadHooks(); err != nil {
-		return false, fmt.Errorf("the hooks that the person accepted cannot run: %w\ntry again; or, to write without them from now on, only with the yes of the person: xp setup --decline-hooks", err)
+		return false, fmt.Errorf("the hooks that the person accepted cannot run: %w\ntry again; or, to write without them from now on, only with the yes of the person: xp setup --only hooks --decline-hooks", err)
 	}
 	return true, nil
 }

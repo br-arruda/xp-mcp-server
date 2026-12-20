@@ -56,7 +56,7 @@ func TestAToolIsRefusedWithHooksThatThePersonDidNotAcceptAndTheAssistantIsToldTo
 	refusal := callToolError(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "read_backlog", map[string]any{}, &struct{}{})
 
-	for _, part := range []string{"are not the ones that the person accepted", ".pre-commit-config.yaml", "run xp setup", "the person decides, and nobody accepts for them"} {
+	for _, part := range []string{"are not the ones that the person accepted", ".pre-commit-config.yaml", "run xp setup --only hooks,", "the person decides, and nobody accepts for them"} {
 		if !strings.Contains(refusal, part) {
 			t.Errorf("the refusal is %q, want %q in it", refusal, part)
 		}
@@ -64,7 +64,8 @@ func TestAToolIsRefusedWithHooksThatThePersonDidNotAcceptAndTheAssistantIsToldTo
 	if calls := gittest.HookCalls(t, preCommit); len(calls) > 0 {
 		t.Errorf("the hooks were called with %q", calls)
 	}
-	if told := session.InitializeResult().Instructions; !strings.Contains(told, "When a refusal says that the files at the root of the records are not the ones that the person accepted") {
+	if told := session.InitializeResult().Instructions; !strings.Contains(told, "When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup --only hooks,") ||
+		!strings.Contains(told, "run xp setup --only hooks --accept-hooks only with their yes to that, and xp setup --only hooks --decline-hooks only with their no.") {
 		t.Errorf("the instructions are %q, want what to do with hooks that changed", told)
 	}
 }
