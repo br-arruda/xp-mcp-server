@@ -250,7 +250,7 @@ With no terminal, `xp setup --accept-hooks` or `--decline-hooks` answers. On a s
 remote, and `xp setup` has only the hooks to ask about.
 
 Your yes is for the files at the root of the records as you saw them, the two above and any other that git tracks there,
-all but the `.gitignore`: a hook in
+all but the `.gitignore` and an `xp-model` that holds the model of the records (see [Two machines](#two-machines)): a hook in
 `.pre-commit-config.yaml` is a command that runs on your machine, `.markdownlint-cli2.cjs` is a program, and
 `.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may hide a secret. When one is new, changed or gone, by a sync or
 by hand, `xp` runs no hook and refuses to write until you run `xp setup`, which shows what changed in each file and asks
@@ -291,7 +291,8 @@ To correct by hand:
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only
-records and the files of `xp setup` at the root, and any other file you put there is yours to commit.
+records and the files of `xp setup` at the root, and any other file you put there is yours to commit. It never
+writes over an `xp-model` that you changed and did not commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
@@ -410,6 +411,34 @@ them, and gives their numbers again to new items; it also takes `blocked` for a 
 So update `xp` on every machine before the first bug or the first block is written on any of them. When an old one
 gave a number again, `xp check` names the two files; give the newer one a number that no item has by renaming its
 file, as `S004.md` to `S007.md`, and change the `depends_on` that meant it.
+
+**The records say the version of their model**, apart from the releases of `xp`, in `xp-model` at their root,
+`~/.local/share/xp/xp-model`, with the release that raised them to it:
+
+```text
+2
+xp 0.9.0
+```
+
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the
+tags. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit;
+installing `xp` writes nothing, so machines of different versions work together until then. Of two machines that raised
+it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+
+```text
+xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
+```
+
+An `xp` older than the records only reads them, and says so once; every write, by the command line and by the server, is
+refused, and so is the join of what waits on that machine with them, which waits for the newer `xp`:
+
+```text
+xp status: the records in /home/ana/.local/share/xp are of model 3, and this xp writes only up to model 2, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
+```
+
+Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they
+take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup`
+and accept it again.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
@@ -585,7 +614,8 @@ Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
 on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
 since the release before, under Features and Fixes, and below them the pull requests the release
-brings. `xp --version` answers the version, the commit and the date of the build.
+brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
+records it writes.
 
 ## Checking the code
 

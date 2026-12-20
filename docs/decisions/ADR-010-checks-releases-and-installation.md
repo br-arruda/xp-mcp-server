@@ -32,8 +32,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   before, under two titles, with no author on the line; below them come the pull requests the
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
 - **The program says its version:** `xp --version` prints the version, the commit and the date
-  of a release, and for any other build that it is a development build, with its commit. The
-  MCP server announces the same, also in its instructions.
+  of a release, and for any other build that it is a development build, with its commit, and up to
+  which model of the records it writes (ADR-011). The MCP server announces the same, also in its
+  instructions.
 - **The skill comes inside the program.** The binary carries the skill of its own commit, and
   `xp install skill` writes it to `~/.agents/skills/<name>`, linked from
   `~/.claude/skills/<name>`. It marks the folder it installs and replaces only a real folder

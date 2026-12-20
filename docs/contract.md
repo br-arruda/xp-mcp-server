@@ -62,6 +62,10 @@
 - **xp reads the fields and the sections an item needs; it keeps every other heading and text of a record as
   it is, and gives it no meaning.**
   _Source: ADR-001-record-split_
+- **Never write records of a later model than the one this xp knows: refuse every write, by the command line and by
+  the server, and every join of what waits here with them, and keep reading them with a warning. Raise the model only in
+  the commit of the write that first uses what came with it, never at the install, and keep the later one in a join.**
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-011-exchange-between-hosts_
 - **Every write of the records is one commit, under the lock, with only the paths it changed.**
   _Source: ADR-008-writing-the-records_
 - **Nothing done by hand is overwritten with no commit: right before a write, ask git about the very paths it

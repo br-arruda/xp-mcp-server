@@ -1,6 +1,6 @@
 # ADR-011 — The exchange of the records between hosts
 
-**Date:** 2026-12-16
+**Date:** 2026-12-16, revised 2026-12-20 with the model of the records
 **Status:** Accepted — extends ADR-002, ADR-004 and ADR-008
 
 ## Context
@@ -44,6 +44,17 @@ seeing each other, the one already on the remote stays, and the other host is to
 **A remote that was rewritten is refused.** xp remembers what it sent and received. When that is no longer on
 the remote, it neither joins nor sends, never forces, and says what the person can choose.
 
+**The model of the records** has a version of its own, apart from the releases, in `xp-model` at the root of
+the repository of the records: its number, and the release of xp that raised it, so that an older one can name
+the release to install. Without the file it is 1, the model before the bugs, the blocks and the tags, which
+make 2. Each xp knows the last model it writes, and how a record shows that it uses each one; the next change
+of the model is one more version with its test of use. The first write that uses what came with a model, or
+that finds records that already do, raises it in its own commit, never at the install, so that hosts of
+different versions work together until then. Of two hosts that raised it apart, the join keeps the later.
+An xp older than the records only reads them, and says so once: every write is refused, by the command line
+and by the server, and so is the join of what waits on that host with them; what is only new on the remote
+still arrives. A file of the model that cannot be read refuses every write too.
+
 What has to be told is kept on disk until a command or a tool has told it.
 
 ## Alternatives considered
@@ -54,6 +65,12 @@ What has to be told is kept on disk until a command or a tool has told it.
   the second gives names that nobody says aloud.
 - Waiting for the network at each write — rejected: the work would stop with it.
 - A process that synchronizes in the background — rejected: ADR-003 has no long-running process.
+- An older xp that refuses only the items that use what it does not know — rejected: it would have to know what
+  it does not know; refusing every write is safe.
+- The version of the release in place of a model — rejected: most releases change no record, and every
+  release would stop the older hosts from writing.
+- Raising the model at the install — rejected: the first host updated would stop the others before anything
+  new was written.
 
 ## Consequences
 - The name of the machine goes to the remote with each start. `XP_HOST` gives another name.
@@ -63,6 +80,10 @@ What has to be told is kept on disk until a command or a tool has told it.
   arrive.
 - The project keeps a join of its own to maintain, tested with hosts that write at random and are
   interrupted.
+- Versions 0.4.0 to 0.8.0 do not read `xp-model`, and go on writing whatever model the records have. On a host
+  where the person accepted the hooks, they take the file, new or raised, for a file at the root that was not
+  accepted, and refuse to write until `xp setup` is accepted again.
+- A write made before this host saw the later model is kept here and waits, unsent, for the newer xp.
 
 This is a decision of its own because none was about it: ADR-004 says what a record is, and ADR-008 how one
 host writes it.
