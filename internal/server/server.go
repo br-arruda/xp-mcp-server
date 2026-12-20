@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/deprecation"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -30,6 +31,7 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`tell the person both versions, and that restarting the assistant puts the new one in use. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
 	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
+	`"deprecation_notices" says that a tool goes away in a later release: use what it names in its place, and tell the person. ` +
 	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup, show them what it says that changed, and ask: ` +
 	`run xp setup --accept-hooks only with their yes to that, and --decline-hooks only with their no.`
 
@@ -198,9 +200,17 @@ func addTool[In, Out any](server *Server, found *foundRepository, name string, d
 	addToolAfter(server, found, name, does, func(In) error { return nil }, act, description)
 }
 
+// toolsGoingAway still answer for one release, with a warning in their description and in each answer, by their names.
+var toolsGoingAway = map[string]deprecation.GoingAway{}
+
 // addToolAfter is for a tool with something to do before the repository is looked for.
 func addToolAfter[In, Out any](server *Server, found *foundRepository, name string, does effect, before func(In) error,
 	act func(core.Workspace, In) (Out, error), description string) {
+	var warnings []string
+	if going, goes := toolsGoingAway[name]; goes {
+		warnings = []string{going.Warning()}
+		description = going.Warning() + ". " + description
+	}
 	mcp.AddTool(server.Server, &mcp.Tool{
 		Name: name, Description: description, InputSchema: argumentsSchema[In](), OutputSchema: answerSchema[Out](),
 		Annotations: does.annotations,
@@ -217,13 +227,13 @@ func addToolAfter[In, Out any](server *Server, found *foundRepository, name stri
 		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
 		if err != nil {
-			return nil, nothing, withNotices(err, workspace)
+			return nil, nothing, withNotices(err, workspace, warnings)
 		}
-		return nil, answer[Out]{record: out, workspace: workspace}, nil
+		return nil, answer[Out]{record: out, workspace: workspace, warnings: warnings}, nil
 	})
 }
 
-func withNotices(refusal error, workspace core.Workspace) error {
+func withNotices(refusal error, workspace core.Workspace, warnings []string) error {
 	texts := []string{refusal.Error()}
 	for _, one := range workspace.AlreadyStarted() {
 		texts = append(texts, one.Notice)
@@ -231,16 +241,21 @@ func withNotices(refusal error, workspace core.Workspace) error {
 	if remote := workspace.Remote(); remote != nil {
 		texts = append(texts, remote.Notices...)
 	}
-	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices()), "\n"))
+	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices(), warnings), "\n"))
 }
 
 // answer is what a tool gives, with what there is to say besides it.
 type answer[Out any] struct {
 	record    Out
 	workspace core.Workspace
+	warnings  []string
 }
 
-func (a answer[Out]) MarshalJSON() ([]byte, error) { return a.workspace.WithNotices(a.record) }
+func (a answer[Out]) MarshalJSON() ([]byte, error) {
+	return a.workspace.WithNotices(a.record, struct {
+		Notices []string `json:"deprecation_notices,omitempty"`
+	}{a.warnings})
+}
 
 // number is how a call names an item or an iteration: 66, "66" or "S066".
 type number string
@@ -270,6 +285,7 @@ func answerSchema[Out any]() *jsonschema.Schema {
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
 	schema.Properties["setup_notices"] = schemaOf[[]string](nil)
 	schema.Properties["model_notices"] = schemaOf[[]string](nil)
+	schema.Properties["deprecation_notices"] = schemaOf[[]string](nil)
 	schema.Properties["already_started"] = schemaOf[[]core.AlreadyStarted](nil)
 	if reflect.TypeFor[Out]() != reflect.TypeFor[core.Synced]() {
 		schema.Properties["remote"] = schemaOf[core.Remote](nil)
