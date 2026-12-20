@@ -73,9 +73,10 @@ beside any `xp` skill you already have. `xp install skill`, and its `--name`, st
 warning.
 
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
-to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `--version`
-and `--help` installs again, under their names, the skills and agents that an earlier build of the same program
-installed, and says so in one line; a development build and a release leave each other's alone. The server only
+to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `xp setup --only hooks`,
+`--version` and `--help` installs again, under their names, the skills and agents that an earlier release of the same
+program installed, or, for a development build, another commit; and says so in one line. A release never takes back the
+skill of a later one, and a development build and a release leave each other's alone. The server only
 tells the assistant that they are of another version. Restart the assistant to use the new server.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that

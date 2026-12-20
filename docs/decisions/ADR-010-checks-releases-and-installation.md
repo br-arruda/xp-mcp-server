@@ -60,11 +60,14 @@ from `master` with a changelog, and for the installation with mise from the rele
   when they differ. The installation writes both in the copy; the text in the repository says that it
   was not installed. The line is not in the description of the skill, which every session pays for.
 - **The skill and its agents follow the program.** The first command of a build, other than `xp mcp`,
-  `--version` and `--help`, installs again as `xp setup --only skill` does each skill of `~/.agents/skills` that
-  holds the mark of xp and that another build of the same program installed, and says so in one line on the
-  standard error. The same program is told by the command that the skill says updates it, with the name the
-  program was started by and the name of the skill, and by the kind of build: a development build and a release
-  leave each other's skill alone, even under the same names. A skill whose link xp did not make is left, and the
+  `xp setup --only hooks`, `--version` and `--help`, installs again as `xp setup --only skill` does each skill of
+  `~/.agents/skills` that holds the mark of xp and that an earlier release of the same program installed, or, for a
+  development build, one of another commit, and says so in one line on the standard error. A release never takes
+  back the skill of a later one, so that releases pinned per folder do not rewrite it back and forth. The same
+  program is told by the command that the skill says updates it, with the name the program was started by and the
+  name of the skill, and by the kind of build: a development build and a release leave each other's skill alone,
+  even under the same names. One run at a time installs a skill, holding the folder of the skills with a lock of
+  the system; a run that finds it held leaves the update to the other and says nothing. A skill whose link xp did not make is left, and the
   line says why and how to install it. With no skill installed nothing is installed. `xp mcp` never writes them:
   its `program_notices` say that they are of another version and the command that installs them again. A run
   with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.
