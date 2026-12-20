@@ -9,3 +9,5 @@ func AskWithin(t interface{ Cleanup(func()) }, limit time.Duration) {
 	askedTimeout = limit
 	t.Cleanup(func() { askedTimeout = before })
 }
+
+func StopNoticingAlso() { alsoNoticed.Store(nil) }

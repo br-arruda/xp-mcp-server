@@ -68,3 +68,17 @@ func TestAProgramOfTheCurrentFolderIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNoticesSayWhatWasAddedToThemEachTimeTheyAreAskedFor(t *testing.T) {
+	t.Cleanup(program.StopNoticingAlso)
+	added := []string{"first"}
+	program.NoticeAlso(func() []string { return added })
+
+	first := program.Notices()
+	added = nil
+	second := program.Notices()
+
+	if len(first) != 1 || first[0] != "first" || len(second) != 0 {
+		t.Errorf("the notices were %q and then %q, want [first] and then none", first, second)
+	}
+}

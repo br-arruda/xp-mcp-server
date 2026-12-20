@@ -28,7 +28,8 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
 	`"program_notices" says that another git was found: tell the person, and choose only with their yes; or that the binary of this server is now another version: ` +
-	`tell the person both versions, and that restarting the assistant puts the new one in use. ` +
+	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
+	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
 	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
 	`"deprecation_notices" says that a tool goes away in a later release: use what it names in its place, and tell the person. ` +
@@ -37,8 +38,8 @@ A person may change the files by hand: "problems" in an answer says what has to 
 
 const projectFound = "of a project of this repository"
 
-const iterationPoints = "its points: points, the sum of those of its stories and bugs, points_done, of those that are done, and items_without_estimate, " +
-	"the stories and bugs that have no points and so are in no sum; spikes, which have a time box, and discarded items are left out"
+const iterationPoints = "its points: points, the sum of those of its stories, points_done, of those that are done, and items_without_estimate, " +
+	"the stories that have no points and so are in no sum; spikes and bugs, which have no points, and discarded stories are left out"
 
 const staleVersion = "When the item changed since its version was read, nothing changes, and the refusal carries it as it is now, with its version."
 

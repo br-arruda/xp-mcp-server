@@ -112,6 +112,9 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 	program.Use(program.Choice{})
 	core.SetRelease(version)
 	status := runCommand(name, args, stdout, stderr)
+	if updatesTheSkills(args) {
+		answerIsLost = updateTheSkills(name, stderr) != nil || answerIsLost
+	}
 	// Unlike the notices, a warning is in no answer for a program, so it is told whatever the format.
 	answerIsLost = tellWarnings(name, stderr) != nil || answerIsLost
 	if !noticesAreTold {
@@ -248,6 +251,7 @@ func serveMCP(args []string, _ io.Writer) error {
 	if started, err := startedFrom(); err == nil {
 		program.WatchSelf(started, buildDescription())
 	}
+	program.NoticeAlso(skillNotices)
 	serves := server.New(workingDir, buildDescription())
 	return serves.Run(context.Background(), serves.Over(os.Stdin, os.Stdout))
 }

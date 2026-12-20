@@ -245,7 +245,7 @@ func TestTheInstalledSkillSaysTheCommandThatUpdatesItWithTheNameOfTheProgramAndO
 		}
 
 		skill, err := os.ReadFile(filepath.Join(home, ".agents", "skills", install.skill, "SKILL.md"))
-		want := "tell the user:\n`" + install.command + "` updates this skill, and restarting the assistant updates the server."
+		want := "tell the user:\n`" + install.command + "` updates this skill, which the next command of xp also does by itself,\nand restarting the assistant updates the server."
 		if err != nil || !strings.Contains(string(skill), want) {
 			t.Errorf("the skill %s installed by %s (%v) does not say %q:\n%.1200s", install.skill, install.program, err, want, skill)
 		}
