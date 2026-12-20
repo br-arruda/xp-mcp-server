@@ -583,3 +583,17 @@ func skillInPlace(home, skill string) string {
 		"Already there: the skill \"" + skill + "\" of xp development build in " + filepath.Join(home, ".agents", "skills", skill) + "\n" +
 		"Already there: the link to the skill from " + filepath.Join(home, ".claude", "skills", skill) + "\n"
 }
+
+func TestTheHelpOfInstallSkillSaysThatItGoesAwayAndNameAndSkillNameAreGivenOnlyOnce(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+
+	help, _, _ := runXP(t, t.TempDir(), "install", "skill", "--help")
+	_, refused, status := runXP(t, t.TempDir(), "install", "skill", "--name", "a", "--skill-name", "b")
+
+	if want := "xp install skill goes away in xp 0.10.0; use xp setup --only skill in its place."; !strings.Contains(help, want) {
+		t.Errorf("the help of xp install skill is %q, want %q in it", help, want)
+	}
+	if want := "--name and --skill-name are one flag; give only one of them"; status != 2 || !strings.Contains(refused, want) {
+		t.Errorf("xp install skill with --name and --skill-name exited %d saying %q, want 2 and %q", status, refused, want)
+	}
+}

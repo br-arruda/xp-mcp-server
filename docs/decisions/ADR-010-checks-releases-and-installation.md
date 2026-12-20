@@ -34,8 +34,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
 - **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
   away still works in the release that announces it, with a warning that names what takes its place and the release that
-  removes it, the next one. The command line writes it to the standard error, after the answer; the server puts it in
-  `deprecation_notices` of each answer and refusal of the tool, and first in its description. Both take it from
+  removes it, the next one. The command line writes it to the standard error, after the answer, in every format, and in
+  the help of the command or the flag; the server puts it in `deprecation_notices` of each answer of the tool, as a line
+  of each of its refusals, which are text, and first in its description. Both take it from
   `internal/deprecation`, where a command, a flag or a tool is marked once with what takes its place and that release. A
   field of the records changes only with a new model of the records (ADR-011), which says how records move between models.
 - **The program says its version:** `xp --version` prints the version, the commit and the date

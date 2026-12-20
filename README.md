@@ -625,13 +625,15 @@ records it writes.
 
 **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
 away still works in the release that announces it, with a warning that names what takes its place and the release that
-removes it, the next one. At the command line the warning goes to the standard error, as in:
+removes it, the next one. At the command line the warning goes to the standard error, also with `--output json`, `yaml`,
+`csv` or `tsv`, and the help of the command or the flag says it too, as in:
 
 ```text
 xp: Warning: --old goes away in xp 1.4.0; use --new in its place
 ```
 
-The server says it in `deprecation_notices`, in each answer and refusal of that tool, and first in its description. A field
+The server says it in `deprecation_notices` of each answer of that tool, as a line of each of its refusals, which are text,
+and first in its description. A field
 of the records changes only with a new model of the records ([Two machines](#two-machines)), whose numbering is apart from
 that of the releases: a change in how releases are numbered changes no model.
 

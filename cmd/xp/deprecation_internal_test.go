@@ -89,3 +89,56 @@ func TestAFlagThatGoesAwayIsStillGivenOnlyOnce(t *testing.T) {
 		t.Errorf("xp old exited %d saying %q, want 2 and %q", status, stderr.String(), want)
 	}
 }
+
+func TestAFlagThatGoesAwayWarnsOnTheStandardErrorInEveryFormatAndLeavesTheAnswerAsItIs(t *testing.T) {
+	aCommandOnlyForTests(t, "old", func(args []string, stdout io.Writer) error {
+		flags := flag.NewFlagSet("old", flag.ContinueOnError)
+		output := outputFlagOfAList(flags)
+		flags.Bool("quiet", false, "say less")
+		flags.Bool("silent", false, "say less")
+		goingAwayFlag(flags, "quiet", "--silent", "0.10.0")
+		if err := parse(flags, args); err != nil {
+			return err
+		}
+		answer := map[string]string{"said": "done"}
+		return writeList(stdout, *output, answer, sheet{columns: []string{"said"}, rows: [][]string{{"done"}}}, nil, printf(stdout, "done\n"))
+	})
+	want := "xp: Warning: --quiet goes away in xp 0.10.0; use --silent in its place\n"
+	for _, format := range []string{"text", "json", "yaml", "csv"} {
+		var stdout, stderr strings.Builder
+
+		status := run("xp", []string{"old", "--quiet", "--output", format}, &stdout, &stderr)
+
+		if status != 0 || stderr.String() != want {
+			t.Errorf("xp old --output %s exited %d saying %q on the standard error, want 0 and %q", format, status, stderr.String(), want)
+		}
+		if !strings.Contains(stdout.String(), "done") || strings.Contains(stdout.String(), "goes away") {
+			t.Errorf("xp old --output %s printed %q, want the answer alone", format, stdout.String())
+		}
+	}
+}
+
+func TestTheHelpOfACommandThatGoesAwaySaysWhatTakesItsPlace(t *testing.T) {
+	aCommandOnlyForTests(t, "old", goingAway(deprecation.GoingAway{What: "xp old", InPlaceOf: "xp new", RemovedIn: "0.10.0"},
+		func(args []string, _ io.Writer) error {
+			return parse(flag.NewFlagSet("old", flag.ContinueOnError), args)
+		}))
+	var stdout, stderr strings.Builder
+
+	run("xp", []string{"old", "--help"}, &stdout, &stderr)
+
+	if want := "xp old goes away in xp 0.10.0; use xp new in its place."; !strings.Contains(stdout.String(), want) {
+		t.Errorf("the help is %q, want %q in it", stdout.String(), want)
+	}
+}
+
+func TestAFlagThatGoesAwayAndTheOneThatTakesItsPlaceAreOneFlagGivenOnlyOnce(t *testing.T) {
+	aCommandWithFlagsThatGoAway(t)
+	var stdout, stderr strings.Builder
+
+	status := run("xp", []string{"old", "--name", "a", "--skill-name", "b"}, &stdout, &stderr)
+
+	if want := "--name and --skill-name are one flag; give only one of them"; status != 2 || !strings.Contains(stderr.String(), want) {
+		t.Errorf("xp old exited %d saying %q, want 2 and %q", status, stderr.String(), want)
+	}
+}
