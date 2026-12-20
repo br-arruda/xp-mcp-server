@@ -36,7 +36,11 @@ func ofThePerson() []string {
 
 // remoteTime is what is left of the limit of a network step. It is spent only while git waits on the
 // remote, so neither the work of git here nor the wait for a lock takes it, however loaded the machine is.
-type remoteTime struct{ left time.Duration }
+type remoteTime struct{ limit, left time.Duration }
+
+func newRemoteTime(limit time.Duration) *remoteTime { return &remoteTime{limit, limit} }
+
+func (r *remoteTime) spent() time.Duration { return r.limit - r.left }
 
 func (r *remoteTime) spend(wait func(context.Context) error) error {
 	if r.left <= 0 {

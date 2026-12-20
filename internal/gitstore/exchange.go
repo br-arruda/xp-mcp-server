@@ -17,8 +17,9 @@ const (
 	knownRefs   = "refs/xp/known"
 )
 
-// The limits of the network step, which count only the time that git waits on the remote. A read fetches when the last fetch is older than recent; after a
-// failure that made somebody wait, nobody waits again before pause.
+// The limits of the network step, which count only the time that git waits on the remote, as slow does. A
+// read fetches when the last fetch is older than recent; after a failure in which the remote made somebody
+// wait, nobody waits again before pause.
 var (
 	networkLimit = 10 * time.Second
 	syncLimit    = 2 * time.Minute
@@ -257,9 +258,9 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 			defer func() { _ = lock.Close() }()
 		}
 	}
-	started := time.Now()
+	remote := newRemoteTime(limit)
 	if err == nil {
-		err = s.meet(&remoteTime{limit}, now, asked, &out)
+		err = s.meet(remote, now, asked, &out)
 	}
 	at, lost := s.unlocked().position()
 	out.Waiting = at.ahead
@@ -283,7 +284,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		left.Stuck = at.mark() + at.head
 	} else if err != nil {
 		left.Fetched = time.Time{}
-		if time.Since(started) >= slow {
+		if remote.spent() >= slow {
 			left.PausedUntil = time.Now().Add(pause)
 		}
 	}

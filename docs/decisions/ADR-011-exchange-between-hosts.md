@@ -16,8 +16,8 @@ last time was more than a minute ago. Only the start of an item goes to the remo
 step has a limit, 10 seconds, or 2 minutes when asked for with `xp sync` or `sync_records`, which counts
 only the time spent waiting on the remote, in its fetches and pushes: neither the work of git here nor the
 wait for a lock spends it, so a loaded machine is not taken for a remote that did not answer. Who waits for
-another command at work with the remote waits as long as for the lock of the records. After a failure that
-made somebody wait, the next commands do not try again for a minute. No lock of the records is held while
+another command at work with the remote waits as long as for the lock of the records. After a failure in
+which the remote made somebody wait, counted the same way, the next commands do not try again for a minute. No lock of the records is held while
 the network is used.
 
 **The way there** is the `git` of the person, with its configuration and credentials, and with nobody to

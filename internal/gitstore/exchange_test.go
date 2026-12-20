@@ -257,6 +257,24 @@ func TestTheLimitOfTheRemoteCountsNeitherTheWorkHereNorTheWaitForALock(t *testin
 	here.mustExchange(t)
 }
 
+func TestAFailureOfTheRemoteThatMadeNobodyWaitPausesNothingOnALoadedMachine(t *testing.T) {
+	here, _, remote := twoHosts(t)
+	gitstore.SlowAfter(t, time.Second)
+	away := remote + ".away"
+	if err := os.Rename(remote, away); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, here.Store, "change 1", story, titled("offline"))
+	gittest.BeforeGit(t, "rev-list", "sleep 1")
+
+	checkSays(t, here.Exchange(), 1, "does not appear to be a git repository")
+
+	if err := os.Rename(away, remote); err != nil {
+		t.Fatal(err)
+	}
+	here.mustExchange(t)
+}
+
 func TestAnotherCommandWritesWhileTheNetworkHangsAndWhatItWroteGoesWithTheOther(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	folder := t.TempDir()
