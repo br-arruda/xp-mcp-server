@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -66,11 +67,15 @@ func checkHooksAnswer(t *testing.T, root, answer string) {
 	}
 }
 
-func TestSetupPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
+func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
 	checkout, root, calls := onANewHostWith(t, "true")
 
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\" of xp development build",
+		" in "+filepath.Join(home, ".agents", "skills", "xp")+"\n",
+		"Linked the skill from "+filepath.Join(home, ".claude", "skills", "xp")+"\n")
 	checkSeen(t, seen, status, 0, root, "gitleaks, pre-commit-hooks and markdownlint-cli2", "a second longer", "[y/N]", "pre-commit ["+preCommitOf(t)+"]: ",
 		"Created the repository of the records in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
 	checkCalls(t, calls, root+downloadsShown, root+" install")
@@ -83,8 +88,10 @@ func TestSetupPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllI
 	}
 
 	seen, status = atATerminal(t, checkout, "", "setup")
+	// The binary at the terminal says the commit it was built from, which a run in the test does not.
+	seen = regexp.MustCompile(` \(commit [0-9a-f]+, tree (clean|modified)\)`).ReplaceAllString(seen, "")
 
-	want := "Already there: the repository of the records in " + root + "\nAlready there: .gitignore\nAlready there: .pre-commit-config.yaml\n" +
+	want := skillInPlace(home, "xp") + "Already there: the repository of the records in " + root + "\nAlready there: .gitignore\nAlready there: .pre-commit-config.yaml\n" +
 		"Already there: .markdownlint.yaml\nAlready there: the hooks on this machine\nAll is in place.\n"
 	if seen != want || status != 0 {
 		t.Errorf("the second time printed %q with exit status %d, want %q", seen, status, want)
@@ -134,7 +141,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 		Done    []string
 		InPlace []string `json:"in_place"`
 	}
-	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 4 {
+	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 10 {
 		t.Errorf("xp setup --output json printed %s (%v)", printed, err)
 	}
 	checkCalls(t, calls, root+downloadsShown, root+" install")
@@ -347,7 +354,7 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	checkNothingIsObeyed(t, seen)
 	checkCalls(t, calls, root+downloadsShown, root+" install")
 	mustRun(t, checkout, "create", "iteration", "Second")
-	checkSeen(t, mustRun(t, checkout, "setup"), 0, 0, "All is in place.")
+	checkSeen(t, mustRun(t, checkout, "setup", "--only", "hooks"), 0, 0, "All is in place.")
 }
 
 func TestANoToHooksThatChangedHasXPWriteWithNone(t *testing.T) {
@@ -522,4 +529,78 @@ func TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName(t *testing.T
 	}
 	stays, _, status := runXP(t, checkout, "setup")
 	checkSeen(t, stays, status, 0, "\n.gitleaks.toml, gone:\n@@", "\n-[allowlist]\n")
+}
+
+func TestSetupOutsideARepositoryOfCodeInstallsTheSkillAndSaysHowToCreateOrBringTheRecords(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	folder := t.TempDir()
+
+	stdout, stderr, status := runXP(t, folder, "setup")
+
+	checkSeen(t, stdout, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\"",
+		"\nThe records were not set up, because "+folder+" is not inside a git repository; in the repository of your code, xp setup creates them,",
+		"or brings those of another machine when its remote is in ~/.config/xp/config.toml, as in remote = \"git@example.com:acme/records.git\"\n")
+	if stderr != "" {
+		t.Errorf("xp setup outside a repository said %q on the standard error, want nothing", stderr)
+	}
+	assertTheSkillIsInstalled(t, filepath.Join(home, ".agents", "skills", "xp"), "xp")
+	if _, err := os.Lstat(filepath.Join(home, ".local", "share", "xp")); !os.IsNotExist(err) {
+		t.Errorf("xp setup outside a repository created the records (%v)", err)
+	}
+}
+
+func TestSetupOnlySkillLooksAtNoRecordsAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
+	checkout, root, calls := onANewHostWith(t, "true")
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+
+	printed := mustRun(t, checkout, "setup", "--only", "skill")
+
+	checkSeen(t, printed, 0, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\"")
+	if strings.Contains(printed, "records") || strings.Contains(printed, "hooks") {
+		t.Errorf("xp setup --only skill printed %q, want nothing of the records nor of the hooks", printed)
+	}
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		t.Errorf("xp setup --only skill created the records (%v)", err)
+	}
+	checkCalls(t, calls)
+	if again := mustRun(t, checkout, "setup", "--only", "skill"); again != skillInPlace(home, "xp")+"All is in place.\n" {
+		t.Errorf("xp setup --only skill the second time printed %q", again)
+	}
+}
+
+func TestSetupOnlyHooksLeavesTheSkillOut(t *testing.T) {
+	checkout, root, _ := onANewHostWith(t, "true")
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+
+	printed := mustRun(t, checkout, "setup", "--only", "hooks")
+
+	checkSeen(t, printed, 0, 0, "Created the repository of the records in "+root+"\n", "Wrote .gitignore\n")
+	if strings.Contains(printed, "skill") || strings.Contains(printed, "agent") {
+		t.Errorf("xp setup --only hooks printed %q, want nothing of the skill nor of its agents", printed)
+	}
+	for _, place := range []string{".agents", ".claude", ".codex"} {
+		if _, err := os.Lstat(filepath.Join(home, place)); !os.IsNotExist(err) {
+			t.Errorf("xp setup --only hooks wrote to %s (%v)", place, err)
+		}
+	}
+}
+
+func TestSetupWithAPartThatIsNoneOrWithFlagsOfThePartLeftOutIsAWrongUse(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	for args, says := range map[string]string{
+		"--only story":                    `--only "story" is not a part of setup: give skill or hooks`,
+		"--only skill --accept-hooks":     "--accept-hooks is of the records, which --only skill leaves out",
+		"--only skill --decline-hooks":    "--decline-hooks is of the records, which --only skill leaves out",
+		"--only skill --project website":  "--project is of the records, which --only skill leaves out",
+		"--only hooks --skill-name other": "--skill-name is of the skill, which --only hooks leaves out",
+	} {
+		stdout, stderr, status := runXP(t, t.TempDir(), append([]string{"setup"}, strings.Fields(args)...)...)
+
+		if stdout != "" || status != 2 || !strings.Contains(stderr, says) {
+			t.Errorf("xp setup %s: printed %q, error output %q, exit status %d; want nothing, %q and 2", args, stdout, stderr, status, says)
+		}
+	}
+	if written := snapshot(t, home); len(written) != 1 {
+		t.Errorf("the wrong uses wrote %v", written)
+	}
 }

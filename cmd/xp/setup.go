@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -17,36 +18,114 @@ type hooksAnswer struct {
 	command string
 }
 
-func setUpRecords(args []string, stdout io.Writer) error {
+// The parts of setup that --only chooses.
+const (
+	skillPart = "skill"
+	hooksPart = "hooks"
+)
+
+func setUpTheMachine(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	project, output := settingsFlags(flags)
 	var answer hooksAnswer
 	flags.BoolVar(&answer.accept, "accept-hooks", false, "install the hooks on this machine with no question; only with the yes of the person")
 	flags.BoolVar(&answer.decline, "decline-hooks", false, "install no hooks on this machine, and ask nothing")
-	if err := parse(flags, args); err != nil {
+	only := flags.String("only", "", "set up only one part: "+skillPart+", the skill and its agents, or "+hooksPart+", the repository of the records and its hooks")
+	name := skillNameFlag(flags)
+	err := parse(flags, args)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, linked from ~/.claude/skills/<name>, " +
+			"and its agents <name>-writer and <name>-reviewer in ~/.claude/agents and ~/.codex/agents; a folder, a link or an agent that xp did not write is never replaced. " +
+			"Then it completes the repository of the records of the project, or creates it, and asks about its hooks on this machine. " +
+			"Run again, it says what was already in place and what it changed."
+		return asked
+	}
+	if err != nil {
 		return err
+	}
+	if err := checkParts(flags, *only, answer); err != nil {
+		return err
+	}
+	if err := checkSkillName(*name); err != nil {
+		return err
+	}
+	answer.command = setupCommand(*only, *name, *project)
+	var skill core.Setup
+	var failed error
+	if *only != hooksPart {
+		failed = installSkill(*name, &skill)
+	}
+	setup := skill
+	if *only != skillPart {
+		// The records are a part that may be left for later only when nothing was asked of them.
+		required := *only == hooksPart || answer.accept || answer.decline || *project != ""
+		records, reached, err := setUpRecords(answer, *project, required)
+		if !reached && *only == hooksPart {
+			return err
+		}
+		setup = records
+		setup.Done, setup.InPlace, setup.Left = append(skill.Done, records.Done...), append(skill.InPlace, records.InPlace...), append(skill.Left, records.Left...)
+		failed = errors.Join(failed, err)
+	}
+	// What was done before a failure is told also when it fails.
+	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup, failed == nil) }), failed)
+}
+
+// setupCommand is the command that was run, with no answer about the hooks, to run it again.
+func setupCommand(only, name, project string) string {
+	command := "xp setup"
+	if only == hooksPart {
+		command += " --only " + hooksPart
+	}
+	if name != defaultSkillName {
+		command += " --skill-name " + name
+	}
+	if project != "" {
+		command += " --project " + project
+	}
+	return command
+}
+
+// checkParts refuses a flag of the part that --only leaves out.
+func checkParts(flags *flag.FlagSet, only string, answer hooksAnswer) error {
+	if only != "" && only != skillPart && only != hooksPart {
+		return invalidValue{fmt.Sprintf("--only %q is not a part of setup: give %s or %s", only, skillPart, hooksPart)}
 	}
 	if answer.accept && answer.decline {
 		return misuse{"give only one of --accept-hooks and --decline-hooks"}
 	}
-	answer.command = "xp setup"
-	if *project != "" {
-		answer.command += " --project " + *project
-	}
+	var leftOut error
+	flags.Visit(func(given *flag.Flag) {
+		switch {
+		case only == skillPart && slices.Contains([]string{"accept-hooks", "decline-hooks", "project"}, given.Name):
+			leftOut = misuse{"--" + given.Name + " is of the records, which --only " + skillPart + " leaves out"}
+		case only == hooksPart && given.Name == "skill-name":
+			leftOut = misuse{"--skill-name is of the skill, which --only " + hooksPart + " leaves out"}
+		}
+	})
+	return leftOut
+}
+
+// setUpRecords answers whether it reached the repository of the records, to tell what it did there. Outside a
+// repository of code, and only when it is not required, it tells how to have the records.
+func setUpRecords(answer hooksAnswer, project string, required bool) (core.Setup, bool, error) {
 	workspace, err := openToWrite()
+	if outside, is := errors.AsType[core.NoRepository](err); is && !required {
+		return core.Setup{Left: []string{"the records were not set up, because " + outside.Error() + "; in the repository of your code, xp setup creates them, " +
+			`or brings those of another machine when its remote is in ~/.config/xp/config.toml, as in remote = "git@example.com:acme/records.git"`}}, true, nil
+	}
 	if err != nil {
-		return err
+		return core.Setup{}, false, err
 	}
 	if answer.decline {
 		workspace = workspace.WithoutHooks()
 	}
-	setup, err := workspace.SetUp(*project)
+	setup, err := workspace.SetUp(project)
 	if err != nil {
-		return err
+		return core.Setup{}, false, err
 	}
-	// What was done before the hooks is told also when they fail.
-	refused := answer.settle(&setup)
-	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup, refused == nil) }), refused)
+	return setup, true, answer.settle(&setup)
 }
 
 func (a hooksAnswer) settle(setup *core.Setup) error {
@@ -162,6 +241,9 @@ func writeSetup(stdout io.Writer, setup core.Setup, isWhole bool) error {
 	}
 	if isWhole && len(setup.Done)+len(setup.Left) == 0 {
 		lines = append(lines, "All is in place.")
+	}
+	if len(lines) == 0 {
+		return nil
 	}
 	_, err := fmt.Fprintln(stdout, strings.Join(lines, "\n"))
 	return err

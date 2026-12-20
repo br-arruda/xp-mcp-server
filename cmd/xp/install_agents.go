@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,8 +12,12 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
+
+// unchanged is what writeAgent answers of a file that was already as xp writes it.
+const unchanged = "Unchanged"
 
 // agentMark opens the first line of every agent file xp writes, after the line that opens the front matter
 // of an agent of Claude Code: a file without it there was written by someone else and is left as it is.
@@ -49,8 +52,8 @@ func codexAgents(home string) string {
 }
 
 // installAgents writes the writer and the reviewer of the skill named skill, installed in installed, for
-// each assistant, and says for each file what it did. update is the command that installs them again.
-func installAgents(home, skill, installed, update string, stdout io.Writer) error {
+// each assistant, and tells in told what it did with each file. update is the command that installs them again.
+func installAgents(home, skill, installed, update string, told *core.Setup) error {
 	mark := agentMark + " " + buildDescription() + `; "` + update + `" writes this file again.`
 	for _, role := range agentRoles {
 		agent, err := carriedAgent(role, skill, filepath.Join(installed, "references"))
@@ -67,14 +70,15 @@ func installAgents(home, skill, installed, update string, stdout io.Writer) erro
 			if err != nil {
 				return err
 			}
-			if done == "" {
-				_, err = fmt.Fprintf(stdout, "Left %s as it is, as xp did not write it: remove it and run %s again to install the agent %s for %s there\n",
-					path, update, agent.name, assistant.title)
-			} else {
-				_, err = fmt.Fprintf(stdout, "%s the agent %s for %s in %s\n", done, agent.name, assistant.title, path)
-			}
-			if err != nil {
-				return err
+			described := fmt.Sprintf("the agent %s for %s in %s", agent.name, assistant.title, path)
+			switch done {
+			case "":
+				told.Left = append(told.Left, fmt.Sprintf("left %s as it is, as xp did not write it: remove it and run %s again to install the agent %s for %s there",
+					path, update, agent.name, assistant.title))
+			case unchanged:
+				told.InPlace = append(told.InPlace, described)
+			default:
+				told.Done = append(told.Done, done+" "+described)
 			}
 		}
 	}
@@ -125,7 +129,7 @@ func codexAgent(agent agent, mark string) ([]byte, error) {
 }
 
 // writeAgent writes content to path unless something xp did not write is there, and answers what it did:
-// "Installed", "Updated", "Unchanged", or nothing when it left what is there as it was. A link is never
+// "Installed", "Updated", unchanged, or nothing when it left what is there as it was. A link is never
 // followed, whatever it points to.
 func writeAgent(path string, content []byte) (string, error) {
 	info, err := os.Lstat(path)
@@ -145,7 +149,7 @@ func writeAgent(path string, content []byte) (string, error) {
 	case !bytes.HasPrefix(bytes.TrimPrefix(earlier, []byte("---\n")), []byte(agentMark+" ")):
 		return "", nil
 	case bytes.Equal(earlier, content):
-		return "Unchanged", nil
+		return unchanged, nil
 	}
 	return "Updated", replaceAgent(path, content)
 }

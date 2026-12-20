@@ -7,7 +7,7 @@ description: Extreme Programming with the records kept by the xp MCP server. Use
 
 Version of this skill: none, as xp did not install it. The xp server says its own in its
 instructions. When the two differ, or the server says none, tell the user:
-`xp install skill` updates this skill, and restarting the assistant updates the server.
+`xp setup --only skill` updates this skill, and restarting the assistant updates the server.
 When `program_notices` says that the binary of the server is now another version, tell the user
 both versions, and that restarting the assistant puts the new one in use.
 

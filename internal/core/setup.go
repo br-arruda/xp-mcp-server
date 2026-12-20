@@ -12,7 +12,7 @@ import (
 
 // Setup is what was done to the repository of the records, what was already there, and what is left for the person.
 type Setup struct {
-	Folder  string   `json:"folder"`
+	Folder  string   `json:"folder,omitempty"`
 	Done    []string `json:"done,omitempty"`
 	InPlace []string `json:"in_place,omitempty"`
 	Left    []string `json:"left,omitempty"`

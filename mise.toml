@@ -55,5 +55,5 @@ run = [
   'mkdir -p "$HOME/.local/bin"',
   'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
   'echo "Installed the development build at $HOME/.local/bin/xp-dev"',
-  '"$HOME/.local/bin/xp-dev" install skill --name xp-dev',
+  '"$HOME/.local/bin/xp-dev" setup --only skill --skill-name xp-dev',
 ]

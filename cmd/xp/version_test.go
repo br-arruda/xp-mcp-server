@@ -55,8 +55,8 @@ func assertTheServerAndTheSkillSay(t *testing.T, built, description string) {
 	}
 
 	home := gittest.IsolateOnANewHost(t)
-	if output, err := exec.Command(built, "install", "skill").CombinedOutput(); err != nil {
-		t.Fatalf("xp install skill: %v\n%s", err, output)
+	if output, err := exec.Command(built, "setup", "--only", "skill").CombinedOutput(); err != nil {
+		t.Fatalf("xp setup --only skill: %v\n%s", err, output)
 	}
 	skill, err := os.ReadFile(filepath.Join(home, ".agents", "skills", "xp", "SKILL.md"))
 	if want := "\nVersion of this skill: " + description + ". "; err != nil || !strings.Contains(string(skill), want) {

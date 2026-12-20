@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/deprecation"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
 )
@@ -54,8 +55,8 @@ projects, iterations and items with csv or tsv.
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
   recover [story|spike|bug]              bring a deleted story, spike or bug back with the status it had
   sync                                   send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
-  setup                                  complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine
-  install skill                          install the skill this build carries, which tells the assistant how to use the server
+  setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
+  install skill                          goes away in xp 0.10.0: use setup --only skill
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
 Run "%[1]s --version" to see which build of %[1]s this is.`
@@ -96,9 +97,9 @@ var subcommands = map[string]subcommand{
 	"close":   closeRecord,
 	"delete":  deleteItem,
 	"recover": recoverItem,
-	"install": install,
+	"install": goingAway(deprecation.GoingAway{What: "xp install skill", InPlaceOf: "xp setup --only skill", RemovedIn: installGoesAwayIn}, install),
 	"sync":    syncRecords,
-	"setup":   setUpRecords,
+	"setup":   setUpTheMachine,
 }
 
 func main() {
