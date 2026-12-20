@@ -1,0 +1,229 @@
+package handover_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/handover"
+)
+
+const (
+	claudeCommand = "claude mcp add --scope user xp -- xp mcp"
+	codexCommand  = "codex mcp add xp -- xp mcp"
+)
+
+// aMachine has a home and a repository of code of its own, where the PATH finds only what is given.
+func aMachine(t *testing.T, inPath ...string) handover.Machine {
+	t.Helper()
+	return handover.Machine{
+		Home: t.TempDir(), Repository: t.TempDir(), Name: "xp", Command: "xp",
+		InPath: func(program string) bool {
+			for _, one := range inPath {
+				if one == program {
+					return true
+				}
+			}
+			return false
+		},
+	}
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkSteps(t *testing.T, machine handover.Machine, want ...handover.Step) {
+	t.Helper()
+	got := machine.Steps()
+	if len(got) == 0 && len(want) == 0 {
+		return
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the steps are\n%#v\nwant\n%#v", got, want)
+	}
+}
+
+func missing(what, command string) handover.Step {
+	return handover.Step{What: what, State: handover.Missing, Command: command}
+}
+
+func TestAnAssistantThatIsNotInstalledIsNotListed(t *testing.T) {
+	checkSteps(t, aMachine(t))
+}
+
+func TestClaudeCodeWithNoServerOfXPIsToldTheCommandThatRegistersIt(t *testing.T) {
+	inPath := aMachine(t, "claude")
+	checkSteps(t, inPath, missing("register xp in Claude Code", claudeCommand))
+
+	withItsFile := aMachine(t)
+	write(t, filepath.Join(withItsFile.Home, ".claude.json"), `{"mcpServers": {"other": {"command": "npx", "args": ["other", "mcp"]}}}`)
+	checkSteps(t, withItsFile, missing("register xp in Claude Code", claudeCommand))
+}
+
+func TestClaudeCodeIsNotListedWhenAServerRunsThisProgramInAnyPlaceItReads(t *testing.T) {
+	for _, test := range []struct{ name, file, content string }{
+		{"of the person", ".claude.json", `{"mcpServers": {"records": {"type": "stdio", "command": "xp", "args": ["mcp"]}}}`},
+		{"by its full path", ".claude.json", `{"mcpServers": {"xp": {"command": "/opt/bin/xp", "args": ["mcp"]}}}`},
+		{"of this repository", ".claude.json", `{"projects": {"REPOSITORY": {"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}}}`},
+		{"of the project", "REPOSITORY/.mcp.json", `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			machine := aMachine(t, "claude")
+			path := strings.ReplaceAll(filepath.Join(machine.Home, test.file), filepath.Join(machine.Home, "REPOSITORY"), machine.Repository)
+			write(t, path, strings.ReplaceAll(test.content, "REPOSITORY", machine.Repository))
+
+			checkSteps(t, machine)
+		})
+	}
+}
+
+func TestAServerOfAnotherProgramOrOfAnotherRepositoryIsNotThisOne(t *testing.T) {
+	for _, content := range []string{
+		`{"mcpServers": {"xp": {"command": "xp", "args": ["serve"]}}}`,
+		`{"mcpServers": {"xp": {"command": "xp-dev", "args": ["mcp"]}}}`,
+		`{"mcpServers": {"xp": {"type": "http", "url": "https://example.com/xp"}}}`,
+		`{"projects": {"/elsewhere": {"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}}}`,
+	} {
+		machine := aMachine(t, "claude")
+		write(t, filepath.Join(machine.Home, ".claude.json"), content)
+
+		checkSteps(t, machine, missing("register xp in Claude Code", claudeCommand))
+	}
+}
+
+func TestTheDevelopmentBuildIsRegisteredByItsNameAndByItsPathWhenThePATHDoesNotFindIt(t *testing.T) {
+	machine := aMachine(t, "claude")
+	machine.Name, machine.Command = "xp-dev", "/home/ana/build/xp-dev"
+	write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
+
+	checkSteps(t, machine, missing("register xp-dev in Claude Code", "claude mcp add --scope user xp-dev -- /home/ana/build/xp-dev mcp"))
+
+	write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"xp-dev": {"command": "xp-dev", "args": ["mcp"]}}}`)
+	checkSteps(t, machine)
+}
+
+func TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
+	machine := aMachine(t)
+	file := filepath.Join(machine.Home, ".claude.json")
+	write(t, file, `{"mcpServers": `)
+
+	steps := machine.Steps()
+
+	if len(steps) != 1 || steps[0].State != handover.Unknown || steps[0].Command != claudeCommand || !strings.HasPrefix(steps[0].Why, file+" cannot be read: ") {
+		t.Errorf("the steps are %#v, want one unknown, saying why, with %q", steps, claudeCommand)
+	}
+
+	write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
+	checkSteps(t, machine)
+}
+
+func TestCodexIsInstalledWhenThePATHFindsItOrItsHomeHasMoreThanTheAgentsOfXP(t *testing.T) {
+	onlyAgents := aMachine(t)
+	write(t, filepath.Join(onlyAgents.Home, ".codex", "agents", "xp-writer.toml"), "name = \"xp-writer\"\n")
+	checkSteps(t, onlyAgents)
+
+	write(t, filepath.Join(onlyAgents.Home, ".codex", "auth.json"), "{}")
+	checkSteps(t, onlyAgents, missing("register xp in Codex", codexCommand))
+
+	checkSteps(t, aMachine(t, "codex"), missing("register xp in Codex", codexCommand))
+}
+
+func TestCodexIsNotListedWhenAServerOfItsConfigurationRunsThisProgram(t *testing.T) {
+	machine := aMachine(t, "codex")
+	machine.CodexHome = filepath.Join(t.TempDir(), "codex")
+	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), "[mcp_servers.xp]\ncommand = \"xp\"\nargs = [\"mcp\"]\n")
+	checkSteps(t, machine, missing("register xp in Codex", codexCommand))
+
+	write(t, filepath.Join(machine.CodexHome, "config.toml"), "model = \"o9\"\n\n[mcp_servers.records]\ncommand = \"/usr/local/bin/xp\"\nargs = [\"mcp\"]\n")
+	checkSteps(t, machine)
+}
+
+func TestAConfigurationOfCodexThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
+	machine := aMachine(t, "codex")
+	file := filepath.Join(machine.Home, ".codex", "config.toml")
+	write(t, file, "[mcp_servers.xp\n")
+
+	steps := machine.Steps()
+
+	if len(steps) != 1 || steps[0].State != handover.Unknown || steps[0].Command != codexCommand || !strings.HasPrefix(steps[0].Why, file+" cannot be read: ") {
+		t.Errorf("the steps are %#v, want one unknown, saying why, with %q", steps, codexCommand)
+	}
+}
+
+const miseLines = `[tool_alias]
+xp = "github:br-arruda/xp-mcp-server"
+
+[settings]
+minimum_release_age_excludes = ["xp"]
+
+[tools.xp]
+version = "latest"
+bin = "xp"`
+
+func TestARepositoryWithNoFileOfMiseIsToldNothingOfIt(t *testing.T) {
+	outside := aMachine(t)
+	outside.Repository = ""
+	checkSteps(t, outside)
+	checkSteps(t, aMachine(t))
+}
+
+func TestAFileOfMiseWithoutXPIsToldTheLinesOfTheREADMEThatItDoesNotHave(t *testing.T) {
+	machine := aMachine(t)
+	file := filepath.Join(machine.Repository, "mise.toml")
+	write(t, file, "[tools]\ngo = \"1.27\"\n")
+	what := "declare xp in " + file + ", joining the tables it already has"
+	checkSteps(t, machine, missing(what, miseLines))
+
+	write(t, file, "[tool_alias]\nxp = \"github:br-arruda/xp-mcp-server\"\n\n[settings]\nminimum_release_age_excludes = [\"xp\"]\n")
+	checkSteps(t, machine, missing(what, "[tools.xp]\nversion = \"latest\"\nbin = \"xp\""))
+}
+
+func TestXPDeclaredInAFileOfMiseByAnyNameIsNotListed(t *testing.T) {
+	for _, content := range []string{
+		"[tools]\nxp = \"latest\"\n",
+		"[tools]\n\"github:br-arruda/xp-mcp-server\" = \"0.8.0\"\n",
+		"[tool_alias]\nrecords = \"github:br-arruda/xp-mcp-server\"\n\n[tools.records]\nversion = \"latest\"\n",
+	} {
+		machine := aMachine(t)
+		write(t, filepath.Join(machine.Repository, ".mise.toml"), content)
+
+		checkSteps(t, machine)
+	}
+}
+
+func TestAFileOfMiseThatCannotBeReadMakesXPUnknownThere(t *testing.T) {
+	machine := aMachine(t)
+	file := filepath.Join(machine.Repository, "mise.toml")
+	write(t, file, "[tools\n")
+
+	steps := machine.Steps()
+
+	if len(steps) != 1 || steps[0].State != handover.Unknown || steps[0].Command != miseLines || !strings.HasPrefix(steps[0].Why, file+" cannot be read: ") {
+		t.Errorf("the steps are %#v, want one unknown, saying why, with the lines of the README", steps)
+	}
+}
+
+func TestTheRepositoryOfAFolderIsTheNearestThatHoldsGit(t *testing.T) {
+	repository := t.TempDir()
+	write(t, filepath.Join(repository, ".git"), "gitdir: /elsewhere/.git/worktrees/one\n")
+	inside := filepath.Join(repository, "a", "b")
+	if err := os.MkdirAll(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := handover.RepositoryOf(inside); got != repository {
+		t.Errorf("the repository of %s is %q, want %s", inside, got, repository)
+	}
+	if got := handover.RepositoryOf(t.TempDir()); got != "" {
+		t.Errorf("the repository of a folder outside any is %q, want none", got)
+	}
+}
