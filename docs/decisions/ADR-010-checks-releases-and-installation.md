@@ -56,8 +56,10 @@ from `master` with a changelog, and for the installation with mise from the rele
   for Claude Code (`~/.claude/agents/`) and for Codex (`~/.codex/agents/`), from files the
   binary carries, before the skill, and leaves a link or an agent file without its mark as it is. Beside
   the skill, and before it, it installs the small skill `<name>-backlog`, which sends one idea to the backlog
-  (`/xp-backlog high <idea>` in Claude Code, `$xp-backlog high <idea>` in Codex) and loads little: it names the
-  server `<name>` and points to the references of the skill beside it. It is installed, updated and refused as
+  (`/xp-backlog high <idea>` in Claude Code, `$xp-backlog high <idea>` in Codex) and loads little: it points
+  to the references of the skill beside it, and names the server as the program was started (`xp`, or `xp-dev`
+  for the development build), which is the name `xp setup` gives to register it, whatever the name of the skill.
+  It is installed, updated and refused as
   the skill, under the same lock and in the same run; its `SKILL.md` carries no version, so it follows the
   skill and is never taken for one. No skill name ends in `-backlog`, which would take its place.
 - **The skill says its version** in the first lines of its body, in the words of `xp --version`, and

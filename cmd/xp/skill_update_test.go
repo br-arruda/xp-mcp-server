@@ -97,6 +97,9 @@ func TestTheFirstCommandOfAnotherBuildInstallsAgainTheSkillAndItsAgentsWithTheir
 			if marker, err := os.ReadFile(filepath.Join(installed+"-backlog", ".installed-by-xp")); err != nil || string(marker) != thisBuild+"\n" {
 				t.Errorf("the marker of the backlog skill holds %q (%v), want %s", marker, err, thisBuild)
 			}
+			if backlog, err := os.ReadFile(filepath.Join(installed+"-backlog", "SKILL.md")); err != nil || string(backlog) != backlogSkillOf(t, "xp", earlier.name) {
+				t.Errorf("the backlog skill installed again (%v) is\n%s\nwant it named after the skill, with the server named xp", err, backlog)
+			}
 			if _, again, _ := runXP(t, t.TempDir(), "list", "projects"); strings.Contains(again, "Updated the skill") {
 				t.Errorf("the next command said again %q", again)
 			}

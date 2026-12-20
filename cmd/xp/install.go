@@ -300,8 +300,9 @@ func markSkill(installed string) error {
 	return os.WriteFile(filepath.Join(installed, skillMarker), []byte(buildDescription()+"\n"), 0o644)
 }
 
-// writeBacklogSkill writes the backlog skill of the skill named skill, named after it and naming its server and
-// the references of the skill beside it, as the server is registered under the name of the skill.
+// writeBacklogSkill writes the backlog skill of the skill named skill, named after it and pointing to the
+// references of the skill beside it. Its server it names as this program was started, which is the name that
+// setup tells the person to register it under, whatever the name of the skill.
 func writeBacklogSkill(installed, skill string) error {
 	carried, err := fs.ReadFile(skills.Backlog, "xp-backlog/SKILL.md")
 	if err != nil {
@@ -309,7 +310,7 @@ func writeBacklogSkill(installed, skill string) error {
 	}
 	adapted := strings.NewReplacer(
 		"---\nname: xp-backlog\n", "---\nname: "+skill+backlogSuffix+"\n",
-		"the MCP server `xp`", "the MCP server `"+skill+"`",
+		"the MCP server `xp`", "the MCP server `"+startedAs+"`",
 		"](../xp/", "](../"+skill+"/",
 	).Replace(string(carried))
 	if err := os.MkdirAll(installed, 0o755); err != nil {

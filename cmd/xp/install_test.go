@@ -30,7 +30,7 @@ func TestSetupOfTheSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSays
 		t.Errorf("xp setup --only skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
 	assertTheSkillIsInstalled(t, installed, "xp")
-	assertTheBacklogSkillIsInstalled(t, home, "xp")
+	assertTheBacklogSkillIsInstalled(t, home, "xp", "xp")
 	if target, err := os.Readlink(link); err != nil || target != installed {
 		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
 	}
@@ -47,17 +47,12 @@ func skillLines(home, name, verb string) string {
 }
 
 // assertTheBacklogSkillIsInstalled checks that the backlog skill of the skill named skill is installed beside it,
-// linked, named after it, and naming its server and its references.
-func assertTheBacklogSkillIsInstalled(t *testing.T, home, skill string) {
+// linked, named after it, and naming its references and the server, which is registered as program.
+func assertTheBacklogSkillIsInstalled(t *testing.T, home, program, skill string) {
 	t.Helper()
 	name := skill + "-backlog"
 	installed, link := filepath.Join(home, ".agents", "skills", name), filepath.Join(home, ".claude", "skills", name)
-	carried, err := fs.ReadFile(skills.Backlog, "xp-backlog/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := strings.NewReplacer("\nname: xp-backlog\n", "\nname: "+name+"\n", "the MCP server `xp`", "the MCP server `"+skill+"`",
-		"](../xp/", "](../"+skill+"/").Replace(string(carried))
+	want := backlogSkillOf(t, program, skill)
 	if got, err := os.ReadFile(filepath.Join(installed, "SKILL.md")); err != nil || string(got) != want {
 		t.Errorf("the installed %s/SKILL.md (%v) is\n%s\nwant\n%s", name, err, got, want)
 	}
@@ -67,6 +62,16 @@ func assertTheBacklogSkillIsInstalled(t *testing.T, home, skill string) {
 	if target, err := os.Readlink(link); err != nil || target != installed {
 		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
 	}
+}
+
+func backlogSkillOf(t *testing.T, program, skill string) string {
+	t.Helper()
+	carried, err := fs.ReadFile(skills.Backlog, "xp-backlog/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.NewReplacer("\nname: xp-backlog\n", "\nname: "+skill+"-backlog\n", "the MCP server `xp`", "the MCP server `"+program+"`",
+		"](../xp/", "](../"+skill+"/").Replace(string(carried))
 }
 
 func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
@@ -266,7 +271,7 @@ func TestSetupOfTheSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFron
 		t.Errorf("the installed SKILL.md starts %.30q (%v), want the name xp-dev in its front matter", skill, err)
 	}
 	assertTheSkillIsInstalled(t, installed, "xp-dev")
-	assertTheBacklogSkillIsInstalled(t, home, "xp-dev")
+	assertTheBacklogSkillIsInstalled(t, home, "xp", "xp-dev")
 	if target, err := os.Readlink(link); err != nil || target != installed {
 		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
 	}
@@ -290,6 +295,18 @@ func TestTheInstalledSkillSaysTheCommandThatUpdatesItWithTheNameOfTheProgramAndO
 		if err != nil || !strings.Contains(string(skill), want) {
 			t.Errorf("the skill %s installed by %s (%v) does not say %q:\n%.1200s", install.skill, install.program, err, want, skill)
 		}
+	}
+}
+
+func TestTheBacklogSkillNamesTheServerAsTheProgramWasStartedWhateverTheNameOfTheSkill(t *testing.T) {
+	for _, install := range []struct{ program, skill string }{{"xp", "records"}, {"xp-dev", "xp-dev"}, {"xp-dev", "xp"}} {
+		home := gittest.IsolateOnANewHost(t)
+
+		if status := xp.Run(install.program, []string{"setup", "--only", "skill", "--skill-name", install.skill}, io.Discard, io.Discard); status != 0 {
+			t.Fatalf("%s setup --only skill --skill-name %s: exit status %d", install.program, install.skill, status)
+		}
+
+		assertTheBacklogSkillIsInstalled(t, home, install.program, install.skill)
 	}
 }
 
