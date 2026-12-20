@@ -62,8 +62,9 @@ place and what it changed.
 
 It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed
 before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it
-refuses and changes nothing, and `xp setup --skill-name <name>` installs this one under another name: up to 64
-lower-case letters, digits and hyphens, starting with a letter or a digit.
+writes neither the skill nor its agents, still sets up the records, and says so; `xp setup --skill-name <name>`
+installs this one under another name: up to 64 lower-case letters, digits and hyphens, starting with a letter or a
+digit.
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
 a file there that xp did not write, or any link, is left as it is.

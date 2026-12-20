@@ -604,3 +604,23 @@ func TestSetupWithAPartThatIsNoneOrWithFlagsOfThePartLeftOutIsAWrongUse(t *testi
 		t.Errorf("the wrong uses wrote %v", written)
 	}
 }
+
+func TestSetupThatFindsASkillXPDidNotInstallLeavesItAndItsAgentsAndStillSetsUpTheRecords(t *testing.T) {
+	checkout, root, _ := onANewHostWith(t, "true")
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	foreign := filepath.Join(home, ".agents", "skills", "xp")
+	mustWrite(t, filepath.Join(foreign, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+	before := snapshot(t, filepath.Join(home, ".agents"))
+
+	stdout, stderr, status := runXP(t, checkout, "setup")
+
+	checkSeen(t, stdout, status, 1, "Created the repository of the records in "+root+"\n", "Wrote .gitignore\n")
+	checkSeen(t, stderr, status, 1, foreign+" is a folder that xp did not install, so the skill and its agents were not written", "--skill-name <name>")
+	if strings.Contains(stderr, "nothing was written") {
+		t.Errorf("xp setup said %q, although it set up the records", stderr)
+	}
+	assertUnchanged(t, before, snapshot(t, filepath.Join(home, ".agents")))
+	if _, err := os.Lstat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
+		t.Errorf("xp setup wrote agents or a link beside a skill it did not install (%v)", err)
+	}
+}

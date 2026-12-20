@@ -134,7 +134,7 @@ func notInstalledByXP(path string) error {
 	if target, err := os.Readlink(path); err == nil {
 		what = "a link to " + target
 	}
-	return fmt.Errorf("%s is %s that xp did not install, so nothing was written; "+
+	return fmt.Errorf("%s is %s that xp did not install, so the skill and its agents were not written; "+
 		"--skill-name <name> installs the skill under another name", path, what)
 }
 
