@@ -24,26 +24,15 @@ func (m Machine) codex() (Step, bool) {
 	}
 	step := Step{What: "register " + m.Name + " in Codex", State: Missing,
 		Command: "codex mcp add " + quoted(m.Name) + " -- " + quoted(m.Command) + " mcp"}
-	files := []string{filepath.Join(home, "config.toml")}
-	if m.Repository != "" {
-		// Codex reads the file of a project that it trusts over the one of the person, the nearest file winning key by
-		// key, as https://learn.chatgpt.com/docs/config-file/config-basic says. Whether it trusts this one is not told here.
-		files = append(files, filepath.Join(m.Repository, ".codex", "config.toml"))
+	servers := codexServers{}
+	ofThePerson, err := servers.layer(filepath.Join(home, "config.toml"))
+	// Codex reads the file of a project only when the person trusts it, and then over theirs, the nearest file winning
+	// key by key, as https://learn.chatgpt.com/docs/config-file/config-basic says.
+	if err == nil && projectIn(ofThePerson.Projects, m.Repository).TrustLevel == "trusted" {
+		_, err = servers.layer(filepath.Join(m.Repository, ".codex", "config.toml"))
 	}
-	servers := map[string]codexServer{}
-	for _, file := range files {
-		var config struct {
-			Servers map[string]codexServer `toml:"mcp_servers"`
-		}
-		if err := readFile(file, &config, toml.Unmarshal); err != nil {
-			return step.unknownWhen(err), true
-		}
-		for name, server := range config.Servers {
-			if server.Enabled != nil {
-				server.decidedIn = file
-			}
-			servers[name] = server.over(servers[name])
-		}
+	if err != nil {
+		return step.unknownWhen(err), true
 	}
 	var off *Step
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
@@ -61,6 +50,32 @@ func (m Machine) codex() (Step, bool) {
 		return *off, true
 	}
 	return step, true
+}
+
+type codexConfig struct {
+	Servers codexServers `toml:"mcp_servers"`
+	// The folders that the person said whether to trust, by their path, as projects.<path>.trust_level of
+	// https://learn.chatgpt.com/docs/config-file/config-reference says.
+	Projects map[string]struct {
+		TrustLevel string `toml:"trust_level"`
+	} `toml:"projects"`
+}
+
+type codexServers map[string]codexServer
+
+// layer puts what file sets of each server over what the files before it set.
+func (s codexServers) layer(file string) (codexConfig, error) {
+	var config codexConfig
+	if err := readFile(file, &config, toml.Unmarshal); err != nil {
+		return config, err
+	}
+	for name, server := range config.Servers {
+		if server.Enabled != nil {
+			server.decidedIn = file
+		}
+		s[name] = server.over(s[name])
+	}
+	return config, nil
 }
 
 // codexServer has nil in each key that its file does not set, which is then the one of the file under it.

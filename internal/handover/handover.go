@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -115,6 +117,24 @@ func resolved(path string) string {
 		return real
 	}
 	return filepath.Clean(path)
+}
+
+// projectIn answers what a file of the person keeps of the repository, by its path; of two keys for it, the one written
+// as it is comes first, and then the first in order, so that the answer does not change from one run to another.
+func projectIn[P any](projects map[string]P, repository string) P {
+	var none P
+	if repository == "" {
+		return none
+	}
+	if project, found := projects[repository]; found {
+		return project
+	}
+	for _, path := range slices.Sorted(maps.Keys(projects)) {
+		if samePath(path, repository) {
+			return projects[path]
+		}
+	}
+	return none
 }
 
 // RepositoryOf answers the root of the repository of code that holds folder, or nothing outside one.

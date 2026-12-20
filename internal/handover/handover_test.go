@@ -270,28 +270,34 @@ func TestAServerOfCodexThatIsTurnedOffIsToldTheLineThatTurnsItOn(t *testing.T) {
 
 const serverOfCodex = "[mcp_servers.xp]\ncommand = \"xp\"\nargs = [\"mcp\"]\n"
 
-func TestTheConfigurationOfCodexOfTheProjectIsReadOverTheOneOfThePerson(t *testing.T) {
+// trusted is what the configuration of Codex of the person has of a repository that the person trusts.
+func trusted(repository string) string {
+	return "\n[projects.\"" + repository + "\"]\ntrust_level = \"trusted\"\n"
+}
+
+func TestTheConfigurationOfCodexOfAProjectThatThePersonTrustsIsReadOverTheirs(t *testing.T) {
 	registered := aMachine(t, "codex")
+	write(t, filepath.Join(registered.Home, ".codex", "config.toml"), trusted(registered.Repository))
 	write(t, filepath.Join(registered.Repository, ".codex", "config.toml"), serverOfCodex)
 	checkSteps(t, registered)
 
 	turnedOff := aMachine(t, "codex")
 	ofTheProject := filepath.Join(turnedOff.Repository, ".codex", "config.toml")
-	write(t, filepath.Join(turnedOff.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, filepath.Join(turnedOff.Home, ".codex", "config.toml"), serverOfCodex+trusted(turnedOff.Repository))
 	write(t, ofTheProject, serverOfCodex+"enabled = false\n")
 	checkSteps(t, turnedOff, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofTheProject + " in place of enabled = false",
 		State: handover.Disabled, Command: "enabled = true"})
 
 	onlyTurnedOff := aMachine(t, "codex")
 	ofTheProject = filepath.Join(onlyTurnedOff.Repository, ".codex", "config.toml")
-	write(t, filepath.Join(onlyTurnedOff.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, filepath.Join(onlyTurnedOff.Home, ".codex", "config.toml"), serverOfCodex+trusted(onlyTurnedOff.Repository))
 	write(t, ofTheProject, "[mcp_servers.xp]\nenabled = false\n")
 	checkSteps(t, onlyTurnedOff, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofTheProject + " in place of enabled = false",
 		State: handover.Disabled, Command: "enabled = true"})
 
 	turnedOn := aMachine(t, "codex")
 	ofThePerson := filepath.Join(turnedOn.Home, ".codex", "config.toml")
-	write(t, ofThePerson, serverOfCodex+"enabled = false\n")
+	write(t, ofThePerson, serverOfCodex+"enabled = false\n"+trusted(turnedOn.Repository))
 	write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\ncommand = \"/opt/bin/xp\"\n")
 	checkSteps(t, turnedOn, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofThePerson + " in place of enabled = false",
 		State: handover.Disabled, Command: "enabled = true"})
@@ -299,15 +305,45 @@ func TestTheConfigurationOfCodexOfTheProjectIsReadOverTheOneOfThePerson(t *testi
 	checkSteps(t, turnedOn)
 
 	ofAnother := aMachine(t, "codex")
-	write(t, filepath.Join(ofAnother.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, filepath.Join(ofAnother.Home, ".codex", "config.toml"), serverOfCodex+trusted(ofAnother.Repository))
 	write(t, filepath.Join(ofAnother.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\ncommand = \"other\"\n")
 	checkSteps(t, ofAnother, missing("register xp in Codex", codexCommand))
+}
+
+func TestTheConfigurationOfCodexOfAProjectThatThePersonDoesNotTrustIsNotRead(t *testing.T) {
+	for _, trust := range []string{"", "\n[projects.\"REPOSITORY\"]\ntrust_level = \"untrusted\"\n", "\n[projects.\"/elsewhere\"]\ntrust_level = \"trusted\"\n"} {
+		turnedOn := aMachine(t, "codex")
+		trust = strings.ReplaceAll(trust, "REPOSITORY", turnedOn.Repository)
+		ofThePerson := filepath.Join(turnedOn.Home, ".codex", "config.toml")
+		write(t, ofThePerson, serverOfCodex+"enabled = false\n"+trust)
+		write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\nenabled = true\n")
+		checkSteps(t, turnedOn, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofThePerson + " in place of enabled = false",
+			State: handover.Disabled, Command: "enabled = true"})
+
+		registered := aMachine(t, "codex")
+		write(t, filepath.Join(registered.Home, ".codex", "config.toml"), strings.ReplaceAll(trust, turnedOn.Repository, registered.Repository))
+		write(t, filepath.Join(registered.Repository, ".codex", "config.toml"), serverOfCodex)
+		checkSteps(t, registered, missing("register xp in Codex", codexCommand))
+	}
+}
+
+func TestTheTrustOfCodexInAProjectIsFoundThroughALinkAndWithASlashAtTheEnd(t *testing.T) {
+	machine := aMachine(t, "codex")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(machine.Repository, link); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), trusted(machine.Repository+"/"))
+	write(t, filepath.Join(machine.Repository, ".codex", "config.toml"), serverOfCodex)
+	machine.Repository = link
+
+	checkSteps(t, machine)
 }
 
 func TestAConfigurationOfCodexOfTheProjectThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 	machine := aMachine(t, "codex")
 	file := filepath.Join(machine.Repository, ".codex", "config.toml")
-	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), serverOfCodex)
+	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), serverOfCodex+trusted(machine.Repository))
 	write(t, file, "[mcp_servers.xp\n")
 
 	steps := machine.Steps()

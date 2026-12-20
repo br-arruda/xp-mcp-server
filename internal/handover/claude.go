@@ -36,7 +36,7 @@ func (m Machine) claudeCode() []Step {
 	if m.Repository != "" {
 		failures = append(failures, readFile(filepath.Join(m.Repository, ".mcp.json"), &ofTheProject, json.Unmarshal))
 	}
-	here := m.projectIn(ofThePerson.Projects)
+	here := projectIn(ofThePerson.Projects, m.Repository)
 	var off []Step
 	for _, name := range append(m.serversIn(ofThePerson.Servers), m.serversIn(here.Servers)...) {
 		if !slices.Contains(here.Disabled, name) {
@@ -69,28 +69,6 @@ func (m Machine) claudeCode() []Step {
 		return off
 	}
 	return []Step{step.unknownWhen(failures...)}
-}
-
-// projectIn answers what ~/.claude.json keeps of the repository; of two keys for it, the one written as it is comes first,
-// and then the first in order, so that the answer does not change from one run to another.
-func (m Machine) projectIn(projects map[string]claudeProject) claudeProject {
-	if m.Repository == "" {
-		return claudeProject{}
-	}
-	if project, found := projects[m.Repository]; found {
-		return project
-	}
-	paths := make([]string, 0, len(projects))
-	for path := range projects {
-		paths = append(paths, path)
-	}
-	slices.Sort(paths)
-	for _, path := range paths {
-		if samePath(path, m.Repository) {
-			return projects[path]
-		}
-	}
-	return claudeProject{}
 }
 
 // settingsThatRefuse answers, by server, the files of settings of the person and of the project that refuse it, any of
