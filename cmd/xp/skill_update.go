@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -27,12 +29,8 @@ var (
 // is of this program when the command that its SKILL.md says updates it is the one this program would write, with
 // the name it was started by and the name of the skill, and when its build is one that follows says this build
 // installs again.
-func skillsOfAnotherBuild() []skillOfAnotherBuild {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-	folder := filepath.Join(home, ".agents", "skills")
+func skillsOfAnotherBuild(home string) []skillOfAnotherBuild {
+	folder := skillsFolder(home)
 	// What the folder cannot tell is taken for no skill: no command may fail because of it.
 	entries, _ := os.ReadDir(folder)
 	var found []skillOfAnotherBuild
@@ -70,12 +68,50 @@ func updateCommands(name string) []string {
 	return []string{updateCommand(name), before}
 }
 
-// follows is whether a skill that build installed is to be installed again by this build: one of another build
-// of the same kind, release or development. A build that does not know its commit, as a test binary or one made
-// with -buildvcs=false, cannot tell another of its kind from itself, so it neither follows nor is followed.
+// follows is whether a skill that build installed is to be installed again by this build: one of an earlier
+// release, when this is a release, so that two releases in use in different folders do not take the skill back and
+// forth; or of another commit, when this is a development build. A build that does not know its commit, as a test
+// binary or one made with -buildvcs=false, cannot tell another of its kind from itself, so it neither follows nor
+// is followed.
 func follows(build string) bool {
 	this := buildDescription()
-	return build != this && isDevelopment(build) == isDevelopment(this) && build != developmentBuild && this != developmentBuild
+	if isDevelopment(this) {
+		return isDevelopment(build) && build != this && build != developmentBuild && this != developmentBuild
+	}
+	earlier, _, _ := strings.Cut(build, " ")
+	return !isDevelopment(build) && isEarlierRelease(earlier, version)
+}
+
+// isEarlierRelease compares two versions as x.y.z with an optional -suffix, which comes before the version without
+// it. What is not such a version is never earlier, so that nothing is replaced on a guess.
+func isEarlierRelease(earlier, later string) bool {
+	earlierNumbers, earlierSuffix, earlierOK := releaseParts(earlier)
+	laterNumbers, laterSuffix, laterOK := releaseParts(later)
+	if !earlierOK || !laterOK {
+		return false
+	}
+	if order := slices.Compare(earlierNumbers, laterNumbers); order != 0 {
+		return order < 0
+	}
+	switch {
+	case earlierSuffix == laterSuffix:
+		return false
+	case earlierSuffix == "" || laterSuffix == "":
+		return laterSuffix == ""
+	}
+	return earlierSuffix < laterSuffix
+}
+
+func releaseParts(release string) (numbers []int, suffix string, ok bool) {
+	numbered, suffix, _ := strings.Cut(strings.TrimPrefix(release, "v"), "-")
+	for part := range strings.SplitSeq(numbered, ".") {
+		number, err := strconv.Atoi(part)
+		if err != nil || number < 0 {
+			return nil, "", false
+		}
+		numbers = append(numbers, number)
+	}
+	return numbers, suffix, len(numbers) == 3
 }
 
 func isDevelopment(build string) bool { return strings.HasPrefix(build, developmentBuild) }
@@ -84,21 +120,52 @@ func isDevelopment(build string) bool { return strings.HasPrefix(build, developm
 // that another build installed. The server only reads, and the version and the help are asked to know what
 // a binary is, before it is used.
 func updatesTheSkills(args []string) bool {
-	if len(args) == 0 || args[0] == "mcp" || args[0] == versionFlag {
+	if len(args) == 0 || args[0] == "mcp" || args[0] == versionFlag || onlyTheHooks(args) {
 		return false
 	}
 	return !slices.ContainsFunc(args, func(arg string) bool { return slices.Contains(helpFlags, arg) })
 }
 
+// onlyTheHooks is whether args are of xp setup --only hooks, which promises to leave the skill as it is.
+func onlyTheHooks(args []string) bool {
+	if args[0] != "setup" {
+		return false
+	}
+	for i, arg := range args {
+		flag := strings.TrimPrefix(arg, "-")
+		value, given := strings.CutPrefix(flag, "-only=")
+		if !given && flag == "-only" && i+1 < len(args) {
+			value, given = args[i+1], true
+		}
+		if given && value == "hooks" {
+			return true
+		}
+	}
+	return false
+}
+
 // updateTheSkills installs again, as xp setup --only skill does, each skill of another build of this program,
-// and says what it did with each in one line.
+// and says what it did with each in one line. Runs at once leave it to the one that holds the folder of the
+// skills, which looks again once it holds it, for another may have just done it.
 func updateTheSkills(name string, stderr io.Writer) error {
+	home, err := os.UserHomeDir()
+	if err != nil || len(skillsOfAnotherBuild(home)) == 0 {
+		return nil
+	}
+	held, err := lockSkills(home, syscall.LOCK_EX|syscall.LOCK_NB)
+	if err != nil {
+		// A command never fails because of the skill, nor says anything while another run installs it.
+		return nil
+	}
+	defer func() { _ = held.Close() }()
 	var failed []error
-	for _, skill := range skillsOfAnotherBuild() {
+	for _, skill := range skillsOfAnotherBuild(home) {
 		var told core.Setup
 		line := fmt.Sprintf("Updated the skill %q and its agents, which were of xp %s, to xp %s", skill.name, skill.build, buildDescription())
-		if err := installSkill(skill.name, &told); err != nil {
+		if err := installSkillHeld(home, skill.name, &told); err != nil {
 			line = fmt.Sprintf("the skill %q and its agents are of xp %s, and were not installed again: %v", skill.name, skill.build, err)
+		} else if len(told.Done) == 0 && len(told.Left) == 0 {
+			continue
 		}
 		line = strings.Join(append([]string{line}, told.Left...), "; ")
 		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, line)
@@ -110,8 +177,12 @@ func updateTheSkills(name string, stderr io.Writer) error {
 // skillNotices say, for a server, which skills of this program are of another build, and how to install them
 // again: a server writes only the records.
 func skillNotices() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
 	var notices []string
-	for _, skill := range skillsOfAnotherBuild() {
+	for _, skill := range skillsOfAnotherBuild(home) {
 		notices = append(notices, fmt.Sprintf("the skill %q and its agents are of xp %s, not of this server, xp %s: %s installs them again",
 			skill.name, skill.build, buildDescription(), updateCommand(skill.name)))
 	}

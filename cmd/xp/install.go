@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/skills"
@@ -72,7 +73,52 @@ func installSkill(name string, told *core.Setup) error {
 	if err != nil {
 		return err
 	}
-	installed, link := filepath.Join(home, ".agents", "skills", name), filepath.Join(home, ".claude", "skills", name)
+	// Refused before the folder of the skills is made, so that a refusal writes nothing; it is checked again once
+	// the folder is held.
+	if err := refuseWhatXPDidNotInstall(filepath.Join(skillsFolder(home), name), filepath.Join(home, ".claude", "skills", name)); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(skillsFolder(home), 0o755); err != nil {
+		return err
+	}
+	held, err := lockSkills(home, syscall.LOCK_EX)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = held.Close() }()
+	return installSkillHeld(home, name, told)
+}
+
+func skillsFolder(home string) string { return filepath.Join(home, ".agents", "skills") }
+
+// errSkillsHeld says that another run holds the folder of the skills.
+var errSkillsHeld = errors.New("another xp is installing a skill")
+
+// lockSkills holds the folder of the skills, so that one run at a time replaces a skill: each starts by removing
+// the folders a replacement leaves behind. The folder is what is locked, so that no file of xp is left among the
+// skills, and the system frees the lock when the run ends, killed or not. With LOCK_NB it answers errSkillsHeld
+// at once when another run holds it.
+func lockSkills(home string, how int) (*os.File, error) {
+	folder, err := os.Open(skillsFolder(home))
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err := syscall.Flock(int(folder.Fd()), how)
+		switch {
+		case err == nil:
+			return folder, nil
+		case errors.Is(err, syscall.EWOULDBLOCK):
+			return nil, errors.Join(errSkillsHeld, folder.Close())
+		case !errors.Is(err, syscall.EINTR):
+			return nil, errors.Join(err, folder.Close())
+		}
+	}
+}
+
+// installSkillHeld is installSkill for a run that holds the folder of the skills.
+func installSkillHeld(home, name string, told *core.Setup) error {
+	installed, link := filepath.Join(skillsFolder(home), name), filepath.Join(home, ".claude", "skills", name)
 	if err := refuseWhatXPDidNotInstall(installed, link); err != nil {
 		return err
 	}

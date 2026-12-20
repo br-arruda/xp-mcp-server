@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
@@ -112,6 +113,11 @@ func TestOnlyTheSkillsThisProgramInstalledAreInstalledAgainAndNotByAskingForTheV
 		{"help is asked for", "xp", earlierBuild, "xp setup --only skill", []string{"--help"}},
 		{"the help of a command is asked for", "xp", earlierBuild, "xp setup --only skill", []string{"list", "projects", "--help"}},
 		{"the help of the server is asked for", "xp", earlierBuild, "xp setup --only skill", []string{"mcp", "--help"}},
+		{"a later release installed it", "xp", "0.10.0 (commit 0a0a0a0, built 2026-12-25T00:00:00Z)", "xp setup --only skill", []string{"list", "projects"}},
+		{"a later release candidate installed it", "xp", "0.9.1-rc.1 (commit 0a0a0a0, built 2026-12-25T00:00:00Z)", "xp setup --only skill", []string{"list", "projects"}},
+		{"the same release, built again, installed it", "xp", "0.9.0 (commit 0a0a0a0, built 2026-12-19T00:00:00Z)", "xp setup --only skill", []string{"list", "projects"}},
+		{"only the hooks are set up", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "--only", "hooks"}},
+		{"only the hooks are set up, in one argument", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "--only=hooks"}},
 	} {
 		t.Run(left.why, func(t *testing.T) {
 			home := gittest.IsolateOnANewHost(t)
@@ -177,11 +183,57 @@ func TestASkillOfAnotherBuildWhoseLinkXPDidNotMakeIsLeftWithItsAgentsAndTheLineS
 	assertUnchanged(t, before, snapshot(t, home))
 }
 
+// The two releases are built once for the tests that need them, which take a few seconds each to build.
+var (
+	releasesBuilt          sync.Once
+	olderBuilt, newerBuilt string
+)
+
+func twoReleases(t *testing.T) (older, newer string) {
+	t.Helper()
+	releasesBuilt.Do(func() {
+		folder := filepath.Join(filepath.Dir(binary), "releases")
+		olderBuilt, newerBuilt = filepath.Join(folder, "0.8.0", "xp"), filepath.Join(folder, "0.9.0", "xp")
+		buildRelease(t, olderBuilt, "0.8.0")
+		buildRelease(t, newerBuilt, "0.9.0")
+	})
+	if _, err := os.Stat(newerBuilt); err != nil {
+		t.Fatalf("the releases were not built: %v", err)
+	}
+	return olderBuilt, newerBuilt
+}
+
+// As an assistant does, which runs several commands at once.
+func TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole(t *testing.T) {
+	older, newer := twoReleases(t)
+	for trial := range 5 {
+		home := gittest.IsolateOnANewHost(t)
+		if _, stderr, status := runBuiltXPAt(t, older, "setup", "--only", "skill"); status != 0 {
+			t.Fatalf("installing with xp 0.8.0 failed: %s", stderr)
+		}
+		errorOutputs := make([]string, 10)
+		var runs sync.WaitGroup
+		for run := range errorOutputs {
+			runs.Go(func() { _, errorOutputs[run], _ = runBuiltXPAt(t, newer, "list", "projects") })
+		}
+		runs.Wait()
+
+		all := strings.Join(errorOutputs, "")
+		if strings.Count(all, "xp: Updated the skill \"xp\"") != 1 || strings.Count(all, "skill") != 1 {
+			t.Errorf("trial %d: the runs at once said %q, want the skill updated by one of them, and nothing else about it", trial, all)
+		}
+		installed := filepath.Join(home, ".agents", "skills")
+		if marker, err := os.ReadFile(filepath.Join(installed, "xp", ".installed-by-xp")); err != nil || !strings.HasPrefix(string(marker), "0.9.0 ") {
+			t.Errorf("trial %d: the marker of the skill holds %q (%v), want xp 0.9.0", trial, marker, err)
+		}
+		if entries, err := os.ReadDir(installed); err != nil || len(entries) != 1 {
+			t.Errorf("trial %d: the folder of the skills holds %v (%v), want only the skill xp", trial, entries, err)
+		}
+	}
+}
+
 func TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain(t *testing.T) {
-	folder := t.TempDir()
-	older, newer := filepath.Join(folder, "0.8.0", "xp"), filepath.Join(folder, "0.9.0", "xp")
-	buildRelease(t, older, "0.8.0")
-	buildRelease(t, newer, "0.9.0")
+	older, newer := twoReleases(t)
 	session := startedBy(t, exec.Command(newer, "mcp"))
 	home := os.Getenv("HOME")
 	if _, stderr, status := runBuiltXPAt(t, older, "setup", "--only", "skill"); status != 0 {
