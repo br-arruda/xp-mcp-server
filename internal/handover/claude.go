@@ -17,10 +17,10 @@ type claudeProject struct {
 	Refused []string `json:"disabledMcpjsonServers"`
 }
 
-func (m Machine) claudeCode() (Step, bool) {
+func (m Machine) claudeCode() []Step {
 	file := filepath.Join(m.Home, ".claude.json")
 	if !exists(file) && !m.InPath("claude") {
-		return Step{}, false
+		return nil
 	}
 	step := Step{What: "register " + m.Name + " in Claude Code", State: Missing,
 		Command: "claude mcp add --scope user " + quoted(m.Name) + " -- " + quoted(m.Command) + " mcp"}
@@ -35,31 +35,79 @@ func (m Machine) claudeCode() (Step, bool) {
 	if m.Repository != "" {
 		failures = append(failures, readFile(filepath.Join(m.Repository, ".mcp.json"), &ofTheProject, json.Unmarshal))
 	}
-	var here claudeProject
-	for path, project := range ofThePerson.Projects {
-		if m.Repository != "" && samePath(path, m.Repository) {
-			here = project
-		}
-	}
-	var off *Step
+	here := m.projectIn(ofThePerson.Projects)
+	var off []Step
 	for _, name := range append(m.serversIn(ofThePerson.Servers), m.serversIn(here.Servers)...) {
 		if !slices.Contains(here.Disabled, name) {
-			return Step{}, false
+			return nil
 		}
-		off = &Step{What: "turn on the server " + name + " of " + m.Name + ", turned off in this project, in the panel of Claude Code",
-			State: Disabled, Command: "/mcp"}
+		off = []Step{{What: "turn on the server " + name + " of " + m.Name + ", turned off in this project, in the panel of Claude Code",
+			State: Disabled, Command: "/mcp"}}
 	}
+	refusing, failed := m.settingsThatRefuse()
+	failures = append(failures, failed...)
 	for _, name := range m.serversIn(ofTheProject.Servers) {
-		if !slices.Contains(here.Refused, name) {
-			return Step{}, false
+		refused := refusing[name]
+		if slices.Contains(here.Refused, name) {
+			off = append(off, Step{What: "approve again the server " + name + " of .mcp.json, which you refused, as Claude Code asks at its next start",
+				State: Disabled, Command: "claude mcp reset-project-choices"})
+		} else if len(refused) == 0 {
+			return nil
 		}
-		off = &Step{What: "approve again the server " + name + " of .mcp.json, which you refused, as Claude Code asks at its next start",
-			State: Disabled, Command: "claude mcp reset-project-choices"}
+		for _, settings := range refused {
+			off = append(off, Step{What: "take the server " + name + " of .mcp.json out of disabledMcpjsonServers in " + settings + ", opening it with",
+				State: Disabled, Command: `"${EDITOR:-vi}" ` + quoted(settings)})
+		}
 	}
-	if off != nil {
-		return *off, true
+	if len(off) > 0 {
+		return off
 	}
-	return step.unknownWhen(failures...), true
+	return []Step{step.unknownWhen(failures...)}
+}
+
+// projectIn answers what ~/.claude.json keeps of the repository; of two keys for it, the one written as it is comes first,
+// and then the first in order, so that the answer does not change from one run to another.
+func (m Machine) projectIn(projects map[string]claudeProject) claudeProject {
+	if m.Repository == "" {
+		return claudeProject{}
+	}
+	if project, found := projects[m.Repository]; found {
+		return project
+	}
+	paths := make([]string, 0, len(projects))
+	for path := range projects {
+		paths = append(paths, path)
+	}
+	slices.Sort(paths)
+	for _, path := range paths {
+		if samePath(path, m.Repository) {
+			return projects[path]
+		}
+	}
+	return claudeProject{}
+}
+
+// settingsThatRefuse answers, by server, the files of settings of the person and of the project that refuse it, any of
+// which refuses it, as https://code.claude.com/docs/en/mcp says.
+func (m Machine) settingsThatRefuse() (map[string][]string, []error) {
+	files := []string{filepath.Join(m.Home, ".claude", "settings.json")}
+	if m.Repository != "" {
+		files = append([]string{filepath.Join(m.Repository, ".claude", "settings.local.json"), filepath.Join(m.Repository, ".claude", "settings.json")}, files...)
+	}
+	refusing := map[string][]string{}
+	var failures []error
+	for _, file := range files {
+		var settings struct {
+			Refused []string `json:"disabledMcpjsonServers"`
+		}
+		if err := readFile(file, &settings, json.Unmarshal); err != nil {
+			failures = append(failures, err)
+		}
+		for _, name := range settings.Refused {
+			refusing[name] = append(refusing[name], file)
+		}
+	}
+	return refusing, failures
 }
 
 // serversIn answers the names of the servers that are started with this program.

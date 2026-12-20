@@ -61,16 +61,20 @@ to create the records or bring those of another machine. `xp setup --only skill`
 place and what it changed.
 
 At its end, `xp setup` with no `--only` lists what only you can do, each with what to paste: registering the server in
-Claude Code and in Codex, turning it on where you turned it off, and declaring `xp` in the files of mise of the
-repository of your code (`mise.toml`, `mise.local.toml`, `.config/mise.toml` and the others that mise reads in a
-project), with the tables above that the first of them does not have yet. It only reads where they keep this:
-`~/.claude.json` and the `.mcp.json` of the repository for Claude Code, and `config.toml` in `$CODEX_HOME`, or
-`~/.codex`, for Codex; a server counts when it runs this program with `mcp`. What is done, an assistant that is not
-installed, and mise in a repository with no file of its own are left out; when a file cannot be read, it says that it
-is unknown, and why. It never writes in them, nor runs the assistants. The command names this program as it was
-started, as `xp-dev` for the development build, and by its full path when the `PATH` does not find it by that name,
-quoted for the shell when it needs to be. With `--output json`, the list is in `for_the_person`, each with `what`, its
-`state`, `missing`, `disabled` or `unknown`, the `command` and, when unknown, `why`.
+Claude Code and in Codex, turning it on where you turned it off or refused it, and declaring `xp` in mise when the
+repository of your code has a file of mise. Those files are the ones that the configuration of mise lists for a
+project (`mise.toml`, `mise.local.toml`, `.config/mise.toml`, the `conf.d` folders, their dotfiles and local
+companions), with the aliases of any of them, and `.tool-versions`, which alone does not say that the project uses
+mise; the files of an environment, as `mise.production.toml`, are not read. The lines are the tables above that the
+first of them does not have yet. It only reads where they keep this: `~/.claude.json`, the `.mcp.json` of the
+repository and the `disabledMcpjsonServers` of `.claude/settings.local.json`, `.claude/settings.json` and
+`~/.claude/settings.json` for Claude Code, and `config.toml` in `$CODEX_HOME`, or `~/.codex`, for Codex; a server
+counts when it runs this program with `mcp`. What is done, an assistant that is not installed, and mise in a
+repository with no file of its own are left out; when a file cannot be read, it says that it is unknown, and why. It
+never writes in them, nor runs the assistants. The command names this program as it was started, as `xp-dev` for the
+development build, and by its full path when the `PATH` does not find it by that name, quoted for the shell when it
+needs to be. With `--output json`, the list is in `for_the_person`, each with `what`, its `state`, `missing`,
+`disabled` or `unknown`, the `command` and, when unknown, `why`.
 
 It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed
 before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it

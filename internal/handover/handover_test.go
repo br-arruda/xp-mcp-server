@@ -290,3 +290,70 @@ func TestATableOfAliasesOfVersionsIsReadAndIsNotXP(t *testing.T) {
 
 	checkSteps(t, machine, missing("declare xp in "+file+", joining the tables it already has", miseLines))
 }
+
+func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThatRefusesIt(t *testing.T) {
+	machine := aMachine(t, "claude")
+	write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
+	refused := `{"disabledMcpjsonServers": ["xp"]}`
+	local, shared, user := filepath.Join(machine.Repository, ".claude", "settings.local.json"),
+		filepath.Join(machine.Repository, ".claude", "settings.json"), filepath.Join(machine.Home, ".claude", "settings.json")
+	write(t, local, refused)
+	write(t, shared, refused)
+	write(t, user, `{"disabledMcpjsonServers": ["other"]}`)
+
+	takeOut := func(file string) handover.Step {
+		return handover.Step{What: "take the server xp of .mcp.json out of disabledMcpjsonServers in " + file + ", opening it with",
+			State: handover.Disabled, Command: `"${EDITOR:-vi}" ` + file}
+	}
+	checkSteps(t, machine, takeOut(local), takeOut(shared))
+
+	write(t, local, `{}`)
+	write(t, shared, `{}`)
+	write(t, user, refused)
+	checkSteps(t, machine, takeOut(user))
+}
+
+func TestOfTwoKeysOfTheSameFolderTheOneWrittenAsTheRepositoryIsRead(t *testing.T) {
+	machine := aMachine(t, "claude")
+	write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}, "projects": {
+		"`+machine.Repository+`": {"disabledMcpServers": ["xp"]}, "`+machine.Repository+`/": {}}}`)
+
+	for range 20 {
+		checkSteps(t, machine, handover.Step{What: "turn on the server xp of xp, turned off in this project, in the panel of Claude Code",
+			State: handover.Disabled, Command: "/mcp"})
+	}
+}
+
+func TestEachFileOfAProjectThatMiseReadsCanDeclareXP(t *testing.T) {
+	for _, file := range []string{"mise.toml", "mise.local.toml", ".mise.toml", ".mise.local.toml",
+		"mise/config.toml", "mise/config.local.toml", "mise/conf.d/one/mise.toml", "mise/conf.d/one.toml",
+		".mise/config.toml", ".mise/config.local.toml", ".mise/conf.d/one/mise.toml", ".mise/conf.d/one.toml",
+		".config/mise.toml", ".config/mise.local.toml", ".config/mise/mise.toml", ".config/mise/mise.local.toml",
+		".config/mise/config.toml", ".config/mise/config.local.toml", ".config/mise/conf.d/one/mise.toml", ".config/mise/conf.d/one.toml"} {
+		machine := aMachine(t)
+		write(t, filepath.Join(machine.Repository, file), "[tools]\ngo = \"1.27\"\n")
+		if steps := machine.Steps(); len(steps) != 1 {
+			t.Errorf("with only %s without xp, the steps are %#v, want to declare it", file, steps)
+		}
+
+		write(t, filepath.Join(machine.Repository, file), "[tools]\nxp = \"latest\"\n")
+		checkSteps(t, machine)
+	}
+}
+
+func TestXPInToolVersionsCountsWithTheAliasOfAnotherFile(t *testing.T) {
+	machine := aMachine(t)
+	write(t, filepath.Join(machine.Repository, "mise.toml"), "[tool_alias]\nrecords = \"github:br-arruda/xp-mcp-server\"\n")
+	write(t, filepath.Join(machine.Repository, ".tool-versions"), "# tools\ngo 1.27\nrecords latest\n")
+	checkSteps(t, machine)
+
+	write(t, filepath.Join(machine.Repository, ".config", "mise.toml"), "[tools.records]\nversion = \"latest\"\n")
+	write(t, filepath.Join(machine.Repository, ".tool-versions"), "go 1.27\n")
+	checkSteps(t, machine)
+}
+
+func TestARepositoryWithOnlyToolVersionsIsToldNothingOfMise(t *testing.T) {
+	machine := aMachine(t)
+	write(t, filepath.Join(machine.Repository, ".tool-versions"), "go 1.27\n")
+	checkSteps(t, machine)
+}

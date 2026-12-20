@@ -48,9 +48,7 @@ type Machine struct {
 // Steps answers what is left for the person, leaving out what is done and the assistants that are not installed.
 func (m Machine) Steps() []Step {
 	var steps []Step
-	if step, left := m.claudeCode(); left {
-		steps = append(steps, step)
-	}
+	steps = append(steps, m.claudeCode()...)
 	if step, left := m.codex(); left {
 		steps = append(steps, step)
 	}
