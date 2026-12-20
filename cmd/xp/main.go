@@ -107,7 +107,7 @@ func main() {
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
 	startedAs = name
-	opened, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, false, false, nil
+	opened, noticesAreTold, answerIsLost, toCorrect, warnings = core.Workspace{}, false, false, nil, nil
 	program.Use(program.Choice{})
 	core.SetRelease(version)
 	status := runCommand(name, args, stdout, stderr)
@@ -130,6 +130,10 @@ func tellNotices(name string, stderr io.Writer) error {
 	}
 	for _, one := range opened.AlreadyStarted() {
 		_, err := fmt.Fprintf(stderr, "%s: Warning: %s\n", name, one.Notice)
+		failed = append(failed, err)
+	}
+	for _, warning := range warnings {
+		_, err := fmt.Fprintf(stderr, "%s: Warning: %s\n", name, warning)
 		failed = append(failed, err)
 	}
 	if remote := opened.Remote(); remote != nil {
