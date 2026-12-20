@@ -128,7 +128,6 @@ func TestAWordOfTheCommandLineWhereANumberIsExpectedWithoutATypeBeforeItIsAWrong
 	}{
 		{[]string{"edit", "--title", "Renamed", "settings"}, `xp edit: "settings" is a word of the command line, not a number`},
 		{[]string{"edit", "--title", "Renamed", "text"}, `xp edit: "text" is a word of the command line, not a number`},
-		{[]string{"edit", "--title", "Renamed", "iteration"}, `xp edit: "iteration" is a word of the command line, not a number`},
 		{[]string{"show", "--deleted", "settings"}, `xp show: "settings" is a word of the command line, not a number`},
 		{[]string{"show", "done"}, `xp show: "done" is a word of the command line, not a number`},
 		{[]string{"show", "list"}, `xp show: "list" is a word of the command line, not a number`},

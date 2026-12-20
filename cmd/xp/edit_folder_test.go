@@ -99,6 +99,11 @@ func TestWithATitleTheIterationIsRenamedInOneCommitWithNoEditor(t *testing.T) {
 		t.Errorf("xp edit --title with the type after the flags printed %q", renamed)
 	}
 	before++
+	for _, withNoNumber := range [][]string{{"edit", "iteration", "--title", "Sign out"}, {"edit", "--title", "Sign out", "iteration"}} {
+		if stdout, stderr, status := runXP(t, checkout, withNoNumber...); stdout != "" || !strings.HasPrefix(stderr, "xp edit: needs <number>\nusage: xp <verb>") || status != 2 {
+			t.Errorf("xp %q printed %q, error output %.80q, exit status %d; want nothing, the number asked for with the usage and 2", withNoNumber, stdout, stderr, status)
+		}
+	}
 	refusals := map[string][]string{
 		`xp edit: the iteration is missing the field "title"` + "\n": {"edit", "iteration", "--title", "", "1"},
 	}
