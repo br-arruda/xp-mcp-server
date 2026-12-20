@@ -89,9 +89,15 @@ func Find(name string) Finding {
 	return finding
 }
 
-// Notices say, of the programs called so far, which of them the PATH finds elsewhere.
+// Notices say, of the programs called so far, which of them the PATH finds elsewhere, and whether the binary of
+// this run became another build.
 func Notices() []string {
 	var notices []string
+	if running := watched.Load(); running != nil {
+		if replaced := running.notice(); replaced != "" {
+			notices = append(notices, replaced)
+		}
+	}
 	current.Load().findings.Range(func(_, value any) bool {
 		if finding := value.(Finding); finding.State == Another {
 			notices = append(notices, fmt.Sprintf("the PATH finds %s at %s, and xp goes on with %s, which was confirmed; "+
