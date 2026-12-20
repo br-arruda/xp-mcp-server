@@ -3,16 +3,13 @@
 package handover
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
+	"regexp"
 	"strings"
-
-	"github.com/pelletier/go-toml/v2"
 )
 
 // State is what xp could tell of a step.
@@ -21,6 +18,8 @@ type State string
 const (
 	Missing State = "missing"
 	Unknown State = "unknown"
+	// Disabled is of a server that runs this program and that the person turned off.
+	Disabled State = "disabled"
 )
 
 // Step is one thing that only the person can do, with what to paste to do it.
@@ -61,124 +60,6 @@ func (m Machine) Steps() []Step {
 	return steps
 }
 
-func (m Machine) claudeCode() (Step, bool) {
-	file := filepath.Join(m.Home, ".claude.json")
-	if !exists(file) && !m.InPath("claude") {
-		return Step{}, false
-	}
-	step := Step{What: "register " + m.Name + " in Claude Code", State: Missing,
-		Command: "claude mcp add --scope user " + m.Name + " -- " + m.Command + " mcp"}
-	var ofThePerson struct {
-		Servers  map[string]json.RawMessage `json:"mcpServers"`
-		Projects map[string]struct {
-			Servers map[string]json.RawMessage `json:"mcpServers"`
-		} `json:"projects"`
-	}
-	var ofTheProject struct {
-		Servers map[string]json.RawMessage `json:"mcpServers"`
-	}
-	failures := []error{readFile(file, &ofThePerson, json.Unmarshal)}
-	if m.Repository != "" {
-		failures = append(failures, readFile(filepath.Join(m.Repository, ".mcp.json"), &ofTheProject, json.Unmarshal))
-	}
-	if m.anyRuns(ofThePerson.Servers) || m.anyRuns(ofThePerson.Projects[m.Repository].Servers) || m.anyRuns(ofTheProject.Servers) {
-		return Step{}, false
-	}
-	return step.unknownWhen(failures...), true
-}
-
-// agentsOfXP is the folder of the home of Codex that xp writes itself, which does not say that Codex is installed.
-const agentsOfXP = "agents"
-
-func (m Machine) codex() (Step, bool) {
-	home := m.CodexHome
-	if home == "" {
-		home = filepath.Join(m.Home, ".codex")
-	}
-	entries, _ := os.ReadDir(home)
-	if !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() != agentsOfXP }) && !m.InPath("codex") {
-		return Step{}, false
-	}
-	step := Step{What: "register " + m.Name + " in Codex", State: Missing, Command: "codex mcp add " + m.Name + " -- " + m.Command + " mcp"}
-	file := filepath.Join(home, "config.toml")
-	var config struct {
-		Servers map[string]struct {
-			Command string   `toml:"command"`
-			Args    []string `toml:"args"`
-		} `toml:"mcp_servers"`
-	}
-	if err := readFile(file, &config, toml.Unmarshal); err != nil {
-		return step.unknownWhen(err), true
-	}
-	for _, server := range config.Servers {
-		if m.runs(server.Command, server.Args) {
-			return Step{}, false
-		}
-	}
-	return step, true
-}
-
-// The tables that the README gives to install xp with mise.
-const (
-	release   = "br-arruda/xp-mcp-server"
-	toolAlias = "[tool_alias]\nxp = \"github:" + release + "\""
-	settings  = "[settings]\nminimum_release_age_excludes = [\"xp\"]"
-	toolsXP   = "[tools.xp]\nversion = \"latest\"\nbin = \"xp\""
-)
-
-type miseFile struct {
-	Tools    map[string]any    `toml:"tools"`
-	Aliases  map[string]string `toml:"tool_alias"`
-	Settings struct {
-		Excludes []string `toml:"minimum_release_age_excludes"`
-	} `toml:"settings"`
-}
-
-func (m Machine) mise() (Step, bool) {
-	var files []string
-	for _, name := range []string{"mise.toml", ".mise.toml"} {
-		if file := filepath.Join(m.Repository, name); m.Repository != "" && exists(file) {
-			files = append(files, file)
-		}
-	}
-	if len(files) == 0 {
-		return Step{}, false
-	}
-	var failures []error
-	var first miseFile
-	for n, file := range files {
-		var read miseFile
-		failures = append(failures, readFile(file, &read, toml.Unmarshal))
-		if read.declaresXP() {
-			return Step{}, false
-		}
-		if n == 0 {
-			first = read
-		}
-	}
-	var lines []string
-	if first.Aliases["xp"] != "github:"+release {
-		lines = append(lines, toolAlias)
-	}
-	if !slices.Contains(first.Settings.Excludes, "xp") {
-		lines = append(lines, settings)
-	}
-	step := Step{What: "declare xp in " + files[0] + ", joining the tables it already has", State: Missing,
-		Command: strings.Join(append(lines, toolsXP), "\n\n")}
-	return step.unknownWhen(failures...), true
-}
-
-func (f miseFile) declaresXP() bool {
-	for tool := range f.Tools {
-		_, backend, _ := strings.Cut(f.Aliases[tool], ":")
-		_, named, _ := strings.Cut(tool, ":")
-		if tool == "xp" || named == release || backend == release {
-			return true
-		}
-	}
-	return false
-}
-
 func exists(file string) bool {
 	_, err := os.Lstat(file)
 	return !errors.Is(err, fs.ErrNotExist)
@@ -210,23 +91,32 @@ func (s Step) unknownWhen(failures ...error) Step {
 	return s
 }
 
-// anyRuns answers whether a server of the assistant is started with this program.
-func (m Machine) anyRuns(servers map[string]json.RawMessage) bool {
-	for _, raw := range servers {
-		var server struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-		}
-		if json.Unmarshal(raw, &server) == nil && m.runs(server.Command, server.Args) {
-			return true
-		}
-	}
-	return false
-}
-
 // runs answers whether the command starts the server of this program, by its name or by any path to it.
 func (m Machine) runs(command string, args []string) bool {
 	return filepath.Base(command) == m.Name && len(args) > 0 && args[0] == "mcp"
+}
+
+// plain is what a POSIX shell takes as one word as it is.
+var plain = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// quoted makes word one word for a POSIX shell, so that the line to paste runs what it says.
+func quoted(word string) string {
+	if plain.MatchString(word) {
+		return word
+	}
+	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
+}
+
+// samePath answers whether two paths name the same folder, through links and with a slash at the end.
+func samePath(one, other string) bool {
+	return resolved(one) == resolved(other)
+}
+
+func resolved(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return filepath.Clean(path)
 }
 
 // RepositoryOf answers the root of the repository of code that holds folder, or nothing outside one.

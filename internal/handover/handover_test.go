@@ -227,3 +227,66 @@ func TestTheRepositoryOfAFolderIsTheNearestThatHoldsGit(t *testing.T) {
 		t.Errorf("the repository of a folder outside any is %q, want none", got)
 	}
 }
+
+func TestAPathOrANameThatTheShellWouldSplitIsQuotedInTheCommand(t *testing.T) {
+	machine := aMachine(t, "claude", "codex")
+	machine.Name, machine.Command = "xp-dev", "/home/ana/with space/it's/xp-dev"
+
+	quoted := `'/home/ana/with space/it'\''s/xp-dev'`
+	checkSteps(t, machine, missing("register xp-dev in Claude Code", "claude mcp add --scope user xp-dev -- "+quoted+" mcp"),
+		missing("register xp-dev in Codex", "codex mcp add xp-dev -- "+quoted+" mcp"))
+}
+
+func TestAServerOfClaudeCodeThatIsTurnedOffIsToldHowToTurnItOn(t *testing.T) {
+	ofThePerson := aMachine(t, "claude")
+	write(t, filepath.Join(ofThePerson.Home, ".claude.json"), `{"mcpServers": {"records": {"command": "xp", "args": ["mcp"]}},
+		"projects": {"`+ofThePerson.Repository+`": {"disabledMcpServers": ["records"]}}}`)
+	checkSteps(t, ofThePerson, handover.Step{What: "turn on the server records of xp, turned off in this project, in the panel of Claude Code",
+		State: handover.Disabled, Command: "/mcp"})
+
+	ofTheProject := aMachine(t, "claude")
+	write(t, filepath.Join(ofTheProject.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
+	write(t, filepath.Join(ofTheProject.Home, ".claude.json"), `{"projects": {"`+ofTheProject.Repository+`": {"disabledMcpjsonServers": ["xp"]}}}`)
+	checkSteps(t, ofTheProject, handover.Step{What: "approve again the server xp of .mcp.json, which you refused, as Claude Code asks at its next start",
+		State: handover.Disabled, Command: "claude mcp reset-project-choices"})
+}
+
+func TestAServerOfCodexThatIsTurnedOffIsToldTheLineThatTurnsItOn(t *testing.T) {
+	machine := aMachine(t, "codex")
+	file := filepath.Join(machine.Home, ".codex", "config.toml")
+	write(t, file, "[mcp_servers.xp]\ncommand = \"xp\"\nargs = [\"mcp\"]\nenabled = false\n")
+
+	checkSteps(t, machine, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + file + " in place of enabled = false",
+		State: handover.Disabled, Command: "enabled = true"})
+}
+
+func TestTheProjectOfClaudeCodeIsFoundThroughALinkAndWithASlashAtTheEnd(t *testing.T) {
+	machine := aMachine(t, "claude")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(machine.Repository, link); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(machine.Home, ".claude.json"), `{"projects": {"`+machine.Repository+`/": {"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}}}`)
+	machine.Repository = link
+
+	checkSteps(t, machine)
+}
+
+func TestXPDeclaredInAnyFileOfMiseOfTheProjectIsNotListed(t *testing.T) {
+	for _, file := range []string{"mise.local.toml", ".mise.local.toml", ".config/mise.toml", "mise/config.toml", ".mise/config.toml",
+		".config/mise/config.toml", ".config/mise/conf.d/tools.toml"} {
+		machine := aMachine(t)
+		write(t, filepath.Join(machine.Repository, "mise.toml"), "[tools]\ngo = \"1.27\"\n")
+		write(t, filepath.Join(machine.Repository, file), "[tools]\nxp = \"latest\"\n")
+
+		checkSteps(t, machine)
+	}
+}
+
+func TestATableOfAliasesOfVersionsIsReadAndIsNotXP(t *testing.T) {
+	machine := aMachine(t)
+	file := filepath.Join(machine.Repository, "mise.toml")
+	write(t, file, "[alias.node]\nmine = \"20\"\n\n[tool_alias]\nnode = { version = \"20\" }\n\n[tools]\nnode = \"mine\"\n")
+
+	checkSteps(t, machine, missing("declare xp in "+file+", joining the tables it already has", miseLines))
+}
