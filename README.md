@@ -37,10 +37,10 @@ go install ./cmd/xp
 macOS, it also runs `ps`. Inside tmux, when `COLORTERM` does not say `truecolor`, a command run at the terminal also runs
 `tmux info`, with the `tmux` of the `PATH`, to know how many colors there are; that one is not asked for.
 
-Register the server in the assistant, from inside the repository whose work it will record:
+Register the server in the assistant; `xp setup` ends with these lines when it is missing (see below):
 
 ```sh
-claude mcp add xp -- xp mcp
+claude mcp add --scope user xp -- xp mcp
 codex mcp add xp -- xp mcp
 ```
 
@@ -59,6 +59,16 @@ records and asks about its hooks (see [Hooks](#hooks)). Outside a repository of 
 to create the records or bring those of another machine. `xp setup --only skill` installs only the skill, and
 `xp setup --only hooks` only the records and their hooks. Run it again after an upgrade: it says what was already in
 place and what it changed.
+
+At its end, `xp setup` with no `--only` lists what only you can do, each with what to paste: registering the server in
+Claude Code and in Codex, and declaring `xp` in the `mise.toml` (or `.mise.toml`) of the repository of your code, with
+the tables above that it does not have yet. It only reads where they keep this: `~/.claude.json` and the `.mcp.json`
+of the repository for Claude Code, and `config.toml` in `$CODEX_HOME`, or `~/.codex`, for Codex; a server counts when
+it runs this program with `mcp`. What is done, an assistant that is not installed, and mise in a repository with no
+file of its own are left out; when a file cannot be read, it says that it is unknown, and why. It never writes in
+them, nor runs the assistants. The command names this program as it was started, as `xp-dev` for the development
+build, and by its full path when the `PATH` does not find it by that name. With `--output json`, the list is in
+`for_the_person`, each with `what`, its `state`, `missing` or `unknown`, the `command` and, when unknown, `why`.
 
 It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed
 before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it

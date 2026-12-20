@@ -5,10 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/handover"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
@@ -38,7 +41,8 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, linked from ~/.claude/skills/<name>, " +
 			"and its agents <name>-writer and <name>-reviewer in ~/.claude/agents and ~/.codex/agents; a folder, a link or an agent that xp did not write is never replaced. " +
 			"Then it completes the repository of the records of the project, or creates it, and asks about its hooks on this machine. " +
-			"Run again, it says what was already in place and what it changed."
+			"Run again, it says what was already in place and what it changed. " +
+			"At its end it lists what only the person can do, with what to paste: the server registered in Claude Code and in Codex, and xp declared in mise; it never writes there."
 		return asked
 	}
 	if err != nil {
@@ -67,6 +71,9 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 		setup = records
 		setup.Done, setup.InPlace, setup.Left = append(skill.Done, records.Done...), append(skill.InPlace, records.InPlace...), append(skill.Left, records.Left...)
 		failed = errors.Join(failed, err)
+	}
+	if *only == "" {
+		setup.ForThePerson = whatOnlyThePersonDoes()
 	}
 	// What was done before a failure is told also when it fails.
 	return errors.Join(writeRecord(stdout, *output, setup, func() error { return writeSetup(stdout, setup, failed == nil) }), failed)
@@ -224,6 +231,42 @@ func howToConfirm(found program.Finding) string {
 	return "xp edit settings " + program.Flag(found.Name, found.Found)
 }
 
+// whatOnlyThePersonDoes is found by reading where the assistants and mise keep their configuration.
+func whatOnlyThePersonDoes() []handover.Step {
+	home, _ := os.UserHomeDir()
+	workingDir, _ := os.Getwd()
+	return handover.Machine{
+		Home: home, CodexHome: os.Getenv("CODEX_HOME"), Repository: handover.RepositoryOf(workingDir),
+		Name: startedAs, Command: commandOfThisProgram(), InPath: inPath,
+	}.Steps()
+}
+
+// commandOfThisProgram is its name when the PATH finds this same file by it, so that it goes on working after an update.
+func commandOfThisProgram() string {
+	started, err := startedFrom()
+	if err != nil {
+		return startedAs
+	}
+	if found, err := exec.LookPath(startedAs); err == nil && isSameFile(found, started) {
+		return startedAs
+	}
+	return started
+}
+
+func isSameFile(one, other string) bool {
+	first, err := os.Stat(one)
+	if err != nil {
+		return false
+	}
+	second, err := os.Stat(other)
+	return err == nil && os.SameFile(first, second)
+}
+
+func inPath(program string) bool {
+	_, err := exec.LookPath(program)
+	return err == nil
+}
+
 func writeSetup(stdout io.Writer, setup core.Setup, isWhole bool) error {
 	var lines []string
 	lines = append(lines, setup.Done...)
@@ -233,7 +276,13 @@ func writeSetup(stdout io.Writer, setup core.Setup, isWhole bool) error {
 	for _, one := range setup.Left {
 		lines = append(lines, capitalized(one))
 	}
-	if isWhole && len(setup.Done)+len(setup.Left) == 0 {
+	for _, step := range setup.ForThePerson {
+		if step.State == handover.Unknown {
+			lines = append(lines, "It is unknown whether it is needed, because "+step.Why+".")
+		}
+		lines = append(lines, "To "+step.What+", paste:\n"+indented(step.Command))
+	}
+	if isWhole && len(setup.Done)+len(setup.Left)+len(setup.ForThePerson) == 0 {
 		lines = append(lines, "All is in place.")
 	}
 	if len(lines) == 0 {

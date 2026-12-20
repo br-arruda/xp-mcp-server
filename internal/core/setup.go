@@ -8,6 +8,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/handover"
 )
 
 // Setup is what was done to the repository of the records, what was already there, and what is left for the person.
@@ -16,6 +17,8 @@ type Setup struct {
 	Done    []string `json:"done,omitempty"`
 	InPlace []string `json:"in_place,omitempty"`
 	Left    []string `json:"left,omitempty"`
+	// ForThePerson is what xp never does by itself, as registering its server in an assistant.
+	ForThePerson []handover.Step `json:"for_the_person,omitempty"`
 
 	workspace Workspace
 	place     config.Place
