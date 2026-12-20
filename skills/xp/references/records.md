@@ -60,8 +60,9 @@ splitting or encoding it. Only when the user says that it is no secret, write `g
 
 Anyone may change a record at any time: read it again before relying on it.
 
-**`program_notices`** in an answer, or a refusal that names a program that is gone, has the command that confirms
-the path: run it only with the user's yes.
+**`program_notices`** in an answer, or a refusal that names a program that is gone, has either the command that
+confirms the path, to run only with the user's yes, or the two versions of the server, to tell the user before
+restarting the assistant.
 
 **`problems`** in an answer names a file, a line and what to correct: somebody edited it by hand. Tell the
 user. These files you correct with your own file tools, when what was meant is clear or the user says

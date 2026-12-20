@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -241,12 +242,21 @@ func serveMCP(args []string, _ io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Linux names a replaced binary "(deleted)" later, so its path is taken now.
-	if started, err := os.Executable(); err == nil {
+	if started, err := startedFrom(); err == nil {
 		program.WatchSelf(started, buildDescription())
 	}
 	serves := server.New(workingDir, buildDescription())
 	return serves.Run(context.Background(), serves.Over(os.Stdin, os.Stdout))
+}
+
+// startedFrom answers the path that the server was started by, with its links kept: an update may point a link to
+// a new folder and leave the old binary in place, which the resolved path, the one os.Executable gives, would miss.
+func startedFrom() (string, error) {
+	given, err := exec.LookPath(os.Args[0])
+	if err != nil {
+		return os.Executable()
+	}
+	return filepath.Abs(given)
 }
 
 func printBacklog(args []string, stdout io.Writer) error {
