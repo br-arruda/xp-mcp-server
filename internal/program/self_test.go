@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
@@ -74,5 +75,40 @@ func TestAServerWhoseBinaryWasReplacedByTheSameBuildSaysNothing(t *testing.T) {
 
 	if notices := program.Notices(); len(notices) > 0 {
 		t.Errorf("the notices are %q, want none", notices)
+	}
+}
+
+func TestABinaryThatDoesNotAnswerHoldsOnlyTheAnswerThatAsksItAndOnlyUpToTheLimit(t *testing.T) {
+	program.AskWithin(t, time.Second)
+	path := filepath.Join(t.TempDir(), "xp")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho xp 0.8.0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(program.StopWatchingSelf)
+	program.WatchSelf(path, "0.8.0")
+	// The sleep keeps the output open after the shell that the limit stops.
+	if err := os.WriteFile(path+".next", []byte("#!/bin/sh\nsleep 20\ntrue\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".next", path); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	asking := make(chan time.Duration)
+	go func() {
+		program.Notices()
+		asking <- time.Since(start)
+	}()
+	time.Sleep(200 * time.Millisecond)
+	program.Notices()
+	meanwhile := time.Since(start)
+
+	if meanwhile > 500*time.Millisecond {
+		t.Errorf("an answer while the new binary was asked took %v, want it not to wait", meanwhile)
+	}
+	asked := <-asking
+	if asked > 3*time.Second {
+		t.Errorf("the answer that asked the new binary took %v, want about the limit of 1s", asked)
 	}
 }

@@ -14,8 +14,10 @@ import (
 // self is the binary that this run was started from, which an installation may replace while a server runs.
 type self struct {
 	path, build string
-	asking      sync.Mutex
+	reading     sync.Mutex
 	seen        os.FileInfo
+	// asking is true while one answer waits for the new binary, so that the others do not.
+	asking bool
 	// replacedBy is the build that the file at path said it is when it was last asked, empty when it is this one.
 	replacedBy string
 }
@@ -29,25 +31,34 @@ func WatchSelf(path, build string) {
 	watched.Store(&self{path: path, build: build, seen: seen})
 }
 
-// askedTimeout bounds what a binary that does not answer costs each answer of the server.
-const askedTimeout = 5 * time.Second
+// askedTimeout bounds what a binary that does not answer costs the answer that asks it; waitDelay is how long what
+// it started may still hold its output open after it is stopped.
+var askedTimeout = 5 * time.Second
+
+const waitDelay = 500 * time.Millisecond
 
 // notice asks the file for its build only when it is no longer the one seen last, so that each answer costs one stat.
 func (s *self) notice() string {
-	s.asking.Lock()
-	defer s.asking.Unlock()
 	now, err := os.Stat(s.path)
 	if err != nil {
 		return ""
 	}
-	if s.seen == nil || !os.SameFile(s.seen, now) || !s.seen.ModTime().Equal(now.ModTime()) || s.seen.Size() != now.Size() {
-		s.seen, s.replacedBy = now, s.buildAt()
+	s.reading.Lock()
+	toAsk := !s.asking && (s.seen == nil || !os.SameFile(s.seen, now) || !s.seen.ModTime().Equal(now.ModTime()) || s.seen.Size() != now.Size())
+	s.asking = s.asking || toAsk
+	replacedBy := s.replacedBy
+	s.reading.Unlock()
+	if toAsk {
+		replacedBy = s.buildAt()
+		s.reading.Lock()
+		s.seen, s.replacedBy, s.asking = now, replacedBy, false
+		s.reading.Unlock()
 	}
-	if s.replacedBy == "" {
+	if replacedBy == "" {
 		return ""
 	}
 	name := filepath.Base(s.path)
-	return "this server runs " + name + " " + s.build + ", and " + s.path + ", which it was started from, is now " + name + " " + s.replacedBy +
+	return "this server runs " + name + " " + s.build + ", and " + s.path + ", which it was started from, is now " + name + " " + replacedBy +
 		"; restart the assistant to use the new one"
 }
 
@@ -56,7 +67,9 @@ func (s *self) notice() string {
 func (s *self) buildAt() string {
 	ctx, cancel := context.WithTimeout(context.Background(), askedTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, s.path, "--version").Output()
+	asked := exec.CommandContext(ctx, s.path, "--version")
+	asked.WaitDelay = waitDelay
+	output, err := asked.Output()
 	if err != nil {
 		return ""
 	}
