@@ -1,9 +1,19 @@
 package gitstore
 
 import (
+	"os"
 	"testing"
 	"time"
 )
+
+// Each limit that a person meets counts all the time of the step, git and the machine too, and a loaded machine
+// stretches that. A test of another behaviour waits as long as waitUntil does, so that only a hang fails it; a
+// test of a limit sets its own. What waits for the lock still waits longer than what holds it.
+func TestMain(m *testing.M) {
+	networkLimit, syncLimit, slow = time.Minute, time.Minute, time.Minute
+	hooksLimit, gitLimit, lockLimit = time.Minute, time.Minute, 2*time.Minute
+	os.Exit(m.Run())
+}
 
 func WaitForGitOnly(t *testing.T, limit time.Duration) {
 	usual := gitLimit
