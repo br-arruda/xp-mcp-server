@@ -302,7 +302,7 @@ func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThat
 	write(t, user, `{"disabledMcpjsonServers": ["other"]}`)
 
 	takeOut := func(file string) handover.Step {
-		return handover.Step{What: "take the server xp of .mcp.json out of disabledMcpjsonServers in " + file + ", opening it with",
+		return handover.Step{What: "open " + file + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
 			State: handover.Disabled, Command: `"${EDITOR:-vi}" ` + file}
 	}
 	checkSteps(t, machine, takeOut(local), takeOut(shared))
@@ -329,7 +329,8 @@ func TestEachFileOfAProjectThatMiseReadsCanDeclareXP(t *testing.T) {
 		"mise/config.toml", "mise/config.local.toml", "mise/conf.d/one/mise.toml", "mise/conf.d/one.toml",
 		".mise/config.toml", ".mise/config.local.toml", ".mise/conf.d/one/mise.toml", ".mise/conf.d/one.toml",
 		".config/mise.toml", ".config/mise.local.toml", ".config/mise/mise.toml", ".config/mise/mise.local.toml",
-		".config/mise/config.toml", ".config/mise/config.local.toml", ".config/mise/conf.d/one/mise.toml", ".config/mise/conf.d/one.toml"} {
+		".config/mise/config.toml", ".config/mise/config.local.toml", ".config/mise/conf.d/one/mise.toml", ".config/mise/conf.d/one.toml",
+		"mise/conf.d/one/mise.local.toml", ".mise/conf.d/one/mise.local.toml", ".config/mise/conf.d/one/mise.local.toml"} {
 		machine := aMachine(t)
 		write(t, filepath.Join(machine.Repository, file), "[tools]\ngo = \"1.27\"\n")
 		if steps := machine.Steps(); len(steps) != 1 {
@@ -356,4 +357,16 @@ func TestARepositoryWithOnlyToolVersionsIsToldNothingOfMise(t *testing.T) {
 	machine := aMachine(t)
 	write(t, filepath.Join(machine.Repository, ".tool-versions"), "go 1.27\n")
 	checkSteps(t, machine)
+}
+
+func TestARepositoryWhosePathHasMarksOfAPatternFindsItsFilesOfMise(t *testing.T) {
+	for _, name := range []string{"re[po]", "re*po", "re?po"} {
+		machine := aMachine(t)
+		machine.Repository = filepath.Join(machine.Repository, name)
+		write(t, filepath.Join(machine.Repository, "mise.toml"), "[tools]\ngo = \"1.27\"\n")
+
+		if steps := machine.Steps(); len(steps) != 1 {
+			t.Errorf("in %s, the steps are %#v, want to declare xp", machine.Repository, steps)
+		}
+	}
 }

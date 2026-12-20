@@ -55,7 +55,7 @@ func (m Machine) claudeCode() []Step {
 			return nil
 		}
 		for _, settings := range refused {
-			off = append(off, Step{What: "take the server " + name + " of .mcp.json out of disabledMcpjsonServers in " + settings + ", opening it with",
+			off = append(off, Step{What: "open " + settings + " and take the server " + name + " of .mcp.json out of its disabledMcpjsonServers",
 				State: Disabled, Command: `"${EDITOR:-vi}" ` + quoted(settings)})
 		}
 	}

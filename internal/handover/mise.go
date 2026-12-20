@@ -24,10 +24,11 @@ const (
 // dotfiles and the local companions that its notes add. The files of an environment, as mise.production.toml, are
 // left out, since they count only where MISE_ENV names them. The first that exists is the one to declare xp in.
 var misePatterns = []string{"mise.toml", ".mise.toml", "mise.local.toml", ".mise.local.toml",
-	"mise/config.toml", "mise/config.local.toml", "mise/conf.d/*/mise.toml", "mise/conf.d/*.toml",
-	".mise/config.toml", ".mise/config.local.toml", ".mise/conf.d/*/mise.toml", ".mise/conf.d/*.toml",
+	"mise/config.toml", "mise/config.local.toml", "mise/conf.d/*/mise.toml", "mise/conf.d/*/mise.local.toml", "mise/conf.d/*.toml",
+	".mise/config.toml", ".mise/config.local.toml", ".mise/conf.d/*/mise.toml", ".mise/conf.d/*/mise.local.toml", ".mise/conf.d/*.toml",
 	".config/mise.toml", ".config/mise.local.toml", ".config/mise/mise.toml", ".config/mise/mise.local.toml",
-	".config/mise/config.toml", ".config/mise/config.local.toml", ".config/mise/conf.d/*/mise.toml", ".config/mise/conf.d/*.toml"}
+	".config/mise/config.toml", ".config/mise/config.local.toml", ".config/mise/conf.d/*/mise.toml", ".config/mise/conf.d/*/mise.local.toml",
+	".config/mise/conf.d/*.toml"}
 
 // toolVersions names its tools, one a line, and takes the aliases of the other files; it alone does not say that the
 // project uses mise, since asdf reads it too.
@@ -49,7 +50,7 @@ func (m Machine) mise() (Step, bool) {
 	}
 	var files []string
 	for _, pattern := range misePatterns {
-		found, _ := filepath.Glob(filepath.Join(m.Repository, pattern))
+		found, _ := filepath.Glob(filepath.Join(literal(m.Repository), pattern))
 		files = append(files, found...)
 	}
 	if len(files) == 0 {
@@ -127,4 +128,9 @@ func (f miseFile) alias(tool string) string {
 		}
 	}
 	return ""
+}
+
+// literal makes path match only itself as the start of a pattern of filepath.Glob.
+func literal(path string) string {
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(path)
 }
