@@ -27,11 +27,12 @@ const (
 	// The backlog skill is installed beside the skill, under its name with this ending.
 	backlogSuffix = "-backlog"
 
-	skillNameRule = "up to 64 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in " + backlogSuffix
+	skillNameRule = "up to 56 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in " + backlogSuffix
 )
 
-// What the assistants accept as the name of a skill.
-var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+// What the assistants accept as the name of a skill, which has at most 64 characters, less the ending of the
+// backlog skill, whose name has to be one too.
+var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,55}$`)
 
 // installGoesAwayIn is the release that removes xp install skill, which xp setup --only skill replaced.
 const installGoesAwayIn = "0.10.0"

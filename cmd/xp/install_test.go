@@ -255,7 +255,7 @@ func TestSetupOfTheSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFron
 	home := gittest.IsolateOnANewHost(t)
 	installed, link := filepath.Join(home, ".agents", "skills", "xp-dev"), filepath.Join(home, ".claude", "skills", "xp-dev")
 
-	mustInstall(t, "setup", "--only", "skill", "--skill-name", "0-"+strings.Repeat("x", 62))
+	mustInstall(t, "setup", "--only", "skill", "--skill-name", "0-"+strings.Repeat("x", 54))
 	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill", "--skill-name", "xp-dev")
 
 	want := agentLines(home, "xp-dev", "Installed") + skillLines(home, "xp-dev-backlog", "Installed") + skillLines(home, "xp-dev", "Installed")
@@ -295,12 +295,12 @@ func TestTheInstalledSkillSaysTheCommandThatUpdatesItWithTheNameOfTheProgramAndO
 
 func TestSetupOfTheSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseThatWritesNothing(t *testing.T) {
 	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp", "x p", "x\ndescription: y", "a: b", "#x", "[x]",
-		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 65), "xp-backlog", "records-backlog"} {
+		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 57), "xp-backlog", "records-backlog"} {
 		home := gittest.IsolateOnANewHost(t)
 
 		stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill", "--skill-name", name)
 
-		if stdout != "" || status != 2 || !strings.Contains(stderr, "lower-case letters, digits and hyphens") || !strings.Contains(stderr, "-backlog") {
+		if stdout != "" || status != 2 || !strings.Contains(stderr, "up to 56 lower-case letters, digits and hyphens") || !strings.Contains(stderr, "-backlog") {
 			t.Errorf("xp setup --only skill --skill-name %q: printed %q, error output %q, exit status %d; want nothing, a wrong use and 2",
 				name, stdout, stderr, status)
 		}

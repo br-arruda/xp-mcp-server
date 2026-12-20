@@ -79,8 +79,8 @@ needs to be. With `--output json`, the list is in `for_the_person`, each with `w
 It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed
 before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it
 writes neither the skill nor its agents, still sets up the records, and says so; `xp setup --skill-name <name>`
-installs this one under another name: up to 64 lower-case letters, digits and hyphens, starting with a letter or a
-digit and not ending in `-backlog`.
+installs this one under another name: up to 56 lower-case letters, digits and hyphens, starting with a letter or a
+digit and not ending in `-backlog`, so that `<name>-backlog` fits in the 64 characters of the name of a skill.
 Beside it, `~/.agents/skills/<name>-backlog/`, linked from `~/.claude/skills/<name>-backlog`, it installs a small
 skill that sends one idea to the backlog without stopping the work in progress: `/xp-backlog high <idea>` in Claude
 Code, `$xp-backlog high <idea>` in Codex, where `high` or `low`, when it is the first word, is the priority. It
