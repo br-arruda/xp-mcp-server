@@ -33,8 +33,8 @@ func (w Workspace) answerIteration(held records.Iteration) Iteration {
 }
 
 func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, err error) {
-	if request.Title == "" {
-		return Iteration{}, MissingField{recordType: iterationType, field: "title"}
+	if err := refuseNoTitle(request.Title); err != nil {
+		return Iteration{}, err
 	}
 	var created records.File
 	err = w.write(request.Project, named{}, func(d *draft) error {
@@ -52,6 +52,42 @@ func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, e
 			iteration = w.answerIteration(project.Iterations[n])
 		}
 		return nil
+	})
+	return iteration, err
+}
+
+func refuseNoTitle(title string) error {
+	if title == "" {
+		return MissingField{recordType: iterationType, field: "title"}
+	}
+	return nil
+}
+
+type IterationChange struct {
+	Project string
+	Number  string
+	Title   string
+}
+
+func (w Workspace) ChangeIteration(change IterationChange) (iteration Iteration, err error) {
+	number, err := parseIterationNumber(change.Number)
+	if err != nil {
+		return Iteration{}, err
+	}
+	if err := refuseNoTitle(change.Title); err != nil {
+		return Iteration{}, err
+	}
+	err = w.write(change.Project, named{iterations: []string{change.Number}}, func(d *draft) error {
+		held, err := findOpenIteration(d.project, number, "only the text of a closed iteration still changes")
+		if err != nil {
+			return err
+		}
+		d.says(held.Path, "title changed")
+		return d.edit(held.Path, records.SetField("title", change.Title), records.SetField("updated_at", now()))
+	}, func(project records.Project, now newNumbers) error {
+		held, err := findIteration(project, now.ofIteration(number))
+		iteration = w.answerIteration(held)
+		return err
 	})
 	return iteration, err
 }
