@@ -36,10 +36,15 @@ func TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesA
 
 	standInOf(t, started, "0.9.0")
 	refusal := callToolError(t, session, "read_item", map[string]any{"number": 1})
+	// create_project refuses a word of the command line before it looks for the repository.
+	early := callToolError(t, session, "create_project", map[string]any{"label": "backlog"})
 
 	for _, part := range []string{"not inside a git repository", "is now xp 0.9.0; restart the assistant", "read_item goes away in xp 0.10.0"} {
 		if !strings.Contains(refusal, part) {
 			t.Errorf("the refusal is %q, want %q in it", refusal, part)
 		}
+	}
+	if !strings.Contains(early, "is now xp 0.9.0; restart the assistant") {
+		t.Errorf("the refusal of create_project is %q, want the notice to restart in it", early)
 	}
 }
