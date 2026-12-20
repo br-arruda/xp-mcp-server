@@ -446,7 +446,7 @@ xp status: the records in /home/ana/.local/share/xp are of model 3, and this xp 
 ```
 
 Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they
-take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup --only hooks`
+take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup`
 and accept it again.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.

@@ -14,7 +14,7 @@ import (
 
 type hooksAnswer struct {
 	accept, decline bool
-	// The command without the answer, to run it again.
+	// The command that asks again about the hooks, with no answer and leaving the skill as it is.
 	command string
 }
 
