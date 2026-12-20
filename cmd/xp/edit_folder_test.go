@@ -95,6 +95,10 @@ func TestWithATitleTheIterationIsRenamedInOneCommitWithNoEditor(t *testing.T) {
 	if after := countCommits(t); after != before+1 || !strings.Contains(mustRead(t, recordPath("feature-a/it01/iteration.md")), "title: Sign up\n") {
 		t.Errorf("%d commits, want %d with the new title", after, before+1)
 	}
+	if renamed := mustRun(t, checkout, "edit", "--title", "Sign in", "iteration", "1"); renamed != "Iteration 1 is now titled \"Sign in\".\n" {
+		t.Errorf("xp edit --title with the type after the flags printed %q", renamed)
+	}
+	before++
 	refusals := map[string][]string{
 		`xp edit: the iteration is missing the field "title"` + "\n": {"edit", "iteration", "--title", "", "1"},
 	}

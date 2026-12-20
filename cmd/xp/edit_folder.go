@@ -19,20 +19,22 @@ const folderNote = "It opens $EDITOR on a copy of the folder, with the names tha
 	"in one commit, or nothing; with --title it changes only the title of the iteration, and opens no editor. A new markdown file with a title and the sections of a story is a new story, one with the evidence of a bug and a name such as B9.md a new bug, and a new folder with such a README.md a new spike; " +
 	"xp gives the number when the name has none, or one that is taken. Of a file that is gone or has another name, it asks whether to delete the item or to bring the file back. " + draftNote
 
+// The title is in what was given only when it was, since an empty title is refused rather than taken as no title.
+func editIterationFlags(flags *flag.FlagSet) (project *string, output *outputFormat, given map[string]any) {
+	project, output = folderFlags(flags)
+	given = map[string]any{}
+	textFlag(flags, given, "title", "title", "the new title, written with no editor")
+	return project, output, given
+}
+
 func editIteration(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit iteration", flag.ContinueOnError)
-	project, output := folderFlags(flags)
-	// Nil when not given, since an empty title is refused rather than taken as no title.
-	var title *string
-	flags.Func("title", "the new title, written with no editor", func(given string) error {
-		title = &given
-		return nil
-	})
+	project, output, given := editIterationFlags(flags)
 	if err := parseFolder(flags, args, numberArgument); err != nil {
 		return err
 	}
-	if title != nil {
-		return retitleIteration(core.IterationChange{Project: *project, Number: flags.Arg(0), Title: *title}, *output, stdout)
+	if title, retitled := given["title"].(string); retitled {
+		return retitleIteration(core.IterationChange{Project: *project, Number: flags.Arg(0), Title: title}, *output, stdout)
 	}
 	return editFolder(*project, flags.Arg(0), *output, stdout)
 }

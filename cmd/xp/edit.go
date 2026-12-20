@@ -18,10 +18,11 @@ func editItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { editSettingsFlags(flags) }); named {
 		return editSettings(rest, stdout)
 	}
-	for recordType, edit := range map[string]subcommand{iterationType: editIteration, projectType: editProject} {
-		if rest, named := withoutType(args, recordType, func(flags *flag.FlagSet) { folderFlags(flags) }); named {
-			return edit(rest, stdout)
-		}
+	if rest, named := withoutType(args, iterationType, func(flags *flag.FlagSet) { editIterationFlags(flags) }); named {
+		return editIteration(rest, stdout)
+	}
+	if rest, named := withoutType(args, projectType, func(flags *flag.FlagSet) { folderFlags(flags) }); named {
+		return editProject(rest, stdout)
 	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project, output, fields := editFlags(flags)
