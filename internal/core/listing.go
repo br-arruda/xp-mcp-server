@@ -27,9 +27,10 @@ type Backlog struct {
 
 // BacklogIteration has the items by their state, which so is said only once.
 type BacklogIteration struct {
-	Number     int           `json:"number"`
-	Title      string        `json:"title,omitempty"`
-	DoneItems  int           `json:"done_items"`
+	Number    int    `json:"number"`
+	Title     string `json:"title,omitempty"`
+	DoneItems int    `json:"done_items"`
+	IterationPoints
 	InProgress []BacklogItem `json:"in_progress,omitempty"`
 	Ready      []BacklogItem `json:"ready,omitempty"`
 	// Also what is in progress, with its status.
@@ -166,7 +167,7 @@ func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, e
 			if held.Status == statusClosed {
 				continue
 			}
-			iteration := BacklogIteration{Number: held.Number, Title: held.Title, DoneItems: itemsIn(held, statusDone)}
+			iteration := BacklogIteration{Number: held.Number, Title: held.Title, DoneItems: itemsIn(held, statusDone), IterationPoints: pointsOf(held)}
 			for _, item := range plan.inOrder(held.Items) {
 				if !slices.Contains([]string{statusDone, statusDiscarded}, item.Status) {
 					iteration.add(plan.backlogItem(item))
@@ -231,6 +232,31 @@ func (p plan) count(iteration records.Iteration, state string) int {
 	return count
 }
 
+// IterationPoints leaves the spikes out, which have a time box in place of points, and the discarded and deleted items.
+type IterationPoints struct {
+	Points     int `json:"points"`
+	PointsDone int `json:"points_done"`
+	// So that a sum is never read as whole when it is not.
+	ItemsWithoutEstimate int `json:"items_without_estimate"`
+}
+
+func pointsOf(iteration records.Iteration) IterationPoints {
+	var points IterationPoints
+	for _, item := range iteration.Items {
+		switch {
+		case item.Type == spikeType || item.Status == statusDiscarded || item.Status == statusDeleted:
+		case item.Points == 0:
+			points.ItemsWithoutEstimate++
+		case item.Status == statusDone:
+			points.PointsDone += item.Points
+			points.Points += item.Points
+		default:
+			points.Points += item.Points
+		}
+	}
+	return points
+}
+
 type Iterations struct {
 	Project    string            `json:"project"`
 	Iterations []ListedIteration `json:"iterations"`
@@ -239,6 +265,7 @@ type Iterations struct {
 
 type ListedIteration struct {
 	Iteration
+	IterationPoints
 	PendingItems    int `json:"pending_items"`
 	InProgressItems int `json:"in_progress_items"`
 	DoneItems       int `json:"done_items"`
@@ -269,7 +296,7 @@ func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
 		for _, held := range project.Iterations {
 			if (filter.Status == "" || held.Status == filter.Status) && filter.Created.have(held.CreatedAt) && filter.Closed.have(held.ClosedAt) {
 				iterations.Iterations = append(iterations.Iterations, ListedIteration{
-					Iteration: w.answerIteration(held), PendingItems: itemsIn(held, statusPending),
+					Iteration: w.answerIteration(held), IterationPoints: pointsOf(held), PendingItems: itemsIn(held, statusPending),
 					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
 					DiscardedItems: itemsIn(held, statusDiscarded),
 					StartedItems:   plan.count(held, statusInProgress), ReadyItems: plan.count(held, stateReady),
@@ -285,6 +312,7 @@ func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
 type WholeIteration struct {
 	Project string `json:"project"`
 	Iteration
+	IterationPoints
 	Items []ListedItem `json:"items"`
 	// What goes in sequence and what can go in parallel, as in 78, 69 > 71, where 71 waits for both.
 	Tracks []string `json:"tracks,omitempty"`
@@ -313,7 +341,7 @@ func (w Workspace) ReadIteration(project, given, only string) (WholeIteration, e
 		if err != nil {
 			return err
 		}
-		whole.Project, whole.Iteration = project.Label, w.answerIteration(held)
+		whole.Project, whole.Iteration, whole.IterationPoints = project.Label, w.answerIteration(held), pointsOf(held)
 		plan := planOf(project)
 		if whole.Items, err = w.list(project, plan.inOrder(held.Items), only); err != nil {
 			return err

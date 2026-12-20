@@ -88,7 +88,7 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 
 	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/it01/iteration.md")}
 	want := core.Iterations{Project: "sample", Iterations: []core.ListedIteration{
-		{Iteration: first, PendingItems: 1, ReadyItems: 1, InProgressItems: 1, StartedItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},
+		{Iteration: first, IterationPoints: core.IterationPoints{ItemsWithoutEstimate: 3}, PendingItems: 1, ReadyItems: 1, InProgressItems: 1, StartedItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},
 	}}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadIterations() = %+v, %v, want %+v", all, err, want)

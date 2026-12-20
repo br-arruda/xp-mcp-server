@@ -33,7 +33,7 @@ func TestReadBacklogReturnsTheOpenIterationsWithWhatIsOpenAndTheCountsOfTheRest(
 		t.Errorf("read_backlog without iterations returned %v, want %v", empty, want)
 	}
 	want := map[string]any{"project": "feature-a", "next": float64(3), "iterations": []any{map[string]any{
-		"number": float64(1), "title": "First", "done_items": float64(1),
+		"number": float64(1), "title": "First", "done_items": float64(1), "points": float64(9), "points_done": float64(3), "items_without_estimate": float64(0),
 		"in_progress": []any{map[string]any{"number": float64(3), "title": "Story", "points": float64(3), "started_on": "laptop", "started_at": started.StartedAt}},
 		"ready":       []any{map[string]any{"number": float64(4), "title": "Story", "points": float64(3)}},
 	}}}
@@ -136,5 +136,34 @@ func TestReadIterationAnswersTheSectionsAskedForOfEachItemInTheOrderInWhichTheyW
 	}
 	if want := `no story, spike or bug chosen has a section "outcome"; they have "Acceptance criteria", "Decisions", "Result"`; unknown != want {
 		t.Errorf("read_iteration of a section that no item has: error %q, want %q", unknown, want)
+	}
+}
+
+func TestAnIterationAnswersItsPointsWithTheDoneApartLeavingOutTheDiscardedAndCountingWhatHasNoEstimate(t *testing.T) {
+	session := newSession(t)
+	for _, points := range []int{5, 8, 3} {
+		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "Estimated", "acceptance_criteria": "- [x] It works.", "points": points}, &struct{}{})
+	}
+	callTool(t, session, "create_bug", map[string]any{"iteration": 1, "title": "Broken", "evidence": "It fails."}, &struct{}{})
+	callTool(t, session, "create_spike", map[string]any{"iteration": 1, "title": "Unknown", "uncertainties": "Why?", "time_box": "2h"}, &struct{}{})
+	changeStatus(t, session, 2, map[string]any{"status": "done"})
+	changeStatus(t, session, 3, map[string]any{"status": "in_progress"})
+	changeStatus(t, session, 4, map[string]any{"status": "discarded", "reason": "Obsolete"})
+
+	var iterations, iteration, backlog map[string]any
+	callTool(t, session, "read_iterations", map[string]any{}, &iterations)
+	callTool(t, session, "read_iteration", map[string]any{"number": 1}, &iteration)
+	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
+
+	want := map[string]any{"points": 13.0, "points_done": 5.0, "items_without_estimate": 2.0}
+	for tool, answered := range map[string]map[string]any{
+		"read_iterations": iterations["iterations"].([]any)[0].(map[string]any), "read_iteration": iteration,
+		"read_backlog": backlog["iterations"].([]any)[0].(map[string]any),
+	} {
+		for field, value := range want {
+			if answered[field] != value {
+				t.Errorf("%s answered %s = %v, want %v", tool, field, answered[field], value)
+			}
+		}
 	}
 }

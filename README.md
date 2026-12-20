@@ -108,7 +108,7 @@ $ xp backlog
 
   ## Iteration 1: First release
 
-  0 of 3 done
+  0 of 3 done, 0 of 4 points done
 
   NUMBER │ TYPE │ PRIORITY │ STATUS  │ ESTIMATE │ CREATED    │ TITLE            │ NEEDS
   ───────┼──────┼──────────┼─────────┼──────────┼────────────┼──────────────────┼──────
@@ -124,7 +124,7 @@ the commands that read print is plain markdown, to paste in an issue or a pull r
 ```markdown
 ## Iteration 1: First release
 
-0 of 3 done
+0 of 3 done, 0 of 4 points done
 
 | NUMBER | TYPE | PRIORITY | STATUS  | ESTIMATE | CREATED    | TITLE            | NEEDS |
 | ------ | ---- | -------- | ------- | -------- | ---------- | ---------------- | ----- |
@@ -505,6 +505,10 @@ own, such as `## Notes`. One empty line goes before what is added, except when a
 an item of a list; any other flag is given only once, except `--tag` and `--program`. `--project <label>` is for a
 repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help`
 lists the commands, and `xp <verb> [type] --help` the flags of one.
+
+`xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its
+stories and bugs, `points_done`, of those that are done, and `items_without_estimate`, the stories and bugs with no points, which
+are in no sum. A spike, which has a time box, and a discarded item are left out.
 
 `--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, and the
 lists of projects, iterations and items, without `--only`. The first line has the names of the columns, the ones of the JSON, which are

@@ -104,10 +104,11 @@ func writeIterations(w io.Writer, iterations core.Iterations, filter core.Iterat
 	for _, one := range iterations.Iterations {
 		rows = append(rows, []string{strconv.Itoa(one.Number), one.Status, orDash(one.Ending), orDash(core.LocalTime(one.ClosedAt)),
 			strconv.Itoa(one.StartedItems), strconv.Itoa(one.ReadyItems), strconv.Itoa(one.BlockedItems), strconv.Itoa(one.WaitingItems),
-			strconv.Itoa(one.DoneItems), strconv.Itoa(one.DiscardedItems), one.Title})
+			strconv.Itoa(one.DoneItems), strconv.Itoa(one.DiscardedItems),
+			strconv.Itoa(one.Points), strconv.Itoa(one.PointsDone), strconv.Itoa(one.ItemsWithoutEstimate), one.Title})
 	}
 	if len(rows) > 0 {
-		out.table([]string{numberHeader, statusHeader, "ENDING", "CLOSED", "IN PROGRESS", "READY", "BLOCKED", "WAITING", "DONE", "DISCARDED", titleHeader}, rows)
+		out.table([]string{numberHeader, statusHeader, "ENDING", "CLOSED", "IN PROGRESS", "READY", "BLOCKED", "WAITING", "DONE", "DISCARDED", "POINTS", "POINTS DONE", "ITEMS WITHOUT ESTIMATE", titleHeader}, rows)
 	}
 	writeProblems(&out, iterations.Problems)
 	return out.err
@@ -303,6 +304,7 @@ func writeStateOfIteration(out *printer, iteration core.WholeIteration) {
 		out.field("Closed", core.LocalTime(iteration.ClosedAt)+", "+iteration.Ending)
 	}
 	out.field("Reason", iteration.Reason)
+	out.field("Points", pointsDone(iteration.IterationPoints, ""))
 	out.field("File", iteration.Path)
 	var rows [][]string
 	for _, item := range iteration.Items {

@@ -33,10 +33,10 @@ func TestListIterationsPrintsEveryIterationOpenAndClosedWithItsCountsAndStatusNa
 
 	date := core.LocalTime(closed.ClosedAt)
 	want := "# Project feature-a\n\n" +
-		"| NUMBER | STATUS | ENDING | CLOSED | IN PROGRESS | READY | BLOCKED | WAITING | DONE | DISCARDED | TITLE |\n" +
-		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" +
-		"| 1 | closed | finished | " + date + " | 0 | 0 | 0 | 0 | 1 | 0 | First |\n" +
-		"| 2 | open | - | - | 0 | 1 | 0 | 1 | 0 | 0 | Second |\n"
+		"| NUMBER | STATUS | ENDING | CLOSED | IN PROGRESS | READY | BLOCKED | WAITING | DONE | DISCARDED | POINTS | POINTS DONE | ITEMS WITHOUT ESTIMATE | TITLE |\n" +
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n" +
+		"| 1 | closed | finished | " + date + " | 0 | 0 | 0 | 0 | 1 | 0 | 2 | 2 | 0 | First |\n" +
+		"| 2 | open | - | - | 0 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 2 | Second |\n"
 	if unpadded(listed) != want || stderr != "" || status != 0 {
 		t.Errorf("xp list iterations: printed %q, error output %q, exit status %d; want %q, nothing and 0", listed, stderr, status, want)
 	}
@@ -398,7 +398,7 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 	_, unknown, unknownStatus := runXP(t, checkout, "show", "iteration", "9")
 
 	want := "# Iteration 1: First\n\n- **Status:** closed\n- **Created:** " + core.LocalTime(closed.CreatedAt) + "\n- **Closed:** " + core.LocalTime(closed.ClosedAt) + ", ended\n" +
-		"- **Reason:** Spike 2 was not needed\n- **File:** " + closed.Path + "\n\n" +
+		"- **Reason:** Spike 2 was not needed\n- **Points:** 2 of 2 done\n- **File:** " + closed.Path + "\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- |\n" +
 		"| 1 | story | normal | done | 2 | Story one | |\n" +
 		"| 2 | spike | normal | discarded | 30min | Spike one | |\n"

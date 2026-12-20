@@ -86,6 +86,7 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 	inZone(t, -3)
 	backlog := sampleBacklog()
 	backlog.Iterations[0].OpenItems = 6
+	backlog.Iterations[0].IterationPoints = core.IterationPoints{Points: 21, PointsDone: 12, ItemsWithoutEstimate: 2}
 	first := &backlog.Iterations[0].InProgress[0]
 	first.StartedOn, first.StartedBy, first.StartedAt = "a-machine-with-a-long-name", "agent 7", "2026-12-17T01:32:10.000Z"
 	backlog.Iterations[0].InProgress = append(backlog.Iterations[0].InProgress,
@@ -100,7 +101,7 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 
 ## Iteration 6: The records in git
 
-3 of 9 done
+3 of 9 done, 12 of 21 points done, 2 items without estimate
 
 | NUMBER | TYPE | PRIORITY | STATUS      | ESTIMATE | CREATED    | TITLE                     | NEEDS |
 | ------ | ---- | -------- | ----------- | -------- | ---------- | ------------------------- | ----- |
@@ -118,7 +119,7 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 
 ## Iteration 7: Nothing open
 
-1 of 1 done
+1 of 1 done, 0 of 0 points done
 `
 	if out.String() != want {
 		t.Errorf("writeBacklog() printed\n%s\nwant\n%s", out.String(), want)

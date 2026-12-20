@@ -172,7 +172,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	printed, stderr, status := runBuiltXP(t, checkout, "backlog")
 
 	wantPending := map[string]any{"project": "feature-a", "next": float64(1), "iterations": []any{map[string]any{
-		"number": float64(1), "title": "First", "done_items": float64(0),
+		"number": float64(1), "title": "First", "done_items": float64(0), "points": float64(2), "points_done": float64(0), "items_without_estimate": float64(0),
 		"ready": []any{map[string]any{"number": float64(1), "title": "Journey", "points": float64(2)}},
 	}}}
 	if !reflect.DeepEqual(pending, wantPending) {
@@ -185,7 +185,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 		t.Errorf("change_item_status to done returned %v, want it done, keeping its start date", done)
 	}
 	wantClosed := map[string]any{"project": "feature-a", "iterations": []any{map[string]any{
-		"number": float64(1), "title": "First", "done_items": float64(1),
+		"number": float64(1), "title": "First", "done_items": float64(1), "points": float64(2), "points_done": float64(2), "items_without_estimate": float64(0),
 	}}}
 	if !reflect.DeepEqual(closed, wantClosed) {
 		t.Errorf("read_backlog after the story is done returned %v, want %v", closed, wantClosed)
@@ -193,7 +193,7 @@ func TestAStoryTakenFromCreationToDoneThroughTheServerShowsTheSameStateInXPBackl
 	if !reflect.DeepEqual(read, done) {
 		t.Errorf("read_item returned %v, want %v", read, done)
 	}
-	if want := "# Project feature-a\n\n## Iteration 1: First\n\n1 of 1 done\n"; printed != want || stderr != "" || status != 0 {
+	if want := "# Project feature-a\n\n## Iteration 1: First\n\n1 of 1 done, 2 of 2 points done\n"; printed != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog printed %q, error output %q, exit status %d; want %q, nothing and 0", printed, stderr, status, want)
 	}
 }

@@ -75,7 +75,7 @@ func TestEveryListInCSVAndTSVHasTheColumnsOfTheJSONAndEachTextComesBackAsItIs(t 
 		{[]string{"list", "bugs", "--status", "pending"}, "items", ofItems},
 		{[]string{"list", "items", "--deleted"}, "items", "number type iteration title status_before_deletion deleted_at"},
 		{[]string{"list", "iterations"}, "iterations", "number title status created_at closed_at ending reason path " +
-			"pending_items in_progress_items done_items discarded_items blocked_items"},
+			"points points_done items_without_estimate pending_items in_progress_items done_items discarded_items blocked_items"},
 		{[]string{"list", "projects"}, "projects", "label"},
 	} {
 		answer := decode(t, mustRun(t, checkout, append(run.args, "--output", "json")...))

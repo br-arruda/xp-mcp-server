@@ -32,6 +32,9 @@ A person may change the files by hand: "problems" in an answer says what has to 
 
 const projectFound = "of a project of this repository"
 
+const iterationPoints = "its points: points, the sum of those of its stories and bugs, points_done, of those that are done, and items_without_estimate, " +
+	"the stories and bugs that have no points and so are in no sum; spikes, which have a time box, and discarded items are left out"
+
 const staleVersion = "When the item changed since its version was read, nothing changes, and the refusal carries it as it is now, with its version."
 
 type Server struct {
@@ -69,7 +72,7 @@ func New(workingDir, build string) *Server {
 	addTool(server, found, "read_backlog", readsOnly, readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
 			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the bugs and only then of the rest, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
-			"each with how many of its items are done and with the others, in the order in which they are to be done, under in_progress, "+
+			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready, blocked (with the reason, and its status when in progress) or waiting, the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
@@ -78,10 +81,10 @@ func New(workingDir, build string) *Server {
 	addTool(server, found, "read_iterations", readsOnly, readIterations,
 		"Read every iteration "+projectFound+", open and closed, in the order of their numbers, each with its title, status, "+
 			"dates, how it ended and the reason when closed, the path of its file, and how many of its items are "+
-			"pending, in progress, done and discarded, and how many of the open ones are blocked. Changes nothing.")
+			"pending, in progress, done and discarded, how many of the open ones are blocked, and "+iterationPoints+". Changes nothing.")
 	addTool(server, found, "read_iteration", readsOnly, readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
+			"closed, the path of its file, "+iterationPoints+", and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+

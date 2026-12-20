@@ -73,10 +73,10 @@ func sheetOfDeletedItems(items []core.DeletedItem) sheet {
 
 func sheetOfIterations(iterations []core.ListedIteration) sheet {
 	made := sheet{columns: []string{"number", "title", "status", "created_at", "closed_at", "ending", "reason", "path",
-		"pending_items", "in_progress_items", "done_items", "discarded_items", "blocked_items"}}
+		"points", "points_done", "items_without_estimate", "pending_items", "in_progress_items", "done_items", "discarded_items", "blocked_items"}}
 	for _, one := range iterations {
 		made.rows = append(made.rows, []string{strconv.Itoa(one.Number), one.Title, one.Status, one.CreatedAt, one.ClosedAt, one.Ending, one.Reason, one.Path,
-			strconv.Itoa(one.PendingItems), strconv.Itoa(one.InProgressItems), strconv.Itoa(one.DoneItems), strconv.Itoa(one.DiscardedItems), strconv.Itoa(one.BlockedItems)})
+			strconv.Itoa(one.Points), strconv.Itoa(one.PointsDone), strconv.Itoa(one.ItemsWithoutEstimate), strconv.Itoa(one.PendingItems), strconv.Itoa(one.InProgressItems), strconv.Itoa(one.DoneItems), strconv.Itoa(one.DiscardedItems), strconv.Itoa(one.BlockedItems)})
 	}
 	return made
 }

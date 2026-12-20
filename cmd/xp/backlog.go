@@ -195,7 +195,8 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 	for _, iteration := range backlog.Iterations {
 		items := iteration.Items()
 		order.sort(items)
-		out.printf("\n## Iteration %d: %s\n\n%d of %d done\n", iteration.Number, inline(iteration.Title), iteration.DoneItems, iteration.DoneItems+iteration.OpenItems)
+		out.printf("\n## Iteration %d: %s\n\n%d of %d done, %s\n", iteration.Number, inline(iteration.Title), iteration.DoneItems,
+			iteration.DoneItems+iteration.OpenItems, pointsDone(iteration.IterationPoints, "points "))
 		headers, rows := make([]string, len(shown)), make([][]string, len(items))
 		lines := make([]core.ItemLine, len(items))
 		for n, c := range shown {
@@ -215,6 +216,18 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 	}
 	writeProblems(&out, backlog.Problems)
 	return out.err
+}
+
+// pointsDone says how many items have no estimate, so that the sum is not read as whole when it is not.
+func pointsDone(points core.IterationPoints, noun string) string {
+	done := fmt.Sprintf("%d of %d %sdone", points.PointsDone, points.Points, noun)
+	switch points.ItemsWithoutEstimate {
+	case 0:
+		return done
+	case 1:
+		return done + ", 1 item without estimate"
+	}
+	return fmt.Sprintf("%s, %d items without estimate", done, points.ItemsWithoutEstimate)
 }
 
 func estimate(item core.ItemLine) string {
