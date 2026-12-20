@@ -49,3 +49,17 @@ func TestTheRefusalOfAWriteIsTheWarningOfTheModel(t *testing.T) {
 	}
 	_ = root
 }
+
+func TestSetupOnRecordsOfALaterModelSaysItOnceAndWritesNothing(t *testing.T) {
+	checkout, root := withLaterModel(t)
+	gittest.Git(t, root, "clean", "--quiet", "-fx", "--", ".pre-commit-config.yaml", ".markdownlint.yaml")
+
+	_, refused, status := runXP(t, checkout, "setup")
+
+	if strings.Count(refused, "are of model 3") != 1 || status != 1 {
+		t.Errorf("xp setup: error output %q, exit status %d; want the refusal once and 1", refused, status)
+	}
+	if left := gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all"); left != "" {
+		t.Errorf("git status = %q, want nothing written", left)
+	}
+}

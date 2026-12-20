@@ -3,6 +3,7 @@ package records
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -30,9 +31,12 @@ type ModelMark struct {
 
 const releasePrefix = "xp "
 
+// A release is named as a version, and nothing else: the file comes from other hosts, and a hook may read it.
+var release = regexp.MustCompile(`^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+
 func (m ModelMark) Content() []byte {
 	text := strconv.Itoa(m.Version) + "\n"
-	if m.Release != "" {
+	if release.MatchString(m.Release) {
 		text += releasePrefix + m.Release + "\n"
 	}
 	return []byte(text)
@@ -49,11 +53,11 @@ func ReadModel(content []byte) (ModelMark, error) {
 	}
 	mark := ModelMark{Version: version}
 	if len(lines) == 2 {
-		release, isRelease := strings.CutPrefix(strings.TrimSpace(lines[1]), releasePrefix)
-		if !isRelease || strings.TrimSpace(release) == "" {
+		given, isRelease := strings.CutPrefix(strings.TrimSpace(lines[1]), releasePrefix)
+		if !isRelease || !release.MatchString(given) {
 			return ModelMark{}, errNoModel
 		}
-		mark.Release = strings.TrimSpace(release)
+		mark.Release = given
 	}
 	return mark, nil
 }

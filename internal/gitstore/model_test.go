@@ -3,6 +3,7 @@ package gitstore_test
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,6 +32,13 @@ func commitModelByHand(t *testing.T, root, content string) {
 	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), content)
 	gittest.Git(t, root, "add", records.ModelFile)
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")
+}
+
+func chmod(t *testing.T, file string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(file, mode); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func checkModel(t *testing.T, root, want string) {
@@ -95,7 +103,8 @@ func TestRecordsOfALaterModelAreReadAndNothingIsWritten(t *testing.T) {
 	store, root := sample(t)
 	commitModelByHand(t, root, "3\nxp 0.10.0\n")
 	byHand(t, root, story, before+"by hand\n")
-	was := commits(t, root)
+	gittest.Git(t, root, "clean", "--quiet", "-fx", "--", hooksFile, markdownFile)
+	was, inFolder := commits(t, root), gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all", "--ignored")
 
 	written := write(store, "more", "sample/it01/S002.md", before)
 	_, prepared := store.Prepare()
@@ -105,6 +114,9 @@ func TestRecordsOfALaterModelAreReadAndNothingIsWritten(t *testing.T) {
 	}
 	if now := commits(t, root); len(now) != len(was) {
 		t.Errorf("commits = %v, want none more", now)
+	}
+	if now := gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all", "--ignored"); now != inFolder {
+		t.Errorf("git status = %q, want the folder as it was, %q", now, inFolder)
 	}
 	if err := store.Read(func(tree fs.FS) error { _, err := fs.ReadFile(tree, story); return err }); err != nil {
 		t.Errorf("Read() error = %v", err)
@@ -145,7 +157,7 @@ func TestWithoutItsFileTheRecordsAreOfTheFirstModel(t *testing.T) {
 }
 
 func TestTheModelRaisedHereDoesNotTakeTheAcceptedHooksForOthers(t *testing.T) {
-	store, root, _ := withHooks(t)
+	store, _, _ := withHooks(t)
 
 	mustWriteUsing(t, store, records.ModelMark{Version: 2, Release: "0.9.0"}, "tags", story, before+"tags\n")
 	mustWrite(t, store, "more", story, before+"more\n")
@@ -153,10 +165,29 @@ func TestTheModelRaisedHereDoesNotTakeTheAcceptedHooksForOthers(t *testing.T) {
 	if shown, err := store.ShowHooks(); err != nil || shown.Changes != "" {
 		t.Errorf("ShowHooks() = %+v, %v, want nothing changed", shown, err)
 	}
-	// What is not a model may be a program that a hook runs.
-	commitModelByHand(t, root, "run()\n")
-	if shown, err := store.ShowHooks(); err != nil || !strings.Contains(shown.Changes, records.ModelFile+", new:") {
-		t.Errorf("ShowHooks() = %+v, %v, want the file of the model shown", shown, err)
+}
+
+func TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks(t *testing.T) {
+	// What is not a model, as xp writes it, may be a program that a hook runs.
+	for name, change := range map[string]func(t *testing.T, root string){
+		"not a model":      func(t *testing.T, root string) { commitModelByHand(t, root, "run()\n") },
+		"no release after": func(t *testing.T, root string) { commitModelByHand(t, root, "2\nxp x; touch pwned\n") },
+		"a program": func(t *testing.T, root string) {
+			gittest.Git(t, root, "update-index", "--chmod=+x", records.ModelFile)
+			chmod(t, filepath.Join(root, records.ModelFile), 0o755)
+		},
+		"a program by hand": func(t *testing.T, root string) { chmod(t, filepath.Join(root, records.ModelFile), 0o755) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, _ := withHooks(t)
+			mustWriteUsing(t, store, records.ModelMark{Version: 2, Release: "0.9.0"}, "tags", story, before+"tags\n")
+
+			change(t, root)
+
+			if shown, err := store.ShowHooks(); err != nil || !strings.Contains(shown.Changes, records.ModelFile+", new:") {
+				t.Errorf("ShowHooks() = %+v, %v, want the file of the model shown", shown, err)
+			}
+		})
 	}
 }
 

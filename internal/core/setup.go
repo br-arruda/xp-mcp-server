@@ -73,7 +73,7 @@ func (w Workspace) SetUp(label string) (Setup, error) {
 func (s *Setup) complete() error {
 	prepared, err := s.store.Prepare()
 	if _, s.waits = errors.AsType[gitstore.OtherHooks](err); err != nil && !s.waits {
-		return err
+		return refusedForModel(err)
 	}
 	said := func(file string) string {
 		if slices.Contains(prepared.Ignored, file) {

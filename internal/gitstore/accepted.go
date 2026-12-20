@@ -53,7 +53,7 @@ func (s Store) rootOfHooks() (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := records.ReadModel(there.text); name == records.ModelFile && err == nil {
+		if _, err := records.ReadModel(there.text); name == records.ModelFile && there.mode == "100644" && err == nil {
 			continue
 		}
 		if strings.HasPrefix(there.mode, "100") {

@@ -169,6 +169,9 @@ func (s Store) Prepare() (done Prepared, err error) {
 		if err := w.open(); err != nil {
 			return err
 		}
+		if err := w.refuseLaterModel(); err != nil {
+			return err
+		}
 		// They are written before the person is asked, who then answers once. What a try that is done again wrote counts too.
 		now, err := w.writeRoot(true)
 		done.Written = append(done.Written, now...)
@@ -183,9 +186,6 @@ func (s Store) Prepare() (done Prepared, err error) {
 			return err
 		}
 		if err := w.refuseUnfinishedWork(); err != nil {
-			return err
-		}
-		if err := w.refuseLaterModel(); err != nil {
 			return err
 		}
 		return w.commitRoot()
