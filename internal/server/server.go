@@ -26,7 +26,8 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
-	`"program_notices" says that another git was found: tell the person, and choose only with their yes. ` +
+	`"program_notices" says that another git was found: tell the person, and choose only with their yes; or that the binary of this server is now another version: ` +
+	`tell the person both versions, and that restarting the assistant puts the new one in use. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
 	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
 	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup, show them what it says that changed, and ask: ` +
