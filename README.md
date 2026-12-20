@@ -73,8 +73,10 @@ beside any `xp` skill you already have. `xp install skill`, and its `--name`, st
 warning.
 
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
-to the assistant when it starts. When they differ, the assistant tells you: after an upgrade, install the
-skill again and restart the assistant.
+to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `--version`
+and `--help` installs again, under their names, the skills and agents that an earlier build of the same program
+installed, and says so in one line; a development build and a release leave each other's alone. The server only
+tells the assistant that they are of another version. Restart the assistant to use the new server.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that
 one off in the project where you use this one, so that only one of them reaches the assistant.
@@ -546,8 +548,8 @@ repository with more than one project. `--output json` or `yaml` prints the reco
 lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 `xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its
-stories and bugs, `points_done`, of those that are done, and `items_without_estimate`, the stories and bugs with no points, which
-are in no sum. A spike, which has a time box, and a discarded item are left out.
+stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum.
+Spikes and bugs, which have no points, and a discarded story are left out.
 
 `--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, and the
 lists of projects, iterations and items, without `--only`. The first line has the names of the columns, the ones of the JSON, which are

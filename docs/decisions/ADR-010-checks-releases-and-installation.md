@@ -4,7 +4,7 @@
 **Status:** Accepted — revised in place on 2026-12-15: the analysis moved to SonarQube Cloud, and
 the hook before the push is gone, with the analysis run by hand; and on 2026-12-16: the skill and
 the instructions of the server say their version; and on 2026-12-20: what goes away warns for one release, and `xp setup` installs the skill and its agents in place of
-`xp install skill`
+`xp install skill`, and the first command of a new build installs them again
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -59,6 +59,15 @@ from `master` with a changelog, and for the installation with mise from the rele
   instructions with its own. The skill tells the assistant to compare the two and to tell the person
   when they differ. The installation writes both in the copy; the text in the repository says that it
   was not installed. The line is not in the description of the skill, which every session pays for.
+- **The skill and its agents follow the program.** The first command of a build, other than `xp mcp`,
+  `--version` and `--help`, installs again as `xp setup --only skill` does each skill of `~/.agents/skills` that
+  holds the mark of xp and that another build of the same program installed, and says so in one line on the
+  standard error. The same program is told by the command that the skill says updates it, with the name the
+  program was started by and the name of the skill, and by the kind of build: a development build and a release
+  leave each other's skill alone, even under the same names. A skill whose link xp did not make is left, and the
+  line says why and how to install it. With no skill installed nothing is installed. `xp mcp` never writes them:
+  its `program_notices` say that they are of another version and the command that installs them again. A run
+  with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.
 - **Installation:** with mise, from the release (`github:br-arruda/xp-mcp-server`), then
   `xp setup`; from a clone, with Go, for whoever changes the code.
 
