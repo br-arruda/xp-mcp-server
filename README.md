@@ -48,22 +48,28 @@ To try the code of a clone beside the installed `xp`, `mise run install-dev` bui
 `xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
 
 The server comes with a skill that tells the assistant how to keep its XP records through it, in
-`skills/xp/`, and the binary carries it. Install it with:
+`skills/xp/`, and the binary carries it. Prepare the machine with:
 
 ```sh
-xp install skill
+xp setup
 ```
 
-It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`. Run it
-again after an upgrade to replace what it installed before. It never replaces a folder or a link
-it did not install: when you already have a skill named `xp` there, it refuses and changes
-nothing, and `xp install skill --name <name>` installs this one under another name: up to 64
+It installs the skill, with its agents, and then, inside the repository of your code, completes the repository of the
+records and asks about its hooks (see [Hooks](#hooks)). Outside a repository of code it installs the skill and says how
+to create the records or bring those of another machine. `xp setup --only skill` installs only the skill, and
+`xp setup --only hooks` only the records and their hooks. Run it again after an upgrade: it says what was already in
+place and what it changed.
+
+It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed
+before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it
+refuses and changes nothing, and `xp setup --skill-name <name>` installs this one under another name: up to 64
 lower-case letters, digits and hyphens, starting with a letter or a digit.
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
 a file there that xp did not write, or any link, is left as it is.
-`mise run install-dev` installs the skill of the clone with `xp-dev install skill --name xp-dev`,
-beside any `xp` skill you already have.
+`mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
+beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a
+warning.
 
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
 to the assistant when it starts. When they differ, the assistant tells you: after an upgrade, install the
@@ -233,7 +239,7 @@ has it. Change that password or key where it is used.
 
 #### Hooks
 
-`xp setup` completes the repository of the records, or creates it: the `.gitignore` above, `.pre-commit-config.yaml` and
+Besides the skill, `xp setup` completes the repository of the records, or creates it: the `.gitignore` above, `.pre-commit-config.yaml` and
 `.markdownlint.yaml`. The first write that creates the repository reminds you of it. Run again, it changes nothing, and it
 never writes over a file that is there; one that you deleted it writes again. When git ignores one of the last two, it stays
 only on this machine.

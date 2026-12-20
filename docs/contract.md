@@ -127,7 +127,7 @@
   _Source: ADR-010-checks-releases-and-installation: the workflows sign in to Sonar and write
   releases, in a public repository_
 
-- **`xp install skill` replaces only a real folder that holds its own mark; anything else at the
+- **`xp setup` replaces only a real folder that holds its own mark; anything else at the
   destination or at the link is refused, and nothing is written.**
   _Source: owner's decision 2026-12-15: it must never conflict with a skill the person already
   has; ADR-010-checks-releases-and-installation_

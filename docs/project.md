@@ -108,7 +108,7 @@ ships with it and tells the assistant how to use the server.
 
 ### Skill
 - **Technology:** markdown, in `skills/`, carried inside the binary and installed in the
-  assistant by `xp install skill`.
+  assistant by `xp setup`.
 - **Runs on:** the context of the assistant, when it works in a repository that has the server.
 - **Responsibility:** carry the procedures of the methodology (vision, architecture, refinement,
   planning game, the TDD cycle, review, decisions, contract and closing) and say where each
