@@ -43,28 +43,30 @@ func goingAway(going deprecation.GoingAway, command subcommand) subcommand {
 	}
 }
 
+// flagsGoingAway are marked on the flag itself and read after the parse, so that the flag keeps its value, and with it its
+// type and default in the help.
+var flagsGoingAway = map[*flag.Flag]deprecation.GoingAway{}
+
 // goingAwayFlag makes the flag named name of flags still work for one release, with a warning when it is given.
 func goingAwayFlag(flags *flag.FlagSet, name, inPlaceOf, removedIn string) {
 	defined := flags.Lookup(name)
-	going := deprecation.GoingAway{What: "--" + name, InPlaceOf: inPlaceOf, RemovedIn: removedIn}
 	defined.Usage += "; goes away in xp " + removedIn + ", use " + inPlaceOf + " in its place"
-	warned := warnedValue{Value: defined.Value, going: going}
-	defined.Value = warned
-	if yesOrNo, ok := warned.Value.(interface{ IsBoolFlag() bool }); ok && yesOrNo.IsBoolFlag() {
-		defined.Value = warnedYesOrNo{warned}
-	}
+	flagsGoingAway[defined] = deprecation.GoingAway{What: "--" + name, InPlaceOf: inPlaceOf, RemovedIn: removedIn}
+}
+
+func warnOfFlagsGiven(flags *flag.FlagSet) {
+	flags.Visit(func(given *flag.Flag) {
+		if going, goes := flagsGoingAway[given]; goes {
+			warnOf(going)
+		}
+	})
 }
 
 // oneFlagWith answers the name of the flag that takes the place of each, when each goes away and flags has that one, or
 // else the name of each.
 func oneFlagWith(flags *flag.FlagSet, each *flag.Flag) string {
-	var going deprecation.GoingAway
-	switch warned := each.Value.(type) {
-	case warnedValue:
-		going = warned.going
-	case warnedYesOrNo:
-		going = warned.going
-	default:
+	going, goes := flagsGoingAway[each]
+	if !goes {
 		return each.Name
 	}
 	if inPlace, isAFlag := strings.CutPrefix(going.InPlaceOf, "--"); isAFlag && flags.Lookup(inPlace) != nil {
@@ -72,18 +74,3 @@ func oneFlagWith(flags *flag.FlagSet, each *flag.Flag) string {
 	}
 	return each.Name
 }
-
-type warnedValue struct {
-	flag.Value
-	going deprecation.GoingAway
-}
-
-func (w warnedValue) Set(given string) error {
-	warnOf(w.going)
-	return w.Value.Set(given)
-}
-
-// warnedYesOrNo is of a flag given with no value, as the package flag takes one that says so.
-type warnedYesOrNo struct{ warnedValue }
-
-func (warnedYesOrNo) IsBoolFlag() bool { return true }

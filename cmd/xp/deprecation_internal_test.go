@@ -74,8 +74,13 @@ func TestTheHelpOfAFlagThatGoesAwaySaysWhatTakesItsPlace(t *testing.T) {
 
 	run("xp", []string{"old", "--help"}, &stdout, &stderr)
 
-	if want := "the name; goes away in xp 0.10.0, use --skill-name in its place"; !strings.Contains(stdout.String(), want) {
-		t.Errorf("the help is %q, want %q in it", stdout.String(), want)
+	for _, want := range []string{"  -name string\n", "the name; goes away in xp 0.10.0, use --skill-name in its place", "  -quiet\n"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("the help is %q, want %q in it", stdout.String(), want)
+		}
+	}
+	if strings.Contains(stdout.String(), "panic") {
+		t.Errorf("the help is %q, with a panic in it", stdout.String())
 	}
 }
 

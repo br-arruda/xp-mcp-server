@@ -590,8 +590,14 @@ func TestTheHelpOfInstallSkillSaysThatItGoesAwayAndNameAndSkillNameAreGivenOnlyO
 	help, _, _ := runXP(t, t.TempDir(), "install", "skill", "--help")
 	_, refused, status := runXP(t, t.TempDir(), "install", "skill", "--name", "a", "--skill-name", "b")
 
-	if want := "xp install skill goes away in xp 0.10.0; use xp setup --only skill in its place."; !strings.Contains(help, want) {
-		t.Errorf("the help of xp install skill is %q, want %q in it", help, want)
+	for _, want := range []string{"xp install skill goes away in xp 0.10.0; use xp setup --only skill in its place.", "  -name string\n",
+		`use --skill-name in its place (default "xp")`} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the help of xp install skill is %q, want %q in it", help, want)
+		}
+	}
+	if strings.Contains(help, "panic") {
+		t.Errorf("the help of xp install skill is %q, with a panic in it", help)
 	}
 	if want := "--name and --skill-name are one flag; give only one of them"; status != 2 || !strings.Contains(refused, want) {
 		t.Errorf("xp install skill with --name and --skill-name exited %d saying %q, want 2 and %q", status, refused, want)

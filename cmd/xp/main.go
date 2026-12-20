@@ -518,6 +518,7 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	if err != nil {
 		return misuse{err.Error()}
 	}
+	warnOfFlagsGiven(flags)
 	if repeated := givenTwice(flags, args); repeated != "" {
 		return invalidValue{repeated}
 	}
