@@ -44,9 +44,33 @@ jobs:
       # A broken release configuration shows on the pull request, not after the merge.
       - run: mise run release-check
 
+  # What xp asks of the system of Windows is proven only there. A package enters the list when it builds and its
+  # tests pass on Windows.
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The profile is named with no `=`: PowerShell breaks in two, at its first dot, an argument that starts with a dash.
+      - run: >
+          go test -coverprofile windows.out
+          ./internal/lock/...
+          ./internal/records/...
+          ./internal/deprecation/...
+          ./skills/...
+      # Sonar counts the lines that only Windows compiles from this profile.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-windows
+          path: windows.out
+          if-no-files-found: error
+
   sonarqube:
     name: SonarQube
-    needs: check
+    needs: [check, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -64,6 +88,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage
+          path: coverage
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-windows
           path: coverage
       - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
         id: auth
