@@ -8,6 +8,8 @@ Revised in place on 2026-12-17: `xp setup` and its hooks, which what xp writes g
 and which run only as the person accepted them
 Revised in place on 2026-12-20: what the limit of the hooks counts
 Revised in place on 2026-12-21: what the lock is on Windows
+Revised in place on 2026-12-21: what ends with a command at its limit, and what stands on Windows for the lock that
+goes along with git
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -129,6 +131,25 @@ saved after it looked. The records must be readable at every moment, and nobody'
   it covers to who reads or writes them through another handle, so it covers none that a file has. Every lock
   of xp is taken in one place, `internal/lock`. On Linux and macOS it is `flock` on the same files and folders as
   before, so that an xp of an earlier release and a later one, at work on the same machine, keep each other out.
+- **What xp starts under a limit or under the lock is never left at work unnoticed.** git and pre-commit start other
+  programs: git its sh and its ssh, pre-commit each hook, and on Windows the git of the `PATH` is itself a program
+  that starts git. So what ends at a limit, the 20 seconds of the hooks or the one of the network (ADR-011), is the
+  whole tree, and never the first program alone. Every program of this kind is started in one place, `internal/tree`.
+  The limits are the same on every system, and so is what xp says when one is reached.
+  - On Linux and macOS the program has a group of processes of its own, with no terminal. At the limit of the hooks
+    the group is killed. At the one of the network it is asked to end, and what is left a second later is killed.
+    The lock of xp goes along with every git of a write and with pre-commit, so what outlives an xp that was killed
+    still keeps the next command waiting.
+  - On Windows a lock is of the process that took it, and a program is started with no file but its three standard
+    ones, so the lock goes along with nothing: a write starts git without it. What stands for it is a Job Object for
+    each program, which only xp holds. The program is started suspended, put in the job and resumed, so nothing that
+    it starts is in no job. The job is ended at the limit, and Windows closes it when xp ends, killed or not, which
+    ends all that is in it: nothing that was started so outlives xp, so nothing is left to wait for.
+  - Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked
+    takes its own lock files away, and one that ends at once may leave them, which the next command meets as those
+    of any git that was killed.
+  - The cleaning that git decides on after a write is started after the lock was given back, with no lock and in no
+    job, so on every system it goes on after an xp that was killed.
 - **The git of a person is respected.** xp waits for another git at work in the repository, and removes
   only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and
   says how to go on.
@@ -174,6 +195,11 @@ saved after it looked. The records must be readable at every moment, and nobody'
   read and commit what is half done, and nothing could refuse it.
 - A library of git in place of the program — not adopted: the person uses the same repository with git,
   whose locks and rules xp has to share.
+- xp itself inside a Job Object that ends with it, so that every program that it starts is in it with nothing done
+  at each start — not adopted: an editor that the person leaves open after `xp edit` would end with xp, and a limit
+  would still need a job for each command, since ending the job of xp ends xp.
+- `taskkill /T` at a limit on Windows — rejected: it is one more program to call, it took 58 to 117 ms where the
+  job took 5, and it does nothing for an xp that was killed.
 - The default in `.git/info/exclude` or in the configuration of xp — rejected: it would not reach another host, and
   the person would not find it where git users look.
 
@@ -194,6 +220,16 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - The history tells what xp wrote from what a person did, and any state can be taken back with git.
 - Between the last comparison and the rename there is an instant in which a save of an editor is
   replaced. It is as short as two calls of the system, and no lock closes it, since editors take none.
+- When xp is killed on Windows, the system frees its lock and closes its jobs in no order that it promises, and a
+  tree took about 5 ms to end when it was measured. A command that takes the lock in that time runs beside a git
+  that is ending. It meets what it meets with a git of the person, which takes no lock of xp either. A lock of git
+  that is less than 2 seconds old is waited for, far longer than the tree lives. A git that takes its lock after
+  the command looked makes the git of the command fail, and the write is done again from what is there. A commit
+  that it concludes then is found as one that a person made meanwhile. And what the tree leaves when it ends is
+  what a command killed at that moment leaves. With the
+  hooks, which are not offered on Windows yet, the folder of the check cannot be removed while a hook of the killed
+  xp still has it open, so one command may fail then with the error of the system, having changed nothing. This
+  was reasoned from the code and proven by no run, since no test makes the window happen; nothing closes it.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the

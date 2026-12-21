@@ -718,8 +718,8 @@ failing formatting, `go vet` or the linter.
 GitHub Actions runs the same `mise run check` on every pull request and on every push to `master`
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
-itself. A job on Windows runs the tests of the packages that already pass there, named in the
-workflow, and its coverage goes to the same analysis; `xp` is not released for Windows yet. A failing
+itself. A job on Windows builds and vets every package, and runs the tests of the packages that already pass
+there, named in the workflow, and its coverage goes to the same analysis; `xp` is not released for Windows yet. A failing
 check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
 two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
 sign in with, so its analysis cannot run; its check does.

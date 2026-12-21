@@ -9,7 +9,8 @@ the instructions of the server say their version; and on 2026-12-20: what goes a
 write, and the job that writes only publishes them; and on 2026-12-21: a job runs on Windows the tests of the
 packages that pass there, and the analysis reads its coverage too; the lock of the folder of the skills is a
 file inside it on Windows; the job of the analysis fails, with no analysis, when a job that it waits for did
-not pass, and `master` requires the job `Windows` too
+not pass, and `master` requires the job `Windows` too; and on 2026-12-21: the job `Windows` builds and vets every
+package and compiles the tests of all
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -24,7 +25,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   on every pull request and on every push to `master`. A second job sends the analysis to
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
-  A third job, `Windows`, runs on that system the tests of the packages that build and pass there, named in the
+  A third job, `Windows`, builds and vets every package on that system and compiles the tests of all, so that
+  nothing stops building there, and runs the tests of the packages that pass there, named in the
   workflow, starting with the locks: what xp asks of the system of Windows is proven only by a run on it. It
   writes a coverage profile of its own, and the analysis waits for it and reads both, so that the files that only
   Windows compiles are counted as the others, with no file left out of the analysis.
@@ -177,8 +179,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- xp is released for nobody on Windows, and only the packages that the job `Windows` names are compiled and
-  tested there; the binaries for macOS are built on Linux and were never run by the project.
+- xp is released for nobody on Windows: every package is compiled there, and only the ones that the job `Windows`
+  names are tested; the binaries for macOS are built on Linux and were never run by the project.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
