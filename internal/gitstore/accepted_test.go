@@ -1,6 +1,7 @@
 package gitstore_test
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -186,7 +187,18 @@ func TestAFileAtTheRootThatGitDoesNotTrackIsNeitherAskedAboutNorSeenByTheHooks(t
 	for _, stray := range []string{".DS_Store", ".env", ".gitleaks.toml"} {
 		gittest.WriteFile(t, filepath.Join(root, stray), "mine\n")
 	}
-	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo at the root: $(ls -A | grep '^[.]') >> "+preCommit+"/calls\n")
+	gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) {
+		entries, err := os.ReadDir(call.Dir)
+		hidden := "at the root:"
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), ".") {
+				hidden += " " + entry.Name()
+			}
+		}
+		if err := errors.Join(err, gittest.NoteHookCall(preCommit, hidden)); err != nil {
+			t.Error(err)
+		}
+	})
 
 	mustWrite(t, store, "more", story, before+"more\n")
 

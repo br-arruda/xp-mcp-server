@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -266,7 +267,8 @@ func TestWhatThePersonSavesWhileTheHooksRunIsNotLostNorCommittedUnseen(t *testin
 	store, root, preCommit := withHooks(t)
 	byHand(t, root, story, before+"by hand\n")
 	file := filepath.Join(root, ofRepository, story)
-	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "rm "+preCommit+"/meanwhile; echo 'later  ' >> "+file+"\n")
+	var once sync.Once
+	gittest.DuringTheHooks(t, preCommit, func(*standin.Call) { once.Do(func() { addByHand(t, file, "later  \n") }) })
 
 	mustWrite(t, store, "other", "sample/it01/S002.md", before)
 
@@ -329,14 +331,17 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 		}, "no configuration"},
 		"it takes too long": {func(t *testing.T, _, preCommit string) {
 			gitstore.HooksTakeOnly(t, 100)
-			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 20\n")
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { call.Sleep(20 * time.Second) })
 		}, "did not end in the 100ms that a write has for all of it; try again first, since the first run after a download is slower"},
 		"each time is short but not all": {func(t *testing.T, root, preCommit string) {
 			gitstore.HooksTakeOnly(t, 1500)
-			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"; sleep 0.5\n")
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) {
+				addByHand(t, filepath.Join(call.Dir, ofRepository, story), "x \n")
+				call.Sleep(500 * time.Millisecond)
+			})
 		}, "did not end in"},
 		"they never agree": {func(t *testing.T, _, preCommit string) {
-			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"\n")
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { addByHand(t, filepath.Join(call.Dir, ofRepository, story), "x \n") })
 		}, "go on changing the files, each time that they run; correct them in .pre-commit-config.yaml, and run xp setup --only hooks,"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -368,7 +373,7 @@ func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderOneLock(t *testing.T) {
 	byHand(t, root, story, before+"by hand\n")
 	other := "sample/it01/S002.md"
 	gitstore.HooksTakeOnly(t, 3500)
-	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 2\n")
+	gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { call.Sleep(2 * time.Second) })
 
 	err := write(store, "other", other, before)
 
@@ -435,4 +440,16 @@ func TestTheConclusionOfAMergeChecksWhatThisHostBringsAndNotWhatArrived(t *testi
 	}
 	checkContent(t, here.root, story, arrived+"\nsolved\n")
 	checkStatus(t, here.root, "")
+}
+
+// addByHand adds to the end of a file, as a person who saves it meanwhile.
+func addByHand(t *testing.T, file, more string) {
+	t.Helper()
+	content, err := os.ReadFile(file)
+	if err == nil {
+		err = os.WriteFile(file, append(content, more...), 0o600)
+	}
+	if err != nil {
+		t.Error(err)
+	}
 }
