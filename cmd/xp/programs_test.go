@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -104,6 +106,64 @@ func TestAQuestionThatIsNotAnsweredStopsTheCommand(t *testing.T) {
 	}
 }
 
+// wordsPasted are the words that the shell of this system gives xp for a line that xp printed to paste: a POSIX
+// shell, or on Windows PowerShell, where a quote written twice inside single quotes is one.
+func wordsPasted(t *testing.T, line string) []string {
+	t.Helper()
+	var words []string
+	var word strings.Builder
+	inWord := false
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == ' ':
+			if inWord {
+				words, inWord = append(words, word.String()), false
+				word.Reset()
+			}
+			continue
+		case c == '\'' || c == '"':
+			for i++; ; i++ {
+				if i == len(line) {
+					t.Fatalf("%q has a quote that does not end", line)
+				}
+				if line[i] == c {
+					if c != '\'' || runtime.GOOS != "windows" || i+1 == len(line) || line[i+1] != '\'' {
+						break
+					}
+					i++
+				}
+				word.WriteByte(line[i])
+			}
+		case c == '\\' && runtime.GOOS != "windows" && i+1 < len(line):
+			i++
+			word.WriteByte(line[i])
+		default:
+			word.WriteByte(c)
+		}
+		inWord = true
+	}
+	if inWord {
+		words = append(words, word.String())
+	}
+	return words
+}
+
+func TestTheWordsPastedAreTheOnesThatTheShellGivesXP(t *testing.T) {
+	lines := map[string][]string{
+		`edit settings --program git=/usr/bin/git --program 'sh=/my tools/it'\''s/sh'`: {"edit", "settings", "--program", "git=/usr/bin/git", "--program", "sh=/my tools/it's/sh"},
+	}
+	if runtime.GOOS == "windows" {
+		lines = map[string][]string{
+			`edit settings --program git=C:\git.exe --program "sh=C:\Program Files\sh.exe" --program 'ps=C:\$it''s\ps.exe'`: {"edit", "settings", "--program", `git=C:\git.exe`, "--program", `sh=C:\Program Files\sh.exe`, "--program", `ps=C:\$it's\ps.exe`},
+		}
+	}
+	for line, want := range lines {
+		if got := wordsPasted(t, line); !slices.Equal(got, want) {
+			t.Errorf("wordsPasted(%q) = %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
@@ -118,7 +178,7 @@ func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testin
 	_, command, _ := strings.Cut(stderr, "with: xp ")
 	command, _, _ = strings.Cut(command, "; ")
 	// It is of the host, so it needs no repository.
-	if shown := mustRun(t, t.TempDir(), strings.Fields(command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
+	if shown := mustRun(t, t.TempDir(), wordsPasted(t, command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
 		t.Errorf("xp %s printed %q, want git confirmed", command, shown)
 	}
 	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {

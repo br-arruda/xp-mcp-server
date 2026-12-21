@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -118,10 +119,17 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 }
 
 func TestTheCommandThatConfirmsIsWrittenForAShell(t *testing.T) {
-	for path, want := range map[string]string{
+	paths := map[string]string{
 		"/usr/bin/git":       "--program git=/usr/bin/git",
 		"/my tools/it's/git": `--program 'git=/my tools/it'\''s/git'`,
-	} {
+	}
+	if runtime.GOOS == "windows" {
+		paths = map[string]string{
+			`C:\Users\ANA~1\git.exe`:        `--program git=C:\Users\ANA~1\git.exe`,
+			`C:\Program Files\it's\git.exe`: `--program "git=C:\Program Files\it's\git.exe"`,
+		}
+	}
+	for path, want := range paths {
 		if got := program.Flag("git", path); got != want {
 			t.Errorf("Flag(%q) = %q, want %q", path, got, want)
 		}
