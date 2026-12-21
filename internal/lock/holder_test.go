@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -97,6 +98,30 @@ func TestAWaitForALockEndsWhenTheProcessThatHoldsItIsKilled(t *testing.T) {
 				}
 			case <-time.After(10 * time.Second):
 				t.Error("the lock of a process that was killed was not freed in 10 seconds")
+			}
+		})
+	}
+}
+
+func TestAFileIsReadAndWrittenWhileAnotherProcessHoldsItsLock(t *testing.T) {
+	for name, content := range map[string]string{"S001.md": "# A record\n", "config.toml": "[programs]\n", "xp-lock": ""} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			holderOf(t, path, "Alone")
+
+			read, err := os.ReadFile(path)
+			if err != nil || string(read) != content {
+				t.Errorf("ReadFile while another process holds the lock = %q, %v, want %q", read, err, content)
+			}
+			if err := os.WriteFile(path, []byte(content+"more\n"), 0o600); err != nil {
+				t.Errorf("WriteFile while another process holds the lock: %v", err)
+			}
+			read, err = os.ReadFile(path)
+			if err != nil || string(read) != content+"more\n" {
+				t.Errorf("ReadFile of what was written under the lock of another = %q, %v, want %q", read, err, content+"more\n")
 			}
 		})
 	}
