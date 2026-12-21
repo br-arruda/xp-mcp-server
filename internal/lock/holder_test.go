@@ -31,6 +31,8 @@ func TestHolderProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A file that nothing uses any more may be closed, and its lock freed, while the process lives.
+	defer func() { _ = file.Close() }()
 	if err := lock.Try(file, modes[os.Getenv(heldMode)]); err != nil {
 		t.Fatal(err)
 	}
