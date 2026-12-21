@@ -32,6 +32,7 @@ func FalsePreCommit(t *testing.T) (folder string) {
 		t.Fatal(err)
 	}
 	standin.Program(t, filepath.Join(folder, "pre-commit"), func(call *standin.Call) standin.Then {
+		defer afterARun()
 		return standin.Exit((&falsePreCommit{Call: call, folder: folder}).run())
 	})
 	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -45,6 +46,9 @@ func DuringTheHooks(t *testing.T, folder string, play func(call *standin.Call)) 
 	meanwhile.Store(folder, play)
 	t.Cleanup(func() { meanwhile.Delete(folder) })
 }
+
+// A test stands here, where a run of the false pre-commit ended: its play goes on after the program was killed.
+var afterARun = func() {}
 
 var (
 	meanwhile sync.Map
@@ -88,6 +92,10 @@ func (p *falsePreCommit) run() (status int) {
 	}
 	p.configuration = string(configuration)
 	p.staged = p.git("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=d")
+	// The play goes on after its program was killed, which would have noted no call and done nothing more.
+	if p.Gone() {
+		return 1
+	}
 	if err := NoteHookCall(p.folder, "run "+strings.Join(p.staged, " ")); err != nil {
 		return p.unless(err)
 	}
@@ -140,11 +148,11 @@ func (p *falsePreCommit) in(file string) string { return filepath.Join(p.Dir, fi
 
 // git answers the words of what git says where pre-commit runs, with its environment: the index is the one of xp.
 func (p *falsePreCommit) git(args ...string) []string {
-	said, err := p.Command("git", args...).Output()
+	said, err := p.Run("git", args...)
 	if err != nil {
 		p.Complain("the false pre-commit: git " + strings.Join(args, " ") + ": " + err.Error() + "\n")
 	}
-	return strings.Fields(string(said))
+	return strings.Fields(said)
 }
 
 // hook runs one hook as pre-commit shows it, and says whether all ends there.
@@ -203,9 +211,9 @@ func (p *falsePreCommit) gitleaks() (found string) {
 		return strings.Contains(line, Secret) && !strings.Contains(line, "gitleaks:allow")
 	}
 	for _, file := range p.staged {
-		diff, _ := p.Command("git", "diff", "--cached", "-U0", "--", file).Output()
+		diff, _ := p.Run("git", "diff", "--cached", "-U0", "--", file)
 		var added []string
-		for line := range strings.Lines(string(diff)) {
+		for line := range strings.Lines(diff) {
 			if strings.HasPrefix(line, "+") && leaks(line) {
 				added = append(added, strings.TrimSuffix(line, "\n"))
 			}

@@ -144,11 +144,17 @@ func (c *Call) Path(given string) string {
 	return filepath.Join(c.Dir, given)
 }
 
-// Command is a command that runs where the stand-in was called, with its environment, as one that it started.
-func (c *Call) Command(name string, args ...string) *exec.Cmd {
-	cmd := exec.Command(c.found(name), args...)
-	cmd.Dir, cmd.Env = c.Dir, c.Env
-	return cmd
+// Run has the stand-in run a command where it was called, with its environment, and answers what the command said.
+// The stand-in starts it, so that what ends a program and all that it started ends this too.
+func (c *Call) Run(name string, args ...string) (said string, err error) {
+	did := c.tell(order{Do: doRun, Program: c.found(name), Args: args})
+	switch {
+	case c.gone:
+		return "", errors.New("the stand-in is gone")
+	case did.Failed != "":
+		return did.Text, errors.New(did.Failed)
+	}
+	return did.Text, nil
 }
 
 // found answers the program of that name in the PATH of the stand-in, which may not be the one of the test.

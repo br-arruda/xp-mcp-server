@@ -41,17 +41,20 @@ const (
 	doSay   = "say"
 	doRead  = "read"
 	doLeave = "leave"
+	doRun   = "run"
 	doEnd   = "end"
 )
 
 // order is what the test tells a stand-in to do in its own process; the last one is how it ends.
 type order struct {
-	Do     string `json:"do"`
-	Text   string `json:"text,omitempty"`
-	Failed bool   `json:"failed,omitempty"`
-	Left   Left   `json:"left,omitzero"`
-	Exit   int    `json:"exit,omitempty"`
-	GoOn   bool   `json:"go_on,omitempty"`
+	Do      string   `json:"do"`
+	Text    string   `json:"text,omitempty"`
+	Failed  bool     `json:"failed,omitempty"`
+	Left    Left     `json:"left,omitzero"`
+	Program string   `json:"program,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	Exit    int      `json:"exit,omitempty"`
+	GoOn    bool     `json:"go_on,omitempty"`
 }
 
 // Left is a process that a stand-in leaves behind, as a shell leaves what it started with an ampersand.
@@ -67,4 +70,6 @@ type Left struct {
 type done struct {
 	PID  int    `json:"pid,omitempty"`
 	Text string `json:"text,omitempty"`
+	// Failed is why what the stand-in ran did not end well.
+	Failed string `json:"failed,omitempty"`
 }

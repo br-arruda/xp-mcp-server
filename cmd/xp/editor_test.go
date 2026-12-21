@@ -146,7 +146,7 @@ func linksTo(t *testing.T, name, target string) edit {
 // runsXP is an edit that runs another command of xp where the editor was called, while the editor is open.
 func runsXP(args ...string) edit {
 	return func(call *standin.Call) int {
-		if err := call.Command(binary, args...).Run(); err != nil {
+		if _, err := call.Run(binary, args...); err != nil {
 			return 1
 		}
 		return 0

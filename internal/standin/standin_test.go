@@ -2,6 +2,7 @@ package standin_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -228,20 +229,23 @@ func TestAProgramThatNoTestToldWhatToDoFailsAndSaysSo(t *testing.T) {
 	}
 }
 
-func TestACommandOfACallRunsWhereTheStandInWasCalledWithItsEnvironmentAndItsPath(t *testing.T) {
+func TestWhatACallRunsIsStartedByTheStandInWhereItWasCalledWithItsEnvironmentAndItsPath(t *testing.T) {
 	ofTheStandIn, ofTheTest := t.TempDir(), t.TempDir()
 	answers := func(what string) standin.Play {
 		return func(call *standin.Call) standin.Then {
-			call.Say(what + " in " + call.Dir + " with " + call.Getenv("STANDIN_TEST"))
+			call.Say(fmt.Sprintf("%s in %s with %s by %d", what, call.Dir, call.Getenv("STANDIN_TEST"), call.Parent))
 			return standin.Exit(0)
 		}
 	}
 	other := standin.Program(t, filepath.Join(ofTheStandIn, "other"), answers("the other of the stand-in"))
 	standin.Program(t, filepath.Join(ofTheTest, "other"), answers("the other of the test"))
-	var said, byPath []byte
+	var said, byPath, by string
+	var failed error
 	tool := standin.Program(t, filepath.Join(t.TempDir(), "tool"), func(call *standin.Call) standin.Then {
-		said, _ = call.Command("other").Output()
-		byPath, _ = call.Command(other).Output()
+		by = fmt.Sprintf(" by %d", call.PID)
+		said, _ = call.Run("other")
+		byPath, _ = call.Run(other)
+		_, failed = call.Run(filepath.Join(ofTheStandIn, "none"))
 		return standin.Exit(0)
 	})
 	t.Setenv("PATH", ofTheTest)
@@ -257,12 +261,15 @@ func TestACommandOfACallRunsWhereTheStandInWasCalledWithItsEnvironmentAndItsPath
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, got := range []string{string(said), string(byPath)} {
+	for _, got := range []string{said, byPath} {
 		what, where, _ := strings.Cut(got, " in ")
 		there, _, _ := strings.Cut(where, " with ")
-		if there, err = filepath.EvalSymlinks(there); what != "the other of the stand-in" || there != here || err != nil || !strings.HasSuffix(got, " with last") {
-			t.Errorf("the command of the call said %q, want the program of the PATH of the stand-in, in %s, with its environment", got, here)
+		if there, err = filepath.EvalSymlinks(there); what != "the other of the stand-in" || there != here || err != nil || !strings.HasSuffix(got, " with last"+by) {
+			t.Errorf("what the call ran said %q, want the program of the PATH of the stand-in, in %s, with its environment, started%s", got, here, by)
 		}
+	}
+	if failed == nil {
+		t.Error("a program that is not there ran with no error")
 	}
 }
 

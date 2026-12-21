@@ -493,7 +493,7 @@ func TestAPushWhoseAnswerWasLostIsNotDoneAgain(t *testing.T) {
 	git := gittest.RealGit(t)
 	t.Run("cut", func(t *testing.T) {
 		gittest.BeforeGit(t, "push", func(call *standin.Call) standin.Then {
-			_ = call.Command(git, call.Args...).Run()
+			_, _ = call.Run(git, call.Args...)
 			call.Complain("fatal: the remote end hung up unexpectedly\n")
 			return standin.Exit(128)
 		})
@@ -600,9 +600,7 @@ func fetchedAt(t *testing.T, moment int, h host, remote string) {
 	var looks atomic.Int64
 	gittest.BeforeGit(t, "for-each-ref", func(call *standin.Call) standin.Then {
 		if looks.Add(1) == int64(moment) {
-			fetch := call.Command("git", "fetch", "--quiet", remote, "+main:refs/remotes/origin/main")
-			fetch.Env = append(fetch.Env, "GIT_DIR="+filepath.Join(h.root, ".git"))
-			_ = fetch.Run()
+			_, _ = call.Run("git", "--git-dir="+filepath.Join(h.root, ".git"), "fetch", "--quiet", remote, "+main:refs/remotes/origin/main")
 		}
 		return standin.GoOn
 	})

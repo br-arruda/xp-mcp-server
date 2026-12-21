@@ -2,6 +2,7 @@ package gittest
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,5 +80,27 @@ func TestOnAnIsolatedHostTheFolderOfTheUserAndTheGitFoundFirstAreOfTheTest(t *te
 	again := IsolateOnANewHost(t)
 	if found := pathOfGit(t); again == home || !strings.HasPrefix(Git(t, "", "--version"), "git version") {
 		t.Errorf("isolated again, the home is %s and git is found at %s, want another home and a git that answers", again, found)
+	}
+}
+
+func TestAFalsePreCommitThatWasKilledWhileItAskedGitGoesNoFurther(t *testing.T) {
+	IsolateOnANewHost(t)
+	checkout := NewCheckout(t, "")
+	WriteFile(t, filepath.Join(checkout, ".pre-commit-config.yaml"), "repos: []\n")
+	preCommit := FalsePreCommit(t)
+	played := false
+	DuringTheHooks(t, preCommit, func(*standin.Call) { played = true })
+	BeforeGit(t, "--cached --name-only", standin.KillTheCaller)
+	ended := make(chan bool)
+	afterARun = func() { close(ended) }
+	t.Cleanup(func() { afterARun = func() {} })
+	cmd := exec.Command("pre-commit", "run")
+	cmd.Dir = checkout
+
+	err := cmd.Run()
+
+	<-ended
+	if calls := HookCalls(t, preCommit); err == nil || len(calls) != 0 || played {
+		t.Errorf("the false pre-commit ended with %v, noted %q and played: %v, want it killed with no call noted and nothing played", err, calls, played)
 	}
 }
