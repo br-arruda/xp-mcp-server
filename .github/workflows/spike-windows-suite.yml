@@ -1,6 +1,7 @@
 name: spike-windows-suite
 
-# The whole suite on a machine of Windows, in a branch that is never merged: which tests pass, fail and are skipped there.
+# The parts of the Windows job of ci.yml on a machine of Windows, in a branch that is never merged: which tests pass,
+# fail and are skipped there, with each of two PATHs.
 on:
   push:
     branches: ['spike/windows-suite']
@@ -10,46 +11,181 @@ permissions:
 
 jobs:
   suite:
-    name: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.shard.name }}
+    name: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.part.id }}
     runs-on: windows-latest
     timeout-minutes: 28
     strategy:
       fail-fast: false
       matrix:
-        # A shard is a package and the first letters of the names of its tests, so that none passes its time. The ones
-        # named `nosh` run with the PATH of the machine of a person, which has the git of Git for Windows and not its sh.
+        # The parts are the ones of the Windows job of ci.yml, with the same tests left out. The ones named `nosh` run
+        # with the PATH of the machine of a person, which has the git of Git for Windows and not its sh.
         nosh: ['', '1']
-        shard:
-          - { name: cmd-1, run: '^TestA[A-M]', packages: './cmd/...' }
-          - { name: cmd-2, run: '^TestA[N-Z]', packages: './cmd/...' }
-          - { name: cmd-3, run: '^TestA[a-z]', packages: './cmd/...' }
-          - { name: cmd-4, run: '^Test[B-R]', packages: './cmd/...' }
-          - { name: cmd-5, run: '^TestS', packages: './cmd/...' }
-          - { name: cmd-6, run: '^Test[T-V]', packages: './cmd/...' }
-          - { name: cmd-7, run: '^Test[W-Z]', packages: './cmd/...' }
-          - { name: core-1, run: '^TestA[A-D]', packages: './internal/core/...' }
-          - { name: core-2, run: '^TestA[E-Z]', packages: './internal/core/...' }
-          - { name: core-3, run: '^TestA[a-z]', packages: './internal/core/...' }
-          - { name: core-4, run: '^Test[B-S]', packages: './internal/core/...' }
-          - { name: core-5, run: '^TestT', packages: './internal/core/...' }
-          - { name: core-6, run: '^Test[U-Z]', packages: './internal/core/...' }
-          - { name: gitstore-1, run: '^TestA[A-M]', packages: './internal/gitstore/...' }
-          - { name: gitstore-2, run: '^TestA[N-Z]', packages: './internal/gitstore/...' }
-          - { name: gitstore-3, run: '^TestA[a-z]', packages: './internal/gitstore/...' }
-          - { name: gitstore-4, run: '^Test[B-S]', packages: './internal/gitstore/...' }
-          - { name: gitstore-5, run: '^TestT', packages: './internal/gitstore/...' }
-          - { name: gitstore-6, run: '^Test[U-Z]', packages: './internal/gitstore/...' }
-          - { name: server, run: '^Test', packages: './internal/server/...' }
-          - name: rest
+        part:
+          - id: cmd-1
+            packages: ./cmd/xp/
+            run: '^TestA'
+            skip: "^(TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame|\
+              TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame|\
+              TestAGitOfARelativeEntryIsConfirmedAtTheTerminal|\
+              TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone|\
+              TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage|\
+              TestAListOfSectionsSaysWhichFileCouldNotBeReadAndNotThatItHasNoSection|\
+              TestANoToHooksThatChangedHasXPWriteWithNone|\
+              TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne|\
+              TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration|\
+              TestARecordThatHasToBeCorrectedIsSaidByEveryListThatHasIt|\
+              TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart|\
+              TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart|\
+              TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine|\
+              TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingOutOfItsHome|\
+              TestAWrongConfirmationChangesNothing|\
+              TestAnItemDiscardedInAFinishedIterationIsCorrectedInTheFileOfTheIteration)$"
+          - id: cmd-2
+            packages: ./cmd/xp/
+            run: '^Test[B-M]'
+            skip: "^(TestCheckIsNotHeldBackByABrokenFileOfTheProject|\
+              TestCheckListsAllThatIsToCorrectInTheProjectWithExitStatusOneAndWritesNothing|\
+              TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusalsOfTheTools|\
+              TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt|\
+              TestEditChangesOnlyTheGivenFields|\
+              TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePersonAccepts|\
+              TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded|\
+              TestHooksThatChangedAreAcceptedAlsoWhereGitRunsNone|\
+              TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace)$"
+          - id: cmd-3
+            packages: ./cmd/xp/
+            run: '^Test[^A-M]'
+            skip: "^(TestOfTwoCommandsThatStartTheSameStoryAtOnceOneWinsAndTheOtherIsToldWhoHasIt|\
+              TestOnlyTheSectionsOfAFileWithSomethingToCorrectStillSayWhat|\
+              TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt|\
+              TestSetupOnTheSecondMachineFindsTheFilesOfTheRemote|\
+              TestSetupPreparesThePlaceOfTheProjectThatIsNamedOrOfTheOnlyOne|\
+              TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName|\
+              TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder|\
+              TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole|\
+              TestShowPrintsWhatARecordIsAndThenAllItsTextInTheOrderOfTheFile|\
+              TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenOneRefusesEveryCommand|\
+              TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers|\
+              TestSyncWarnsOfAStartThatWasLost|\
+              TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty|\
+              TestTheFlagAcceptsOnlyHooksThatWereShown|\
+              TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo|\
+              TestTheTablesMarkInTheRowTheItemThatHasSomethingToCorrect|\
+              TestTwoHostsThatWriteOfflineEndWithTheSameRecords|\
+              TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun|\
+              TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent|\
+              TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag|\
+              TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach|\
+              TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven|\
+              TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms)$"
+          - id: core-1
+            packages: ./internal/core/
+            run: '^TestA[A-C]'
+          - id: core-2
+            packages: ./internal/core/
+            run: '^TestA[D-S]'
+            skip: "^(TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder|\
+              TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOthersStay|\
+              TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem|\
+              TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved)$"
+          - id: core-3
+            packages: ./internal/core/
+            run: '^TestA[T-Z]'
+          - id: core-4
+            packages: ./internal/core/
+            run: '^Test(A[^A-Z]|[B-S])'
+            skip: "^(TestAnIterationThatCannotBeReadIsInTheBacklogWithItsItemsAndTakesNoOther|\
+              TestCodeInAGitRepositoryOfItsOwnIsPointedToAndIsCommittedOnceThatIsGone|\
+              TestNoWriteOfAnyKindLosesWhatWasAddedByHandToATargetThatWaits|\
+              TestNothingIsCreatedInNorMovedToAFolderWithAlmostTheNameOfAnIteration)$"
+          - id: core-5
+            packages: ./internal/core/
+            run: '^TestT'
+            skip: "^(TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt)$"
+          - id: core-6
+            packages: ./internal/core/
+            run: '^Test[^A-T]'
+          - id: gitstore-1
+            packages: ./internal/gitstore/
+            run: '^TestA[A-L]'
+            skip: "^(TestAFileMadeExecutableOnOneSideAndChangedOnBothIsExecutable|\
+              TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks|\
+              TestAFileThatBecomesExecutableAloneIsAChangeAndIsTakenBackWhenGitRefusesIt)$"
+          - id: gitstore-2
+            packages: ./internal/gitstore/
+            run: '^TestA([M-Q]|[^A-Z])'
+          - id: gitstore-3
+            packages: ./internal/gitstore/
+            run: '^TestAR'
+          - id: gitstore-4
+            packages: ./internal/gitstore/
+            run: '^Test(A[S-Z]|[B-M])'
+            skip: "^(TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll|\
+              TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule)$"
+          - id: gitstore-5
+            packages: ./internal/gitstore/
+            run: '^Test[N-Q]'
+          - id: gitstore-6
+            packages: ./internal/gitstore/
+            run: '^Test[R-S]'
+          - id: gitstore-7
+            packages: ./internal/gitstore/
+            run: '^TestT'
+            skip: "^(TestTheConfigurationOfGitAndOfGitleaksOfThePersonChangesNothingInTheCheck|\
+              TestTheConfigurationOfThePersonDoesNotDisturb|\
+              TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone|\
+              TestTheFilesOfTheHooksThatThePersonIgnoresStayOnlyHere|\
+              TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid|\
+              TestTheLocksOfAGitThatWasKilledAreTakenAway|\
+              TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning)$"
+          - id: gitstore-8
+            packages: ./internal/gitstore/
+            run: '^TestWhat[A-H]'
+            skip: "^(TestWhatElseAPersonHasInTheRepositoryGoesAsItIs)$"
+          - id: gitstore-9
+            packages: ./internal/gitstore/
+            run: '^Test[^A-T]'
+            skip: "^(TestWhat[A-H].*)$"
+          - id: rest
+            packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/server/ ./internal/standin/ ./internal/tree/ ./skills/
             run: '^Test'
-            packages: >-
-              ./internal/config/... ./internal/deprecation/... ./internal/gittest/... ./internal/handover/...
-              ./internal/lock/... ./internal/program/... ./internal/records/... ./internal/standin/...
-              ./internal/tree/... ./skills/...
+            skip: "^(TestABrokenFileIsNotWrittenAndALinkStaysALink|\
+              TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite|\
+              TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite|\
+              TestAPathWithAnyCharacterIsKept|\
+              TestAWrongTableOfHooksIsRefusedAndOneWrittenInAnotherWayIsNotGuessed|\
+              TestTheAnswerAboutTheHooksIsKeptByRepositoryAndTheRestStaysAsItWasWritten|\
+              TestTheFileIsTheOneOfXDGConfigHomeWhenItIsAnAbsolutePath|\
+              TestTheFolderAndTheRemoteAreOfEveryProjectExceptOneThatHasItsOwn|\
+              TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten|\
+              TestWhatManyConfirmAtOnceIsAllKept|\
+              TestWhatThePersonWroteInAnotherWayIsNotGuessed|\
+              TestAConfigurationOfCodexOfTheProjectThatCannotBeReadMakesItsServerUnknown|\
+              TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown|\
+              TestAFileOfSettingsThatCannotBeReadMakesTheServerOfTheProjectUnknown|\
+              TestARepositoryWhosePathHasMarksOfAPatternFindsItsFilesOfMise|\
+              TestAServerOfClaudeCodeThatIsTurnedOffIsToldHowToTurnItOn|\
+              TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThatRefusesIt|\
+              TestClaudeCodeIsNotListedWhenAServerRunsThisProgramInAnyPlaceItReads|\
+              TestOfTwoKeysOfTheSameFolderTheOneWrittenAsTheRepositoryIsRead|\
+              TestTheConfigurationOfCodexOfAProjectThatThePersonDoesNotTrustIsNotRead|\
+              TestTheConfigurationOfCodexOfAProjectThatThePersonTrustsIsReadOverTheirs|\
+              TestTheProjectOfClaudeCodeIsFoundThroughALinkAndWithASlashAtTheEnd|\
+              TestTheTrustOfCodexInAProjectIsFoundThroughALinkAndWithASlashAtTheEnd|\
+              TestAProgramOfARelativeEntryRunsOnceItIsConfirmed|\
+              TestTheConfirmedPathIsComparedWithWhatThePATHFinds|\
+              TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway|\
+              TestAToolThatWritesASecretIsRefusedWithTheFileTheLineAndTheRule|\
+              TestChangeItemIterationMovesAPendingItemAndReadBacklogShowsItThere|\
+              TestCreateBugAnswersThePendingBugAndWithNoEvidenceSaysWhatIsMissing|\
+              TestCreateIterationCreatesAnOpenIterationInTheOnlyProjectOrInTheOneGivenByItsLabel|\
+              TestReadTextAnswersTheTextOfAStoryOrOfAnIterationWithItsPathAndVersion|\
+              TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirmed)$"
     env:
-      SHARD: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.shard.name }}
-      RUN: ${{ matrix.shard.run }}
-      PACKAGES: ${{ matrix.shard.packages }}
+      SHARD: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.part.id }}
+      RUN: ${{ matrix.part.run }}
+      SKIP: ${{ matrix.part.skip || '^$' }}
+      PACKAGES: ${{ matrix.part.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,7 +208,7 @@ jobs:
       - name: test
         continue-on-error: true
         shell: cmd
-        run: go test -json -count=1 -vet=off -timeout 20m -run "%RUN%" %PACKAGES% > test.json 2> test.err
+        run: go test -json -count=1 -timeout 20m -coverprofile windows.out -run "%RUN%" -skip "%SKIP%" %PACKAGES% > test.json 2> test.err
       - name: summary
         if: always()
         shell: pwsh
