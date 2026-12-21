@@ -11,6 +11,7 @@ import (
 
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const (
@@ -201,7 +202,7 @@ func twoReleases(t *testing.T) (older, newer string) {
 	t.Helper()
 	releasesBuilt.Do(func() {
 		folder := filepath.Join(filepath.Dir(binary), "releases")
-		olderBuilt, newerBuilt = filepath.Join(folder, "0.8.0", "xp"), filepath.Join(folder, "0.9.0", "xp")
+		olderBuilt, newerBuilt = filepath.Join(folder, "0.8.0", standin.Named("xp")), filepath.Join(folder, "0.9.0", standin.Named("xp"))
 		buildRelease(t, olderBuilt, "0.8.0")
 		buildRelease(t, newerBuilt, "0.9.0")
 	})

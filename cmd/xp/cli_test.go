@@ -14,6 +14,7 @@ import (
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const origin = "https://example.com/acme/sample.git"
@@ -687,7 +688,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 
 func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	development := filepath.Join(t.TempDir(), "xp-dev")
+	development := filepath.Join(t.TempDir(), standin.Named("xp-dev"))
 	content, err := os.ReadFile(binary)
 	if err != nil {
 		t.Fatal(err)

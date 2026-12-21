@@ -101,7 +101,8 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "text"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, given := range []string{path, "git", "./git", "~/git"} {
+	name := filepath.Base(path)
+	for _, given := range []string{path, name, "./" + name, "~/" + name} {
 		if full, err := program.Full("git", given); full != path || err != nil {
 			t.Errorf("Full(%q) = %q, %v, want %q", given, full, err, path)
 		}
