@@ -10,7 +10,9 @@ write, and the job that writes only publishes them; and on 2026-12-21: a job run
 packages that pass there, and the analysis reads its coverage too; the lock of the folder of the skills is a
 file inside it on Windows; the job of the analysis fails, with no analysis, when a job that it waits for did
 not pass, and `master` requires the job `Windows` too; and on 2026-12-21: the job `Windows` builds and vets every
-package and compiles the tests of all
+package and compiles the tests of all; and on 2026-12-21: the tests of every package run on Windows, in parts side by
+side, except the ones that the workflow names, and the job `Windows` waits for the parts and always runs, so that a
+cancelled run fails it
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -25,18 +27,21 @@ from `master` with a changelog, and for the installation with mise from the rele
   on every pull request and on every push to `master`. A second job sends the analysis to
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
-  A third job, `Windows`, builds and vets every package on that system and compiles the tests of all, so that
-  nothing stops building there, and runs the tests of the packages that pass there, named in the
-  workflow, starting with the locks: what xp asks of the system of Windows is proven only by a run on it. It
-  writes a coverage profile of its own, and the analysis waits for it and reads both, so that the files that only
-  Windows compiles are counted as the others, with no file left out of the analysis.
+  On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building
+  there, and the tests of every package run, except the ones that the workflow names under the story that brings
+  each there: what xp asks of the system of Windows is proven only by a run on it. A program takes much longer to
+  start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for
+  the parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis
+  waits for it and reads that profile with the one of `check`, so that the files that only Windows compiles are
+  counted as the others, with no file left out of the analysis.
   `master` requires the three jobs before a merge, `check`, `SonarQube` and `Windows`, and a release waits for
-  the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed, and
-  takes a skipped job for one that passed, also where `master` requires it. The job of the analysis runs when a
-  job that it waits for failed, unless the run was cancelled, and fails with no analysis when `check` or
-  `Windows` did not pass. And `Windows` is required by itself, for the run that is cancelled after `check`
-  passed and while `Windows` still ran: the job of the analysis is then skipped, and only the job that was
-  cancelled holds the merge. No release is built in either case.
+  the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed or
+  was cancelled, and takes a skipped job for one that passed, also where `master` requires it. The job of the
+  analysis runs when a job that it waits for failed, unless the run was cancelled, and fails with no analysis when
+  `check` or `Windows` did not pass. And `Windows` is required by itself and always runs, for the run that is
+  cancelled after `check` passed and while the parts still ran: the job of the analysis is then skipped, and
+  `Windows`, which fails when the parts did not all pass, cancelled or not, holds the merge. No release is built in
+  either case.
 - **Workflows write releases,** so every action is pinned by the full commit of a released
   version and each job asks only for the permission it needs. No token of Sonar is stored: the
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
@@ -179,8 +184,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- xp is released for nobody on Windows: every package is compiled there, and only the ones that the job `Windows`
-  names are tested; the binaries for macOS are built on Linux and were never run by the project.
+- xp is released for nobody on Windows: every package is compiled and tested there, but for the tests that the
+  workflow names, which do not pass there yet; the binaries for macOS are built on Linux and were never run by the project.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
