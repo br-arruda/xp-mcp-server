@@ -350,6 +350,32 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 	}
 }
 
+func TestTheLimitOfTheHooksCountsOnlyTheTimeThatTheyRun(t *testing.T) {
+	store, root, _ := withHooks(t)
+	gitstore.HooksTakeOnly(t, 2000)
+	// What git does under the lock before the hooks takes as long as a loaded machine may.
+	gittest.BeforeGit(t, "--allow-empty --message", "sleep 3")
+
+	mustWrite(t, store, "more", story, before+"more  \n")
+
+	checkContent(t, root, story, before+"more\n")
+}
+
+func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderOneLock(t *testing.T) {
+	store, root, preCommit := withHooks(t)
+	byHand(t, root, story, before+"by hand\n")
+	other := "sample/it01/S002.md"
+	gitstore.HooksTakeOnly(t, 3500)
+	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 2\n")
+
+	err := write(store, "other", other, before)
+
+	checkHooksRefuse(t, root, err, "did not end in the 3.5s that a write has for all of it")
+	// What was changed by hand was checked in time, and left too little for the write.
+	checkHookCalls(t, preCommit, "run "+ofRepository+story, "run "+ofRepository+other)
+	checkCommits(t, root, "sample it01: S001 changed by hand M "+story)
+}
+
 func onlyGit(t *testing.T) string {
 	t.Helper()
 	first, _, _ := strings.Cut(strings.SplitAfterN(os.Getenv("PATH"), ":", 2)[1], ":")

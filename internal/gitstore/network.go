@@ -34,34 +34,17 @@ func ofThePerson() []string {
 	})
 }
 
-// remoteTime is what is left of the limit of a network step. It is spent only while git waits on the
-// remote, so neither the work of git here nor the wait for a lock takes it, however loaded the machine is.
-type remoteTime struct{ limit, left time.Duration }
-
-func newRemoteTime(limit time.Duration) *remoteTime { return &remoteTime{limit, limit} }
-
-func (r *remoteTime) spent() time.Duration { return r.limit - r.left }
-
-func (r *remoteTime) spend(wait func(context.Context) error) error {
-	if r.left <= 0 {
-		return errNoAnswer
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), r.left)
-	defer cancel()
-	started := time.Now()
-	defer func() { r.left -= time.Since(started) }()
-	return wait(ctx)
-}
-
 // overNetwork runs git with the configuration of the person, where the credentials and the way to the
 // remote are, and with nobody to answer a question.
-func (s Store) overNetwork(remote *remoteTime, args ...string) error {
+func (s Store) overNetwork(remote *allowance, args ...string) error {
 	variables := append(ofThePerson(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
 		"SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never", "GIT_DIR="+s.git(), "GIT_WORK_TREE="+s.root)
 	if ssh := s.sshWithoutQuestions(variables); ssh != "" {
 		variables = append(variables, "GIT_SSH_COMMAND="+ssh)
 	}
-	return remote.spend(func(ctx context.Context) error { return s.reach(ctx, variables, args) })
+	ctx, stop := remote.spend()
+	defer stop()
+	return s.reach(ctx, variables, args)
 }
 
 func (s Store) reach(ctx context.Context, variables, args []string) error {
@@ -114,7 +97,7 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 
 // fetch brings what is new, and never forces: when the history of the remote was rewritten, the
 // branch that says where it was stays, and nothing is joined with it.
-func (s Store) fetch(remote *remoteTime, at position) error {
+func (s Store) fetch(remote *allowance, at position) error {
 	var err error
 	// The git of a command that was killed, or of a person, may bring the same at the same time.
 	for range 3 {
@@ -175,7 +158,7 @@ var errRemoteIsAhead = errors.New("the remote has what this host has not")
 
 // push says where the remote is expected to be, so that one that was rewound is not taken for one that
 // waits for these commits. The lease would force, so what is sent must have in it what is there.
-func (s Store) push(remote *remoteTime, at position) error {
+func (s Store) push(remote *allowance, at position) error {
 	branch := "refs/heads/" + at.branch
 	err := s.overNetwork(remote, "push", "--porcelain", "--no-verify", "--no-signed", "--no-follow-tags", "--recurse-submodules=no",
 		"--force-with-lease="+branch+":"+at.tip, "origin", at.head+":"+branch)
