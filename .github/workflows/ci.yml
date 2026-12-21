@@ -8,6 +8,14 @@ on:
 permissions:
   contents: read
 
+# One run at a time on `master`: a version is computed from the last tag, which the run before must have
+# published. GitHub keeps one run waiting, and cancels it when a later one arrives; the later one tests and
+# builds a commit that contains those of the cancelled run, and releases them. A pull request waits for no
+# other run: its group is its own.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release' || github.run_id }}
+  cancel-in-progress: false
+
 # The configuration of mise installs the released `xp` for who works here; a build must not depend on a past release.
 env:
   MISE_DISABLE_TOOLS: xp
