@@ -49,9 +49,14 @@ func (m Machine) mise() (Step, bool) {
 		return Step{}, false
 	}
 	var files []string
+	// The patterns are matched inside the repository, so that no mark in its path is taken for one of a pattern:
+	// Windows has no escape for them.
+	inside := os.DirFS(m.Repository)
 	for _, pattern := range misePatterns {
-		found, _ := filepath.Glob(filepath.Join(literal(m.Repository), pattern))
-		files = append(files, found...)
+		found, _ := fs.Glob(inside, pattern)
+		for _, file := range found {
+			files = append(files, filepath.Join(m.Repository, filepath.FromSlash(file)))
+		}
 	}
 	if len(files) == 0 {
 		return Step{}, false
@@ -128,9 +133,4 @@ func (f miseFile) alias(tool string) string {
 		}
 	}
 	return ""
-}
-
-// literal makes path match only itself as the start of a pattern of filepath.Glob.
-func literal(path string) string {
-	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(path)
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,18 @@ func keep(t *testing.T, home string, chosen map[string]string, declined ...strin
 	if err := config.KeepPrograms(home, chosen, declined); err != nil {
 		t.Fatalf("KeepPrograms() error = %v", err)
 	}
+}
+
+// byXP has the paths that xp writes in content as it writes them on this system, and the others as onThisSystem.
+func byXP(content string, paths ...string) string {
+	for n, path := range paths {
+		content = strings.ReplaceAll(content, strconv.Quote(path), fmt.Sprintf("\x00%d\x00", n))
+	}
+	content = onThisSystem(content)
+	for n, path := range paths {
+		content = strings.ReplaceAll(content, fmt.Sprintf("\x00%d\x00", n), strconv.Quote(gittest.Whole(path)))
+	}
+	return content
 }
 
 func contentOf(t *testing.T, path string) string {
@@ -57,18 +70,18 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 			home := gittest.IsolateOnANewHost(t)
 			path := filepath.Join(home, ".config/xp/config.toml")
 			if test.before != "" {
-				writeConfig(t, filepath.Join(home, ".config"), test.before)
+				writeConfig(t, filepath.Join(home, ".config"), onThisSystem(test.before))
 			}
 
 			for range 2 {
-				keep(t, home, map[string]string{"git": "/new/git", "sh": "/bin/sh"}, "/x/git")
-				if got := contentOf(t, path); got != test.after {
-					t.Errorf("the file is\n%q\nwant\n%q", got, test.after)
+				keep(t, home, map[string]string{"git": gittest.Whole("/new/git"), "sh": gittest.Whole("/bin/sh")}, gittest.Whole("/x/git"))
+				if got, want := contentOf(t, path), byXP(test.after, "/new/git", "/bin/sh", "/x/git"); got != want {
+					t.Errorf("the file is\n%q\nwant\n%q", got, want)
 				}
 			}
 			choice := read(t, home).Programs
 			delete(choice.Kept, "ps")
-			if !maps.Equal(choice.Kept, map[string]string{"git": "/new/git", "sh": "/bin/sh"}) || !slices.Contains(choice.Declined, "/x/git") {
+			if !maps.Equal(choice.Kept, map[string]string{"git": gittest.Whole("/new/git"), "sh": gittest.Whole("/bin/sh")}) || !slices.Contains(choice.Declined, gittest.Whole("/x/git")) {
 				t.Errorf("Read() answers %+v, want what was kept", choice)
 			}
 		})
@@ -77,7 +90,7 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 
 func TestAPathWithAnyCharacterIsKept(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
-	for _, path := range []string{`/a "b"/it's\git`, "/caf\u00e9 <x>&/git", "/tab\t/git"} {
+	for _, path := range []string{gittest.Whole(`/a "b"/it's\git`), gittest.Whole("/caf\u00e9 <x>&/git"), gittest.Whole("/tab\t/git")} {
 		keep(t, home, map[string]string{"git": path})
 		if got := read(t, home).Programs.Kept["git"]; got != path {
 			t.Errorf("kept %q, want %q", got, path)
@@ -91,11 +104,12 @@ func TestWhatThePersonWroteInAnotherWayIsNotGuessed(t *testing.T) {
 		"remote = \"\"\"\n[programs]\n/b\"\"\"\n",
 	} {
 		home := gittest.IsolateOnANewHost(t)
+		content = onThisSystem(content)
 		path := writeConfig(t, filepath.Join(home, ".config"), content)
 
-		err := config.KeepPrograms(home, map[string]string{"git": "/new/git"}, nil)
+		err := config.KeepPrograms(home, map[string]string{"git": gittest.Whole("/new/git")}, nil)
 
-		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "git = \"/new/git\"") {
+		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), byXP(`git = "/new/git"`, "/new/git")) {
 			t.Errorf("KeepPrograms() over %q error = %v, want what to write by hand", content, err)
 		}
 		if got := contentOf(t, path); got != content {
@@ -108,7 +122,7 @@ func TestABrokenFileIsNotWrittenAndALinkStaysALink(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	const broken = "folder = 1\n"
 	path := writeConfig(t, filepath.Join(home, ".config"), broken)
-	if err := config.KeepPrograms(home, map[string]string{"git": "/new/git"}, nil); err == nil || !strings.HasPrefix(err.Error(), path+":1: ") || contentOf(t, path) != broken {
+	if err := config.KeepPrograms(home, map[string]string{"git": gittest.Whole("/new/git")}, nil); err == nil || !strings.HasPrefix(err.Error(), path+":1: ") || contentOf(t, path) != broken {
 		t.Errorf("KeepPrograms() error = %v, and the file is %q", err, contentOf(t, path))
 	}
 
@@ -118,12 +132,12 @@ func TestABrokenFileIsNotWrittenAndALinkStaysALink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keep(t, home, map[string]string{"git": "/new/git"})
+	keep(t, home, map[string]string{"git": gittest.Whole("/new/git")})
 	if leadsTo, err := os.Readlink(path); err != nil || leadsTo != "../../dotfiles/xp.toml" {
 		t.Errorf("the link leads to %q (%v), want it as it was", leadsTo, err)
 	}
 	info, err := os.Stat(dotfile)
-	if want := "# mine\n\n[programs]\ngit = \"/new/git\"\n"; err != nil || contentOf(t, dotfile) != want || info.Mode().Perm() != 0o644 {
+	if want := byXP("# mine\n\n[programs]\ngit = \"/new/git\"\n", "/new/git"); err != nil || contentOf(t, dotfile) != want || info.Mode().Perm() != 0o644 {
 		t.Errorf("the file is %q with %v (%v), want %q with its mode", contentOf(t, dotfile), info, err, want)
 	}
 }
@@ -139,9 +153,9 @@ func TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
 
-	err := config.KeepPrograms(home, map[string]string{"git": "/new/git"}, nil)
+	err := config.KeepPrograms(home, map[string]string{"git": gittest.Whole("/new/git")}, nil)
 
-	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "git = \"/new/git\"") {
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), byXP(`git = "/new/git"`, "/new/git")) {
 		t.Errorf("KeepPrograms() error = %v, want what to write by hand", err)
 	}
 }
@@ -152,17 +166,30 @@ func TestWhatManyConfirmAtOnceIsAllKept(t *testing.T) {
 	var all sync.WaitGroup
 	for n := range 20 {
 		all.Go(func() {
-			if err := config.KeepPrograms(home, map[string]string{"git": "/new/git"}, []string{fmt.Sprintf("/%d/git", n)}); err != nil {
+			if err := config.KeepPrograms(home, map[string]string{"git": gittest.Whole("/new/git")}, []string{gittest.Whole(fmt.Sprintf("/%d/git", n))}); err != nil {
 				t.Error(err)
 			}
 		})
 	}
 	all.Wait()
 
-	if found := read(t, home).Programs; len(found.Declined) != 20 || found.Kept["git"] != "/new/git" {
+	if found := read(t, home).Programs; len(found.Declined) != 20 || found.Kept["git"] != gittest.Whole("/new/git") {
 		t.Errorf("Read() answers %+v, want what each one kept", found)
 	}
-	if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 1 {
-		t.Errorf("the folder holds %v (%v), want only the file", entries, err)
+	// What a replace writes beside the file is gone; the lock of the folder is not counted, a file on Windows.
+	if beside, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".config.toml-*")); err != nil || len(beside) != 0 {
+		t.Errorf("beside the file there are %v (%v), want nothing", beside, err)
+	}
+}
+
+func TestAFolderWhoseLockCannotBeOpenedIsToldWithWhatToWrite(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	path := writeConfig(t, filepath.Join(home, ".config"), "# mine\n")
+	config.LockThatCannotBeOpened(t)
+
+	err := config.KeepPrograms(home, map[string]string{"git": gittest.Whole("/new/git")}, nil)
+
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), byXP(`git = "/new/git"`, "/new/git")) || contentOf(t, path) != "# mine\n" {
+		t.Errorf("KeepPrograms() error = %v, and the file is %q; want what to write by hand, and no change", err, contentOf(t, path))
 	}
 }

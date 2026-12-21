@@ -2,11 +2,14 @@ package gittest
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 func TestMain(m *testing.M) {
@@ -69,8 +72,14 @@ func TestOnAnIsolatedHostTheFolderOfTheUserAndTheGitFoundFirstAreOfTheTest(t *te
 
 	home := IsolateOnANewHost(t)
 
-	if got, err := os.UserHomeDir(); got != home || err != nil || os.Getenv("HOME") != home {
-		t.Errorf("the folder of the user is %q for Go (%v) and %q in HOME, want %q", got, err, os.Getenv("HOME"), home)
+	ofGo, err := os.UserHomeDir()
+	ofXP, errOfXP := userhome.Folder()
+	if ofGo != home || ofXP != home || err != nil || errOfXP != nil {
+		t.Errorf("the folder of the user is %q for Go (%v) and %q for xp (%v), want %q", ofGo, err, ofXP, errOfXP, home)
+	}
+	// cmd and PowerShell set no HOME.
+	if _, set := os.LookupEnv("HOME"); set != (runtime.GOOS != "windows") {
+		t.Errorf("HOME is set: %t, want it set everywhere but on Windows", set)
 	}
 	first := filepath.SplitList(os.Getenv("PATH"))[0]
 	if found := pathOfGit(t); filepath.Dir(found) != first || found == outside || !strings.HasPrefix(Git(t, "", "--version"), "git version") {
@@ -79,5 +88,27 @@ func TestOnAnIsolatedHostTheFolderOfTheUserAndTheGitFoundFirstAreOfTheTest(t *te
 	again := IsolateOnANewHost(t)
 	if found := pathOfGit(t); again == home || !strings.HasPrefix(Git(t, "", "--version"), "git version") {
 		t.Errorf("isolated again, the home is %s and git is found at %s, want another home and a git that answers", again, found)
+	}
+}
+
+func TestAFalsePreCommitThatWasKilledWhileItAskedGitGoesNoFurther(t *testing.T) {
+	IsolateOnANewHost(t)
+	checkout := NewCheckout(t, "")
+	WriteFile(t, filepath.Join(checkout, ".pre-commit-config.yaml"), "repos: []\n")
+	preCommit := FalsePreCommit(t)
+	played := false
+	DuringTheHooks(t, preCommit, func(*standin.Call) { played = true })
+	BeforeGit(t, "--cached --name-only", standin.KillTheCaller)
+	ended := make(chan bool)
+	afterARun = func() { close(ended) }
+	t.Cleanup(func() { afterARun = func() {} })
+	cmd := exec.Command("pre-commit", "run")
+	cmd.Dir = checkout
+
+	err := cmd.Run()
+
+	<-ended
+	if calls := HookCalls(t, preCommit); err == nil || len(calls) != 0 || played {
+		t.Errorf("the false pre-commit ended with %v, noted %q and played: %v, want it killed with no call noted and nothing played", err, calls, played)
 	}
 }

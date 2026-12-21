@@ -1,15 +1,14 @@
 package core
 
 import (
-	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // Program is one that xp calls, as it is now.
@@ -22,9 +21,9 @@ type Program struct {
 }
 
 func readConfig() (config.Config, error) {
-	home := os.Getenv("HOME")
-	if home == "" {
-		return config.Config{}, errors.New("HOME is not set")
+	home, err := userhome.Folder()
+	if err != nil {
+		return config.Config{}, err
 	}
 	read, err := config.Read(home)
 	program.Use(read.Programs)
@@ -100,6 +99,10 @@ func ConfirmPrograms(given map[string]string) error {
 	if _, err := readConfig(); err != nil {
 		return err
 	}
+	home, err := userhome.Folder()
+	if err != nil {
+		return err
+	}
 	chosen := map[string]string{}
 	var declined []string
 	for _, name := range slices.Sorted(maps.Keys(given)) {
@@ -112,9 +115,9 @@ func ConfirmPrograms(given map[string]string) error {
 			declined = append(declined, found)
 		}
 	}
-	if err := config.KeepPrograms(os.Getenv("HOME"), chosen, declined); err != nil {
+	if err := config.KeepPrograms(home, chosen, declined); err != nil {
 		return err
 	}
-	_, err := readConfig()
+	_, err = readConfig()
 	return err
 }

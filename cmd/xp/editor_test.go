@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
@@ -146,7 +147,7 @@ func linksTo(t *testing.T, name, target string) edit {
 // runsXP is an edit that runs another command of xp where the editor was called, while the editor is open.
 func runsXP(args ...string) edit {
 	return func(call *standin.Call) int {
-		if err := call.Command(binary, args...).Run(); err != nil {
+		if _, err := call.Run(binary, args...); err != nil {
 			return 1
 		}
 		return 0
@@ -185,7 +186,7 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
-	want := "# Story 1: Edited\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **Origin:** review\n- **File:** " + recordPath("feature-a/it01/S001.md") +
+	want := "# Story 1: Edited\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **Origin:** review\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) +
 		"\n\n## Acceptance criteria\n\n- [x] It is edited.\n- [ ] It is fast.\n\n## Notes\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0",
@@ -593,7 +594,7 @@ func TestTheTextAloneOpensAgainToo(t *testing.T) {
 
 func checkDrafts(t *testing.T, want ...string) {
 	t.Helper()
-	left, err := filepath.Glob(filepath.Join(os.Getenv("HOME"), ".local/share/xp/.drafts/*"))
+	left, err := filepath.Glob(filepath.Join(gittest.Home(), ".local/share/xp/.drafts/*"))
 	if err != nil || !slices.Equal(left, want) {
 		t.Errorf("the drafts are %v (%v), want %v", left, err, want)
 	}
@@ -656,7 +657,7 @@ func TestAnItemFileThatBecameALinkIsGoneAndItsTargetStays(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	mine := filepath.Join(os.Getenv("HOME"), "mine.md")
+	mine := filepath.Join(gittest.Home(), "mine.md")
 	for name, scripts := range map[string][]edit{
 		"at once":                           {linksTo(t, "", mine)},
 		"after a refusal, with its text in": {replaces(t, "", "points: 2", "points: 4", "It works", "It is edited"), linksTo(t, "", mine)},

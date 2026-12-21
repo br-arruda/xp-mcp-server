@@ -1,7 +1,9 @@
 package standin_test
 
 import (
+	"bufio"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,8 +16,18 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
+// idles makes this binary a process of tests that runs none and waits to be killed.
+const idles = "STANDIN_TEST_IDLES"
+
 func TestMain(m *testing.M) {
-	os.Exit(standin.Main(m))
+	os.Exit(standin.During(func() int {
+		if os.Getenv(idles) != "" {
+			fmt.Println("idle")
+			time.Sleep(time.Minute)
+			return 0
+		}
+		return m.Run()
+	}))
 }
 
 // run calls the program as xp would, and answers what it said and the status that it ended with.
@@ -228,20 +240,23 @@ func TestAProgramThatNoTestToldWhatToDoFailsAndSaysSo(t *testing.T) {
 	}
 }
 
-func TestACommandOfACallRunsWhereTheStandInWasCalledWithItsEnvironmentAndItsPath(t *testing.T) {
+func TestWhatACallRunsIsStartedByTheStandInWhereItWasCalledWithItsEnvironmentAndItsPath(t *testing.T) {
 	ofTheStandIn, ofTheTest := t.TempDir(), t.TempDir()
 	answers := func(what string) standin.Play {
 		return func(call *standin.Call) standin.Then {
-			call.Say(what + " in " + call.Dir + " with " + call.Getenv("STANDIN_TEST"))
+			call.Say(fmt.Sprintf("%s in %s with %s by %d", what, call.Dir, call.Getenv("STANDIN_TEST"), call.Parent))
 			return standin.Exit(0)
 		}
 	}
 	other := standin.Program(t, filepath.Join(ofTheStandIn, "other"), answers("the other of the stand-in"))
 	standin.Program(t, filepath.Join(ofTheTest, "other"), answers("the other of the test"))
-	var said, byPath []byte
+	var said, byPath, by string
+	var failed error
 	tool := standin.Program(t, filepath.Join(t.TempDir(), "tool"), func(call *standin.Call) standin.Then {
-		said, _ = call.Command("other").Output()
-		byPath, _ = call.Command(other).Output()
+		by = fmt.Sprintf(" by %d", call.PID)
+		said, _ = call.Run("other")
+		byPath, _ = call.Run(other)
+		_, failed = call.Run(filepath.Join(ofTheStandIn, "none"))
 		return standin.Exit(0)
 	})
 	t.Setenv("PATH", ofTheTest)
@@ -257,12 +272,15 @@ func TestACommandOfACallRunsWhereTheStandInWasCalledWithItsEnvironmentAndItsPath
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, got := range []string{string(said), string(byPath)} {
+	for _, got := range []string{said, byPath} {
 		what, where, _ := strings.Cut(got, " in ")
 		there, _, _ := strings.Cut(where, " with ")
-		if there, err = filepath.EvalSymlinks(there); what != "the other of the stand-in" || there != here || err != nil || !strings.HasSuffix(got, " with last") {
-			t.Errorf("the command of the call said %q, want the program of the PATH of the stand-in, in %s, with its environment", got, here)
+		if there, err = filepath.EvalSymlinks(there); what != "the other of the stand-in" || there != here || err != nil || !strings.HasSuffix(got, " with last"+by) {
+			t.Errorf("what the call ran said %q, want the program of the PATH of the stand-in, in %s, with its environment, started%s", got, here, by)
 		}
+	}
+	if failed == nil {
+		t.Error("a program that is not there ran with no error")
 	}
 }
 
@@ -396,4 +414,51 @@ func TestACallFindsAVariableByTheNameThatItsSystemKnowsItBy(t *testing.T) {
 	if got := call.Getenv("PATH"); got != standin.Variable(env, "PATH", runtime.GOOS == "windows") {
 		t.Errorf("Getenv(PATH) = %q, want the name in any case only on Windows", got)
 	}
+}
+
+func TestAProcessOfTestsThatIsKilledLeavesNothingInTheTemporaryFolderOfTheSystem(t *testing.T) {
+	temporary := t.TempDir()
+	process := exec.Command(os.Args[0])
+	process.Env = append(os.Environ(), idles+"=1", "TMPDIR="+temporary, "TMP="+temporary, "TEMP="+temporary)
+	says, err := process.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	said, _ := bufio.NewReader(says).ReadString('\n')
+
+	err = process.Process.Kill()
+	_ = process.Wait()
+
+	left, failed := os.ReadDir(temporary)
+	if strings.TrimSpace(said) != "idle" || err != nil || failed != nil || len(left) != 0 {
+		t.Errorf("the process said %q and was killed (%v), and left %v (%v), want it idle, killed and nothing left", said, err, left, failed)
+	}
+}
+
+func TestAStandInThatIsClosedWaitsForThePlaysThatStillRun(t *testing.T) {
+	started := make(chan bool)
+	ended := false
+	tool := standin.Put(t, filepath.Join(t.TempDir(), "tool"))
+	tool.When("", func(call *standin.Call) standin.Then {
+		close(started)
+		call.UntilItIsGone()
+		time.Sleep(200 * time.Millisecond)
+		ended = true
+		return standin.Exit(0)
+	})
+	cmd := exec.Command(tool.Path())
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+
+	tool.Close()
+
+	if !ended {
+		t.Error("the stand-in was closed while its play still ran")
+	}
+	_ = cmd.Wait()
 }

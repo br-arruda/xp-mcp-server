@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -81,7 +82,7 @@ func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing
 
 	checkSeen(t, seen, status, 0, "git ["+git+"]: ", checkout+"/none cannot be git: no such file or directory\n", "ps ["+ps+"]: ", "sh ["+sh+"]: ",
 		"Project \"feature-a\" created.\n")
-	want := "[programs]\ngit = \"" + mine + "\"\nps = \"" + ps + "\"\nsh = \"" + sh + "\"\ndeclined = [\"" + git + "\"]\n"
+	want := "[programs]\ngit = " + strconv.Quote(mine) + "\nps = " + strconv.Quote(ps) + "\nsh = " + strconv.Quote(sh) + "\ndeclined = [" + strconv.Quote(git) + "]\n"
 	if got := configOf(t); got != want {
 		t.Errorf("the configuration is %q, want %q", got, want)
 	}
@@ -277,7 +278,7 @@ func TestAWrongConfirmationChangesNothing(t *testing.T) {
 		status int
 	}{
 		{[]string{"--program", "git"}, "use <name>=<path>", 2},
-		{[]string{"--program", "git=/none/git"}, "/none/git cannot be git: no such file or directory; nothing was confirmed", 1},
+		{[]string{"--program", "git=/none/git"}, filepath.FromSlash("/none/git") + " cannot be git: ", 1},
 		{[]string{"--program", "make=/bin/sh"}, "give one of git, ps, sh", 1},
 		{[]string{"--program", "sh=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
 	} {

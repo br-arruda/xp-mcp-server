@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
 )
 
 type servers map[string]json.RawMessage
@@ -23,7 +25,7 @@ func (m Machine) claudeCode() []Step {
 		return nil
 	}
 	step := Step{What: "register " + m.Name + " in Claude Code", State: Missing,
-		Command: "claude mcp add --scope user " + quoted(m.Name) + " -- " + quoted(m.Command) + " mcp"}
+		Command: "claude mcp add --scope user " + shell.Word(m.Name) + " -- " + shell.Word(m.Command) + " mcp"}
 	var ofThePerson struct {
 		Servers  servers                  `json:"mcpServers"`
 		Projects map[string]claudeProject `json:"projects"`
@@ -62,7 +64,7 @@ func (m Machine) claudeCode() []Step {
 		}
 		for _, settings := range refused {
 			off = append(off, Step{What: "open " + settings + " and take the server " + name + " of .mcp.json out of its disabledMcpjsonServers",
-				State: Disabled, Command: `"${EDITOR:-vi}" ` + quoted(settings)})
+				State: Disabled, Command: `"${EDITOR:-vi}" ` + shell.Word(settings)})
 		}
 	}
 	if len(off) > 0 {

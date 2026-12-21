@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -170,7 +171,7 @@ func TestChangeItemIterationMovesAPendingItemAndReadBacklogShowsItThere(t *testi
 	var backlog core.Backlog
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 
-	if moved.Number != 1 || moved.Iteration != 2 || !strings.Contains(moved.Path, "/it02/") {
+	if moved.Number != 1 || moved.Iteration != 2 || !strings.Contains(moved.Path, filepath.FromSlash("/it02/")) {
 		t.Errorf("change_item_iteration returned %+v, want story 1 in iteration 2", moved)
 	}
 	var order []string

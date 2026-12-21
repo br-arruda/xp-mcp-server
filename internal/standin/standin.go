@@ -22,16 +22,18 @@ import (
 	"time"
 )
 
-const source = "github.com/br-arruda/xp-mcp-server/internal/standin/program"
+const source = "github.com/br-arruda/xp-mcp-server/internal/standin/stand-in"
 
 // run is what the tests of a package share: the program, built once, and what building it needs, as it was before
 // any test changed the environment.
 var run struct {
-	folder, wd, toolchain string
-	env                   []string
-	build                 sync.Once
-	program               string
-	err                   error
+	// temporary is where a folder is made for the program, and folder is that one, once a stand-in was built.
+	temporary, folder, wd, toolchain string
+	ready                            bool
+	env                              []string
+	build                            sync.Once
+	program                          string
+	err                              error
 }
 
 // Main runs the tests of a package that has stand-ins.
@@ -39,15 +41,16 @@ func Main(m *testing.M) int {
 	return During(m.Run)
 }
 
-// During gives the stand-ins a place for as long as the tests run, and takes it away.
+// During gives the stand-ins what building them needs for as long as the tests run, and takes away what was built.
 func During(tests func() int) int {
-	folder, err := os.MkdirTemp("", "standin")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer func() { _ = os.RemoveAll(folder) }()
-	run.folder, run.env = folder, os.Environ()
+	// A process that is killed removes nothing, and many tests start one and kill it: only a process that builds a
+	// stand-in has a folder outside the ones of its tests.
+	defer func() {
+		if run.folder != "" {
+			_ = os.RemoveAll(run.folder)
+		}
+	}()
+	run.ready, run.temporary, run.env = true, os.TempDir(), os.Environ()
 	run.wd, _ = os.Getwd()
 	run.toolchain, _ = exec.LookPath("go")
 	return tests()
@@ -55,12 +58,15 @@ func During(tests func() int) int {
 
 func built() (string, error) {
 	run.build.Do(func() {
-		if run.folder == "" {
+		if !run.ready {
 			run.err = errors.New("a stand-in needs the TestMain of the package to run its tests through standin.Main")
 			return
 		}
 		if run.toolchain == "" {
 			run.err = errors.New("a stand-in is built by go, which was not found when the tests started")
+			return
+		}
+		if run.folder, run.err = os.MkdirTemp(run.temporary, "standin"); run.err != nil {
 			return
 		}
 		run.program = filepath.Join(run.folder, Named("standin"))
@@ -144,11 +150,17 @@ func (c *Call) Path(given string) string {
 	return filepath.Join(c.Dir, given)
 }
 
-// Command is a command that runs where the stand-in was called, with its environment, as one that it started.
-func (c *Call) Command(name string, args ...string) *exec.Cmd {
-	cmd := exec.Command(c.found(name), args...)
-	cmd.Dir, cmd.Env = c.Dir, c.Env
-	return cmd
+// Run has the stand-in run a command where it was called, with its environment, and answers what the command said.
+// The stand-in starts it, so that what ends a program and all that it started ends this too.
+func (c *Call) Run(name string, args ...string) (said string, err error) {
+	did := c.tell(order{Do: doRun, Program: c.found(name), Args: args})
+	switch {
+	case c.gone:
+		return "", errors.New("the stand-in is gone")
+	case did.Failed != "":
+		return did.Text, errors.New(did.Failed)
+	}
+	return did.Text, nil
 }
 
 // found answers the program of that name in the PATH of the stand-in, which may not be the one of the test.
@@ -224,6 +236,7 @@ type StandIn struct {
 	plays    map[int]Play
 	listener net.Listener
 	calls    map[net.Conn]bool
+	playing  sync.WaitGroup
 	// left are the processes that its calls left behind, each found while it surely lived: a number alone may be of
 	// another process by the time the test ends.
 	left []*os.Process
@@ -393,6 +406,7 @@ func (s *StandIn) answer(conn net.Conn) {
 	open := s.calls != nil
 	if open {
 		s.calls[conn] = true
+		s.playing.Add(1)
 	}
 	s.mu.Unlock()
 	defer func() {
@@ -400,6 +414,9 @@ func (s *StandIn) answer(conn net.Conn) {
 		s.mu.Lock()
 		delete(s.calls, conn)
 		s.mu.Unlock()
+		if open {
+			s.playing.Done()
+		}
 	}()
 	if err != nil || !known || !open {
 		return
@@ -410,11 +427,11 @@ func (s *StandIn) answer(conn net.Conn) {
 	_ = call.say.Encode(order{Do: doEnd, Exit: then.exit, GoOn: then.goOn})
 }
 
-// Close ends the calls that still wait for a play and what its calls left behind, and makes each later call fail: the
-// stand-in of a test that is over is no program of the next one, and nothing of it is at work when its folder goes.
+// Close ends the calls that still wait for a play, waits for the plays that still run, ends what its calls left
+// behind, and makes each later call fail: the stand-in of a test that is over is no program of the next one, and
+// nothing of it is at work when its folder goes.
 func (s *StandIn) Close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.listener != nil {
 		_ = s.listener.Close()
 	}
@@ -422,6 +439,11 @@ func (s *StandIn) Close() {
 		_ = conn.Close()
 	}
 	s.calls = nil
+	s.mu.Unlock()
+	// A play that went on after this would fail a test that ended, or write where the folders of the test were.
+	s.playing.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, process := range s.left {
 		_ = process.Kill()
 		_ = process.Release()

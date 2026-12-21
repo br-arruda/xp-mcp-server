@@ -152,11 +152,25 @@ func ask(address string, id int, program string, argv []string, streams *streams
 			did.Text = string(more)
 		case doLeave:
 			did.PID = leave(program, told.Left)
+		case doRun:
+			did.Text, did.Failed = runForAPlay(told.Program, told.Args)
 		}
 		if err := say.Encode(did); err != nil {
 			return end, err
 		}
 	}
+}
+
+// runForAPlay runs a command, and answers what it said and why it did not end well.
+func runForAPlay(program string, args []string) (said, failed string) {
+	var complaints bytes.Buffer
+	cmd := exec.Command(program, args...)
+	cmd.Stderr = &complaints
+	out, err := cmd.Output()
+	if err != nil {
+		failed = strings.TrimSpace(err.Error() + ": " + complaints.String())
+	}
+	return string(out), failed
 }
 
 // reachesTheTerminal says whether the terminal of who started all this can still be opened, as an ssh opens it to

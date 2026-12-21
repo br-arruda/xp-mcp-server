@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
@@ -23,7 +24,7 @@ func TestShowPrintsWhatARecordIsAndThenAllItsTextInTheOrderOfTheFile(t *testing.
 	edited := mustRun(t, checkout, "edit", "--points", "2", "1")
 	shownIteration := mustRun(t, checkout, "show", "iteration", "1")
 
-	want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + story + "\n\n" + wholeText
+	want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + xp.Inline(story) + "\n\n" + wholeText
 	if shown != want || edited != want {
 		t.Errorf("xp show 1 printed\n%s\nand xp edit\n%s\nwant both\n%s", shown, edited, want)
 	}
@@ -156,7 +157,7 @@ func TestOnlyTheSectionsOfAFileWithSomethingToCorrectStillSayWhat(t *testing.T) 
 
 	shown := mustRun(t, checkout, "show", "--only", "acceptance-criteria", "1")
 
-	if !strings.Contains(shown, "Again.\n\n**To correct by hand:**\n\n- "+story+":") {
+	if !strings.Contains(shown, "Again.\n\n**To correct by hand:**\n\n- "+xp.Inline(story+":")) {
 		t.Errorf("xp show --only printed\n%s\nwant also what to correct", shown)
 	}
 }

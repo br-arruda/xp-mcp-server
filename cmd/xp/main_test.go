@@ -318,11 +318,14 @@ func TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeep
 	// The editor is open until the test lets the person save.
 	opened, saving := make(chan struct{}), make(chan struct{})
 	open := sync.OnceFunc(func() { close(opened) })
+	save := sync.OnceFunc(func() { close(saving) })
 	standInEditor(t, func(*standin.Call) int {
 		open()
 		<-saving
 		return 0
 	}, adds(t, "", "Person.\n"))
+	// The stand-in waits for its edits when it goes, and this one would wait for a test that failed before it saved.
+	t.Cleanup(save)
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary, "edit", "text", "1")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = checkout, &stdout, &stderr
@@ -332,7 +335,7 @@ func TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeep
 	<-opened
 	read := decode(t, callTool(t, session, "read_text", map[string]any{"number": 1}))
 	callTool(t, session, "change_text", map[string]any{"number": 1, "text": storyText + "Assistant.\n", "version": read["version"]})
-	close(saving)
+	save()
 
 	err := cmd.Wait()
 

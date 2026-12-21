@@ -113,7 +113,7 @@ func TestNoWriteOfAnyKindLosesWhatWasAddedByHandToATargetThatWaits(t *testing.T)
 					t.Errorf("what was added by hand is in no file and no commit; the write answered %v", err)
 				}
 				if place == almost && name != "settings" {
-					checkRefused(t, name, err, "sample/it", "rename it to it0")
+					checkRefused(t, name, err, filepath.FromSlash("sample/it"), "rename it to it0")
 				}
 				if place == ignored && err != nil {
 					t.Errorf("the write of what the person ignores error = %v", err)
@@ -149,7 +149,7 @@ func TestNothingIsCreatedInNorMovedToAFolderWithAlmostTheNameOfAnIteration(t *te
 	_, created := workspace.CreateStory(core.NewItem{Iteration: "2", Title: "b", AcceptanceCriteria: "b"})
 	_, moved := workspace.MoveItem(core.ItemMove{Number: "1", Version: readItem(t, workspace, "1").Version, Iteration: "2"})
 
-	checkRefused(t, "CreateStory()", created, "sample/it2: ", "rename it to it02")
-	checkRefused(t, "MoveItem()", moved, "sample/it2: ", "rename it to it02")
+	checkRefused(t, "CreateStory()", created, filepath.FromSlash("sample/it2: "), "rename it to it02")
+	checkRefused(t, "MoveItem()", moved, filepath.FromSlash("sample/it2: "), "rename it to it02")
 	checkSameFiles(t, before)
 }

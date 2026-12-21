@@ -6,7 +6,8 @@ configuration. Revised in place on 2026-12-16: a file of each host says where th
 remote; the settings of a project are in its `project.md`; the texts of the items left the settings,
 since they are in the records; xp keeps in the file of the host the programs that the person confirms.
 Revised in place on 2026-12-17: the answer about the hooks
-Revised in place on 2026-12-21: what is locked to write the file of the host on Windows
+Revised in place on 2026-12-21: what is locked to write the file of the host on Windows; on Windows the places are
+the same, under the folder of the user, and a folder is written and compared as Windows does
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions and
@@ -19,7 +20,9 @@ Two configurations, by who they belong to.
 
 **Of the host:** `~/.config/xp/config.toml`, or `xp/config.toml` in `XDG_CONFIG_HOME`, written by the
 person. xp writes only the table `[programs]`, with what the person confirmed (ADR-003), and the table `[hooks]`, with
-what they answered.
+what they answered. `~` is the folder of the user (ADR-006), on Windows too: there the file is
+`.config\xp\config.toml` and the records `.local\share\xp` inside it, and not in `%APPDATA%` or `%LOCALAPPDATA%`, so
+that the places are the same on every system.
 - `folder` is the repository of the records; without it, `~/.local/share/xp`. `remote` is the address
   of its remote; without it, the records stay on this host.
 - `[projects."<organization>/<repository>/<project>"]` gives another `folder`, with its own `remote`,
@@ -27,13 +30,20 @@ what they answered.
 - `[hooks]` has, by the folder of each repository of records, whether the person accepted its hooks on this host
   (ADR-008). A no is kept too, so that nothing insists, and only `xp setup` asks again. Which files at the root the yes
   was for is kept in the `.git` of that repository.
+- A folder is a whole path of the system, or starts at `~` with a slash of the system: on Windows a whole path has its
+  drive, and `~\` is taken as `~/` is. A relative one is refused, and the message says how a whole path starts on
+  that system.
+- On Windows two folders whose names differ only in the case of their letters are one, unless the system says, of two
+  that exist, that they are not: a key of `[hooks]` answers for its folder in any case. A key that xp wrote is read
+  back as the same key, whatever its marks, so an answer given again changes that key and adds none.
 - It is read again at each command and at each call of a tool. What is wrong in it is refused with its
   line, and xp never falls back to the default place.
 - The address of the remote becomes the `origin` of the repository of the records.
 - When xp writes a table, every other byte stays, comments and line ends included, and a link stays a link.
   It replaces the file at once, under a lock of the folder of the file, since the file itself is replaced. Windows
   locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays. A broken file, or a table written in a way that xp does not
-  recognize, is refused and not written, and the message says what to write by hand.
+  recognize, is refused and not written, and the message says what to write by hand; so does a lock that cannot be
+  opened, as in a folder that cannot be written on Windows.
 
 **Of the project:** `project.md`, among the records, answered and changed by `read_settings`,
 `change_settings`, `xp show settings` and `xp edit settings`, so every host has the same. What is not

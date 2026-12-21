@@ -10,10 +10,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -52,7 +54,15 @@ func splitName(name string) (repository, project string) {
 	return name[:last], strings.TrimPrefix(name[last:], "/")
 }
 
-const example = `write it as in:
+// wholePath says how a whole path starts on the system of this host, and aGit is a whole path of git there, in TOML.
+var wholePath, aGit = func() (string, string) {
+	if runtime.GOOS == "windows" {
+		return `from its drive, as C:\, or from ~\`, `'C:\Program Files\Git\cmd\git.exe'`
+	}
+	return "from / or from ~/", `"/usr/bin/git"`
+}()
+
+var example = `write it as in:
 folder = "~/records"
 remote = "git@example.com:acme/records.git"
 
@@ -61,7 +71,7 @@ folder = "~/other-records"
 remote = "git@example.com:acme/other-records.git"
 
 [programs]
-git = "/usr/bin/git"
+git = ` + aGit + `
 
 [hooks]
 "~/records" = true`
@@ -101,8 +111,8 @@ func (p *givenProgram) UnmarshalText(text []byte) error { return p.take("program
 
 func (f *givenFolder) take(what string, text []byte) error {
 	f.text = string(text)
-	if f.text != "~" && !strings.HasPrefix(f.text, "~/") && !filepath.IsAbs(f.text) {
-		return fmt.Errorf("the %s %q is relative; write its whole path, from / or from ~/", what, f.text)
+	if _, fromHome := userhome.Within("", f.text); !fromHome && !filepath.IsAbs(f.text) {
+		return fmt.Errorf("the %s %q is relative; write its whole path, %s", what, f.text, wholePath)
 	}
 	return nil
 }
@@ -115,8 +125,8 @@ func (r *givenRemote) UnmarshalText(text []byte) error {
 }
 
 func (f givenFolder) in(home string) string {
-	if rest, ofHome := strings.CutPrefix(f.text, "~"); ofHome {
-		return filepath.Join(home, rest)
+	if path, fromHome := userhome.Within(home, f.text); fromHome {
+		return path
 	}
 	return filepath.Clean(f.text)
 }
@@ -189,7 +199,7 @@ func hooksIn(written map[string]bool, home string) (map[string]bool, error) {
 			return nil, err
 		}
 		folder := given.in(home)
-		if _, twice := found[folder]; twice {
+		if _, twice := (Config{Hooks: found}).AnswerAbout(folder); twice {
 			return nil, fmt.Errorf("the folder %s has two answers in the table [hooks]; keep one", folder)
 		}
 		found[folder] = accepted

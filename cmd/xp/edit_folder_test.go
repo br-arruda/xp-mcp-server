@@ -56,7 +56,7 @@ func filesIn(folder string) (files string, err error) {
 
 func countCommits(t *testing.T) int {
 	t.Helper()
-	return strings.Count(gittest.Git(t, filepath.Join(os.Getenv("HOME"), ".local/share/xp"), "log", "--format=%H"), "\n")
+	return strings.Count(gittest.Git(t, filepath.Join(gittest.Home(), ".local/share/xp"), "log", "--format=%H"), "\n")
 }
 
 // keptCopy answers the folder that the last line says the text of the person is in.
@@ -184,7 +184,7 @@ func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T
 		"S002.md is gone. Delete story 2, as xp delete does, or bring it back? [d to delete, Enter to bring back] ",
 		"S003.md has another name, S033.md, and xp gives the names. Give it its name back, or delete story 3 and make a new one from S033.md? [d to delete, Enter to bring back] ",
 		"Story 1 changed: title.\nStory 2 is now deleted.\n")
-	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(os.Getenv("HOME"), ".local/share/xp/.drafts/feature-a-iteration-1-"))
+	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(gittest.Home(), ".local/share/xp/.drafts/feature-a-iteration-1-"))
 	if where < 0 || where > strings.Index(printed, "Gone from the code") || strings.Count(printed, "what you saved is in") != 1 {
 		t.Errorf("what was seen is\n%s\nwant it to say where the copy is, once, before the first question", printed)
 	}
@@ -371,7 +371,7 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 				for _, entry := range entries {
 					names += entry.Name() + "\n"
 				}
-				return did(t, errors.Join(err, os.WriteFile(filepath.Join(os.Getenv("HOME"), "opened"), []byte(names), 0o600)))
+				return did(t, errors.Join(err, os.WriteFile(filepath.Join(gittest.Home(), "opened"), []byte(names), 0o600)))
 			}, writes(t, code+"probe.py", "new"), writes(t, code+".env", "SECRET 2"), func(call *standin.Call) int {
 				return did(t, os.Mkdir(openedBy(call, code+"__pycache__"), 0o700))
 			}, writes(t, code+"__pycache__/x.pyc", "SECRET"))
@@ -386,7 +386,7 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 			if !found || !strings.HasSuffix(stderr, left) || mustRead(t, filepath.Join(kept, folder, "K004/.env")) != "SECRET 2" {
 				t.Errorf("xp edit %s said %q, want where %q is kept", command, stderr, left)
 			}
-			if opened := mustRead(t, filepath.Join(os.Getenv("HOME"), "opened")); opened != ".gitignore\nREADME.md\nprobe.py\n" {
+			if opened := mustRead(t, filepath.Join(gittest.Home(), "opened")); opened != ".gitignore\nREADME.md\nprobe.py\n" {
 				t.Errorf("the copy had\n%s\nwant nothing that git ignores", opened)
 			}
 			if mustRead(t, recordPath("feature-a/it01/K004/.env")) != "SECRET" {
@@ -430,7 +430,7 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 	// The home, and so what the links go to, is another in each case.
 	inMine := func(t *testing.T, name, file string) edit {
 		return func(call *standin.Call) int {
-			return linksTo(t, name, filepath.Join(os.Getenv("HOME"), "mine", file))(call)
+			return linksTo(t, name, filepath.Join(gittest.Home(), "mine", file))(call)
 		}
 	}
 	file := func(t *testing.T) edit { return inMine(t, "K004/probe.py", "probe.py") }
@@ -458,11 +458,11 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			checkout := projectToEdit(t)
 			mustWrite(t, recordPath("feature-a/it01/K004/lib/a.py"), "a")
-			mine := filepath.Join(os.Getenv("HOME"), "mine")
+			mine := filepath.Join(gittest.Home(), "mine")
 			mustWrite(t, filepath.Join(mine, "lib/a.py"), "a")
 			mustWrite(t, filepath.Join(mine, "probe.py"), "mine")
 			mustWrite(t, filepath.Join(mine, "S001.md"), "mine")
-			standInEditor(t, notesIn(t, filepath.Join(os.Getenv("HOME"), "opened")), test.edit(t))
+			standInEditor(t, notesIn(t, filepath.Join(gittest.Home(), "opened")), test.edit(t))
 
 			printed, status := atATerminal(t, checkout, test.answers, "edit iteration 1")
 
@@ -473,7 +473,7 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 				}
 			}
 			for _, file := range test.leaves {
-				path := filepath.Join(mustRead(t, filepath.Join(os.Getenv("HOME"), "opened")), file)
+				path := filepath.Join(mustRead(t, filepath.Join(gittest.Home(), "opened")), file)
 				if info, err := os.Lstat(path); err != nil || info.Mode()&fs.ModeSymlink == 0 {
 					t.Errorf("%s in the copy: %v (%v), want the link", file, info, err)
 				}

@@ -72,9 +72,9 @@ func TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule(t 
 		text string
 		says []string
 	}{
-		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{story + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
-		"a private key":        {"\n" + key(), []string{story + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml, and run xp setup --only hooks,"}},
-		"a large file":         {strings.Repeat("a\n", 300*1024), []string{"sample/it01/S002.md: the file has 600 KB, more than the 500 KB"}},
+		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{filepath.FromSlash(story) + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
+		"a private key":        {"\n" + key(), []string{filepath.FromSlash(story) + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml, and run xp setup --only hooks,"}},
+		"a large file":         {strings.Repeat("a\n", 300*1024), []string{filepath.FromSlash("sample/it01/S002.md") + ": the file has 600 KB, more than the 500 KB"}},
 		"a hook of the person": {"\nFOREIGN\n", []string{"the hook of-the-person says:\n" + ofRepository + story + " is foreign"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -147,7 +147,7 @@ func TestTheConfigurationOfGitAndOfGitleaksOfThePersonChangesNothingInTheCheck(t
 			store, root, _ := withHooks(t)
 			set(t)
 
-			checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), story+":9: ", "false-rule")
+			checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), filepath.FromSlash(story)+":9: ", "false-rule")
 		})
 	}
 }
@@ -401,7 +401,7 @@ func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSends
 
 	out := here.Sync()
 
-	checkHooksRefuse(t, here.root, errors.New(out.Reason), story+":10: ", "false-rule")
+	checkHooksRefuse(t, here.root, errors.New(out.Reason), filepath.FromSlash(story)+":10: ", "false-rule")
 	if now := gittest.Git(t, remote, "rev-parse", "main"); now != was {
 		t.Error("something was sent")
 	}

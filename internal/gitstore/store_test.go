@@ -612,10 +612,12 @@ func TestNoWriteWaitsForTheCleaning(t *testing.T) {
 
 func TestTheConfigurationOfThePersonDoesNotDisturb(t *testing.T) {
 	store, root := newStore(t)
-	home := os.Getenv("HOME")
+	home := gittest.Home()
 	hooks := filepath.Join(home, "template", "hooks")
-	config := "[commit]\n\tgpgSign = true\n\ttemplate = /nowhere\n[gpg]\n\tprogram = false\n[core]\n\tautocrlf = true\n\thooksPath = " + hooks +
-		"\n\tattributesFile = " + home + "/attributes\n\texcludesFile = " + home + "/ignore\n[init]\n\ttemplateDir = " + filepath.Dir(hooks) +
+	// git reads a \ in a value as an escape, and takes a path of Windows with forward slashes.
+	inGit := filepath.ToSlash
+	config := "[commit]\n\tgpgSign = true\n\ttemplate = /nowhere\n[gpg]\n\tprogram = false\n[core]\n\tautocrlf = true\n\thooksPath = " + inGit(hooks) +
+		"\n\tattributesFile = " + inGit(home) + "/attributes\n\texcludesFile = " + inGit(home) + "/ignore\n[init]\n\ttemplateDir = " + inGit(filepath.Dir(hooks)) +
 		"\n\tdefaultBranch = trunk\n[status]\n\tshowUntrackedFiles = no\n[user]\n\tuseConfigOnly = true\n"
 	if err := os.MkdirAll(hooks, 0o700); err != nil {
 		t.Fatal(err)

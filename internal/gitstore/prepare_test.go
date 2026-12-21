@@ -175,7 +175,8 @@ func TestTheFilesOfTheHooksThatThePersonIgnoresStayOnlyHere(t *testing.T) {
 		"by the .gitignore":           func(t *testing.T, root string) { writeRules(t, root, hooksFile+"\n") },
 		"by a rule for all their repositories": func(t *testing.T, root string) {
 			config := filepath.Join(t.TempDir(), "config")
-			gittest.WriteFile(t, config, "[core]\nexcludesFile = "+config+".ignore\n")
+			// git reads a \ in a value as an escape, and takes a path of Windows with forward slashes.
+			gittest.WriteFile(t, config, "[core]\nexcludesFile = "+filepath.ToSlash(config)+".ignore\n")
 			gittest.WriteFile(t, config+".ignore", hooksFile+"\n")
 			t.Setenv("GIT_CONFIG_GLOBAL", config)
 		},

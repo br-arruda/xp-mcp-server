@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,7 +43,7 @@ func TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOth
 	usual := files(t)
 	remote := filepath.Join(t.TempDir(), "team.git")
 	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
-	configure(t, "[projects.\"acme/repo/moves\"]\nfolder = \"~/team\"\nremote = \""+remote+"\"\n")
+	configure(t, "[projects.\"acme/repo/moves\"]\nfolder = \"~/team\"\nremote = "+strconv.Quote(remote)+"\n")
 	workspace := openWorkspace(t, checkout)
 	team := filepath.Join(home, "team")
 

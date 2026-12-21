@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -23,7 +24,7 @@ func (m Machine) codex() (Step, bool) {
 		return Step{}, false
 	}
 	step := Step{What: "register " + m.Name + " in Codex", State: Missing,
-		Command: "codex mcp add " + quoted(m.Name) + " -- " + quoted(m.Command) + " mcp"}
+		Command: "codex mcp add " + shell.Word(m.Name) + " -- " + shell.Word(m.Command) + " mcp"}
 	servers := codexServers{}
 	ofThePerson, err := servers.layer(filepath.Join(home, "config.toml"))
 	// Codex reads the file of a project only when the person trusts it, and then over theirs, the nearest file winning

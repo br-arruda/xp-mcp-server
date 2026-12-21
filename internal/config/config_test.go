@@ -2,8 +2,10 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +22,14 @@ func writeConfig(t *testing.T, folder, content string) string {
 	}
 	return path
 }
+
+// onThisSystem has the paths of content, written from /, whole on the system of this host.
+func onThisSystem(content string) string {
+	return strings.NewReplacer(`"/`, `"`+gittest.Drive()+"/", `'/`, `'`+gittest.Drive()+"/").Replace(content)
+}
+
+// wholePath is how the refusal of a relative path says that a whole one starts on this system.
+var wholePath = map[bool]string{true: `from its drive, as C:\, or from ~\`, false: "from / or from ~/"}[runtime.GOOS == "windows"]
 
 func read(t *testing.T, home string) config.Config {
 	t.Helper()
@@ -51,7 +61,7 @@ func TestWithoutTheFileOrWithoutAKeyTheRecordsAreInTheUsualFolderWithoutARemote(
 
 func TestTheFolderAndTheRemoteAreOfEveryProjectExceptOneThatHasItsOwn(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
-	writeConfig(t, filepath.Join(home, ".config"), `
+	writeConfig(t, filepath.Join(home, ".config"), onThisSystem(`
 folder = "~/records/"
 remote = "git@example.com:acme/records.git"
 
@@ -67,11 +77,11 @@ folder = "~/records"
 
 [projects."acme/repo/with-shared"]
 folder = "/srv/shared/"
-`)
+`))
 	found := read(t, home)
 
 	general := config.Place{Folder: filepath.Join(home, "records"), Remote: "git@example.com:acme/records.git"}
-	shared := config.Place{Folder: "/srv/shared", Remote: "git@example.com:acme/shared.git"}
+	shared := config.Place{Folder: gittest.Whole("/srv/shared"), Remote: "git@example.com:acme/shared.git"}
 	for project, want := range map[[2]string]config.Place{
 		{"acme/repo", "sample"}: general, {"acme/repo", "same"}: general, {"acme/other", "shared"}: general,
 		{"acme/repo", "shared"}: shared, {"acme/repo", "with-shared"}: shared, {"acme/group/repo", "alone"}: {Folder: home},
@@ -88,10 +98,10 @@ folder = "/srv/shared/"
 func TestTheFileIsTheOneOfXDGConfigHomeWhenItIsAnAbsolutePath(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	other := t.TempDir()
-	writeConfig(t, filepath.Join(home, ".config"), "folder = \"/usual\"\n")
-	writeConfig(t, other, "folder = \"/other\"\n")
+	writeConfig(t, filepath.Join(home, ".config"), onThisSystem("folder = \"/usual\"\n"))
+	writeConfig(t, other, onThisSystem("folder = \"/other\"\n"))
 
-	for value, want := range map[string]string{other: "/other", "": "/usual", "relative": "/usual"} {
+	for value, want := range map[string]string{other: gittest.Whole("/other"), "": gittest.Whole("/usual"), "relative": gittest.Whole("/usual")} {
 		t.Setenv("XDG_CONFIG_HOME", value)
 		if got := read(t, home).Of("acme/repo", "sample").Folder; got != want {
 			t.Errorf("folder with XDG_CONFIG_HOME=%q = %q, want %q", value, got, want)
@@ -108,9 +118,9 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 		"unknown key of a project":        {project + "path = \"/a\"\n", `:2: the key "projects.acme/repo/sample.path" is unknown`, `folder = "~/records"`},
 		"a project without quotes":        {"[projects.acme.repo]\nfolder = \"/a\"\n", ":", `[projects."acme/repo/sample"]`},
 		"a number for a folder":           {"folder = 3\n", ":1: ", `folder = "~/records"`},
-		"a relative folder":               {"\nfolder = \"records\"\n", `:2: the folder "records" is relative`, "from / or from ~/"},
-		"the folder of another person":    {"folder = \"~other/records\"\n", `:1: the folder "~other/records" is relative`, "from / or from ~/"},
-		"an empty folder":                 {project + "folder = \"\"\n", `:2: the folder "" is relative`, "from / or from ~/"},
+		"a relative folder":               {"\nfolder = \"records\"\n", `:2: the folder "records" is relative`, wholePath},
+		"the folder of another person":    {"folder = \"~other/records\"\n", `:1: the folder "~other/records" is relative`, wholePath},
+		"an empty folder":                 {project + "folder = \"\"\n", `:2: the folder "" is relative`, wholePath},
 		"an empty remote":                 {"remote = \"\"\n", ":1: the remote is empty", "write its address, or take the key out"},
 		"an empty remote of a project":    {project + "folder = \"/a\"\nremote = \"\"\n", ":3: the remote is empty", "take the key out"},
 		"a name without the repository":   {"[projects.sample]\nfolder = \"/a\"\n", `: the project "sample"`, `<organization>/<repository>/<project>`},
@@ -126,12 +136,13 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := gittest.IsolateOnANewHost(t)
-			path := writeConfig(t, filepath.Join(home, ".config"), test.content)
+			path := writeConfig(t, filepath.Join(home, ".config"), onThisSystem(test.content))
+			says := strings.ReplaceAll(test.says, "the folder /a ", "the folder "+gittest.Whole("/a")+" ")
 
 			_, err := config.Read(home)
 
-			if err == nil || !strings.HasPrefix(err.Error(), path+test.says) || !strings.Contains(err.Error(), test.write) {
-				t.Errorf("Read() error = %v, want %q and %q", err, path+test.says, test.write)
+			if err == nil || !strings.HasPrefix(err.Error(), path+says) || !strings.Contains(err.Error(), test.write) {
+				t.Errorf("Read() error = %v, want %q and %q", err, path+says, test.write)
 			}
 		})
 	}
@@ -159,5 +170,34 @@ func TestALinkThatLeadsToNoFileIsRefusedAndNotTakenForNoConfiguration(t *testing
 
 	if _, err := config.Read(home); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), gone) {
 		t.Errorf("Read() error = %v, want one with %s and %s", err, path, gone)
+	}
+}
+
+func TestAFolderIsTakenAsAWholePathOfTheSystemOrFromTheHomeAndARelativeOneIsRefusedWithTheFormsOfTheSystem(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	taken := map[string]string{`'~/records'`: filepath.Join(home, "records"), `"~"`: home}
+	refused := []string{`'records'`, `'~other/records'`, `'.\records'`}
+	if runtime.GOOS == "windows" {
+		taken[`'~\records'`] = filepath.Join(home, "records")
+		taken[`'C:\srv\records'`] = `C:\srv\records`
+		taken[`'C:/srv/records/'`] = `C:\srv\records`
+		taken[`'\\server\share\records'`] = `\\server\share\records`
+		refused = append(refused, `'\srv\records'`, `'/srv/records'`, `'C:records'`)
+	} else {
+		taken[`'/srv/records/'`] = "/srv/records"
+		refused = append(refused, `'~\records'`)
+	}
+	for written, want := range taken {
+		writeConfig(t, filepath.Join(home, ".config"), "folder = "+written+"\n")
+		if got := read(t, home).Of("acme/repo", "sample").Folder; got != want {
+			t.Errorf("the folder written as %s is %q, want %q", written, got, want)
+		}
+	}
+	for _, written := range refused {
+		path := writeConfig(t, filepath.Join(home, ".config"), "folder = "+written+"\n")
+		says := fmt.Sprintf("%s:1: the folder %q is relative; write its whole path, %s", path, strings.Trim(written, "'"), wholePath)
+		if _, err := config.Read(home); err == nil || err.Error() != says {
+			t.Errorf("Read() of the folder written as %s error = %v, want %q", written, err, says)
+		}
 	}
 }

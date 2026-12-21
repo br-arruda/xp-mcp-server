@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -235,8 +236,8 @@ func TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole(t
 		if marker, err := os.ReadFile(filepath.Join(installed, "xp", ".installed-by-xp")); err != nil || !strings.HasPrefix(string(marker), "0.9.0 ") {
 			t.Errorf("trial %d: the marker of the skill holds %q (%v), want xp 0.9.0", trial, marker, err)
 		}
-		if entries, err := os.ReadDir(installed); err != nil || len(entries) != 2 {
-			t.Errorf("trial %d: the folder of the skills holds %v (%v), want only the skill xp and its backlog skill", trial, entries, err)
+		if folders := foldersIn(t, installed); !slices.Equal(folders, []string{"xp", "xp-backlog"}) {
+			t.Errorf("trial %d: the folder of the skills holds the folders %v, want only the skill xp and its backlog skill", trial, folders)
 		}
 	}
 }
@@ -244,7 +245,7 @@ func TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole(t
 func TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain(t *testing.T) {
 	older, newer := twoReleases(t)
 	session := startedBy(t, exec.Command(newer, "mcp"))
-	home := os.Getenv("HOME")
+	home := gittest.Home()
 	if _, stderr, status := runBuiltXPAt(t, older, "setup", "--only", "skill"); status != 0 {
 		t.Fatalf("installing with xp 0.8.0 failed: %s", stderr)
 	}

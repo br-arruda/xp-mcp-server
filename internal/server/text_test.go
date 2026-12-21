@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestReadTextAnswersTheTextOfAStoryOrOfAnIterationWithItsPathAndVersion(t *t
 	if want := (core.Text{Project: "feature-a", Type: "story", Number: 1, Path: readItem(t, session, 1).Path, Text: storyText, Version: story.Version}); story != want || story.Version == "" {
 		t.Errorf("read_text of story 1 returned %+v, want %+v", story, want)
 	}
-	if iteration.Type != "iteration" || iteration.Text != "" || !strings.HasSuffix(iteration.Path, "/it01/iteration.md") || iteration.Version == "" {
+	if iteration.Type != "iteration" || iteration.Text != "" || !strings.HasSuffix(iteration.Path, filepath.FromSlash("/it01/iteration.md")) || iteration.Version == "" {
 		t.Errorf("read_text of iteration 1 returned %+v, want its empty text", iteration)
 	}
 	if message := callToolError(t, session, "read_text", map[string]any{"number": 1, "type": "spike"}); message != "1 is a story, not a spike" {

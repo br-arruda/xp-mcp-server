@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -25,14 +26,14 @@ func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirme
 
 	for range 2 {
 		refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a"})
-		for _, want := range []string{"git at " + git, "ask the person", "create_project again with programs {\"git\":\"" + git + "\""} {
+		for _, want := range []string{"git at " + git, "ask the person", "create_project again with programs {\"git\":" + strconv.Quote(git)} {
 			if !strings.Contains(refused, want) {
 				t.Errorf("create_project error = %q, want %q in it", refused, want)
 			}
 		}
 	}
 	refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": "/none/git"}})
-	if !strings.Contains(refused, "/none/git cannot be git") {
+	if !strings.Contains(refused, filepath.FromSlash("/none/git")+" cannot be git") {
 		t.Errorf("create_project with a path of nothing error = %q", refused)
 	}
 	callToolError(t, session, "create_project", map[string]any{"label": "recover", "programs": map[string]any{"git": git}})

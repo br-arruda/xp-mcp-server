@@ -155,7 +155,7 @@ func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
 	}
 	checkRefused(t, "ChangeSettings()", errorOf(workspace.ChangeSettings(core.SettingsChange{
 		Project: "sample", LanguageMode: "user", Version: settings.Version,
-	})), "corrected by hand first", "sample/project.md:2: ")
+	})), "corrected by hand first", filepath.FromSlash("sample/project.md:2: "))
 }
 
 func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
@@ -170,6 +170,7 @@ func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
 	}
 	checkout := gittest.NewCheckout(t, origin)
 	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
 	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "HOME is not set")
 	for _, dir := range []string{home, "."} {
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {

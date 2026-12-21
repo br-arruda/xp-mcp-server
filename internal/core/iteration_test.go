@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -172,7 +173,7 @@ func TestAnIterationThatCannotBeReadIsInTheBacklogWithItsItemsAndTakesNoOther(t 
 		t.Errorf("ReadBacklog() = %+v, want the broken iteration with its story and its problem", backlog)
 	}
 	_, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "a"})
-	checkRefused(t, "CreateStory()", err, "corrected by hand first", "it01/iteration.md:3: ")
+	checkRefused(t, "CreateStory()", err, "corrected by hand first", filepath.FromSlash("it01/iteration.md:3: "))
 	whole, err := workspace.ReadIteration("", "2", "")
 	if err != nil || len(whole.Problems) != 0 {
 		t.Errorf("ReadIteration(2) = %+v, %v, want no problem of the other", whole, err)
