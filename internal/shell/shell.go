@@ -1,5 +1,5 @@
-// Package shell writes the lines that xp gives a person to paste, for the shell of their system: a POSIX shell, and
-// PowerShell on Windows.
+// Package shell writes the lines that xp gives a person to paste, for the shell of their system: a POSIX shell, and on
+// Windows both cmd and PowerShell.
 package shell
 
 import (
@@ -8,17 +8,28 @@ import (
 	"strings"
 )
 
-var plain, quoteInQuotes = func() (*regexp.Regexp, string) {
-	if runtime.GOOS == "windows" {
-		return regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./\\-][A-Za-z0-9_@%+=:,./\\~-]*$`), "''"
-	}
-	return regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`), `'\''`
-}()
+var (
+	plainForPOSIX = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+	// cmd and PowerShell take \ as it is, and a ~ or an @ that does not start the word; PowerShell makes a list of words
+	// with a comma.
+	plainForWindows = regexp.MustCompile(`^[A-Za-z0-9_+=:./\\-][A-Za-z0-9_@+=:./\\~-]*$`)
+)
 
 // Word makes word one word for the shell, so that the line to paste runs what it says.
 func Word(word string) string {
-	if plain.MatchString(word) {
-		return word
+	if runtime.GOOS != "windows" {
+		if plainForPOSIX.MatchString(word) {
+			return word
+		}
+		return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 	}
-	return "'" + strings.ReplaceAll(word, "'", quoteInQuotes) + "'"
+	switch {
+	case plainForWindows.MatchString(word):
+		return word
+	// Inside double quotes cmd changes %, and PowerShell $ and `; a name of Windows has no ".
+	case !strings.ContainsAny(word, "%$`\""):
+		return `"` + word + `"`
+	}
+	// Only PowerShell takes single quotes, inside which nothing changes but '', which is one '.
+	return "'" + strings.ReplaceAll(word, "'", "''") + "'"
 }
