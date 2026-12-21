@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/br-arruda/xp-mcp-server/internal/samepath"
 )
 
 // State is what xp could tell of a step.
@@ -94,9 +96,10 @@ func (m Machine) runs(command string, args []string) bool {
 	return filepath.Base(command) == m.Name && len(args) > 0 && args[0] == "mcp"
 }
 
-// samePath answers whether two paths name the same folder, through links and with a slash at the end.
+// samePath answers whether two paths name the same folder, through links, with a slash at the end, and as the
+// system compares names.
 func samePath(one, other string) bool {
-	return resolved(one) == resolved(other)
+	return samepath.Is(resolved(one), resolved(other))
 }
 
 func resolved(path string) string {
