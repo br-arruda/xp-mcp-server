@@ -103,8 +103,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
     person takes the secret out, or writes `gitleaks:allow` in a line that has none.
   - Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds
     at most in all, less than what another xp waits for the lock. The 20 seconds count only the time that the hooks
-    run: what git does under the lock before and between them spends none, so a loaded machine is not taken for
-    hooks that hang. The refusal for the time says first to try again,
+    run, so that the rest of a write on a slow machine is not counted as theirs: what git does under the lock before
+    and between them spends none. Hooks that are themselves slower than that, as a loaded machine may make them, are
+    still refused. The refusal for the time says first to try again,
     because the first run after a download is slower. Only `xp setup` downloads, also another version that the configuration came to ask for; with
     `--decline-hooks` it runs none.
   - Not seen: a secret in a binary file, or in the name of a file or of a project, and what the files at the root that

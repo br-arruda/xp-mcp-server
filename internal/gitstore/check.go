@@ -19,9 +19,11 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// hooksLimit is for all the times that the hooks run while the lock is held once. It counts nothing else that is done
-// under the lock, so that a loaded machine is not taken for hooks that hang. What waits for the lock gives up after
-// lockLimit, which has to be longer by what git does around the hooks.
+// hooksLimit is for all the times that the hooks run while the lock is held once. It counts only the time that they
+// run, so that the rest of a write on a slow machine is not counted as theirs; hooks that are themselves slower than
+// it are still refused, with the advice to try again. What waits for the lock gives up after lockLimit, which has to
+// be at least this and gitLimit together, because a git of the person may be waited for before the hooks run. It is
+// exactly that, with no margin for what else is done under the lock.
 var hooksLimit = 20 * time.Second
 
 const checkFolder = "xp-check"

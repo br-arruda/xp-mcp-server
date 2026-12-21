@@ -6,9 +6,11 @@ import (
 	"time"
 )
 
-// A limit that a person meets counts the time of git and of the machine too, which a loaded machine stretches.
-// A test of another behaviour waits as long as waitUntil does, so that only a hang fails it; a test of a limit
-// sets its own. What waits for the lock still waits longer than what holds it.
+// A loaded machine stretches what every limit that a person meets counts: the limits of git and of the lock count
+// all the time under them, and those of the remote and of the hooks only the time of the remote and of the hooks,
+// which are slower then too. A test of another behaviour waits as long as waitUntil does, so that only a hang fails
+// it; a test of a limit sets its own. What waits for the lock still waits as long as the wait for another git and
+// the hooks together, and no longer, as with the limits of a person.
 func TestMain(m *testing.M) {
 	networkLimit, syncLimit, slow = time.Minute, time.Minute, time.Minute
 	hooksLimit, gitLimit, lockLimit = time.Minute, time.Minute, 2*time.Minute
