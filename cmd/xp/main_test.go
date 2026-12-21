@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -32,11 +33,12 @@ func runWithBuiltBinary(m *testing.M) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	editor := filepath.Join(dir, "editor")
-	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho 'a test reached the editor without setting its own' >&2\nexit 97\n"), 0o700); err != nil {
+	editor, stop, err := standin.OutsideATest(filepath.Join(dir, "editor"), standin.Fail("a test reached the editor without setting its own\n", 97))
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	defer stop()
 	temporary := filepath.Join(dir, "tmp")
 	if err := os.Mkdir(temporary, 0o700); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -265,7 +267,7 @@ func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWri
 		byPerson                       func(t *testing.T) []string
 	}{
 		{"a story edited in the editor", "story", "S001.md", storyText, func(t *testing.T) []string {
-			standInEditor(t, `printf 'Person.\n' >> "$1"`)
+			standInEditor(t, adds(t, "", "Person.\n"))
 			return []string{"edit", "text", "story", "1"}
 		}},
 		{"an iteration edited from a file", "iteration", "iteration.md", "", func(t *testing.T) []string {
@@ -313,25 +315,24 @@ func TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeep
 	projectWithAStory(t, checkout, "feature-a")
 	story := recordPath("feature-a/it01/S001.md")
 	session := startServer(t, checkout)
-	opened, saving := filepath.Join(t.TempDir(), "opened"), filepath.Join(t.TempDir(), "saving")
-	for _, fifo := range []string{opened, saving} {
-		makeNamedPipe(t, fifo)
-	}
-	standInEditor(t, `echo > `+opened+`; cat `+saving+` > /dev/null; printf 'Person.\n' >> "$1"`)
+	// The editor is open until the test lets the person save.
+	opened, saving := make(chan struct{}), make(chan struct{})
+	open := sync.OnceFunc(func() { close(opened) })
+	standInEditor(t, func(*standin.Call) int {
+		open()
+		<-saving
+		return 0
+	}, adds(t, "", "Person.\n"))
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary, "edit", "text", "1")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = checkout, &stdout, &stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.ReadFile(opened); err != nil {
-		t.Fatal(err)
-	}
+	<-opened
 	read := decode(t, callTool(t, session, "read_text", map[string]any{"number": 1}))
 	callTool(t, session, "change_text", map[string]any{"number": 1, "text": storyText + "Assistant.\n", "version": read["version"]})
-	if err := os.WriteFile(saving, nil, 0); err != nil {
-		t.Fatal(err)
-	}
+	close(saving)
 
 	err := cmd.Wait()
 

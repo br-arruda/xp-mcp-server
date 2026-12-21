@@ -260,7 +260,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 			mustRun(t, checkout, test.byB...)
 			on("a")
 			fetchedLongAgo(t)
-			standInEditor(t, `sed -i 's/It works\./by a/' "$1"`)
+			standInEditor(t, replaces(t, "", "It works.", "by a"))
 
 			_, stderr, status := runBuiltXP(t, checkout, test.byA...)
 
@@ -300,7 +300,7 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWriteExceptToStartAnItem(t
 			return standin.GoOn
 		})
 	}
-	standInEditor(t, `sed -i 's/works/is edited/' "$1"`)
+	standInEditor(t, replaces(t, "", "works", "is edited"))
 	for _, command := range [][]string{
 		{"edit", "--title", "Other", "1"}, {"edit", "--points", "3", "1"}, {"edit", "1"}, {"edit", "text", "--append", "--from", "more.md", "1"},
 		{"edit", "text", "--from", "mine.md", "2"}, {"edit", "text", "iteration", "--from", "mine.md", "1"},

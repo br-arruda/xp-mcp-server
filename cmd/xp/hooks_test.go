@@ -17,7 +17,10 @@ func TestATextWithASecretOpensAgainWithItsLineAndIsWrittenWithoutIt(t *testing.T
 			checkout := gittest.NewCheckout(t, origin)
 			projectWithAStory(t, checkout, "feature-a")
 			gittest.AcceptHooks(t)
-			seen := editorOfManyOpenings(t, `printf '\n%s\n' '`+gittest.Secret+`' >> "$1"`, `sed -i '$d' "$1"`)
+			seen := editorOfManyOpenings(t, adds(t, "", "\n"+gittest.Secret+"\n"), rewrites(t, "", func(text string) string {
+				whole := strings.TrimSuffix(text, "\n")
+				return whole[:strings.LastIndex(whole, "\n")+1]
+			}))
 
 			printed, status := atATerminal(t, checkout, "", command)
 
@@ -38,7 +41,7 @@ func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing
 	checkout := projectToEdit(t)
 	gittest.AcceptHooks(t)
 	before := countCommits(t)
-	standInEditor(t, changeOne+`echo '`+gittest.Secret+`' >> "$1/K004/probe.py"`)
+	standInEditor(t, changeOne(t), adds(t, "K004/probe.py", gittest.Secret+"\n"))
 
 	_, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 

@@ -262,7 +262,7 @@ func TestTheShellOfTheEditorIsSettledBeforeItOpens(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-a")
 	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
 	mustWrite(t, config, configOf(t)+"sh = \"/none/sh\"\n")
-	standInEditor(t, "exit 0")
+	standInEditor(t)
 
 	if _, stderr, status := runXP(t, checkout, "list", "projects"); stderr != "" || status != 0 {
 		t.Errorf("a command that uses no shell: %q with exit status %d", stderr, status)

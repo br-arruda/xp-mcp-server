@@ -1,27 +1,175 @@
 package main_test
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
-func standInEditor(t *testing.T, script string) {
+// edit is what a stand-in editor does in one call, with the file or the folder that xp opened, and the status that it
+// ends with.
+type edit = func(call *standin.Call) (status int)
+
+// standInEditor makes the editor of the person one that does each edit after the other, and ends as the last of them.
+func standInEditor(t *testing.T, edits ...edit) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "editor")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
-		t.Fatal(err)
+	standInEditorThat(t, func(call *standin.Call) standin.Then {
+		status := 0
+		for _, edit := range edits {
+			status = edit(call)
+		}
+		return standin.Exit(status)
+	})
+}
+
+// standInEditorThat makes the editor of the person a program that does the play.
+func standInEditorThat(t *testing.T, play standin.Play) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("xp opens the editor through sh, which Windows does not have; story 155 brings the tests of the editor to Windows")
 	}
-	t.Setenv("EDITOR", path)
+	t.Setenv("EDITOR", standin.Program(t, filepath.Join(t.TempDir(), "editor"), play))
 	t.Setenv("TMPDIR", t.TempDir())
+}
+
+// openedBy answers the path that xp gave the editor, or the one of a name inside the folder that it gave.
+func openedBy(call *standin.Call, name string) string {
+	return filepath.Join(call.Path(call.Args[len(call.Args)-1]), name)
+}
+
+// did answers the status of an edit, and tells the test what the edit could not do.
+func did(t *testing.T, err error) (status int) {
+	if err != nil {
+		t.Errorf("the stand-in editor: %v", err)
+		return 1
+	}
+	return 0
+}
+
+// rewrites is an edit that changes the text of the file of that name in the folder that was opened; with no name, of
+// the file that was opened.
+func rewrites(t *testing.T, name string, change func(text string) string) edit {
+	return func(call *standin.Call) int {
+		text, err := os.ReadFile(openedBy(call, name))
+		if err == nil {
+			err = os.WriteFile(openedBy(call, name), []byte(change(string(text))), 0o600)
+		}
+		return did(t, err)
+	}
+}
+
+// replaces is an edit that puts, once in each line, the second text of each pair in the place of the first.
+func replaces(t *testing.T, name string, pairs ...string) edit {
+	return rewrites(t, name, func(text string) string {
+		lines := strings.Split(text, "\n")
+		for at := range lines {
+			for pair := 0; pair < len(pairs); pair += 2 {
+				lines[at] = strings.Replace(lines[at], pairs[pair], pairs[pair+1], 1)
+			}
+		}
+		return strings.Join(lines, "\n")
+	})
+}
+
+// adds is an edit that writes the text at the end of the file, which need not be there.
+func adds(t *testing.T, name, text string) edit {
+	return func(call *standin.Call) int { return did(t, appendTo(openedBy(call, name), text)) }
+}
+
+// writes is an edit that makes the text the whole of the file.
+func writes(t *testing.T, name, text string) edit {
+	return func(call *standin.Call) int { return did(t, os.WriteFile(openedBy(call, name), []byte(text), 0o600)) }
+}
+
+// copiesTo is an edit that keeps elsewhere what was opened, a file or a whole folder, as it is in that call.
+func copiesTo(t *testing.T, name, to string) edit {
+	return func(call *standin.Call) int { return did(t, copyAll(openedBy(call, name), to)) }
+}
+
+func copyAll(from, to string) error {
+	if info, err := os.Stat(from); err != nil || info.IsDir() {
+		return errors.Join(err, os.CopyFS(to, os.DirFS(from)))
+	}
+	content, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, content, 0o600)
+}
+
+// notesIn is an edit that writes in a file the path that xp opened.
+func notesIn(t *testing.T, file string) edit {
+	return func(call *standin.Call) int { return did(t, os.WriteFile(file, []byte(openedBy(call, "")), 0o600)) }
+}
+
+// removes is an edit that takes files and folders away.
+func removes(t *testing.T, names ...string) edit {
+	return func(call *standin.Call) (status int) {
+		for _, name := range names {
+			status = did(t, os.RemoveAll(openedBy(call, name)))
+		}
+		return status
+	}
+}
+
+// moves is an edit that gives a file or a folder another path, or puts it in the folder at that path.
+func moves(t *testing.T, from, to string) edit {
+	return func(call *standin.Call) int {
+		target := openedBy(call, to)
+		if info, err := os.Stat(target); err == nil && info.IsDir() {
+			target = filepath.Join(target, filepath.Base(from))
+		}
+		return did(t, os.Rename(openedBy(call, from), target))
+	}
+}
+
+// linksTo is an edit that puts a link in the place of the name, whatever file is there.
+func linksTo(t *testing.T, name, target string) edit {
+	return func(call *standin.Call) int {
+		_ = os.Remove(openedBy(call, name))
+		return did(t, os.Symlink(target, openedBy(call, name)))
+	}
+}
+
+// runsXP is an edit that runs another command of xp where the editor was called, while the editor is open.
+func runsXP(args ...string) edit {
+	return func(call *standin.Call) int {
+		if err := call.Command(binary, args...).Run(); err != nil {
+			return 1
+		}
+		return 0
+	}
+}
+
+// endsWith is an edit that changes nothing, of an editor that ends with the status.
+func endsWith(status int) edit {
+	return func(*standin.Call) int { return status }
+}
+
+// afterItReturned makes an editor that returns at once, as one that hands the file to a window that is already
+// open, and whose edits are saved later.
+func afterItReturned(wait time.Duration, edits ...edit) edit {
+	return func(call *standin.Call) int {
+		go func() {
+			time.Sleep(wait)
+			for _, edit := range edits {
+				edit(call)
+			}
+		}()
+		return 0
+	}
 }
 
 func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedInOneCommit(t *testing.T) {
@@ -33,7 +181,7 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 		"--acceptance-criteria", "- [x] It works.\n- [ ] It is fast.", "Story one")
 	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
 	seen := filepath.Join(t.TempDir(), "seen.md")
-	standInEditor(t, `cp "$1" `+seen+`; sed -i 's/Story one/Edited/; s/It works\./It is edited./; s/theme: CLI/origin: review/' "$1"; printf '\n## Notes\n' >> "$1"`)
+	standInEditor(t, copiesTo(t, "", seen), replaces(t, "", "Story one", "Edited", "It works.", "It is edited.", "theme: CLI", "origin: review"), adds(t, "", "\n## Notes\n"))
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
@@ -60,7 +208,7 @@ func TestEditInTheEditorSavedWithoutAChangeWritesNothingAndSaysSo(t *testing.T) 
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	before, _, _ := runXP(t, checkout, "show", "1")
-	standInEditor(t, "true")
+	standInEditor(t)
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "1")
 
@@ -94,7 +242,7 @@ func TestADoneOrDiscardedItemOpensAndOnlyItsProseIsWritten(t *testing.T) {
 			projectWithAStory(t, checkout, "feature-a")
 			mustRun(t, checkout, slices.Concat([]string{"status"}, flags, []string{"1", status})...)
 			before := mustRead(t, recordPath("feature-a/it01/S001.md"))
-			standInEditor(t, `sed -i 's/Story one/Edited/' "$1"`)
+			standInEditor(t, replaces(t, "", "Story one", "Edited"))
 
 			stdout, stderr, exit := runXP(t, checkout, "edit", "1")
 
@@ -102,7 +250,7 @@ func TestADoneOrDiscardedItemOpensAndOnlyItsProseIsWritten(t *testing.T) {
 				!strings.Contains(stderr, "; a done or discarded story never changes again; its text may still change outside its sections") || exit != 1 {
 				t.Errorf("xp edit of the title of a %s story: printed %q, error output %q, exit status %d; want a refusal and 1", status, stdout, stderr, exit)
 			}
-			standInEditor(t, `printf '\n## Notes\n' >> "$1"`)
+			standInEditor(t, adds(t, "", "\n## Notes\n"))
 			mustRun(t, checkout, "edit", "1")
 			if now := mustRead(t, recordPath("feature-a/it01/S001.md")); now != before+"\n## Notes\n" {
 				t.Errorf("the file is\n%s\nwant only the notes added to\n%s", now, before)
@@ -113,23 +261,25 @@ func TestADoneOrDiscardedItemOpensAndOnlyItsProseIsWritten(t *testing.T) {
 
 func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWhosePathItPrints(t *testing.T) {
 	for _, refusal := range []struct {
-		name, script, reason, kept string
+		name         string
+		edits        []edit
+		reason, kept string
 	}{
-		{"not YAML", `sed -i 's/^title: .*/title: [/' "$1"`, "xp edit: line 4: this line is not valid YAML", "title: [\n"},
-		{"a broken rule", `sed -i '/It works\./d' "$1"`, `xp edit: line 9: the section "## Acceptance criteria" is empty`, "## Acceptance criteria"},
-		{"a field of another type", `sed -i 's/^points:/time_box: 2h\n&/' "$1"`, `xp edit: line 4: a story has no field "time_box"`, "time_box: 2h"},
-		{"points out of the scale", `sed -i 's/points: 2/points: 4/' "$1"`,
+		{"not YAML", []edit{replaces(t, "", "title: Story one", "title: [")}, "xp edit: line 4: this line is not valid YAML", "title: [\n"},
+		{"a broken rule", []edit{rewrites(t, "", func(text string) string { return strings.Replace(text, "- [x] It works.\n", "", 1) })}, `xp edit: line 9: the section "## Acceptance criteria" is empty`, "## Acceptance criteria"},
+		{"a field of another type", []edit{replaces(t, "", "points:", "time_box: 2h\npoints:")}, `xp edit: line 4: a story has no field "time_box"`, "time_box: 2h"},
+		{"points out of the scale", []edit{replaces(t, "", "points: 2", "points: 4")},
 			`xp edit: line 4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`, "points: 4"},
-		{"a status", `sed -i 's/status: pending/status: done/' "$1"`,
+		{"a status", []edit{replaces(t, "", "status: pending", "status: done")},
 			`xp edit: line 3: the field "status" is written by xp alone; put back "pending"; "xp status 1 <status>" changes it`, "status: done"},
-		{"a stale version", binary + ` edit --title Elsewhere 1 > /dev/null; sed -i 's/Story one/Mine/' "$1"`,
+		{"a stale version", []edit{runsXP("edit", "--title", "Elsewhere", "1"), replaces(t, "", "Story one", "Mine")},
 			`xp edit: story 1 changed since it was read, and nothing was changed; this is `, "title: Mine"},
 	} {
 		t.Run(refusal.name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
 			checkout := gittest.NewCheckout(t, origin)
 			projectWithAStory(t, checkout, "feature-a")
-			standInEditor(t, refusal.script)
+			standInEditor(t, refusal.edits...)
 
 			stdout, stderr, status := runXP(t, checkout, "edit", "1")
 
@@ -166,13 +316,13 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 		}
 		return names
 	}
-	open := func(script string, args ...string) (path string, status int) {
-		standInEditor(t, `printf '%s' "$1" > `+seen+`; `+script)
+	open := func(edit edit, args ...string) (path string, status int) {
+		standInEditor(t, notesIn(t, seen), edit)
 		_, _, status = runXP(t, checkout, append([]string{"edit"}, args...)...)
 		return mustRead(t, seen), status
 	}
 
-	refused, status := open(`printf 'title: [' > "$1"`, "1")
+	refused, status := open(writes(t, "", "title: ["), "1")
 	if name := `^feature-a-story-1-\d{8}-\d{6}-\d+\.md$`; status != 1 || filepath.Dir(refused) != usual ||
 		!regexp.MustCompile(name).MatchString(filepath.Base(refused)) {
 		t.Errorf("the editor opened %s (exit status %d), want a draft in %s with a name as %s", refused, status, usual, name)
@@ -182,8 +332,12 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 			t.Errorf("%s is %v (%v), want the mode %v", path, info, err, want)
 		}
 	}
-	for script, args := range map[string][]string{"true": {"1"}, `echo More. >> "$1"`: {"text", "iteration", "1"}} {
-		opened, status := open(script, args...)
+	for _, saved := range []struct {
+		edit edit
+		args []string
+	}{{endsWith(0), []string{"1"}}, {adds(t, "", "More.\n"), []string{"text", "iteration", "1"}}} {
+		args := saved.args
+		opened, status := open(saved.edit, args...)
 		if left := names(usual); status != 0 || filepath.Dir(opened) != usual || !slices.Equal(left, []string{filepath.Base(refused)}) {
 			t.Errorf("xp edit %v opened %s (exit status %d) and left %v, want only the draft of before", args, opened, status, left)
 		}
@@ -198,7 +352,7 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 		t.Fatal(stderr)
 	}
 	mustRun(t, checkout, "create", "iteration", "--project", "feature-b", "First")
-	opened, _ := open(`exit 1`, "text", "iteration", "--project", "feature-b", "1")
+	opened, _ := open(endsWith(1), "text", "iteration", "--project", "feature-b", "1")
 	if left := names(filepath.Join(other, ".drafts")); len(left) != 1 || filepath.Join(other, ".drafts", left[0]) != opened ||
 		!strings.HasPrefix(left[0], "feature-b-iteration-1-") || !strings.HasSuffix(left[0], ".md") {
 		t.Errorf("the drafts of the folder of feature-b are %v, want the one that the editor opened, %s", left, opened)
@@ -211,7 +365,7 @@ func TestEditTextWithoutFromOpensTheEditorOnTheTextAndWritesWhatWasSaved(t *test
 	projectWithAStory(t, checkout, "feature-a")
 	story := recordPath("feature-a/it01/S001.md")
 	seen := filepath.Join(t.TempDir(), "seen.md")
-	standInEditor(t, `cp "$1" `+seen+`; printf '\n## Results\n' >> "$1"`)
+	standInEditor(t, copiesTo(t, "", seen), adds(t, "", "\n## Results\n"))
 
 	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "text", "1")
 
@@ -229,14 +383,14 @@ func TestEditTextSavedWithoutAChangeOrWithoutAnEditorWritesNothingAndSaysSo(t *t
 		name, editor, stdout, stderr string
 		status                       int
 	}{
-		{"unchanged", "true", `Nothing changed in the text of iteration 1; nothing was written.` + "\n", "", 0},
+		{"unchanged", "one that changes nothing", `Nothing changed in the text of iteration 1; nothing was written.` + "\n", "", 0},
 		{"no editor", "", "", "xp edit: there is no editor to open; set EDITOR, or give the text with --from\n", 1},
 	} {
 		t.Run(run.name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
 			checkout := gittest.NewCheckout(t, origin)
 			projectWithAStory(t, checkout, "feature-a")
-			standInEditor(t, run.editor)
+			standInEditor(t)
 			if run.editor == "" {
 				t.Setenv("EDITOR", "")
 			}
@@ -258,7 +412,7 @@ func TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingAndKeepsThePers
 	projectWithAStory(t, checkout, "feature-a")
 	story := recordPath("feature-a/it01/S001.md")
 	version := versionOfText(t, checkout)
-	standInEditor(t, `printf 'Theirs.\n' >> `+story+`; printf 'Mine.\n' > "$1"`)
+	standInEditor(t, func(*standin.Call) int { return did(t, appendTo(story, "Theirs.\n")) }, writes(t, "", "Mine.\n"))
 
 	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "text", "1")
 
@@ -292,16 +446,29 @@ func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingO
 	}
 }
 
-// editorOfManyOpenings does one script in each opening, and keeps in a file what each of them showed.
-func editorOfManyOpenings(t *testing.T, scripts ...string) (seen func(opening int) string) {
+// editorOfManyOpenings does one edit in each opening, and keeps what each of them showed.
+func editorOfManyOpenings(t *testing.T, openings ...edit) (seen func(opening int) string) {
 	t.Helper()
 	folder := t.TempDir()
-	script := `n=$(($(cat ` + folder + `/count 2>/dev/null || echo 0) + 1)); echo $n > ` + folder + `/count; cp -r "$1" ` + folder + `/$n; case $n in` + "\n"
-	for n, each := range scripts {
-		script += fmt.Sprintf("%d) %s ;;\n", n+1, each)
-	}
-	standInEditor(t, script+"*) exit 98 ;; esac")
+	var count atomic.Int64
+	standInEditor(t, func(call *standin.Call) int {
+		opening := int(count.Add(1))
+		if status := copiesTo(t, "", filepath.Join(folder, fmt.Sprint(opening)))(call); status != 0 || opening > len(openings) {
+			return 98
+		}
+		return openings[opening-1](call)
+	})
 	return func(opening int) string { return mustRead(t, filepath.Join(folder, fmt.Sprint(opening))) }
+}
+
+// each makes one edit of several, for an opening that does more than one.
+func each(edits ...edit) edit {
+	return func(call *standin.Call) (status int) {
+		for _, edit := range edits {
+			status = edit(call)
+		}
+		return status
+	}
 }
 
 const reasonAbove = "# xp: story 1 was not written. Correct this and save, or close it as it is to leave, with your text kept. These lines are taken out.\n"
@@ -313,10 +480,14 @@ func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T
 	projectWithAStory(t, checkout, "feature-a")
 	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
 	seen := editorOfManyOpenings(t,
-		`sed -i 's/points: 2/points: 4/; s/It works/It is edited/' "$1"; printf '# xp: mine\n' >> "$1"`,
+		each(replaces(t, "", "points: 2", "points: 4", "It works", "It is edited"), adds(t, "", "# xp: mine\n")),
 		// Above the reason, and then on it.
-		`sed -i 's/points: 4/points: 5/; 1s/^/\n/' "$1"`,
-		`sed -i '1s/not written/written/; 3d; s/^title: .*/title: Edited/' "$1"`)
+		each(replaces(t, "", "points: 4", "points: 5"), rewrites(t, "", func(text string) string { return "\n" + text })),
+		rewrites(t, "", func(text string) string {
+			lines := strings.Split(text, "\n")
+			lines[0] = strings.Replace(lines[0], "not written", "written", 1)
+			return strings.Replace(strings.Join(slices.Delete(lines, 2, 3), "\n"), "title: Story one", "title: Edited", 1)
+		}))
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
 
@@ -341,10 +512,10 @@ func TestARefusedTextThatIsLeftAsItIsStaysInItsFileWithoutTheReason(t *testing.T
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
-	for script, says := range map[string]string{
-		"true": "xp edit: line 4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n", "exit 3": "xp edit: the editor failed: exit status 3\n",
+	for status, says := range map[int]string{
+		0: "xp edit: line 4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n", 3: "xp edit: the editor failed: exit status 3\n",
 	} {
-		editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1"`, script)
+		editorOfManyOpenings(t, replaces(t, "", "points: 2", "points: 4"), endsWith(status))
 
 		// The editor of the test returns at once, so xp waits for Enter.
 		printed, status := atATerminal(t, checkout, "\n", "edit 1")
@@ -367,7 +538,7 @@ func TestAFileThatIsGoneWhenTheEditorClosesIsNotSaidToBeKept(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	standInEditor(t, `rm "$1"`)
+	standInEditor(t, removes(t, ""))
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "1")
 
@@ -382,7 +553,7 @@ func TestARefusedTextWhoseFileIsGoneAfterTheSecondOpeningIsPutBack(t *testing.T)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	want := strings.Replace(mustRead(t, recordPath("feature-a/it01/S001.md")), "points: 2", "points: 4", 1)
-	editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1"`, `rm "$1"`)
+	editorOfManyOpenings(t, replaces(t, "", "points: 2", "points: 4"), removes(t, ""))
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
 
@@ -397,7 +568,7 @@ func TestAnItemThatChangedMeanwhileDoesNotOpenAgain(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1"`, binary+` edit --title Theirs 1 > /dev/null; sed -i 's/points: 4/points: 5/' "$1"`)
+	editorOfManyOpenings(t, replaces(t, "", "points: 2", "points: 4"), each(runsXP("edit", "--title", "Theirs", "1"), replaces(t, "", "points: 4", "points: 5")))
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
 
@@ -409,7 +580,7 @@ func TestTheTextAloneOpensAgainToo(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	seen := editorOfManyOpenings(t, `sed -i 's/^## .*/## Criteria/' "$1"`, `sed -i 's/^## .*/## Acceptance criteria/; s/It works/It is edited/' "$1"`)
+	seen := editorOfManyOpenings(t, replaces(t, "", "## Acceptance criteria", "## Criteria"), replaces(t, "", "## Criteria", "## Acceptance criteria", "It works", "It is edited"))
 
 	printed, status := atATerminal(t, checkout, "", "edit text 1")
 
@@ -455,7 +626,7 @@ func TestAnEditorThatReturnsAtOnceMakesXPWaitForEnter(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-a")
 	saved := filepath.Join(t.TempDir(), "saved")
 	opened := filepath.Join(t.TempDir(), "opened")
-	standInEditor(t, `printf '%s' "$1" > `+opened+`; (sleep 0.5; sed -i 's/Story one/Edited/' "$1"; touch `+saved+`) > /dev/null 2>&1 &`)
+	standInEditor(t, notesIn(t, opened), afterItReturned(500*time.Millisecond, replaces(t, "", "Story one", "Edited"), func(*standin.Call) int { return did(t, appendTo(saved, "")) }))
 
 	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit 1")
 
@@ -468,7 +639,10 @@ func TestAnEditorThatWasOpenForAWhileMakesNobodyWait(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	standInEditor(t, "sleep 3")
+	standInEditor(t, func(call *standin.Call) int {
+		call.Sleep(3 * time.Second)
+		return 0
+	})
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
 
@@ -483,9 +657,9 @@ func TestAnItemFileThatBecameALinkIsGoneAndItsTargetStays(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	mine := filepath.Join(os.Getenv("HOME"), "mine.md")
-	for name, scripts := range map[string][]string{
-		"at once":                           {`ln -sf ` + mine + ` "$1"`},
-		"after a refusal, with its text in": {`sed -i 's/points: 2/points: 4/; s/It works/It is edited/' "$1"`, `ln -sf ` + mine + ` "$1"`},
+	for name, scripts := range map[string][]edit{
+		"at once":                           {linksTo(t, "", mine)},
+		"after a refusal, with its text in": {replaces(t, "", "points: 2", "points: 4", "It works", "It is edited"), linksTo(t, "", mine)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mustWrite(t, mine, "mine")

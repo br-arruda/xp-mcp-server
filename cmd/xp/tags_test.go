@@ -17,7 +17,7 @@ func TestTheTagsOfAnItemAreGivenAndChangedByFlagsAndInTheEditor(t *testing.T) {
 
 	shown := mustRun(t, checkout, "show", "4")
 	edited := mustRun(t, checkout, "edit", "--tags", "docs,perf", "4")
-	standInEditor(t, `sed -i 's/\[docs, perf\]/[docs, Perf, ux]/' "$1"`)
+	standInEditor(t, replaces(t, "", "[docs, perf]", "[docs, Perf, ux]"))
 	inEditor := mustRun(t, checkout, "edit", "4")
 	cleared := mustRun(t, checkout, "edit", "--tags", "", "4")
 

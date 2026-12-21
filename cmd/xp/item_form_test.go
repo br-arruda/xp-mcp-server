@@ -352,7 +352,7 @@ func TestARefusalAtTheCreationGoesBackToTheFormWithEverythingFilledIn(t *testing
 
 func TestALongTextGoesOnAndALineEndOfAnotherSystemIsOne(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `printf -- '- Zero\r\n- One\r\n' > "$1"`)
+	standInEditor(t, writes(t, "", "- Zero\r\n- One\r\n"))
 	lines := strings.Repeat("<enter>- x", 120)
 	person := answeredWith(t, "Sign in<enter><ctrl+e><enter><paste>"+lines+"<tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
@@ -500,7 +500,12 @@ func atAScreen(t *testing.T, checkout, args string, answers ...[2]string) (statu
 
 func TestATextIsWrittenInTheEditorOfThePersonWithItsArguments(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `[ "$1" = --wait ] && printf '%s\n' '- One' '- Two, with	a tab' > "$2"`)
+	standInEditor(t, func(call *standin.Call) int {
+		if len(call.Args) != 2 || call.Args[0] != "--wait" {
+			return 1
+		}
+		return writes(t, "", "- One\n- Two, with\ta tab\n")(call)
+	})
 	t.Setenv("EDITOR", os.Getenv("EDITOR")+" --wait")
 	person := answeredWith(t, "Sign in<enter>Zero<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
@@ -517,7 +522,7 @@ func TestATextIsWrittenInTheEditorOfThePersonWithItsArguments(t *testing.T) {
 
 func TestAnEditorThatFailsIsToldInTheFormWhichKeepsTheText(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, "exit 3")
+	standInEditor(t, endsWith(3))
 	person := answeredWith(t, "Sign in<enter>One<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
 	stdout, _, _ := runXP(t, checkout, "create", "story")
@@ -530,7 +535,7 @@ func TestAnEditorThatFailsIsToldInTheFormWhichKeepsTheText(t *testing.T) {
 
 func TestAnEditorThatTakesTheFileAwayLeavesTheTextInTheForm(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `rm "$1"`)
+	standInEditor(t, removes(t, ""))
 	person := answeredWith(t, "Sign in<enter>One<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
 	runXP(t, checkout, "create", "story")
@@ -547,7 +552,12 @@ func TestAnEditorThatTakesTheFileAwayLeavesTheTextInTheForm(t *testing.T) {
 
 func TestAtATerminalTheFormIsShownLeavesItsPlaceToTheEditorAndComesBack(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `[ -t 0 ] && [ -t 1 ] && printf '%s\n' 'Written' > "$1"`)
+	standInEditor(t, func(call *standin.Call) int {
+		if !call.AtATerminal {
+			return 1
+		}
+		return writes(t, "", "Written\n")(call)
+	})
 
 	status := atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e $EDITOR", "\x05"},
 		[2]string{"Written", "\x03"}, [2]string{"What you wrote is lost", "\x03"})

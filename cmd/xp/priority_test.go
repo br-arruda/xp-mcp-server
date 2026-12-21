@@ -19,7 +19,7 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAndChangedByFlagsAndInTheEdito
 	created := mustRun(t, checkout, "show", "3")
 	edited := mustRun(t, checkout, "edit", "--priority", "low", "--depends-on", "2", "3")
 	seen := filepath.Join(t.TempDir(), "seen.md")
-	standInEditor(t, `cp "$1" `+seen+`; sed -i 's/priority: low/priority: normal/; s/\[2\]/[1, 2]/' "$1"`)
+	standInEditor(t, copiesTo(t, "", seen), replaces(t, "", "priority: low", "priority: normal", "[2]", "[1, 2]"))
 	inEditor := mustRun(t, checkout, "edit", "3")
 	cleared := mustRun(t, checkout, "edit", "--priority", "", "--depends-on", "", "3")
 
