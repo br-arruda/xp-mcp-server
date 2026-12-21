@@ -48,7 +48,7 @@ func TestCreateIterationCreatesAnOpenIterationInTheOnlyProjectOrInTheOneGivenByI
 	if first.Number != 1 || first.Title != "Walking skeleton" || first.Status != "open" || first.CreatedAt == "" {
 		t.Errorf("create_iteration returned %+v, want the open iteration 1 with its creation date", first)
 	}
-	if second.Number != 1 || second.Title != "Other" || !strings.Contains(second.Path, "/feature-b/it01/") {
+	if second.Number != 1 || second.Title != "Other" || !strings.Contains(second.Path, filepath.FromSlash("/feature-b/it01/")) {
 		t.Errorf("create_iteration in the project given by its label returned %+v", second)
 	}
 }

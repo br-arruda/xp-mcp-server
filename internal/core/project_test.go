@@ -155,7 +155,7 @@ func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
 	}
 	checkRefused(t, "ChangeSettings()", errorOf(workspace.ChangeSettings(core.SettingsChange{
 		Project: "sample", LanguageMode: "user", Version: settings.Version,
-	})), "corrected by hand first", "sample/project.md:2: ")
+	})), "corrected by hand first", filepath.FromSlash("sample/project.md:2: "))
 }
 
 func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
