@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // PreCommit is called only for who accepted the hooks of the records, which is when its path is confirmed.
@@ -212,8 +214,10 @@ func Full(name, given string) (string, error) {
 	if given == "" {
 		return "", errors.New("the path of " + name + " is empty; give the whole path")
 	}
-	if rest, ofHome := strings.CutPrefix(given, "~/"); ofHome {
-		given = filepath.Join(os.Getenv("HOME"), rest)
+	if home, err := userhome.Folder(); err == nil {
+		if path, fromHome := userhome.Within(home, given); fromHome {
+			given = path
+		}
 	}
 	path, err := filepath.Abs(given)
 	if err != nil {

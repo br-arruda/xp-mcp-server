@@ -3,12 +3,12 @@ package core
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // Setup is what was done to the repository of the records, what was already there, and what is left for the person.
@@ -104,7 +104,11 @@ func (s *Setup) complete() error {
 
 // answered goes on with what waited for the answer.
 func (s *Setup) answered(accepted bool, done string) error {
-	if err := config.KeepHooks(os.Getenv("HOME"), s.Folder, accepted); err != nil {
+	home, err := userhome.Folder()
+	if err != nil {
+		return err
+	}
+	if err := config.KeepHooks(home, s.Folder, accepted); err != nil {
 		return err
 	}
 	s.Done = append(s.Done, done+" "+hooksOnThisMachine)

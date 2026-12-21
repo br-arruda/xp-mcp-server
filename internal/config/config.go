@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -101,7 +102,7 @@ func (p *givenProgram) UnmarshalText(text []byte) error { return p.take("program
 
 func (f *givenFolder) take(what string, text []byte) error {
 	f.text = string(text)
-	if f.text != "~" && !strings.HasPrefix(f.text, "~/") && !filepath.IsAbs(f.text) {
+	if _, fromHome := userhome.Within("", f.text); !fromHome && !filepath.IsAbs(f.text) {
 		return fmt.Errorf("the %s %q is relative; write its whole path, from / or from ~/", what, f.text)
 	}
 	return nil
@@ -115,8 +116,8 @@ func (r *givenRemote) UnmarshalText(text []byte) error {
 }
 
 func (f givenFolder) in(home string) string {
-	if rest, ofHome := strings.CutPrefix(f.text, "~"); ofHome {
-		return filepath.Join(home, rest)
+	if path, fromHome := userhome.Within(home, f.text); fromHome {
+		return path
 	}
 	return filepath.Clean(f.text)
 }

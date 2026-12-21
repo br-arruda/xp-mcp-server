@@ -15,6 +15,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
 
@@ -74,7 +75,7 @@ func checkSkillName(name string) error {
 // installSkill installs or updates the skill named name, its agents and its backlog skill, and tells in told what it did and what was
 // already as this build installs it.
 func installSkill(name string, told *core.Setup) error {
-	home, err := os.UserHomeDir()
+	home, err := userhome.Folder()
 	if err != nil {
 		return err
 	}
