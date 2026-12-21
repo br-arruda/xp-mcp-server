@@ -237,10 +237,15 @@ func howToConfirm(found program.Finding) string {
 func whatOnlyThePersonDoes() []handover.Step {
 	home, _ := userhome.Folder()
 	workingDir, _ := os.Getwd()
-	return handover.Machine{
+	machine := handover.Machine{
 		Home: home, CodexHome: os.Getenv("CODEX_HOME"), Repository: handover.RepositoryOf(workingDir),
 		Name: startedAs, Command: commandOfThisProgram(), InPath: inPath,
-	}.Steps()
+	}
+	// With an editor that cannot be named, the line names the one of the system.
+	if chosen, err := core.Editor(); err == nil {
+		machine.Editor = chosen.Words()
+	}
+	return machine.Steps()
 }
 
 // commandOfThisProgram is its name when the PATH finds this same file by it, so that it goes on working after an update.

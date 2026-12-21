@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
@@ -113,4 +114,19 @@ func TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt(t *testing.T
 	printed := mustRun(t, checkout, "setup", "--decline-hooks")
 
 	checkSeen(t, printed, 0, 0, "\n  claude mcp add --scope user xp -- "+itself+" mcp\n")
+}
+
+func TestSetupOpensAFileOfSettingsInTheEditorThatThePersonNamed(t *testing.T) {
+	checkout, home := assistantsOf(t, `{"mcpServers": {}}`, "")
+	mustWrite(t, filepath.Join(checkout, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
+	settings := filepath.Join(home, ".claude", "settings.json")
+	mustWrite(t, settings, `{"disabledMcpjsonServers": ["xp"]}`)
+	mustWrite(t, configFile(), "[editor]\ncommand = \"code\"\nargs = [\"--wait\"]\n")
+
+	printed := mustRun(t, checkout, "setup", "--decline-hooks")
+
+	want := "To open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers, paste:\n  code --wait " + shell.Word(settings) + "\n"
+	if !strings.Contains(printed, want) {
+		t.Errorf("xp setup printed\n%s\nwant in it\n%s", printed, want)
+	}
 }
