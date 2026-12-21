@@ -164,6 +164,14 @@ jobs:
           echo "$DIGEST  release.tar" | sha256sum --check
           tar --extract --file release.tar
           for tag in $TAGS; do
+            # The list, because asking for one release fails the same way when it is missing and when GitHub is in error.
+            released="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq ".[] | select(.tag_name == \"$tag\" and (.draft | not)) | .tag_name")"
+            if [ -n "$released" ]; then
+              # A job run again after it failed on a later tag finds the earlier ones published.
+              echo "$tag already has its release: passed over."
+              continue
+            fi
             commit="$(cat "$tag/commit")"
             previous=()
             if [ -f "$tag/previous-tag" ]; then
