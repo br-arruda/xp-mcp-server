@@ -244,7 +244,7 @@ func TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole(t
 func TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain(t *testing.T) {
 	older, newer := twoReleases(t)
 	session := startedBy(t, exec.Command(newer, "mcp"))
-	home := os.Getenv("HOME")
+	home := gittest.Home()
 	if _, stderr, status := runBuiltXPAt(t, older, "setup", "--only", "skill"); status != 0 {
 		t.Fatalf("installing with xp 0.8.0 failed: %s", stderr)
 	}

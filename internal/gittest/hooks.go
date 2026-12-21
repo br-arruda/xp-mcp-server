@@ -258,7 +258,7 @@ func (p *falsePreCommit) complain() (found string) {
 // AcceptHooks makes the host of IsolateFromTheUser one where the hooks of the records were accepted.
 func AcceptHooks(t *testing.T) (preCommit string) {
 	t.Helper()
-	home := os.Getenv("HOME")
+	home := Home()
 	config := filepath.Join(home, ".config", "xp", "config.toml")
 	content, err := os.ReadFile(config)
 	if err != nil {

@@ -170,6 +170,7 @@ func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
 	}
 	checkout := gittest.NewCheckout(t, origin)
 	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
 	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "HOME is not set")
 	for _, dir := range []string{home, "."} {
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {

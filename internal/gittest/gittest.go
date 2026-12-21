@@ -14,6 +14,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // IsolateFromTheUser answers the home of a host that was set up, with its git confirmed and the hooks of the records
@@ -50,13 +51,28 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	return home
 }
 
-// UseHome makes the folder the one of the user, by each name that the system and its programs ask it by.
+// UseHome makes the folder the one of the user, by each name that the system and its programs ask it by. On Windows
+// HOME is not set, as in cmd and PowerShell.
 func UseHome(t *testing.T, home string) {
 	t.Helper()
-	t.Setenv("HOME", home)
-	if runtime.GOOS == "windows" {
-		t.Setenv("USERPROFILE", home)
+	if runtime.GOOS != "windows" {
+		t.Setenv("HOME", home)
+		return
 	}
+	t.Setenv("HOME", "")
+	if err := os.Unsetenv("HOME"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("USERPROFILE", home)
+	// git looks for its home there before USERPROFILE.
+	t.Setenv("HOMEDRIVE", filepath.VolumeName(home))
+	t.Setenv("HOMEPATH", strings.TrimPrefix(home, filepath.VolumeName(home)))
+}
+
+// Home is the folder of the user, as xp finds it, or nothing where it is not set.
+func Home() string {
+	home, _ := userhome.Folder()
+	return home
 }
 
 // gitOfATest is the git that IsolateOnANewHost put in a folder of a test.

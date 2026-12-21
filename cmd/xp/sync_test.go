@@ -216,7 +216,7 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 // fetchedLongAgo makes the next reading of the host go to the remote.
 func fetchedLongAgo(t *testing.T) {
 	t.Helper()
-	if err := os.Remove(filepath.Join(os.Getenv("HOME"), ".local/share/xp/.git/xp-exchange")); err != nil {
+	if err := os.Remove(filepath.Join(gittest.Home(), ".local/share/xp/.git/xp-exchange")); err != nil {
 		t.Fatal(err)
 	}
 }

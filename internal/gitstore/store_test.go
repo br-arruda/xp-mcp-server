@@ -612,7 +612,7 @@ func TestNoWriteWaitsForTheCleaning(t *testing.T) {
 
 func TestTheConfigurationOfThePersonDoesNotDisturb(t *testing.T) {
 	store, root := newStore(t)
-	home := os.Getenv("HOME")
+	home := gittest.Home()
 	hooks := filepath.Join(home, "template", "hooks")
 	config := "[commit]\n\tgpgSign = true\n\ttemplate = /nowhere\n[gpg]\n\tprogram = false\n[core]\n\tautocrlf = true\n\thooksPath = " + hooks +
 		"\n\tattributesFile = " + home + "/attributes\n\texcludesFile = " + home + "/ignore\n[init]\n\ttemplateDir = " + filepath.Dir(hooks) +

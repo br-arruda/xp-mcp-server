@@ -593,7 +593,7 @@ func TestTheTextAloneOpensAgainToo(t *testing.T) {
 
 func checkDrafts(t *testing.T, want ...string) {
 	t.Helper()
-	left, err := filepath.Glob(filepath.Join(os.Getenv("HOME"), ".local/share/xp/.drafts/*"))
+	left, err := filepath.Glob(filepath.Join(gittest.Home(), ".local/share/xp/.drafts/*"))
 	if err != nil || !slices.Equal(left, want) {
 		t.Errorf("the drafts are %v (%v), want %v", left, err, want)
 	}
@@ -656,7 +656,7 @@ func TestAnItemFileThatBecameALinkIsGoneAndItsTargetStays(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	mine := filepath.Join(os.Getenv("HOME"), "mine.md")
+	mine := filepath.Join(gittest.Home(), "mine.md")
 	for name, scripts := range map[string][]edit{
 		"at once":                           {linksTo(t, "", mine)},
 		"after a refusal, with its text in": {replaces(t, "", "points: 2", "points: 4", "It works", "It is edited"), linksTo(t, "", mine)},

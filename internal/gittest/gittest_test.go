@@ -4,10 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 func TestMain(m *testing.M) {
@@ -70,8 +72,14 @@ func TestOnAnIsolatedHostTheFolderOfTheUserAndTheGitFoundFirstAreOfTheTest(t *te
 
 	home := IsolateOnANewHost(t)
 
-	if got, err := os.UserHomeDir(); got != home || err != nil || os.Getenv("HOME") != home {
-		t.Errorf("the folder of the user is %q for Go (%v) and %q in HOME, want %q", got, err, os.Getenv("HOME"), home)
+	ofGo, err := os.UserHomeDir()
+	ofXP, errOfXP := userhome.Folder()
+	if ofGo != home || ofXP != home || err != nil || errOfXP != nil {
+		t.Errorf("the folder of the user is %q for Go (%v) and %q for xp (%v), want %q", ofGo, err, ofXP, errOfXP, home)
+	}
+	// cmd and PowerShell set no HOME.
+	if _, set := os.LookupEnv("HOME"); set != (runtime.GOOS != "windows") {
+		t.Errorf("HOME is set: %t, want it set everywhere but on Windows", set)
 	}
 	first := filepath.SplitList(os.Getenv("PATH"))[0]
 	if found := pathOfGit(t); filepath.Dir(found) != first || found == outside || !strings.HasPrefix(Git(t, "", "--version"), "git version") {

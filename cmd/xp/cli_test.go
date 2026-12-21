@@ -20,7 +20,7 @@ import (
 const origin = "https://example.com/acme/sample.git"
 
 func recordPath(path string) string {
-	return filepath.Join(os.Getenv("HOME"), ".local/share/xp/acme/sample", filepath.FromSlash(path))
+	return filepath.Join(gittest.Home(), ".local/share/xp/acme/sample", filepath.FromSlash(path))
 }
 
 func today() string { return time.Now().Format(time.DateOnly) }

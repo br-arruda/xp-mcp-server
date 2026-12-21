@@ -141,7 +141,7 @@ func readText(t *testing.T, workspace core.Workspace, name core.ItemName) core.T
 }
 
 func repository() string {
-	return filepath.Join(os.Getenv("HOME"), ".local", "share", "xp")
+	return filepath.Join(gittest.Home(), ".local", "share", "xp")
 }
 
 func pathOf(path string) string {
