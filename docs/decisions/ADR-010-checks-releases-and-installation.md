@@ -28,6 +28,10 @@ from `master` with a changelog, and for the installation with mise from the rele
   workflow, starting with the locks: what xp asks of the system of Windows is proven only by a run on it. It
   writes a coverage profile of its own, and the analysis waits for it and reads both, so that the files that only
   Windows compiles are counted as the others, with no file left out of the analysis.
+  GitHub skips a job that waits for one that failed, and takes a skipped job for one that passed, also where
+  `master` requires it. So the job of the analysis runs then too, unless the run was cancelled, and fails with
+  no analysis when `check` or `Windows` did not pass: a pull request with either of them red is not merged, and
+  no release is built.
 - **Workflows write releases,** so every action is pinned by the full commit of a released
   version and each job asks only for the permission it needs. No token of Sonar is stored: the
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
@@ -170,8 +174,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- Windows is compiled by nobody and released for nobody; the binaries for macOS are built on
-  Linux and were never run by the project.
+- xp is released for nobody on Windows, and only the packages that the job `Windows` names are compiled and
+  tested there; the binaries for macOS are built on Linux and were never run by the project.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
