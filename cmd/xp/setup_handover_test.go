@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // assistantsOf gives the host Claude Code and Codex, with the files given, and puts this program in the PATH as xp.
@@ -19,7 +21,7 @@ func assistantsOf(t *testing.T, claude, codex string) (checkout, home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(itself, filepath.Join(filepath.Dir(calls), "xp")); err != nil {
+	if err := os.Symlink(itself, filepath.Join(filepath.Dir(calls), standin.Named("xp"))); err != nil {
 		t.Fatal(err)
 	}
 	return checkout, home

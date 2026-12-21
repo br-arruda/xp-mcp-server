@@ -7,4 +7,7 @@ import (
 	"syscall"
 )
 
-func lives(process *os.Process) bool { return process.Signal(syscall.Signal(0)) == nil }
+func lives(pid int) bool {
+	process, err := os.FindProcess(pid)
+	return err == nil && process.Signal(syscall.Signal(0)) == nil
+}

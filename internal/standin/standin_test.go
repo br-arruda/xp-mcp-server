@@ -169,14 +169,9 @@ func TestAStandInLeavesBehindAProcessThatOutlivesItAndHoldsItsOutputOnlyWhenTold
 			if held := errors.Is(err, exec.ErrWaitDelay); held == detached || time.Since(start) > time.Second {
 				t.Errorf("the stand-in ended with %v after %v, want the output held only by the process with its output, and no wait for it", err, time.Since(start))
 			}
-			process, err := os.FindProcess(pid)
-			if err != nil || pid == 0 {
-				t.Fatalf("the process left behind is %d: %v", pid, err)
-			}
-			if !lives(process) {
+			if pid == 0 || !lives(pid) {
 				t.Errorf("the process %d that was left behind does not live", pid)
 			}
-			_ = process.Kill()
 		})
 	}
 }
@@ -188,7 +183,8 @@ func TestAStandInMovesAsAnInstallationReplacesAProgram(t *testing.T) {
 		return standin.Exit(0)
 	})
 	before, err := os.Stat(path)
-	if err != nil {
+	// Windows looks which file this is only when it is compared, and by then the path is of another.
+	if err != nil || !os.SameFile(before, before) {
 		t.Fatal(err)
 	}
 
@@ -322,14 +318,34 @@ func TestACallPlayedInTheTestHandsTheInputOnAndLeavesBehindAsTheProgramDoes(t *t
 	if missing != 98 || !strings.Contains(complaint, "none") {
 		t.Errorf("before a program that is not there the call ended with %d and complained %q, want 98 and the program", missing, complaint)
 	}
-	process, err := os.FindProcess(left)
-	if err != nil || left == 0 || left == os.Getpid() {
-		t.Fatalf("the process left behind is %d: %v", left, err)
+	if left == 0 || left == os.Getpid() || !lives(left) {
+		t.Errorf("the process %d that was left behind does not live, or is the test", left)
 	}
-	if !lives(process) {
-		t.Errorf("the process %d that was left behind does not live", left)
+}
+
+// Windows removes no file that a process still runs, and the folder of a test goes when the test ends.
+func TestWhatAStandInLeftBehindEndsWithItsTestAndTheProgramCanBeRemoved(t *testing.T) {
+	var left int
+	tool := standin.Put(t, filepath.Join(t.TempDir(), "tool"))
+	tool.When("", func(call *standin.Call) standin.Then {
+		left = call.LeaveBehind(standin.Left{For: time.Minute, IgnoringTheAskToEnd: true, Detached: true})
+		return standin.Exit(0)
+	})
+	run(t, tool.Path())
+	before := left != 0 && lives(left)
+
+	tool.Close()
+
+	gone := time.Now().Add(2 * time.Second)
+	for lives(left) && time.Now().Before(gone) {
+		time.Sleep(10 * time.Millisecond)
 	}
-	_ = process.Kill()
+	if !before || lives(left) {
+		t.Errorf("the process %d that was left behind lived before the stand-in was closed: %v, and lives after it: %v; want it to end with its test", left, before, lives(left))
+	}
+	if err := os.Remove(tool.Path()); err != nil {
+		t.Errorf("the program of the stand-in cannot be removed: %v", err)
+	}
 }
 
 func TestThePlaysThatManyTestsShare(t *testing.T) {

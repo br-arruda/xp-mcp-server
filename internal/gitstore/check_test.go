@@ -385,8 +385,7 @@ func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderOneLock(t *testing.T) {
 
 func onlyGit(t *testing.T) string {
 	t.Helper()
-	first, _, _ := strings.Cut(strings.SplitAfterN(os.Getenv("PATH"), ":", 2)[1], ":")
-	return first
+	return filepath.SplitList(os.Getenv("PATH"))[1]
 }
 
 func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll(t *testing.T) {

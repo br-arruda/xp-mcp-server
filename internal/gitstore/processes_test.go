@@ -380,7 +380,8 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	byHand(t, root, "sample/it01/notes.md", "mine")
 	gittest.Git(t, root, "add", "--all")
 	person := exec.Command("git", "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--all")
-	person.Dir, person.Env = root, append(os.Environ(), "GIT_EDITOR="+editor)
+	// Git hands the editor to a shell, which takes the other slash of a path of Windows for an escape.
+	person.Dir, person.Env = root, append(os.Environ(), "GIT_EDITOR="+filepath.ToSlash(editor))
 	if err := person.Start(); err != nil {
 		t.Fatal(err)
 	}
