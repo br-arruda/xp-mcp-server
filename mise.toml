@@ -1,18 +1,9 @@
+# CI installs these only as `mise.lock` names them, by address and checksum, so a version changed here goes
+# with `mise lock golangci-lint goreleaser svu`. A bare `mise lock` would also write a lock for `xp`.
 [tools]
 golangci-lint = "2.16.0"
 goreleaser = "2.20.6"
 svu = "3.4.4"
-
-[tool_alias]
-xp = "github:br-arruda/xp-mcp-server"
-
-[settings]
-# mise hides a release for its first 24 hours, and this one is our own.
-minimum_release_age_excludes = ["xp"]
-
-[tools.xp]
-version = "latest"
-bin = "xp"
 
 [tasks.check]
 description = "Check formatting, vet, lint and tests without rewriting any file"

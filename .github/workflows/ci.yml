@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# `mise.toml` installs the released `xp` for who works here; a build must not depend on a past release.
+# The configuration of mise installs the released `xp` for who works here; a build must not depend on a past release.
 env:
   MISE_DISABLE_TOOLS: xp
 

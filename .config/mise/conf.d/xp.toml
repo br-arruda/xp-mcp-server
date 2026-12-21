@@ -1,0 +1,13 @@
+# The released `xp` for who works here follows the latest release. It is declared apart from `mise.toml`
+# because mise keeps one lock per folder of configuration: beside the build tools, `xp` would be frozen
+# at the version of the day the lock was written.
+[tool_alias]
+xp = "github:br-arruda/xp-mcp-server"
+
+[settings]
+# mise hides a release for its first 24 hours, and this one is our own.
+minimum_release_age_excludes = ["xp"]
+
+[tools.xp]
+version = "latest"
+bin = "xp"
