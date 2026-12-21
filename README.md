@@ -640,17 +640,24 @@ breaking mark on any type (`refactor!:`) and for `feat:` or `fix:` anywhere in a
 notes list only the subjects that start with `feat` or `fix`. Such a commit alone cuts a release
 whose notes hold only the pull requests it brings.
 
-The job pushes the tag before it publishes the release. When a release fails after that, run the job
-again: when the latest tag has no release, it publishes it, with the same notes. Otherwise the
-next push to `master` publishes it, before its own release. A tag that can never be published, such as one
-whose own commit has a broken `.goreleaser.yaml`, stops every later run: delete it on GitHub. A failure while the files are sent may
-also leave a draft on GitHub, which only who can write to the repository sees: delete it by hand.
+Two jobs make a release. `build`, which cannot write to the repository, computes the version and builds the
+files from the commit that was checked, with GoReleaser and svu at the version and the checksum that
+[`mise.lock`](mise.lock) names. `release`, the only job that can write, runs no code of the repository: it
+compares the digest of what `build` handed over and creates the release with the `gh` of the runner. The
+release brings its tag, so when a release fails, run the job `release` again: it publishes the same files.
+When it fails because another release took the same version, which two pushes a moment apart can do, run all
+the jobs again.
+
+A tag left with no release is published first by the next run, before its own release, built from the commit
+of the tag. A tag that can never be built, such as one whose own commit has a broken `.goreleaser.yaml`, stops
+every later run: delete it on GitHub. A job stopped while the files are sent may also leave a draft on GitHub,
+which only who can write to the repository sees: delete it by hand.
 
 Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
 on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
-since the release before, under Features and Fixes, and below them the pull requests the release
-brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
+since the release before, under Features and Fixes, the latest first, and below them the pull requests the
+release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
 records it writes.
 
 **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
@@ -677,6 +684,8 @@ mise run check
 
 It runs `go vet`, the linter and the tests. The linter also fails on a file that is not formatted,
 without rewriting it. Its version is pinned in `mise.toml`, and mise installs it on the first run.
+`mise.lock` keeps the address and the checksum of each tool of `mise.toml`, and GitHub Actions installs
+only what it names: a version changed in `mise.toml` goes with `mise lock golangci-lint goreleaser svu`.
 
 `mise run build` builds the binary into `bin/xp`, which git ignores.
 
