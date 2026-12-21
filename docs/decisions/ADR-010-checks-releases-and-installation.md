@@ -8,7 +8,8 @@ the instructions of the server say their version; and on 2026-12-20: what goes a
 `<name>-backlog` comes with the skill; and on 2026-12-21: the files of a release are built by a job that cannot
 write, and the job that writes only publishes them; and on 2026-12-21: a job runs on Windows the tests of the
 packages that pass there, and the analysis reads its coverage too; the lock of the folder of the skills is a
-file inside it on Windows
+file inside it on Windows; the job of the analysis fails, with no analysis, when a job that it waits for did
+not pass, and `master` requires the job `Windows` too
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -22,16 +23,18 @@ from `master` with a changelog, and for the installation with mise from the rele
 - **Checks.** A workflow of GitHub Actions runs `mise run check`, the same command a person runs,
   on every pull request and on every push to `master`. A second job sends the analysis to
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
-  reads the coverage profile that job wrote. `master` requires both jobs before a merge, and a
-  release waits for both. The hooks before the commit stay; none runs before the push.
+  reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
   A third job, `Windows`, runs on that system the tests of the packages that build and pass there, named in the
   workflow, starting with the locks: what xp asks of the system of Windows is proven only by a run on it. It
   writes a coverage profile of its own, and the analysis waits for it and reads both, so that the files that only
   Windows compiles are counted as the others, with no file left out of the analysis.
-  GitHub skips a job that waits for one that failed, and takes a skipped job for one that passed, also where
-  `master` requires it. So the job of the analysis runs then too, unless the run was cancelled, and fails with
-  no analysis when `check` or `Windows` did not pass: a pull request with either of them red is not merged, and
-  no release is built.
+  `master` requires the three jobs before a merge, `check`, `SonarQube` and `Windows`, and a release waits for
+  the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed, and
+  takes a skipped job for one that passed, also where `master` requires it. The job of the analysis runs when a
+  job that it waits for failed, unless the run was cancelled, and fails with no analysis when `check` or
+  `Windows` did not pass. And `Windows` is required by itself, for the run that is cancelled after `check`
+  passed and while `Windows` still ran: the job of the analysis is then skipped, and only the job that was
+  cancelled holds the merge. No release is built in either case.
 - **Workflows write releases,** so every action is pinned by the full commit of a released
   version and each job asks only for the permission it needs. No token of Sonar is stored: the
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
