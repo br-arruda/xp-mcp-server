@@ -27,11 +27,13 @@ const source = "github.com/br-arruda/xp-mcp-server/internal/standin/stand-in"
 // run is what the tests of a package share: the program, built once, and what building it needs, as it was before
 // any test changed the environment.
 var run struct {
-	folder, wd, toolchain string
-	env                   []string
-	build                 sync.Once
-	program               string
-	err                   error
+	// temporary is where a folder is made for the program, and folder is that one, once a stand-in was built.
+	temporary, folder, wd, toolchain string
+	ready                            bool
+	env                              []string
+	build                            sync.Once
+	program                          string
+	err                              error
 }
 
 // Main runs the tests of a package that has stand-ins.
@@ -39,15 +41,16 @@ func Main(m *testing.M) int {
 	return During(m.Run)
 }
 
-// During gives the stand-ins a place for as long as the tests run, and takes it away.
+// During gives the stand-ins what building them needs for as long as the tests run, and takes away what was built.
 func During(tests func() int) int {
-	folder, err := os.MkdirTemp("", "standin")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer func() { _ = os.RemoveAll(folder) }()
-	run.folder, run.env = folder, os.Environ()
+	// A process that is killed removes nothing, and many tests start one and kill it: only a process that builds a
+	// stand-in has a folder outside the ones of its tests.
+	defer func() {
+		if run.folder != "" {
+			_ = os.RemoveAll(run.folder)
+		}
+	}()
+	run.ready, run.temporary, run.env = true, os.TempDir(), os.Environ()
 	run.wd, _ = os.Getwd()
 	run.toolchain, _ = exec.LookPath("go")
 	return tests()
@@ -55,12 +58,15 @@ func During(tests func() int) int {
 
 func built() (string, error) {
 	run.build.Do(func() {
-		if run.folder == "" {
+		if !run.ready {
 			run.err = errors.New("a stand-in needs the TestMain of the package to run its tests through standin.Main")
 			return
 		}
 		if run.toolchain == "" {
 			run.err = errors.New("a stand-in is built by go, which was not found when the tests started")
+			return
+		}
+		if run.folder, run.err = os.MkdirTemp(run.temporary, "standin"); run.err != nil {
 			return
 		}
 		run.program = filepath.Join(run.folder, Named("standin"))

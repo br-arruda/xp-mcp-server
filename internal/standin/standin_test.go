@@ -1,6 +1,7 @@
 package standin_test
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -15,8 +16,18 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
+// idles makes this binary a process of tests that runs none and waits to be killed.
+const idles = "STANDIN_TEST_IDLES"
+
 func TestMain(m *testing.M) {
-	os.Exit(standin.Main(m))
+	os.Exit(standin.During(func() int {
+		if os.Getenv(idles) != "" {
+			fmt.Println("idle")
+			time.Sleep(time.Minute)
+			return 0
+		}
+		return m.Run()
+	}))
 }
 
 // run calls the program as xp would, and answers what it said and the status that it ended with.
@@ -402,5 +413,27 @@ func TestACallFindsAVariableByTheNameThatItsSystemKnowsItBy(t *testing.T) {
 	}
 	if got := call.Getenv("PATH"); got != standin.Variable(env, "PATH", runtime.GOOS == "windows") {
 		t.Errorf("Getenv(PATH) = %q, want the name in any case only on Windows", got)
+	}
+}
+
+func TestAProcessOfTestsThatIsKilledLeavesNothingInTheTemporaryFolderOfTheSystem(t *testing.T) {
+	temporary := t.TempDir()
+	process := exec.Command(os.Args[0])
+	process.Env = append(os.Environ(), idles+"=1", "TMPDIR="+temporary, "TMP="+temporary, "TEMP="+temporary)
+	says, err := process.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	said, _ := bufio.NewReader(says).ReadString('\n')
+
+	err = process.Process.Kill()
+	_ = process.Wait()
+
+	left, failed := os.ReadDir(temporary)
+	if strings.TrimSpace(said) != "idle" || err != nil || failed != nil || len(left) != 0 {
+		t.Errorf("the process said %q and was killed (%v), and left %v (%v), want it idle, killed and nothing left", said, err, left, failed)
 	}
 }
