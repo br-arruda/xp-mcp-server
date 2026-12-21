@@ -230,6 +230,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   hooks, which are not offered on Windows yet, the folder of the check cannot be removed while a hook of the killed
   xp still has it open, so one command may fail then with the error of the system, having changed nothing. This
   was reasoned from the code and proven by no run, since no test makes the window happen; nothing closes it.
+- An xp that is killed on Windows in the instant between the start of a program and its job leaves that program
+  suspended and in no job: it does nothing, and stays until the person ends it. Go starts no program inside a job.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the
