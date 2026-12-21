@@ -50,7 +50,8 @@ jobs:
   # of a package take every name. `skip` names the tests that do not pass on Windows yet, under the story that brings
   # each there and takes it from the list: 154 the folder of the user and the paths, 155 the editor, 157 the name that
   # xp says of itself, 158 a git left behind told from one at work without ps, 160 the mode of a file, a link and a name
-  # that Windows refuses, and 162 what is left of the suite.
+  # that Windows refuses, 162 what is left of the suite, and 170 a git that xp starts opens no console and asks
+  # nothing there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -76,14 +77,14 @@ jobs:
               # Story 157.
               - TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame
               - TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame
+              - TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart
+              - TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart
               - TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine
               - TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain
               # Story 160.
               - TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage
               # Story 162.
               - TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne
-              - TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart
-              - TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart
           - part: cmd-2
             packages: ./cmd/xp/
             run: '^Test[B-M]'
@@ -120,6 +121,7 @@ jobs:
               - TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo
               - TestTheTablesMarkInTheRowTheItemThatHasSomethingToCorrect
               - TestTwoHostsThatWriteOfflineEndWithTheSameRecords
+              - TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun
               - TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent
               - TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven
               - TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms
@@ -129,8 +131,6 @@ jobs:
               - TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith
               - TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag
               - TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach
-              # Story 162.
-              - TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun
           - part: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
@@ -205,7 +205,7 @@ jobs:
               - TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning
               # Story 160.
               - TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone
-              # Story 162.
+              # Story 170.
               - TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid
           - part: gitstore-8
             packages: ./internal/gitstore/
