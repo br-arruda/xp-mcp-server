@@ -33,9 +33,10 @@ To build it from a clone of this repository instead, with Go installed:
 go install ./cmd/xp
 ```
 
-`xp` runs `git`, which has to be installed, and `sh` to open your editor. Where there is no `/proc`, as on
-macOS, it also runs `ps`. Inside tmux, when `COLORTERM` does not say `truecolor`, a command run at the terminal also runs
-`tmux info`, with the `tmux` of the `PATH`, to know how many colors there are; that one is not asked for.
+`xp` runs `git`, which has to be installed, and starts your editor itself, with no shell (see
+[Configuration](#configuration)). Where there is no `/proc`, as on macOS, it also runs `ps`. Inside tmux, when
+`COLORTERM` does not say `truecolor`, a command run at the terminal also runs `tmux info`, with the `tmux` of the
+`PATH`, to know how many colors there are; that one is not asked for.
 
 Register the server in the assistant; `xp setup` ends with these lines when it is missing (see below):
 
@@ -126,7 +127,6 @@ $ xp create project website
 xp calls these programs. Enter confirms the path that was found, or give another.
 git [/usr/bin/git]: 
 ps [/usr/bin/ps]: 
-sh [/usr/bin/sh]: 
 Project "website" created.
 $ xp create iteration "First release"
 Iteration 1 created.
@@ -334,7 +334,8 @@ writes over an `xp-model` that you changed and did not commit.
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
 discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused
 opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is
-kept in `~/.local/share/xp/.drafts/`. Set `EDITOR` to a command that waits until the file is closed, such as
+kept in `~/.local/share/xp/.drafts/`. The editor is the one of the table `[editor]` of the configuration (see
+[Configuration](#configuration)), or else the one of `EDITOR`. Name one that waits until the file is closed, such as
 `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
 `xp edit iteration 1` opens the folder of an iteration, and `xp edit project` that of the whole project, for an
@@ -378,9 +379,14 @@ remote = "git@example.com:acme/other-records.git"
 [programs]
 git = "/usr/bin/git"
 ps = "/usr/bin/ps"
-sh = "/usr/bin/sh"
 # Found later, and not wanted: xp does not ask about them again.
 declined = ["/opt/other/bin/git"]
+
+# The editor that xp opens, before EDITOR: the program, by its name in the PATH or by its whole path, and the
+# arguments that go before the file.
+[editor]
+command = "code"
+args = ["--wait"]
 
 # Whether you accepted the hooks of each repository of records on this machine.
 [hooks]
@@ -389,12 +395,23 @@ declined = ["/opt/other/bin/git"]
 
 Changing `folder` moves nothing: move the old folder yourself.
 
+`xp` starts the editor itself, with no shell, on Linux, macOS and Windows, with the path of the file after the
+arguments. Without `[editor]` it takes `EDITOR`: its whole value when that is a program, such as
+`C:\Program Files\Notepad++\notepad++.exe`, and otherwise its words, split at the spaces outside quotes, so that
+`EDITOR="code --wait"` is `code` with `--wait`, and `EDITOR="'/opt/My Editor/ed' -w"` is the program in quotes with `-w`.
+Nothing else in it is read as a shell would read it: a `$HOME`, a `~`, a `|` or a `;` stays as it is written, and
+the message says so when no such program is found; name that editor by its whole path in `[editor]`. On Windows an
+editor that is a `.cmd` or a `.bat`, as `code` is, can be started only through `cmd.exe`: `xp` writes the line, with
+the path of the file in the variable `XP_EDITED_FILE`, and refuses an argument that the line cannot carry, one with a
+`%`, a `"` or a line break, or that ends in `\`, saying which. A `sh` among the `[programs]`, which an older `xp`
+confirmed to open the editor, is read and no longer used, and `xp` leaves it as it is when it writes that table.
+
 When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, and the next command that writes
 asks which to use. When yours is gone, it waits for you to confirm another. A script confirms with no question,
 for one program or more:
 
 ```sh
-xp edit settings --program git=/usr/bin/git --program sh=/usr/bin/sh
+xp edit settings --program git=/usr/bin/git --program ps=/usr/bin/ps
 ```
 
 The settings of a project are among the records. `xp show settings` shows where its project document, its
