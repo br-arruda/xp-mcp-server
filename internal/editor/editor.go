@@ -30,13 +30,14 @@ func Choose(configured Editor, configFile string) (Editor, error) {
 		configured.namedIn = "the table [editor] of " + configFile
 		return configured, nil
 	}
+	// A blank value is as one that is not set, as git takes it.
 	variable := "VISUAL"
 	value := os.Getenv(variable)
-	if value == "" {
+	if strings.TrimSpace(value) == "" {
 		variable = "EDITOR"
 		value = os.Getenv(variable)
 	}
-	if value == "" {
+	if strings.TrimSpace(value) == "" {
 		return Editor{}, fmt.Errorf("%w; name one with command and args in the table [editor] of %s, or set VISUAL or EDITOR", ErrNone, configFile)
 	}
 	chosen := Editor{Program: value, namedIn: fmt.Sprintf("%s=%q", variable, value),
@@ -48,9 +49,6 @@ func Choose(configured Editor, configFile string) (Editor, error) {
 	words, err := Split(value)
 	if err != nil {
 		return Editor{}, fmt.Errorf("%s is %q, and %w; correct it, or %s", variable, value, err, inTheConfiguration)
-	}
-	if len(words) == 0 {
-		return Editor{}, fmt.Errorf("%s is %q, which names no program; set it to a program and its arguments, or %s", variable, value, inTheConfiguration)
 	}
 	chosen.Program, chosen.Args = words[0], words[1:]
 	return chosen, nil

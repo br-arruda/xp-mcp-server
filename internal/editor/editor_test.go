@@ -1,6 +1,7 @@
 package editor_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -129,5 +130,17 @@ func TestAnEditorThatIsNotFoundSaysThatXPStartsItWithNoShell(t *testing.T) {
 	}
 	if err == nil || !strings.HasPrefix(err.Error(), `the editor "none-such-editor" of the table [editor] of /etc/xp/config.toml cannot be started: `) {
 		t.Errorf("an editor of the configuration that is not found: %v", err)
+	}
+}
+
+func TestABlankVariableIsAsOneThatIsNotSet(t *testing.T) {
+	t.Setenv("VISUAL", " \t")
+	t.Setenv("EDITOR", "vi")
+	if chosen, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml"); err != nil || !slices.Equal(chosen.Words(), []string{"vi"}) {
+		t.Errorf("Choose with a blank VISUAL = %q, %v; want vi, of EDITOR", chosen.Words(), err)
+	}
+	t.Setenv("EDITOR", "  ")
+	if _, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml"); !errors.Is(err, editor.ErrNone) {
+		t.Errorf("Choose with both blank: %v, want that there is no editor", err)
 	}
 }
