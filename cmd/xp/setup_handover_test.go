@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -116,17 +118,39 @@ func TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt(t *testing.T
 	checkSeen(t, printed, 0, 0, "\n  claude mcp add --scope user xp -- "+itself+" mcp\n")
 }
 
-func TestSetupOpensAFileOfSettingsInTheEditorThatThePersonNamed(t *testing.T) {
+// settingsThatRefuseXP has the settings of the person refuse the server of the project, and answers the file.
+func settingsThatRefuseXP(t *testing.T) (checkout, settings string) {
+	t.Helper()
 	checkout, home := assistantsOf(t, `{"mcpServers": {}}`, "")
 	mustWrite(t, filepath.Join(checkout, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
-	settings := filepath.Join(home, ".claude", "settings.json")
+	settings = filepath.Join(home, ".claude", "settings.json")
 	mustWrite(t, settings, `{"disabledMcpjsonServers": ["xp"]}`)
-	mustWrite(t, configFile(), "[editor]\ncommand = \"code\"\nargs = [\"--wait\"]\n")
+	return checkout, settings
+}
+
+func toOpen(settings, editor string) string {
+	return "To open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers, paste:\n  " + editor + " " + shell.Word(settings) + "\n"
+}
+
+func TestSetupOpensAFileOfSettingsInTheEditorThatThePersonNamed(t *testing.T) {
+	checkout, settings := settingsThatRefuseXP(t)
+	editor, _ := editorThatHears(t, filepath.Join(t.TempDir(), "code"))
+	mustWrite(t, configFile(), "[editor]\ncommand = "+strconv.Quote(editor)+"\nargs = [\"--wait\"]\n")
 
 	printed := mustRun(t, checkout, "setup", "--decline-hooks")
 
-	want := "To open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers, paste:\n  code --wait " + shell.Word(settings) + "\n"
-	if !strings.Contains(printed, want) {
+	if want := toOpen(settings, shell.Word(editor)+" --wait"); !strings.Contains(printed, want) {
+		t.Errorf("xp setup printed\n%s\nwant in it\n%s", printed, want)
+	}
+}
+
+func TestSetupOpensAFileOfSettingsInTheEditorOfTheSystemWhenTheOneNamedCannotBeStarted(t *testing.T) {
+	checkout, settings := settingsThatRefuseXP(t)
+	t.Setenv("EDITOR", "$HOME/bin/ed")
+
+	printed := mustRun(t, checkout, "setup", "--decline-hooks")
+
+	if want := toOpen(settings, map[bool]string{true: "notepad", false: "vi"}[runtime.GOOS == "windows"]); !strings.Contains(printed, want) {
 		t.Errorf("xp setup printed\n%s\nwant in it\n%s", printed, want)
 	}
 }

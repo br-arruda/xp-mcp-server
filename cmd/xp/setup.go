@@ -241,8 +241,8 @@ func whatOnlyThePersonDoes() []handover.Step {
 		Home: home, CodexHome: os.Getenv("CODEX_HOME"), Repository: handover.RepositoryOf(workingDir),
 		Name: startedAs, Command: commandOfThisProgram(), InPath: inPath,
 	}
-	// With an editor that cannot be named, the line names the one of the system.
-	if chosen, err := core.Editor(); err == nil {
+	// The line names the editor of the system when the one of the person cannot be started.
+	if chosen, err := chosenEditor(); err == nil {
 		machine.Editor = chosen.Words()
 	}
 	return machine.Steps()
