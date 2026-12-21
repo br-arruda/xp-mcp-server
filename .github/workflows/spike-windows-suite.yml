@@ -1,0 +1,113 @@
+name: spike-windows-suite
+
+# The whole suite on a machine of Windows, in a branch that is never merged: which tests pass, fail and are skipped there.
+on:
+  push:
+    branches: ['spike/windows-suite']
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.shard.name }}
+    runs-on: windows-latest
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        # A shard is a package and the first letters of the names of its tests, so that none passes its time. The ones
+        # named `nosh` run with the PATH of the machine of a person, which has the git of Git for Windows and not its sh.
+        nosh: ['', '1']
+        shard:
+          - { name: cmd-1, run: '^TestA[A-M]', packages: './cmd/...' }
+          - { name: cmd-2, run: '^TestA[N-Z]', packages: './cmd/...' }
+          - { name: cmd-3, run: '^TestA[a-z]', packages: './cmd/...' }
+          - { name: cmd-4, run: '^Test[B-R]', packages: './cmd/...' }
+          - { name: cmd-5, run: '^TestS', packages: './cmd/...' }
+          - { name: cmd-6, run: '^Test[T-V]', packages: './cmd/...' }
+          - { name: cmd-7, run: '^Test[W-Z]', packages: './cmd/...' }
+          - { name: core-1, run: '^TestA[A-D]', packages: './internal/core/...' }
+          - { name: core-2, run: '^TestA[E-Z]', packages: './internal/core/...' }
+          - { name: core-3, run: '^TestA[a-z]', packages: './internal/core/...' }
+          - { name: core-4, run: '^Test[B-S]', packages: './internal/core/...' }
+          - { name: core-5, run: '^TestT', packages: './internal/core/...' }
+          - { name: core-6, run: '^Test[U-Z]', packages: './internal/core/...' }
+          - { name: gitstore-1, run: '^TestA[A-M]', packages: './internal/gitstore/...' }
+          - { name: gitstore-2, run: '^TestA[N-Z]', packages: './internal/gitstore/...' }
+          - { name: gitstore-3, run: '^TestA[a-z]', packages: './internal/gitstore/...' }
+          - { name: gitstore-4, run: '^Test[B-S]', packages: './internal/gitstore/...' }
+          - { name: gitstore-5, run: '^TestT', packages: './internal/gitstore/...' }
+          - { name: gitstore-6, run: '^Test[U-Z]', packages: './internal/gitstore/...' }
+          - { name: server, run: '^Test', packages: './internal/server/...' }
+          - name: rest
+            run: '^Test'
+            packages: >-
+              ./internal/config/... ./internal/deprecation/... ./internal/gittest/... ./internal/handover/...
+              ./internal/lock/... ./internal/program/... ./internal/records/... ./internal/standin/...
+              ./internal/tree/... ./skills/...
+    env:
+      SHARD: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.shard.name }}
+      RUN: ${{ matrix.shard.run }}
+      PACKAGES: ${{ matrix.shard.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: PATH as on the machine of a person
+        if: matrix.nosh == '1'
+        shell: pwsh
+        run: |
+          $kept = ($env:PATH -split ';') | Where-Object { $_ -notmatch '\\Git\\(bin|usr\\bin|ucrt64\\bin|mingw64\\bin)\\?$' }
+          "PATH=$($kept -join ';')" >> $env:GITHUB_ENV
+      - name: what is found
+        shell: cmd
+        run: |
+          for %%p in (git sh ps pre-commit) do @(echo SUITE %SHARD%: where %%p & where %%p 2>&1)
+          ver > nul
+      # cmd keeps the bytes of the output as they are, and sets no HOME as the bash of the runner does.
+      - name: test
+        continue-on-error: true
+        shell: cmd
+        run: go test -json -count=1 -vet=off -timeout 20m -run "%RUN%" %PACKAGES% > test.json 2> test.err
+      - name: summary
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path test.err) { Get-Content test.err }
+          $result = [ordered]@{}
+          $said = @{}
+          $packages = [ordered]@{}
+          foreach ($line in Get-Content test.json) {
+            try { $e = $line | ConvertFrom-Json } catch { Write-Output "SUITE ${env:SHARD}: not JSON: $line"; continue }
+            if (-not $e.Test) {
+              if ($e.Action -in 'pass', 'fail', 'skip') { $packages[$e.Package] = "$($e.Action) in $($e.Elapsed)s" }
+              elseif ($e.Action -in 'output', 'build-output' -and $e.Output -match '\S' -and $e.Output -notmatch '^(ok|PASS|FAIL|\?|coverage:)\s') {
+                Write-Output "SUITE ${env:SHARD}: $($e.Package)$($e.ImportPath): $($e.Output.TrimEnd())"
+              }
+              continue
+            }
+            $test = "$($e.Package) $($e.Test)"
+            if ($e.Action -eq 'run') { $result[$test] = 'NO END' }
+            elseif ($e.Action -in 'pass', 'fail', 'skip') { $result[$test] = $e.Action.ToUpper() }
+            elseif ($e.Action -eq 'output' -and -not $said.ContainsKey($test) -and $e.Output -notmatch '^\s*(=== |--- )' -and $e.Output -match '\S') {
+              $said[$test] = $e.Output.Trim()
+            }
+          }
+          foreach ($test in $result.Keys) {
+            if ($result[$test] -eq 'PASS') { Write-Output "SUITE ${env:SHARD}: PASS $test" }
+            else { Write-Output "SUITE ${env:SHARD}: $($result[$test]) ${test}: $($said[$test])" }
+          }
+          foreach ($package in $packages.Keys) { Write-Output "SUITE ${env:SHARD}: package $package $($packages[$package])" }
+          $count = $result.Values | Group-Object | ForEach-Object { "$($_.Name) $($_.Count)" }
+          Write-Output "SUITE ${env:SHARD}: total: $($count -join ', ')"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suite-${{ env.SHARD }}
+          path: |
+            test.json
+            test.err
