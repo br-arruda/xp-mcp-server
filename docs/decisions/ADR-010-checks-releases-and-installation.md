@@ -48,7 +48,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   its job `release` does not run. The job `build` computes the version and builds the files with
   GoReleaser, which publishes nothing; the job `release` creates the release with `gh`, and the
   release brings its tag, on the commit that was built. Nobody tags by hand. The runs of the pushes
-  to `master` go one at a time, so that a version is computed after the release before it is published.
+  to `master` go one at a time, each in its turn, and a run computes its version from the tags that
+  exist when it runs.
 - **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, and
   the file of their checksums. Its notes list the `feat` and `fix` commits since the release
   before, under two titles, from the latest to the oldest, with no author on the line; below them come the pull requests the
@@ -130,9 +131,16 @@ from `master` with a changelog, and for the installation with mise from the rele
   validates the release configuration and builds the four platforms without publishing.
 - What is published was built from the commit that was tested, by a build of its own: the tests compile the
   code themselves, and no two builds give the same bytes, because the binary says when it was built.
-- GitHub creates the tag when the release is published, so a release that fails leaves no tag, and the job
-  `release` run again publishes the same files, passing over a tag whose release it had already published. A
-  tag left with no release some other way is still published
+- GitHub creates the tag when the release is published, so a release that fails leaves no tag: the next push
+  to `master` computes its version from the same tag, the same version or a higher one, and its release
+  contains the commits of the one that failed. The job
+  `release` run again does one of three things with each version that it was handed. With no release of that
+  version, it publishes the files that it was handed. With a release of the commit that its run built, it
+  passes over it and goes on to the next. With a release of another commit, which the run of another push
+  published, it fails and says to run all the jobs of the run again; those compute what is left to release,
+  a later version or nothing. It reads the commit of the tag on GitHub, and not the target that the release
+  says, which is `master` for the releases made at first.
+- A tag left with no release some other way is still published
   first: the next run of the job `build`, with all the jobs of the same run again or with a later push, builds
   the latest tag, when it has no release, before the new version, from the commit of the tag, which a later
   push did not test. It reads the configuration of that tag, so one that can never be built stops every later run
@@ -140,10 +148,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   fails, a job stopped in the middle may leave one, the next run publishes a new release beside it, and the
   draft is deleted by hand.
 - The runs of the pushes to `master` share one group of the workflow, so a push waits for the whole run of the
-  one before it, with its checks. GitHub keeps one run waiting in a group: when a third push arrives while one
-  runs and one waits, the one that waited is cancelled, and its checks and its analysis never run on `master`.
-  Its commits are released by the run that replaced it, which tests and builds the later commit that contains
-  them. The run of a pull request has a group of its own and waits for none.
+  one before it, with its checks. None is cancelled while it waits, up to a hundred (`queue: max`); without
+  it GitHub keeps one waiting and cancels it when a later one arrives. GitHub does not promise the order in
+  which the runs that wait start, and nothing here depends on it: a run computes its version from the tags that
+  exist when it runs, and one that starts after the run of a later commit finds its commits released, and
+  releases nothing. The run of a pull request has a group of its own and waits for none.
 - The releases after `v0.1.0` and before this change listed the commits from the oldest to the latest, as GitHub compares two tags; the
   job that builds cannot give GitHub the tag, so GoReleaser reads the commits from the clone, as it did for
   `v0.1.0`.

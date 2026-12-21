@@ -644,10 +644,15 @@ Two jobs make a release. `build`, which cannot write to the repository, computes
 files from the commit that was checked, with GoReleaser and svu at the version and the checksum that
 [`mise.lock`](mise.lock) names. `release`, the only job that can write, runs no code of the repository: it
 compares the digest of what `build` handed over and creates the release with the `gh` of the runner. The
-release brings its tag, so when a release fails, run the job `release` again: it publishes the same files,
-and passes over a release that it had already published. The runs of the pushes to `master` go one at a time,
-so that each version is computed after the release before it; when a third push arrives while one run waits,
-GitHub cancels the one that waited, and the later run tests, builds and releases the commits of both.
+runs of the pushes to `master` go one at a time, each in its turn.
+
+The release brings its tag, so a release that fails leaves no tag: the next push to `master` computes its
+version from the same tag, the same version or a higher one, and its release contains the commits of the one
+that failed. When a release fails, run the job
+`release` again. It publishes what it was handed that has no release yet, and passes over a release of the
+commit that its run built. When the release of that version is of another commit, published by the run of
+another push, the job fails and says so: run all the jobs of that run again, and they compute what is left to
+release.
 
 A tag left with no release is published first by the next run, before its own release, built from the commit
 of the tag, which a run of a later push did not test. A tag that can never be built, such as one whose own commit has a broken `.goreleaser.yaml`, stops
