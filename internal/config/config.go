@@ -199,7 +199,7 @@ func hooksIn(written map[string]bool, home string) (map[string]bool, error) {
 			return nil, err
 		}
 		folder := given.in(home)
-		if _, twice := found[folder]; twice {
+		if _, twice := (Config{Hooks: found}).AnswerAbout(folder); twice {
 			return nil, fmt.Errorf("the folder %s has two answers in the table [hooks]; keep one", folder)
 		}
 		found[folder] = accepted

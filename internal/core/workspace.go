@@ -56,7 +56,8 @@ func (w Workspace) Again() (Workspace, error) {
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
 
 func (w Workspace) storeIn(place config.Place) gitstore.Store {
-	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(w.config.Hooks[place.Folder] && !w.withoutHooks)
+	accepted, _ := w.config.AnswerAbout(place.Folder)
+	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(accepted && !w.withoutHooks)
 }
 
 func (w Workspace) storeOf(label string) gitstore.Store {

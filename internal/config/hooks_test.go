@@ -96,3 +96,22 @@ func TestAFolderOfTheHooksIsReadBackAsTheKeyThatXPWroteAndAnswersAgainChangeThat
 		}
 	}
 }
+
+func TestOnWindowsTheAnswerAboutTheHooksIsOfTheFolderWhateverTheCaseOfItsLetters(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	path := writeConfig(t, filepath.Join(home, ".config"), "[hooks]\n'"+gittest.Whole("/records")+"' = false\n")
+	upper := gittest.Whole("/RECORDS")
+
+	err := config.KeepHooks(home, upper, true)
+
+	accepted, answered := read(t, home).AnswerAbout(upper)
+	if runtime.GOOS == "windows" {
+		if want := "[hooks]\n'" + gittest.Whole("/records") + "' = true\n"; err != nil || contentOf(t, path) != want || !accepted || !answered {
+			t.Errorf("KeepHooks() error = %v, the file is %q and the answer %t (%t); want %q, and the yes", err, contentOf(t, path), accepted, answered, want)
+		}
+		return
+	}
+	if err != nil || strings.Count(contentOf(t, path), " = ") != 2 || !accepted || !answered {
+		t.Errorf("KeepHooks() error = %v, the file is %q and the answer %t (%t); want a key for each folder, and the yes", err, contentOf(t, path), accepted, answered)
+	}
+}
