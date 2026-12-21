@@ -253,6 +253,10 @@ func removeDraft(path string, read texts) error {
 	if len(left) == 0 {
 		return nil
 	}
+	// By the names that the files have among the records, as the editor showed them.
+	for at, name := range left {
+		left[at] = filepath.ToSlash(name)
+	}
 	_, err = fmt.Fprintf(errorOutput, "Warning: left out, because they are not records or git ignores them, and kept in %s: %s\n", path, strings.Join(left, ", "))
 	return err
 }
