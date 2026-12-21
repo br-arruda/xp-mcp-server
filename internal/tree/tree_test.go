@@ -1,0 +1,221 @@
+package tree_test
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/tree"
+)
+
+const (
+	chainLength = "TREE_TEST_CHAIN"
+	whenAsked   = "TREE_TEST_WHEN_ASKED"
+	lockOfXP    = "TREE_TEST_LOCK_OF_XP"
+	up          = "up "
+)
+
+// Each process of a chain starts the next one and waits for it, as git does with its sh and its ssh; the last one
+// hangs, as a connection that never answers.
+func TestChainProcess(t *testing.T) {
+	left, err := strconv.Atoi(os.Getenv(chainLength))
+	if err != nil {
+		t.Skip("run only by the tests that need another process")
+	}
+	whenAskedToEnd(os.Getenv(whenAsked))
+	fmt.Println(up + strconv.Itoa(os.Getpid()))
+	if left <= 1 {
+		// The test ends it; left alone, it ends by itself.
+		time.Sleep(time.Minute)
+		return
+	}
+	next := chain(context.Background(), left-1)
+	next.Stdout = os.Stdout
+	_ = next.Run()
+}
+
+func chain(ctx context.Context, length int) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestChainProcess$")
+	cmd.Env = append(os.Environ(), chainLength+"="+strconv.Itoa(length))
+	return cmd
+}
+
+// The process stands for an xp at work under its lock, which starts a program with no limit and is killed.
+func TestXPProcess(t *testing.T) {
+	path := os.Getenv(lockOfXP)
+	if path == "" {
+		t.Skip("run only by the tests that need another process")
+	}
+	held, err := os.OpenFile(path, os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Take(held, lock.Alone); err != nil {
+		t.Fatal(err)
+	}
+	started := chain(context.Background(), 2)
+	started.Stdout = os.Stdout
+	tree.HandLock(started, held)
+	if err := tree.Run(started, tree.NoLimit); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// killedXP answers what a killed xp leaves: what its program says, and the path of the lock that it held.
+func killedXP(t *testing.T) (*heard, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "xp-lock")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	xp := exec.Command(os.Args[0], "-test.run=^TestXPProcess$")
+	xp.Env = append(os.Environ(), lockOfXP+"="+path)
+	var failure bytes.Buffer
+	xp.Stderr = &failure
+	said := hear(t, xp)
+	if err := xp.Start(); err != nil {
+		t.Fatal(err)
+	}
+	said.waitUp(t, 2)
+	if err := xp.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = xp.Wait()
+	return said, path
+}
+
+func tryLock(t *testing.T, path string) error {
+	t.Helper()
+	file, err := os.OpenFile(path, os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	return lock.Try(file, lock.Alone)
+}
+
+// heard is what the processes of a test say. Each of them holds the place where it is written for as long as it
+// lives, so its end is reached only when none is left.
+type heard struct {
+	lines chan string
+	write *os.File
+	pids  []int
+}
+
+// hear gives the command, and all that it starts, where to say that it is up.
+func hear(t *testing.T, cmd *exec.Cmd) *heard {
+	t.Helper()
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := &heard{lines: make(chan string, 100), write: write}
+	cmd.Stdout = write
+	go func() {
+		defer close(said.lines)
+		for lines := bufio.NewScanner(read); lines.Scan(); {
+			said.lines <- lines.Text()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = write.Close()
+		for _, pid := range said.pids {
+			if left, err := os.FindProcess(pid); err == nil {
+				_ = left.Kill()
+			}
+		}
+		_ = read.Close()
+	})
+	return said
+}
+
+// next answers the next line that starts with the prefix, without it.
+func (h *heard) next(t *testing.T, prefix string) string {
+	t.Helper()
+	for limit := time.After(time.Minute); ; {
+		select {
+		case line, open := <-h.lines:
+			if rest, found := strings.CutPrefix(line, prefix); found {
+				return rest
+			}
+			if !open {
+				t.Fatalf("the processes ended before one said %q", prefix)
+			}
+		case <-limit:
+			t.Fatalf("after a minute, no process said %q", prefix)
+		}
+	}
+}
+
+func (h *heard) waitUp(t *testing.T, processes int) {
+	t.Helper()
+	for range processes {
+		pid, err := strconv.Atoi(h.next(t, up))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.pids = append(h.pids, pid)
+	}
+}
+
+func (h *heard) isLeft(wait time.Duration) bool {
+	_ = h.write.Close()
+	for limit := time.After(wait); ; {
+		select {
+		case _, open := <-h.lines:
+			if !open {
+				return false
+			}
+		case <-limit:
+			return true
+		}
+	}
+}
+
+func (h *heard) checkNothingIsLeft(t *testing.T, when string) {
+	t.Helper()
+	if h.isLeft(10 * time.Second) {
+		t.Errorf("10 seconds after %s, a process of the tree is left", when)
+	}
+}
+
+func waitFor(t *testing.T, ended <-chan error, what string) error {
+	t.Helper()
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(time.Minute):
+		t.Fatalf("after a minute, %s did not return", what)
+		return nil
+	}
+}
+
+func TestAtTheLimitOfACommandNothingIsLeftOfItsTreeOfThree(t *testing.T) {
+	for name, limit := range map[string]tree.Limit{"Kill": tree.Kill, "AskThenKill": tree.AskThenKill} {
+		t.Run(name, func(t *testing.T) {
+			ctx, reachTheLimit := context.WithCancel(context.Background())
+			defer reachTheLimit()
+			cmd := chain(ctx, 3)
+			said := hear(t, cmd)
+			ended := make(chan error, 1)
+			go func() { ended <- tree.Run(cmd, limit) }()
+			said.waitUp(t, 3)
+
+			reachTheLimit()
+
+			if err := waitFor(t, ended, "the command that was cut"); err == nil {
+				t.Error("Run() of a command cut at its limit = nil, want an error")
+			}
+			said.checkNothingIsLeft(t, "the limit")
+		})
+	}
+}

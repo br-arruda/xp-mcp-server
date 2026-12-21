@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
 // What a configuration, the one of the repository included, could use to change a record or to stop a
@@ -123,10 +124,7 @@ func (w writer) runWith(variables []string, stdin []byte, args ...string) (strin
 	cmd.Dir = filepath.Join(w.root, w.folder)
 	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)
 	cmd.Stdin = bytes.NewReader(stdin)
-	// The lock goes along, so that a git that outlives a killed xp still keeps the next one waiting.
-	if w.lock != nil {
-		cmd.ExtraFiles = []*os.File{w.lock}
-	}
+	tree.HandLock(cmd, w.lock)
 	return runCommand(cmd, args[0])
 }
 
@@ -153,9 +151,13 @@ func (w writer) runOn(paths []string, args ...string) error {
 }
 
 func runCommand(cmd *exec.Cmd, name string) (string, error) {
+	return runUnder(tree.NoLimit, cmd, name)
+}
+
+func runUnder(limit tree.Limit, cmd *exec.Cmd, name string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	err := tree.Run(cmd, limit)
 	if exit, failed := errors.AsType[*exec.ExitError](err); failed {
 		return "", gitFailure{
 			command: name, message: strings.TrimSpace(stderr.String() + stdout.String()), output: stdout.String(), code: exit.ExitCode(),
