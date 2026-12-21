@@ -33,8 +33,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   commit and the tag before it, in one file. The SHA-256 of that file is an output of the job `build`, which no
   other job can set, and `release` compares it before anything else, so an artifact replaced after the build
   publishes nothing. `build` clones the commit that `check` tested in the same run and builds it with the Go of
-  `go.mod` and with GoReleaser and svu at the version, the address and the checksum that `mise.lock` names,
-  downloaded on every run and never taken from a cache. Trusted and not checked by the project: the image of the
+  `go.mod` and with GoReleaser and svu at the version, the address and the checksum that `mise.lock` names.
+  It takes nothing from a cache, which another job saves after it ran the tests and the linter, and which would
+  be used as it is: the modules are downloaded on every run, and Go compares each with `go.sum`; GoReleaser and
+  svu are downloaded on every run, and mise compares each with `mise.lock`; every package is compiled again.
+  Trusted and not checked by the project: the image of the
   runner, the actions at their pinned commits, the Go that `actions/setup-go` downloads, and mise, which its
   action installs at the newest release older than a day and checks against its signed checksums. Past this,
   whoever can merge into `master` can publish.
@@ -44,7 +47,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   breaking change also raises only the minor. A push that raises no version releases nothing, and
   its job `release` does not run. The job `build` computes the version and builds the files with
   GoReleaser, which publishes nothing; the job `release` creates the release with `gh`, and the
-  release brings its tag, on the commit that was built. Nobody tags by hand.
+  release brings its tag, on the commit that was built. Nobody tags by hand. The runs of the pushes
+  to `master` go one at a time, so that a version is computed after the release before it is published.
 - **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, and
   the file of their checksums. Its notes list the `feat` and `fix` commits since the release
   before, under two titles, from the latest to the oldest, with no author on the line; below them come the pull requests the
@@ -104,7 +108,7 @@ from `master` with a changelog, and for the installation with mise from the rele
 - A tag pushed by hand — rejected by the owner: a manual step.
 - GoReleaser in the job that writes, with its version and its checksum in the lock — rejected: that job would
   still compile the code and run the configuration of the repository with permission to write.
-- The tag pushed before the release, as until `v0.9.0` — rejected: GoReleaser needed it to ask GitHub for the
+- The tag pushed before the release, as it was at first — rejected: GoReleaser needed it to ask GitHub for the
   commits, which it now reads from the clone, and a release that failed after the push left a tag to resume from.
 - The notes GitHub generates alone, one line per pull request — rejected as the whole of the
   notes: a pull request here can be a whole iteration; kept as the list below the changelog.
@@ -127,17 +131,20 @@ from `master` with a changelog, and for the installation with mise from the rele
 - What is published was built from the commit that was tested, by a build of its own: the tests compile the
   code themselves, and no two builds give the same bytes, because the binary says when it was built.
 - GitHub creates the tag when the release is published, so a release that fails leaves no tag, and the job
-  `release` run again publishes the same files. A tag left with no release some other way is still published
+  `release` run again publishes the same files, passing over a tag whose release it had already published. A
+  tag left with no release some other way is still published
   first: the next run of the job `build`, with all the jobs of the same run again or with a later push, builds
   the latest tag, when it has no release, before the new version, from the commit of the tag, which a later
   push did not test. It reads the configuration of that tag, so one that can never be built stops every later run
   until it is deleted on GitHub. A draft does not count as a release: `gh` deletes its own when the sending
   fails, a job stopped in the middle may leave one, the next run publishes a new release beside it, and the
   draft is deleted by hand.
-- Two pushes to `master` so close that the second `build` runs before the first release is published compute
-  the same version. `gh` refuses the second release, whose run fails; all its jobs are run again, and compute
-  the next version.
-- Until `v0.9.0` the notes listed the commits from the oldest to the latest, as GitHub compares two tags; the
+- The runs of the pushes to `master` share one group of the workflow, so a push waits for the whole run of the
+  one before it, with its checks. GitHub keeps one run waiting in a group: when a third push arrives while one
+  runs and one waits, the one that waited is cancelled, and its checks and its analysis never run on `master`.
+  Its commits are released by the run that replaced it, which tests and builds the later commit that contains
+  them. The run of a pull request has a group of its own and waits for none.
+- The releases after `v0.1.0` and before this change listed the commits from the oldest to the latest, as GitHub compares two tags; the
   job that builds cannot give GitHub the tag, so GoReleaser reads the commits from the clone, as it did for
   `v0.1.0`.
 - `mise.lock` freezes what it names, so the released `xp` for who works in the repository is declared in a
