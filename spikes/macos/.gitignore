@@ -1,0 +1,11 @@
+# Binaries that the summary is built into.
+*.test
+/bin/
+/summarize/summarize
+# What a run writes: outputs, archives and caches.
+/out/
+*.log
+*.json
+*.err
+*.zip
+*.tmp
