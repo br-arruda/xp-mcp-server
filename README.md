@@ -335,8 +335,8 @@ writes. What `xp` itself writes, such as the status and the dates, does not chan
 discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused
 opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is
 kept in `~/.local/share/xp/.drafts/`. The editor is the one of the table `[editor]` of the configuration (see
-[Configuration](#configuration)), or else the one of `EDITOR`. Name one that waits until the file is closed, such as
-`EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
+[Configuration](#configuration)), or else the one of `VISUAL`, or else the one of `EDITOR`. Name one that waits until
+the file is closed, such as `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
 `xp edit iteration 1` opens the folder of an iteration, and `xp edit project` that of the whole project, for an
 editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and
@@ -382,8 +382,8 @@ ps = "/usr/bin/ps"
 # Found later, and not wanted: xp does not ask about them again.
 declined = ["/opt/other/bin/git"]
 
-# The editor that xp opens, before EDITOR: the program, by its name in the PATH or by its whole path, and the
-# arguments that go before the file.
+# The editor that xp opens, before VISUAL and EDITOR: the program, by its name in the PATH or by its whole path,
+# and the arguments that go before the file.
 [editor]
 command = "code"
 args = ["--wait"]
@@ -396,15 +396,16 @@ args = ["--wait"]
 Changing `folder` moves nothing: move the old folder yourself.
 
 `xp` starts the editor itself, with no shell, on Linux, macOS and Windows, with the path of the file after the
-arguments. Without `[editor]` it takes `EDITOR`: its whole value when that is a program, such as
-`C:\Program Files\Notepad++\notepad++.exe`, and otherwise its words, split at the spaces outside quotes, so that
-`EDITOR="code --wait"` is `code` with `--wait`, and `EDITOR="'/opt/My Editor/ed' -w"` is the program in quotes with `-w`.
-Nothing else in it is read as a shell would read it: a `$HOME`, a `~`, a `|` or a `;` stays as it is written, and
-the message says so when no such program is found; name that editor by its whole path in `[editor]`. On Windows an
-editor that is a `.cmd` or a `.bat`, as `code` is, can be started only through `cmd.exe`: `xp` writes the line, with
-the path of the file in the variable `XP_EDITED_FILE`, and refuses an argument that the line cannot carry, one with a
-`%`, a `"` or a line break, or that ends in `\`, saying which. A `sh` among the `[programs]`, which an older `xp`
-confirmed to open the editor, is read and no longer used, and `xp` leaves it as it is when it writes that table.
+arguments. Without `[editor]` it takes `VISUAL`, or else `EDITOR`, as git does: its whole value when that is a
+program, such as `C:\Program Files\Notepad++\notepad++.exe`, and otherwise its words, split at the spaces outside
+quotes, so that `EDITOR="code --wait"` is `code` with `--wait`, and `EDITOR="'/opt/My Editor/ed' -w"` is the program
+in quotes with `-w`. Nothing else in it is read as a shell would read it: a `$HOME`, a `~`, a `|` or a `;` stays as it
+is written, and the message says so when no such program is found; name that editor by its whole path in `[editor]`.
+On Windows an editor that is a `.cmd` or a `.bat`, as `code` is, can be started only through `cmd.exe`: `xp` writes
+the line, with the path of the file in the variable `XP_EDITED_FILE`, and refuses an argument that the line cannot
+carry, one with a `%`, a `"` or a line break, or that ends in `\`, saying which. A `sh` among the `[programs]`, which
+an older `xp` confirmed to open the editor, is read and no longer used, and `xp` leaves it as it is when it writes
+that table.
 
 When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, and the next command that writes
 asks which to use. When yours is gone, it waits for you to confirm another. A script confirms with no question,
