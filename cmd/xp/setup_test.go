@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -93,7 +94,7 @@ func checkCalls(t *testing.T, calls string, want ...string) {
 
 func checkHooksAnswer(t *testing.T, root, answer string) {
 	t.Helper()
-	if line := "\"" + root + "\" = " + answer + "\n"; (answer != "") != strings.Contains(configOf(t), "[hooks]\n"+line) || answer == "" && strings.Contains(configOf(t), "[hooks]") {
+	if line := strconv.Quote(root) + " = " + answer + "\n"; (answer != "") != strings.Contains(configOf(t), "[hooks]\n"+line) || answer == "" && strings.Contains(configOf(t), "[hooks]") {
 		t.Errorf("the configuration is %q, want the answer %q", configOf(t), answer)
 	}
 }
@@ -113,7 +114,7 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 		"Created the repository of the records in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
 	checkCalls(t, calls, root+downloadsShown, root+" install")
 	checkHooksAnswer(t, root, "true")
-	if !strings.Contains(configOf(t), "pre-commit = \""+preCommitOf(t)+"\"\n") {
+	if !strings.Contains(configOf(t), "pre-commit = "+strconv.Quote(preCommitOf(t))+"\n") {
 		t.Errorf("the configuration is %q, want pre-commit confirmed", configOf(t))
 	}
 	if strings.Contains(seen, "run xp setup") {
@@ -258,7 +259,8 @@ func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
 
 func TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace(t *testing.T) {
 	checkout, _, _ := onANewHostWith(t, goesWell)
-	config := filepath.Join(t.TempDir(), "gitconfig")
+	// git quotes a path with an accent, or, as on Windows, with a backslash.
+	config := filepath.Join(t.TempDir(), "caf\u00e9", "gitconfig")
 	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	mustWrite(t, config, "[color]\n\tui = always\n")
 	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
@@ -304,9 +306,9 @@ func TestSetupOnTheSecondMachineFindsTheFilesOfTheRemote(t *testing.T) {
 	checkout, remote := gittest.NewCheckout(t, origin), filepath.Join(t.TempDir(), "records.git")
 	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
 	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
-	mustWrite(t, config, "remote = \""+remote+"\"\n"+gittest.Programs(t))
+	mustWrite(t, config, "remote = "+strconv.Quote(remote)+"\n"+gittest.Programs(t))
 	mustRun(t, checkout, "setup", "--decline-hooks")
-	mustWrite(t, config, "folder = \"~/second\"\n"+"remote = \""+remote+"\"\n"+gittest.Programs(t))
+	mustWrite(t, config, "folder = \"~/second\"\n"+"remote = "+strconv.Quote(remote)+"\n"+gittest.Programs(t))
 
 	printed := mustRun(t, checkout, "setup", "--decline-hooks")
 
@@ -316,7 +318,7 @@ func TestSetupOnTheSecondMachineFindsTheFilesOfTheRemote(t *testing.T) {
 func TestSetupPreparesThePlaceOfTheProjectThatIsNamedOrOfTheOnlyOne(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	checkout, other := gittest.NewCheckout(t, origin), filepath.Join(home, "other")
-	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), "[projects.\"acme/sample/feature-a\"]\nfolder = \""+other+"\"\n"+gittest.Programs(t))
+	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), "[projects.\"acme/sample/feature-a\"]\nfolder = "+strconv.Quote(other)+"\n"+gittest.Programs(t))
 
 	_, stderr, status := runXP(t, checkout, "setup", "--project", "feature-b")
 	checkSeen(t, stderr, status, 1, "project \"feature-b\" does not exist")
@@ -346,7 +348,7 @@ func withOtherHooks(t *testing.T) (checkout, root, calls string) {
 	remote := filepath.Join(t.TempDir(), "records.git")
 	gittest.Git(t, "", "init", "--quiet", "--bare", "--initial-branch=main", remote)
 	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
-	mustWrite(t, config, "remote = \""+remote+"\"\n"+configOf(t))
+	mustWrite(t, config, "remote = "+strconv.Quote(remote)+"\n"+configOf(t))
 	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	projectWithAStory(t, checkout, "feature-a")

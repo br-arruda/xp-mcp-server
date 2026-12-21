@@ -85,12 +85,13 @@ func (s Store) AlwaysColored() (name, setting string, err error) {
 }
 
 func (s Store) settingOfThePerson(name string) (value, file string, err error) {
-	answer, err := s.askAsThePerson("config", "--show-origin", "--get", name)
+	// With -z git gives the path of the file as it is, where it would quote one with an accent or a backslash.
+	answer, err := s.askAsThePerson("config", "--show-origin", "-z", "--get", name)
 	if failure, failed := errors.AsType[gitFailure](err); failed && failure.code == 1 {
 		return "", "", nil
 	}
-	file, value, _ = strings.Cut(strings.TrimPrefix(answer, "file:"), "\t")
-	return value, file, err
+	file, value, _ = strings.Cut(strings.TrimPrefix(answer, "file:"), "\x00")
+	return strings.TrimSuffix(value, "\x00"), file, err
 }
 
 func (s Store) askAsThePerson(args ...string) (string, error) {
