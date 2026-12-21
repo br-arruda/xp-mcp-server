@@ -116,6 +116,8 @@ type Call struct {
 	say  *json.Encoder
 	hear *json.Decoder
 	gone bool
+	// left is told each process that the stand-in left behind.
+	left func(pid int)
 }
 
 // Getenv answers a variable of the environment of the stand-in.
@@ -173,7 +175,13 @@ func (c *Call) Complain(text string) { c.tell(order{Do: doSay, Text: text, Faile
 func (c *Call) ReadInput() string { return c.tell(order{Do: doRead}).Text }
 
 // LeaveBehind makes the stand-in start a process that it does not wait for, and answers its number.
-func (c *Call) LeaveBehind(left Left) (pid int) { return c.tell(order{Do: doLeave, Left: left}).PID }
+func (c *Call) LeaveBehind(left Left) (pid int) {
+	pid = c.tell(order{Do: doLeave, Left: left}).PID
+	if pid != 0 {
+		c.left(pid)
+	}
+	return pid
+}
 
 // A stand-in that is gone answers nothing, and the play goes on without it as a shell that was killed does not.
 func (c *Call) tell(told order) (did done) {
@@ -216,6 +224,9 @@ type StandIn struct {
 	plays    map[int]Play
 	listener net.Listener
 	calls    map[net.Conn]bool
+	// left are the processes that its calls left behind, each found while it surely lived: a number alone may be of
+	// another process by the time the test ends.
+	left []*os.Process
 }
 
 // Put puts at the path, with what the system adds to the name of a program, a stand-in that does nothing and ends well.
@@ -368,7 +379,13 @@ func (s *StandIn) serve(listener net.Listener) {
 }
 
 func (s *StandIn) answer(conn net.Conn) {
-	call := Call{conn: conn, say: json.NewEncoder(conn), hear: json.NewDecoder(conn)}
+	call := Call{conn: conn, say: json.NewEncoder(conn), hear: json.NewDecoder(conn), left: func(pid int) {
+		if process, err := os.FindProcess(pid); err == nil {
+			s.mu.Lock()
+			s.left = append(s.left, process)
+			s.mu.Unlock()
+		}
+	}}
 	var told called
 	err := call.hear.Decode(&told)
 	s.mu.Lock()
@@ -393,8 +410,8 @@ func (s *StandIn) answer(conn net.Conn) {
 	_ = call.say.Encode(order{Do: doEnd, Exit: then.exit, GoOn: then.goOn})
 }
 
-// Close ends the calls that still wait for a play, and makes each later call fail: the stand-in of a test that is
-// over is no program of the next one.
+// Close ends the calls that still wait for a play and what its calls left behind, and makes each later call fail: the
+// stand-in of a test that is over is no program of the next one, and nothing of it is at work when its folder goes.
 func (s *StandIn) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -405,4 +422,10 @@ func (s *StandIn) Close() {
 		_ = conn.Close()
 	}
 	s.calls = nil
+	for _, process := range s.left {
+		_ = process.Kill()
+		_ = process.Release()
+	}
+	s.left = nil
+	endWhatStillRuns(s.path)
 }

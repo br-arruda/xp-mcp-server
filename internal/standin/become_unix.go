@@ -14,3 +14,6 @@ func become(program string, args []string) int {
 	fmt.Fprintln(os.Stderr, "stand-in:", err)
 	return notTold
 }
+
+// endWhatStillRuns does nothing: a file that a process still runs is removed as any other.
+func endWhatStillRuns(string) {}
