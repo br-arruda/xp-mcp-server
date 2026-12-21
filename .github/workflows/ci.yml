@@ -181,8 +181,8 @@ jobs:
               --jq ".[] | select(.tag_name == \"$tag\" and (.draft | not)) | .tag_name")"
             commit="$(cat "$tag/commit")"
             if [ -n "$released" ]; then
-              # A release that fails leaves no tag, so the run of the next push builds the same version from its
-              # own commit, and one of the two may have published it.
+              # A release that fails leaves no tag, so the run of the next push can build the same version from
+              # its own commit, and one of the two may have published it.
               at="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)"
               if [ "$at" != "$commit" ]; then
                 echo "::error::$tag is already released from the commit $at, and this run built $commit. Run all the jobs of this run again: they compute what is left to release."
