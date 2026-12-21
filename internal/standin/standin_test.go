@@ -437,3 +437,28 @@ func TestAProcessOfTestsThatIsKilledLeavesNothingInTheTemporaryFolderOfTheSystem
 		t.Errorf("the process said %q and was killed (%v), and left %v (%v), want it idle, killed and nothing left", said, err, left, failed)
 	}
 }
+
+func TestAStandInThatIsClosedWaitsForThePlaysThatStillRun(t *testing.T) {
+	started := make(chan bool)
+	ended := false
+	tool := standin.Put(t, filepath.Join(t.TempDir(), "tool"))
+	tool.When("", func(call *standin.Call) standin.Then {
+		close(started)
+		call.UntilItIsGone()
+		time.Sleep(200 * time.Millisecond)
+		ended = true
+		return standin.Exit(0)
+	})
+	cmd := exec.Command(tool.Path())
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+
+	tool.Close()
+
+	if !ended {
+		t.Error("the stand-in was closed while its play still ran")
+	}
+	_ = cmd.Wait()
+}

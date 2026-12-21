@@ -236,6 +236,7 @@ type StandIn struct {
 	plays    map[int]Play
 	listener net.Listener
 	calls    map[net.Conn]bool
+	playing  sync.WaitGroup
 	// left are the processes that its calls left behind, each found while it surely lived: a number alone may be of
 	// another process by the time the test ends.
 	left []*os.Process
@@ -405,6 +406,7 @@ func (s *StandIn) answer(conn net.Conn) {
 	open := s.calls != nil
 	if open {
 		s.calls[conn] = true
+		s.playing.Add(1)
 	}
 	s.mu.Unlock()
 	defer func() {
@@ -412,6 +414,9 @@ func (s *StandIn) answer(conn net.Conn) {
 		s.mu.Lock()
 		delete(s.calls, conn)
 		s.mu.Unlock()
+		if open {
+			s.playing.Done()
+		}
 	}()
 	if err != nil || !known || !open {
 		return
@@ -422,11 +427,11 @@ func (s *StandIn) answer(conn net.Conn) {
 	_ = call.say.Encode(order{Do: doEnd, Exit: then.exit, GoOn: then.goOn})
 }
 
-// Close ends the calls that still wait for a play and what its calls left behind, and makes each later call fail: the
-// stand-in of a test that is over is no program of the next one, and nothing of it is at work when its folder goes.
+// Close ends the calls that still wait for a play, waits for the plays that still run, ends what its calls left
+// behind, and makes each later call fail: the stand-in of a test that is over is no program of the next one, and
+// nothing of it is at work when its folder goes.
 func (s *StandIn) Close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.listener != nil {
 		_ = s.listener.Close()
 	}
@@ -434,6 +439,11 @@ func (s *StandIn) Close() {
 		_ = conn.Close()
 	}
 	s.calls = nil
+	s.mu.Unlock()
+	// A play that went on after this would fail a test that ended, or write where the folders of the test were.
+	s.playing.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, process := range s.left {
 		_ = process.Kill()
 		_ = process.Release()
