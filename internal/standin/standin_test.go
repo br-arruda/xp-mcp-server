@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -363,5 +364,20 @@ func TestThePlaysThatManyTestsShare(t *testing.T) {
 	}
 	if err := caller.Wait(); err == nil {
 		t.Error("KillTheCaller left the process that called the stand-in to end by itself")
+	}
+}
+
+func TestACallFindsAVariableByTheNameThatItsSystemKnowsItBy(t *testing.T) {
+	env := []string{"Path=first", "OTHER=one", "Path=last"}
+	call := standin.Call{Env: env}
+
+	inAnyCase, asWritten := standin.Variable(env, "PATH", true), standin.Variable(env, "PATH", false)
+
+	if inAnyCase != "last" || asWritten != "" || standin.Variable(env, "Path", false) != "last" || call.Getenv("OTHER") != "one" {
+		t.Errorf("PATH is %q where a name is in any case and %q where it is not, Path is %q and OTHER is %q; want last, nothing, last and one",
+			inAnyCase, asWritten, standin.Variable(env, "Path", false), call.Getenv("OTHER"))
+	}
+	if got := call.Getenv("PATH"); got != standin.Variable(env, "PATH", runtime.GOOS == "windows") {
+		t.Errorf("Getenv(PATH) = %q, want the name in any case only on Windows", got)
 	}
 }

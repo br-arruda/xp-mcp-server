@@ -18,3 +18,6 @@ func CallHereWith(input, path string, args ...string) (stdout, stderr string, st
 		})
 	return out.String(), failure.String(), status, becomes
 }
+
+// Variable is what Getenv answers on a system that takes the name of a variable in any case, or on one that does not.
+var Variable = variable

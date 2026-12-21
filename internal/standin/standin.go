@@ -120,8 +120,14 @@ type Call struct {
 
 // Getenv answers a variable of the environment of the stand-in.
 func (c *Call) Getenv(name string) string {
-	for at := len(c.Env) - 1; at >= 0; at-- {
-		if value, found := strings.CutPrefix(c.Env[at], name+"="); found {
+	return variable(c.Env, name, runtime.GOOS == "windows")
+}
+
+// variable answers the last value that the environment gives the name: Windows names its PATH `Path`, and takes both.
+func variable(env []string, name string, inAnyCase bool) string {
+	for at := len(env) - 1; at >= 0; at-- {
+		given, value, found := strings.Cut(env[at], "=")
+		if found && (given == name || inAnyCase && strings.EqualFold(given, name)) {
 			return value
 		}
 	}
