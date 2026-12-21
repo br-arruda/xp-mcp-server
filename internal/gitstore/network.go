@@ -72,8 +72,8 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 	if command == "" {
 		cmd := program.Command(context.Background(), "git", "config", "--get", "core.sshCommand")
 		cmd.Dir, cmd.Env = s.root, variables
-		given, _ := cmd.Output()
-		command = strings.TrimSpace(string(given))
+		given, _ := runCommand(cmd, "config")
+		command = strings.TrimSpace(given)
 	}
 	if command == "" && os.Getenv("GIT_SSH") != "" {
 		return ""
