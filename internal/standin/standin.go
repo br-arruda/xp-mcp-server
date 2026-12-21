@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const source = "github.com/br-arruda/xp-mcp-server/internal/standin/program"
+const source = "github.com/br-arruda/xp-mcp-server/internal/standin/stand-in"
 
 // run is what the tests of a package share: the program, built once, and what building it needs, as it was before
 // any test changed the environment.
