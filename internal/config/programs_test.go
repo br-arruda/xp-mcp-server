@@ -70,7 +70,8 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 			home := gittest.IsolateOnANewHost(t)
 			path := filepath.Join(home, ".config/xp/config.toml")
 			if test.before != "" {
-				writeConfig(t, filepath.Join(home, ".config"), onThisSystem(test.before))
+				// What is already there is as xp wrote it.
+				writeConfig(t, filepath.Join(home, ".config"), byXP(test.before, "/new/git", "/bin/sh", "/x/git"))
 			}
 
 			for range 2 {

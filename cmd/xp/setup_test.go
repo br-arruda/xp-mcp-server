@@ -78,6 +78,7 @@ func preCommitOf(t *testing.T) string { return pathOf(t, "pre-commit") }
 // What is downloaded is the copy that was shown, or accepted, and not a file that a sync may change meanwhile.
 var (
 	downloadsShown    = " install-hooks --config " + filepath.FromSlash(".git/xp-hooks-shown/.pre-commit-config.yaml")
+	checksRun         = filepath.FromSlash("/.git/xp-check") + " run --color=never"
 	downloadsAccepted = " install-hooks --config " + filepath.FromSlash(".git/xp-hooks/.pre-commit-config.yaml")
 )
 
@@ -382,7 +383,7 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 	mustRun(t, checkout, "sync")
 
 	_, stderr, status := runXP(t, checkout, "create", "iteration", "Second")
-	checkSeen(t, stderr, status, 1, "the files at the root of the records", "are not the ones that the person accepted", root+"/.pre-commit-config.yaml", "run xp setup --only hooks,", "the person decides")
+	checkSeen(t, stderr, status, 1, "the files at the root of the records", "are not the ones that the person accepted", filepath.Join(root, ".pre-commit-config.yaml"), "run xp setup --only hooks,", "the person decides")
 	checkSeen(t, mustRun(t, checkout, "backlog"), 0, 0, "Story one")
 	checkCalls(t, calls)
 
@@ -425,7 +426,7 @@ func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
 	}
 
 	mustRun(t, checkout, "setup", "--accept-hooks")
-	checkCalls(t, calls, root+downloadsShown, root+" install", root+"/.git/xp-check run --color=never")
+	checkCalls(t, calls, root+downloadsShown, root+" install", root+checksRun)
 	mustRun(t, checkout, "create", "iteration", "Second")
 }
 
@@ -482,14 +483,14 @@ func TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo(t *testing
 		t.Fatal(err)
 	}
 	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
-	withoutFile := root + "/.git/xp-check run --color=never"
+	withoutFile := root + checksRun
 
 	stays, _, status := runXP(t, checkout, "setup")
 	checkSeen(t, stays, status, 0, "Wrote .pre-commit-config.yaml\n", "\n-  - repo: local\n", "only with the yes of the person")
 	checkCalls(t, calls, withoutFile)
 	mustRun(t, checkout, "setup", "--accept-hooks")
 
-	checkCalls(t, calls, withoutFile, root+downloadsShown, root+" install", root+"/.git/xp-check run --color=never")
+	checkCalls(t, calls, withoutFile, root+downloadsShown, root+" install", root+checksRun)
 	if left := gittest.Git(t, root, "status", "--porcelain"); left != "" {
 		t.Errorf("git status says %q, want all committed", left)
 	}

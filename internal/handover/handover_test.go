@@ -81,7 +81,7 @@ func TestClaudeCodeIsNotListedWhenAServerRunsThisProgramInAnyPlaceItReads(t *tes
 		t.Run(test.name, func(t *testing.T) {
 			machine := aMachine(t, "claude")
 			path := strings.ReplaceAll(filepath.Join(machine.Home, test.file), filepath.Join(machine.Home, "REPOSITORY"), machine.Repository)
-			write(t, path, strings.ReplaceAll(test.content, "REPOSITORY", machine.Repository))
+			write(t, path, strings.ReplaceAll(test.content, "REPOSITORY", keyOf(machine.Repository)))
 
 			checkSteps(t, machine)
 		})
@@ -241,8 +241,12 @@ func TestTheRepositoryOfAFolderIsTheNearestThatHoldsGit(t *testing.T) {
 func TestAPathOrANameThatTheShellWouldSplitIsQuotedInTheCommand(t *testing.T) {
 	machine := aMachine(t, "claude", "codex")
 	machine.Name, machine.Command = "xp-dev", "/home/ana/with space/it's/xp-dev"
-
 	quoted := `'/home/ana/with space/it'\''s/xp-dev'`
+	if runtime.GOOS == "windows" {
+		machine.Command = `C:\Users\ana\with space\it's\xp-dev.exe`
+		quoted = `"` + machine.Command + `"`
+	}
+
 	checkSteps(t, machine, missing("register xp-dev in Claude Code", "claude mcp add --scope user xp-dev -- "+quoted+" mcp"),
 		missing("register xp-dev in Codex", "codex mcp add xp-dev -- "+quoted+" mcp"))
 }
@@ -250,7 +254,7 @@ func TestAPathOrANameThatTheShellWouldSplitIsQuotedInTheCommand(t *testing.T) {
 func TestAServerOfClaudeCodeThatIsTurnedOffIsToldHowToTurnItOn(t *testing.T) {
 	ofThePerson := aMachine(t, "claude")
 	write(t, filepath.Join(ofThePerson.Home, ".claude.json"), `{"mcpServers": {"records": {"command": "xp", "args": ["mcp"]}},
-		"projects": {"`+ofThePerson.Repository+`": {"disabledMcpServers": ["records"]}}}`)
+		"projects": {"`+keyOf(ofThePerson.Repository)+`": {"disabledMcpServers": ["records"]}}}`)
 	checkSteps(t, ofThePerson, handover.Step{What: "turn on the server records of xp, turned off in this project, in the panel of Claude Code",
 		State: handover.Disabled, Command: "/mcp"})
 
