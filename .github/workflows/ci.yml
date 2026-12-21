@@ -48,10 +48,9 @@ jobs:
   # run there in parts, side by side, because a program takes much longer to start on Windows: all of them took over
   # two hours in one job. A part is a package and the first letters of the names of its tests, and together the parts
   # of a package take every name. `skip` names the tests that do not pass on Windows yet, under the story that brings
-  # each there and takes it from the list: 155 the editor, 157 the name that xp says of itself, 158 a git left behind told
-  # from one at work without ps, 160 the mode of a file, a link and a name that Windows refuses, 162 what is left of the
-  # suite, 165 the hooks of the records, 166 a terminal, and 170 a git that xp starts opens no console and asks nothing
-  # there.
+  # each there and takes it from the list: 157 the name that xp says of itself, 158 a git left behind told from one at
+  # work without ps, 160 the mode of a file, a link and a name that Windows refuses, 162 what is left of the suite, 165
+  # the hooks of the records, 166 a terminal, and 170 a git that xp starts opens no console and asks nothing there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -63,8 +62,6 @@ jobs:
             packages: ./cmd/xp/
             run: '^TestA'
             skip:
-              # Story 155.
-              - TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingOutOfItsHome
               # Story 157.
               - TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame
               - TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame
@@ -173,7 +170,7 @@ jobs:
               # They run in the part before this one.
               - TestWhat[A-H].*
           - part: rest
-            packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
+            packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
             skip:
               # Story 157.
