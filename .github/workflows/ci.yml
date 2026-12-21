@@ -273,9 +273,11 @@ jobs:
       # Vet reads the tests and links none.
       - if: matrix.part == 'rest'
         run: go test -c -o ${{ runner.temp }}/tests/ ./...
-      # The profile is named with no `=`: PowerShell breaks in two, at its first dot, an argument that starts with a dash.
+      # The limit is the one of the tests on Linux, in `mise run test`: a part took more than the ten minutes that go
+      # gives a package when none is said, with no test that hung. The limit and the profile are given with no `=`:
+      # PowerShell breaks in two, at its first dot, an argument that starts with a dash.
       - run: >
-          go test -coverprofile windows.out
+          go test -timeout 30m -coverprofile windows.out
           -run '${{ matrix.run }}'
           -skip '^(${{ join(matrix.skip, '|') }})$'
           ${{ matrix.packages }}
