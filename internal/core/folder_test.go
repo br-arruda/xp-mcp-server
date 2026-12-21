@@ -575,7 +575,7 @@ func TestANewSpikeWithItsCodeInTheRepositoryOfTheCodeGetsTheFolderOfTheSetting(t
 func TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt(t *testing.T) {
 	workspace := projectToEdit(t)
 	for _, name := range []string{"run.sh", "same.sh", "stops.sh"} {
-		writeByHand(t, "sample/it01/K004/"+name, "#!/bin/sh\n")
+		writeByHand(t, "sample/it01/K004/"+name, "echo run\n")
 		makeExecutable(t, "sample/it01/K004/"+name)
 	}
 	read, _ := readFolder(t, workspace, "")
@@ -584,8 +584,8 @@ func TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt(t *testing.T) {
 		saved["it02/K004/"+name] = saved["it01/K004/"+name]
 		delete(saved, "it01/K004/"+name)
 	}
-	saved["it02/K004/run.sh"] = core.File{Text: "#!/bin/sh\necho edited\n", Executable: true}
-	saved["it02/K004/stops.sh"] = core.File{Text: "#!/bin/sh\n"}
+	saved["it02/K004/run.sh"] = core.File{Text: "echo run\necho edited\n", Executable: true}
+	saved["it02/K004/stops.sh"] = core.File{Text: "echo run\n"}
 	saved["it02/K004/probe.py"] = core.File{Text: "old", Executable: true}
 	saved["it02/K004/bin/new.sh"] = core.File{Text: "new", Executable: true}
 	saved["it01/probe/README.md"] = core.File{Text: "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"}

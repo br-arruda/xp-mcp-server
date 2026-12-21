@@ -87,7 +87,7 @@ func TestAMoveDoesNotTakeThePlaceOfAnotherFile(t *testing.T) {
 func TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved(t *testing.T) {
 	workspace := newProject(t)
 	createSpike(t, workspace, "1", "a")
-	writeByHand(t, "sample/it01/K001/run.sh", "#!/bin/sh\n")
+	writeByHand(t, "sample/it01/K001/run.sh", "echo run\n")
 	makeExecutable(t, "sample/it01/K001/run.sh")
 
 	moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "2"})
