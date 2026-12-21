@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
@@ -185,7 +186,7 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
-	want := "# Story 1: Edited\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **Origin:** review\n- **File:** " + recordPath("feature-a/it01/S001.md") +
+	want := "# Story 1: Edited\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **Origin:** review\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) +
 		"\n\n## Acceptance criteria\n\n- [x] It is edited.\n- [ ] It is fast.\n\n## Notes\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0",

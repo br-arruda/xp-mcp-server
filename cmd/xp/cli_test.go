@@ -346,7 +346,7 @@ func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-b")
 
 	story, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "1")
-	if want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
+	if want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
 		t.Errorf("xp show 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", story, stderr, status, want)
 	}
 	spike, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "2")
@@ -420,12 +420,12 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 	}
 	story, _, _ := runXP(t, checkout, "show", "1")
 	want := "# Story 1: Command line\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 13\n- **Theme:** CLI\n- **Origin:** review\n" +
-		"- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
+		"- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
 	if story != want {
 		t.Errorf("xp show 1 printed %q, want %q", story, want)
 	}
 	spike, _, _ := runXP(t, checkout, "show", "2")
-	want = "# Spike 2: Worktrees\n\n- **Iteration:** 1\n- **Status:** pending\n- **Time box:** 2h\n- **File:** " + recordPath("feature-a/it01/K002/README.md") + "\n\n## Uncertainties\n\nDoes it work?\n"
+	want = "# Spike 2: Worktrees\n\n- **Iteration:** 1\n- **Status:** pending\n- **Time box:** 2h\n- **File:** " + xp.Inline(recordPath("feature-a/it01/K002/README.md")) + "\n\n## Uncertainties\n\nDoes it work?\n"
 	if spike != want {
 		t.Errorf("xp show S1 printed %q, want %q", spike, want)
 	}
@@ -441,7 +441,7 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "- [x] It moves.", "--points", "3", "1")
 
-	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **Theme:** CLI\n- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
+	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **Theme:** CLI\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
 	}

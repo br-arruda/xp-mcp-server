@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
@@ -11,8 +12,8 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 
-	story := "- **File:** " + recordPath("feature-a/it01/S001.md") + "\n"
-	spike := "- **File:** " + recordPath("feature-a/it01/K002/README.md") + "\n"
+	story := "- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n"
+	spike := "- **File:** " + xp.Inline(recordPath("feature-a/it01/K002/README.md")) + "\n"
 
 	for _, step := range []struct {
 		args []string

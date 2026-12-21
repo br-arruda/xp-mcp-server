@@ -380,9 +380,26 @@ func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t
 	mustInstall(t, "setup", "--only", "skill")
 
 	assertTheSkillIsInstalled(t, filepath.Join(skillsFolder, "xp"), "xp")
-	if entries, err := os.ReadDir(skillsFolder); err != nil || len(entries) != 2 {
-		t.Errorf("%s holds %v (%v), want only the installed skill and its backlog skill", skillsFolder, entries, err)
+	if folders := foldersIn(t, skillsFolder); !slices.Equal(folders, []string{"xp", "xp-backlog"}) {
+		t.Errorf("%s holds the folders %v, want only the installed skill and its backlog skill", skillsFolder, folders)
 	}
+}
+
+// foldersIn answers the names of the folders in folder: what a person and an assistant see there. On Windows the
+// folder also holds the file of its lock.
+func foldersIn(t *testing.T, folder string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var folders []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			folders = append(folders, entry.Name())
+		}
+	}
+	return folders
 }
 
 // agentLines is what an install says of the agents of the skill named skill, each with the verb

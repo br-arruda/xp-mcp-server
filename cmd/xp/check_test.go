@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
@@ -19,9 +20,9 @@ func projectToCorrect(t *testing.T, checkout string) (problems string) {
 	replaceInFile(t, recordPath("feature-a/it01/iteration.md"), "status: open", "status: closed\nending: finished")
 	replaceInFile(t, recordPath("feature-a/it02/S003.md"), "status: pending", "status: waiting")
 	return "\n**To correct by hand:**\n\n- " +
-		recordPath("feature-a/it02/S003.md") + `:3: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted` + "\n" +
-		"- " + recordPath("feature-a/it01/S001.md") + ": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, " +
-		"or open the iteration again in its file\n"
+		xp.Inline(recordPath("feature-a/it02/S003.md")+`:3: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted`) + "\n" +
+		"- " + xp.Inline(recordPath("feature-a/it01/S001.md")+": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, "+
+		"or open the iteration again in its file") + "\n"
 }
 
 func replaceInFile(t *testing.T, file, old, with string) {
@@ -249,7 +250,7 @@ func TestCheckIsNotHeldBackByABrokenFileOfTheProject(t *testing.T) {
 
 	stdout, stderr, status := runXP(t, checkout, "check")
 
-	if !strings.Contains(stdout, recordPath("feature-a/project.md")+":1: the file must start with a line ---") || stderr != "" || status != 1 {
+	if !strings.Contains(stdout, xp.Inline(recordPath("feature-a/project.md")+":1: the file must start with a line ---")) || stderr != "" || status != 1 {
 		t.Errorf("xp check: printed %q, error output %q, exit status %d; want the file of the project to correct, nothing and 1", stdout, stderr, status)
 	}
 }
@@ -263,11 +264,11 @@ func TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt(t *testing.T) {
 		advices map[string][][]string
 	}{
 		"pending": {
-			"finish it, discard it or move it to an open iteration, or open the iteration again in its file\n",
+			"finish it, discard it or move it to an open iteration, or open the iteration again in its file",
 			map[string][][]string{"finish": {finish}, "discard": {discard}, "move": {move}, "open again": nil},
 		},
 		"in_progress": {
-			"finish it, discard it, or put it back to pending and then move it to an open iteration, or open the iteration again in its file\n",
+			"finish it, discard it, or put it back to pending and then move it to an open iteration, or open the iteration again in its file",
 			map[string][][]string{"finish": {finish}, "discard": {discard}, "move": {{"status", "1", "pending"}, move}, "open again": nil},
 		},
 	} {
@@ -283,8 +284,9 @@ func TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt(t *testing.T) {
 				iteration := recordPath("feature-a/it01/iteration.md")
 				replaceInFile(t, iteration, "status: open", "status: closed\nending: ended\nreason: Not wanted")
 
-				if found, _, _ := runXP(t, checkout, "check"); !strings.Contains(found, "the story is "+state+", but iteration 1 is closed; "+c.says) {
-					t.Errorf("xp check printed\n%s\nwant it to say %q", found, c.says)
+				says := xp.Inline(recordPath("feature-a/it01/S001.md")+": the story is "+state+", but iteration 1 is closed; "+c.says) + "\n"
+				if found, _, _ := runXP(t, checkout, "check"); !strings.Contains(found, says) {
+					t.Errorf("xp check printed\n%s\nwant it to say %q", found, says)
 				}
 				for _, command := range commands {
 					mustRun(t, checkout, command...)
@@ -309,8 +311,8 @@ func TestAnItemDiscardedInAFinishedIterationIsCorrectedInTheFileOfTheIteration(t
 
 	found, _, status := runXP(t, checkout, "check")
 
-	want := "# Project feature-a\n\n**To correct by hand:**\n\n- " + recordPath("feature-a/it01/S001.md") +
-		": the story is discarded, but iteration 1 ended as finished; write ending: ended, and a reason, in the file of the iteration\n"
+	want := "# Project feature-a\n\n**To correct by hand:**\n\n- " + xp.Inline(recordPath("feature-a/it01/S001.md")+
+		": the story is discarded, but iteration 1 ended as finished; write ending: ended, and a reason, in the file of the iteration") + "\n"
 	if found != want || status != 1 {
 		t.Errorf("xp check: printed\n%s\nexit status %d; want\n%s\nand 1", found, status, want)
 	}

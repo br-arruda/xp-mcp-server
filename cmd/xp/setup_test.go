@@ -76,9 +76,9 @@ func sameFolder(one, other string) bool {
 func preCommitOf(t *testing.T) string { return pathOf(t, "pre-commit") }
 
 // What is downloaded is the copy that was shown, or accepted, and not a file that a sync may change meanwhile.
-const (
-	downloadsShown    = " install-hooks --config .git/xp-hooks-shown/.pre-commit-config.yaml"
-	downloadsAccepted = " install-hooks --config .git/xp-hooks/.pre-commit-config.yaml"
+var (
+	downloadsShown    = " install-hooks --config " + filepath.FromSlash(".git/xp-hooks-shown/.pre-commit-config.yaml")
+	downloadsAccepted = " install-hooks --config " + filepath.FromSlash(".git/xp-hooks/.pre-commit-config.yaml")
 )
 
 func checkCalls(t *testing.T, calls string, want ...string) {
