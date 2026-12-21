@@ -71,11 +71,18 @@ jobs:
   sonarqube:
     name: SonarQube
     needs: [check, windows]
+    # GitHub skips a job that waits for one that failed, and takes a skipped job for one that passed, also where
+    # `master` requires it. So this one runs unless the run was cancelled, and its first step fails it, with no
+    # analysis, when a job that it waits for did not pass.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
+      - name: Fail when check or Windows did not pass
+        if: needs.check.result != 'success' || needs.windows.result != 'success'
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
