@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
@@ -29,17 +29,17 @@ var (
 )
 
 // The system frees the lock when the last process that holds the file ends, killed or not.
-func takeLock(path string, flags, how int) (*os.File, error) {
+func takeLock(path string, flags int, mode lock.Mode) (*os.File, error) {
 	file, err := os.OpenFile(path, flags, 0o600)
 	if err != nil {
 		return nil, err
 	}
 	for deadline := time.Now().Add(lockLimit); ; time.Sleep(retryTime) {
-		err := syscall.Flock(int(file.Fd()), how|syscall.LOCK_NB)
+		err := lock.Try(file, mode)
 		if err == nil {
 			return file, nil
 		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+		if !errors.Is(err, lock.ErrHeld) {
 			return nil, errors.Join(err, file.Close())
 		}
 		if time.Now().After(deadline) {

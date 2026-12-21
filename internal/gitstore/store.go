@@ -15,8 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
@@ -93,14 +93,14 @@ func (s Store) Read(read func(fs.FS) error) error {
 			return err
 		}
 	}
-	lock, err := takeLock(s.git(lockFile), os.O_RDONLY, syscall.LOCK_SH)
+	held, err := takeLock(s.git(lockFile), os.O_RDONLY, lock.Shared)
 	if errors.Is(err, fs.ErrNotExist) {
 		return read(os.DirFS(s.Path()))
 	}
 	if err != nil {
 		return err
 	}
-	return errors.Join(read(os.DirFS(s.Path())), lock.Close())
+	return errors.Join(read(os.DirFS(s.Path())), held.Close())
 }
 
 // Write commits apart what is not committed in the records of the project, and then what plan answers
@@ -127,17 +127,17 @@ func (s Store) locked(act func(writer) error) error {
 	if err := os.MkdirAll(s.git(), 0o700); err != nil {
 		return err
 	}
-	lock, err := takeLock(s.git(lockFile), os.O_RDWR|os.O_CREATE, syscall.LOCK_EX)
+	held, err := takeLock(s.git(lockFile), os.O_RDWR|os.O_CREATE, lock.Alone)
 	if err != nil {
 		return err
 	}
-	w := writer{Store: s, lock: lock, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}}
+	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}}
 	for range 10 {
 		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
 		}
 	}
-	return errors.Join(err, lock.Close())
+	return errors.Join(err, held.Close())
 }
 
 type writer struct {

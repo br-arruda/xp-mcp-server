@@ -12,8 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
@@ -50,11 +50,11 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	lock, err := lockFolder(filepath.Dir(file))
+	held, err := lockFolder(filepath.Dir(file))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = held.Close() }()
 	content, err := contentOf(file)
 	if err != nil {
 		return err
@@ -80,22 +80,16 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 	return nil
 }
 
-// The folder is what is locked, because the file is replaced, and one more file would be left among those of
-// the person. The system frees the lock when the process ends.
+// The folder is what is locked, because the file is replaced. The system frees the lock when the process ends.
 func lockFolder(path string) (*os.File, error) {
-	folder, err := os.Open(path)
+	folder, err := lock.OpenFolder(path)
 	if err != nil {
 		return nil, err
 	}
-	for {
-		err := syscall.Flock(int(folder.Fd()), syscall.LOCK_EX)
-		if err == nil {
-			return folder, nil
-		}
-		if !errors.Is(err, syscall.EINTR) {
-			return nil, errors.Join(err, folder.Close())
-		}
+	if err := lock.Take(folder, lock.Alone); err != nil {
+		return nil, errors.Join(err, folder.Close())
 	}
+	return folder, nil
 }
 
 var (

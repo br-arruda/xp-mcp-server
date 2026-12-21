@@ -16,6 +16,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 )
 
 type host struct {
@@ -224,16 +225,16 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 // holdFor takes a lock of xp in the folder of git, as another command at work, and frees it after a while.
 func holdFor(t *testing.T, h host, file string, hold time.Duration) {
 	t.Helper()
-	lock, err := os.OpenFile(filepath.Join(h.root, ".git", file), os.O_RDWR|os.O_CREATE, 0o600)
+	held, err := os.OpenFile(filepath.Join(h.root, ".git", file), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+	if err := lock.Take(held, lock.Alone); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
 		time.Sleep(hold)
-		_ = lock.Close()
+		_ = held.Close()
 	}()
 }
 

@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 )
 
 // skillOfAnotherBuild is a skill that this program installed, as another build of it.
@@ -154,7 +154,7 @@ func updateTheSkills(name string, stderr io.Writer) error {
 	if err != nil || len(skillsOfAnotherBuild(home)) == 0 {
 		return nil
 	}
-	held, err := lockSkills(home, syscall.LOCK_EX|syscall.LOCK_NB)
+	held, err := lockSkills(home, lock.Try)
 	if err != nil {
 		// A command never fails because of the skill, nor says anything while another run installs it.
 		return nil

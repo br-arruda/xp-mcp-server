@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
@@ -280,11 +281,11 @@ func (s Store) networkLock(wait bool) (*os.File, error) {
 		return nil, err
 	}
 	for deadline := time.Now().Add(lockLimit); ; {
-		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err := lock.Try(file, lock.Alone)
 		if err == nil {
 			return file, nil
 		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+		if !errors.Is(err, lock.ErrHeld) {
 			return nil, errors.Join(err, file.Close())
 		}
 		if !wait || time.Now().After(deadline) {
