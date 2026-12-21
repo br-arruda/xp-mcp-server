@@ -83,8 +83,6 @@ func killedXP(t *testing.T) (*heard, string) {
 	}
 	xp := exec.Command(os.Args[0], "-test.run=^TestXPProcess$")
 	xp.Env = append(os.Environ(), lockOfXP+"="+path)
-	var failure bytes.Buffer
-	xp.Stderr = &failure
 	said := hear(t, xp)
 	if err := xp.Start(); err != nil {
 		t.Fatal(err)
@@ -137,7 +135,7 @@ func hear(t *testing.T, cmd *exec.Cmd) *heard {
 		t.Fatal(err)
 	}
 	said := &heard{lines: make(chan string, 100), write: write}
-	cmd.Stdout = write
+	cmd.Stdout, cmd.Stderr = write, write
 	go func() {
 		defer close(said.lines)
 		for lines := bufio.NewScanner(read); lines.Scan(); {
@@ -159,6 +157,7 @@ func hear(t *testing.T, cmd *exec.Cmd) *heard {
 // next answers the next line that starts with the prefix, without it.
 func (h *heard) next(t *testing.T, prefix string) string {
 	t.Helper()
+	var others []string
 	for limit := time.After(time.Minute); ; {
 		select {
 		case line, open := <-h.lines:
@@ -166,10 +165,11 @@ func (h *heard) next(t *testing.T, prefix string) string {
 				return rest
 			}
 			if !open {
-				t.Fatalf("the processes ended before one said %q", prefix)
+				t.Fatalf("the processes ended before one said %q; they said:\n%s", prefix, strings.Join(others, "\n"))
 			}
+			others = append(others, line)
 		case <-limit:
-			t.Fatalf("after a minute, no process said %q", prefix)
+			t.Fatalf("after a minute, no process said %q; they said:\n%s", prefix, strings.Join(others, "\n"))
 		}
 	}
 }
