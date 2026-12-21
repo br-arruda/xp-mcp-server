@@ -1,8 +1,8 @@
 // Package lock keeps the processes of xp out of each other's way with the locks of the system, which frees a lock
 // when the process that holds it ends, killed or not, and when the file it was taken on is closed.
 //
-// A file takes its lock once: on Windows a lock keeps out even the file that holds it, so there a second Take of
-// the same file never returns and a second Try answers ErrHeld, where flock takes the lock again.
+// A file takes its lock once: on Windows a lock keeps out even the file that holds it, so there a second lock
+// taken alone on the same file never returns from Take and answers ErrHeld from Try, where flock takes it again.
 package lock
 
 import (
