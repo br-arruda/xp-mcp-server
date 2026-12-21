@@ -9,15 +9,20 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
+func TestMain(m *testing.M) {
+	os.Exit(standin.Main(m))
+}
+
+// put puts in the folder a tool that says the path that it was called by and the PATH that it was given.
 func put(t *testing.T, folder string) (path string) {
 	t.Helper()
-	path = filepath.Join(folder, "tool")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\necho \"$0 $PATH\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return standin.Program(t, filepath.Join(folder, "tool"), func(call *standin.Call) standin.Then {
+		call.Say(call.Program + " " + call.Getenv("PATH") + "\n")
+		return standin.Exit(0)
+	})
 }
 
 func checkRuns(t *testing.T, path string) {
@@ -30,7 +35,7 @@ func checkRuns(t *testing.T, path string) {
 
 func TestAProgramIsCalledByTheFullPathThatWasFoundFirst(t *testing.T) {
 	earlier, later := t.TempDir(), t.TempDir()
-	t.Setenv("PATH", earlier+":"+later)
+	t.Setenv("PATH", earlier+string(os.PathListSeparator)+later)
 	found := put(t, later)
 	checkRuns(t, found)
 
@@ -59,7 +64,7 @@ func TestAProgramOfTheCurrentFolderIsRefused(t *testing.T) {
 				}
 				put(t, filepath.Join(".", entry))
 				t.Setenv("GODEBUG", setting)
-				t.Setenv("PATH", entry+":"+t.TempDir())
+				t.Setenv("PATH", entry+string(os.PathListSeparator)+t.TempDir())
 
 				if output, err := program.Command(t.Context(), "tool").Output(); !errors.Is(err, exec.ErrDot) || len(output) > 0 {
 					t.Errorf("Output() = %q, %v, want %v", output, err, exec.ErrDot)

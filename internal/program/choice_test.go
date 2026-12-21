@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func use(t *testing.T, choice program.Choice) {
@@ -96,10 +97,7 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Chdir(home)
-	path := filepath.Join(home, "git")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	path := standin.Put(t, filepath.Join(home, "git")).Path()
 	if err := os.WriteFile(filepath.Join(home, "text"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

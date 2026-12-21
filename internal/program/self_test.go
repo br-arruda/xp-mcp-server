@@ -8,21 +8,24 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // release puts at path a stand-in of xp that says it is of the version given, and counts in calls each time
 // it is asked.
 func release(t *testing.T, path, version, calls string) {
 	t.Helper()
-	next := path + ".next"
-	script := "#!/bin/sh\necho asked >> " + calls + "\necho \"xp " + version + ", which writes the records up to model 2\"\n"
-	if err := os.WriteFile(next, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	next := standin.Put(t, path+".next")
+	next.When("", func(call *standin.Call) standin.Then {
+		before, _ := os.ReadFile(calls)
+		if err := os.WriteFile(calls, append(before, "asked\n"...), 0o600); err != nil {
+			t.Error(err)
+		}
+		call.Say("xp " + version + ", which writes the records up to model 2\n")
+		return standin.Exit(0)
+	})
 	// As an installation does: a running binary cannot be written over, only replaced.
-	if err := os.Rename(next, path); err != nil {
-		t.Fatal(err)
-	}
+	next.MoveTo(path)
 }
 
 func timesAsked(t *testing.T, calls string) int {
@@ -80,19 +83,25 @@ func TestAServerWhoseBinaryWasReplacedByTheSameBuildSaysNothing(t *testing.T) {
 
 func TestABinaryThatDoesNotAnswerHoldsOnlyTheAnswerThatAsksItAndOnlyUpToTheLimit(t *testing.T) {
 	program.AskWithin(t, time.Second)
-	path := filepath.Join(t.TempDir(), "xp")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\necho xp 0.8.0\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	path := standin.Program(t, filepath.Join(t.TempDir(), "xp"), func(call *standin.Call) standin.Then {
+		call.Say("xp 0.8.0\n")
+		return standin.Exit(0)
+	})
 	t.Cleanup(program.StopWatchingSelf)
 	program.WatchSelf(path, "0.8.0")
-	// The sleep keeps the output open after the shell that the limit stops.
-	if err := os.WriteFile(path+".next", []byte("#!/bin/sh\nsleep 20\ntrue\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(path+".next", path); err != nil {
-		t.Fatal(err)
-	}
+	next := standin.Put(t, path+".next")
+	next.When("", func(call *standin.Call) standin.Then {
+		// What it started keeps the output open after the limit stops the binary itself.
+		left := call.LeaveBehind(standin.Left{For: 20 * time.Second})
+		t.Cleanup(func() {
+			if started, err := os.FindProcess(left); err == nil {
+				_ = started.Kill()
+			}
+		})
+		call.Sleep(20 * time.Second)
+		return standin.Exit(0)
+	})
+	next.MoveTo(path)
 
 	start := time.Now()
 	asking := make(chan time.Duration)
