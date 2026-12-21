@@ -1,0 +1,2 @@
+# The spike reads the files as the release builds them: a checkout on Windows would give CRLF to what go:embed carries.
+* text=auto eol=lf

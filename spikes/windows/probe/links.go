@@ -36,11 +36,15 @@ func restricted(flags uint32) (windows.Token, error) {
 func links() {
 	developer, _ := exec.Command("reg", "query", `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock`, "/v", "AllowDevelopmentWithoutDevLicense").CombinedOutput()
 	say(10, "Developer Mode in the registry: %q", strings.Join(strings.Fields(string(developer)), " "))
+	if len(os.Args) > 2 && os.Args[2] == "developer-mode-off" {
+		developerModeOff()
+		return
+	}
 	linksInner([]string{"as-the-runner"})
 	for _, how := range []struct {
 		name  string
 		flags uint32
-	}{{"without-privileges", disableMaxPrivilege}, {"as-a-limited-user-token", luaToken}} {
+	}{{"without-privileges", disableMaxPrivilege}} {
 		token, err := restricted(how.flags)
 		if err != nil {
 			say(10, "as=%s: no token: %s", how.name, errText(err))
@@ -178,4 +182,63 @@ func modeOf(path string) string {
 		return errText(err)
 	}
 	return info.Mode().String()
+}
+
+const developerKey = `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock`
+
+// developerModeOff is the machine of a person who turned nothing on: only links are tried, the rest was seen.
+func developerModeOff() {
+	set := func(value string) {
+		output, err := exec.Command("reg", "add", developerKey, "/v", "AllowDevelopmentWithoutDevLicense", "/t", "REG_DWORD", "/d", value, "/f").CombinedOutput()
+		say(10, "Developer Mode set to %s in the registry: %s %q", value, errText(err), strings.TrimSpace(string(output)))
+	}
+	set("0")
+	defer set("1")
+	linksOnly([]string{"developer-mode-off-as-the-runner"})
+	token, err := restricted(disableMaxPrivilege)
+	if err != nil {
+		say(10, "no token: %s", errText(err))
+		return
+	}
+	cmd := exec.Command(self(), "links-only", "developer-mode-off-without-privileges")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token)}
+	output, err := cmd.CombinedOutput()
+	fmt.Print(string(output))
+	say(10, "developer-mode-off-without-privileges: the probe ended: %s", errText(err))
+}
+
+func linksOnly(args []string) {
+	as := args[0]
+	tell := func(format string, values ...any) { say(10, "as=%s "+format, append([]any{as}, values...)...) }
+	output, _ := exec.Command("whoami", "/priv").CombinedOutput()
+	tell("whoami /priv names SeCreateSymbolicLinkPrivilege: %v", strings.Contains(string(output), "SeCreateSymbolicLinkPrivilege"))
+	base, err := os.MkdirTemp("", "links-"+as)
+	if err != nil {
+		tell("no folder to work in: %s", errText(err))
+		return
+	}
+	file, folder := filepath.Join(base, "target.txt"), filepath.Join(base, "target-folder")
+	_ = os.WriteFile(file, []byte("target\n"), 0o644)
+	_ = os.MkdirAll(folder, 0o755)
+	tell("os.Symlink to a file -> %s", errText(os.Symlink(file, filepath.Join(base, "link-to-file"))))
+	tell("os.Symlink to a folder -> %s", errText(os.Symlink(folder, filepath.Join(base, "link-to-folder"))))
+	tell("os.Link (hard link) -> %s", errText(os.Link(file, filepath.Join(base, "hard-link"))))
+	made, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(base, "junction"), folder).CombinedOutput()
+	tell("mklink /J -> %s %q", errText(err), firstLine(string(made)))
+	g := gitRun{base, base}
+	origin := filepath.Join(base, "origin")
+	_, _ = g.git(nil, "init", "--quiet", origin)
+	g.dir = origin
+	blob := func(content string) string {
+		cmd := exec.Command("git", "hash-object", "-w", "--stdin")
+		cmd.Dir, cmd.Stdin = origin, strings.NewReader(content)
+		hash, _ := cmd.Output()
+		return strings.TrimSpace(string(hash))
+	}
+	_, _ = g.git(nil, "update-index", "--add", "--cacheinfo", "100644,"+blob("target\n")+",target.txt")
+	_, _ = g.git(nil, "update-index", "--add", "--cacheinfo", "120000,"+blob("target.txt")+",link")
+	_, _ = g.git(nil, "commit", "--quiet", "--message", "a link")
+	g.dir = base
+	said, err := g.git(nil, "clone", "--quiet", "-c", "core.symlinks=true", origin, filepath.Join(base, "clone"))
+	tell("clone with core.symlinks=true -> %s %q; the record of mode 120000 is %s", errText(err), said, describe(filepath.Join(base, "clone", "link")))
 }

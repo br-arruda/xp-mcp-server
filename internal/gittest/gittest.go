@@ -66,6 +66,15 @@ func spikeHelpers() bool {
 	return runtime.GOOS == "windows" && os.Getenv("XP_SPIKE_HELPERS") == "1"
 }
 
+// BuiltAs answers the name that a binary built by a test has to have to be started, in the runs of the spike that look
+// past the helpers.
+func BuiltAs(path string) string {
+	if spikeHelpers() {
+		return path + ".exe"
+	}
+	return path
+}
+
 func pathOfGit(t *testing.T) string {
 	t.Helper()
 	path, err := exec.LookPath("git")

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf16"
 
@@ -63,17 +64,11 @@ var invocations = []invocation{
 	{"call-operator, file in $env, exit $LASTEXITCODE", func(editor, _ string) []string {
 		return []string{"-NoProfile", "-Command", "& " + editor + " $env:XP_SPIKE_FILE; exit $LASTEXITCODE"}
 	}},
-	{"no call-operator, file in $env, exit $LASTEXITCODE", func(editor, _ string) []string {
-		return []string{"-NoProfile", "-Command", editor + " $env:XP_SPIKE_FILE; exit $LASTEXITCODE"}
-	}},
 	{"call-operator, file in $env, -EncodedCommand", func(editor, _ string) []string {
 		return []string{"-NoProfile", "-EncodedCommand", encoded("& " + editor + " $env:XP_SPIKE_FILE; exit $LASTEXITCODE")}
 	}},
 	{"call-operator, file in single quotes in the text", func(editor, file string) []string {
 		return []string{"-NoProfile", "-Command", "& " + editor + " '" + strings.ReplaceAll(file, "'", "''") + "'; exit $LASTEXITCODE"}
-	}},
-	{"call-operator, file as one more argument of -Command", func(editor, file string) []string {
-		return []string{"-NoProfile", "-Command", "& " + editor, file}
 	}},
 }
 
@@ -129,6 +124,7 @@ func editor() {
 	must(0, os.Setenv("PATH", plain+string(os.PathListSeparator)+os.Getenv("PATH")))
 
 	withoutShell(base, plain, spaced)
+	throughCmd(base, plain, spaced)
 
 	shells := []string{}
 	for _, shell := range []string{"powershell", "pwsh"} {
@@ -299,4 +295,93 @@ func withoutShell(base, plain, spaced string) {
 	}
 	// What the person may have today in EDITOR: one text, which with no shell has to be split by xp itself.
 	say(5, "no-shell: exec.Command(%q) as one name -> %s", "fake-editor --wait", errText(exec.Command("fake-editor --wait", file).Run()))
+}
+
+// throughCmd is what xp itself would have to do for an editor that is a batch file: write the line of cmd.exe, since
+// the one that Go writes for a program is read in another way by cmd.
+func throughCmd(base, plain, spaced string) {
+	shims := map[string]string{
+		"with-setlocal": "@echo off\r\nsetlocal\r\n\"%~dp0fake-editor.exe\" --from-cmd %*\r\nendlocal\r\n",
+		"bare":          "@echo off\r\n\"%~dp0fake-editor.exe\" --from-cmd %*\r\n",
+		"exit-b":        "@echo off\r\nsetlocal\r\n\"%~dp0fake-editor.exe\" --from-cmd %*\r\nexit /b %ERRORLEVEL%\r\n",
+		"as-code.cmd":   "@echo off\r\nsetlocal\r\nset VSCODE_DEV=\r\nset ELECTRON_RUN_AS_NODE=1\r\n\"%~dp0fake-editor.exe\" \"%~dp0cli.js\" %*\r\nIF %ERRORLEVEL% NEQ 0 EXIT /b %ERRORLEVEL%\r\nendlocal\r\n",
+	}
+	for name, text := range shims {
+		must(0, os.WriteFile(filepath.Join(spaced, "shim-"+name+".cmd"), []byte(text), 0o755))
+	}
+	comspec := os.Getenv("ComSpec")
+	type way struct {
+		name string
+		line func(program string, extra []string, file string) string
+	}
+	quoted := func(words []string) string {
+		line := ""
+		for _, word := range words {
+			line += ` "` + word + `"`
+		}
+		return line
+	}
+	ways := []way{
+		{`cmd /d /s /c ""program" "arg" "file""`, func(program string, extra []string, file string) string {
+			return `cmd.exe /d /s /c ""` + program + `"` + quoted(extra) + ` "` + file + `""`
+		}},
+		{`cmd /d /s /c ""program" "arg" "%XP_SPIKE_FILE%""`, func(program string, extra []string, _ string) string {
+			return `cmd.exe /d /s /c ""` + program + `"` + quoted(extra) + ` "%XP_SPIKE_FILE%""`
+		}},
+		{`cmd /d /v:off /s /c ""program" "arg" "%XP_SPIKE_FILE%""`, func(program string, extra []string, _ string) string {
+			return `cmd.exe /d /v:off /s /c ""` + program + `"` + quoted(extra) + ` "%XP_SPIKE_FILE%""`
+		}},
+	}
+	names := []string{"plain.md", "two words.md", "it's.md", "a&whoami.md", "x;y.md", "$(1+1).md", "`tick.md", "%OS%.md", "%PATH%.md", "100%.md", "[b].md",
+		"caret^.md", "(paren).md", "comma,name.md", "@{x}.md", "#hash.md", "-dash.md", "two  spaces'and quote.md", "bang!.md", "equals=.md", "a&b c%d^e.md", "é ünï.md"}
+	folders := []string{filepath.Join(base, "plain-files"), filepath.Join(base, "files of the person"), filepath.Join(base, "R&D 100% (x)")}
+	programs := map[string]string{"shim in a folder without a space": filepath.Join(plain, "fakecode.cmd"), "shim in a folder with a space": filepath.Join(spaced, "fakecode.cmd")}
+	run := func(line, file string, exit int) (called, int, error) {
+		out := filepath.Join(os.TempDir(), fmt.Sprintf("cmd-args-%d.json", time.Now().UnixNano()))
+		cmd := &exec.Cmd{Path: comspec, SysProcAttr: &syscall.SysProcAttr{CmdLine: line}}
+		cmd.Env = append(os.Environ(), "SPIKE_ARGS_OUT="+out, "XP_SPIKE_FILE="+file, fmt.Sprint("SPIKE_EXIT=", exit))
+		err := cmd.Run()
+		var said called
+		written, readErr := os.ReadFile(out)
+		_ = json.Unmarshal(written, &said)
+		_ = os.Remove(out)
+		code := -1
+		if cmd.ProcessState != nil {
+			code = cmd.ProcessState.ExitCode()
+		}
+		if readErr != nil {
+			said.Args = nil
+		}
+		return said, code, err
+	}
+	for _, how := range ways {
+		for label, program := range programs {
+			right, wrong := 0, 0
+			for _, folder := range folders {
+				for _, name := range names {
+					for _, extra := range [][]string{{"--wait"}, {"-c", "set x=1", "--wait"}} {
+						file := filepath.Join(folder, name)
+						said, _, err := run(how.line(program, extra, file), file, 0)
+						if err == nil && slices.Equal(said.Args, append(append([]string{"--from-cmd"}, extra...), file)) {
+							right++
+							continue
+						}
+						wrong++
+						say(5, "through-cmd: WRONG way=%q program=%q folder=%q file=%q extra=%q -> %s args=%q", how.name, label, filepath.Base(folder), name, extra, errText(err), said.Args)
+					}
+				}
+			}
+			say(5, "through-cmd: SUMMARY way=%q program=%q right=%d wrong=%d", how.name, label, right, wrong)
+		}
+	}
+	file := filepath.Join(folders[1], "plain.md")
+	for name := range shims {
+		program := filepath.Join(spaced, "shim-"+name+".cmd")
+		_, code, err := run(ways[1].line(program, []string{"--wait"}, file), file, 3)
+		say(5, "through-cmd: exit status with the shim %q, editor-exits=3 -> %s exit=%d", name, errText(err), code)
+		direct := exec.Command(program, "--wait")
+		direct.Env = append(os.Environ(), "SPIKE_EXIT=3")
+		err = direct.Run()
+		say(5, "no-shell: exit status with the shim %q, editor-exits=3 -> %s", name, errText(err))
+	}
 }

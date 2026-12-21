@@ -57,8 +57,12 @@ func main() {
 		links()
 	case "links-inner":
 		linksInner(rest)
+	case "links-only":
+		linksOnly(rest)
 	case "terminal":
 		terminal()
+	case "console":
+		console()
 	case "pipe":
 		pipe(rest)
 	default:

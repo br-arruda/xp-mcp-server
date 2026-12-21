@@ -31,13 +31,14 @@ version = "latest"
 bin = "xp"
 "@
 
+# The github backend refuses a url of a file, so the zip is served from this machine.
+$server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', $env:RUNNER_TEMP -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 3
+$served = 'http://127.0.0.1:8123/xp_0.0.0_windows_amd64.zip'
+
 $cases = [ordered]@{
-  'as-xp-setup-writes-it'      = $written
-  'github-with-a-url-of-a-zip' = $written + "`n`n[tools.xp.platforms.windows-x64]`nurl = `"$zipUrl`"`n"
-  'http-zip-with-bin'          = "[tools.`"http:xp`"]`nversion = `"0.0.0`"`nurl = `"$zipUrl`"`nbin = `"xp`"`n"
-  'http-zip-without-bin'       = "[tools.`"http:xp`"]`nversion = `"0.0.0`"`nurl = `"$zipUrl`"`n"
-  'http-exe-alone-bin-xp'      = "[tools.`"http:xp`"]`nversion = `"0.0.0`"`nurl = `"$exeUrl`"`nbin = `"xp`"`n"
-  'http-exe-alone-bin-xp.exe'  = "[tools.`"http:xp`"]`nversion = `"0.0.0`"`nurl = `"$exeUrl`"`nbin = `"xp.exe`"`n"
+  'github-with-a-url-over-http' = $written + "`n`n[tools.xp.platforms.windows-x64]`nurl = `"$served`"`n"
+  'http-zip-over-http'          = "[tools.`"http:xp`"]`nversion = `"0.0.0`"`nurl = `"$served`"`nbin = `"xp`"`n"
 }
 
 foreach ($name in $cases.Keys) {
@@ -60,3 +61,4 @@ foreach ($name in $cases.Keys) {
   }
   Pop-Location
 }
+Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
