@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/editor"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
@@ -199,5 +200,42 @@ func TestAFolderIsTakenAsAWholePathOfTheSystemOrFromTheHomeAndARelativeOneIsRefu
 		if _, err := config.Read(home); err == nil || err.Error() != says {
 			t.Errorf("Read() of the folder written as %s error = %v, want %q", written, err, says)
 		}
+	}
+}
+
+func TestTheEditorIsAProgramOfThePATHOrAWholePathWithItsArguments(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	if got := read(t, home).Editor; got.Program != "" || got.Args != nil {
+		t.Errorf("the editor with no table is %+v, want none", got)
+	}
+	for written, want := range map[string]editor.Editor{
+		"[editor]\ncommand = \"code\"\nargs = [\"--wait\", \"a b\"]\n": {Program: "code", Args: []string{"--wait", "a b"}},
+		"[editor]\ncommand = \"~/bin/ed\"\n":                           {Program: filepath.Join(home, "bin", "ed")},
+		onThisSystem("[editor]\ncommand = '/opt/My Editor/ed'\n"):      {Program: gittest.Whole("/opt/My Editor/ed")},
+	} {
+		writeConfig(t, filepath.Join(home, ".config"), written)
+		if got := read(t, home).Editor; got.Program != want.Program || !slices.Equal(got.Args, want.Args) {
+			t.Errorf("the editor of %q is %+v, want %+v", written, got, want)
+		}
+	}
+	for written, says := range map[string]string{
+		"[editor]\ncommand = \"bin/ed\"\n": `:2: the command "bin/ed" is relative; write a name that the PATH finds, or its whole path, ` + wholePath,
+		"[editor]\ncommand = \"\"\n":       `:2: the command of [editor] is empty; write the program of the editor, or take the table out`,
+		"[editor]\nargs = [\"-w\"]\n":      `: the table [editor] has args and no command; write the program of the editor in command`,
+		"[editor]\nprogram = \"ed\"\n":     `:2: the key "editor.program" is unknown`,
+	} {
+		path := writeConfig(t, filepath.Join(home, ".config"), written)
+		if _, err := config.Read(home); err == nil || !strings.HasPrefix(err.Error(), path+says) {
+			t.Errorf("Read() of %q error = %v, want %q", written, err, path+says)
+		}
+	}
+}
+
+func TestAShellThatAnOlderXPConfirmedIsReadWithNoRefusalAndNotUsed(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	writeConfig(t, filepath.Join(home, ".config"), onThisSystem("[programs]\ngit = \"/usr/bin/git\"\nsh = \"sh\"\n"))
+
+	if got := read(t, home).Programs.Kept; len(got) != 1 || got["git"] != gittest.Whole("/usr/bin/git") {
+		t.Errorf("the programs kept are %v, want git alone", got)
 	}
 }

@@ -7,7 +7,8 @@ remote; the settings of a project are in its `project.md`; the texts of the item
 since they are in the records; xp keeps in the file of the host the programs that the person confirms.
 Revised in place on 2026-12-17: the answer about the hooks
 Revised in place on 2026-12-21: what is locked to write the file of the host on Windows; on Windows the places are
-the same, under the folder of the user, and a folder is written and compared as Windows does
+the same, under the folder of the user, and a folder is written and compared as Windows does.
+Revised in place on 2026-12-21: the table `[editor]`
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions and
@@ -27,6 +28,8 @@ that the places are the same on every system.
   of its remote; without it, the records stay on this host.
 - `[projects."<organization>/<repository>/<project>"]` gives another `folder`, with its own `remote`,
   to one project.
+- `[editor]` names the editor that xp opens, with `command`, a name that the `PATH` finds or a whole path, and `args`,
+  which go before the file (ADR-003). xp never writes it.
 - `[hooks]` has, by the folder of each repository of records, whether the person accepted its hooks on this host
   (ADR-008). A no is kept too, so that nothing insists, and only `xp setup` asks again. Which files at the root the yes
   was for is kept in the `.git` of that repository.

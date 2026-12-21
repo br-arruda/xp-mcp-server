@@ -21,7 +21,7 @@ import (
 const PreCommit = "pre-commit"
 
 // Names are the programs that xp calls.
-var Names = []string{"git", "ps", "sh", PreCommit}
+var Names = []string{"git", "ps", PreCommit}
 
 // Choice is what the person confirmed: the path of each program, and the ones that were found besides them
 // and are not to be asked about again.

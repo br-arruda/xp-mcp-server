@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -38,9 +38,6 @@ func standInEditor(t *testing.T, edits ...edit) {
 // standInEditorThat makes the editor of the person a program that does the play.
 func standInEditorThat(t *testing.T, play standin.Play) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("xp opens the editor through sh, which Windows does not have; story 155 brings the tests of the editor to Windows")
-	}
 	t.Setenv("EDITOR", standin.Program(t, filepath.Join(t.TempDir(), "editor"), play))
 	t.Setenv("TMPDIR", t.TempDir())
 }
@@ -229,7 +226,8 @@ func TestEditWithoutFieldFlagsAndWithoutAnEditorRefusesSayingToSetItOrToUseTheFl
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "1")
 
-	want := "xp edit: there is no editor to open; set EDITOR, or give the fields to change as flags\n"
+	want := "xp edit: there is no editor to open; name one with command and args in the table [editor] of " + configFile() +
+		", or set EDITOR, or give the fields to change as flags\n"
 	if stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp edit without EDITOR: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
 	}
@@ -385,10 +383,14 @@ func TestEditTextSavedWithoutAChangeOrWithoutAnEditorWritesNothingAndSaysSo(t *t
 		status                       int
 	}{
 		{"unchanged", "one that changes nothing", `Nothing changed in the text of iteration 1; nothing was written.` + "\n", "", 0},
-		{"no editor", "", "", "xp edit: there is no editor to open; set EDITOR, or give the text with --from\n", 1},
+		{"no editor", "", "", "xp edit: there is no editor to open; name one with command and args in the table [editor] of %s, or set EDITOR, " +
+			"or give the text with --from\n", 1},
 	} {
 		t.Run(run.name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
+			if strings.Contains(run.stderr, "%s") {
+				run.stderr = fmt.Sprintf(run.stderr, configFile())
+			}
 			checkout := gittest.NewCheckout(t, origin)
 			projectWithAStory(t, checkout, "feature-a")
 			standInEditor(t)
@@ -442,7 +444,7 @@ func TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingO
 		t.Errorf("xp edit with no editor set by the test: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
 	}
-	if !strings.HasPrefix(kept, home+"/") {
+	if !strings.HasPrefix(kept, home+string(filepath.Separator)) {
 		t.Errorf("xp edit kept the text in %s, out of the home of the test", kept)
 	}
 }
@@ -689,4 +691,82 @@ func styledTerminal(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("XP_STYLE", "none")
+}
+
+// configFile is where the configuration of the host of the test is.
+func configFile() string { return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp", "config.toml") }
+
+// editorThatHears is an editor that tells what it was called with, and changes nothing.
+func editorThatHears(t *testing.T, path string) (program string, heard <-chan []string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	calls := make(chan []string, 1)
+	program = standin.Program(t, path, func(call *standin.Call) standin.Then {
+		calls <- call.Args
+		return standin.Exit(0)
+	})
+	t.Setenv("TMPDIR", t.TempDir())
+	return program, calls
+}
+
+// checkHeard checks that the editor was given the arguments, then a file that it opened, which was the draft of the item.
+func checkHeard(t *testing.T, heard <-chan []string, args ...string) {
+	t.Helper()
+	select {
+	case got := <-heard:
+		file := got[len(got)-1]
+		if !slices.Equal(got[:len(got)-1], args) || !strings.HasSuffix(file, ".md") || !strings.Contains(file, filepath.Join(".local", "share", "xp", ".drafts")) {
+			t.Errorf("the editor was given %q, want %q and then the draft", got, args)
+		}
+	default:
+		t.Errorf("the editor was not started, want it with %q", args)
+	}
+}
+
+func TestTheEditorOfTheConfigurationIsStartedWithItsArgumentsAndThenTheFileAndBeforeEDITOR(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	program, heard := editorThatHears(t, filepath.Join(t.TempDir(), "editor"))
+	mustWrite(t, configFile(), configOf(t)+"\n[editor]\ncommand = "+strconv.Quote(program)+"\nargs = [\"--wait\", \"a b\", \"it's\"]\n")
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "1")
+
+	if stdout != "Nothing changed in story 1; nothing was written.\n" || stderr != "" || status != 0 {
+		t.Errorf("xp edit with the editor of the configuration: printed %q, error output %q, exit status %d", stdout, stderr, status)
+	}
+	checkHeard(t, heard, "--wait", "a b", "it's")
+}
+
+func TestEDITORIsAProgramWhenItIsOneAndOtherwiseXPSplitsItWithItsQuotes(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	program, heard := editorThatHears(t, filepath.Join(t.TempDir(), "my editor", "ed"))
+
+	for value, args := range map[string][]string{program: nil, `"` + program + `" --wait 'a b'`: {"--wait", "a b"}} {
+		t.Setenv("EDITOR", value)
+		stdout, stderr, status := runXP(t, checkout, "edit", "1")
+
+		if stdout != "Nothing changed in story 1; nothing was written.\n" || stderr != "" || status != 0 {
+			t.Errorf("xp edit with EDITOR=%s: printed %q, error output %q, exit status %d", value, stdout, stderr, status)
+		}
+		checkHeard(t, heard, args...)
+	}
+}
+
+func TestAnEDITORThatOnlyAShellWouldRunIsRefusedSayingThatXPStartsItWithNoShell(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	t.Setenv("EDITOR", "$HOME/bin/ed --wait")
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "1")
+
+	if !strings.HasPrefix(stderr, `xp edit: the editor "$HOME/bin/ed" of EDITOR="$HOME/bin/ed --wait" cannot be started: `) ||
+		!strings.Contains(stderr, "with no shell") || strings.Contains(stderr, "kept in") || stdout != "" || status != 1 {
+		t.Errorf("xp edit with EDITOR of a shell: printed %q, error output %q, exit status %d; want the refusal before any draft", stdout, stderr, status)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/editor"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
@@ -28,6 +29,19 @@ func readConfig() (config.Config, error) {
 	read, err := config.Read(home)
 	program.Use(read.Programs)
 	return read, err
+}
+
+// Editor answers the editor that the person named on this host.
+func Editor() (editor.Editor, error) {
+	read, err := readConfig()
+	if err != nil {
+		return editor.Editor{}, err
+	}
+	home, err := userhome.Folder()
+	if err != nil {
+		return editor.Editor{}, err
+	}
+	return editor.Choose(read.Editor, config.File(home))
 }
 
 // FindProgram answers what there is of a program with what is confirmed now.

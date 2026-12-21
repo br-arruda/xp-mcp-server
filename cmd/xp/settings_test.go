@@ -22,7 +22,7 @@ const sections = "| SECTION | HEADING |\n| --- | --- |\n| acceptance_criteria | 
 func programsOfTheTest(t *testing.T) string {
 	t.Helper()
 	shown := "\n| PROGRAM | CONFIRMED | PATH |\n| --- | --- | --- |\n"
-	for _, name := range []string{"git", "ps", "sh", "pre-commit"} {
+	for _, name := range []string{"git", "ps", "pre-commit"} {
 		path, err := exec.LookPath(name)
 		if err != nil {
 			path = "not found"

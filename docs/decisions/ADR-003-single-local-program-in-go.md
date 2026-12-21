@@ -4,7 +4,8 @@
 **Status:** Accepted — revised in place on 2026-12-16: the program runs the `git` of the machine, also
 for the network; no database driver; the person confirms the programs that it calls.
 Revised in place on 2026-12-17: `pre-commit`, only for who accepted the hooks of the records; a library of forms for
-the terminal, and one that shows markdown there
+the terminal, and one that shows markdown there.
+Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -17,7 +18,7 @@ machine, because it is a single binary.
   standard input and output, started by the assistant, and a command line over the same records.
 - The language is Go, with the official MCP SDK, distributed as a single binary.
 - The program runs the `git` of the machine, for the records and for their remote (ADR-011). It opens no
-  connection of its own. It also runs `sh`, to open the editor, and `ps` where there is no `/proc`.
+  connection of its own. It also runs `ps` where there is no `/proc`.
   It runs `pre-commit` only where the person accepted the hooks of the records (ADR-008): `xp setup`, which asks about its path, to
   download them, and each write to run them, with no network.
 - It calls each program by its full path, the one that the person confirmed. The first project of a host asks,
@@ -27,6 +28,15 @@ machine, because it is a single binary.
 - The confirmed path is compared with what the `PATH` finds. Another one is asked about, once for each path, and
   the confirmed one stays in use meanwhile. When the confirmed one is gone, nothing runs until another is
   confirmed.
+- The editor is not one of the programs that xp confirms: the person names it, in the table `[editor]` of the file of the
+  host, with `command` and `args`, or else in `EDITOR`. xp starts it itself, with `exec.Command` and no shell, on every
+  system, with the path of the file after the arguments. `EDITOR` is the program when its whole value is one, and
+  otherwise words that xp splits at the spaces outside quotes; nothing else in it is read. On Windows a `.cmd` or a
+  `.bat` can be started only by `cmd.exe`: xp writes the line, `cmd.exe /d /v:off /s /c ""<program>" "<arg>" "%XP_EDITED_FILE%""`,
+  given as it is through `SysProcAttr.CmdLine`, with the path of the file in that variable, and refuses an argument with a
+  `%`, a `"` or a line break, or that ends in `\`, and a program whose path has a `%`. `cmd.exe` is the one of `SystemRoot`. The step
+  that `xp setup` prints to open a file of settings names that editor, quoted for the shell of the system, or `vi`, or
+  `notepad` on Windows, when none is named. A `sh` that an older xp confirmed stays in the file, is read and is not used.
 - Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
   that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
   which an assistant gives only with the yes of the person.
@@ -41,6 +51,13 @@ machine, because it is a single binary.
 ## Alternatives considered
 - The first program that the `PATH` finds at each run — rejected because whoever changes the `PATH`, or a folder in
   it, would choose in silence what xp runs.
+- The editor through `sh -c`, as before — rejected: Windows has no `sh`, and the line of `EDITOR` ran as code of a shell. Through
+  PowerShell — rejected: it costs 135 to 220 ms a start, takes `EDITOR` as code of PowerShell, and still goes through `cmd.exe`
+  for a batch file, expanding `%OS%` (spike 150). The file of a batch editor written in the line of `cmd.exe`, as Go writes it for a
+  program — rejected: in a folder with a space 118 of 132 paths arrived broken, and a `&` in a name ran a command; with the
+  path in a variable, 132 of 132 arrived whole (spike 150).
+- `VISUAL` before `EDITOR`, as chezmoi and git read them — not adopted: xp read only `EDITOR` until now, a person who has both
+  would see another editor open with no word of it, and `[editor]` already names one for xp alone.
 - Refusing a path inside the repository of the code, or in a folder that others can write — rejected: where the
   programs are is the choice of the person.
 - A flag that accepts whatever is found — rejected because what is kept would not be what the person was shown.
@@ -61,6 +78,9 @@ machine, because it is a single binary.
 - The same core serves the MCP tools and the command line.
 - `git` has to be installed. The way to the remote and its credentials are the ones the person already
   has in it.
+- A value of `EDITOR` that only a shell understood, with a `$VAR`, a `~`, a pipe, a `;`, an assignment before the program
+  or a `\` that escapes, no longer opens: its first word is not found, and the message says that xp starts it with no shell
+  and how to name the editor in `[editor]`.
 - The binaries come from cross-compilation, with no cgo.
 - The forms add 2.5 MiB to the binary of a release, from 11.8 to 14.3, and nothing to the start of a command that asks nothing.
 - `glamour` adds 9.6 MiB to it, up to 23.9, and 13 ms to the start of every command, `xp mcp` too, on the machine where it was

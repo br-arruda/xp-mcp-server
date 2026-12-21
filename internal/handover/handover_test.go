@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
 )
 
 const (
@@ -133,7 +134,7 @@ func TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 	settings := filepath.Join(machine.Home, ".claude", "settings.json")
 	write(t, settings, `{"disabledMcpjsonServers": ["xp"]}`)
 	checkSteps(t, machine, handover.Step{What: "open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
-		State: handover.Disabled, Command: `"${EDITOR:-vi}" ` + settings})
+		State: handover.Disabled, Command: map[bool]string{true: "notepad ", false: "vi "}[runtime.GOOS == "windows"] + shell.Word(settings)})
 }
 
 func TestCodexIsInstalledWhenThePATHFindsItOrItsHomeHasMoreThanTheAgentsOfXP(t *testing.T) {
@@ -396,6 +397,7 @@ func TestATableOfAliasesOfVersionsIsReadAndIsNotXP(t *testing.T) {
 
 func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThatRefusesIt(t *testing.T) {
 	machine := aMachine(t, "claude")
+	machine.Editor = []string{filepath.Join(machine.Home, "my editor", "code"), "--wait"}
 	write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
 	refused := `{"disabledMcpjsonServers": ["xp"]}`
 	local, shared, user := filepath.Join(machine.Repository, ".claude", "settings.local.json"),
@@ -406,7 +408,7 @@ func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThat
 
 	takeOut := func(file string) handover.Step {
 		return handover.Step{What: "open " + file + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
-			State: handover.Disabled, Command: `"${EDITOR:-vi}" ` + file}
+			State: handover.Disabled, Command: shell.Word(machine.Editor[0]) + " --wait " + shell.Word(file)}
 	}
 	checkSteps(t, machine, takeOut(local), takeOut(shared))
 

@@ -1,0 +1,114 @@
+package editor_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/editor"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
+)
+
+func TestAValueIsSplitIntoWordsBySpacesOutsideQuotesAndNothingElseIsRead(t *testing.T) {
+	for value, want := range map[string][]string{
+		"code --wait":                  {"code", "--wait"},
+		"  hx\t":                       {"hx"},
+		`"/opt/My Editor/ed" -w`:       {"/opt/My Editor/ed", "-w"},
+		`'C:\Program Files\ed.exe' -n`: {`C:\Program Files\ed.exe`, "-n"},
+		`a"b c"d 'it"s' "it's"`:        {"ab cd", `it"s`, "it's"},
+		`ed ""`:                        {"ed", ""},
+		`$HOME/bin/ed ~/x a|b \ c`:     {"$HOME/bin/ed", "~/x", "a|b", `\`, "c"},
+	} {
+		got, err := editor.Split(value)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("Split(%q) = %q, %v; want %q", value, got, err, want)
+		}
+	}
+	for _, value := range []string{`"code --wait`, `ed 'a`} {
+		if got, err := editor.Split(value); err == nil {
+			t.Errorf("Split(%q) = %q, want a refusal of the quote that is not closed", value, got)
+		}
+	}
+}
+
+// executable puts at the path, with what the system adds to the name of a program, a file that the system takes for
+// one, and answers its path. It is never run.
+func executable(t *testing.T, path string) string {
+	t.Helper()
+	path = standin.Named(path)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestTheEditorOfTheConfigurationComesBeforeEDITOR(t *testing.T) {
+	t.Setenv("EDITOR", "vi")
+	chosen, err := editor.Choose(editor.Editor{Program: "code", Args: []string{"--wait"}}, "/etc/xp/config.toml")
+	if err != nil || !slices.Equal(chosen.Words(), []string{"code", "--wait"}) {
+		t.Errorf("Choose = %q, %v; want code --wait, of the configuration", chosen.Words(), err)
+	}
+}
+
+func TestEDITORIsTheWholeValueWhenItIsAProgramAndOtherwiseItsWords(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "my editors")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	whole := executable(t, filepath.Join(folder, "ed --wait"))
+	for value, want := range map[string][]string{
+		whole:                {whole},
+		"code --wait":        {"code", "--wait"},
+		`"` + whole + `" -n`: {whole, "-n"},
+	} {
+		t.Setenv("EDITOR", value)
+		chosen, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
+		if err != nil || !slices.Equal(chosen.Words(), want) {
+			t.Errorf("Choose with EDITOR=%q = %q, %v; want %q", value, chosen.Words(), err, want)
+		}
+	}
+}
+
+func TestWithNoEditorTheMessageSaysBothWaysToNameOne(t *testing.T) {
+	t.Setenv("EDITOR", "")
+	_, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
+	if err == nil || err.Error() != "there is no editor to open; name one with command and args in the table [editor] of /etc/xp/config.toml, or set EDITOR" {
+		t.Errorf("Choose with no editor: %v", err)
+	}
+	t.Setenv("EDITOR", `"code --wait`)
+	if _, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml"); err == nil ||
+		err.Error() != `EDITOR is "\"code --wait", and it has a " that is not closed; correct it, or name the editor with command and args in the table [editor] of /etc/xp/config.toml` {
+		t.Errorf("Choose with a quote that is not closed: %v", err)
+	}
+}
+
+func TestTheEditorIsStartedItselfWithThePathOfTheFileAfterItsArguments(t *testing.T) {
+	program := executable(t, filepath.Join(t.TempDir(), "ed"))
+	cmd, err := editor.Editor{Program: program, Args: []string{"--wait", "a b"}}.Command(t.Context(), "/x/it's & $HOME.md")
+	if err != nil || cmd.Path != program || !slices.Equal(cmd.Args, []string{program, "--wait", "a b", "/x/it's & $HOME.md"}) {
+		t.Errorf("Command = %v %q, %v; want %s with its arguments and the file", cmd.Path, cmd.Args, err, program)
+	}
+}
+
+func TestAnEditorThatIsNotFoundSaysThatXPStartsItWithNoShell(t *testing.T) {
+	t.Setenv("EDITOR", "$HOME/bin/ed -f")
+	chosen, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = chosen.Command(t.Context(), "/x/a.md")
+	if err == nil || !strings.HasPrefix(err.Error(), `the editor "$HOME/bin/ed" of EDITOR="$HOME/bin/ed -f" cannot be started: `) ||
+		!strings.HasSuffix(err.Error(), "; xp starts the first word of EDITOR as a program, with no shell, so a $, a ~ or a | in it is not read; "+
+			"set EDITOR to a program and its arguments, or name the editor with command and args in the table [editor] of /etc/xp/config.toml") {
+		t.Errorf("an editor of EDITOR that is not found: %v", err)
+	}
+	chosen, err = editor.Choose(editor.Editor{Program: "none-such-editor"}, "/etc/xp/config.toml")
+	if err == nil {
+		_, err = chosen.Command(t.Context(), "/x/a.md")
+	}
+	if err == nil || !strings.HasPrefix(err.Error(), `the editor "none-such-editor" of the table [editor] of /etc/xp/config.toml cannot be started: `) {
+		t.Errorf("an editor of the configuration that is not found: %v", err)
+	}
+}

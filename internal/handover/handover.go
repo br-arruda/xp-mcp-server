@@ -45,6 +45,8 @@ type Machine struct {
 	// Command starts the program: its name, or its full path when the PATH does not find it by that name.
 	Command string
 	InPath  func(program string) bool
+	// Editor is the program and the arguments of the editor that the person named, and nothing when they named none.
+	Editor []string
 }
 
 // Steps answers what is left for the person, leaving out what is done and the assistants that are not installed.

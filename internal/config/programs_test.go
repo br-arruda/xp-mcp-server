@@ -48,22 +48,26 @@ func contentOf(t *testing.T, path string) string {
 func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *testing.T) {
 	const mine = "# mine\nremote = \"/b\" # there\n\n[projects.\"acme/repo/sample\"]\nfolder = '/a'\n"
 	for name, test := range map[string]struct{ before, after string }{
-		"no file":            {"", "[programs]\ngit = \"/new/git\"\nsh = \"/bin/sh\"\ndeclined = [\"/x/git\"]\n"},
-		"no table":           {mine, mine + "\n[programs]\ngit = \"/new/git\"\nsh = \"/bin/sh\"\ndeclined = [\"/x/git\"]\n"},
-		"no end of line":     {"remote = \"/b\"", "remote = \"/b\"\n\n[programs]\ngit = \"/new/git\"\nsh = \"/bin/sh\"\ndeclined = [\"/x/git\"]\n"},
-		"the lines of CR LF": {"# a\r\nremote = \"/b\"\r\n", "# a\r\nremote = \"/b\"\r\n\r\n[programs]\r\ngit = \"/new/git\"\r\nsh = \"/bin/sh\"\r\ndeclined = [\"/x/git\"]\r\n"},
+		"no file":            {"", "[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
+		"no table":           {mine, mine + "\n[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
+		"no end of line":     {"remote = \"/b\"", "remote = \"/b\"\n\n[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
+		"the lines of CR LF": {"# a\r\nremote = \"/b\"\r\n", "# a\r\nremote = \"/b\"\r\n\r\n[programs]\r\ngit = \"/new/git\"\r\npre-commit = \"/bin/pre-commit\"\r\ndeclined = [\"/x/git\"]\r\n"},
 		"the table in the middle": {
 			"[programs] # of xp\n# the good one\ngit   = '/old/git' # chosen\ndeclined = [\n  \"/y/git\", # no\n]\n\n" + mine[strings.Index(mine, "["):],
-			"[programs] # of xp\nsh = \"/bin/sh\"\n# the good one\ngit   = \"/new/git\" # chosen\ndeclined = [\"/x/git\", \n  \"/y/git\", # no\n]\n\n" + mine[strings.Index(mine, "["):],
+			"[programs] # of xp\npre-commit = \"/bin/pre-commit\"\n# the good one\ngit   = \"/new/git\" # chosen\ndeclined = [\"/x/git\", \n  \"/y/git\", # no\n]\n\n" + mine[strings.Index(mine, "["):],
 		},
-		"a header at the end, and an empty list": {"[programs]", "[programs]\ngit = \"/new/git\"\nsh = \"/bin/sh\"\ndeclined = [\"/x/git\"]\n"},
+		"a header at the end, and an empty list": {"[programs]", "[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
 		"the same words in a later table": {
 			"[programs]\nps = \"/bin/ps\"\n\n[projects.\"acme/repo/sample\"]\nfolder = \"/a\"\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
-			"[programs]\ngit = \"/new/git\"\nsh = \"/bin/sh\"\ndeclined = [\"/x/git\"]\nps = \"/bin/ps\"\n\n[projects.\"acme/repo/sample\"]\nfolder = \"/a\"\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
+			"[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\nps = \"/bin/ps\"\n\n[projects.\"acme/repo/sample\"]\nfolder = \"/a\"\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
+		},
+		"a shell that an older xp confirmed": {
+			"[programs]\nsh = \"/bin/sh\"\n",
+			"[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\nsh = \"/bin/sh\"\n",
 		},
 		"already there": {
-			"[programs]\ndeclined = [ ]\nsh = \"/bin/sh\"\ngit = \"/new/git\"\n",
-			"[programs]\ndeclined = [\"/x/git\" ]\nsh = \"/bin/sh\"\ngit = \"/new/git\"\n",
+			"[programs]\ndeclined = [ ]\npre-commit = \"/bin/pre-commit\"\ngit = \"/new/git\"\n",
+			"[programs]\ndeclined = [\"/x/git\" ]\npre-commit = \"/bin/pre-commit\"\ngit = \"/new/git\"\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -71,18 +75,18 @@ func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *t
 			path := filepath.Join(home, ".config/xp/config.toml")
 			if test.before != "" {
 				// What is already there is as xp wrote it.
-				writeConfig(t, filepath.Join(home, ".config"), byXP(test.before, "/new/git", "/bin/sh", "/x/git"))
+				writeConfig(t, filepath.Join(home, ".config"), byXP(test.before, "/new/git", "/bin/pre-commit", "/x/git"))
 			}
 
 			for range 2 {
-				keep(t, home, map[string]string{"git": gittest.Whole("/new/git"), "sh": gittest.Whole("/bin/sh")}, gittest.Whole("/x/git"))
-				if got, want := contentOf(t, path), byXP(test.after, "/new/git", "/bin/sh", "/x/git"); got != want {
+				keep(t, home, map[string]string{"git": gittest.Whole("/new/git"), "pre-commit": gittest.Whole("/bin/pre-commit")}, gittest.Whole("/x/git"))
+				if got, want := contentOf(t, path), byXP(test.after, "/new/git", "/bin/pre-commit", "/x/git"); got != want {
 					t.Errorf("the file is\n%q\nwant\n%q", got, want)
 				}
 			}
 			choice := read(t, home).Programs
 			delete(choice.Kept, "ps")
-			if !maps.Equal(choice.Kept, map[string]string{"git": gittest.Whole("/new/git"), "sh": gittest.Whole("/bin/sh")}) || !slices.Contains(choice.Declined, gittest.Whole("/x/git")) {
+			if !maps.Equal(choice.Kept, map[string]string{"git": gittest.Whole("/new/git"), "pre-commit": gittest.Whole("/bin/pre-commit")}) || !slices.Contains(choice.Declined, gittest.Whole("/x/git")) {
 				t.Errorf("Read() answers %+v, want what was kept", choice)
 			}
 		})

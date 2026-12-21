@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
-	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/editor"
 )
 
 const draftNote = "What is in the editor is in .drafts, in the folder of the records, until it is written."
@@ -36,18 +36,16 @@ type editing struct {
 	settle func(path string, saved texts) (texts, error)
 	write  func(saved texts) (printed func() error, err error)
 	stdout io.Writer
+	editor editor.Editor
 }
 
 // The text the person saved is kept in its file whenever it is not written, so that it is never lost.
-func (e editing) run() error {
-	if os.Getenv("EDITOR") == "" {
-		return errors.New("there is no editor to open; set EDITOR, or " + e.otherwise)
+func (e editing) run() (err error) {
+	if e.editor, err = chosenEditor(); errors.Is(err, editor.ErrNone) {
+		return fmt.Errorf("%w, or %s", err, e.otherwise)
 	}
-	if err := settle("sh"); err != nil {
+	if err != nil {
 		return err
-	}
-	if err := program.Find("sh").Err(); err != nil {
-		return fmt.Errorf("the editor cannot be opened: %w", err)
 	}
 	path, err := e.draft()
 	if err != nil {
@@ -87,6 +85,16 @@ func (e editing) run() error {
 	}
 }
 
+// chosenEditor answers the editor only when it can be started, before anything is written for it.
+func chosenEditor() (editor.Editor, error) {
+	chosen, err := core.Editor()
+	if err != nil {
+		return editor.Editor{}, err
+	}
+	_, err = chosen.Command(context.Background(), "")
+	return chosen, err
+}
+
 func corrects(err error) bool {
 	_, ofFile := errors.AsType[core.NotAccepted](err)
 	_, ofFolder := errors.AsType[core.NotAcceptedIn](err)
@@ -116,7 +124,10 @@ func (e editing) open(path string, text texts, refused error) (texts, error) {
 			return nil, err
 		}
 	}
-	run := program.Command(context.Background(), "sh", "-c", os.Getenv("EDITOR")+` "$1"`, "sh", path)
+	run, err := e.editor.Command(context.Background(), path)
+	if err != nil {
+		return nil, err
+	}
 	run.Stdin, run.Stdout, run.Stderr = os.Stdin, fileOf(e.stdout), os.Stderr
 	started := time.Now()
 	failed := run.Run()
