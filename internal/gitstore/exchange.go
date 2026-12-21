@@ -258,7 +258,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 			defer func() { _ = lock.Close() }()
 		}
 	}
-	remote := newRemoteTime(limit)
+	remote := newAllowance(limit)
 	if err == nil {
 		err = s.meet(remote, now, asked, &out)
 	}
@@ -296,7 +296,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 
 // meet goes on until both sides have the same, or says why they cannot. The network is used with no
 // lock of xp, so what another command writes meanwhile goes in the next round.
-func (s Store) meet(remote *remoteTime, now, asked bool, out *Outcome) error {
+func (s Store) meet(remote *allowance, now, asked bool, out *Outcome) error {
 	if asked {
 		if err := s.conclude(out); err != nil {
 			return stuck{err}
@@ -334,7 +334,7 @@ func (s Store) meet(remote *remoteTime, now, asked bool, out *Outcome) error {
 	return errors.New("the remote kept changing while the commits were sent")
 }
 
-func (s Store) receive(remote *remoteTime, at position, fetches, asked bool, out *Outcome) error {
+func (s Store) receive(remote *allowance, at position, fetches, asked bool, out *Outcome) error {
 	var unreached error
 	if fetches {
 		unreached = s.fetch(remote, at)

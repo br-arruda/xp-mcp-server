@@ -2,7 +2,6 @@ package gitstore
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -20,8 +19,9 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-// hooksLimit is for all that runs while the lock is held once. What waits for the lock gives up after lockLimit, which has
-// to be longer.
+// hooksLimit is for all the times that the hooks run while the lock is held once. It counts nothing else that is done
+// under the lock, so that a loaded machine is not taken for hooks that hang. What waits for the lock gives up after
+// lockLimit, which has to be longer by what git does around the hooks.
 var hooksLimit = 20 * time.Second
 
 const checkFolder = "xp-check"
@@ -102,14 +102,12 @@ func (w writer) check(files []checked) (corrected map[string][]byte, err error) 
 			files[n].file += asData
 		}
 	}
-	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock}
+	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock, hooks: w.hooks}
 	defer func() { err = errors.Join(err, os.RemoveAll(room.root)) }()
 	if err := w.furnish(room, files); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithDeadline(context.Background(), w.hooksEnd)
-	defer cancel()
-	if err := room.runHooks(ctx, files); err != nil {
+	if err := room.runHooks(files); err != nil {
 		return nil, err
 	}
 	corrected = map[string][]byte{}
@@ -128,11 +126,11 @@ func (w writer) check(files []checked) (corrected map[string][]byte, err error) 
 			asGiven = append(asGiven, c)
 		}
 	}
-	return corrected, room.checkAsGiven(ctx, asGiven)
+	return corrected, room.checkAsGiven(asGiven)
 }
 
 // checkAsGiven is for the files whose correction is not taken: what will be committed was not there the last time.
-func (w writer) checkAsGiven(ctx context.Context, files []checked) error {
+func (w writer) checkAsGiven(files []checked) error {
 	if len(files) == 0 {
 		return nil
 	}
@@ -144,7 +142,7 @@ func (w writer) checkAsGiven(ctx context.Context, files []checked) error {
 	if err := w.stage(); err != nil {
 		return err
 	}
-	if err := w.runHooks(ctx, files, ofMarkdown...); err != nil {
+	if err := w.runHooks(files, ofMarkdown...); err != nil {
 		return err
 	}
 	for _, c := range files {
@@ -227,13 +225,13 @@ var (
 
 // runHooks ends with a time that corrects nothing, so that every search saw what is left there, however the hooks before
 // it changed the files or stopped the others. What a hook of markdown only complains of passes.
-func (w writer) runHooks(ctx context.Context, files []checked, skip ...string) error {
+func (w writer) runHooks(files []checked, skip ...string) error {
 	seen, err := w.run(nil, "write-tree")
 	if err != nil {
 		return err
 	}
 	for range 10 {
-		failed, err := w.runHooksOnce(ctx, skip)
+		failed, err := w.runHooksOnce(skip)
 		if err != nil {
 			return err
 		}
@@ -268,7 +266,9 @@ func (w writer) runHooks(ctx context.Context, files []checked, skip ...string) e
 	return couldNotRun("they go on changing the files, each time that they run; correct them in " + correctHooks)
 }
 
-func (w writer) runHooksOnce(ctx context.Context, skip []string) ([]failure, error) {
+func (w writer) runHooksOnce(skip []string) ([]failure, error) {
+	ctx, stop := w.hooks.spend()
+	defer stop()
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
 	// No network is used while the lock is held, so what is not downloaded yet is not here.
 	const nowhere = "http://127.0.0.1:1"

@@ -350,6 +350,17 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 	}
 }
 
+func TestTheLimitOfTheHooksCountsOnlyTheTimeThatTheyRun(t *testing.T) {
+	store, root, _ := withHooks(t)
+	gitstore.HooksTakeOnly(t, 2000)
+	// What git does under the lock before the hooks takes as long as a loaded machine may.
+	gittest.BeforeGit(t, "--allow-empty --message", "sleep 3")
+
+	mustWrite(t, store, "more", story, before+"more  \n")
+
+	checkContent(t, root, story, before+"more\n")
+}
+
 func onlyGit(t *testing.T) string {
 	t.Helper()
 	first, _, _ := strings.Cut(strings.SplitAfterN(os.Getenv("PATH"), ":", 2)[1], ":")

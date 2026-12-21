@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -132,7 +131,7 @@ func (s Store) locked(act func(writer) error) error {
 	if err != nil {
 		return err
 	}
-	w := writer{Store: s, lock: lock, hooksEnd: time.Now().Add(hooksLimit), ignored: map[string]bool{}}
+	w := writer{Store: s, lock: lock, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}}
 	for range 10 {
 		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
@@ -144,8 +143,8 @@ func (s Store) locked(act func(writer) error) error {
 type writer struct {
 	Store
 	lock *os.File
-	// When the hooks have to end, whatever they check and however many times.
-	hooksEnd time.Time
+	// What is left for the hooks to run, whatever they check and however many times.
+	hooks *allowance
 	// The records that the person ignores and that the write changes; the others stay ignored.
 	ignored map[string]bool
 }
