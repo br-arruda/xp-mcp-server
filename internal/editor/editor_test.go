@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/editor"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestAValueIsSplitIntoWordsBySpacesOutsideQuotesAndNothingElseIsRead(t *testing.T) {
@@ -32,9 +33,11 @@ func TestAValueIsSplitIntoWordsBySpacesOutsideQuotesAndNothingElseIsRead(t *test
 	}
 }
 
-// executable puts a program that does nothing at the path.
+// executable puts at the path, with what the system adds to the name of a program, a file that the system takes for
+// one, and answers its path. It is never run.
 func executable(t *testing.T, path string) string {
 	t.Helper()
+	path = standin.Named(path)
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}

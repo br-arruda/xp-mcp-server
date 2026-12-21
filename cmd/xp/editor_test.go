@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,9 +38,6 @@ func standInEditor(t *testing.T, edits ...edit) {
 // standInEditorThat makes the editor of the person a program that does the play.
 func standInEditorThat(t *testing.T, play standin.Play) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("xp opens the editor through sh, which Windows does not have; story 155 brings the tests of the editor to Windows")
-	}
 	t.Setenv("EDITOR", standin.Program(t, filepath.Join(t.TempDir(), "editor"), play))
 	t.Setenv("TMPDIR", t.TempDir())
 }
