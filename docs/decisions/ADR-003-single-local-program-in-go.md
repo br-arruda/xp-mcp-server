@@ -37,8 +37,8 @@ machine, because it is a single binary.
   `SysProcAttr.CmdLine`, with the path of the file in that variable, and refuses an argument with a `%`, a `"` or a
   line break, or that ends in `\`, and a program whose path has a `%`. `cmd.exe` is the one of `SystemRoot`. The step
   that `xp setup` prints to open a file of settings names that editor, quoted for the shell of the system, or `vi`, or
-  `notepad` on Windows, when none is named. A `sh` that an older xp confirmed stays in the file, is read and is not
-  used.
+  `notepad` on Windows, when none is named or the one named cannot be started. A `sh` that an older xp confirmed stays
+  in the file, is read and is not used.
 - Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
   that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
   which an assistant gives only with the yes of the person.
