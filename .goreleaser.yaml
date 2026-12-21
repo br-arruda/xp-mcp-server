@@ -9,8 +9,9 @@ builds:
     goarch: [amd64, arm64]
 
 changelog:
-  use: github
-  # One person writes this project, and the author's e-mail stays off the public release page.
+  # The job that builds the files cannot give the tag to GitHub, so the commits are read from the clone.
+  use: git
+  # The line that the releases already published have.
   format: "{{ .SHA }}: {{ .Message }}"
   groups:
     - title: Features
