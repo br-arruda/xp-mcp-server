@@ -22,30 +22,35 @@ type Editor struct {
 // ErrNone is of a host where the person named no editor.
 var ErrNone = errors.New("there is no editor to open")
 
-// Choose answers the editor of the configuration, or else the one of EDITOR. configFile is where the configuration
-// is, to tell the person how to name one there.
+// Choose answers the editor of the configuration, or else the one of VISUAL, or else the one of EDITOR, as git and
+// chezmoi read them. configFile is where the configuration is, to tell the person how to name one there.
 func Choose(configured Editor, configFile string) (Editor, error) {
 	inTheConfiguration := "name the editor with command and args in the table [editor] of " + configFile
 	if configured.Program != "" {
 		configured.namedIn = "the table [editor] of " + configFile
 		return configured, nil
 	}
-	value := os.Getenv("EDITOR")
+	variable := "VISUAL"
+	value := os.Getenv(variable)
 	if value == "" {
-		return Editor{}, fmt.Errorf("%w; name one with command and args in the table [editor] of %s, or set EDITOR", ErrNone, configFile)
+		variable = "EDITOR"
+		value = os.Getenv(variable)
 	}
-	chosen := Editor{Program: value, namedIn: fmt.Sprintf("EDITOR=%q", value),
-		otherwise: "xp starts the first word of EDITOR as a program, with no shell, so a $, a ~ or a | in it is not read; " +
-			"set EDITOR to a program and its arguments, or " + inTheConfiguration}
+	if value == "" {
+		return Editor{}, fmt.Errorf("%w; name one with command and args in the table [editor] of %s, or set VISUAL or EDITOR", ErrNone, configFile)
+	}
+	chosen := Editor{Program: value, namedIn: fmt.Sprintf("%s=%q", variable, value),
+		otherwise: "xp starts the first word of " + variable + " as a program, with no shell, so a $, a ~ or a | in it is not read; " +
+			"set " + variable + " to a program and its arguments, or " + inTheConfiguration}
 	if _, err := exec.LookPath(value); err == nil {
 		return chosen, nil
 	}
 	words, err := Split(value)
 	if err != nil {
-		return Editor{}, fmt.Errorf("EDITOR is %q, and %w; correct it, or %s", value, err, inTheConfiguration)
+		return Editor{}, fmt.Errorf("%s is %q, and %w; correct it, or %s", variable, value, err, inTheConfiguration)
 	}
 	if len(words) == 0 {
-		return Editor{}, fmt.Errorf("EDITOR is %q, which names no program; set it to a program and its arguments, or %s", value, inTheConfiguration)
+		return Editor{}, fmt.Errorf("%s is %q, which names no program; set it to a program and its arguments, or %s", variable, value, inTheConfiguration)
 	}
 	chosen.Program, chosen.Args = words[0], words[1:]
 	return chosen, nil

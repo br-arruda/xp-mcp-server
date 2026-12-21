@@ -44,7 +44,8 @@ func executable(t *testing.T, path string) string {
 	return path
 }
 
-func TestTheEditorOfTheConfigurationComesBeforeEDITOR(t *testing.T) {
+func TestTheEditorOfTheConfigurationComesBeforeVISUALAndEDITOR(t *testing.T) {
+	t.Setenv("VISUAL", "hx")
 	t.Setenv("EDITOR", "vi")
 	chosen, err := editor.Choose(editor.Editor{Program: "code", Args: []string{"--wait"}}, "/etc/xp/config.toml")
 	if err != nil || !slices.Equal(chosen.Words(), []string{"code", "--wait"}) {
@@ -52,7 +53,23 @@ func TestTheEditorOfTheConfigurationComesBeforeEDITOR(t *testing.T) {
 	}
 }
 
+func TestVISUALComesBeforeEDITORAndIsTakenAsEDITORIs(t *testing.T) {
+	t.Setenv("VISUAL", "code --wait")
+	t.Setenv("EDITOR", "vi")
+	chosen, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
+	if err != nil || !slices.Equal(chosen.Words(), []string{"code", "--wait"}) {
+		t.Errorf("Choose = %q, %v; want code --wait, of VISUAL", chosen.Words(), err)
+	}
+	t.Setenv("VISUAL", "$HOME/ed")
+	chosen, _ = editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
+	if _, err := chosen.Command(t.Context(), "/x/a.md"); err == nil || !strings.HasPrefix(err.Error(), `the editor "$HOME/ed" of VISUAL="$HOME/ed" cannot be started: `) ||
+		!strings.Contains(err.Error(), "xp starts the first word of VISUAL as a program, with no shell") {
+		t.Errorf("an editor of VISUAL that is not found: %v", err)
+	}
+}
+
 func TestEDITORIsTheWholeValueWhenItIsAProgramAndOtherwiseItsWords(t *testing.T) {
+	t.Setenv("VISUAL", "")
 	folder := filepath.Join(t.TempDir(), "my editors")
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
@@ -71,10 +88,11 @@ func TestEDITORIsTheWholeValueWhenItIsAProgramAndOtherwiseItsWords(t *testing.T)
 	}
 }
 
-func TestWithNoEditorTheMessageSaysBothWaysToNameOne(t *testing.T) {
+func TestWithNoEditorTheMessageSaysTheThreeWaysToNameOne(t *testing.T) {
+	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "")
 	_, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
-	if err == nil || err.Error() != "there is no editor to open; name one with command and args in the table [editor] of /etc/xp/config.toml, or set EDITOR" {
+	if err == nil || err.Error() != "there is no editor to open; name one with command and args in the table [editor] of /etc/xp/config.toml, or set VISUAL or EDITOR" {
 		t.Errorf("Choose with no editor: %v", err)
 	}
 	t.Setenv("EDITOR", `"code --wait`)
@@ -93,6 +111,7 @@ func TestTheEditorIsStartedItselfWithThePathOfTheFileAfterItsArguments(t *testin
 }
 
 func TestAnEditorThatIsNotFoundSaysThatXPStartsItWithNoShell(t *testing.T) {
+	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "$HOME/bin/ed -f")
 	chosen, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
 	if err != nil {

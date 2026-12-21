@@ -44,7 +44,8 @@ func runWithBuiltBinary(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := errors.Join(os.Setenv("EDITOR", editor), os.Setenv("TMPDIR", temporary)); err != nil {
+	// VISUAL comes before EDITOR, and would be the editor of the person.
+	if err := errors.Join(os.Unsetenv("VISUAL"), os.Setenv("EDITOR", editor), os.Setenv("TMPDIR", temporary)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}

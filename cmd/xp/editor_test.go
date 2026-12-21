@@ -227,7 +227,7 @@ func TestEditWithoutFieldFlagsAndWithoutAnEditorRefusesSayingToSetItOrToUseTheFl
 	stdout, stderr, status := runXP(t, checkout, "edit", "1")
 
 	want := "xp edit: there is no editor to open; name one with command and args in the table [editor] of " + configFile() +
-		", or set EDITOR, or give the fields to change as flags\n"
+		", or set VISUAL or EDITOR, or give the fields to change as flags\n"
 	if stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp edit without EDITOR: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
 	}
@@ -383,7 +383,7 @@ func TestEditTextSavedWithoutAChangeOrWithoutAnEditorWritesNothingAndSaysSo(t *t
 		status                       int
 	}{
 		{"unchanged", "one that changes nothing", `Nothing changed in the text of iteration 1; nothing was written.` + "\n", "", 0},
-		{"no editor", "", "", "xp edit: there is no editor to open; name one with command and args in the table [editor] of %s, or set EDITOR, " +
+		{"no editor", "", "", "xp edit: there is no editor to open; name one with command and args in the table [editor] of %s, or set VISUAL or EDITOR, " +
 			"or give the text with --from\n", 1},
 	} {
 		t.Run(run.name, func(t *testing.T) {
@@ -769,4 +769,19 @@ func TestAnEDITORThatOnlyAShellWouldRunIsRefusedSayingThatXPStartsItWithNoShell(
 		!strings.Contains(stderr, "with no shell") || strings.Contains(stderr, "kept in") || stdout != "" || status != 1 {
 		t.Errorf("xp edit with EDITOR of a shell: printed %q, error output %q, exit status %d; want the refusal before any draft", stdout, stderr, status)
 	}
+}
+
+func TestVISUALIsTheEditorBeforeEDITOR(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	program, heard := editorThatHears(t, filepath.Join(t.TempDir(), "visual"))
+	t.Setenv("VISUAL", `"`+program+`" --wait`)
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "1")
+
+	if stdout != "Nothing changed in story 1; nothing was written.\n" || stderr != "" || status != 0 {
+		t.Errorf("xp edit with VISUAL and EDITOR: printed %q, error output %q, exit status %d", stdout, stderr, status)
+	}
+	checkHeard(t, heard, "--wait")
 }
