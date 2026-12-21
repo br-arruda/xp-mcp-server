@@ -69,8 +69,12 @@ jobs:
               - TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart
               - TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine
               - TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain
+              # Story 157: the refusal says xp.exe.
+              - TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeepsWhatWasTyped
               # Story 160.
               - TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage
+              # Story 160: Windows says of no file that it can be executed.
+              - TestAScriptIsExecutableInTheCopyAndAfterItIsWritten
               # Story 162.
               - TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne
           - part: cmd-2
@@ -79,6 +83,8 @@ jobs:
             skip:
               # Story 157.
               - TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole
+              # Story 157: the refusal says xp.exe.
+              - TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingAndKeepsThePersonsText
               # Story 165: xp takes the hook of git for one of pre-commit only when it can be executed, which Windows
               # does not say of a file.
               - TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace
@@ -98,6 +104,8 @@ jobs:
               - TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach
               # Story 160: one of its files has a line break in its name.
               - TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName
+              # Story 160: Windows keeps no mode that makes a draft of the person alone.
+              - TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothingChanged
           - part: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
