@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -864,7 +863,7 @@ func TestACommandKilledInTheNetworkStepLeavesWhatTheNextOneGoesOnFrom(t *testing
 			t.Fatal(err)
 		}
 		time.Sleep(time.Duration(10+round*20) * time.Millisecond)
-		_ = syscall.Kill(process.Process.Pid, syscall.SIGKILL)
+		_ = process.Process.Kill()
 		_ = process.Wait()
 
 		here.mustSync(t)

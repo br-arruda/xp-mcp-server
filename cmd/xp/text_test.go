@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -123,9 +122,7 @@ func TestEditTextFromAFileOfATextChangedMeanwhileWritesNothingAndSaysWhereTheTex
 	story := recordPath("feature-a/it01/S001.md")
 	version := versionOfText(t, checkout)
 	source := filepath.Join(t.TempDir(), "source")
-	if err := syscall.Mkfifo(source, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	makeNamedPipe(t, source)
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary, "edit", "text", "--from", source, "1")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = checkout, &stdout, &stderr

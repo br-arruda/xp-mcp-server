@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -78,7 +77,7 @@ func moveToTheOther(tree fs.FS, file, line string) (gitstore.Change, error) {
 func writerProcess(root, name string, writes int) (*exec.Cmd, *bytes.Buffer) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWriterProcess$")
 	cmd.Env = append(os.Environ(), writerRoot+"="+root, fmt.Sprintf("GITSTORE_TEST_WRITES=%s:%d", name, writes))
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	inAGroupOfItsOwn(cmd)
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output
 	return cmd, &output
@@ -168,12 +167,12 @@ func writeUntilKilled(t *testing.T, root, name string, alone, afterOne bool) []s
 		waitUntil(t, "a write is accepted", func() bool { return len(accepted(contentOf(t, said))) > 0 })
 	}
 	time.Sleep(time.Duration(10+rand.IntN(60)) * time.Millisecond)
-	killed := -process.Process.Pid
 	if alone {
-		killed = process.Process.Pid
-	}
-	if err := syscall.Kill(killed, syscall.SIGKILL); err != nil {
-		t.Fatal(err)
+		if err := process.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		killWithAllThatItStarted(t, process)
 	}
 	_ = process.Wait()
 	all := contentOf(t, said)
