@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"maps"
 	"os"
 	"os/exec"
@@ -12,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
@@ -281,7 +281,7 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 		"SKIP="+strings.Join(skip, ","), "GIT_ALLOW_PROTOCOL=file", "GOPROXY=off",
 		"http_proxy="+nowhere, "https_proxy="+nowhere, "HTTP_PROXY="+nowhere, "HTTPS_PROXY="+nowhere, "no_proxy=", "NO_PROXY=")
 	if w.lock != nil {
-		cmd.ExtraFiles = []*os.File{w.lock}
+		spikeos.KeepOpenIn(cmd, w.lock)
 	}
 	inItsOwnGroup(cmd)
 	output, err := cmd.CombinedOutput()
@@ -308,8 +308,7 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 
 // inItsOwnGroup makes all that the program starts end with it.
 func inItsOwnGroup(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	spikeos.InItsOwnGroup(cmd, false)
 	cmd.WaitDelay = time.Second
 }
 

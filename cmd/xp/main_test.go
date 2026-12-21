@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -315,7 +315,7 @@ func TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeep
 	session := startServer(t, checkout)
 	opened, saving := filepath.Join(t.TempDir(), "opened"), filepath.Join(t.TempDir(), "saving")
 	for _, fifo := range []string{opened, saving} {
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		if err := spikeos.Mkfifo(fifo); err != nil {
 			t.Fatal(err)
 		}
 	}

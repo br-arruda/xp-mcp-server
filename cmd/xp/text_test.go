@@ -1,11 +1,11 @@
 package main_test
 
 import (
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -123,7 +123,7 @@ func TestEditTextFromAFileOfATextChangedMeanwhileWritesNothingAndSaysWhereTheTex
 	story := recordPath("feature-a/it01/S001.md")
 	version := versionOfText(t, checkout)
 	source := filepath.Join(t.TempDir(), "source")
-	if err := syscall.Mkfifo(source, 0o600); err != nil {
+	if err := spikeos.Mkfifo(source); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr strings.Builder

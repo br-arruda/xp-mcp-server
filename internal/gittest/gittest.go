@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -39,11 +40,16 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	// No test leaves this host: what is not a folder or a server of the test itself is refused by git.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:http")
 	// The path of git stays the same when BeforeGit changes what is there.
-	folder := t.TempDir()
-	if err := os.Symlink(pathOfGit(t), filepath.Join(folder, "git")); err != nil {
-		t.Fatal(err)
+	if spikeHelpers() {
+		// The spike looks past the helper: the home of Windows, and the git of the PATH as it is.
+		t.Setenv("USERPROFILE", home)
+	} else {
+		folder := t.TempDir()
+		if err := os.Symlink(pathOfGit(t), filepath.Join(folder, "git")); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 	}
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
 	// What an earlier test of the same process read does not hold for this one.
 	program.Use(program.Choice{})
 	return home
@@ -53,6 +59,11 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 func Programs(t *testing.T) string {
 	t.Helper()
 	return fmt.Sprintf("\n[hooks]\n\"~/.local/share/xp\" = false\n\n[programs]\ngit = %q\n", pathOfGit(t))
+}
+
+// spikeHelpers is true in the runs of the spike that skip what the helper cannot do on Windows, to see what fails after it.
+func spikeHelpers() bool {
+	return runtime.GOOS == "windows" && os.Getenv("XP_SPIKE_HELPERS") == "1"
 }
 
 func pathOfGit(t *testing.T) string {
@@ -98,6 +109,9 @@ func Git(t *testing.T, dir string, args ...string) string {
 // it calls. It is for a test that is isolated from the user.
 func BeforeGit(t *testing.T, command, script string) {
 	t.Helper()
+	if spikeHelpers() {
+		t.Skip("spike: BeforeGit puts a sh script in the place of git")
+	}
 	path, git := pathOfGit(t), filepath.Join(t.TempDir(), "git")
 	if err := os.Rename(path, git); err != nil {
 		t.Fatal(err)

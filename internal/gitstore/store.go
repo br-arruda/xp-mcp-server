@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"io/fs"
 	"maps"
 	"os"
@@ -15,7 +16,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -93,7 +93,7 @@ func (s Store) Read(read func(fs.FS) error) error {
 			return err
 		}
 	}
-	lock, err := takeLock(s.git(lockFile), os.O_RDONLY, syscall.LOCK_SH)
+	lock, err := takeLock(s.git(lockFile), os.O_RDONLY, spikeos.LockSH)
 	if errors.Is(err, fs.ErrNotExist) {
 		return read(os.DirFS(s.Path()))
 	}
@@ -127,7 +127,7 @@ func (s Store) locked(act func(writer) error) error {
 	if err := os.MkdirAll(s.git(), 0o700); err != nil {
 		return err
 	}
-	lock, err := takeLock(s.git(lockFile), os.O_RDWR|os.O_CREATE, syscall.LOCK_EX)
+	lock, err := takeLock(s.git(lockFile), os.O_RDWR|os.O_CREATE, spikeos.LockEX)
 	if err != nil {
 		return err
 	}

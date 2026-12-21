@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"io/fs"
 	"maps"
 	"os"
@@ -12,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
@@ -83,16 +83,16 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 // The folder is what is locked, because the file is replaced, and one more file would be left among those of
 // the person. The system frees the lock when the process ends.
 func lockFolder(path string) (*os.File, error) {
-	folder, err := os.Open(path)
+	folder, err := spikeos.OpenFolderToLock(path)
 	if err != nil {
 		return nil, err
 	}
 	for {
-		err := syscall.Flock(int(folder.Fd()), syscall.LOCK_EX)
+		err := spikeos.Flock(folder, spikeos.LockEX)
 		if err == nil {
 			return folder, nil
 		}
-		if !errors.Is(err, syscall.EINTR) {
+		if !errors.Is(err, spikeos.ErrInterrupted) {
 			return nil, errors.Join(err, folder.Close())
 		}
 	}

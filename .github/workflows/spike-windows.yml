@@ -1,0 +1,200 @@
+name: spike-windows
+
+# The spike of the port to Windows: probes that run on a Windows machine, in a branch that is never merged.
+on:
+  push:
+    branches: ['spike/**']
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: suite ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: raw-all, helpers: '0', run: 'Test', packages: './cmd/... ./internal/... ./skills/...' }
+          - { name: helpers-cmd-1, helpers: '1', run: '^TestA', packages: './cmd/...' }
+          - { name: helpers-cmd-2, helpers: '1', run: '^Test[B-R]', packages: './cmd/...' }
+          - { name: helpers-cmd-3, helpers: '1', run: '^Test[S-Z]', packages: './cmd/...' }
+          - { name: helpers-core-1, helpers: '1', run: '^TestA', packages: './internal/core/...' }
+          - { name: helpers-core-2, helpers: '1', run: '^Test[B-Z]', packages: './internal/core/...' }
+          - { name: helpers-gitstore-1, helpers: '1', run: '^TestA', packages: './internal/gitstore/...' }
+          - { name: helpers-gitstore-2, helpers: '1', run: '^Test[B-S]', packages: './internal/gitstore/...' }
+          - { name: helpers-gitstore-3, helpers: '1', run: '^Test[T-Z]', packages: './internal/gitstore/...' }
+          - { name: helpers-rest, helpers: '1', run: 'Test', packages: './internal/config/... ./internal/deprecation/... ./internal/handover/... ./internal/program/... ./internal/records/... ./internal/server/... ./skills/...' }
+    env:
+      XP_SPIKE_HELPERS: ${{ matrix.helpers }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: vet
+        if: matrix.name == 'raw-all'
+        continue-on-error: true
+        shell: cmd
+        run: go vet ./...
+      # cmd keeps the bytes of the output as they are, and sets no HOME as the bash of the runner does.
+      - name: test
+        continue-on-error: true
+        shell: cmd
+        run: go test -json -count=1 -vet=off -timeout 20m -run "${{ matrix.run }}" ${{ matrix.packages }} > test.json 2> test.err
+      - name: summary
+        if: always()
+        shell: cmd
+        run: |
+          type test.err
+          go run ./spikes/windows/summarize ${{ matrix.name }} test.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suite-${{ matrix.name }}
+          path: |
+            test.json
+            test.err
+
+  probes:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: build
+        shell: cmd
+        run: |
+          go build -o spikes\windows\bin\probe.exe ./spikes/windows/probe
+          go build -o spikes\windows\bin\xp.exe ./cmd/xp
+      - name: what the runner has
+        if: always()
+        shell: cmd
+        run: |
+          ver
+          for %%p in (git sh bash ps pre-commit powershell pwsh node npm python pip mise code vim notepad taskkill) do @(echo SPIKE-00: where %%p & where %%p 2>&1)
+          echo SPIKE-00: PATH=%PATH%
+      - name: xp itself
+        if: always()
+        shell: cmd
+        run: |
+          spikes\windows\bin\xp.exe --version
+          spikes\windows\bin\xp.exe --help
+      - name: 02 locks
+        if: always()
+        timeout-minutes: 3
+        shell: cmd
+        run: spikes\windows\bin\probe.exe locks
+      - name: 03 tree of processes
+        if: always()
+        timeout-minutes: 5
+        shell: cmd
+        run: spikes\windows\bin\probe.exe tree
+      - name: 04 git and NUL
+        if: always()
+        timeout-minutes: 3
+        shell: cmd
+        run: spikes\windows\bin\probe.exe gitnul
+      - name: 06 args and executable
+        if: always()
+        timeout-minutes: 3
+        shell: cmd
+        run: spikes\windows\bin\probe.exe args
+      - name: 07 open files
+        if: always()
+        timeout-minutes: 5
+        shell: cmd
+        run: spikes\windows\bin\probe.exe open-files
+      - name: 10 links
+        if: always()
+        timeout-minutes: 5
+        shell: cmd
+        run: spikes\windows\bin\probe.exe links
+      - name: 12 terminal, from cmd
+        if: always()
+        timeout-minutes: 2
+        shell: cmd
+        run: spikes\windows\bin\probe.exe terminal
+      - name: 12 terminal, from pwsh
+        if: always()
+        timeout-minutes: 2
+        shell: pwsh
+        run: spikes\windows\bin\probe.exe terminal
+      - name: 12 terminal, from bash
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: spikes/windows/bin/probe.exe terminal
+
+  editor:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: 05 editor
+        shell: cmd
+        run: |
+          go build -o spikes\windows\bin\probe.exe ./spikes/windows/probe
+          spikes\windows\bin\probe.exe editor
+
+  mise:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          install: false
+          cache: false
+      - name: 08 mise
+        shell: pwsh
+        run: ./spikes/windows/mise.ps1
+
+  assistants:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: install
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          npm install -g @anthropic-ai/claude-code @openai/codex 2>&1 | Select-Object -Last 8
+          foreach ($name in 'claude', 'codex') { Get-Command $name -All -ErrorAction SilentlyContinue | ForEach-Object { "SPIKE-09: $name is $($_.Source)" } }
+      - name: 09 Claude Code
+        if: always()
+        timeout-minutes: 4
+        shell: pwsh
+        run: ./spikes/windows/assistants.ps1 claude
+      - name: 09 Codex
+        if: always()
+        timeout-minutes: 4
+        shell: pwsh
+        run: ./spikes/windows/assistants.ps1 codex
+      - name: 09 what they wrote
+        if: always()
+        timeout-minutes: 2
+        shell: pwsh
+        run: ./spikes/windows/assistants.ps1 show
+
+  hooks:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: 11 hooks of the records
+        shell: pwsh
+        run: ./spikes/windows/hooks.ps1

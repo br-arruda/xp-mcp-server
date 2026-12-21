@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"net/url"
 	"os"
 	"os/exec"
@@ -13,7 +14,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -55,14 +55,13 @@ func (s Store) reach(ctx context.Context, variables, args []string) error {
 	cmd.Dir, cmd.Env = s.root, variables
 	// Without a terminal, nothing that git starts can ask the person there; and the whole group ends
 	// together, because a connection that hangs is of a child of git.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	spikeos.InItsOwnGroup(cmd, true)
 	// A connection of ssh that is kept for the next command keeps the output of git open.
 	cmd.WaitDelay = time.Second
 	_, err := runCommand(cmd, args[0])
 	if ctx.Err() != nil {
 		if cmd.Process != nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			spikeos.KillGroup(cmd)
 		}
 		return errNoAnswer
 	}
@@ -280,11 +279,11 @@ func (s Store) networkLock(wait bool) (*os.File, error) {
 		return nil, err
 	}
 	for deadline := time.Now().Add(lockLimit); ; {
-		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err := spikeos.Flock(file, spikeos.LockEX|spikeos.LockNB)
 		if err == nil {
 			return file, nil
 		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+		if !errors.Is(err, spikeos.ErrWouldBlock) && !errors.Is(err, spikeos.ErrInterrupted) {
 			return nil, errors.Join(err, file.Close())
 		}
 		if !wait || time.Now().After(deadline) {

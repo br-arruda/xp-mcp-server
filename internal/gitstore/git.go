@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -125,7 +126,7 @@ func (w writer) runWith(variables []string, stdin []byte, args ...string) (strin
 	cmd.Stdin = bytes.NewReader(stdin)
 	// The lock goes along, so that a git that outlives a killed xp still keeps the next one waiting.
 	if w.lock != nil {
-		cmd.ExtraFiles = []*os.File{w.lock}
+		spikeos.KeepOpenIn(cmd, w.lock)
 	}
 	return runCommand(cmd, args[0])
 }

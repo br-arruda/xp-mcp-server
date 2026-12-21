@@ -3,6 +3,7 @@ package gitstore_test
 import (
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -10,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -228,7 +228,7 @@ func holdFor(t *testing.T, h host, file string, hold time.Duration) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+	if err := spikeos.Flock(lock, spikeos.LockEX); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
@@ -863,7 +863,7 @@ func TestACommandKilledInTheNetworkStepLeavesWhatTheNextOneGoesOnFrom(t *testing
 			t.Fatal(err)
 		}
 		time.Sleep(time.Duration(10+round*20) * time.Millisecond)
-		_ = syscall.Kill(process.Process.Pid, syscall.SIGKILL)
+		_ = spikeos.KillAlone(process)
 		_ = process.Wait()
 
 		here.mustSync(t)

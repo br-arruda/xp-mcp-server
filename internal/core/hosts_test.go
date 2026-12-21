@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"maps"
 	"math/rand/v2"
 	"os"
@@ -13,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -94,14 +94,15 @@ func (m *manyHosts) interrupt(name, role string) {
 	m.as(name)
 	var said strings.Builder
 	process := exec.Command(os.Args[0], "-test.run=^TestProcessOfARole$")
-	process.Dir, process.Stdout, process.SysProcAttr = m.checkout, &said, &syscall.SysProcAttr{Setpgid: true}
+	process.Dir, process.Stdout = m.checkout, &said
+	spikeos.InAGroupOfTheTest(process)
 	// Few items, so that the hosts start the same ones.
 	process.Env = append(os.Environ(), processRole+"="+role, processStart+"=0", processVersion+"="+fmt.Sprint(1+m.random.IntN(2)))
 	if err := process.Start(); err != nil {
 		m.Fatal(err)
 	}
 	time.Sleep(time.Duration(m.random.IntN(400)) * time.Millisecond)
-	_ = syscall.Kill(-process.Process.Pid, []syscall.Signal{syscall.SIGINT, syscall.SIGKILL}[m.random.IntN(2)])
+	_ = spikeos.KillGroupOfTheTest(process, m.random.IntN(2) == 0)
 	if err := process.Wait(); err != nil {
 		m.interrupted++
 	}

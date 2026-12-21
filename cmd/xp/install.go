@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"io"
 	"io/fs"
 	"maps"
@@ -12,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/skills"
@@ -86,7 +86,7 @@ func installSkill(name string, told *core.Setup) error {
 	if err := os.MkdirAll(skillsFolder(home), 0o755); err != nil {
 		return err
 	}
-	held, err := lockSkills(home, syscall.LOCK_EX)
+	held, err := lockSkills(home, spikeos.LockEX)
 	if err != nil {
 		return err
 	}
@@ -119,18 +119,18 @@ var errSkillsHeld = errors.New("another xp is installing a skill")
 // skills, and the system frees the lock when the run ends, killed or not. With LOCK_NB it answers errSkillsHeld
 // at once when another run holds it.
 func lockSkills(home string, how int) (*os.File, error) {
-	folder, err := os.Open(skillsFolder(home))
+	folder, err := spikeos.OpenFolderToLock(skillsFolder(home))
 	if err != nil {
 		return nil, err
 	}
 	for {
-		err := syscall.Flock(int(folder.Fd()), how)
+		err := spikeos.Flock(folder, how)
 		switch {
 		case err == nil:
 			return folder, nil
-		case errors.Is(err, syscall.EWOULDBLOCK):
+		case errors.Is(err, spikeos.ErrWouldBlock):
 			return nil, errors.Join(errSkillsHeld, folder.Close())
-		case !errors.Is(err, syscall.EINTR):
+		case !errors.Is(err, spikeos.ErrInterrupted):
 			return nil, errors.Join(err, folder.Close())
 		}
 	}

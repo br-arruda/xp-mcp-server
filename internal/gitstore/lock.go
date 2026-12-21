@@ -5,12 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
@@ -35,11 +35,11 @@ func takeLock(path string, flags, how int) (*os.File, error) {
 		return nil, err
 	}
 	for deadline := time.Now().Add(lockLimit); ; time.Sleep(retryTime) {
-		err := syscall.Flock(int(file.Fd()), how|syscall.LOCK_NB)
+		err := spikeos.Flock(file, how|spikeos.LockNB)
 		if err == nil {
 			return file, nil
 		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+		if !errors.Is(err, spikeos.ErrWouldBlock) && !errors.Is(err, spikeos.ErrInterrupted) {
 			return nil, errors.Join(err, file.Close())
 		}
 		if time.Now().After(deadline) {

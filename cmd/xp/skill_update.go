@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/spikeos"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -154,7 +154,7 @@ func updateTheSkills(name string, stderr io.Writer) error {
 	if err != nil || len(skillsOfAnotherBuild(home)) == 0 {
 		return nil
 	}
-	held, err := lockSkills(home, syscall.LOCK_EX|syscall.LOCK_NB)
+	held, err := lockSkills(home, spikeos.LockEX|spikeos.LockNB)
 	if err != nil {
 		// A command never fails because of the skill, nor says anything while another run installs it.
 		return nil

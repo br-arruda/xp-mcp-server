@@ -1,0 +1,10 @@
+# Binaries that the probes are built into.
+*.exe
+*.test
+/bin/
+# What a run of the probes writes: outputs, archives and caches.
+/out/
+*.log
+*.json
+*.zip
+*.tmp
