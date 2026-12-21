@@ -2,12 +2,14 @@ package main_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestATextWithASecretOpensAgainWithItsLineAndIsWrittenWithoutIt(t *testing.T) {
@@ -55,7 +57,13 @@ func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing
 }
 
 func TestSetupDownloadsWhatAnAcceptedConfigurationNeedsAndTurnsOffHooksThatCannotRun(t *testing.T) {
-	checkout, root, calls := onANewHostWith(t, `[ ! -e "$0.off" ] || { echo no network; exit 3; }`)
+	checkout, root, calls := onANewHostWith(t, func(call *standin.Call) standin.Then {
+		if _, err := os.Stat(call.Program + ".off"); err != nil {
+			return standin.GoOn
+		}
+		call.Say("no network\n")
+		return standin.Exit(3)
+	})
 	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	mustWrite(t, preCommitOf(t)+".off", "")

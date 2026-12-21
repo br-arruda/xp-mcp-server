@@ -11,7 +11,7 @@ import (
 // assistantsOf gives the host Claude Code and Codex, with the files given, and puts this program in the PATH as xp.
 func assistantsOf(t *testing.T, claude, codex string) (checkout, home string) {
 	t.Helper()
-	checkout, root, calls := onANewHostWith(t, "")
+	checkout, root, calls := onANewHostWith(t, nil)
 	home = filepath.Dir(filepath.Dir(filepath.Dir(root)))
 	mustWrite(t, filepath.Join(home, ".claude.json"), claude)
 	mustWrite(t, filepath.Join(home, ".codex", "config.toml"), codex)
@@ -100,7 +100,7 @@ func TestSetupInJSONCarriesWhatOnlyThePersonCanDoWithItsStateAndCommand(t *testi
 }
 
 func TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt(t *testing.T) {
-	checkout, root, _ := onANewHostWith(t, "")
+	checkout, root, _ := onANewHostWith(t, nil)
 	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
 	mustWrite(t, filepath.Join(home, ".claude.json"), "{}")
 	itself, err := filepath.Abs(os.Args[0])

@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // atATerminal runs the built xp in a pseudo-terminal where the person writes the answers, and answers all that
@@ -49,15 +50,7 @@ func pathOf(t *testing.T, name string) string {
 // anotherGit puts a git of its own file in a folder.
 func anotherGit(t *testing.T, folder string) (path string) {
 	t.Helper()
-	real, err := filepath.EvalSymlinks(pathOf(t, "git"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	path = filepath.Join(folder, "git")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nexec "+real+" \"$@\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
 }
 
 func checkSeen(t *testing.T, seen string, status, wantStatus int, parts ...string) {
@@ -138,7 +131,7 @@ func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
 	mustRun(t, checkout, "create", "project", "feature-a")
 	kept, folder := pathOf(t, "git"), t.TempDir()
 	other := anotherGit(t, folder)
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	notice := "the PATH finds git at " + other + ", and xp goes on with " + kept
 
 	seen, status := atATerminal(t, checkout, "", "list projects")
@@ -186,7 +179,7 @@ func TestYesUsesTheOtherGitAndNoKeepsTheConfirmedOneInAnyCase(t *testing.T) {
 			if usesTheOther {
 				want = other
 			}
-			t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+			t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 			seen, status := atATerminal(t, checkout, answer+"\n", "create iteration First")
 
@@ -246,7 +239,7 @@ func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
 	mine := anotherGit(t, checkout)
-	t.Setenv("PATH", ".:"+os.Getenv("PATH"))
+	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_, stderr, status := runXP(t, checkout, "list", "projects")
 	checkSeen(t, stderr, status, 1, mine+" through a relative entry of the PATH", "--program git="+mine)
 

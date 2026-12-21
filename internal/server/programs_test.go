@@ -9,6 +9,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirmed(t *testing.T) {
@@ -55,12 +56,9 @@ func TestAnAnswerSaysThatAnotherGitWasFoundAndTheServerFollowsWhatIsConfirmedWhi
 		t.Fatal(err)
 	}
 	folder := t.TempDir()
-	other := filepath.Join(folder, "git")
-	if err := os.WriteFile(other, []byte("#!/bin/sh\nexec "+git+" \"$@\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	other := standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
 	checkout := gittest.NewCheckout(t, origin)
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	session := connect(t, checkout)
 	var answered struct {
 		ProgramNotices []string `json:"program_notices"`
