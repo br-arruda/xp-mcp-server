@@ -178,12 +178,19 @@ jobs:
             # The list, because asking for one release fails the same way when it is missing and when GitHub is in error.
             released="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
               --jq ".[] | select(.tag_name == \"$tag\" and (.draft | not)) | .tag_name")"
+            commit="$(cat "$tag/commit")"
             if [ -n "$released" ]; then
+              # A release that fails leaves no tag, so the run of the next push builds the same version from its
+              # own commit, and one of the two may have published it.
+              at="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)"
+              if [ "$at" != "$commit" ]; then
+                echo "::error::$tag is already released from the commit $at, and this run built $commit. Run all the jobs of this run again: they compute what is left to release."
+                exit 1
+              fi
               # A job run again after it failed on a later tag finds the earlier ones published.
-              echo "$tag already has its release: passed over."
+              echo "$tag already has its release, from the commit that this run built: passed over."
               continue
             fi
-            commit="$(cat "$tag/commit")"
             previous=()
             if [ -f "$tag/previous-tag" ]; then
               previous=(-f previous_tag_name="$(cat "$tag/previous-tag")")
