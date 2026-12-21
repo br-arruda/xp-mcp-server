@@ -267,7 +267,7 @@ const atOnce = 3 * time.Second
 
 func waitForEnter(path string) error {
 	if _, err := fmt.Fprintln(errorOutput, "The editor returned at once, with nothing changed. When you have saved and closed "+path+
-		`, press Enter here (with an EDITOR that waits, such as "codium --wait", there is no need to).`); err != nil {
+		`, press Enter here (with an editor that waits, such as "codium --wait", there is no need to).`); err != nil {
 		return err
 	}
 	if _, err := readLine(os.Stdin); err != nil {

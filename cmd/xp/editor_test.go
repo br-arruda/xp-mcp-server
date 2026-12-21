@@ -634,7 +634,7 @@ func TestAnEditorThatReturnsAtOnceMakesXPWaitForEnter(t *testing.T) {
 	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit 1")
 
 	checkSeen(t, printed, status, 0, "The editor returned at once, with nothing changed. When you have saved and closed "+mustRead(t, opened)+
-		", press Enter here (with an EDITOR that waits, such as \"codium --wait\", there is no need to).\n", "Story 1: Edited ")
+		", press Enter here (with an editor that waits, such as \"codium --wait\", there is no need to).\n", "Story 1: Edited ")
 	checkDrafts(t)
 }
 

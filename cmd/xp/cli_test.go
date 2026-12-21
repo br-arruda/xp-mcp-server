@@ -649,7 +649,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			[]string{"-project", "-iteration", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <title>\n",
 			[]string{"-project", "-iteration", "-uncertainties", "-time-box", "-priority", "-depends-on", "-theme", "-origin"}},
-		{[]string{"edit", "--help"}, "usage: xp edit [story|spike|bug] [flags] <number>\nWithout field flags it opens $EDITOR on the whole file of the item, the fields on top and the text below, and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written. " +
+		{[]string{"edit", "--help"}, "usage: xp edit [story|spike|bug] [flags] <number>\nWithout field flags it opens your editor on the whole file of the item, the fields on top and the text below, and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written. " +
 			"All the items of an iteration, or of the project, are opened together, as a folder, with \"xp edit iteration <number>\" and \"xp edit project\". " +
 			"The text alone of a story, a spike, a bug or an iteration is edited with \"xp edit text [story|spike|bug|iteration] <number>\", " +
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
@@ -657,9 +657,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"the heading of a section with \"xp edit settings --heading <text> <section>\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
 			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin", "-uncertainties", "-time-box", "-code"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|bug|iteration] [flags] <number>\n" +
-			"Without --from it opens $EDITOR on the text and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
-		{[]string{"edit", "iteration", "--help"}, "usage: xp edit iteration [flags] <number>\nIt opens $EDITOR on a copy of the folder", []string{"-project", "-output"}},
-		{[]string{"edit", "project", "--help"}, "usage: xp edit project [flags]\nIt opens $EDITOR on a copy of the folder", []string{"-project", "-output"}},
+			"Without --from it opens your editor on the text and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
+		{[]string{"edit", "iteration", "--help"}, "usage: xp edit iteration [flags] <number>\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
+		{[]string{"edit", "project", "--help"}, "usage: xp edit project [flags]\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|<section>\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language", "-heading"}},
 		{[]string{"move", "--help"}, "usage: xp move [story|spike|bug] [flags] <number>\n", []string{"-project", "-iteration"}},

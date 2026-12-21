@@ -15,7 +15,7 @@ func folderFlags(flags *flag.FlagSet) (project *string, output *outputFormat) {
 	return projectFlag(flags), outputFlag(flags)
 }
 
-const folderNote = "It opens $EDITOR on a copy of the folder, with the names that the files have among the records, and writes all that was saved " +
+const folderNote = "It opens your editor on a copy of the folder, with the names that the files have among the records, and writes all that was saved " +
 	"in one commit, or nothing; with --title it changes only the title of the iteration, and opens no editor. A new markdown file with a title and the sections of a story is a new story, one with the evidence of a bug and a name such as B9.md a new bug, and a new folder with such a README.md a new spike; " +
 	"xp gives the number when the name has none, or one that is taken. Of a file that is gone or has another name, it asks whether to delete the item or to bring the file back. " + draftNote
 

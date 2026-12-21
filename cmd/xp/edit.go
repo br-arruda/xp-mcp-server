@@ -30,7 +30,7 @@ func editItem(args []string, stdout io.Writer) error {
 	itemType, positional, err := parseItem(flags, args, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without field flags it opens $EDITOR on the whole file of the item, the fields on top and the text below, and writes what was saved. " + draftNote + " " +
+		asked.note = "Without field flags it opens your editor on the whole file of the item, the fields on top and the text below, and writes what was saved. " + draftNote + " " +
 			`All the items of an iteration, or of the project, are opened together, as a folder, with "xp edit iteration <number>" and "xp edit project". ` +
 			`The text alone of a story, a spike, a bug or an iteration is edited with "xp edit text [story|spike|bug|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +

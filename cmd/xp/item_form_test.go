@@ -560,7 +560,7 @@ func TestAtATerminalTheFormIsShownLeavesItsPlaceToTheEditorAndComesBack(t *testi
 		return writes(t, "", "Written\n")(call)
 	})
 
-	status := atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e $EDITOR", "\x05"},
+	status := atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e your editor", "\x05"},
 		[2]string{"Written", "\x03"}, [2]string{"What you wrote is lost", "\x03"})
 
 	if status != 130 {
@@ -576,7 +576,7 @@ func TestWithNoEditorTheKeyIsNotOfferedAndTheFormGoesOn(t *testing.T) {
 
 	stdout, _, _ := runXP(t, checkout, "create", "story")
 
-	if stdout != "Story 3 created in iteration 2.\n" || strings.Contains(person.seen.String(), "EDITOR") {
+	if stdout != "Story 3 created in iteration 2.\n" || strings.Contains(person.seen.String(), "ctrl+e") {
 		t.Errorf("printed %q; what was seen ends with\n%s", stdout, person.end())
 	}
 }

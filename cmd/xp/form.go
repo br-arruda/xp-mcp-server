@@ -67,7 +67,7 @@ func formKeys() *huh.KeyMap {
 	keys.Text.NewLine = key.NewBinding(key.WithKeys("enter", "ctrl+j"), key.WithHelp("enter", "new line"))
 	keys.Text.Next = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next"))
 	keys.Text.Submit = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "submit"))
-	keys.Text.Editor = key.NewBinding(key.WithKeys(editorKey), key.WithHelp(editorKey, "$EDITOR"))
+	keys.Text.Editor = key.NewBinding(key.WithKeys(editorKey), key.WithHelp(editorKey, "your editor"))
 	return keys
 }
 
