@@ -173,7 +173,7 @@ jobs:
               # They run in the part before this one.
               - TestWhat[A-H].*
           - part: rest
-            packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/server/ ./internal/standin/ ./internal/tree/ ./skills/
+            packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
             skip:
               # Story 157.
