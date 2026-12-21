@@ -12,12 +12,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const writerRoot = "GITSTORE_TEST_ROOT"
@@ -284,7 +286,12 @@ func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
 	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
 	started := filepath.Join(t.TempDir(), "started")
 	// What git reads from xp has to be all there before xp is killed.
-	beforeTheCommitOfXP(t, "cat > "+started+".paths; echo > "+started+"; sleep 0.5; exec < "+started+".paths")
+	beforeTheCommitOfXP(t, func(call *standin.Call) standin.Then {
+		call.ReadInput()
+		then := standin.Touch(started)(call)
+		call.Sleep(500 * time.Millisecond)
+		return then
+	})
 	process, _ := writerProcess(root, "killed", 1)
 	if err := process.Start(); err != nil {
 		t.Fatal(err)
@@ -302,13 +309,28 @@ func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
 }
 
 func TestAWriteThatMeetsAnotherGitIsDoneAgain(t *testing.T) {
-	for name, meets := range map[string]string{
-		"its lock on the index": "echo > index.lock; { sleep 0.1; rm index.lock; } > /dev/null 2>&1 &",
-		"its commit":            "echo \"fatal: cannot lock ref 'HEAD': is at 1 but expected 2\" >&2; exit 1",
+	for name, meets := range map[string]func(t *testing.T, call *standin.Call, root string) standin.Then{
+		"its lock on the index": func(t *testing.T, _ *standin.Call, root string) standin.Then {
+			lock := filepath.Join(root, ".git", "index.lock")
+			if err := os.WriteFile(lock, nil, 0o600); err != nil {
+				t.Error(err)
+			}
+			time.AfterFunc(100*time.Millisecond, func() { _ = os.Remove(lock) })
+			return standin.GoOn
+		},
+		"its commit": func(_ *testing.T, call *standin.Call, _ string) standin.Then {
+			return standin.Fail("fatal: cannot lock ref 'HEAD': is at 1 but expected 2\n", 1)(call)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root := sample(t)
-			beforeTheCommitOfXP(t, "cd "+filepath.Join(root, ".git")+"\nif [ ! -e once ]; then\necho > once\n"+meets+"\nfi\ncd "+store.Path())
+			var met atomic.Bool
+			beforeTheCommitOfXP(t, func(call *standin.Call) standin.Then {
+				if met.Swap(true) {
+					return standin.GoOn
+				}
+				return meets(t, call, root)
+			})
 
 			mustWrite(t, store, "change", story, before+"more\n")
 
@@ -321,7 +343,11 @@ func TestAWriteThatMeetsAnotherGitIsDoneAgain(t *testing.T) {
 func TestAReadDoesNotSeeAWriteThatGitStillRefuses(t *testing.T) {
 	store, _ := sample(t)
 	started := filepath.Join(t.TempDir(), "started")
-	beforeTheCommitOfXP(t, "echo > "+started+"; sleep 0.3; exit 1")
+	beforeTheCommitOfXP(t, func(call *standin.Call) standin.Then {
+		standin.Touch(started)(call)
+		call.Sleep(300 * time.Millisecond)
+		return standin.Exit(1)
+	})
 	refused := make(chan error)
 	go func() { refused <- write(store, "refused", story, "by xp") }()
 	waitForFile(t, started)
@@ -343,11 +369,14 @@ func TestAReadDoesNotSeeAWriteThatGitStillRefuses(t *testing.T) {
 func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	store, root := sample(t)
 	done := filepath.Join(t.TempDir(), "done")
-	editor := filepath.Join(t.TempDir(), "editor")
-	script := "#!/bin/sh\nwhile [ ! -e " + done + " ]; do sleep 0.02; done\necho by a person > \"$1\"\n"
-	if err := os.WriteFile(editor, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	editor := standin.Program(t, filepath.Join(t.TempDir(), "editor"), func(call *standin.Call) standin.Then {
+		for _, err := os.Stat(done); err != nil && call.Sleep(20*time.Millisecond); _, err = os.Stat(done) {
+		}
+		if err := os.WriteFile(call.Path(call.Args[len(call.Args)-1]), []byte("by a person\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+		return standin.Exit(0)
+	})
 	byHand(t, root, "sample/it01/notes.md", "mine")
 	gittest.Git(t, root, "add", "--all")
 	person := exec.Command("git", "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--all")

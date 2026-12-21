@@ -13,6 +13,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const (
@@ -467,16 +468,28 @@ func TestAWriteThatGitRefusesLeavesTheFilesAndTheIndexAsTheyWere(t *testing.T) {
 	}
 }
 
-// What the script does comes after xp wrote the files and before its git commits them.
-func beforeTheCommitOfXP(t *testing.T, script string) {
+// What the play does comes after xp wrote the files and before its git commits them.
+func beforeTheCommitOfXP(t *testing.T, play standin.Play) {
 	t.Helper()
-	gittest.BeforeGit(t, "commit --quiet --only", script)
+	gittest.BeforeGit(t, "commit --quiet --only", play)
+}
+
+// savedByAPerson is a play that writes the files as a person does meanwhile, and makes git refuse the commit.
+func savedByAPerson(t *testing.T, files ...string) standin.Play {
+	return func(*standin.Call) standin.Then {
+		for _, file := range files {
+			if err := os.WriteFile(file, []byte("mine\n"), 0o600); err != nil {
+				t.Error(err)
+			}
+		}
+		return standin.Exit(1)
+	}
 }
 
 func TestTheUndoOfARefusedWriteLeavesWhatAPersonSavedMeanwhile(t *testing.T) {
 	const created = "sample/it02/iteration.md"
 	store, root := sample(t)
-	beforeTheCommitOfXP(t, "cd "+store.Path()+"; echo mine > "+story+"; echo mine > "+created+"; exit 1")
+	beforeTheCommitOfXP(t, savedByAPerson(t, store.Path(story), store.Path(created)))
 
 	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
 		_, first := fs.ReadFile(tree, story)
@@ -496,7 +509,7 @@ func TestTheUndoOfARefusedWriteLeavesWhatAPersonSavedMeanwhile(t *testing.T) {
 
 func TestTheUndoOfARefusedMoveLeavesWhatAPersonPutInItsOldPlace(t *testing.T) {
 	store, root := sample(t)
-	beforeTheCommitOfXP(t, "echo mine > "+store.Path(story)+"; exit 1")
+	beforeTheCommitOfXP(t, savedByAPerson(t, store.Path(story)))
 
 	err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
 		return gitstore.Change{Message: "refused", Moves: []records.Move{{From: story, To: "sample/it01/S009.md"}}}, nil
@@ -516,8 +529,15 @@ func TestAChangeThatAPersonCommittedFirstIsWritten(t *testing.T) {
 			if changedByHand {
 				byHand(t, root, story, before+"by hand\n")
 			}
-			beforeTheCommitOfXP(t, "(unset GIT_DIR GIT_WORK_TREE GIT_LITERAL_PATHSPECS; cd "+root+
-				"; git -c user.name=a -c user.email=a@example.com commit --quiet --all --message mine)")
+			beforeTheCommitOfXP(t, func(*standin.Call) standin.Then {
+				// A person commits with the environment of the test, and not with the one that xp gives its git.
+				person := exec.Command("git", "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--quiet", "--all", "--message", "mine")
+				person.Dir = root
+				if output, err := person.CombinedOutput(); err != nil {
+					t.Errorf("the commit of the person: %v\n%s", err, output)
+				}
+				return standin.GoOn
+			})
 
 			err := write(store, "change", "sample/project.md", "---\nlanguage:\n---\n")
 
@@ -572,7 +592,11 @@ func TestGitDecidesWhenToCleanTheRepositoryAfterAWrite(t *testing.T) {
 func TestNoWriteWaitsForTheCleaning(t *testing.T) {
 	store, _ := sample(t)
 	started := filepath.Join(t.TempDir(), "started")
-	gittest.BeforeGit(t, "gc --auto", "echo > "+started+"; sleep 3 < /dev/null > /dev/null 2>&1 &")
+	gittest.BeforeGit(t, "gc --auto", func(call *standin.Call) standin.Then {
+		// As the cleaning of git does, it leaves at work a process that holds all that git was handed but its output.
+		call.LeaveBehind(standin.Left{For: 3 * time.Second, Detached: true})
+		return standin.Touch(started)(call)
+	})
 	start := time.Now()
 
 	mustWrite(t, store, "change", story, before+"one\n")
@@ -590,12 +614,14 @@ func TestTheConfigurationOfThePersonDoesNotDisturb(t *testing.T) {
 	store, root := newStore(t)
 	home := os.Getenv("HOME")
 	hooks := filepath.Join(home, "template", "hooks")
-	refusing := []byte("#!/bin/sh\nexit 1\n")
 	config := "[commit]\n\tgpgSign = true\n\ttemplate = /nowhere\n[gpg]\n\tprogram = false\n[core]\n\tautocrlf = true\n\thooksPath = " + hooks +
 		"\n\tattributesFile = " + home + "/attributes\n\texcludesFile = " + home + "/ignore\n[init]\n\ttemplateDir = " + filepath.Dir(hooks) +
 		"\n\tdefaultBranch = trunk\n[status]\n\tshowUntrackedFiles = no\n[user]\n\tuseConfigOnly = true\n"
-	if err := errors.Join(os.MkdirAll(hooks, 0o700), os.WriteFile(filepath.Join(hooks, "pre-commit"), refusing, 0o700),
-		os.WriteFile(filepath.Join(home, "config"), []byte(config), 0o600),
+	if err := os.MkdirAll(hooks, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	standin.Program(t, filepath.Join(hooks, "pre-commit"), func(*standin.Call) standin.Then { return standin.Exit(1) })
+	if err := errors.Join(os.WriteFile(filepath.Join(home, "config"), []byte(config), 0o600),
 		os.WriteFile(filepath.Join(home, "ignore"), []byte("*.md\n"), 0o600),
 		os.WriteFile(filepath.Join(home, "attributes"), []byte("*.md text eol=lf\n"), 0o600)); err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const otherHooks = "repos: [other]\n"
@@ -140,7 +141,12 @@ func TestAMergeThatBringsOtherHooksIsConcludedOnlyWithThemAccepted(t *testing.T)
 
 func TestAFileAtTheRootThatChangesDuringAWriteDoesNotGoToTheHooks(t *testing.T) {
 	store, root, preCommit := withHooks(t)
-	gittest.BeforeGit(t, "status", "echo 'repos: [other]' > "+filepath.Join(root, hooksFile))
+	gittest.BeforeGit(t, "status", func(*standin.Call) standin.Then {
+		if err := os.WriteFile(filepath.Join(root, hooksFile), []byte("repos: [other]\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+		return standin.GoOn
+	})
 
 	err := write(store, "more", story, before+"more\n")
 

@@ -13,13 +13,14 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 var binary string
 
 func TestMain(m *testing.M) {
-	os.Exit(runWithBuiltBinary(m))
+	os.Exit(standin.During(func() int { return runWithBuiltBinary(m) }))
 }
 
 // A test that reaches the editor without setting its own fails at once instead of opening the

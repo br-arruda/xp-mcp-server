@@ -8,10 +8,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const ofRepository = "acme/repo/"
@@ -354,7 +356,7 @@ func TestTheLimitOfTheHooksCountsOnlyTheTimeThatTheyRun(t *testing.T) {
 	store, root, _ := withHooks(t)
 	gitstore.HooksTakeOnly(t, 2000)
 	// What git does under the lock before the hooks takes as long as a loaded machine may.
-	gittest.BeforeGit(t, "--allow-empty --message", "sleep 3")
+	gittest.BeforeGit(t, "--allow-empty --message", standin.Take(3*time.Second))
 
 	mustWrite(t, store, "more", story, before+"more  \n")
 

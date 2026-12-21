@@ -129,7 +129,7 @@ func TestAStartThatWasLostIsToldByTheCommandAfterTheOneThatWasInterrupted(t *tes
 			checkout := startedOffline(t)
 			// The command stops where Ctrl-C would stop it while it sends what it joined.
 			t.Run("interrupted", func(t *testing.T) {
-				gittest.BeforeGit(t, "push", "kill -INT $PPID; exit 1")
+				gittest.BeforeGit(t, "push", interruptTheCaller(t))
 				interrupted(t, checkout)
 			})
 

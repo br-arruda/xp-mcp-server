@@ -6,12 +6,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +21,7 @@ import (
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // presses is a person who presses keys, given as a text with the name of the others between < and >. Nothing of it
@@ -324,8 +325,13 @@ func TestARefusalAtTheCreationGoesBackToTheFormWithEverythingFilledIn(t *testing
 					}
 					return
 				}
-				once := filepath.Join(t.TempDir(), "failed")
-				gittest.BeforeGit(t, "commit", "[ -e '"+once+"' ] || { touch '"+once+"'; echo 'no space left' >&2; exit 1; }")
+				var failed atomic.Bool
+				gittest.BeforeGit(t, "commit", func(call *standin.Call) standin.Then {
+					if failed.Swap(true) {
+						return standin.GoOn
+					}
+					return standin.Fail("no space left\n", 1)(call)
+				})
 			}
 
 			stdout, _, status := runXP(t, checkout, "create", "story")

@@ -6,6 +6,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestOfTwoItemsWithOneNumberTheOneNotSentYetTakesTheNextFreeOne(t *testing.T) {
@@ -127,7 +128,7 @@ func TestTheLinkToACommitOfThisHostIsGivenOnlyWhenItWasSent(t *testing.T) {
 			out = here.mustExchange(t)
 		} else {
 			t.Run("not sent", func(t *testing.T) {
-				gittest.BeforeGit(t, "push", "echo 'fatal: cut' >&2; exit 128")
+				gittest.BeforeGit(t, "push", standin.Fail("fatal: cut\n", 128))
 				out = here.Exchange()
 			})
 		}

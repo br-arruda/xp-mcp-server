@@ -4,6 +4,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // A loaded machine stretches what every limit that a person meets counts: the limits of git and of the lock count
@@ -14,7 +16,7 @@ import (
 func TestMain(m *testing.M) {
 	networkLimit, syncLimit, slow = time.Minute, time.Minute, time.Minute
 	hooksLimit, gitLimit, lockLimit = time.Minute, time.Minute, 2*time.Minute
-	os.Exit(m.Run())
+	os.Exit(standin.Main(m))
 }
 
 func WaitForGitOnly(t *testing.T, limit time.Duration) {

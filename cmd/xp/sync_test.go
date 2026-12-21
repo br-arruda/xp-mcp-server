@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const webRemote = "https://git.example.com/acme/records.git"
@@ -290,8 +292,14 @@ func TestACommandThatWritesGoesToTheRemoteOnlyAfterItsWriteExceptToStartAnItem(t
 	mustWrite(t, filepath.Join(checkout, "mine.md"), "\n## Acceptance criteria\n\nMine.\n")
 	mustWrite(t, filepath.Join(checkout, "more.md"), "\n## More\n")
 	called := filepath.Join(t.TempDir(), "called")
-	gittest.BeforeGit(t, "fetch", "echo fetch >>"+called)
-	gittest.BeforeGit(t, "commit --quiet", "echo commit >>"+called)
+	for at, says := range map[string]string{"fetch": "fetch\n", "commit --quiet": "commit\n"} {
+		gittest.BeforeGit(t, at, func(*standin.Call) standin.Then {
+			if err := appendTo(called, says); err != nil {
+				t.Error(err)
+			}
+			return standin.GoOn
+		})
+	}
 	standInEditor(t, `sed -i 's/works/is edited/' "$1"`)
 	for _, command := range [][]string{
 		{"edit", "--title", "Other", "1"}, {"edit", "--points", "3", "1"}, {"edit", "1"}, {"edit", "text", "--append", "--from", "more.md", "1"},
@@ -327,6 +335,15 @@ func mustRead(t *testing.T, path string) string {
 	return string(content)
 }
 
+func appendTo(file, text string) error {
+	end, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = end.WriteString(text)
+	return errors.Join(err, end.Close())
+}
+
 func TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne(t *testing.T) {
 	for name, at := range map[string]string{"while it joins": "update-ref -m xp: join HEAD", "while it sends": "push"} {
 		t.Run(name, func(t *testing.T) {
@@ -343,7 +360,7 @@ func TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne(t *tes
 			createStory(t, checkout, "From laptop")
 			on("desk")
 			t.Run("interrupted", func(t *testing.T) {
-				gittest.BeforeGit(t, at, "kill -INT $PPID; exit 1")
+				gittest.BeforeGit(t, at, interruptTheCaller(t))
 				if _, _, status := runBuiltXP(t, checkout, "backlog"); status == 0 {
 					t.Fatal("the command was not interrupted")
 				}

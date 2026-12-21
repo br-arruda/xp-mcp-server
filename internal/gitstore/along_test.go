@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // checkNoBlobHas looks at every object, also those that no commit has.
@@ -161,7 +162,7 @@ func TestWhatGitIgnoresArrivesAlsoWhenTheCommandIsKilledHalfWay(t *testing.T) {
 			byHand(t, here.root, arrival.from+"/.gitignore", ".secret\n")
 			byHand(t, here.root, arrival.from+"/.secret", "SECRET")
 			t.Run(name, func(t *testing.T) {
-				gittest.BeforeGit(t, "read-tree -i -m", "kill -9 $PPID; exit 1")
+				gittest.BeforeGit(t, "read-tree -i -m", standin.KillTheCaller)
 				if err := syncProcess(here, remote).Run(); err == nil {
 					t.Fatal("the command was not killed")
 				}

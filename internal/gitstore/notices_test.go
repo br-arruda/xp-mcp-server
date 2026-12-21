@@ -10,6 +10,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func untold(t *testing.T, h host) gitstore.Notices {
@@ -79,7 +80,7 @@ func TestWhatAKilledCommandJoinedIsStillTold(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			here, remote := withSomethingToTell(t)
 			t.Run("killed", func(t *testing.T) {
-				gittest.BeforeGit(t, at, "kill -9 $PPID; exit 1")
+				gittest.BeforeGit(t, at, standin.KillTheCaller)
 				if err := syncProcess(here, remote).Run(); err == nil {
 					t.Fatal("the command was not killed")
 				}
@@ -98,8 +99,15 @@ func TestWhatAKilledCommandJoinedIsStillTold(t *testing.T) {
 func TestAJoinThatAPersonWentOnFromIsStillTold(t *testing.T) {
 	here, remote := withSomethingToTell(t)
 	t.Run("killed", func(t *testing.T) {
-		gittest.BeforeGit(t, "push", "cp "+filepath.Join(here.root, ".git/xp-joining-before")+" "+filepath.Join(here.root, ".git/xp-joining")+"; kill -9 $PPID; exit 1")
-		gittest.BeforeGit(t, "update-ref -m xp: join HEAD", "cp "+filepath.Join(here.root, ".git/xp-joining")+" "+filepath.Join(here.root, ".git/xp-joining-before"))
+		joining, before := filepath.Join(here.root, ".git/xp-joining"), filepath.Join(here.root, ".git/xp-joining-before")
+		gittest.BeforeGit(t, "push", func(call *standin.Call) standin.Then {
+			copyFile(t, before, joining)
+			return standin.KillTheCaller(call)
+		})
+		gittest.BeforeGit(t, "update-ref -m xp: join HEAD", func(*standin.Call) standin.Then {
+			copyFile(t, joining, before)
+			return standin.GoOn
+		})
 		if err := syncProcess(here, remote).Run(); err == nil {
 			t.Fatal("the command was not killed")
 		}
@@ -119,7 +127,7 @@ func TestAJoinThatAPersonWentOnFromIsStillTold(t *testing.T) {
 func TestAnUndoneJoinLeavesNothingToTell(t *testing.T) {
 	here, _ := withSomethingToTell(t)
 	t.Run("refused", func(t *testing.T) {
-		gittest.BeforeGit(t, "update-ref -m xp: join HEAD", "echo refused >&2; exit 1")
+		gittest.BeforeGit(t, "update-ref -m xp: join HEAD", standin.Fail("refused\n", 1))
 		if out := here.Exchange(); out.Reason == "" {
 			t.Fatal("the join was not refused")
 		}
@@ -141,4 +149,15 @@ func TestAFileOfNoticesThatCannotBeReadStopsNoJoinAndIsWrittenAgain(t *testing.T
 	here.mustExchange(t)
 
 	checkUntold(t, here)
+}
+
+func copyFile(t *testing.T, from, to string) {
+	t.Helper()
+	content, err := os.ReadFile(from)
+	if err == nil {
+		err = os.WriteFile(to, content, 0o600)
+	}
+	if err != nil {
+		t.Error(err)
+	}
 }
