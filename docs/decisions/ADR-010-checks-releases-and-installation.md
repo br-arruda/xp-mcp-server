@@ -12,7 +12,7 @@ file inside it on Windows; the job of the analysis fails, with no analysis, when
 not pass, and `master` requires the job `Windows` too; and on 2026-12-21: the job `Windows` builds and vets every
 package and compiles the tests of all; and on 2026-12-21: the tests of every package run on Windows, in parts side by
 side, except the ones that the workflow names, and the job `Windows` waits for the parts and always runs, so that a
-cancelled run fails it
+cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -36,12 +36,13 @@ from `master` with a changelog, and for the installation with mise from the rele
   counted as the others, with no file left out of the analysis.
   `master` requires the three jobs before a merge, `check`, `SonarQube` and `Windows`, and a release waits for
   the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed or
-  was cancelled, and takes a skipped job for one that passed, also where `master` requires it. The job of the
-  analysis runs when a job that it waits for failed, unless the run was cancelled, and fails with no analysis when
-  `check` or `Windows` did not pass. And `Windows` is required by itself and always runs, for the run that is
-  cancelled after `check` passed and while the parts still ran: the job of the analysis is then skipped, and
-  `Windows`, which fails when the parts did not all pass, cancelled or not, holds the merge. No release is built in
-  either case.
+  was cancelled, and takes a skipped job for one that passed, also where `master` requires it. So neither
+  `Windows` nor the job of the analysis is ever skipped: both always run, also in a run that a person cancelled.
+  The job of the analysis fails with no analysis when `check` or `Windows` did not pass, cancelled or not; in a run
+  cancelled after both passed it analyses, and its result is the one of the analysis. And `Windows` is required by itself and fails when the parts did not all
+  pass, cancelled or not, for the run that is cancelled after `check` passed and while the parts still ran. The
+  jobs that build and publish a release have no such condition: they run only when all that they wait for passed,
+  so no release is built in either case.
 - **Workflows write releases,** so every action is pinned by the full commit of a released
   version and each job asks only for the permission it needs. No token of Sonar is stored: the
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
