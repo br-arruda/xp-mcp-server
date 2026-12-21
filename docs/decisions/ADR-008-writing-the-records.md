@@ -7,6 +7,7 @@ beside a person and other assistants that write them too.
 Revised in place on 2026-12-17: `xp setup` and its hooks, which what xp writes goes through too,
 and which run only as the person accepted them
 Revised in place on 2026-12-20: what the limit of the hooks counts
+Revised in place on 2026-12-21: what the lock is on Windows
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -123,7 +124,11 @@ saved after it looked. The records must be readable at every moment, and nobody'
   could not be committed. The content the write was made from is compared with the file again right
   before the new one takes its place; when it is another, the write is made again from what is there.
 - **One lock, of xp:** `flock` on `.git/xp-lock`, taken alone to write and shared to read. The system
-  frees it when the process ends, killed or not. No network is used while it is held (ADR-011).
+  frees it when the process ends, killed or not. No network is used while it is held (ADR-011). On Windows it is
+  `LockFileEx` on one byte far past the end of the same file, freed the same way: a lock there refuses the bytes
+  it covers to who reads or writes them through another handle, so it covers none that a file has. Every lock
+  of xp is taken in one place, `internal/lock`. On Linux and macOS it is `flock` on the same files and folders as
+  before, so that an xp of an earlier release and a later one, at work on the same machine, keep each other out.
 - **The git of a person is respected.** xp waits for another git at work in the repository, and removes
   only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and
   says how to go on.

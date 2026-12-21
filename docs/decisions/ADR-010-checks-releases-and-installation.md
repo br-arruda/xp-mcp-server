@@ -6,7 +6,9 @@ the hook before the push is gone, with the analysis run by hand; and on 2026-12-
 the instructions of the server say their version; and on 2026-12-20: what goes away warns for one release, and `xp setup` installs the skill and its agents in place of
 `xp install skill`, and the first command of a new build installs them again; and on 2026-12-20: the skill
 `<name>-backlog` comes with the skill; and on 2026-12-21: the files of a release are built by a job that cannot
-write, and the job that writes only publishes them
+write, and the job that writes only publishes them; and on 2026-12-21: a job runs on Windows the tests of the
+packages that pass there, and the analysis reads its coverage too; the lock of the folder of the skills is a
+file inside it on Windows
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -22,6 +24,10 @@ from `master` with a changelog, and for the installation with mise from the rele
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. `master` requires both jobs before a merge, and a
   release waits for both. The hooks before the commit stay; none runs before the push.
+  A third job, `Windows`, runs on that system the tests of the packages that build and pass there, named in the
+  workflow, starting with the locks: what xp asks of the system of Windows is proven only by a run on it. It
+  writes a coverage profile of its own, and the analysis waits for it and reads both, so that the files that only
+  Windows compiles are counted as the others, with no file left out of the analysis.
 - **Workflows write releases,** so every action is pinned by the full commit of a released
   version and each job asks only for the permission it needs. No token of Sonar is stored: the
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
@@ -96,7 +102,7 @@ from `master` with a changelog, and for the installation with mise from the rele
   program is told by the command that the skill says updates it, with the name the program was started by and the
   name of the skill, and by the kind of build: a development build and a release leave each other's skill alone,
   even under the same names. One run at a time installs a skill, holding the folder of the skills with a lock of
-  the system; a run that finds it held leaves the update to the other and says nothing. A skill whose link xp did not make is left, and the
+  the system, which on Windows, where no folder is locked, is of the file `.xp-lock` inside it; a run that finds it held leaves the update to the other and says nothing. A skill whose link xp did not make is left, and the
   line says why and how to install it. With no skill installed nothing is installed. `xp mcp` never writes them:
   its `program_notices` say that they are of another version and the command that installs them again. A run
   with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.

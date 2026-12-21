@@ -6,6 +6,7 @@ configuration. Revised in place on 2026-12-16: a file of each host says where th
 remote; the settings of a project are in its `project.md`; the texts of the items left the settings,
 since they are in the records; xp keeps in the file of the host the programs that the person confirms.
 Revised in place on 2026-12-17: the answer about the hooks
+Revised in place on 2026-12-21: what is locked to write the file of the host on Windows
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions and
@@ -30,7 +31,8 @@ what they answered.
   line, and xp never falls back to the default place.
 - The address of the remote becomes the `origin` of the repository of the records.
 - When xp writes a table, every other byte stays, comments and line ends included, and a link stays a link.
-  It replaces the file at once, under a lock. A broken file, or a table written in a way that xp does not
+  It replaces the file at once, under a lock of the folder of the file, since the file itself is replaced. Windows
+  locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays. A broken file, or a table written in a way that xp does not
   recognize, is refused and not written, and the message says what to write by hand.
 
 **Of the project:** `project.md`, among the records, answered and changed by `read_settings`,
