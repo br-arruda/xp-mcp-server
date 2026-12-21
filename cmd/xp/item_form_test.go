@@ -527,7 +527,8 @@ func TestAnEditorThatFailsIsToldInTheFormWhichKeepsTheText(t *testing.T) {
 
 	stdout, _, _ := runXP(t, checkout, "create", "story")
 
-	person.checkSeen("the editor failed: exit status 3", "your text is kept in ")
+	// The path is on a line of its own when a long one has no - to break at, as on Windows.
+	person.checkSeen("the editor failed: exit status 3", "your text is kept in")
 	if got := readItem(t, checkout, "3"); stdout != "Story 3 created in iteration 2.\n" || got.AcceptanceCriteria != "- [ ] One" {
 		t.Errorf("printed %q, and the criteria are %q", stdout, got.AcceptanceCriteria)
 	}

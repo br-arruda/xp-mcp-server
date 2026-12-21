@@ -86,7 +86,7 @@ func TestTheFolderOfAnIterationIsEditedWholeInOneCommit(t *testing.T) {
 		t.Errorf("xp edit iteration printed %q, exit status %d, want %q and 0", stdout, status, want)
 	}
 	folder, files, _ := strings.Cut(mustRead(t, opened), " ")
-	if name := `/\.drafts/feature-a-iteration-1-\d{8}-\d{6}-\d+$`; !regexp.MustCompile(name).MatchString(folder) || files != "K004/README.md K004/probe.py S001.md S002.md S003.md iteration.md " {
+	if name := `[/\\]\.drafts[/\\]feature-a-iteration-1-\d{8}-\d{6}-\d+$`; !regexp.MustCompile(name).MatchString(folder) || files != "K004/README.md K004/probe.py S001.md S002.md S003.md iteration.md " {
 		t.Errorf("the editor opened %s with %s, want %s with the records of the iteration", folder, files, name)
 	}
 	if want := "Warning: not in the copy, because they are not records: notes.md\n" +
