@@ -76,17 +76,17 @@ func configOf(t *testing.T) string {
 
 func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
-	git, ps, sh := pathOf(t, "git"), pathOf(t, "ps"), pathOf(t, "sh")
+	git, ps := pathOf(t, "git"), pathOf(t, "ps")
 	checkout := gittest.NewCheckout(t, origin)
 	mine := anotherGit(t, checkout)
 
-	seen, status := atATerminal(t, checkout, "./none\n./git\n\n\n", "create project feature-a")
+	seen, status := atATerminal(t, checkout, "./none\n./git\n\n", "create project feature-a")
 
-	checkSeen(t, seen, status, 0, "git ["+git+"]: ", checkout+"/none cannot be git: no such file or directory\n", "ps ["+ps+"]: ", "sh ["+sh+"]: ",
+	checkSeen(t, seen, status, 0, "git ["+git+"]: ", checkout+"/none cannot be git: no such file or directory\n", "ps ["+ps+"]: ",
 		"Project \"feature-a\" created.\n")
-	want := "[programs]\ngit = " + strconv.Quote(mine) + "\nps = " + strconv.Quote(ps) + "\nsh = " + strconv.Quote(sh) + "\ndeclined = [" + strconv.Quote(git) + "]\n"
-	if got := configOf(t); got != want {
-		t.Errorf("the configuration is %q, want %q", got, want)
+	want := "[programs]\ngit = " + strconv.Quote(mine) + "\nps = " + strconv.Quote(ps) + "\ndeclined = [" + strconv.Quote(git) + "]\n"
+	if got := configOf(t); got != want || strings.Contains(seen, "sh [") {
+		t.Errorf("the configuration is %q, want %q, and no question about sh in\n%s", got, want, seen)
 	}
 	seen, status = atATerminal(t, checkout, "", "create project feature-b")
 	if want := "Project \"feature-b\" created.\n"; !strings.HasSuffix(seen, want) || strings.Contains(seen, "[") || status != 0 {
@@ -310,22 +310,24 @@ func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
 	checkGit(t, checkout, mine)
 }
 
-func TestTheShellOfTheEditorIsSettledBeforeItOpens(t *testing.T) {
+func TestAShellThatAnOlderXPConfirmedIsNeitherAskedAboutNorShownNorUsedToOpenTheEditor(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
-	mustWrite(t, config, configOf(t)+"sh = \"/none/sh\"\n")
+	written := configOf(t) + "sh = \"/none/sh\"\n"
+	mustWrite(t, configFile(), written)
 	standInEditor(t)
 
-	if _, stderr, status := runXP(t, checkout, "list", "projects"); stderr != "" || status != 0 {
-		t.Errorf("a command that uses no shell: %q with exit status %d", stderr, status)
+	stdout, stderr, status := runXP(t, checkout, "edit", "1")
+	checkSeen(t, stdout+stderr, status, 0, "Nothing changed in story 1")
+	stdout, stderr, status = runXP(t, checkout, "show", "settings")
+	if strings.Contains(stdout, "| sh |") || stderr != "" || status != 0 {
+		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want no sh among the programs", stdout, stderr, status)
 	}
-	_, stderr, status := runXP(t, checkout, "edit", "1")
-	checkSeen(t, stderr, status, 1, "the editor cannot be opened: sh was confirmed at /none/sh, which is gone")
-	// The second Enter is for the editor, which returns at once.
-	seen, status := atATerminal(t, checkout, "\n\n", "edit 1")
-	checkSeen(t, seen, status, 0, "sh ["+pathOf(t, "sh")+"]: ", "Nothing changed in story 1")
+	_, stderr, status = runXP(t, checkout, "edit", "settings", "--program", "git="+pathOf(t, "git"))
+	if configOf(t) != written || stderr != "" || status != 0 {
+		t.Errorf("after a confirmation the configuration is %q (error output %q, exit status %d), want it as it was, sh with it", configOf(t), stderr, status)
+	}
 }
 
 func TestAWrongConfirmationChangesNothing(t *testing.T) {
@@ -339,8 +341,9 @@ func TestAWrongConfirmationChangesNothing(t *testing.T) {
 	}{
 		{[]string{"--program", "git"}, "use <name>=<path>", 2},
 		{[]string{"--program", "git=/none/git"}, filepath.FromSlash("/none/git") + " cannot be git: ", 1},
-		{[]string{"--program", "make=/bin/sh"}, "give one of git, ps, sh", 1},
-		{[]string{"--program", "sh=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
+		{[]string{"--program", "make=/bin/sh"}, "give one of git, ps, pre-commit", 1},
+		{[]string{"--program", "sh=/bin/sh"}, `xp does not use a program "sh"`, 1},
+		{[]string{"--program", "git=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
 	} {
 		_, stderr, status := runXP(t, checkout, append([]string{"edit", "settings"}, test.args...)...)
 		checkSeen(t, stderr, status, test.status, test.says)

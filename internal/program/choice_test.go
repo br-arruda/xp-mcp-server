@@ -113,7 +113,7 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 			t.Errorf("Full(%q) = %q, %v, want a refusal with %q", given, full, err, want)
 		}
 	}
-	if _, err := program.Full("make", path); err == nil || !strings.Contains(err.Error(), "git, ps, sh") {
+	if _, err := program.Full("make", path); err == nil || !strings.Contains(err.Error(), "git, ps, pre-commit") {
 		t.Errorf("Full() of another program: %v, want the ones that xp uses", err)
 	}
 }
