@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,6 +18,9 @@ import (
 // fileAfter pastes a command in a terminal and answers a file of the place where it ends.
 func fileAfter(t *testing.T, dir, command, file string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the test pastes in a sh the command that xp answers, and Windows has no sh; story 162 brings it to Windows")
+	}
 	cmd := exec.Command("sh", "-c", command+"\ncat "+file)
 	cmd.Dir = dir
 	output, err := cmd.Output()
