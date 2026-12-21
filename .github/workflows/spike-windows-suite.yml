@@ -1,7 +1,7 @@
 name: spike-windows-suite
 
 # The parts of the Windows job of ci.yml on a machine of Windows, in a branch that is never merged: which tests pass,
-# fail and are skipped there. Story 154: the tests that the job leaves to it run too.
+# fail and are skipped there. Story 155: the tests of the editor run too.
 on:
   push:
     branches: ['spike/windows-suite']
@@ -23,8 +23,7 @@ jobs:
           - id: cmd-1
             packages: ./cmd/xp/
             run: '^TestA'
-            skip: "^(TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingOutOfItsHome|\
-              TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame|\
+            skip: "^(TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame|\
               TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame|\
               TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart|\
               TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart|\
@@ -107,7 +106,7 @@ jobs:
             run: '^Test[^A-T]'
             skip: "^(TestWhat[A-H].*)$"
           - id: rest
-            packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
+            packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
             skip: "^(TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway|\
               TestAServerWhoseBinaryWasReplacedByAnotherVersionSaysInEachNoticeToRestartAndAsksTheNewOneOnce|\
