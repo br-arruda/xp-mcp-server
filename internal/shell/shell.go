@@ -26,8 +26,9 @@ func Word(word string) string {
 	switch {
 	case plainForWindows.MatchString(word):
 		return word
-	// Inside double quotes cmd changes %, and PowerShell $ and `; a name of Windows has no ".
-	case !strings.ContainsAny(word, "%$`\""):
+	// Inside double quotes PowerShell changes $ and `, and cmd only a % that closes the name of a variable it has; a
+	// name of Windows has no ".
+	case !strings.ContainsAny(word, "$`\""):
 		return `"` + word + `"`
 	}
 	// Only PowerShell takes single quotes, inside which nothing changes but '', which is one '.
