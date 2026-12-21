@@ -28,7 +28,7 @@ func newHosts(t *testing.T) hosts {
 // on answers a workspace as a new command of that host has.
 func (h hosts) on(t *testing.T, name string) core.Workspace {
 	t.Helper()
-	t.Setenv("HOME", h.homes[name])
+	gittest.UseHome(t, h.homes[name])
 	t.Setenv("XP_HOST", name)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h.homes[name], ".config"))
 	configure(t, fmt.Sprintf("remote = %q\n", h.remote))

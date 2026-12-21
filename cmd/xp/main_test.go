@@ -48,7 +48,7 @@ func runWithBuiltBinary(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	binary = filepath.Join(dir, "xp")
+	binary = filepath.Join(dir, standin.Named("xp"))
 	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "building xp: %v\n%s", err, output)
 		return 1

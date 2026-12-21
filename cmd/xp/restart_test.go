@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -37,7 +38,7 @@ func startedBy(t *testing.T, server *exec.Cmd) *mcp.ClientSession {
 
 func TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart(t *testing.T) {
 	folder := t.TempDir()
-	installed, next := filepath.Join(folder, "xp"), filepath.Join(folder, "xp.next")
+	installed, next := filepath.Join(folder, standin.Named("xp")), filepath.Join(folder, standin.Named("xp.next"))
 	buildRelease(t, installed, "0.8.0")
 	buildRelease(t, next, "0.9.0")
 	session := startedBy(t, exec.Command(installed, "mcp"))
@@ -54,7 +55,7 @@ func TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusal
 func TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart(t *testing.T) {
 	installs := t.TempDir()
 	for _, version := range []string{"0.8.0", "0.9.0"} {
-		buildRelease(t, filepath.Join(installs, version, "xp"), version)
+		buildRelease(t, filepath.Join(installs, version, standin.Named("xp")), version)
 	}
 	latest := filepath.Join(installs, "latest")
 	if err := os.Symlink("0.8.0", latest); err != nil {
@@ -70,7 +71,7 @@ func TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSays
 	if err := os.Rename(latest+".next", latest); err != nil {
 		t.Fatal(err)
 	}
-	assertToldToRestart(t, session, before, filepath.Join(latest, "xp"))
+	assertToldToRestart(t, session, before, filepath.Join(latest, standin.Named("xp")))
 }
 
 func assertToldToRestart(t *testing.T, session *mcp.ClientSession, before, started string) {
