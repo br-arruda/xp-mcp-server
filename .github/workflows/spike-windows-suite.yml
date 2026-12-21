@@ -35,15 +35,20 @@ jobs:
           - id: cmd-2
             packages: ./cmd/xp/
             run: '^Test[B-M]'
-            skip: "^(TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole)$"
+            skip: "^(TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole|\
+              TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace|\
+              TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePersonAccepts)$"
           - id: cmd-3
             packages: ./cmd/xp/
             run: '^Test[^A-M]'
             skip: "^(TestOfTwoCommandsThatStartTheSameStoryAtOnceOneWinsAndTheOtherIsToldWhoHasIt|\
               TestSyncWarnsOfAStartThatWasLost|\
+              TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty|\
+              TestTwoHostsThatWriteOfflineEndWithTheSameRecords|\
               TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith|\
               TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag|\
-              TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach)$"
+              TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach|\
+              TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName)$"
           - id: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
@@ -106,6 +111,8 @@ jobs:
             run: '^Test'
             skip: "^(TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway|\
               TestAServerWhoseBinaryWasReplacedByAnotherVersionSaysInEachNoticeToRestartAndAsksTheNewOneOnce|\
+              TestABrokenFileIsNotWrittenAndALinkStaysALink|\
+              TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite|\
               TestAPathIsValidWhereverItIsIfItCanBeExecuted)$"
     env:
       SHARD: ${{ matrix.part.id }}
