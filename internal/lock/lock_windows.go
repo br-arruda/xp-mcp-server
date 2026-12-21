@@ -3,6 +3,7 @@ package lock
 import (
 	"errors"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/windows"
 )
@@ -24,4 +25,12 @@ func take(file *os.File, mode Mode, wait bool) error {
 		return ErrHeld
 	}
 	return err
+}
+
+const lockOfAFolder = ".xp-lock"
+
+// OpenFolder opens what Take and Try lock for the folder at path. Windows locks no folder, so it is a file inside
+// it, which stays there: one that another process has open cannot be removed.
+func OpenFolder(path string) (*os.File, error) {
+	return os.OpenFile(filepath.Join(path, lockOfAFolder), os.O_RDWR|os.O_CREATE, 0o600)
 }

@@ -2,6 +2,7 @@ package lock_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,5 +83,56 @@ func TestAFileThatCannotBeLockedIsAnErrorAndNotALockHeld(t *testing.T) {
 		if err := take(closed, lock.Alone); err == nil || errors.Is(err, lock.ErrHeld) {
 			t.Errorf("%s of a closed file = %v, want an error that is not ErrHeld", name, err)
 		}
+	}
+}
+
+func folderOpened(t *testing.T, path string) *os.File {
+	t.Helper()
+	file, err := lock.OpenFolder(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	return file
+}
+
+func TestTheLockOfAFolderKeepsAnotherOutWhileAFileInItIsReplaced(t *testing.T) {
+	folder := t.TempDir()
+	holder, other := folderOpened(t, folder), folderOpened(t, folder)
+	if err := lock.Take(holder, lock.Alone); err != nil {
+		t.Fatalf("Take(Alone) of the free lock of a folder: %v", err)
+	}
+
+	if err := lock.Try(other, lock.Alone); !errors.Is(err, lock.ErrHeld) {
+		t.Errorf("Try(Alone) while another holds the lock of the folder = %v, want ErrHeld", err)
+	}
+	file := filepath.Join(folder, "config.toml")
+	for _, content := range []string{"first", "second"} {
+		if err := os.WriteFile(file+".new", []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(file+".new", file); err != nil {
+			t.Fatalf("a file of the folder was not replaced while the folder is locked: %v", err)
+		}
+		if read, err := os.ReadFile(file); err != nil || string(read) != content {
+			t.Errorf("ReadFile of a file of the locked folder = %q, %v, want %q", read, err, content)
+		}
+	}
+
+	if err := holder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Try(other, lock.Alone); err != nil {
+		t.Errorf("Try(Alone) after the holder closed the lock of the folder: %v", err)
+	}
+}
+
+func TestAFolderThatDoesNotExistHasNoLock(t *testing.T) {
+	file, err := lock.OpenFolder(filepath.Join(t.TempDir(), "missing"))
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("OpenFolder of a folder that does not exist = %v, want that it does not exist", err)
+	}
+	if file != nil {
+		_ = file.Close()
 	}
 }

@@ -26,3 +26,7 @@ func take(file *os.File, mode Mode, wait bool) error {
 		}
 	}
 }
+
+// OpenFolder opens what Take and Try lock for the folder at path. It is the folder itself, which every xp before
+// this one locks, and so no file of xp is left among those of the person.
+func OpenFolder(path string) (*os.File, error) { return os.Open(path) }
