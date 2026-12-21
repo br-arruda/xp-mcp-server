@@ -134,20 +134,30 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - **What xp starts under a limit or under the lock is never left at work unnoticed.** git and pre-commit start other
   programs: git its sh and its ssh, pre-commit each hook, and on Windows the git of the `PATH` is itself a program
   that starts git. So what ends at a limit, the 20 seconds of the hooks or the one of the network (ADR-011), is the
-  whole tree, and never the first program alone. Every program of this kind is started in one place, `internal/tree`.
+  whole tree, and never the first program alone. Three kinds of program are started in one place, `internal/tree`:
+  the gits that xp runs in the repository of the records, those of a write among them, the git of the network, and
+  `pre-commit run`. The others are started as before: `ps`, which looks for a living git under the lock, the
+  cleaning that git decides on after a write, and the `pre-commit install` and `install-hooks` of `xp setup`. None
+  of them was ever handed the lock on Linux or macOS either.
   The limits are the same on every system, and so is what xp says when one is reached.
-  - On Linux and macOS the program has a group of processes of its own, with no terminal. At the limit of the hooks
+  - On Linux and macOS a program that runs under a limit, and only such a one, has a group of processes of its own,
+    with no terminal. At the limit of the hooks
     the group is killed. At the one of the network it is asked to end, and what is left a second later is killed.
-    The lock of xp goes along with every git of a write and with pre-commit, so what outlives an xp that was killed
-    still keeps the next command waiting.
+    The lock of xp goes along with every git of a write and with `pre-commit run`, under a limit or not, so what
+    outlives an xp that was killed still keeps the next command waiting.
   - On Windows a lock is of the process that took it, and a program is started with no file but its three standard
     ones, so the lock goes along with nothing: a write starts git without it. What stands for it is a Job Object for
     each program, which only xp holds. The program is started suspended, put in the job and resumed, so nothing that
     it starts is in no job. The job is ended at the limit, and Windows closes it when xp ends, killed or not, which
-    ends all that is in it: nothing that was started so outlives xp, so nothing is left to wait for.
+    ends all that is in it: nothing that was started so outlives xp, so nothing is left to wait for. The job of a
+    command is also closed when the command returns, which ends whatever the command left at work in the
+    background; on Linux and macOS that goes on.
   - Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked
     takes its own lock files away, and one that ends at once may leave them, which the next command meets as those
-    of any git that was killed.
+    of any git that was killed. On Windows such a lock has no way out yet but its removal by hand: xp tells a git at
+    work from one that was left behind with `ps`, which does not answer there, so it takes the lock for one of a
+    git at work and refuses, until a later story tells them apart without `ps`. The end at once makes such a lock
+    likelier there.
   - The cleaning that git decides on after a write is started after the lock was given back, with no lock and in no
     job, so on every system it goes on after an xp that was killed.
 - **The git of a person is respected.** xp waits for another git at work in the repository, and removes
@@ -231,7 +241,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
   xp still has it open, so one command may fail then with the error of the system, having changed nothing. This
   was reasoned from the code and proven by no run, since no test makes the window happen; nothing closes it.
 - An xp that is killed on Windows in the instant between the start of a program and its job leaves that program
-  suspended and in no job: it does nothing, and stays until the person ends it. Go starts no program inside a job.
+  suspended and in no job: it runs nothing, and stays until the person ends it. Until then it holds its working
+  folder, which is one of the repository of the records, and Windows lets nobody rename or remove that folder. Go
+  starts no program inside a job.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the
