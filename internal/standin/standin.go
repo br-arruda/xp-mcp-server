@@ -63,7 +63,7 @@ func built() (string, error) {
 			run.err = errors.New("a stand-in is built by go, which was not found when the tests started")
 			return
 		}
-		run.program = filepath.Join(run.folder, named("standin"))
+		run.program = filepath.Join(run.folder, Named("standin"))
 		// Without the tables of a debugger: the program is copied for each stand-in.
 		build := exec.Command(run.toolchain, "build", "-ldflags=-s -w", "-o", run.program, source)
 		build.Dir, build.Env = run.wd, run.env
@@ -74,8 +74,8 @@ func built() (string, error) {
 	return run.program, run.err
 }
 
-// named answers the name by which the system runs a program.
-func named(program string) string {
+// Named answers the name, or the path, by which the system runs a program.
+func Named(program string) string {
 	if runtime.GOOS == "windows" && !strings.HasSuffix(program, ".exe") {
 		return program + ".exe"
 	}
@@ -115,6 +115,7 @@ type Call struct {
 	conn net.Conn
 	say  *json.Encoder
 	hear *json.Decoder
+	gone bool
 }
 
 // Getenv answers a variable of the environment of the stand-in.
@@ -127,11 +128,33 @@ func (c *Call) Getenv(name string) string {
 	return ""
 }
 
-// Command is a command that runs where the stand-in was called, with its environment.
+// Path answers the whole path of a file that the stand-in was given as an argument, from the folder where it was called.
+func (c *Call) Path(given string) string {
+	if filepath.IsAbs(given) {
+		return given
+	}
+	return filepath.Join(c.Dir, given)
+}
+
+// Command is a command that runs where the stand-in was called, with its environment, as one that it started.
 func (c *Call) Command(name string, args ...string) *exec.Cmd {
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(c.found(name), args...)
 	cmd.Dir, cmd.Env = c.Dir, c.Env
 	return cmd
+}
+
+// found answers the program of that name in the PATH of the stand-in, which may not be the one of the test.
+func (c *Call) found(name string) string {
+	if strings.ContainsAny(name, `/\`) {
+		return name
+	}
+	for _, folder := range filepath.SplitList(c.Getenv("PATH")) {
+		path := filepath.Join(folder, Named(name))
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode()&0o111 != 0) {
+			return path
+		}
+	}
+	return name
 }
 
 // Say writes to the output of the stand-in.
@@ -140,35 +163,40 @@ func (c *Call) Say(text string) { c.tell(order{Do: doSay, Text: text}) }
 // Complain writes to the error output of the stand-in.
 func (c *Call) Complain(text string) { c.tell(order{Do: doSay, Text: text, Failed: true}) }
 
+// ReadInput answers all that the stand-in is given to read, which the program that it becomes is then given.
+func (c *Call) ReadInput() string { return c.tell(order{Do: doRead}).Text }
+
 // LeaveBehind makes the stand-in start a process that it does not wait for, and answers its number.
 func (c *Call) LeaveBehind(left Left) (pid int) { return c.tell(order{Do: doLeave, Left: left}).PID }
 
 // A stand-in that is gone answers nothing, and the play goes on without it as a shell that was killed does not.
 func (c *Call) tell(told order) (did done) {
-	if c.say.Encode(told) == nil {
-		_ = c.hear.Decode(&did)
+	if c.say.Encode(told) != nil || c.hear.Decode(&did) != nil {
+		c.gone = true
 	}
 	return did
 }
 
-// Sleep holds the stand-in for that long, and answers false as soon as it is gone: what a play does after that, the
-// program that was killed would not have done.
+// Sleep holds the stand-in for that long, and answers false as soon as it is gone.
 func (c *Call) Sleep(lasts time.Duration) (whole bool) {
 	_ = c.conn.SetReadDeadline(time.Now().Add(lasts))
 	defer func() { _ = c.conn.SetReadDeadline(time.Time{}) }()
-	return c.gone() == nil
+	c.read()
+	return !c.gone
 }
 
 // UntilItIsGone holds the stand-in until something ends it.
-func (c *Call) UntilItIsGone() { _ = c.gone() }
+func (c *Call) UntilItIsGone() { c.read() }
 
-// gone answers nil when the limit of the read came first. A stand-in says nothing that it was not asked.
-func (c *Call) gone() error {
-	_, err := io.ReadAll(c.conn)
-	if errors.Is(err, os.ErrDeadlineExceeded) {
-		return nil
+// Gone says whether the stand-in was found gone when it was last held or told something: what a play does after
+// that, the program that was killed would not have done.
+func (c *Call) Gone() bool { return c.gone }
+
+// A stand-in says nothing that it was not asked, so a read ends at its limit or when the stand-in is gone.
+func (c *Call) read() {
+	if _, err := io.ReadAll(c.conn); !errors.Is(err, os.ErrDeadlineExceeded) {
+		c.gone = true
 	}
-	return errors.Join(err, io.EOF)
 }
 
 // StandIn is a program that a test put somewhere.
@@ -222,7 +250,7 @@ func put(path string) (*StandIn, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &StandIn{path: named(path), plays: map[int]Play{}, calls: map[net.Conn]bool{}, fail: func(reason ...any) { panic(fmt.Sprint(reason...)) }}
+	s := &StandIn{path: Named(path), plays: map[int]Play{}, calls: map[net.Conn]bool{}, fail: func(reason ...any) { panic(fmt.Sprint(reason...)) }}
 	if err := errors.Join(copyProgram(program, s.path), s.tell()); err != nil {
 		return nil, err
 	}
@@ -276,7 +304,7 @@ func (s *StandIn) Before(real string) *StandIn {
 func (s *StandIn) MoveTo(path string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	to := named(path)
+	to := Named(path)
 	// What it is told goes first, so that the program is never there without it.
 	if err := errors.Join(os.Rename(toldBeside(s.path), toldBeside(to)), os.Rename(s.path, to)); err != nil {
 		s.fail(err)

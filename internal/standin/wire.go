@@ -39,6 +39,7 @@ type called struct {
 
 const (
 	doSay   = "say"
+	doRead  = "read"
 	doLeave = "leave"
 	doEnd   = "end"
 )
@@ -64,5 +65,6 @@ type Left struct {
 }
 
 type done struct {
-	PID int `json:"pid,omitempty"`
+	PID  int    `json:"pid,omitempty"`
+	Text string `json:"text,omitempty"`
 }

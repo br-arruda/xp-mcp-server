@@ -230,3 +230,138 @@ func TestAProgramThatNoTestToldWhatToDoFailsAndSaysSo(t *testing.T) {
 		t.Errorf("a stand-in with nothing beside it said %q and ended with %d, want it to say that no test told it and 98", stderr, status)
 	}
 }
+
+func TestACommandOfACallRunsWhereTheStandInWasCalledWithItsEnvironmentAndItsPath(t *testing.T) {
+	ofTheStandIn, ofTheTest := t.TempDir(), t.TempDir()
+	answers := func(what string) standin.Play {
+		return func(call *standin.Call) standin.Then {
+			call.Say(what + " in " + call.Dir + " with " + call.Getenv("STANDIN_TEST"))
+			return standin.Exit(0)
+		}
+	}
+	other := standin.Program(t, filepath.Join(ofTheStandIn, "other"), answers("the other of the stand-in"))
+	standin.Program(t, filepath.Join(ofTheTest, "other"), answers("the other of the test"))
+	var said, byPath []byte
+	tool := standin.Program(t, filepath.Join(t.TempDir(), "tool"), func(call *standin.Call) standin.Then {
+		said, _ = call.Command("other").Output()
+		byPath, _ = call.Command(other).Output()
+		return standin.Exit(0)
+	})
+	t.Setenv("PATH", ofTheTest)
+	folder := t.TempDir()
+	cmd := exec.Command(tool)
+	cmd.Dir, cmd.Env = folder, []string{"PATH=" + ofTheStandIn, "STANDIN_TEST=first", "STANDIN_TEST=last"}
+
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+
+	here, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []string{string(said), string(byPath)} {
+		what, where, _ := strings.Cut(got, " in ")
+		there, _, _ := strings.Cut(where, " with ")
+		if there, err = filepath.EvalSymlinks(there); what != "the other of the stand-in" || there != here || err != nil || !strings.HasSuffix(got, " with last") {
+			t.Errorf("the command of the call said %q, want the program of the PATH of the stand-in, in %s, with its environment", got, here)
+		}
+	}
+}
+
+func TestAStandInThatReadItsInputHandsItToTheProgramThatItBecomes(t *testing.T) {
+	folder := t.TempDir()
+	real := standin.Program(t, filepath.Join(folder, "real"), func(call *standin.Call) standin.Then {
+		call.Say("the program read " + call.ReadInput())
+		return standin.Exit(5)
+	})
+	var read string
+	before := standin.Put(t, filepath.Join(folder, "before")).Before(real)
+	before.When("", func(call *standin.Call) standin.Then {
+		read = call.ReadInput()
+		return standin.GoOn
+	})
+	cmd := exec.Command(before.Path())
+	cmd.Stdin = strings.NewReader("one\ntwo\n")
+
+	said, err := cmd.Output()
+
+	if read != "one\ntwo\n" || string(said) != "the program read one\ntwo\n" || cmd.ProcessState.ExitCode() != 5 {
+		t.Errorf("the play read %q, and the program said %q and ended with %v, want both to read the input and the status 5", read, said, err)
+	}
+}
+
+// The lines of the program that the profile of the tests counts are the ones that a test runs in its own process.
+func TestACallPlayedInTheTestHandsTheInputOnAndLeavesBehindAsTheProgramDoes(t *testing.T) {
+	folder := t.TempDir()
+	real := standin.Program(t, filepath.Join(folder, "real"), func(call *standin.Call) standin.Then {
+		call.Say("the program read " + call.ReadInput())
+		return standin.Exit(5)
+	})
+	var left int
+	before := standin.Put(t, filepath.Join(folder, "before")).Before(real)
+	before.When("", func(call *standin.Call) standin.Then {
+		left = call.LeaveBehind(standin.Left{For: 2 * time.Second, IgnoringTheAskToEnd: true, Detached: true})
+		call.ReadInput()
+		return standin.GoOn
+	})
+
+	said, _, status, becomes := standin.CallHereWith("one\n", before.Path())
+
+	alone := standin.Put(t, filepath.Join(folder, "alone")).Before(filepath.Join(folder, "none"))
+	alone.When("", func(call *standin.Call) standin.Then {
+		call.ReadInput()
+		return standin.GoOn
+	})
+	_, complaint, missing, _ := standin.CallHereWith("one\n", alone.Path())
+
+	if said != "the program read one\n" || status != 5 || becomes != "" {
+		t.Errorf("the call said %q, ended with %d and became %q, want what the program said of the input, its status 5, and no other program", said, status, becomes)
+	}
+	if missing != 98 || !strings.Contains(complaint, "none") {
+		t.Errorf("before a program that is not there the call ended with %d and complained %q, want 98 and the program", missing, complaint)
+	}
+	process, err := os.FindProcess(left)
+	if err != nil || left == 0 || left == os.Getpid() {
+		t.Fatalf("the process left behind is %d: %v", left, err)
+	}
+	if !lives(process) {
+		t.Errorf("the process %d that was left behind does not live", left)
+	}
+	_ = process.Kill()
+}
+
+func TestThePlaysThatManyTestsShare(t *testing.T) {
+	folder := t.TempDir()
+	touched := filepath.Join(folder, "touched")
+	tool := standin.Put(t, filepath.Join(folder, "tool"))
+	tool.When("touch", standin.Touch(touched))
+	tool.When("take", standin.Take(300*time.Millisecond))
+	tool.When("fail", standin.Fail("cut\n", 128))
+	tool.When("kill", standin.KillTheCaller)
+
+	start := time.Now()
+	stdout, stderr, status := run(t, tool.Path(), "now", "touch", "it")
+	if _, err := os.Stat(touched); stdout+stderr != "" || status != 0 || err != nil {
+		t.Errorf("Touch: said %q, ended with %d, and the file: %v; want only the file", stdout+stderr, status, err)
+	}
+	if _, _, status = run(t, tool.Path(), "now", "take", "it"); status != 0 || time.Since(start) < 300*time.Millisecond {
+		t.Errorf("Take: ended with %d after %v, want it to take its time and go on", status, time.Since(start))
+	}
+	if _, stderr, status = run(t, tool.Path(), "now", "fail", "it"); stderr != "cut\n" || status != 128 {
+		t.Errorf("Fail: said %q and ended with %d, want its complaint and 128", stderr, status)
+	}
+	caller := exec.Command(tool.Path())
+	caller.Env = append(os.Environ(), "STANDIN_LINGERS_FOR=1m")
+	if err := caller.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = caller.Process.Kill() })
+	call := standin.Call{Parent: caller.Process.Pid}
+	if then := standin.KillTheCaller(&call); then != standin.Exit(1) {
+		t.Errorf("KillTheCaller answered %v, want the stand-in to fail", then)
+	}
+	if err := caller.Wait(); err == nil {
+		t.Error("KillTheCaller left the process that called the stand-in to end by itself")
+	}
+}
