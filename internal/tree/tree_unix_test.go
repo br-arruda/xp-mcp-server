@@ -10,7 +10,6 @@ import (
 	"os/signal"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/tree"
@@ -89,13 +88,5 @@ func TestWhatAKilledXPStartedKeepsItsLockForAsLongAsItLives(t *testing.T) {
 		}
 	}
 	said.checkNothingIsLeft(t, "what the killed xp started was killed")
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		err := tryLock(t, path)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, lock.ErrHeld) || time.Now().After(deadline) {
-			t.Fatalf("Try(Alone) after all that the killed xp started ended = %v, want the lock free", err)
-		}
-	}
+	waitForTheLock(t, path, "after all that the killed xp started ended")
 }

@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +61,8 @@ func TestXPProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Where the lock is not handed on, nothing else keeps the file from being closed while the process lives.
+	defer func() { _ = held.Close() }()
 	if err := lock.Take(held, lock.Alone); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +105,20 @@ func tryLock(t *testing.T, path string) error {
 	}
 	defer func() { _ = file.Close() }()
 	return lock.Try(file, lock.Alone)
+}
+
+// waitForTheLock ends when the lock is free: the system frees the one of a process a moment after its end.
+func waitForTheLock(t *testing.T, path, when string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		err := tryLock(t, path)
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, lock.ErrHeld) || time.Now().After(deadline) {
+			t.Fatalf("Try(Alone) %s = %v, want the lock free", when, err)
+		}
+	}
 }
 
 // heard is what the processes of a test say. Each of them holds the place where it is written for as long as it
@@ -216,6 +234,34 @@ func TestAtTheLimitOfACommandNothingIsLeftOfItsTreeOfThree(t *testing.T) {
 				t.Error("Run() of a command cut at its limit = nil, want an error")
 			}
 			said.checkNothingIsLeft(t, "the limit")
+		})
+	}
+}
+
+func TestACommandThatEndsByItselfIsNotCutAndAnswersWhatItSaid(t *testing.T) {
+	for name, limit := range map[string]tree.Limit{"NoLimit": tree.NoLimit, "Kill": tree.Kill, "AskThenKill": tree.AskThenKill} {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^$")
+			var said bytes.Buffer
+			cmd.Stdout = &said
+
+			err := tree.Run(cmd, limit)
+
+			if err != nil || !strings.Contains(said.String(), "PASS") {
+				t.Errorf("Run() of a command that ends by itself = %v, and it said %q, want no error and PASS", err, said.String())
+			}
+		})
+	}
+}
+
+func TestAProgramThatCannotBeStartedIsTheErrorOfTheCommand(t *testing.T) {
+	for name, limit := range map[string]tree.Limit{"NoLimit": tree.NoLimit, "Kill": tree.Kill} {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.CommandContext(context.Background(), filepath.Join(t.TempDir(), "missing.exe"))
+
+			if err := tree.Run(cmd, limit); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("Run() of a program that does not exist = %v, want that it does not exist", err)
+			}
 		})
 	}
 }
