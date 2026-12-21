@@ -1,7 +1,7 @@
 name: spike-windows-suite
 
 # The parts of the Windows job of ci.yml on a machine of Windows, in a branch that is never merged: which tests pass,
-# fail and are skipped there, with each of two PATHs.
+# fail and are skipped there. Story 154: the tests that the job leaves to it run too.
 on:
   push:
     branches: ['spike/windows-suite']
@@ -11,73 +11,39 @@ permissions:
 
 jobs:
   suite:
-    name: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.part.id }}
+    name: ${{ matrix.part.id }}
     runs-on: windows-latest
-    timeout-minutes: 28
+    # Past the limit of go test, so that what hangs is told by go test.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        # The parts are the ones of the Windows job of ci.yml, with the same tests left out. The ones named `nosh` run
-        # with the PATH of the machine of a person, which has the git of Git for Windows and not its sh.
-        nosh: ['', '1']
+        # The parts are the ones of the Windows job of ci.yml, with the tests of the other stories left out.
         part:
           - id: cmd-1
             packages: ./cmd/xp/
             run: '^TestA'
-            skip: "^(TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame|\
+            skip: "^(TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingOutOfItsHome|\
+              TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame|\
               TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame|\
-              TestAGitOfARelativeEntryIsConfirmedAtTheTerminal|\
-              TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone|\
-              TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage|\
-              TestAListOfSectionsSaysWhichFileCouldNotBeReadAndNotThatItHasNoSection|\
-              TestANoToHooksThatChangedHasXPWriteWithNone|\
-              TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne|\
-              TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration|\
-              TestARecordThatHasToBeCorrectedIsSaidByEveryListThatHasIt|\
               TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart|\
               TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart|\
               TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine|\
-              TestATestThatReachesTheEditorWithoutSettingItsOwnFailsAtOnceLeavingNothingOutOfItsHome|\
-              TestAWrongConfirmationChangesNothing|\
-              TestAnItemDiscardedInAFinishedIterationIsCorrectedInTheFileOfTheIteration)$"
+              TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain|\
+              TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage|\
+              TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne)$"
           - id: cmd-2
             packages: ./cmd/xp/
             run: '^Test[B-M]'
-            skip: "^(TestCheckIsNotHeldBackByABrokenFileOfTheProject|\
-              TestCheckListsAllThatIsToCorrectInTheProjectWithExitStatusOneAndWritesNothing|\
-              TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusalsOfTheTools|\
-              TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt|\
-              TestEditChangesOnlyTheGivenFields|\
-              TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePersonAccepts|\
-              TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded|\
-              TestHooksThatChangedAreAcceptedAlsoWhereGitRunsNone|\
-              TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace)$"
+            skip: "^(TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole)$"
           - id: cmd-3
             packages: ./cmd/xp/
             run: '^Test[^A-M]'
             skip: "^(TestOfTwoCommandsThatStartTheSameStoryAtOnceOneWinsAndTheOtherIsToldWhoHasIt|\
-              TestOnlyTheSectionsOfAFileWithSomethingToCorrectStillSayWhat|\
-              TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt|\
-              TestSetupOnTheSecondMachineFindsTheFilesOfTheRemote|\
-              TestSetupPreparesThePlaceOfTheProjectThatIsNamedOrOfTheOnlyOne|\
-              TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName|\
-              TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder|\
-              TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole|\
-              TestShowPrintsWhatARecordIsAndThenAllItsTextInTheOrderOfTheFile|\
-              TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenOneRefusesEveryCommand|\
-              TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers|\
               TestSyncWarnsOfAStartThatWasLost|\
-              TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty|\
-              TestTheFlagAcceptsOnlyHooksThatWereShown|\
-              TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo|\
-              TestTheTablesMarkInTheRowTheItemThatHasSomethingToCorrect|\
-              TestTwoHostsThatWriteOfflineEndWithTheSameRecords|\
-              TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun|\
-              TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent|\
+              TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith|\
               TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag|\
-              TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach|\
-              TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven|\
-              TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms)$"
+              TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach)$"
           - id: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
@@ -85,8 +51,6 @@ jobs:
             packages: ./internal/core/
             run: '^TestA[D-S]'
             skip: "^(TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder|\
-              TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOthersStay|\
-              TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem|\
               TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved)$"
           - id: core-3
             packages: ./internal/core/
@@ -94,10 +58,6 @@ jobs:
           - id: core-4
             packages: ./internal/core/
             run: '^Test(A[^A-Z]|[B-S])'
-            skip: "^(TestAnIterationThatCannotBeReadIsInTheBacklogWithItsItemsAndTakesNoOther|\
-              TestCodeInAGitRepositoryOfItsOwnIsPointedToAndIsCommittedOnceThatIsGone|\
-              TestNoWriteOfAnyKindLosesWhatWasAddedByHandToATargetThatWaits|\
-              TestNothingIsCreatedInNorMovedToAFolderWithAlmostTheNameOfAnIteration)$"
           - id: core-5
             packages: ./internal/core/
             run: '^TestT'
@@ -120,8 +80,6 @@ jobs:
           - id: gitstore-4
             packages: ./internal/gitstore/
             run: '^Test(A[S-Z]|[B-M])'
-            skip: "^(TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll|\
-              TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule)$"
           - id: gitstore-5
             packages: ./internal/gitstore/
             run: '^Test[N-Q]'
@@ -131,13 +89,10 @@ jobs:
           - id: gitstore-7
             packages: ./internal/gitstore/
             run: '^TestT'
-            skip: "^(TestTheConfigurationOfGitAndOfGitleaksOfThePersonChangesNothingInTheCheck|\
-              TestTheConfigurationOfThePersonDoesNotDisturb|\
+            skip: "^(TestTheLocksOfAGitThatWasKilledAreTakenAway|\
+              TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning|\
               TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone|\
-              TestTheFilesOfTheHooksThatThePersonIgnoresStayOnlyHere|\
-              TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid|\
-              TestTheLocksOfAGitThatWasKilledAreTakenAway|\
-              TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning)$"
+              TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid)$"
           - id: gitstore-8
             packages: ./internal/gitstore/
             run: '^TestWhat[A-H]'
@@ -149,40 +104,11 @@ jobs:
           - id: rest
             packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/server/ ./internal/standin/ ./internal/tree/ ./skills/
             run: '^Test'
-            skip: "^(TestABrokenFileIsNotWrittenAndALinkStaysALink|\
-              TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite|\
-              TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite|\
-              TestAPathWithAnyCharacterIsKept|\
-              TestAWrongTableOfHooksIsRefusedAndOneWrittenInAnotherWayIsNotGuessed|\
-              TestTheAnswerAboutTheHooksIsKeptByRepositoryAndTheRestStaysAsItWasWritten|\
-              TestTheFileIsTheOneOfXDGConfigHomeWhenItIsAnAbsolutePath|\
-              TestTheFolderAndTheRemoteAreOfEveryProjectExceptOneThatHasItsOwn|\
-              TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten|\
-              TestWhatManyConfirmAtOnceIsAllKept|\
-              TestWhatThePersonWroteInAnotherWayIsNotGuessed|\
-              TestAConfigurationOfCodexOfTheProjectThatCannotBeReadMakesItsServerUnknown|\
-              TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown|\
-              TestAFileOfSettingsThatCannotBeReadMakesTheServerOfTheProjectUnknown|\
-              TestARepositoryWhosePathHasMarksOfAPatternFindsItsFilesOfMise|\
-              TestAServerOfClaudeCodeThatIsTurnedOffIsToldHowToTurnItOn|\
-              TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThatRefusesIt|\
-              TestClaudeCodeIsNotListedWhenAServerRunsThisProgramInAnyPlaceItReads|\
-              TestOfTwoKeysOfTheSameFolderTheOneWrittenAsTheRepositoryIsRead|\
-              TestTheConfigurationOfCodexOfAProjectThatThePersonDoesNotTrustIsNotRead|\
-              TestTheConfigurationOfCodexOfAProjectThatThePersonTrustsIsReadOverTheirs|\
-              TestTheProjectOfClaudeCodeIsFoundThroughALinkAndWithASlashAtTheEnd|\
-              TestTheTrustOfCodexInAProjectIsFoundThroughALinkAndWithASlashAtTheEnd|\
-              TestAProgramOfARelativeEntryRunsOnceItIsConfirmed|\
-              TestTheConfirmedPathIsComparedWithWhatThePATHFinds|\
-              TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway|\
-              TestAToolThatWritesASecretIsRefusedWithTheFileTheLineAndTheRule|\
-              TestChangeItemIterationMovesAPendingItemAndReadBacklogShowsItThere|\
-              TestCreateBugAnswersThePendingBugAndWithNoEvidenceSaysWhatIsMissing|\
-              TestCreateIterationCreatesAnOpenIterationInTheOnlyProjectOrInTheOneGivenByItsLabel|\
-              TestReadTextAnswersTheTextOfAStoryOrOfAnIterationWithItsPathAndVersion|\
-              TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirmed)$"
+            skip: "^(TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway|\
+              TestAServerWhoseBinaryWasReplacedByAnotherVersionSaysInEachNoticeToRestartAndAsksTheNewOneOnce|\
+              TestAPathIsValidWhereverItIsIfItCanBeExecuted)$"
     env:
-      SHARD: ${{ matrix.nosh == '1' && 'nosh-' || '' }}${{ matrix.part.id }}
+      SHARD: ${{ matrix.part.id }}
       RUN: ${{ matrix.part.run }}
       SKIP: ${{ matrix.part.skip || '^$' }}
       PACKAGES: ${{ matrix.part.packages }}
@@ -193,12 +119,6 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: PATH as on the machine of a person
-        if: matrix.nosh == '1'
-        shell: pwsh
-        run: |
-          $kept = ($env:PATH -split ';') | Where-Object { $_ -notmatch '\\Git\\(bin|usr\\bin|ucrt64\\bin|mingw64\\bin)\\?$' }
-          "PATH=$($kept -join ';')" >> $env:GITHUB_ENV
       - name: what is found
         shell: cmd
         run: |
@@ -208,7 +128,7 @@ jobs:
       - name: test
         continue-on-error: true
         shell: cmd
-        run: go test -json -count=1 -timeout 20m -coverprofile windows.out -run "%RUN%" -skip "%SKIP%" %PACKAGES% > test.json 2> test.err
+        run: go test -json -count=1 -timeout 30m -coverprofile windows.out -run "%RUN%" -skip "%SKIP%" %PACKAGES% > test.json 2> test.err
       - name: summary
         if: always()
         shell: pwsh
