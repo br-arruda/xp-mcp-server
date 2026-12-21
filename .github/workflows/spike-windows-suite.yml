@@ -107,7 +107,7 @@ jobs:
             run: '^Test[^A-T]'
             skip: "^(TestWhat[A-H].*)$"
           - id: rest
-            packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/server/ ./internal/standin/ ./internal/tree/ ./skills/
+            packages: ./internal/config/ ./internal/deprecation/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
             skip: "^(TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway|\
               TestAServerWhoseBinaryWasReplacedByAnotherVersionSaysInEachNoticeToRestartAndAsksTheNewOneOnce|\
