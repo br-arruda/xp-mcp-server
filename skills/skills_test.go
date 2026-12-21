@@ -60,3 +60,23 @@ func TestTheNavigatorTrustsAnAgentByTheOpeningOfTheDescriptionTheBinaryCarries(t
 		}
 	}
 }
+
+// A checkout on Windows may give every file CRLF, and xp reads by LF what it carries: the front matter of an agent
+// that ends in CRLF is none.
+func TestNoFileThatTheBinaryCarriesHasCRLF(t *testing.T) {
+	for name, carried := range map[string]fs.FS{"xp": skills.XP, "agents": skills.Agents, "xp-backlog": skills.Backlog} {
+		err := fs.WalkDir(carried, name, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			content, err := fs.ReadFile(carried, path)
+			if bytes.Contains(content, []byte("\r\n")) {
+				t.Errorf("the carried file %s has CRLF, want LF alone, as .gitattributes asks of every checkout", path)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
