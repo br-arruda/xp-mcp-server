@@ -8,12 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
@@ -194,16 +194,8 @@ func (f Finding) lost() string {
 
 func howToConfirm(name, path string) string { return "xp edit settings " + Flag(name, path) }
 
-var plain = regexp.MustCompile(`^[\w/.,:+@%-]+$`)
-
 // Flag is written as a shell takes it.
-func Flag(name, path string) string {
-	given := name + "=" + path
-	if !plain.MatchString(path) {
-		given = "'" + strings.ReplaceAll(given, "'", `'\''`) + "'"
-	}
-	return "--program " + given
-}
+func Flag(name, path string) string { return "--program " + shell.Word(name+"="+path) }
 
 // Full answers the whole path of a program that the person gave, which may be anywhere as long as it can be
 // executed.

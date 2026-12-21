@@ -9,9 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 )
 
 // State is what xp could tell of a step.
@@ -94,17 +92,6 @@ func (s Step) unknownWhen(failures ...error) Step {
 // runs answers whether the command starts the server of this program, by its name or by any path to it.
 func (m Machine) runs(command string, args []string) bool {
 	return filepath.Base(command) == m.Name && len(args) > 0 && args[0] == "mcp"
-}
-
-// plain is what a POSIX shell takes as one word as it is.
-var plain = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
-
-// quoted makes word one word for a POSIX shell, so that the line to paste runs what it says.
-func quoted(word string) string {
-	if plain.MatchString(word) {
-		return word
-	}
-	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
 // samePath answers whether two paths name the same folder, through links and with a slash at the end.
