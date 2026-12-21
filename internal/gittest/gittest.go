@@ -69,6 +69,17 @@ func UseHome(t *testing.T, home string) {
 	t.Setenv("HOMEPATH", strings.TrimPrefix(home, filepath.VolumeName(home)))
 }
 
+// Drive is what a whole path starts with before its first slash: C: on Windows, and nothing elsewhere.
+func Drive() string {
+	if runtime.GOOS == "windows" {
+		return "C:"
+	}
+	return ""
+}
+
+// Whole is the whole path of this system for one written from /.
+func Whole(path string) string { return filepath.FromSlash(Drive() + path) }
+
 // Home is the folder of the user, as xp finds it, or nothing where it is not set.
 func Home() string {
 	home, _ := userhome.Folder()

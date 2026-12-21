@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -53,7 +54,15 @@ func splitName(name string) (repository, project string) {
 	return name[:last], strings.TrimPrefix(name[last:], "/")
 }
 
-const example = `write it as in:
+// wholePath says how a whole path starts on the system of this host, and aGit is a whole path of git there, in TOML.
+var wholePath, aGit = func() (string, string) {
+	if runtime.GOOS == "windows" {
+		return `from its drive, as C:\, or from ~\`, `'C:\Program Files\Git\cmd\git.exe'`
+	}
+	return "from / or from ~/", `"/usr/bin/git"`
+}()
+
+var example = `write it as in:
 folder = "~/records"
 remote = "git@example.com:acme/records.git"
 
@@ -62,7 +71,7 @@ folder = "~/other-records"
 remote = "git@example.com:acme/other-records.git"
 
 [programs]
-git = "/usr/bin/git"
+git = ` + aGit + `
 
 [hooks]
 "~/records" = true`
@@ -103,7 +112,7 @@ func (p *givenProgram) UnmarshalText(text []byte) error { return p.take("program
 func (f *givenFolder) take(what string, text []byte) error {
 	f.text = string(text)
 	if _, fromHome := userhome.Within("", f.text); !fromHome && !filepath.IsAbs(f.text) {
-		return fmt.Errorf("the %s %q is relative; write its whole path, from / or from ~/", what, f.text)
+		return fmt.Errorf("the %s %q is relative; write its whole path, %s", what, f.text, wholePath)
 	}
 	return nil
 }
