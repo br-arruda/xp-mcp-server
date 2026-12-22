@@ -15,6 +15,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
@@ -277,4 +278,17 @@ func RealGit(t *testing.T) string {
 		return mine.real
 	}
 	return path
+}
+
+// HereAndOnWindows runs the test on this system and, where this is not Windows, again as xp serves a person there,
+// so that what Windows changes fails here first.
+func HereAndOnWindows(t *testing.T, test func(t *testing.T)) {
+	t.Helper()
+	t.Run("here", test)
+	if !system.Windows() {
+		t.Run("on Windows", func(t *testing.T) {
+			t.Cleanup(system.Pretend(true))
+			test(t)
+		})
+	}
 }

@@ -166,25 +166,33 @@ func TestTheWordsPastedAreTheOnesThatTheShellGivesXP(t *testing.T) {
 }
 
 func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testing.T) {
-	gittest.IsolateOnANewHost(t)
-	checkout := gittest.NewCheckout(t, origin)
-	git := pathOf(t, "git")
-	if listed := mustRun(t, checkout, "list", "projects"); strings.Contains(listed, "git") {
-		t.Errorf("xp list projects on a host with nothing confirmed printed %q", listed)
-	}
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		gittest.IsolateOnANewHost(t)
+		checkout := gittest.NewCheckout(t, origin)
+		git := pathOf(t, "git")
+		if listed := mustRun(t, checkout, "list", "projects"); strings.Contains(listed, "git") {
+			t.Errorf("xp list projects on a host with nothing confirmed printed %q", listed)
+		}
 
-	_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
+		_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
 
-	checkSeen(t, stderr, status, 1, "the PATH finds git at "+git+", ", "with the yes of the person, confirm them with: xp edit settings "+program.Flag("git", git)+" --program ")
-	_, command, _ := strings.Cut(stderr, "with: xp ")
-	command, _, _ = strings.Cut(command, "; ")
-	// It is of the host, so it needs no repository.
-	if shown := mustRun(t, t.TempDir(), wordsPasted(t, command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
-		t.Errorf("xp %s printed %q, want git confirmed", command, shown)
-	}
-	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
-		t.Fatal(stderr)
-	}
+		var found, flags []string
+		for _, name := range program.Names() {
+			if name != program.PreCommit {
+				found, flags = append(found, name+" at "+pathOf(t, name)), append(flags, program.Flag(name, pathOf(t, name)))
+			}
+		}
+		checkSeen(t, stderr, status, 1, "the PATH finds "+strings.Join(found, ", ")+";", "with the yes of the person, confirm them with: xp edit settings "+strings.Join(flags, " ")+";")
+		_, command, _ := strings.Cut(stderr, "with: xp ")
+		command, _, _ = strings.Cut(command, "; ")
+		// It is of the host, so it needs no repository.
+		if shown := mustRun(t, t.TempDir(), wordsPasted(t, command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
+			t.Errorf("xp %s printed %q, want git confirmed", command, shown)
+		}
+		if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
+			t.Fatal(stderr)
+		}
+	})
 }
 
 func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
@@ -336,24 +344,26 @@ func TestAShellThatAnOlderXPConfirmedIsNeitherAskedAboutNorShownNorUsedToOpenThe
 }
 
 func TestAWrongConfirmationChangesNothing(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
-	before := configOf(t)
-	for _, test := range []struct {
-		args   []string
-		says   string
-		status int
-	}{
-		{[]string{"--program", "git"}, "use <name>=<path>", 2},
-		{[]string{"--program", "git=/none/git"}, filepath.FromSlash("/none/git") + " cannot be git: ", 1},
-		{[]string{"--program", "make=/bin/sh"}, "give one of git, ps, pre-commit", 1},
-		{[]string{"--program", "sh=/bin/sh"}, `xp does not use a program "sh"`, 1},
-		{[]string{"--program", "git=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
-	} {
-		_, stderr, status := runXP(t, checkout, append([]string{"edit", "settings"}, test.args...)...)
-		checkSeen(t, stderr, status, test.status, test.says)
-	}
-	if configOf(t) != before {
-		t.Errorf("the configuration is %q, want %q", configOf(t), before)
-	}
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		gittest.IsolateFromTheUser(t)
+		checkout := gittest.NewCheckout(t, origin)
+		before := configOf(t)
+		for _, test := range []struct {
+			args   []string
+			says   string
+			status int
+		}{
+			{[]string{"--program", "git"}, "use <name>=<path>", 2},
+			{[]string{"--program", "git=/none/git"}, filepath.FromSlash("/none/git") + " cannot be git: ", 1},
+			{[]string{"--program", "make=/bin/sh"}, "give one of " + strings.Join(program.Names(), ", "), 1},
+			{[]string{"--program", "sh=/bin/sh"}, `xp does not use a program "sh"`, 1},
+			{[]string{"--program", "git=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
+		} {
+			_, stderr, status := runXP(t, checkout, append([]string{"edit", "settings"}, test.args...)...)
+			checkSeen(t, stderr, status, test.status, test.says)
+		}
+		if configOf(t) != before {
+			t.Errorf("the configuration is %q, want %q", configOf(t), before)
+		}
+	})
 }

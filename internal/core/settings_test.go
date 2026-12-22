@@ -3,6 +3,8 @@ package core_test
 import (
 	"encoding/json"
 	"errors"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"os/exec"
 	"reflect"
 	"testing"
@@ -20,35 +22,37 @@ func readSettings(t *testing.T, workspace core.Workspace) core.Settings {
 }
 
 func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testing.T) {
-	workspace := newProject(t)
-	before := files(t)
-	// Any program will do for the editor, which is not started.
-	editor, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", editor)
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		workspace := newProject(t)
+		before := files(t)
+		// Any program will do for the editor, which is not started.
+		editor, err := exec.LookPath("git")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("VISUAL", "")
+		t.Setenv("EDITOR", editor)
 
-	settings := readSettings(t, workspace)
+		settings := readSettings(t, workspace)
 
-	if git := settings.Programs[0]; len(settings.Programs) != 3 || git.Name != "git" || !git.Confirmed || git.Path == "" || settings.Programs[1].Confirmed {
-		t.Errorf("ReadSettings() answers the programs %+v, want git alone confirmed", settings.Programs)
-	}
-	want := core.Settings{
-		Programs: settings.Programs, Editor: core.HostEditor{Command: []string{editor}, From: "EDITOR"}, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
-		Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "evidence": "Evidence", "uncertainties": "Uncertainties", "findings": "Findings", "root_cause": "Root cause", "decisions": "Decisions", "result": "Result"},
-		Storage: []core.Destination{
-			{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
-			{Artifact: "decisions", Storage: "repository", Path: "docs/decisions/", Resolved: "docs/decisions/"},
-			{Artifact: "contracts", Storage: "repository", Path: "docs/", Resolved: "docs/"},
-			{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/itNN/KNNN")},
-		},
-	}
-	if !reflect.DeepEqual(settings, want) || settings.Version == "" {
-		t.Errorf("ReadSettings() = %+v, want %+v", settings, want)
-	}
-	checkSameFiles(t, before)
+		if git := settings.Programs[0]; len(settings.Programs) != len(program.Names()) || git.Name != "git" || !git.Confirmed || git.Path == "" || settings.Programs[1].Confirmed {
+			t.Errorf("ReadSettings() answers the programs %+v, want git alone confirmed", settings.Programs)
+		}
+		want := core.Settings{
+			Programs: settings.Programs, Editor: core.HostEditor{Command: []string{editor}, From: "EDITOR"}, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
+			Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "evidence": "Evidence", "uncertainties": "Uncertainties", "findings": "Findings", "root_cause": "Root cause", "decisions": "Decisions", "result": "Result"},
+			Storage: []core.Destination{
+				{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
+				{Artifact: "decisions", Storage: "repository", Path: "docs/decisions/", Resolved: "docs/decisions/"},
+				{Artifact: "contracts", Storage: "repository", Path: "docs/", Resolved: "docs/"},
+				{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/itNN/KNNN")},
+			},
+		}
+		if !reflect.DeepEqual(settings, want) || settings.Version == "" {
+			t.Errorf("ReadSettings() = %+v, want %+v", settings, want)
+		}
+		checkSameFiles(t, before)
+	})
 }
 
 func TestAChangeSetsOneArtifactAndAnswersTheSettingsSayingNoFileMoved(t *testing.T) {
