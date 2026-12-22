@@ -10,8 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -283,6 +285,9 @@ func waitUntil(t *testing.T, what string, happened func() bool) {
 }
 
 func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("on Windows what a command started ends with it, so no git of a command that was killed is left running")
+	}
 	store, root := sample(t)
 	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
 	started := filepath.Join(t.TempDir(), "started")
@@ -410,10 +415,11 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	checkCommits(t, root, "change M "+story, "by a person A sample/it01/notes.md")
 }
 
-// aGitAtWorkIn starts a git that works in the folder, holds no lock and ends with the test.
-func aGitAtWorkIn(t *testing.T, root string) *exec.Cmd {
+// aGitAtWorkIn starts a git that works in the folder and holds no lock, until the function it answers or the end of
+// the test ends it.
+func aGitAtWorkIn(t *testing.T, root string) (git *exec.Cmd, end func()) {
 	t.Helper()
-	git := exec.Command("git", "cat-file", "--batch")
+	git = exec.Command("git", "cat-file", "--batch")
 	git.Dir = root
 	input, err := git.StdinPipe()
 	if err != nil {
@@ -422,11 +428,13 @@ func aGitAtWorkIn(t *testing.T, root string) *exec.Cmd {
 	if err := git.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	// A git that runs another git, as the one of the PATH on Windows, ends with it only once its input ends.
+	end = sync.OnceFunc(func() {
 		_ = input.Close()
 		_ = git.Wait()
 	})
-	return git
+	t.Cleanup(end)
+	return git, end
 }
 
 func TestOnWindowsTheLockIsTakenAwayWhenNoGitRunsWhatEverElseRuns(t *testing.T) {
