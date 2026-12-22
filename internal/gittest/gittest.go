@@ -88,10 +88,11 @@ func Home() string {
 	return home
 }
 
-// gitOfATest is the folder that IsolateOnANewHost put first in the PATH, which is empty until a play comes before git:
-// on Windows nothing but a stand-in can be there, and a stand-in is one more process at each start of git.
+// gitOfATest is the git that IsolateOnANewHost put in the first folder of the PATH, which is not there until a play
+// comes before git: on Windows nothing but a stand-in can be there, and a stand-in is one more process at each start
+// of git.
 type gitOfATest struct {
-	// at is where the stand-in goes, and real what it stands before.
+	// at is the path of the stand-in, and real what it stands before.
 	at, real string
 	// owner is the test that isolated the host, which the stand-in lasts as long as.
 	owner  testing.TB
@@ -109,12 +110,16 @@ func gitAt(path string) *gitOfATest {
 	return gits.byPath[path]
 }
 
+func gitIn(folder string) *gitOfATest { return gitAt(placeOfGit(folder)) }
+
+func placeOfGit(folder string) string { return standin.Named(filepath.Join(folder, "git")) }
+
 // withoutFoldersOfTests leaves out of the PATH the folders of the hosts that were isolated before: a stand-in that a
 // play put there would be found where the git of the machine is meant to be.
 func withoutFoldersOfTests(path string) string {
 	var kept []string
 	for _, folder := range filepath.SplitList(path) {
-		if gitAt(standin.Named(filepath.Join(folder, "git"))) == nil {
+		if gitIn(folder) == nil {
 			kept = append(kept, folder)
 		}
 	}
@@ -124,7 +129,7 @@ func withoutFoldersOfTests(path string) string {
 // putGit keeps the folder for a stand-in of the git that the test finds now.
 func putGit(t *testing.T, folder string) {
 	t.Helper()
-	path := standin.Named(filepath.Join(folder, "git"))
+	path := placeOfGit(folder)
 	mine := &gitOfATest{at: path, real: RealGit(t), owner: t}
 	gits.Lock()
 	gits.byPath[path] = mine
@@ -212,12 +217,12 @@ func beforeGit(t *testing.T, command string, play standin.Play) error {
 	return nil
 }
 
-// gitOfThisTest answers the folder of the test that the PATH comes to before any git.
+// gitOfThisTest answers the git of the test that the PATH comes to before any other.
 func gitOfThisTest(t *testing.T) (*gitOfATest, error) {
 	t.Helper()
 	found := pathOfGit(t)
 	for _, folder := range filepath.SplitList(os.Getenv("PATH")) {
-		if mine := gitAt(standin.Named(filepath.Join(folder, "git"))); mine != nil {
+		if mine := gitIn(folder); mine != nil {
 			return mine, nil
 		}
 		if filepath.Clean(folder) == filepath.Dir(found) {
@@ -291,4 +296,10 @@ func HereAndOnWindows(t *testing.T, test func(t *testing.T)) {
 			test(t)
 		})
 	}
+}
+
+// GitOfItsOwn puts in the folder a git that is a file of its own and stands before the git of the machine.
+func GitOfItsOwn(t *testing.T, folder string) string {
+	t.Helper()
+	return standin.Put(t, filepath.Join(folder, "git")).Before(RealGit(t)).Path()
 }

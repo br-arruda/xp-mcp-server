@@ -12,8 +12,10 @@ file inside it on Windows; the job of the analysis fails, with no analysis, when
 not pass, and `master` requires the job `Windows` too; and on 2026-12-21: the job `Windows` builds and vets every
 package and compiles the tests of all; and on 2026-12-21: the tests of every package run on Windows, in parts side by
 side, except the ones that the workflow names, and the job `Windows` waits for the parts and always runs, so that a
-cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped
-; and on 2026-12-22: on Windows `xp setup` copies the skill and offers no hooks yet
+cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped; and on
+2026-12-22: the parts on Windows start the real git, not the launcher of Git for Windows, keep the results and the
+coverage of their tests in a cache of go for each part, which a second run of the same commit must take whole, and
+run again on a push to `master`, before its release; and on 2026-12-22: on Windows `xp setup` copies the skill and offers no hooks yet
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -35,6 +37,18 @@ from `master` with a changelog, and for the installation with mise from the rele
   the parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis
   waits for it and reads that profile with the one of `check`, so that the files that only Windows compiles are
   counted as the others, with no file left out of the analysis.
+  The parts start the real git of the image, and not the launcher of Git for Windows that the image puts first on
+  the `PATH`, which is one more process at each start of git, and the tests start git thousands of times. A part
+  takes the git beside the launcher only when it says the same version, so that another git of the image is never
+  taken, and fails when it finds none, so that a slower run is never taken for a faster one; when no `sh` is on the
+  `PATH`, it also puts there the folder of the one that the launcher gave git, which the hooks of the tests need.
+  Each part keeps the results and the coverage of its tests in a cache of go of its own, under a key of the part,
+  the version of that git, the stand-in of the tests and the commit: a run of a pull request reads what its own
+  pull request or `master` kept, and a push to `master` only what `master` kept. go takes a result from its cache only when the
+  files that the test read have the time they had, so each file and folder of the checkout gets a time made from
+  its object of git. The part then runs its tests a second time, which must come whole from the cache of go, with
+  the same coverage, or the part fails, so that a cache that stopped working is never paid for unseen. A push to
+  `master` runs the parts as a pull request does, and its release waits for them.
   `master` requires the three jobs before a merge, `check`, `SonarQube` and `Windows`, and a release waits for
   the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed or
   was cancelled, and takes a skipped job for one that passed, also where `master` requires it. So neither

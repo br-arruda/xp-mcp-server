@@ -161,13 +161,9 @@ func (w writer) paths(files []string) string {
 // commitTakenOut commits that the person took out of git the code that it ignores now. The file is still there, so
 // any commit of its path would put it back.
 func (w writer) commitTakenOut(project string) error {
-	removed, holds := w.removedFromIndex(project)
-	if !holds {
-		answer, err := w.run(nil, "diff", "--cached", "--name-only", "--diff-filter=D", "--no-renames", "--relative", "-z", "--", project)
-		if err != nil {
-			return err
-		}
-		removed = split(answer)
+	removed, err := w.removedFromIndex(project)
+	if err != nil {
+		return err
 	}
 	out, err := w.ignoredCode(w.there(removed))
 	if err != nil {

@@ -220,13 +220,10 @@ jobs:
           }
           $found >> $env:GITHUB_PATH
           "git=$(Join-Path $found git.exe)" >> $env:GITHUB_OUTPUT
-          "launcher=$launcher" >> $env:GITHUB_OUTPUT
           "version=$($version -replace '[^\w.]+', '-')" >> $env:GITHUB_OUTPUT
-      # The time of one start is what the move to the real git was for, and the launcher beside it shows what it saved.
       - name: The git that the tests start
         env:
           GIT: ${{ steps.git.outputs.git }}
-          LAUNCHER: ${{ steps.git.outputs.launcher }}
         run: |
           $onPath = (Get-Command git -CommandType Application -TotalCount 1).Source
           if ($onPath -ne $env:GIT) {
@@ -239,12 +236,6 @@ jobs:
             exit 1
           }
           "git: $onPath, $(git --version); sh: $($sh.Source)"
-          foreach ($git in $env:GIT, $env:LAUNCHER) {
-            & $git --version > $null
-            $watch = [Diagnostics.Stopwatch]::StartNew()
-            for ($i = 0; $i -lt 100; $i++) { & $git --version > $null }
-            "SPEED-MICRO git $git $([math]::Round($watch.Elapsed.TotalMilliseconds / 100, 1))"
-          }
       - name: Where go keeps what it built and the results of the tests
         id: gocache
         run: |
