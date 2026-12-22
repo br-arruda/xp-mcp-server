@@ -180,8 +180,12 @@ saved after it looked. The records must be readable at every moment, and nobody'
   `ERROR_ACCESS_DENIED`. A record, the `config.toml` of the host (ADR-002), the folder of a skill and an agent
   (ADR-010) are put in their place, moved or removed in one place, `internal/inuse`, which on those two errors alone
   tries again every 50 ms. Past 2 seconds the command fails, naming the file, saying that nothing was written and to
-  try again. What the write had already changed is undone as for any other failure, and the file written beside it
-  is removed, so the file of before is whole and the same command succeeds once the file is closed. Such programs
+  try again; for `ERROR_ACCESS_DENIED`, which Windows also answers for a file that is read only or that an antivirus
+  protects, it gives the words of the system and says that another program may have it open. What the write had
+  already changed is undone as for any other failure, and the file written beside it is removed, on every system, so
+  the file of before is whole and the same command succeeds once the file is closed. A join that a killed command
+  left is the one write that is not undone, since it is finished and not started again: there the message says that
+  it stopped midway and that the next command finishes it. Such programs
   hold a file for some tenths of a second, so 2 seconds let them end without making a person wait for one that
   stays open, which only they can close; a write waits under the lock, so another command waits as long. The limit
   is the same for every file and nobody changes it. Linux and macOS replace a file that is open, so there nothing is
