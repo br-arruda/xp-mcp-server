@@ -49,9 +49,16 @@ func mustWrite(t *testing.T, store gitstore.Store, message, path, content string
 func sample(t *testing.T) (gitstore.Store, string) {
 	t.Helper()
 	store, root := newStore(t)
-	mustWrite(t, store, "create project", "sample/project.md", "---\n---\n")
-	mustWrite(t, store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
-	mustWrite(t, store, "create story", story, before)
+	build := func() {
+		mustWrite(t, store, "create project", "sample/project.md", "---\n---\n")
+		mustWrite(t, store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
+		mustWrite(t, store, "create story", story, before)
+	}
+	if os.Getenv("XP_SPIKE_SNAPSHOT") == "" {
+		build()
+	} else {
+		fromSnapshot(t, "sample", root, build)
+	}
 	return store, root
 }
 

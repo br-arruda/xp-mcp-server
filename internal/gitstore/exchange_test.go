@@ -45,14 +45,28 @@ func newHost(t *testing.T, remote string) host {
 func twoHosts(t *testing.T) (here, there host, remote string) {
 	t.Helper()
 	gittest.IsolateFromTheUser(t)
-	remote = newRemote(t)
-	here, there = newHost(t, remote), newHost(t, remote)
-	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
-	mustWrite(t, here.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
-	mustWrite(t, here.Store, "create story", story, before)
-	mustWrite(t, here.Store, "create story", "sample/it01/S002.md", titled("b"))
-	here.mustExchange(t)
-	there.mustExchange(t)
+	build := func(remote string, here, there host) {
+		mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
+		mustWrite(t, here.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
+		mustWrite(t, here.Store, "create story", story, before)
+		mustWrite(t, here.Store, "create story", "sample/it01/S002.md", titled("b"))
+		here.mustExchange(t)
+		there.mustExchange(t)
+	}
+	if os.Getenv("XP_SPIKE_SNAPSHOT") == "" {
+		remote = newRemote(t)
+		here, there = newHost(t, remote), newHost(t, remote)
+		build(remote, here, there)
+	} else {
+		base := t.TempDir()
+		remote = filepath.Join(base, "remote", "records.git")
+		here = host{gitstore.New(filepath.Join(base, "here", "records"), "acme/repo", remote), filepath.Join(base, "here", "records")}
+		there = host{gitstore.New(filepath.Join(base, "there", "records"), "acme/repo", remote), filepath.Join(base, "there", "records")}
+		fromSnapshot(t, "twoHosts", base, func() {
+			gittest.Git(t, "", "init", "--quiet", "--bare", "--initial-branch=main", remote)
+			build(remote, here, there)
+		})
+	}
 	gitstore.FetchAlways(t)
 	return here, there, remote
 }
