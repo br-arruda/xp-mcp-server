@@ -3,11 +3,10 @@ package handover
 import (
 	"encoding/json"
 	"path/filepath"
-	"runtime"
 	"slices"
-	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 type servers map[string]json.RawMessage
@@ -78,16 +77,12 @@ func (m Machine) claudeCode() []Step {
 // opening is the line that opens the file in the editor of the person, or in the one that every system of its kind has.
 func (m Machine) opening(file string) string {
 	words := m.Editor
-	if len(words) == 0 && runtime.GOOS == "windows" {
+	if len(words) == 0 && system.Windows() {
 		words = []string{"notepad"}
 	} else if len(words) == 0 {
 		words = []string{"vi"}
 	}
-	var line []string
-	for _, word := range append(slices.Clone(words), file) {
-		line = append(line, shell.Word(word))
-	}
-	return strings.Join(line, " ")
+	return shell.Line(append(slices.Clone(words), file)...)
 }
 
 // settingsThatRefuse answers, by server, the files of settings of the person and of the project that refuse it, any of
