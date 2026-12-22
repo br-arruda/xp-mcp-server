@@ -432,7 +432,9 @@ jobs:
             git checkout --quiet "$1"
             goreleaser release --clean --skip=publish
             mkdir -p "$out/$1/assets"
-            mv dist/*.tar.gz dist/*_checksums.txt "$out/$1/assets/"
+            # The files that its checksums name: a tag from before Windows was released has no zip.
+            awk '{ print "dist/" $2 }' dist/*_checksums.txt | xargs mv --target-directory "$out/$1/assets/"
+            mv dist/*_checksums.txt "$out/$1/assets/"
             mv dist/CHANGELOG.md "$out/$1/changelog.md"
             git rev-parse HEAD > "$out/$1/commit"
             if before="$(git describe --tags --abbrev=0 "$1^" 2>/dev/null)"; then
