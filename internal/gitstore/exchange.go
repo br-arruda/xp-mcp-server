@@ -105,6 +105,23 @@ func (p position) tracking() string { return "refs/remotes/origin/" + p.branch }
 func (p position) mark() string { return fmt.Sprint(p.branch, p.tip, p.behind > 0, p.merging) }
 
 func (w writer) position() (position, error) {
+	at, err := w.ends()
+	if err != nil {
+		return at, err
+	}
+	if at.head != "" {
+		if at.ahead, err = w.count(at.tip, at.head); err != nil {
+			return at, err
+		}
+	}
+	if at.tip != "" {
+		at.behind, err = w.count(at.head, at.tip)
+	}
+	return at, err
+}
+
+// ends is the position without how many commits only each side has, which takes git longer to answer.
+func (w writer) ends() (position, error) {
 	head, err := os.ReadFile(w.git("HEAD"))
 	if err != nil {
 		return position{}, err
@@ -131,15 +148,7 @@ func (w writer) position() (position, error) {
 			at.known = sha
 		}
 	}
-	if at.head != "" {
-		if at.ahead, err = w.count(at.tip, at.head); err != nil {
-			return at, err
-		}
-	}
-	if at.tip != "" {
-		at.behind, err = w.count(at.head, at.tip)
-	}
-	return at, err
+	return at, nil
 }
 
 // count answers how many commits are in some histories and not in another, which may be empty.

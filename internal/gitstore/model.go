@@ -55,7 +55,7 @@ func (w writer) refuseLaterModel() error {
 	if err != nil {
 		return err
 	}
-	at, err := w.whole().position()
+	at, err := w.whole().ends()
 	if err != nil {
 		return err
 	}
