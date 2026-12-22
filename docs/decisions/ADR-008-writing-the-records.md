@@ -14,6 +14,9 @@ Revised in place on 2026-12-22: the cleaning after a write is started only when 
 Revised in place on 2026-12-22: how a git left behind is told from a git at work on Windows, without `ps` and
 without reading another process
 Revised in place on 2026-12-22: a file that another program has open on Windows is waited for a short time
+Revised in place on 2026-12-22: on Windows the mode of a file and a link are kept in git, where the folder keeps
+neither; the hooks of the records refuse a name that Windows cannot have, and what an earlier release wrote of them is
+brought up to date
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -48,10 +51,15 @@ saved after it looked. The records must be readable at every moment, and nobody'
   it take the folders back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
 - **Hooks of git are offered, never imposed.** `xp setup` completes the root with `.pre-commit-config.yaml`, whose hooks
   have fixed versions, and `.markdownlint.yaml`, by the same rules of the `.gitignore`: never over what a person wrote,
-  committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted.
+  committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted,
+  but one that is just as an earlier release of xp wrote it, which nobody wrote either: the next write or `xp setup`
+  writes the default of this release over it, on every system. Where the person accepted the hooks, that is a change of
+  them as any other, so they are asked again (below) before any hook runs with it. In a join, what an earlier release
+  wrote gives way to any other version of the file.
   When the person ignores them they are only of that host: unlike the `.gitignore`, they keep no secret out, so xp
   commits neither, and `xp setup` says so.
-  The searches (secrets, private keys, large files, marks of a conflict in a merge) see every file; what rewrites sees only
+  The searches (secrets, private keys, large files, marks of a conflict in a merge, names that Windows cannot have,
+  ADR-004) see every file; what rewrites sees only
   markdown, and no code of a spike. The rules of markdown that complain most and cannot correct are off, so that the
   hooks accept every file that xp writes. So are those whose correction changes what a text says, and not only its
   form, as they correct what nobody looks at again: each rule with a correction was tried, and the text compared as it is
@@ -72,7 +80,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   - A copy of each as it was accepted is in `.git/xp-hooks` of the records, which goes to no remote, so that `xp setup`
     shows by its name what changed in each. git compares them outside the repository, where no attribute that arrived, such
     as `ident`, has it show other than what the file has. One that is not text, or has more than 50 KB, is said by name and size.
-  - While one is new, changed or gone, by a sync or by hand, xp runs no hook, downloads nothing, and refuses every
+  - While one is new, changed or gone, by a sync, by hand or by a release of xp, xp runs no hook, downloads nothing, and refuses every
     write, also the commit of what was changed by hand; readings go on. The check compares what it copied, and not the
     folder, so a file that changes meanwhile does not enter.
   - A join brings what is new, these files included. What was changed by hand then stays, nothing is sent, and the reason
@@ -197,6 +205,23 @@ saved after it looked. The records must be readable at every moment, and nobody'
   stays open, which only they can close; a write waits under the lock, so another command waits as long. The limit
   is the same for every file and nobody changes it. Linux and macOS replace a file that is open, so there nothing is
   tried again. What git writes is of git.
+- **On Windows the mode of a file is in git alone.** The folder there says of no file that it can be executed, and
+  git, with `core.fileMode` false, takes the mode from its index; `git commit --only`, which xp commits with, takes it
+  from the commit before. So on Windows xp reads whether the code of a spike can be executed from the index, in one
+  `git ls-files --stage` for a folder that `xp edit` opens and for a write that sets a mode, and commits a mode that git
+  would not take, of a file that is made executable or not, or of one that a move takes to a new path, from an index
+  apart, `.git/xp-index`, which it then gives to the index of the person. A write that sets no mode and moves nothing
+  starts git as often as before. What a join brings takes its mode from the commit that it joins, as on every system,
+  and the folder is compared with git by the text alone. The copy that `xp edit` opens keeps no mode there either: a
+  file in it is as executable as the one opened at its place, or in the same spike of another iteration, and a new one
+  is not. Who makes a file executable on Windows does it with `git add --chmod=+x` and a commit of their own.
+- **A link is not written over on Windows.** Git there checks a link out as a file that holds where it leads, unless
+  Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be
+  committed as where the link leads. A write of a record that is a link, in the folder or in the index, is refused
+  there, and the file and the reason are said; xp asks the index only of the files that hold no line break, as a
+  link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one
+  that a join brings is written as a file that holds where it leads when Windows does not let xp make a link. On Linux
+  and macOS a write of a link replaces it by a file, as before.
 - **The configuration of the person does not change a record:** xp commits with no signature, hook or
   conversion of line ends, whatever git is set to do. It calls the hooks of `xp setup` by itself.
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what

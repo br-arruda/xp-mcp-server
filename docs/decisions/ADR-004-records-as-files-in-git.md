@@ -8,7 +8,8 @@ place of SQLite with a JSON document; xp gives the numbers; the order is compute
 2026-12-17: an item is done only with its result, and with its decisions or the word that there were none; an
 acceptance criterion is a box to tick, and a story is done only with all of them met; what is left to validate is
 listed in one view, and the backlog counts what waits for the person; the bug is an item of its own; an open item
-may be blocked. Revised in place on 2026-12-18: an item may have tags
+may be blocked. Revised in place on 2026-12-18: an item may have tags. Revised in place on 2026-12-22: a name that
+Windows cannot have is created by no write, and `xp check` tells the ones there are
 
 ## Context
 Version 0.1.0 kept the structure in a SQLite database per project, on one machine. The owner works on
@@ -136,6 +137,15 @@ be read of it.
 of what has to be done before it. The backlog has, in this order, what is in progress, what is ready, what is blocked and
 what waits, each group by priority and number, with the open bugs before all that, and says which item is `next`. An iteration shows its
 tracks: what goes in sequence, and so what can go in parallel.
+
+**Every name can be checked out on Windows.** Records made on one system are checked out on every other, and
+Windows refuses a name with `< > : " / \ | ? *` or a control character, one that ends with a dot or a space, and the
+names of its devices, `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9` and `LPT0` to `LPT9`, also with `¹ ² ³` in the
+place of the digit, in any case and with any extension: the same names that the hook `check-illegal-windows-names`
+of pre-commit-hooks refuses (ADR-008). No write of xp creates such a file or folder, on any system; the refusal names
+the part of the path and the rule. One that is already there is still written, as the file of the person that it is.
+`xp check` tells each one, by the first part of its path that Windows refuses, and leaves out what git ignores, which
+goes to no other host; it is a problem to correct by renaming, and holds back no write.
 
 **The order is judged, and only proposals come of it.** Of what is open, `xp check`, and an iteration for its
 own items, say: an item of lower priority than one that depends on it, a circle, a dependency that will never be

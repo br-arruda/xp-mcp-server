@@ -289,8 +289,8 @@ never writes over a file that is there; one that you deleted it writes again. Wh
 only on this machine.
 
 Then it asks about the hooks of [pre-commit](https://pre-commit.com/#install), which refuse a secret, a private key, a
-large file and, while a merge is concluded, the marks of a conflict, and correct the markdown, in the commits that you
-make there by hand and in those of `xp`. They are installed on each machine, only with your yes: about 600 MB are
+large file, a name that Windows cannot have and, while a merge is concluded, the marks of a conflict, and correct the
+markdown, in the commits that you make there by hand and in those of `xp`. They are installed on each machine, only with your yes: about 600 MB are
 downloaded, and each commit takes about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`,
 and `xp setup` asks again after a no, or when git does not run them any more. With a `core.hooksPath` of your own, it
 says where that is set and does not install the hook of git; when you had said yes before, it still downloads the hooks,
