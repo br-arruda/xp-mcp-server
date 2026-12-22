@@ -8,6 +8,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
@@ -247,9 +248,17 @@ func (w Workspace) SetupNotices() []string {
 		given.Created = untold.Created
 		w.exchanges.given[place] = given
 		if _, answered := w.config.AnswerAbout(place.Folder); untold.Created && !answered {
-			notices = append(notices, fmt.Sprintf("the repository of the records was created in %s; to have it look for secrets and correct the markdown, "+
-				"run xp setup, which asks the person before it installs anything", place.Folder))
+			notices = append(notices, setupNotice(place.Folder))
 		}
 	}
 	return notices
+}
+
+func setupNotice(folder string) string {
+	if system.Windows() {
+		return fmt.Sprintf("the repository of the records was created in %s; run xp setup, which installs the skill, and says that the hooks of the records "+
+			"are not offered on Windows yet", folder)
+	}
+	return fmt.Sprintf("the repository of the records was created in %s; to have it look for secrets and correct the markdown, "+
+		"run xp setup, which asks the person before it installs anything", folder)
 }

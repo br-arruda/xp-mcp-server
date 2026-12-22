@@ -14,6 +14,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/deprecation"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -30,11 +31,19 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"program_notices" says that another git was found: tell the person, and choose only with their yes; or that the binary of this server is now another version: ` +
 	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
 	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
-	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
+	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, %s. ` +
 	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
 	`"deprecation_notices" says that a tool goes away in a later release: use what it names in its place, and tell the person. ` +
 	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup --only hooks, show them what it says that changed, and ask: ` +
 	`run xp setup --only hooks --accept-hooks only with their yes to that, and xp setup --only hooks --decline-hooks only with their no.`
+
+// aboutTheHooks is what the assistant does about the hooks of the records that xp setup offers on this system.
+func aboutTheHooks() string {
+	if system.Windows() {
+		return "which offers no hooks on Windows yet, and ask nothing about them"
+	}
+	return "ask whether they want its hooks, and never accept for them"
+}
 
 const projectFound = "of a project of this repository"
 
@@ -54,7 +63,7 @@ func New(workingDir, build string) *Server {
 	_, _ = found.open()
 	server := &Server{
 		Server: mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{
-			Instructions: "Version of this server: " + build + ", " + records.UpToModel() + ". " + instructions,
+			Instructions: "Version of this server: " + build + ", " + records.UpToModel() + ". " + fmt.Sprintf(instructions, aboutTheHooks()),
 		}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
