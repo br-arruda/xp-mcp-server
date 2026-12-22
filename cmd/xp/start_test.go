@@ -3,7 +3,6 @@ package main_test
 import (
 	"context"
 	"os/exec"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -145,15 +144,9 @@ func TestAStartThatWasLostIsToldByTheCommandAfterTheOneThatWasInterrupted(t *tes
 }
 
 func TestANoticeThatCouldNotBeWrittenIsToldAgain(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the test runs xp through sh with an output that cannot be written, and Windows has neither; story 162 brings it to Windows")
-	}
 	checkout := startedOffline(t)
-	for _, redirected := range []string{"backlog 2>/dev/full", "backlog --output json >/dev/full 2>&1"} {
-		command := exec.Command("sh", "-c", binary+" "+redirected)
-		command.Dir = checkout
-		_ = command.Run()
-	}
+	runToAFullOutput(t, checkout, false, "backlog")
+	runToAFullOutput(t, checkout, true, "backlog", "--output", "json")
 
 	if _, stderr, _ := runBuiltXP(t, checkout, "backlog"); !strings.Contains(stderr, "was already started on laptop") {
 		t.Errorf("xp backlog said %q, want the warning that the others could not write", stderr)
