@@ -678,14 +678,14 @@ func TestWithoutARemoteNothingIsDone(t *testing.T) {
 	}
 }
 
-// anSSHThatGoesNowhere puts first on the PATH an ssh that refuses every key, and answers its path and the file where it
+// anSSHThatGoesNowhere puts first on the PATH, by the name given, an ssh that refuses every key, and answers its path and the file where it
 // writes, for each call, its arguments, the variables that would let it ask and whether it reaches a terminal.
-func anSSHThatGoesNowhere(t *testing.T) (ssh, said string) {
+func anSSHThatGoesNowhere(t *testing.T, name string) (ssh, said string) {
 	t.Helper()
 	folder := t.TempDir()
 	said = filepath.Join(folder, "said")
 	asked := regexp.MustCompile("^(GIT_TERMINAL_PROMPT|GIT_ASKPASS|SSH_ASKPASS)=")
-	ssh = standin.Program(t, filepath.Join(folder, "ssh"), func(call *standin.Call) standin.Then {
+	ssh = standin.Program(t, filepath.Join(folder, name), func(call *standin.Call) standin.Then {
 		lines := append([]string{strings.Join(call.Args, " ")}, slices.DeleteFunc(slices.Clone(call.Env), func(variable string) bool { return !asked.MatchString(variable) })...)
 		if call.ReachesATerminal {
 			lines = append(lines, "has a terminal")
@@ -722,7 +722,7 @@ func checkSSHAskedNothing(t *testing.T, said, wants string) {
 
 func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	ssh, said := anSSHThatGoesNowhere(t)
+	ssh, said := anSSHThatGoesNowhere(t, "ssh")
 	config := filepath.Join(t.TempDir(), "gitconfig")
 	for name, test := range map[string]struct {
 		prepare func(t *testing.T)
@@ -747,11 +747,88 @@ func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T
 
 func TestOnWindowsTheSSHThatGitSSHNamesAsksNothing(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	ssh, said := anSSHThatGoesNowhere(t)
+	ssh, said := anSSHThatGoesNowhere(t, "ssh")
 	t.Setenv("GIT_SSH", ssh)
 	t.Cleanup(system.Pretend(true))
 
 	checkSSHAskedNothing(t, said, "-o BatchMode=yes")
+}
+
+func TestOnWindowsAPlinkByAnyWayThatGitTakesItAsksNothing(t *testing.T) {
+	for name, test := range map[string]struct {
+		program string
+		prepare func(t *testing.T, program string)
+		// The first arguments that the program gets, before the host.
+		wants string
+	}{
+		"plink of GIT_SSH":            {"plink.exe", func(t *testing.T, program string) { t.Setenv("GIT_SSH", program) }, "-batch git@example.com"},
+		"plink of the variable":       {"plink.exe", func(t *testing.T, _ string) { t.Setenv("GIT_SSH_COMMAND", "plink.exe -v") }, "-v -batch git@example.com"},
+		"tortoiseplink of the config": {"tortoiseplink.exe", withSSHCommand("tortoiseplink.exe"), "-batch git@example.com"},
+		"a variant that the variable names": {"tunnel.exe", func(t *testing.T, program string) {
+			t.Setenv("GIT_SSH", program)
+			t.Setenv("GIT_SSH_VARIANT", "putty")
+		}, "-batch git@example.com"},
+		"a variant that the config names": {"tunnel.exe", func(t *testing.T, program string) {
+			withSSHCommand("tunnel.exe")(t, program)
+			appendToGlobal(t, "[ssh]\n\tvariant = plink\n")
+		}, "-batch git@example.com"},
+		"ssh of a variant that git takes for ssh": {"tunnel.exe", func(t *testing.T, program string) {
+			t.Setenv("GIT_SSH", program)
+			t.Setenv("GIT_SSH_VARIANT", "openssh")
+		}, "-o BatchMode=yes -o SendEnv=GIT_PROTOCOL git@example.com"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			program, said := anSSHThatGoesNowhere(t, test.program)
+			t.Setenv("GIT_SSH_VARIANT", "")
+			if err := os.Unsetenv("GIT_SSH_VARIANT"); err != nil {
+				t.Fatal(err)
+			}
+			test.prepare(t, program)
+			t.Cleanup(system.Pretend(true))
+
+			checkSSHAskedNothing(t, said, test.wants)
+			if content, _ := os.ReadFile(said); strings.Contains(string(content), "-batch -batch") {
+				t.Errorf("the program was called with %q, want -batch once", content)
+			}
+		})
+	}
+}
+
+func TestAnSSHOfAVariantThatXPDoesNotKnowIsLeftAsThePersonWroteIt(t *testing.T) {
+	for _, onWindows := range []bool{true, false} {
+		gittest.IsolateFromTheUser(t)
+		program, said := anSSHThatGoesNowhere(t, "tunnel.exe")
+		t.Setenv("GIT_SSH", program)
+		t.Cleanup(system.Pretend(onWindows))
+		here := newHost(t, "git@example.com:acme/records.git")
+		mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
+
+		here.Exchange()
+
+		if content, _ := os.ReadFile(said); !strings.Contains(string(content), "git@example.com") ||
+			strings.Contains(string(content), "-batch") || strings.Contains(string(content), "BatchMode") {
+			t.Errorf("on Windows %v the program was called with %q, want it as git calls it", onWindows, content)
+		}
+	}
+}
+
+func withSSHCommand(command string) func(t *testing.T, program string) {
+	return func(t *testing.T, _ string) { appendToGlobal(t, "[core]\n\tsshCommand = "+command+"\n") }
+}
+
+// appendToGlobal adds to a configuration of git for all the repositories of the person, made for the test.
+func appendToGlobal(t *testing.T, text string) {
+	t.Helper()
+	config := os.Getenv("GIT_CONFIG_GLOBAL")
+	if config == os.DevNull {
+		config = filepath.Join(t.TempDir(), "gitconfig")
+		t.Setenv("GIT_CONFIG_GLOBAL", config)
+	}
+	before, _ := os.ReadFile(config)
+	if err := os.WriteFile(config, append(before, text...), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestNoCredentialWrittenInTheAddressIsSaidOrKeptByXP(t *testing.T) {

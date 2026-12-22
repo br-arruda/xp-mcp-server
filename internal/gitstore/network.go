@@ -70,32 +70,75 @@ var errNoAnswer = errors.New("the remote did not answer in time")
 func (s Store) sshWithoutQuestions(variables []string) string {
 	command := strings.TrimSpace(os.Getenv("GIT_SSH_COMMAND"))
 	if command == "" {
-		cmd := program.Command(context.Background(), "git", "config", "--get", "core.sshCommand")
-		cmd.Dir, cmd.Env = s.root, variables
-		given, _ := runCommand(cmd, "config")
-		command = strings.TrimSpace(given)
+		command, _ = s.configured("core.sshCommand", variables)
 	}
 	if given := os.Getenv("GIT_SSH"); command == "" && given != "" {
-		return sshOfGitSSH(given)
+		return s.sshOfGitSSH(given, variables)
 	}
 	if command == "" {
 		command = "ssh"
 	}
-	if program, read := firstWordForSh(command); !read || system.ProgramName(program) != "ssh" {
+	program, read := firstWordForSh(command)
+	if !read {
 		return command
 	}
-	return command + " -o BatchMode=yes"
+	return command + s.optionsWithNoQuestion(program, variables)
+}
+
+func (s Store) configured(key string, variables []string) (string, bool) {
+	cmd := program.Command(context.Background(), "git", "config", "--get", key)
+	cmd.Dir, cmd.Env = s.root, variables
+	given, err := runCommand(cmd, "config")
+	return strings.TrimSpace(given), err == nil
 }
 
 // sshOfGitSSH gives the program of GIT_SSH its options through the command that git prefers to it. Only on Windows:
-// elsewhere what xp starts under a limit has no terminal, so an ssh that would ask fails there all the same, while on
-// Windows it would wait at a console that nobody sees until the limit. sh takes / where Windows takes \.
-func sshOfGitSSH(program string) string {
-	if !system.Windows() || system.ProgramName(program) != "ssh" {
+// elsewhere what xp starts under a limit has no terminal, so a program that would ask fails there all the same, while
+// on Windows it would wait at a console that nobody sees until the limit. sh takes / where Windows takes \.
+func (s Store) sshOfGitSSH(program string, variables []string) string {
+	if !system.Windows() {
+		return ""
+	}
+	options := s.optionsWithNoQuestion(program, variables)
+	if options == "" {
 		return ""
 	}
 	path := strings.ReplaceAll(program, `\`, "/")
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "' -o BatchMode=yes"
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'" + options
+}
+
+// optionsWithNoQuestion answers what keeps the program from asking, as git takes the program: by the variant that
+// the person names, or else by its name. Of tortoiseplink git asks it itself, and a variant that xp does not know of
+// is left as it is.
+func (s Store) optionsWithNoQuestion(program string, variables []string) string {
+	variant := system.ProgramName(program)
+	if system.Windows() {
+		if named, given := s.sshVariant(variables); given {
+			variant = named
+		}
+	}
+	switch {
+	case variant == "ssh":
+		return " -o BatchMode=yes"
+	case system.Windows() && (variant == "plink" || variant == "putty"):
+		return " -batch"
+	}
+	return ""
+}
+
+// sshVariant answers the variant as git reads it, where a value that it does not know of is ssh.
+func (s Store) sshVariant(variables []string) (string, bool) {
+	named, given := os.LookupEnv("GIT_SSH_VARIANT")
+	if !given {
+		named, given = s.configured("ssh.variant", variables)
+	}
+	switch {
+	case !given || named == "auto":
+		return "", false
+	case slices.Contains([]string{"plink", "putty", "tortoiseplink", "simple"}, named):
+		return named, true
+	}
+	return "ssh", true
 }
 
 // firstWordForSh answers the program that sh starts for the command, as git hands the command to sh; a command
