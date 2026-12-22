@@ -259,16 +259,23 @@ func serveMCP(args []string, _ io.Writer) error {
 
 // startedFrom answers the path that the server was started by, with its links kept: an update may point a link to
 // a new folder and leave the old binary in place, which the resolved path, the one os.Executable gives, would miss.
-// The name it was called by is taken only when the PATH finds this same binary by it: a shim, or a lookup of Windows
-// that the PATH does not repeat, would have the server watch a file that no release replaces.
+// That path is taken only when it is this same binary: a shim, or a lookup of Windows that the PATH does not repeat,
+// would have the server watch a file that no release replaces.
 func startedFrom() (string, error) {
-	running, err := os.Executable()
-	if err != nil {
-		return "", err
+	called, err := calledFrom()
+	running, failed := os.Executable()
+	if failed != nil || (err == nil && isSameFile(called, running)) {
+		return called, err
 	}
+	return running, nil
+}
+
+// calledFrom answers the file that the PATH finds by the name that this program was called by, which may be a shim
+// that runs it.
+func calledFrom() (string, error) {
 	given, err := exec.LookPath(os.Args[0])
-	if err != nil || !isSameFile(given, running) {
-		return running, nil
+	if err != nil {
+		return os.Executable()
 	}
 	return filepath.Abs(given)
 }

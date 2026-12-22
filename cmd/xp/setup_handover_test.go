@@ -104,6 +104,25 @@ func TestSetupInJSONCarriesWhatOnlyThePersonCanDoWithItsStateAndCommand(t *testi
 	}
 }
 
+// As a shim of a manager of versions does: the PATH finds by the name another file, which runs this program by it.
+func TestSetupBehindAShimNamesThisProgramByTheName(t *testing.T) {
+	checkout, root, _ := onANewHostWith(t, nil)
+	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	mustWrite(t, filepath.Join(home, ".claude.json"), "{}")
+	shims := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shims, standin.Named("xp")), []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
+	calledBy := os.Args[0]
+	os.Args[0] = "xp"
+	t.Cleanup(func() { os.Args[0] = calledBy })
+
+	printed := mustRun(t, checkout, "setup", "--decline-hooks")
+
+	checkSeen(t, printed, 0, 0, "\n  claude mcp add --scope user xp -- xp mcp\n")
+}
+
 func TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt(t *testing.T) {
 	checkout, root, _ := onANewHostWith(t, nil)
 	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))

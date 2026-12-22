@@ -261,14 +261,14 @@ func whatOnlyThePersonDoes() []handover.Step {
 
 // commandOfThisProgram is its name when the PATH finds this same file by it, so that it goes on working after an update.
 func commandOfThisProgram() string {
-	started, err := startedFrom()
+	called, err := calledFrom()
 	if err != nil {
 		return startedAs
 	}
-	if found, err := exec.LookPath(startedAs); err == nil && isSameFile(found, started) {
+	if found, err := exec.LookPath(startedAs); err == nil && isSameFile(found, called) {
 		return startedAs
 	}
-	return started
+	return called
 }
 
 func isSameFile(one, other string) bool {
