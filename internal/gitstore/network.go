@@ -81,10 +81,45 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 	if command == "" {
 		command = "ssh"
 	}
-	if system.ProgramName(strings.Fields(command)[0]) != "ssh" {
+	if program, read := firstWordForSh(command); !read || system.ProgramName(program) != "ssh" {
 		return command
 	}
 	return command + " -o BatchMode=yes"
+}
+
+// firstWordForSh answers the program that sh starts for the command, as git hands the command to sh; a command
+// that sh could not read is not read.
+func firstWordForSh(command string) (string, bool) {
+	var word strings.Builder
+	quote, escaped, started := rune(0), false, false
+	for _, char := range command {
+		started = started || !strings.ContainsRune(" \t\n", char) || quote != 0 || escaped
+		switch {
+		case escaped:
+			if quote == '"' && !strings.ContainsRune("$`\"\\\n", char) {
+				word.WriteRune('\\')
+			}
+			if char != '\n' {
+				word.WriteRune(char)
+			}
+			escaped = false
+		case quote == '\'' && char != '\'':
+			word.WriteRune(char)
+		case char == '\\':
+			escaped = true
+		case char == quote:
+			quote = 0
+		case quote == 0 && (char == '"' || char == '\''):
+			quote = char
+		case quote == 0 && (char == ' ' || char == '\t' || char == '\n'):
+			if started {
+				return word.String(), true
+			}
+		default:
+			word.WriteRune(char)
+		}
+	}
+	return word.String(), quote == 0 && !escaped
 }
 
 // fetch brings what is new, and never forces: when the history of the remote was rewritten, the
