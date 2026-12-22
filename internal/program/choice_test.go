@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -108,7 +109,12 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 			t.Errorf("Full(%q) = %q, %v, want %q", given, full, err, path)
 		}
 	}
-	for given, want := range map[string]string{"": "empty", "none": "no such file", "text": "permission denied", home: "directory"} {
+	refusals := map[string]string{"": "empty", "none": "no such file", "text": "permission denied", home: "directory"}
+	if runtime.GOOS == "windows" {
+		// Windows says the same of a path that is missing, of a file with no extension of a program and of a folder.
+		refusals = map[string]string{"": "empty", "none": "executable file not found", "text": "executable file not found", home: "executable file not found"}
+	}
+	for given, want := range refusals {
 		if full, err := program.Full("git", given); err == nil || full != "" || !strings.Contains(err.Error(), want) {
 			t.Errorf("Full(%q) = %q, %v, want a refusal with %q", given, full, err, want)
 		}
