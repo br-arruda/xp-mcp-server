@@ -198,6 +198,58 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The git on the PATH of the image is a launcher that starts the real one, and the tests start git thousands of
+      # times. Where the real one lives changes between images and processors, so it is looked for where git says
+      # its programs are and in the folders of each toolchain that Git for Windows is built with, and only a git of the
+      # same version counts. A job that finds none fails, so that a slower run is never taken for a faster one. The
+      # launcher also gave git the folder of `sh`, which the hooks of the tests need.
+      - name: Start git without its launcher
+        id: git
+        run: |
+          $launcher = (Get-Command git -CommandType Application -TotalCount 1).Source
+          $root = Split-Path (Split-Path $launcher)
+          $version = & $launcher --version
+          $programs = [IO.Path]::GetFullPath((& $launcher --exec-path))
+          $folders = @((Join-Path (Split-Path (Split-Path $programs)) bin), $programs) +
+            ('ucrt64', 'clang64', 'mingw64', 'clangarm64' | ForEach-Object { Join-Path $root "$_\bin" })
+          $launchers = (Join-Path $root bin), (Join-Path $root cmd)
+          $found = $folders | Where-Object {
+            $git = Join-Path $_ git.exe
+            $_ -notin $launchers -and (Test-Path $git) -and (& $git --version) -eq $version
+          } | Select-Object -First 1
+          if (-not $found) {
+            "::error::No git of $version without its launcher, in: $($folders -join '; ')"
+            exit 1
+          }
+          if (-not (Get-Command sh -CommandType Application -ErrorAction SilentlyContinue)) {
+            Join-Path $root usr\bin >> $env:GITHUB_PATH
+          }
+          $found >> $env:GITHUB_PATH
+          "git=$(Join-Path $found git.exe)" >> $env:GITHUB_OUTPUT
+          "launcher=$launcher" >> $env:GITHUB_OUTPUT
+      # The time of one start is what the move to the real git was for, and the launcher beside it shows what it saved.
+      - name: The git that the tests start
+        env:
+          GIT: ${{ steps.git.outputs.git }}
+          LAUNCHER: ${{ steps.git.outputs.launcher }}
+        run: |
+          $onPath = (Get-Command git -CommandType Application -TotalCount 1).Source
+          if ($onPath -ne $env:GIT) {
+            "::error::The tests would start $onPath, not $env:GIT"
+            exit 1
+          }
+          $sh = Get-Command sh -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
+          if (-not $sh) {
+            "::error::No sh on the PATH for the hooks of the tests"
+            exit 1
+          }
+          "git: $onPath, $(git --version); sh: $($sh.Source)"
+          foreach ($git in $env:GIT, $env:LAUNCHER) {
+            & $git --version > $null
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            for ($i = 0; $i -lt 100; $i++) { & $git --version > $null }
+            "SPEED-MICRO git $git $([math]::Round($watch.Elapsed.TotalMilliseconds / 100, 1))"
+          }
       - if: matrix.part == 'rest'
         run: go build ./...
       - if: matrix.part == 'rest'
