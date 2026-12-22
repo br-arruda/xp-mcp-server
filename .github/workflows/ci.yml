@@ -58,6 +58,9 @@ jobs:
     name: Windows, ${{ matrix.part }}
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
+    env:
+      # What the part tests, the same when it runs again. No pattern and no package has a space.
+      TESTS: -run ${{ matrix.run }} -skip ^(${{ join(matrix.skip, '|') }})$ ${{ matrix.packages }}
     strategy:
       fail-fast: false
       matrix:
@@ -301,11 +304,28 @@ jobs:
       # The limit is the one of the tests on Linux, in `mise run test`: a part took more than the ten minutes that go
       # gives a package when none is said, with no test that hung. The limit and the profile are given with no `=`:
       # PowerShell breaks in two, at its first dot, an argument that starts with a dash.
-      - run: >
-          go test -timeout 30m -coverprofile windows.out
-          -run '${{ matrix.run }}'
-          -skip '^(${{ join(matrix.skip, '|') }})$'
-          ${{ matrix.packages }}
+      - run: go test -timeout 30m -coverprofile windows.out @($env:TESTS -split ' ')
+      # Run again in the same job, a part whose packages did not change takes its results and its coverage from the
+      # cache of go, which costs only the build of the tests. A part that runs its tests again fails, so that a cache
+      # that stopped working is never paid for unseen, and its limit is the one of a run from the cache. GODEBUG stays
+      # as it is: go keeps it with each result.
+      - name: The same tests again, from the cache of go
+        timeout-minutes: 5
+        run: |
+          $said = go test -timeout 30m -coverprofile again.out @($env:TESTS -split ' ')
+          $said
+          if ($LASTEXITCODE -ne 0) {
+            exit 1
+          }
+          $ran = $said | Where-Object { $_ -match '^ok\s' -and $_ -notmatch '\(cached\)' }
+          if ($ran) {
+            "::error::go ran these tests again: $($ran -join '; ')"
+            exit 1
+          }
+          if (Compare-Object (Get-Content windows.out | Sort-Object) (Get-Content again.out | Sort-Object)) {
+            "::error::The coverage from the cache of go is not the one of the run"
+            exit 1
+          }
       # Sonar counts the lines that only Windows compiles from this profile.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
