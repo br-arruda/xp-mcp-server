@@ -21,7 +21,7 @@ func projectWithABug(t *testing.T) (checkout string) {
 func TestABugIsCreatedListedAndChosenByItsTypeItsLetterAndItsPlural(t *testing.T) {
 	checkout := projectWithABug(t)
 
-	rows := "\n| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 2 | B | normal | ready | - | " + today() + " | It stops | |\n"
+	rows := "\n| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 2 | B | normal | ready | - | " + createdOn(t, checkout, "2") + " | It stops | |\n"
 	for _, given := range []string{"bug", "B"} {
 		if got := unpadded(mustRun(t, checkout, "backlog", "--type", given)); !strings.HasSuffix(got, rows) {
 			t.Errorf("xp backlog --type %s printed\n%s\nwant\n%s", given, got, rows)

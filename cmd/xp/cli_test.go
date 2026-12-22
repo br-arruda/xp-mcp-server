@@ -23,7 +23,20 @@ func recordPath(path string) string {
 	return filepath.Join(gittest.Home(), ".local/share/xp/acme/sample", filepath.FromSlash(path))
 }
 
-func today() string { return time.Now().Format(time.DateOnly) }
+// createdOn is the day, on this host, that the item of that number was created, as the backlog shows it.
+func createdOn(t *testing.T, checkout, number string) string {
+	t.Helper()
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := workspace.ReadItem(core.ItemName{Number: number})
+	if err != nil {
+		t.Fatal(err)
+	}
+	day, _, _ := strings.Cut(core.LocalTime(item.CreatedAt), " ")
+	return day
+}
 
 func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
@@ -34,10 +47,33 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 
 	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 1 done, 0 of 2 points done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
-		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n"
+		"| 1 | S | normal | ready | 2 | " + createdOn(t, checkout, "1") + " | Story one | |\n"
 	if unpadded(stdout) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout, stderr, status, want)
+	}
+}
+
+func TestTheBacklogIsCheckedAgainstTheDayTheItemWasCreatedAlsoWhenTheDayChangedSince(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	story, err := workspace.ReadItem(core.ItemName{Number: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	lastMoment := midnight.Add(-time.Millisecond)
+	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "created_at: "+story.CreatedAt, "created_at: "+lastMoment.UTC().Format("2006-01-02T15:04:05.000Z"))
+
+	stdout := unpadded(mustRun(t, checkout, "backlog"))
+
+	if day := createdOn(t, checkout, "1"); day != lastMoment.Format(time.DateOnly) {
+		t.Errorf("the day the test expects for story 1 is %s, want %s, the day before the check when it was created", day, lastMoment.Format(time.DateOnly))
+	}
+	if row := "| 1 | S | normal | ready | 2 | " + createdOn(t, checkout, "1") + " | Story one | |\n"; !strings.HasSuffix(stdout, row) {
+		t.Errorf("xp backlog printed\n%s\nwant it to end with %q", stdout, row)
 	}
 }
 
@@ -570,8 +606,8 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 	backlog, stderr, status := runXP(t, checkout, "backlog")
 	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 2 done, 0 of 2 points done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
-		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n" +
-		"| 2 | K | normal | ready | 30min | " + today() + " | Spike one | |\n"
+		"| 1 | S | normal | ready | 2 | " + createdOn(t, checkout, "1") + " | Story one | |\n" +
+		"| 2 | K | normal | ready | 30min | " + createdOn(t, checkout, "2") + " | Spike one | |\n"
 	if unpadded(backlog) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}
