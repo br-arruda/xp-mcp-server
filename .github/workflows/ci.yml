@@ -160,7 +160,7 @@ jobs:
               # They run in the part before this one.
               - TestWhat[A-H].*
           - part: rest
-            packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
+            packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/system/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
             skip:
               # Story 160: Windows writes the link with \, and keeps no mode that says that a folder cannot be written.
