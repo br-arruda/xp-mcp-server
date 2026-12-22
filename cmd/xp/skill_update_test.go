@@ -13,6 +13,7 @@ import (
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -289,4 +290,26 @@ func runBuiltXPAt(t *testing.T, built string, args ...string) (stdout, stderr st
 		t.Fatal(err)
 	}
 	return out.String(), errOut.String(), 0
+}
+
+func TestOnWindowsTheNextCommandReplacesACopyOfTheSkillThatIsBehindTheOneOfTheAgents(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	installed, copied := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	mustInstall(t, "setup", "--only", "skill")
+	for _, place := range []string{copied, copied + "-backlog"} {
+		mustWrite(t, filepath.Join(place, ".installed-by-xp"), earlierBuild+"\n")
+	}
+	mustWrite(t, filepath.Join(copied, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
+
+	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+
+	if !strings.Contains(stderr, "xp: Updated the skill \"xp\", its backlog skill \"xp-backlog\" and its agents, which were of xp "+earlierBuild) {
+		t.Errorf("xp list projects: error output %q, want the copy of the skill updated", stderr)
+	}
+	assertTheSkillIsAlsoAt(t, installed, copied)
+	assertTheSkillIsAlsoAt(t, installed+"-backlog", copied+"-backlog")
+	if _, stderr, _ := runXP(t, t.TempDir(), "list", "projects"); strings.Contains(stderr, "Updated") {
+		t.Errorf("the next command again says %q, want nothing", stderr)
+	}
 }

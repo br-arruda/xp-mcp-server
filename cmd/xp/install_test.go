@@ -202,7 +202,7 @@ func TestOnWindowsSetupCopiesTheSkillIntoBothFoldersAndAnUpdateReplacesBoth(t *t
 	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 	want := "Installed the skill \"xp-backlog\" of xp development build in " + copied + "-backlog\n" +
-		"Installed the skill \"xp\" of xp development build in " + copied + "\n" + agentLines(home, "xp", "Already there:") +
+		"Updated the skill \"xp\" of xp development build in " + copied + "\n" + agentLines(home, "xp", "Already there:") +
 		"Already there: the skill \"xp-backlog\" of xp development build in " + installed + "-backlog\n" +
 		"Already there: the skill \"xp\" of xp development build in " + installed + "\n"
 	if stdout != want || stderr != "" || status != 0 {
@@ -482,6 +482,36 @@ func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucce
 	*xp.CopySkill = saved
 	mustInstall(t, "setup", "--only", "skill")
 	assertTheSkillIsInstalled(t, installed, "xp")
+}
+
+func TestOnWindowsACopyThatFailsHalfWayLeavesTheLinkOfAnEarlierBuildAndTheNextRunReplacesIt(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	t.Cleanup(system.Pretend(false))
+	mustInstall(t, "setup", "--only", "skill")
+	t.Cleanup(system.Pretend(true))
+	saved := *xp.CopySkill
+	t.Cleanup(func() { *xp.CopySkill = saved })
+	calls := 0
+	*xp.CopySkill = func(dir string, skill fs.FS) error {
+		calls++
+		if calls >= 2 {
+			return errors.Join(saved(dir, skill), errors.New("access is denied"))
+		}
+		return saved(dir, skill)
+	}
+
+	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	if status != 1 || !strings.Contains(stderr, "access is denied") {
+		t.Errorf("xp setup --only skill failing at the copy: error output %q, exit status %d; want the failure and 1", stderr, status)
+	}
+	if target, err := os.Readlink(link); err != nil || target != installed {
+		t.Errorf("%s links to %q (%v), want the link of before to %s", link, target, err, installed)
+	}
+	*xp.CopySkill = saved
+	mustInstall(t, "setup", "--only", "skill")
+	assertTheSkillIsAlsoAt(t, installed, link)
 }
 
 func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t *testing.T) {

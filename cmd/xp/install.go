@@ -158,13 +158,8 @@ func placeSkill(home, name string, write func(written string) error, told *core.
 		return err
 	}
 	if system.Windows() {
-		// Windows makes a link only for an administrator or in its Developer Mode, so the assistant gets a copy; a
-		// link that xp made there before goes, and the folder it links to stays.
-		if isLinkTo(link, installed) {
-			if err := os.Remove(link); err != nil {
-				return err
-			}
-		}
+		// Windows makes a link only for an administrator or in its Developer Mode, so the assistant gets a copy, which
+		// takes the place of a link that xp made there before as of a folder.
 		return putSkill(link, name, write, told)
 	}
 	linked, err := linkSkill(installed, link)
@@ -283,11 +278,16 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 
 // filesIn answers the content of each file under folder by its path there, or nothing when there is no folder.
 func filesIn(folder string) (map[string]string, error) {
-	if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
+	info, err := os.Lstat(folder)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
+	// A link that xp made holds no file of its own, and is replaced as a folder is.
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return map[string]string{}, nil
+	}
 	files := map[string]string{}
-	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+	err = filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}

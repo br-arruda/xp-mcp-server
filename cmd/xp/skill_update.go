@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
@@ -52,8 +54,13 @@ func skillsOfAnotherBuild(home string) []skillOfAnotherBuild {
 			continue
 		}
 		build, name := string(version[1]), entry.Name()
-		if follows(build) && slices.Contains(updateCommands(name), string(update[1])) {
+		if !slices.Contains(updateCommands(name), string(update[1])) {
+			continue
+		}
+		if behind, isBehind := copyBehind(home, name); follows(build) {
 			found = append(found, skillOfAnotherBuild{name, build})
+		} else if isBehind {
+			found = append(found, skillOfAnotherBuild{name, behind})
 		}
 	}
 	return found
@@ -193,4 +200,36 @@ func skillNotices() []string {
 			skill.name, skill.build, buildDescription(), updateCommand(skill.name)))
 	}
 	return notices
+}
+
+// copyBehind answers, on Windows, whether the copy of the skill named name, or of its backlog skill, that the
+// assistant reads is not the one in the folder of the skills, as one that an earlier build left or that failed half
+// way, and the build that it says it is of. A place with nothing is left to xp setup.
+func copyBehind(home, name string) (string, bool) {
+	if !system.Windows() {
+		return "", false
+	}
+	for _, skill := range []string{name, name + backlogSuffix} {
+		installed, copied := skillPlaces(home, skill)
+		info, err := os.Lstat(copied)
+		if err != nil {
+			continue
+		}
+		if !info.IsDir() {
+			return "an earlier build, which linked it", true
+		}
+		// The mark and SKILL.md tell a build from another, and are all that a run with nothing to do reads.
+		mark, err := os.ReadFile(filepath.Join(copied, skillMarker))
+		if err != nil {
+			continue
+		}
+		for _, file := range []string{skillMarker, "SKILL.md"} {
+			original, err := os.ReadFile(filepath.Join(installed, file))
+			now, errOfCopy := os.ReadFile(filepath.Join(copied, file))
+			if err == nil && (errOfCopy != nil || !bytes.Equal(original, now)) {
+				return strings.TrimSpace(string(mark)), true
+			}
+		}
+	}
+	return "", false
 }
