@@ -51,8 +51,9 @@ jobs:
   # each there and takes it from the list: 157 the name that xp says of itself, 158 a git left behind told from one at
   # work without ps, 160 the mode of a file, a link and a name that Windows refuses, 162 what is left of the suite, 165
   # the hooks of the records, 166 a terminal, and 170 a git that xp starts opens no console and asks nothing there.
-  # They run only on a pull request, which `master` requires them to pass before the merge: on the push of the merge
-  # the same tree would be tested again, and a test that failed there only by its time held the release.
+  # They run only on a pull request, which `master` requires them to pass. For now, as an exception, a push to `master`
+  # does not run them: they are slow, and a test that failed there only by its time held a release. They come back
+  # to `master` when the run on Windows is faster.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     if: github.event_name == 'pull_request'
