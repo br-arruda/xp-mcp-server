@@ -450,7 +450,13 @@ func (w writer) finishJoin() error {
 	if !started {
 		return os.Remove(w.git(joinFile))
 	}
-	return w.finish(a, steps)
+	err = w.finish(a, steps)
+	// What the join had already changed stays, as it is the rest of it that is still to do.
+	if cause, when, stopped := inuse.Stopped(err); stopped {
+		return fmt.Errorf("%s, so the join of what another host wrote, which a command left unfinished, stopped midway "+
+			"again; %s, the next command of xp finishes it", cause, when)
+	}
+	return err
 }
 
 func (w writer) finish(a advance, steps []step) error {
