@@ -39,6 +39,7 @@ func TestTheSSHOfThePersonInQuotesOrWithEscapesAsShWouldReadItAsksNothing(t *tes
 }
 
 func TestAProgramThatShWouldNotReadAsSSHIsLeftAsThePersonWroteIt(t *testing.T) {
+	withNoConfigurationOfThePerson(t)
 	for _, command := range []string{`"ssh -i key"`, `'/opt/ssh'x`, `/opt/ssh\ x`, `"unclosed/ssh`, `"" ssh`, `ssh 'unclosed`, `ssh -i "key`, `ssh -i key\`} {
 		t.Setenv("GIT_SSH_COMMAND", command)
 
