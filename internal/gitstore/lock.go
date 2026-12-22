@@ -14,6 +14,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -27,6 +28,15 @@ var (
 	lockLimit = 30 * time.Second
 	gitLimit  = 10 * time.Second
 )
+
+// process is a program that runs, as Windows lists it, and not more: xp never reads the memory of another process.
+type process struct {
+	name string
+	id   uint32
+}
+
+// processes is a variable so that a test on any system says what runs.
+var processes = runningProcesses
 
 // The system frees the lock when the last process that holds the file ends, killed or not.
 func takeLock(path string, flags int, mode lock.Mode) (*os.File, error) {
@@ -59,7 +69,7 @@ func (s Store) waitForGit() error {
 		}
 		runs := slices.ContainsFunc(locks, isRecent)
 		if !runs {
-			runs, err = gitRunsIn(s.root)
+			runs, err = gitRuns(s.root)
 		}
 		if err != nil {
 			return err
@@ -109,6 +119,23 @@ func removeAll(paths []string) error {
 		}
 	}
 	return nil
+}
+
+func gitRuns(root string) (bool, error) {
+	if !system.Windows() {
+		return gitRunsIn(root)
+	}
+	gits, err := gitsOfWindows()
+	return len(gits) > 0, err
+}
+
+// Windows says where a git works only to who reads its memory, which xp never does, so any git that runs counts.
+func gitsOfWindows() ([]process, error) {
+	running, err := processes()
+	if err != nil {
+		return nil, fmt.Errorf("xp could not list the programs that run, to know whether a git is at work: %w", err)
+	}
+	return slices.DeleteFunc(running, func(p process) bool { return system.ProgramName(p.name) != "git" }), nil
 }
 
 // Where /proc does not say the folder a git is in, as on macOS, any git that runs counts.

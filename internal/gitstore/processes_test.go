@@ -20,6 +20,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const writerRoot = "GITSTORE_TEST_ROOT"
@@ -407,4 +408,39 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 		t.Errorf("Write() after the person finished error = %v", after)
 	}
 	checkCommits(t, root, "change M "+story, "by a person A sample/it01/notes.md")
+}
+
+// aGitAtWorkIn starts a git that works in the folder, holds no lock and ends with the test.
+func aGitAtWorkIn(t *testing.T, root string) *exec.Cmd {
+	t.Helper()
+	git := exec.Command("git", "cat-file", "--batch")
+	git.Dir = root
+	input, err := git.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := git.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = input.Close()
+		_ = git.Wait()
+	})
+	return git
+}
+
+func TestOnWindowsTheLockIsTakenAwayWhenNoGitRunsWhatEverElseRuns(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	// Where xp looked at the folder of each git, this one would keep the lock.
+	aGitAtWorkIn(t, root)
+	gitstore.RunningAre(t, map[uint32]string{4: "System", 812: "Code.exe", 990: "git-credential-manager.exe", 1203: "xp.exe"})
+	gitstore.WaitForGitOnly(t, 100*time.Millisecond)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, time.Minute)
+
+	mustWrite(t, store, "change", story, before+"more\n")
+
+	checkCommits(t, root, "change M "+story)
+	checkStatus(t, root, "")
 }
