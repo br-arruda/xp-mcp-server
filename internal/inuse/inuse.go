@@ -40,6 +40,17 @@ func Remove(file string) error {
 	return whenFree(file, "remove", func() error { return os.Remove(file) })
 }
 
+// RemoveAll takes folder away with all that it holds.
+func RemoveAll(folder string) error {
+	return whenFree(folder, "remove", func() error { return os.RemoveAll(folder) })
+}
+
+// Held answers the file that a failure found in use, so that a caller that wrote other files before it can say so.
+func Held(err error) (file string, held bool) {
+	failure, held := errors.AsType[inUse](err)
+	return failure.file, held
+}
+
 type inUse struct {
 	file string
 	err  error

@@ -140,6 +140,29 @@ func installSkillHeld(home, name string, told *core.Setup) error {
 	if err := refuseWhatXPDidNotInstallOf(home, name); err != nil {
 		return err
 	}
+	done := len(told.Done)
+	err := installSkillParts(home, name, told)
+	if file, held := inuse.Held(err); held {
+		return heldMidway(file, name, told.Done[done:])
+	}
+	return err
+}
+
+// heldMidway says what an install wrote before a file that another program has open stopped it, since that stays.
+func heldMidway(file, name string, written []string) error {
+	before := "nothing was written before it"
+	if len(written) > 0 {
+		lines := make([]string, len(written))
+		for n, line := range written {
+			lines[n] = strings.ToLower(line[:1]) + line[1:]
+		}
+		before = "before it, xp " + strings.Join(lines, ", ")
+	}
+	return fmt.Errorf("%s is in use by another program, so it was left as it was, and so was what of the skill %q comes "+
+		"after it; %s; once it is closed, %s finishes the install", file, name, before, updateCommand(name))
+}
+
+func installSkillParts(home, name string, told *core.Setup) error {
 	installed, _ := skillPlaces(home, name)
 	// The agents and the backlog skill go first: the skill of before does not depend on them, and its version is
 	// what tells that the next build has to install all of them again, so a failure leaves it whole.
@@ -271,10 +294,17 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 		_ = os.Rename(replaced, installed)
 		return "", errors.Join(err, os.RemoveAll(written))
 	}
+	done := "Updated"
 	if earlier == nil {
-		return "Installed", os.RemoveAll(replaced)
+		done = "Installed"
 	}
-	return "Updated", os.RemoveAll(replaced)
+	err = inuse.RemoveAll(replaced)
+	if _, held := inuse.Held(err); held {
+		// The next run takes it away before anything else, so the install is not undone for it.
+		return done, fmt.Errorf("the skill %q in %s was updated, but its copy of before, %s, is in use by another program and "+
+			"stays beside it; once it is closed, %s takes it away", name, installed, replaced, updateCommand(name))
+	}
+	return done, err
 }
 
 // filesIn answers the content of each file under folder by its path there, or nothing when there is no folder.

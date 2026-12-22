@@ -18,7 +18,7 @@ func TestASkillWithAFileThatAnotherProgramHoldsOpenIsUpdatedOnlyOnceItIsClosed(t
 
 	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
-	if status != 1 || !strings.Contains(stderr, copied+" is in use by another program, so nothing was written; try again") {
+	if status != 1 || !strings.Contains(stderr, copied+" is in use by another program, so it was left as it was") {
 		t.Errorf("xp setup --only skill with a file of the skill open: error output %q, exit status %d; want the skill named and 1", stderr, status)
 	}
 	assertUnchanged(t, before, snapshot(t, filepath.Dir(copied)))
