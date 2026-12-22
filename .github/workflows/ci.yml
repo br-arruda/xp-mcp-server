@@ -217,6 +217,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # Its cache is saved once for each go.sum, by whichever part ends first: the results of the tests of the
+          # others would never be kept. Each part keeps its own below.
+          cache: false
       # The git on the PATH of the image is a launcher that starts the real one, and the tests start git thousands of
       # times, and each start through the launcher costs time. Where the real one lives changes between images and
       # processors. The version must be the launcher's, so that another git on the image is never taken. A job that
@@ -246,6 +249,7 @@ jobs:
           $found >> $env:GITHUB_PATH
           "git=$(Join-Path $found git.exe)" >> $env:GITHUB_OUTPUT
           "launcher=$launcher" >> $env:GITHUB_OUTPUT
+          "version=$($version -replace '[^\w.]+', '-')" >> $env:GITHUB_OUTPUT
       # The time of one start is what the move to the real git was for, and the launcher beside it shows what it saved.
       - name: The git that the tests start
         env:
@@ -269,6 +273,24 @@ jobs:
             for ($i = 0; $i -lt 100; $i++) { & $git --version > $null }
             "SPEED-MICRO git $git $([math]::Round($watch.Elapsed.TotalMilliseconds / 100, 1))"
           }
+      - name: Where go keeps what it built and the results of the tests
+        id: gocache
+        run: |
+          "path=$(go env GOCACHE)" >> $env:GITHUB_OUTPUT
+      # A run of a pull request reads only what a run of the same pull request kept, and `master` runs no part. Go
+      # tells a test result apart by its binary, the variables and the files of the module that it read, and nothing
+      # else: not the git that the tests start, nor the stand-in that they build from a package that none of them
+      # imports. So both are in the key, and a cache made with another one is never restored. The commit ends the key
+      # so that every run keeps the results of its own commit.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.gocache.outputs.path }}
+          key: >-
+            go-tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.part }}-${{ steps.git.outputs.version }}-${{
+            hashFiles('internal/standin/stand-in/**') }}-${{ github.sha }}
+          restore-keys: >-
+            go-tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.part }}-${{ steps.git.outputs.version }}-${{
+            hashFiles('internal/standin/stand-in/**') }}-
       - if: matrix.part == 'rest'
         run: go build ./...
       - if: matrix.part == 'rest'
