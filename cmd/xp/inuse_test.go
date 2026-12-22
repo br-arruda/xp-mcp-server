@@ -104,3 +104,36 @@ func TestOnWindowsAnAgentThatAnotherProgramOpensForAMomentIsUpdated(t *testing.T
 		t.Errorf("%s holds %q (%v), want the agent of this build", agent, got, err)
 	}
 }
+
+func TestOnWindowsTheUpdateOfTheNextCommandStoppedByAnOpenSkillSaysWhatItUpdatedAndTheOneAfterFinishes(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	home := gittest.IsolateOnANewHost(t)
+	installedByAnEarlierBuild(t, home, "xp", earlierBuild, "xp setup --only skill")
+	asTheNextRelease(t)
+	copied := filepath.Join(home, ".claude", "skills", "xp")
+	// The copies are of the earlier build too, as it wrote them.
+	for _, place := range []string{copied, copied + "-backlog"} {
+		mustWrite(t, filepath.Join(place, ".installed-by-xp"), earlierBuild+"\n")
+	}
+	release := inuse.Hold(copied, math.MaxInt)
+
+	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+
+	want := "xp: the skill \"xp\", which was of xp " + earlierBuild + ", was not updated to xp " + thisBuild + " whole: " +
+		copied + " is in use by another program, so it was left as it was, and so was what of the skill \"xp\" comes after it; " +
+		"before it, xp updated the agent xp-writer for Claude Code in " + filepath.Join(home, ".claude", "agents", "xp-writer.md")
+	if !strings.Contains(stderr, want) || !strings.Contains(stderr, "; once it is closed, xp setup --only skill finishes the install\n") ||
+		strings.Contains(stderr, "were not installed again") {
+		t.Errorf("xp list projects with the skill open: error output %q, want it to start with %q and say how to finish", stderr, want)
+	}
+	assertTheAgentsAreOf(t, home, "xp", thisBuild)
+
+	release()
+	_, stderr, _ = runXP(t, t.TempDir(), "list", "projects")
+	if !strings.Contains(stderr, "xp: Updated the skill \"xp\"") {
+		t.Errorf("xp list projects once the skill is closed: error output %q, want the update finished", stderr)
+	}
+	if skill, err := os.ReadFile(filepath.Join(copied, ".installed-by-xp")); err != nil || string(skill) != thisBuild+"\n" {
+		t.Errorf("the copy of the skill is of %q (%v), want %s", skill, err, thisBuild)
+	}
+}

@@ -158,9 +158,14 @@ func heldMidway(file, name string, written []string) error {
 		}
 		before = "before it, xp " + strings.Join(lines, ", ")
 	}
-	return fmt.Errorf("%s is in use by another program, so it was left as it was, and so was what of the skill %q comes "+
-		"after it; %s; once it is closed, %s finishes the install", file, name, before, updateCommand(name))
+	return stoppedMidway{fmt.Sprintf("%s is in use by another program, so it was left as it was, and so was what of the skill %q comes "+
+		"after it; %s; once it is closed, %s finishes the install", file, name, before, updateCommand(name))}
 }
+
+// stoppedMidway is a failure after which some of the skill, its backlog skill and its agents were written.
+type stoppedMidway struct{ message string }
+
+func (s stoppedMidway) Error() string { return s.message }
 
 func installSkillParts(home, name string, told *core.Setup) error {
 	installed, _ := skillPlaces(home, name)
