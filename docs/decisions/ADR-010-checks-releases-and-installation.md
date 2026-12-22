@@ -13,6 +13,7 @@ not pass, and `master` requires the job `Windows` too; and on 2026-12-21: the jo
 package and compiles the tests of all; and on 2026-12-21: the tests of every package run on Windows, in parts side by
 side, except the ones that the workflow names, and the job `Windows` waits for the parts and always runs, so that a
 cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped
+; and on 2026-12-22: on Windows `xp setup` copies the skill and offers no hooks yet
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -89,7 +90,9 @@ from `master` with a changelog, and for the installation with mise from the rele
 - **The skill comes inside the program.** The binary carries the skill of its own commit, and
   `xp setup` writes it to `~/.agents/skills/<name>`, linked from
   `~/.claude/skills/<name>`, with the records and their hooks, or alone with `--only skill`, which needs no
-  repository. Run again, it says what was already in place and what it changed. It marks the folder it
+  repository. On Windows, where only an administrator or the Developer Mode makes a link, it copies the skill into
+  both folders and an update replaces both, with no link of any kind; and it says there that the hooks of the records
+  are not offered on Windows yet, and asks nothing about them. Run again, it says what was already in place and what it changed. It marks the folder it
   installs and replaces only a real folder that holds its mark; anything else at either place is refused, and
   `--skill-name` installs the skill under another name, which the command that updates it carries, in the
   skill and in the first line of each agent. The skill asks for no yes; the hooks still do. The development

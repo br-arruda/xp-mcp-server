@@ -5,7 +5,8 @@
 for the network; no database driver; the person confirms the programs that it calls.
 Revised in place on 2026-12-17: `pre-commit`, only for who accepted the hooks of the records; a library of forms for
 the terminal, and one that shows markdown there.
-Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`
+Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`; and on
+2026-12-22: the step that opens a file of settings is written for PowerShell on Windows
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -37,7 +38,8 @@ machine, because it is a single binary.
   `SysProcAttr.CmdLine`, with the path of the file in that variable, and refuses an argument with a `%`, a `"` or a
   line break, or that ends in `\`, and a program whose path has a `%`. `cmd.exe` is the one of `SystemRoot`. The step
   that `xp setup` prints to open a file of settings names that editor, quoted for the shell of the system, or `vi`, or
-  `notepad` on Windows, when none is named or the one named cannot be started. A `sh` that an older xp confirmed stays
+  `notepad` on Windows, when none is named or the one named cannot be started. On Windows the line is for PowerShell,
+  Windows PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, when the program is quoted. A `sh` that an older xp confirmed stays
   in the file, is read and is not used.
 - Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
   that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
