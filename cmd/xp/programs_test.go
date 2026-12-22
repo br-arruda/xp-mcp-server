@@ -270,9 +270,13 @@ func TestAProjectThatIsRefusedAsksNothingAndKeepsNothing(t *testing.T) {
 
 func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout, folder := gittest.NewCheckout(t, origin), t.TempDir()
+	// The git that the host confirmed is the one of the machine, which is not the test's to remove.
+	ofItsOwn, folder := t.TempDir(), t.TempDir()
+	gone, other := anotherGit(t, ofItsOwn), anotherGit(t, folder)
+	t.Setenv("PATH", ofItsOwn+string(os.PathListSeparator)+os.Getenv("PATH"))
+	checkout := gittest.NewCheckout(t, origin)
+	mustRun(t, checkout, "edit", "settings", "--program", "git="+gone)
 	mustRun(t, checkout, "create", "project", "feature-a")
-	gone, other := pathOf(t, "git"), anotherGit(t, folder)
 	if err := os.Remove(gone); err != nil {
 		t.Fatal(err)
 	}

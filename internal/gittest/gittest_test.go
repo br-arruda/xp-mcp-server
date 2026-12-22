@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
@@ -39,10 +41,10 @@ func TestAGitOutsideTheFoldersOfTheTestIsRefusedAndLeftAsItIs(t *testing.T) {
 	}
 }
 
-func TestWhatComesBeforeGitIsAtThePathThatGitHadAndGoesWithItsTest(t *testing.T) {
+func TestWhatComesBeforeGitIsInTheFolderOfTheTestAndGoesWithItsTest(t *testing.T) {
 	IsolateOnANewHost(t)
 	checkout := NewCheckout(t, "")
-	path := pathOfGit(t)
+	path := standin.Named(filepath.Join(filepath.SplitList(os.Getenv("PATH"))[0], "git"))
 	calls := 0
 	t.Run("before", func(t *testing.T) {
 		BeforeGit(t, "status", func(call *standin.Call) standin.Then {
@@ -67,9 +69,7 @@ func TestWhatComesBeforeGitIsAtThePathThatGitHadAndGoesWithItsTest(t *testing.T)
 	}
 }
 
-func TestOnAnIsolatedHostTheFolderOfTheUserAndTheGitFoundFirstAreOfTheTest(t *testing.T) {
-	outside := pathOfGit(t)
-
+func TestOnAnIsolatedHostTheFolderOfTheUserAndTheFirstFolderOfThePATHAreOfTheTest(t *testing.T) {
 	home := IsolateOnANewHost(t)
 
 	ofGo, err := os.UserHomeDir()
@@ -82,8 +82,8 @@ func TestOnAnIsolatedHostTheFolderOfTheUserAndTheGitFoundFirstAreOfTheTest(t *te
 		t.Errorf("HOME is set: %t, want it set everywhere but on Windows", set)
 	}
 	first := filepath.SplitList(os.Getenv("PATH"))[0]
-	if found := pathOfGit(t); filepath.Dir(found) != first || found == outside || !strings.HasPrefix(Git(t, "", "--version"), "git version") {
-		t.Errorf("git is found at %s, want it in %s, the first folder of the PATH, and to answer as git", found, first)
+	if mine, err := gitOfThisTest(t); err != nil || filepath.Dir(mine.at) != first || !strings.HasPrefix(Git(t, "", "--version"), "git version") {
+		t.Errorf("the folder of the test is %v (%v), want %s, the first folder of the PATH, and git to answer as git", mine, err, first)
 	}
 	again := IsolateOnANewHost(t)
 	if found := pathOfGit(t); again == home || !strings.HasPrefix(Git(t, "", "--version"), "git version") {
@@ -110,5 +110,60 @@ func TestAFalsePreCommitThatWasKilledWhileItAskedGitGoesNoFurther(t *testing.T) 
 	<-ended
 	if calls := HookCalls(t, preCommit); err == nil || len(calls) != 0 || played {
 		t.Errorf("the false pre-commit ended with %v, noted %q and played: %v, want it killed with no call noted and nothing played", err, calls, played)
+	}
+}
+
+// A stand-in in front of git is one more process at each start, which the tests pay thousands of times.
+func TestWithNoPlayTheTestAndXPStartTheGitOfTheMachineAndNoStandIn(t *testing.T) {
+	ofTheMachine := pathOfGit(t)
+
+	home := IsolateFromTheUser(t)
+
+	found := gitThatXPStarts(t, home)
+	folder := filepath.SplitList(os.Getenv("PATH"))[0]
+	entries, err := os.ReadDir(folder)
+	if !program.Same(pathOfGit(t), ofTheMachine) || !program.Same(found.Kept, ofTheMachine) || !program.Same(found.Found, ofTheMachine) || err != nil || len(entries) != 0 {
+		t.Errorf("the test starts %s, and xp %s, confirmed, with %s found; the folder of the test has %v (%v); want %s for all three and nothing in the folder",
+			pathOfGit(t), found.Kept, found.Found, entries, err, ofTheMachine)
+	}
+}
+
+func TestAPlayIsReachedByTheGitThatXPConfirmedBeforeIt(t *testing.T) {
+	home := IsolateFromTheUser(t)
+	checkout := NewCheckout(t, "")
+	gitThatXPStarts(t, home)
+	played := 0
+
+	BeforeGit(t, "status", func(*standin.Call) standin.Then { played++; return standin.GoOn })
+
+	found := gitThatXPStarts(t, home)
+	output, err := program.Command(t.Context(), "git", "-C", checkout, "status", "--short").CombinedOutput()
+	folder := filepath.SplitList(os.Getenv("PATH"))[0]
+	if err != nil || played != 1 || filepath.Dir(found.Kept) != folder || found.State != program.InUse {
+		t.Errorf("git status by xp: %v, %s; played %d times; xp confirmed %s (state %d), want it played once by the git in %s, in use",
+			err, output, played, found.Kept, found.State, folder)
+	}
+}
+
+// gitThatXPStarts is what xp finds of git on the host now, as it does on each command.
+func gitThatXPStarts(t *testing.T, home string) program.Finding {
+	t.Helper()
+	read, err := config.Read(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program.Use(read.Programs)
+	return program.Find("git")
+}
+
+func TestAHostIsolatedAfterAPlayStartsTheGitOfTheMachine(t *testing.T) {
+	ofTheMachine := pathOfGit(t)
+	IsolateFromTheUser(t)
+	BeforeGit(t, "status", goesOn)
+
+	home := IsolateFromTheUser(t)
+
+	if found := gitThatXPStarts(t, home); !program.Same(pathOfGit(t), ofTheMachine) || !program.Same(found.Kept, ofTheMachine) || found.State != program.InUse {
+		t.Errorf("isolated again, the test starts %s, and xp %s (state %d), want %s, in use", pathOfGit(t), found.Kept, found.State, ofTheMachine)
 	}
 }
