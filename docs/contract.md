@@ -139,6 +139,6 @@
   _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of
   sight; ADR-004-records-as-files-in-git_
 
-- **Never read the memory of another process.**
+- **Never open another process to read its memory; only what the system publishes about it, such as its name, is read.**
 
 ## Revoked
