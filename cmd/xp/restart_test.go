@@ -67,8 +67,8 @@ func TestAServerCalledByANameThatThePATHFindsAsAnotherFileWatchesTheBinaryItIs(t
 	assertToldToRestart(t, session, before, installed)
 }
 
-// replace puts next where running is as an installation does on Windows, which lets a running binary be moved
-// aside but not written over.
+// replace puts next where running is as an installation does on Windows, which lets a running binary, and a link to
+// its folder, be moved aside but not written over.
 func replace(t *testing.T, running, next string) {
 	t.Helper()
 	if err := os.Rename(running, running+".old"); err != nil {
@@ -97,9 +97,7 @@ func TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSays
 	if err := os.Symlink("0.9.0", latest+".next"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(latest+".next", latest); err != nil {
-		t.Fatal(err)
-	}
+	replace(t, latest, latest+".next")
 	assertToldToRestart(t, session, before, filepath.Join(latest, standin.Named("xp")))
 }
 
