@@ -285,7 +285,7 @@ func RealGit(t *testing.T) string {
 }
 
 // GitOfItsOwn puts in the folder a git that is a file of its own and stands before the git of the machine.
-func GitOfItsOwn(t *testing.T, folder string) (path string) {
+func GitOfItsOwn(t *testing.T, folder string) string {
 	t.Helper()
 	return standin.Put(t, filepath.Join(folder, "git")).Before(RealGit(t)).Path()
 }
