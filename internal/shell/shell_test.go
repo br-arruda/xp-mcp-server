@@ -35,6 +35,11 @@ func TestAWordIsQuotedOnlyWhenTheShellOfTheSystemWouldSplitOrChangeIt(t *testing
 			words[`a\b`] = `'a\b'`
 			words["it's"] = `'it'\''s'`
 			words["a~b"] = "'a~b'"
+			// zsh puts the path of a program for a word that starts with =, and bash and zsh take a command that starts
+			// with % for a job; inside a word neither changes anything.
+			words["=git"] = "'=git'"
+			words["%1"] = "'%1'"
+			words["/srv/a=b%c@d:e,f"] = "/srv/a=b%c@d:e,f"
 		}
 		for word, want := range words {
 			if got := shell.Word(word); got != want {

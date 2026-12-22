@@ -10,7 +10,9 @@ import (
 )
 
 var (
-	plainForPOSIX = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+	// zsh puts the path of a program for a word that starts with =, and bash and zsh take a command that starts with %
+	// for a job.
+	plainForPOSIX = regexp.MustCompile(`^[A-Za-z0-9_@+:,./-][A-Za-z0-9_@%+=:,./-]*$`)
 	// cmd and PowerShell take \ as it is, and a ~ or an @ that does not start the word; PowerShell makes a list of words
 	// with a comma.
 	plainForWindows = regexp.MustCompile(`^[A-Za-z0-9_+=:./\\-][A-Za-z0-9_@+=:./\\~-]*$`)
