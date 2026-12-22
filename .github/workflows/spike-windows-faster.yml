@@ -1,0 +1,129 @@
+name: spike-windows-faster
+
+# Spike: what makes the tests on Windows faster, beyond the antivirus and the disk that an earlier spike ruled out.
+# Slow parts of the Windows job of ci.yml run as they are and against each candidate: git found where it is installed,
+# without its launcher; a fixture of gitstore built once and copied; three parts side by side in one job; the runner of
+# arm64; and the test results that GOCACHE kept, in the same job and in a job of another machine. Every job prints one
+# line `SPEED ...` per part and one line `SPEED-MICRO ...` with the cost of one start of git, by how it is started.
+# Disposable: it never goes to master.
+
+on:
+  push:
+    branches: ['spike/windows-faster']
+
+permissions:
+  contents: read
+
+env:
+  MISE_DISABLE_TOOLS: xp
+
+jobs:
+  windows:
+    name: ${{ matrix.variant }}, ${{ matrix.parts }}, ${{ matrix.round }}
+    runs-on: ${{ matrix.runner || 'windows-latest' }}
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # As ci.yml runs them, twice each, from a cold cache. The first round of each also runs its part a second
+          # time, which GOCACHE may answer, and keeps the cache for the job `cache`.
+          - { variant: as-is, parts: cmd-1, round: 1, keep: true }
+          - { variant: as-is, parts: cmd-1, round: 2 }
+          - { variant: as-is, parts: gitstore-3, round: 1, keep: true }
+          - { variant: as-is, parts: gitstore-3, round: 2 }
+          # The git of the installation first on the PATH, so that no launcher starts before it.
+          - { variant: inner-git, parts: cmd-1, round: 1, inner: true }
+          - { variant: inner-git, parts: cmd-1, round: 2, inner: true }
+          - { variant: inner-git, parts: gitstore-3, round: 1, inner: true }
+          - { variant: inner-git, parts: gitstore-3, round: 2, inner: true }
+          # twoHosts and sample of gitstore built once and copied: on Linux, 29 % fewer starts of git in this part.
+          - { variant: snapshot, parts: gitstore-3, round: 1, snapshot: '1' }
+          - { variant: snapshot, parts: gitstore-3, round: 2, snapshot: '1' }
+          # Both.
+          - { variant: inner-git-snapshot, parts: gitstore-3, round: 1, inner: true, snapshot: '1' }
+          # Three parts side by side in one job of 4 processors.
+          - { variant: together, parts: 'cmd-1,gitstore-3,core-5', round: 1 }
+          - { variant: together, parts: 'cmd-1,gitstore-3,core-5', round: 2 }
+          # The runner of arm64, free for a public repository as windows-latest is.
+          - { variant: arm, parts: gitstore-3, round: 1, runner: windows-11-arm }
+    env:
+      LABEL: ${{ matrix.variant }}
+      ROUND: ${{ matrix.round }}
+      XP_SPIKE_SNAPSHOT: ${{ matrix.snapshot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No cache: every job compiles from nothing, and "tests alone" in the line SPEED leaves the compile out.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The runner
+        run: |
+          "Processors: $([Environment]::ProcessorCount); OS: $([Environment]::OSVersion.VersionString); arch: $env:PROCESSOR_ARCHITECTURE"
+          "GOCACHE: $(go env GOCACHE); TEMP: $env:TEMP; workspace: $env:GITHUB_WORKSPACE"
+      - name: Put the git of the installation first on the PATH
+        if: matrix.inner
+        run: |
+          $installation = Split-Path (Split-Path (Get-Command git).Source)
+          Join-Path $installation 'mingw64\bin' >> $env:GITHUB_PATH
+      - name: Starts of git
+        run: ./.github/spike-windows-faster/micro.ps1 -Label "$env:LABEL ${{ matrix.parts }} $env:ROUND"
+      - name: go test
+        run: ./.github/spike-windows-faster/run.ps1 -Parts ('${{ matrix.parts }}' -split ',') -Label $env:LABEL -Round $env:ROUND
+      - name: go test again, in the same job
+        if: matrix.keep
+        env:
+          GODEBUG: gocachetest=1
+        run: ./.github/spike-windows-faster/run.ps1 -Parts ('${{ matrix.parts }}' -split ',') -Label "$env:LABEL-again" -Round $env:ROUND
+      - if: matrix.keep
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~\AppData\Local\go-build
+          key: spike-windows-faster-${{ matrix.parts }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-${{ matrix.variant }}-${{ matrix.round }}-${{ strategy.job-index }}
+          path: go-test-*.json
+          if-no-files-found: error
+
+  # The test results that the first round kept, read on another machine, as a later run would read them.
+  cache:
+    name: cache, ${{ matrix.parts }}
+    needs: windows
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [cmd-1, gitstore-3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~\AppData\Local\go-build
+          key: spike-windows-faster-${{ matrix.parts }}-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      # Go then says why it did not take a result from the cache.
+      - name: go test
+        env:
+          GODEBUG: gocachetest=1
+        run: |
+          "GOCACHE: $(go env GOCACHE)"
+          ./.github/spike-windows-faster/run.ps1 -Parts '${{ matrix.parts }}' -Label cache -Round 1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-cache-${{ matrix.parts }}
+          path: go-test-*.json
+          if-no-files-found: error
