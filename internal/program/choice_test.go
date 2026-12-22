@@ -138,3 +138,16 @@ func TestTheCommandThatConfirmsIsWrittenForAShell(t *testing.T) {
 		}
 	}
 }
+
+func TestOnWindowsXPAsksForNoPs(t *testing.T) {
+	ps := put(t, t.TempDir())
+	for onWindows, want := range map[bool]string{true: "git, pre-commit", false: "git, ps, pre-commit"} {
+		t.Cleanup(system.Pretend(onWindows))
+		if got := strings.Join(program.Names(), ", "); got != want {
+			t.Errorf("on Windows %v, the programs that xp calls are %s, want %s", onWindows, got, want)
+		}
+		if _, err := program.Full("ps", ps); (err != nil) != onWindows {
+			t.Errorf("on Windows %v, Full(ps) error = %v", onWindows, err)
+		}
+	}
+}
