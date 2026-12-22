@@ -48,9 +48,9 @@ jobs:
   # run there in parts, side by side, because a program takes much longer to start on Windows: all of them took over
   # two hours in one job. A part is a package and the first letters of the names of its tests, and together the parts
   # of a package take every name. `skip` names the tests that do not pass on Windows yet, under the story that brings
-  # each there and takes it from the list: 157 the name that xp says of itself, 158 a git left behind told from one at
-  # work without ps, 160 the mode of a file, a link and a name that Windows refuses, 162 what is left of the suite, 165
-  # the hooks of the records, 166 a terminal, and 170 a git that xp starts opens no console and asks nothing there.
+  # each there and takes it from the list: 158 a git left behind told from one at work without ps, 160 the mode of a
+  # file, a link and a name that Windows refuses, 162 what is left of the suite, 165 the hooks of the records, 166 a
+  # terminal, and 170 a git that xp starts opens no console and asks nothing there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -65,15 +65,6 @@ jobs:
             packages: ./cmd/xp/
             run: '^TestA'
             skip:
-              # Story 157.
-              - TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame
-              - TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame
-              - TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart
-              - TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart
-              - TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine
-              - TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain
-              # Story 157: the refusal says xp.exe.
-              - TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeepsWhatWasTyped
               # Story 160.
               - TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage
               # Story 160: Windows says of no file that it can be executed.
@@ -84,10 +75,6 @@ jobs:
             packages: ./cmd/xp/
             run: '^Test[B-M]'
             skip:
-              # Story 157.
-              - TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole
-              # Story 157: the refusal says xp.exe.
-              - TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingAndKeepsThePersonsText
               # Story 165: xp takes the hook of git for one of pre-commit only when it can be executed, which Windows
               # does not say of a file.
               - TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace
@@ -97,14 +84,6 @@ jobs:
             packages: ./cmd/xp/
             run: '^Test[^A-M]'
             skip:
-              # Story 157.
-              - TestOfTwoCommandsThatStartTheSameStoryAtOnceOneWinsAndTheOtherIsToldWhoHasIt
-              - TestSyncWarnsOfAStartThatWasLost
-              - TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty
-              - TestTwoHostsThatWriteOfflineEndWithTheSameRecords
-              - TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith
-              - TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag
-              - TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach
               # Story 160: one of its files has a line break in its name.
               - TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName
               # Story 160: Windows keeps no mode that makes a draft of the person alone.
@@ -184,9 +163,6 @@ jobs:
             packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
             skip:
-              # Story 157.
-              - TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway
-              - TestAServerWhoseBinaryWasReplacedByAnotherVersionSaysInEachNoticeToRestartAndAsksTheNewOneOnce
               # Story 160: Windows writes the link with \, and keeps no mode that says that a folder cannot be written.
               - TestABrokenFileIsNotWrittenAndALinkStaysALink
               - TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite
