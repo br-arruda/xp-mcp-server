@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -724,7 +725,7 @@ func renameToNothing(from, to string) error {
 	if _, err := os.Lstat(to); err == nil {
 		return errChangedMeanwhile
 	}
-	return os.Rename(from, to)
+	return inuse.Move(from, to)
 }
 
 // The last look at the file is right before the rename, so that what a person saved since it was
@@ -750,7 +751,10 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	if existed != (err == nil) || !bytes.Equal(now, before) {
 		return errChangedMeanwhile
 	}
-	return os.Rename(written, target)
+	if err := inuse.Replace(written, target); err != nil {
+		return errors.Join(err, os.Remove(written))
+	}
+	return nil
 }
 
 func (s Store) IsExecutable(file string) bool {
@@ -791,7 +795,7 @@ func (w writer) restore(written records.File, before []byte, existed, wasExecuta
 	if now, err := os.ReadFile(target); err != nil || !bytes.Equal(now, written.Content) {
 		return nil
 	}
-	if err := os.Remove(target); err != nil {
+	if err := inuse.Remove(target); err != nil {
 		return err
 	}
 	// They go only when they are empty, as when they were created for the file.

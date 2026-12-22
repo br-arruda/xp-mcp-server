@@ -13,6 +13,7 @@ goes along with git
 Revised in place on 2026-12-22: the cleaning after a write is started only when git would find work
 Revised in place on 2026-12-22: how a git left behind is told from a git at work on Windows, without `ps` and
 without reading another process
+Revised in place on 2026-12-22: a file that another program has open on Windows is waited for a short time
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -180,6 +181,22 @@ saved after it looked. The records must be readable at every moment, and nobody'
     for xp: Windows says where a git works, with what arguments and variables, only to who opens the process to
     read its memory. A program that keeps records has no reason to look into the other programs of the person, and
     a right to read them is one that a program that spies asks for.
+- **A file that another program has open on Windows is waited for 2 seconds, and then named.** There a file that a
+  program opened without letting it be deleted, as an antivirus, an indexer or an editor does, can be neither
+  replaced nor removed, nor can a folder with such a file be moved: Windows answers `ERROR_SHARING_VIOLATION` or
+  `ERROR_ACCESS_DENIED`. A record, the `config.toml` of the host (ADR-002), the folder of a skill and an agent
+  (ADR-010) are put in their place, moved or removed in one place, `internal/inuse`, which on those two errors alone
+  tries again every 50 ms. Past 2 seconds the command fails, naming the file, saying that nothing was written and to
+  try again; for `ERROR_ACCESS_DENIED`, which Windows also answers for a file that is read only or that an antivirus
+  protects, it gives the words of the system and says that another program may have it open. What the write had
+  already changed is undone as for any other failure, and the file written beside it is removed, on every system, so
+  the file of before is whole and the same command succeeds once the file is closed. A join that a killed command
+  left is the one write that is not undone, since it is finished and not started again: there the message says that
+  it stopped midway and that the next command finishes it. Such programs
+  hold a file for some tenths of a second, so 2 seconds let them end without making a person wait for one that
+  stays open, which only they can close; a write waits under the lock, so another command waits as long. The limit
+  is the same for every file and nobody changes it. Linux and macOS replace a file that is open, so there nothing is
+  tried again. What git writes is of git.
 - **The configuration of the person does not change a record:** xp commits with no signature, hook or
   conversion of line ends, whatever git is set to do. It calls the hooks of `xp setup` by itself.
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what
@@ -227,6 +244,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
   would still need a job for each command, since ending the job of xp ends xp.
 - Reading where a git works on Windows, its folder or its command line, from the memory of the process — rejected:
   xp reads no other process there (above).
+- A file that another program has open retried for as long as the lock is waited for, or for a time that the
+  person sets — rejected: a file that stays open is one that the person has to close, and they would wait for
+  nothing, with every other command waiting behind the lock.
 - `tasklist.exe` to list the gits on Windows — rejected: it is one more program to start, which takes tens of
   milliseconds there, and its output is translated into the language of the system.
 - `taskkill /T` at a limit on Windows — rejected: it is one more program to call, it took 58 to 117 ms where the

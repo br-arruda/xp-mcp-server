@@ -188,13 +188,16 @@ func updateTheSkills(name string, stderr io.Writer) error {
 			line = fmt.Sprintf("Replaced the link at %s, which an earlier build of xp made, with a copy of the skill %q of xp %s", skill.linked, skill.name, buildDescription())
 			failure = fmt.Sprintf("the link at %s, which an earlier build of xp made, was not replaced with a copy of the skill %q", skill.linked, skill.name)
 		}
-		if err := installSkillHeld(home, skill.name, &told); err != nil {
+		err := installSkillHeld(home, skill.name, &told)
+		if _, midway := errors.AsType[stoppedMidway](err); midway {
+			line = fmt.Sprintf("the skill %q, which was of xp %s, was not updated to xp %s whole: %v", skill.name, skill.build, buildDescription(), err)
+		} else if err != nil {
 			line = fmt.Sprintf("%s: %v", failure, err)
 		} else if len(told.Done) == 0 && len(told.Left) == 0 {
 			continue
 		}
 		line = strings.Join(append([]string{line}, told.Left...), "; ")
-		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, line)
+		_, err = fmt.Fprintf(stderr, "%s: %s\n", name, line)
 		failed = append(failed, err)
 	}
 	return errors.Join(failed...)

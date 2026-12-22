@@ -15,7 +15,8 @@ side, except the ones that the workflow names, and the job `Windows` waits for t
 cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped; and on
 2026-12-22: the parts on Windows start the real git, not the launcher of Git for Windows, keep the results and the
 coverage of their tests in a cache of go for each part, which a second run of the same commit must take whole, and
-run again on a push to `master`, before its release; and on 2026-12-22: on Windows `xp setup` copies the skill and offers no hooks yet
+run again on a push to `master`, before its release; and on 2026-12-22: on Windows `xp setup` copies the skill and offers no hooks yet; and on 2026-12-22: a skill or an
+agent that another program has open on Windows is waited for a short time
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -106,7 +107,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   `~/.claude/skills/<name>`, with the records and their hooks, or alone with `--only skill`, which needs no
   repository. On Windows, where only an administrator or the Developer Mode makes a link, it copies the skill into
   both folders and an update replaces both, with no link of any kind; and it says there that the hooks of the records
-  are not offered on Windows yet, and asks nothing about them. Run again, it says what was already in place and what it changed. It marks the folder it
+  are not offered on Windows yet, and asks nothing about them. A skill folder with a file that another program has
+  open, or an agent file open there, is waited for 2 seconds and then named, and the skill of before stays whole
+  (ADR-008); the message says what was written before it, as the agents that go first, and that the same command
+  finishes the install once it is closed. A copy of before that stays open after an update is said, and the next run
+  takes it away. Run again, it says what was already in place and what it changed. It marks the folder it
   installs and replaces only a real folder that holds its mark; anything else at either place is refused, and
   `--skill-name` installs the skill under another name, which the command that updates it carries, in the
   skill and in the first line of each agent. The skill asks for no yes; the hooks still do. The development

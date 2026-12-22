@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
 
@@ -166,7 +167,7 @@ func replaceAgent(path string, content []byte) error {
 	}
 	written := errors.Join(writeAgentContent(file, content), file.Chmod(0o644), file.Close())
 	if written == nil {
-		written = os.Rename(file.Name(), path)
+		written = inuse.Replace(file.Name(), path)
 	}
 	if written != nil {
 		return errors.Join(written, os.Remove(file.Name()))
