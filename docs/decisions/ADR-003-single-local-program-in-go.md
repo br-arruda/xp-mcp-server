@@ -8,6 +8,7 @@ the terminal, and one that shows markdown there.
 Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`; and on
 2026-12-22: the step that opens a file of settings is written for PowerShell on Windows, and the server watches the
 binary it really is when the PATH finds another file by the name it was called by
+Revised in place on 2026-12-22: on Windows what xp starts opens no console window
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -30,6 +31,9 @@ machine, because it is a single binary.
 - The confirmed path is compared with what the `PATH` finds. Another one is asked about, once for each path, and
   the confirmed one stays in use meanwhile. When the confirmed one is gone, nothing runs until another is
   confirmed.
+- On Windows every program that xp starts, but the editor, which is at the terminal of the person, is started with no
+  console window (`CREATE_NO_WINDOW`) and hidden: an assistant starts the server with no console, and Windows would open
+  a window for each console program, where what it asked would wait unseen.
 - The editor is not one of the programs that xp confirms: the person names it, in the table `[editor]` of the file of
   the host, with `command` and `args`, or else in `VISUAL`, or else in `EDITOR`, as git and chezmoi read them. xp
   starts it itself, with `exec.Command` and no shell, on every system, with the path of the file after the arguments.
