@@ -139,11 +139,6 @@
   _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of
   sight; ADR-004-records-as-files-in-git_
 
-- **Never read the memory of another process, by any means: no `PROCESS_VM_READ`, no
-  `ReadProcessMemory`, no block of another process's environment, no API that does it in its place. To
-  learn about other processes, xp may only list their names and numbers. When a rule or a criterion could
-  be met only by reading such memory, the rule changes, not the code.**
-  _Source: owner's decision 2026-12-22, story 158: a program of records has no reason to do what
-  debuggers and malware do, and antivirus and Device Guard block it_
+- **Never read the memory of another process.**
 
 ## Revoked
