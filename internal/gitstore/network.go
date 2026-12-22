@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
@@ -81,7 +81,7 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 	if command == "" {
 		command = "ssh"
 	}
-	if path.Base(strings.Fields(command)[0]) != "ssh" {
+	if system.ProgramName(strings.Fields(command)[0]) != "ssh" {
 		return command
 	}
 	return command + " -o BatchMode=yes"

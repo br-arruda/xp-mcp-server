@@ -1,0 +1,18 @@
+package gitstore
+
+import (
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/system"
+)
+
+func TestOnWindowsTheSSHOfThePersonByAnyPathAndCaseAsksNothing(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	for _, command := range []string{"ssh.exe", `C:\Windows\System32\OpenSSH\ssh.exe -i key`, "C:/tools/SSH.EXE"} {
+		t.Setenv("GIT_SSH_COMMAND", command)
+
+		if got, want := (Store{root: t.TempDir()}).sshWithoutQuestions(nil), command+" -o BatchMode=yes"; got != want {
+			t.Errorf("with %s ssh is started as %q, want %q", command, got, want)
+		}
+	}
+}
