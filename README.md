@@ -27,6 +27,19 @@ bin = "xp"
 mise hides a release for its first 24 hours; `minimum_release_age_excludes` lifts that for `xp`
 alone.
 
+**On Windows,** each release has `xp` for amd64, and none for arm64:
+`xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, the license and this README. Install it in one of two
+ways:
+
+- With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip on
+  Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run
+  `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
+- By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest),
+  take `xp.exe` out of it and put it in a folder that is on your `PATH`.
+
+The hooks of the records are not offered on Windows yet: `xp setup` installs the skill and the records there, and
+asks nothing about the hooks.
+
 To build it from a clone of this repository instead, with Go installed:
 
 ```sh
@@ -695,8 +708,8 @@ which only who can write to the repository sees: delete it by hand.
 
 Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
-on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
-since the release before, under Features and Fixes, the latest first, and below them the pull requests the
+on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, and the file of their checksums. Its notes list the
+`feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the
 release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
 records it writes.
 
@@ -733,7 +746,7 @@ only what it names: a version changed in `mise.toml` goes with `mise lock golang
 mise run release-check
 ```
 
-It validates the GoReleaser configuration and builds the release of the four platforms into
+It validates the GoReleaser configuration and builds the release of the five platforms into
 `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull
 request and every push to `master`, so a broken release configuration shows before the merge.
 
@@ -753,8 +766,7 @@ GitHub Actions runs the same `mise run check` on every pull request and on every
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
 itself. Every package is built, vetted and tested on Windows too, in parts that run side by side behind one job,
-but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis; `xp`
-is not released for Windows yet. A failing
+but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis. A failing
 check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
 two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
 sign in with, so its analysis cannot run; its check does.
