@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"os/exec"
+	"runtime"
 	"unicode/utf16"
 )
 
@@ -11,9 +12,12 @@ import (
 type Pasted func(ctx context.Context, line string) *exec.Cmd
 
 // PowerShells answers, by its name, each PowerShell that the lines that xp prints are for: Windows PowerShell, which
-// every Windows has, and PowerShell 7 when the PATH finds it.
+// every Windows has, and PowerShell 7 when the PATH finds it, which is the only one that another system may have.
 func PowerShells() map[string]Pasted {
-	shells := map[string]Pasted{"powershell": inPowerShell("powershell.exe")}
+	shells := map[string]Pasted{}
+	if runtime.GOOS == "windows" {
+		shells["powershell"] = inPowerShell("powershell.exe")
+	}
 	if pwsh, err := exec.LookPath("pwsh"); err == nil {
 		shells["pwsh"] = inPowerShell(pwsh)
 	}
