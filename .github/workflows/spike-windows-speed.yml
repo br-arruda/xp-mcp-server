@@ -1,0 +1,269 @@
+name: spike-windows-speed
+
+# Spike: what makes the tests slow on Windows, the antivirus, the disk, or the start of programs. Two of the slowest
+# parts of the Windows job of ci.yml run on the runner as it is, with the real-time scanning of Windows Defender turned
+# off, on a Dev Drive, and with both, twice each; the same parts run once on Linux to compare. Every job prints one
+# line `SPEED ...` with the time of its setup and of go test, and one line `SPEED-MICRO ...` with the time of 200
+# starts of git and of a small Go program. Disposable: it never goes to master.
+
+on:
+  push:
+    branches: ['spike/windows-speed']
+
+permissions:
+  contents: read
+
+env:
+  MISE_DISABLE_TOOLS: xp
+
+jobs:
+  windows:
+    name: ${{ matrix.setup }}, ${{ matrix.part.name }}, ${{ matrix.repeat }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [as-is, defender-off, devdrive, both]
+        repeat: [1, 2]
+        # The same packages, `-run` and `-skip` as the parts of ci.yml.
+        part:
+          - name: gitstore-3
+            packages: ./internal/gitstore/
+            run: '^TestAR'
+            skip: []
+          - name: cmd-1
+            packages: ./cmd/xp/
+            run: '^TestA'
+            skip:
+              - TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame
+              - TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame
+              - TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart
+              - TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart
+              - TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine
+              - TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain
+              - TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeepsWhatWasTyped
+              - TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage
+              - TestAScriptIsExecutableInTheCopyAndAfterItIsWritten
+              - TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne
+    env:
+      SETUP: ${{ matrix.setup }}
+      PART: ${{ matrix.part.name }}
+      REPEAT: ${{ matrix.repeat }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No cache: the path of the cache is part of its key, so a cache would be warm only where GOCACHE is where it was
+      # saved. Every setup compiles from nothing, and the time of the tests alone is read from the output of go test.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The runner before any setup
+        run: |
+          $ErrorActionPreference = 'Continue'
+          "OS: $([Environment]::OSVersion.VersionString); build $((Get-CimInstance Win32_OperatingSystem).BuildNumber)"
+          "Processors: $([Environment]::ProcessorCount); memory: $([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)) GB"
+          $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          "Administrator: $admin"
+          "TEMP: $env:TEMP; TMP: $env:TMP; workspace: $env:GITHUB_WORKSPACE; runner temp: $env:RUNNER_TEMP"
+          Get-Volume | Where-Object DriveLetter | Format-Table DriveLetter, FileSystem, @{n='SizeGB';e={[math]::Round($_.Size/1GB)}}, @{n='FreeGB';e={[math]::Round($_.SizeRemaining/1GB)}} -AutoSize | Out-String
+          try {
+            Get-MpComputerStatus | Format-List AMRunningMode, AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled, IsTamperProtected | Out-String
+            Get-MpPreference | Format-List DisableRealtimeMonitoring, ExclusionPath, ExclusionProcess, ExclusionExtension | Out-String
+          } catch { "Defender state not readable: $_" }
+          "Hyper-V cmdlets: New-VHD $([bool](Get-Command New-VHD -ErrorAction SilentlyContinue)), Mount-VHD $([bool](Get-Command Mount-VHD -ErrorAction SilentlyContinue))"
+          fsutil devdrv query
+          "git: $((Get-Command git).Source)"
+          "WORK=$env:GITHUB_WORKSPACE" >> $env:GITHUB_ENV
+          "DEFENDER_S=0" >> $env:GITHUB_ENV
+          "DEVDRIVE_S=0" >> $env:GITHUB_ENV
+          $global:LASTEXITCODE = 0
+      - name: Turn off the real-time scanning of Defender
+        if: matrix.setup == 'defender-off' || matrix.setup == 'both'
+        run: |
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true
+            "Set-MpPreference: no error"
+          } catch { "Set-MpPreference failed: $_" }
+          try {
+            $status = Get-MpComputerStatus
+            $watch.Stop()
+            "DEFENDER-OFF took: RealTimeProtectionEnabled=$($status.RealTimeProtectionEnabled) OnAccessProtectionEnabled=$($status.OnAccessProtectionEnabled) DisableRealtimeMonitoring=$((Get-MpPreference).DisableRealtimeMonitoring) AMRunningMode=$($status.AMRunningMode)"
+          } catch { $watch.Stop(); "DEFENDER-OFF state not readable: $_" }
+          "DEFENDER_S=$([math]::Round($watch.Elapsed.TotalSeconds, 1))" >> $env:GITHUB_ENV
+      # As Microsoft documents it: a VHDX formatted with `Format-Volume -DevDrive`, which asks for 50 GB at least;
+      # dynamic, so it takes on the disk only what is written. Marked trusted, so Defender scans it in performance
+      # mode. The checkout, the caches of Go and the temporary folder, where the tests make their files and copy
+      # their programs, go on it; Go and git stay where the runner has them.
+      - name: Make a Dev Drive
+        if: matrix.setup == 'devdrive' || matrix.setup == 'both'
+        run: |
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          $vhd = 'C:\speed-devdrive.vhdx'
+          if (Get-Command New-VHD -ErrorAction SilentlyContinue) {
+            "Making the disk with New-VHD"
+            $partition = New-VHD -Path $vhd -SizeBytes 50GB -Dynamic | Mount-VHD -PassThru | Initialize-Disk -PassThru | New-Partition -AssignDriveLetter -UseMaximumSize
+          } else {
+            "Making the disk with diskpart: New-VHD is not on this runner"
+            $script = Join-Path $env:RUNNER_TEMP 'devdrive.txt'
+            "create vdisk file=`"$vhd`" maximum=51200 type=expandable`nselect vdisk file=`"$vhd`"`nattach vdisk" | Set-Content $script
+            diskpart /s $script
+            if ($LASTEXITCODE -ne 0) { throw "diskpart failed: $LASTEXITCODE" }
+            $partition = Get-DiskImage -ImagePath $vhd | Get-Disk | Initialize-Disk -PassThru | New-Partition -AssignDriveLetter -UseMaximumSize
+          }
+          $letter = "$($partition.DriveLetter):"
+          try {
+            $partition | Format-Volume -DevDrive -Confirm:$false -Force | Out-Null
+            "DEVDRIVE-FORMAT: Format-Volume -DevDrive on $letter"
+          } catch {
+            "DEVDRIVE-FORMAT failed: $_; formatting $letter as plain ReFS"
+            $partition | Format-Volume -FileSystem ReFS -Confirm:$false -Force | Out-Null
+          }
+          $formatted = $watch.Elapsed.TotalSeconds
+          fsutil devdrv trust $letter
+          fsutil devdrv query $letter
+          Get-Volume -DriveLetter $partition.DriveLetter | Format-List DriveLetter, FileSystem, Size | Out-String
+          foreach ($folder in 'src', 'gocache', 'gomodcache', 'tmp') { New-Item -ItemType Directory -Force "$letter\$folder" | Out-Null }
+          robocopy $env:GITHUB_WORKSPACE "$letter\src" /E /NFL /NDL /NJH /NJS /NP
+          if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
+          $global:LASTEXITCODE = 0
+          $watch.Stop()
+          "DEVDRIVE-SETUP: drive made and formatted in $([math]::Round($formatted, 1)) s, with the checkout copied in $([math]::Round($watch.Elapsed.TotalSeconds, 1)) s"
+          "WORK=$letter\src" >> $env:GITHUB_ENV
+          "GOCACHE=$letter\gocache" >> $env:GITHUB_ENV
+          "GOMODCACHE=$letter\gomodcache" >> $env:GITHUB_ENV
+          "TEMP=$letter\tmp" >> $env:GITHUB_ENV
+          "TMP=$letter\tmp" >> $env:GITHUB_ENV
+          "DEVDRIVE_S=$([math]::Round($watch.Elapsed.TotalSeconds, 1))" >> $env:GITHUB_ENV
+      # The start of programs apart from the rest: git as the tests start it, and a small Go program started from the
+      # same copy, from new copies, and copied without being started, as the stand-in of the tests is copied.
+      - name: Starts of programs
+        working-directory: ${{ env.WORK }}
+        run: |
+          $dir = Join-Path $env:TEMP 'speed-starts'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Set-Content (Join-Path $dir 'small.go') "package main`n`nfunc main() {}"
+          go build -o (Join-Path $dir 'small.exe') (Join-Path $dir 'small.go')
+          $small = Join-Path $dir 'small.exe'
+          "small.exe: $((Get-Item $small).Length) bytes, in $dir"
+          function Seconds([scriptblock] $block) {
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            for ($i = 0; $i -lt 200; $i++) { & $block $i }
+            $watch.Stop()
+            [math]::Round($watch.Elapsed.TotalSeconds, 2)
+          }
+          $git = Seconds { git --version > $null }
+          $same = Seconds { & $small }
+          $copyAndStart = Seconds { param($i) Copy-Item $small "$dir\a$i.exe"; & "$dir\a$i.exe" }
+          $copy = Seconds { param($i) Copy-Item $small "$dir\b$i.exe" }
+          $firstStart = Seconds { param($i) & "$dir\b$i.exe" }
+          $secondStart = Seconds { param($i) & "$dir\b$i.exe" }
+          "SPEED-MICRO $env:SETUP $env:PART $env:REPEAT`: git --version 200x $git s; same copy 200x $same s; new copy and its start 200x $copyAndStart s; copy alone 200x $copy s; first start of a new copy 200x $firstStart s; second start of each 200x $secondStart s"
+      - name: go test
+        working-directory: ${{ env.WORK }}
+        run: |
+          go env GOCACHE GOMODCACHE GOTMPDIR
+          "TEMP: $env:TEMP; working directory: $(Get-Location)"
+          $out = Join-Path $env:GITHUB_WORKSPACE 'go-test.json'
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          # The limit and the profile are given with no `=`: PowerShell breaks in two, at its first dot, an argument
+          # that starts with a dash.
+          go test -json -count 1 -timeout 30m -coverprofile windows.out `
+            -run '${{ matrix.part.run }}' `
+            -skip '^(${{ join(matrix.part.skip, '|') }})$' `
+            ${{ matrix.part.packages }} > $out
+          $code = $LASTEXITCODE
+          $watch.Stop()
+          $events = Get-Content $out | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } }
+          $package = $events | Where-Object { -not $_.Test -and ($_.Action -eq 'pass' -or $_.Action -eq 'fail') } | Select-Object -Last 1
+          $tests = $events | Where-Object { $_.Test -and $_.Test -notmatch '/' -and $_.Action -in 'pass', 'fail', 'skip' }
+          $count = @{}
+          foreach ($action in 'pass', 'fail', 'skip') { $count[$action] = @($tests | Where-Object Action -eq $action).Count }
+          $result = if ($code -eq 0) { 'ok' } else { "FAIL (exit $code)" }
+          "Slowest tests:"
+          $tests | Sort-Object Elapsed -Descending | Select-Object -First 10 | ForEach-Object { "  $($_.Elapsed) s $($_.Test)" }
+          "SPEED-SETUP $env:SETUP $env:PART $env:REPEAT`: Defender $env:DEFENDER_S s, Dev Drive $env:DEVDRIVE_S s"
+          $setup = [double]$env:DEFENDER_S + [double]$env:DEVDRIVE_S
+          "SPEED $env:SETUP $env:PART $env:REPEAT`: setup $setup s, go test $([math]::Round($watch.Elapsed.TotalSeconds, 1)) s (tests alone $($package.Elapsed) s), $result, $($count.pass) passed, $($count.fail) failed, $($count.skip) skipped"
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-${{ matrix.setup }}-${{ matrix.part.name }}-${{ matrix.repeat }}
+          path: go-test.json
+          if-no-files-found: error
+
+  # The same parts on Linux, to say how near Linux a setup comes, part by part.
+  linux:
+    name: linux, ${{ matrix.part.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: gitstore-3
+            packages: ./internal/gitstore/
+            run: '^TestAR'
+            skip: []
+          - name: cmd-1
+            packages: ./cmd/xp/
+            run: '^TestA'
+            skip:
+              - TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame
+              - TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame
+              - TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart
+              - TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart
+              - TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine
+              - TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain
+              - TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeepsWhatWasTyped
+              - TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage
+              - TestAScriptIsExecutableInTheCopyAndAfterItIsWritten
+              - TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne
+    env:
+      PART: ${{ matrix.part.name }}
+      RUN: ${{ matrix.part.run }}
+      SKIP: "^(${{ join(matrix.part.skip, '|') }})$"
+      PACKAGES: ${{ matrix.part.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Starts of programs
+        run: |
+          dir="$RUNNER_TEMP/speed-starts"
+          mkdir -p "$dir"
+          printf 'package main\n\nfunc main() {}\n' > "$dir/small.go"
+          go build -o "$dir/small" "$dir/small.go"
+          seconds() { local start=$EPOCHREALTIME; for i in $(seq 200); do "$@" "$i"; done; awk "BEGIN { print $EPOCHREALTIME - $start }"; }
+          git_version() { git --version > /dev/null; }
+          same() { "$dir/small"; }
+          copy_and_start() { cp "$dir/small" "$dir/a$1"; "$dir/a$1"; }
+          copy() { cp "$dir/small" "$dir/b$1"; }
+          start() { "$dir/b$1"; }
+          echo "SPEED-MICRO linux $PART 1: git --version 200x $(seconds git_version) s; same copy 200x $(seconds same) s; new copy and its start 200x $(seconds copy_and_start) s; copy alone 200x $(seconds copy) s; first start of a new copy 200x $(seconds start) s; second start of each 200x $(seconds start) s"
+      - name: go test
+        run: |
+          start=$EPOCHREALTIME
+          set +e
+          go test -json -count=1 -timeout=30m -coverprofile=linux.out -run "$RUN" -skip "$SKIP" "$PACKAGES" > go-test.json
+          code=$?
+          set -e
+          wall=$(awk "BEGIN { print $EPOCHREALTIME - $start }")
+          elapsed=$(jq -rs '[.[] | select(.Test == null and (.Action == "pass" or .Action == "fail"))] | last | .Elapsed' go-test.json)
+          counts=$(jq -rs '[.[] | select(.Test != null and (.Test | contains("/") | not) and (.Action == "pass" or .Action == "fail" or .Action == "skip"))] | group_by(.Action) | map("\(length) \(.[0].Action)") | join(", ")' go-test.json)
+          result=ok; [ "$code" -eq 0 ] || result="FAIL (exit $code)"
+          echo "Slowest tests:"
+          jq -rs '[.[] | select(.Test != null and (.Test | contains("/") | not) and .Action == "pass")] | sort_by(-.Elapsed) | .[:10][] | "  \(.Elapsed) s \(.Test)"' go-test.json
+          echo "SPEED linux $PART 1: setup 0 s, go test $wall s (tests alone $elapsed s), $result, $counts"
+          exit "$code"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-linux-${{ matrix.part.name }}-1
+          path: go-test.json
+          if-no-files-found: error
