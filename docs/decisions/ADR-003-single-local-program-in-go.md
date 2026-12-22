@@ -6,7 +6,8 @@ for the network; no database driver; the person confirms the programs that it ca
 Revised in place on 2026-12-17: `pre-commit`, only for who accepted the hooks of the records; a library of forms for
 the terminal, and one that shows markdown there.
 Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`; and on
-2026-12-22: the step that opens a file of settings is written for PowerShell on Windows
+2026-12-22: the step that opens a file of settings is written for PowerShell on Windows, and the server watches the
+binary it really is when the PATH finds another file by the name it was called by
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -95,7 +96,9 @@ machine, because it is a single binary.
   terminal inside tmux and `COLORTERM` does not say `truecolor`. It is one of the two programs that xp runs and nobody confirmed; the library has no way
   to turn it off. `xp mcp` does not run it, because its output is not a terminal.
 - `xp mcp` runs the other: the file at the path that the server itself was started by, with `--version`, once the file changes, to say
-  that the assistant must restart. It is xp itself, by the path that started it, and only its version is asked.
+  that the assistant must restart. The path is the one it was started by, with its links kept, only when the PATH finds this same
+  binary by the name it was called by; otherwise it is the binary the server really is, so that a shim or a launcher does not hide a
+  new release. It is xp itself, and only its version is asked.
 - There are fewer MCP servers written in Go than in TypeScript or Python, so fewer ready-made
   examples. Verified on 2026-12-13: the official SDK is at version 1.9.1 and covers what this
   project uses, typed tools over standard input and output.

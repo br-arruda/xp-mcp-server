@@ -16,6 +16,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/deprecation"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const usage = `usage: %[1]s <verb> [type] [flags] <number>
@@ -103,7 +104,7 @@ var subcommands = map[string]subcommand{
 }
 
 func main() {
-	os.Exit(run(filepath.Base(os.Args[0]), os.Args[1:], shownToAPerson(os.Stdout), errorOutput))
+	os.Exit(run(system.ProgramName(os.Args[0]), os.Args[1:], shownToAPerson(os.Stdout), errorOutput))
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
@@ -258,7 +259,20 @@ func serveMCP(args []string, _ io.Writer) error {
 
 // startedFrom answers the path that the server was started by, with its links kept: an update may point a link to
 // a new folder and leave the old binary in place, which the resolved path, the one os.Executable gives, would miss.
+// That path is taken only when it is this same binary: a shim, or a lookup of Windows that the PATH does not repeat,
+// would have the server watch a file that no release replaces.
 func startedFrom() (string, error) {
+	called, err := calledFrom()
+	running, failed := os.Executable()
+	if failed != nil || (err == nil && isSameFile(called, running)) {
+		return called, err
+	}
+	return running, nil
+}
+
+// calledFrom answers the file that the PATH finds by the name that this program was called by, which may be a shim
+// that runs it.
+func calledFrom() (string, error) {
 	given, err := exec.LookPath(os.Args[0])
 	if err != nil {
 		return os.Executable()

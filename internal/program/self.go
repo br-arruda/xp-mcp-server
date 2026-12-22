@@ -4,11 +4,12 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // self is the binary that this run was started from, which an installation may replace while a server runs.
@@ -57,7 +58,7 @@ func (s *self) notice() string {
 	if replacedBy == "" {
 		return ""
 	}
-	name := filepath.Base(s.path)
+	name := system.ProgramName(s.path)
 	return "this server runs " + name + " " + s.build + ", and " + s.path + ", which it was started from, is now " + name + " " + replacedBy +
 		"; restart the assistant to use the new one"
 }
