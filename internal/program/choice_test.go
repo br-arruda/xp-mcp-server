@@ -5,12 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func use(t *testing.T, choice program.Choice) {
@@ -119,19 +119,22 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 }
 
 func TestTheCommandThatConfirmsIsWrittenForAShell(t *testing.T) {
-	paths := map[string]string{
-		"/usr/bin/git":       "--program git=/usr/bin/git",
-		"/my tools/it's/git": `--program 'git=/my tools/it'\''s/git'`,
-	}
-	if runtime.GOOS == "windows" {
-		paths = map[string]string{
+	for onWindows, paths := range map[bool]map[string]string{
+		false: {
+			"/usr/bin/git":       "--program git=/usr/bin/git",
+			"/my tools/it's/git": `--program 'git=/my tools/it'\''s/git'`,
+		},
+		true: {
 			`C:\Users\ANA~1\git.exe`:        `--program git=C:\Users\ANA~1\git.exe`,
 			`C:\Program Files\it's\git.exe`: `--program "git=C:\Program Files\it's\git.exe"`,
-		}
-	}
-	for path, want := range paths {
-		if got := program.Flag("git", path); got != want {
-			t.Errorf("Flag(%q) = %q, want %q", path, got, want)
+			`C:\Users\ana\$tools\git.exe`:   `--program 'git=C:\Users\ana\$tools\git.exe'`,
+		},
+	} {
+		t.Cleanup(system.Pretend(onWindows))
+		for path, want := range paths {
+			if got := program.Flag("git", path); got != want {
+				t.Errorf("on Windows %t, Flag(%q) = %q, want %q", onWindows, path, got, want)
+			}
 		}
 	}
 }

@@ -178,7 +178,8 @@ func TestASkillOfAnotherBuildWhoseLinkXPDidNotMakeIsLeftWithItsAgentsAndTheLineS
 	installedByAnEarlierBuild(t, home, "xp", earlierBuild, "xp setup --only skill")
 	asTheNextRelease(t)
 	link := filepath.Join(home, ".claude", "skills", "xp")
-	if err := os.Remove(link); err != nil {
+	// On Windows the place holds a copy, which is taken away as the link is.
+	if err := os.RemoveAll(link); err != nil {
 		t.Fatal(err)
 	}
 	mustWrite(t, filepath.Join(link, "SKILL.md"), "---\nname: xp\n---\nA skill of someone else.\n")
