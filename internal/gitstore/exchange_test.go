@@ -772,10 +772,14 @@ func TestOnWindowsAPlinkByAnyWayThatGitTakesItAsksNothing(t *testing.T) {
 			withSSHCommand("tunnel.exe")(t, program)
 			appendToGlobal(t, "[ssh]\n\tvariant = plink\n")
 		}, "-batch git@example.com"},
-		"ssh of a variant that git takes for ssh": {"tunnel.exe", func(t *testing.T, program string) {
+		"an ssh that the variable says is simple": {"ssh.exe", func(t *testing.T, program string) {
 			t.Setenv("GIT_SSH", program)
-			t.Setenv("GIT_SSH_VARIANT", "openssh")
-		}, "-o BatchMode=yes -o SendEnv=GIT_PROTOCOL git@example.com"},
+			t.Setenv("GIT_SSH_VARIANT", "simple")
+		}, "-o BatchMode=yes git@example.com"},
+		"an ssh that the config says is plink": {"ssh.exe", func(t *testing.T, program string) {
+			t.Setenv("GIT_SSH", program)
+			appendToGlobal(t, "[ssh]\n\tvariant = plink\n")
+		}, "-o BatchMode=yes git@example.com"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
@@ -788,8 +792,10 @@ func TestOnWindowsAPlinkByAnyWayThatGitTakesItAsksNothing(t *testing.T) {
 			t.Cleanup(system.Pretend(true))
 
 			checkSSHAskedNothing(t, said, test.wants)
-			if content, _ := os.ReadFile(said); strings.Contains(string(content), "-batch -batch") {
-				t.Errorf("the program was called with %q, want -batch once", content)
+			content, _ := os.ReadFile(said)
+			if batch := strings.Count(string(content), "-batch"); strings.Contains(test.wants, "-batch") && batch != 1 ||
+				!strings.Contains(test.wants, "-batch") && batch != 0 {
+				t.Errorf("the program was called with %q, want -batch only for a plink, and once", content)
 			}
 		})
 	}
@@ -800,6 +806,8 @@ func TestAnSSHOfAVariantThatXPDoesNotKnowIsLeftAsThePersonWroteIt(t *testing.T) 
 		gittest.IsolateFromTheUser(t)
 		program, said := anSSHThatGoesNowhere(t, "tunnel.exe")
 		t.Setenv("GIT_SSH", program)
+		// git takes a variant that it does not know of for ssh, and the program may be another.
+		t.Setenv("GIT_SSH_VARIANT", "openssh")
 		t.Cleanup(system.Pretend(onWindows))
 		here := newHost(t, "git@example.com:acme/records.git")
 		mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")

@@ -107,38 +107,33 @@ func (s Store) sshOfGitSSH(program string, variables []string) string {
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'" + options
 }
 
-// optionsWithNoQuestion answers what keeps the program from asking, as git takes the program: by the variant that
-// the person names, or else by its name. Of tortoiseplink git asks it itself, and a variant that xp does not know of
-// is left as it is.
+// optionsWithNoQuestion answers what keeps the program from asking. They go to the program itself, so an ssh is told by
+// its name whatever variant git takes it for; the variant only says which other program is a plink, as git reads it. Of
+// tortoiseplink git asks it itself, and a program that xp does not know of is left as it is.
 func (s Store) optionsWithNoQuestion(program string, variables []string) string {
-	variant := system.ProgramName(program)
-	if system.Windows() {
-		if named, given := s.sshVariant(variables); given {
-			variant = named
-		}
-	}
+	name := system.ProgramName(program)
 	switch {
-	case variant == "ssh":
+	case name == "ssh":
 		return " -o BatchMode=yes"
-	case system.Windows() && (variant == "plink" || variant == "putty"):
+	case !system.Windows():
+		return ""
+	}
+	if variant, given := s.sshVariant(variables); given {
+		name = variant
+	}
+	if name == "plink" || name == "putty" {
 		return " -batch"
 	}
 	return ""
 }
 
-// sshVariant answers the variant as git reads it, where a value that it does not know of is ssh.
+// sshVariant answers the variant that the person names, as git reads it.
 func (s Store) sshVariant(variables []string) (string, bool) {
 	named, given := os.LookupEnv("GIT_SSH_VARIANT")
 	if !given {
 		named, given = s.configured("ssh.variant", variables)
 	}
-	switch {
-	case !given || named == "auto":
-		return "", false
-	case slices.Contains([]string{"plink", "putty", "tortoiseplink", "simple"}, named):
-		return named, true
-	}
-	return "ssh", true
+	return named, given && named != "auto"
 }
 
 // firstWordForSh answers the program that sh starts for the command, as git hands the command to sh; a command
