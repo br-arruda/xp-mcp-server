@@ -60,9 +60,9 @@ func skillsOfAnotherBuild(home string) []skillOfAnotherBuild {
 		if !slices.Contains(updateCommands(name), string(update[1])) {
 			continue
 		}
-		if behind, isBehind := copyBehind(home, name); follows(build) {
+		if follows(build) {
 			found = append(found, skillOfAnotherBuild{name: name, build: build})
-		} else if isBehind {
+		} else if behind, isBehind := copyBehind(home, name, build); isBehind {
 			found = append(found, behind)
 		}
 	}
@@ -225,9 +225,11 @@ func skillNotices() []string {
 
 // copyBehind answers, on Windows, whether the copy of the skill named name, or of its backlog skill, that the
 // assistant reads is not the one in the folder of the skills, as one that an earlier build left or that failed half
-// way, with the build that it says it is of. A place with nothing is left to xp setup.
-func copyBehind(home, name string) (skillOfAnotherBuild, bool) {
-	if !system.Windows() {
+// way, with the build that it says it is of. Only a build that installed the skill in the folder of the skills
+// replaces its copy, as follows says of that skill, so that no build takes back the copy of another; a place with
+// nothing is left to xp setup.
+func copyBehind(home, name, build string) (skillOfAnotherBuild, bool) {
+	if !system.Windows() || build != buildDescription() || build == developmentBuild {
 		return skillOfAnotherBuild{}, false
 	}
 	for _, skill := range []string{name, name + backlogSuffix} {
@@ -249,8 +251,8 @@ func copyBehind(home, name string) (skillOfAnotherBuild, bool) {
 		for _, file := range []string{skillMarker, "SKILL.md"} {
 			original, err := os.ReadFile(filepath.Join(installed, file))
 			now, errOfCopy := os.ReadFile(filepath.Join(copied, file))
-			if err == nil && (errOfCopy != nil || !bytes.Equal(original, now)) {
-				return skillOfAnotherBuild{name: name, build: strings.TrimSpace(string(mark))}, true
+			if copied := strings.TrimSpace(string(mark)); err == nil && (errOfCopy != nil || !bytes.Equal(original, now)) && follows(copied) {
+				return skillOfAnotherBuild{name: name, build: copied}, true
 			}
 		}
 	}
