@@ -34,7 +34,8 @@ go install ./cmd/xp
 ```
 
 `xp` runs `git`, which has to be installed, and starts your editor itself, with no shell (see
-[Configuration](#configuration)). Where there is no `/proc`, as on macOS, it also runs `ps`. Inside tmux, when
+[Configuration](#configuration)). Where there is no `/proc`, as on macOS, it also runs `ps`; on Windows it runs no
+`ps` and asks Windows for the names of the programs that run. Inside tmux, when
 `COLORTERM` does not say `truecolor`, a command run at the terminal also runs `tmux info`, with the `tmux` of the
 `PATH`, to know how many colors there are; that one is not asked for.
 
