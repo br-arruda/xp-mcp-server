@@ -95,6 +95,13 @@ its backlog skill and their agents as they are, also when an upgrade would insta
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
 a file there that xp did not write, or any link, is left as it is.
+
+On Windows, where only an administrator or the Developer Mode makes a link, `xp setup` copies the skill, and its
+backlog skill, into `~/.claude/skills/` too, in place of the link, and an update replaces both copies; a folder there
+that xp did not install is refused, as everywhere. There it says that the hooks of the records are not
+offered on Windows yet, and asks nothing about them. Every line that `xp` prints to paste is written there for
+PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
+
 `mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
 beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a
 warning.
