@@ -44,3 +44,30 @@ func TestAProgramThatShWouldNotReadAsSSHIsLeftAsThePersonWroteIt(t *testing.T) {
 		}
 	}
 }
+
+func TestOnWindowsAnSSHThatGitSSHNamesByAnyPathAndCaseAsksNothing(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	t.Setenv("GIT_SSH_COMMAND", "")
+	for program, want := range map[string]string{
+		`C:\Windows\System32\OpenSSH\ssh.exe`: `'C:/Windows/System32/OpenSSH/ssh.exe' -o BatchMode=yes`,
+		`C:\Program Files\it's\SSH.EXE`:       `'C:/Program Files/it'\''s/SSH.EXE' -o BatchMode=yes`,
+		"ssh":                                 `'ssh' -o BatchMode=yes`,
+		`C:\Program Files\PuTTY\plink.exe`:    "",
+	} {
+		t.Setenv("GIT_SSH", program)
+
+		if got := (Store{root: t.TempDir()}).sshWithoutQuestions(nil); got != want {
+			t.Errorf("with GIT_SSH=%s ssh is started as %q, want %q", program, got, want)
+		}
+	}
+}
+
+func TestElsewhereTheProgramThatGitSSHNamesIsLeftToGit(t *testing.T) {
+	t.Cleanup(system.Pretend(false))
+	t.Setenv("GIT_SSH_COMMAND", "")
+	t.Setenv("GIT_SSH", "/usr/bin/ssh")
+
+	if got := (Store{root: t.TempDir()}).sshWithoutQuestions(nil); got != "" {
+		t.Errorf("with GIT_SSH=/usr/bin/ssh ssh is started as %q, want what git does with the variable", got)
+	}
+}

@@ -75,8 +75,8 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 		given, _ := runCommand(cmd, "config")
 		command = strings.TrimSpace(given)
 	}
-	if command == "" && os.Getenv("GIT_SSH") != "" {
-		return ""
+	if given := os.Getenv("GIT_SSH"); command == "" && given != "" {
+		return sshOfGitSSH(given)
 	}
 	if command == "" {
 		command = "ssh"
@@ -85,6 +85,17 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 		return command
 	}
 	return command + " -o BatchMode=yes"
+}
+
+// sshOfGitSSH gives the program of GIT_SSH its options through the command that git prefers to it. Only on Windows:
+// elsewhere what xp starts under a limit has no terminal, so an ssh that would ask fails there all the same, while on
+// Windows it would wait at a console that nobody sees until the limit. sh takes / where Windows takes \.
+func sshOfGitSSH(program string) string {
+	if !system.Windows() || system.ProgramName(program) != "ssh" {
+		return ""
+	}
+	path := strings.ReplaceAll(program, `\`, "/")
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "' -o BatchMode=yes"
 }
 
 // firstWordForSh answers the program that sh starts for the command, as git hands the command to sh; a command

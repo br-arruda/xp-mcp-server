@@ -21,6 +21,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 type host struct {
@@ -677,12 +678,14 @@ func TestWithoutARemoteNothingIsDone(t *testing.T) {
 	}
 }
 
-func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+// anSSHThatGoesNowhere puts first on the PATH an ssh that refuses every key, and answers its path and the file where it
+// writes, for each call, its arguments, the variables that would let it ask and whether it reaches a terminal.
+func anSSHThatGoesNowhere(t *testing.T) (ssh, said string) {
+	t.Helper()
 	folder := t.TempDir()
-	said := filepath.Join(folder, "said")
+	said = filepath.Join(folder, "said")
 	asked := regexp.MustCompile("^(GIT_TERMINAL_PROMPT|GIT_ASKPASS|SSH_ASKPASS)=")
-	ssh := standin.Program(t, filepath.Join(folder, "ssh"), func(call *standin.Call) standin.Then {
+	ssh = standin.Program(t, filepath.Join(folder, "ssh"), func(call *standin.Call) standin.Then {
 		lines := append([]string{strings.Join(call.Args, " ")}, slices.DeleteFunc(slices.Clone(call.Env), func(variable string) bool { return !asked.MatchString(variable) })...)
 		if call.ReachesATerminal {
 			lines = append(lines, "has a terminal")
@@ -695,10 +698,32 @@ func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T
 		return standin.Exit(255)
 	})
 	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// Git for Windows puts its own folders, and its own ssh, before the PATH where MSYSTEM is not set.
+	t.Setenv("MSYSTEM", "MINGW64")
 	t.Setenv("SSH_ASKPASS", "/bin/true")
 	// The ssh that git finds is the one above, which goes nowhere.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")
-	config := filepath.Join(folder, "gitconfig")
+	return ssh, said
+}
+
+func checkSSHAskedNothing(t *testing.T, said, wants string) {
+	t.Helper()
+	here := newHost(t, "git@example.com:acme/records.git")
+	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
+
+	checkSays(t, here.Exchange(), 2, "Permission denied (publickey)")
+
+	content, _ := os.ReadFile(said)
+	if got := string(content); !strings.Contains(got, wants) || !strings.Contains(got, "GIT_TERMINAL_PROMPT=0\n") ||
+		!strings.Contains(got, "\nGIT_ASKPASS=\n") || !strings.Contains(got, "\nSSH_ASKPASS=\n") || strings.Contains(got, "has a terminal") {
+		t.Errorf("ssh was called with %q, want %q and nobody to ask", got, wants)
+	}
+}
+
+func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	ssh, said := anSSHThatGoesNowhere(t)
+	config := filepath.Join(t.TempDir(), "gitconfig")
 	for name, test := range map[string]struct {
 		prepare func(t *testing.T)
 		wants   string
@@ -706,25 +731,27 @@ func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T
 		"nothing configured":            {func(*testing.T) {}, "-o BatchMode=yes"},
 		"the configuration of git":      {func(t *testing.T) { t.Setenv("GIT_CONFIG_GLOBAL", config) }, "-F /mine -o BatchMode=yes"},
 		"a blank variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", "  ") }, "-o BatchMode=yes"},
-		"the variable of the shell":     {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", ssh+" -i /key") }, "-i /key -o BatchMode=yes"},
+		// sh takes a \ of Windows for an escape.
+		"the variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", filepath.ToSlash(ssh)+" -i /key") }, "-i /key -o BatchMode=yes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := errors.Join(os.WriteFile(config, []byte("[core]\n\tsshCommand = ssh -F /mine\n"), 0o600), os.RemoveAll(said)); err != nil {
 				t.Fatal(err)
 			}
 			test.prepare(t)
-			here := newHost(t, "git@example.com:acme/records.git")
-			mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
 
-			checkSays(t, here.Exchange(), 2, "Permission denied (publickey)")
-
-			content, _ := os.ReadFile(said)
-			if got := string(content); !strings.Contains(got, test.wants) || !strings.Contains(got, "GIT_TERMINAL_PROMPT=0\n") ||
-				!strings.Contains(got, "\nGIT_ASKPASS=\n") || !strings.Contains(got, "\nSSH_ASKPASS=\n") || strings.Contains(got, "has a terminal") {
-				t.Errorf("ssh was called with %q, want %q and nobody to ask", got, test.wants)
-			}
+			checkSSHAskedNothing(t, said, test.wants)
 		})
 	}
+}
+
+func TestOnWindowsTheSSHThatGitSSHNamesAsksNothing(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	ssh, said := anSSHThatGoesNowhere(t)
+	t.Setenv("GIT_SSH", ssh)
+	t.Cleanup(system.Pretend(true))
+
+	checkSSHAskedNothing(t, said, "-o BatchMode=yes")
 }
 
 func TestNoCredentialWrittenInTheAddressIsSaidOrKeptByXP(t *testing.T) {
