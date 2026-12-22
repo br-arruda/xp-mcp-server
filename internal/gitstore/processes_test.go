@@ -401,7 +401,7 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	}
 	after := write(store, "change", story, before+"more\n")
 
-	if refused == nil || !strings.Contains(refused.Error(), "another git is at work in "+root) || left != nil {
+	if refused == nil || !strings.Contains(refused.Error(), "at work in "+root) || left != nil {
 		t.Errorf("Write() while the person commits error = %v and the lock %v, want it refused and the lock left", refused, left)
 	}
 	if after != nil {
@@ -443,4 +443,36 @@ func TestOnWindowsTheLockIsTakenAwayWhenNoGitRunsWhatEverElseRuns(t *testing.T) 
 
 	checkCommits(t, root, "change M "+story)
 	checkStatus(t, root, "")
+}
+
+func TestOnWindowsAGitThatRunsIsWaitedForAndThenNamedByItsNameAndNumber(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	gitstore.RunningAre(t, map[uint32]string{812: "Code.exe", 4242: "git.exe", 5150: "GIT.EXE"})
+	const limit = 300 * time.Millisecond
+	gitstore.WaitForGitOnly(t, limit)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, time.Minute)
+
+	began := time.Now()
+	err := write(store, "change", story, before+"more\n")
+	waited := time.Since(began)
+
+	if err == nil {
+		t.Fatal("Write() error = nil, want it refused while a git runs")
+	}
+	for _, want := range []string{"at work in " + root, lock, "git.exe (process 4242)", "GIT.EXE (process 5150)", "end it"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Write() error = %v, want it to say %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "Code.exe") {
+		t.Errorf("Write() error = %v, want no program named that is not git", err)
+	}
+	if waited < limit {
+		t.Errorf("Write() refused after %v, want it to wait for the git %v first", waited, limit)
+	}
+	if _, left := os.Stat(lock); left != nil {
+		t.Errorf("the lock of the git that runs is gone (%v), want it left", left)
+	}
 }

@@ -78,10 +78,30 @@ func (s Store) waitForGit() error {
 			return removeAll(locks)
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed; finish what it is doing, "+
-				"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
+			return s.gitAtWork(locks)
 		}
 	}
+}
+
+func (s Store) gitAtWork(locks []string) error {
+	if !system.Windows() {
+		return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed; finish what it is doing, "+
+			"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
+	}
+	gits, err := gitsOfWindows()
+	if err != nil {
+		return err
+	}
+	var named []string
+	for _, git := range gits {
+		named = append(named, fmt.Sprintf("%s (process %d)", git.name, git.id))
+	}
+	if len(named) == 0 {
+		named = []string{"no git at this moment"}
+	}
+	return fmt.Errorf("another git may be at work in %s, which holds %s, so nothing was changed; xp does not look where "+
+		"a git works, and these run now: %s. Finish what the one of these records is doing, such as a commit that "+
+		"waits in an editor, or end it, and try again", s.root, strings.Join(locks, ", "), strings.Join(named, ", "))
 }
 
 func (s Store) locksOfGit() ([]string, error) {
