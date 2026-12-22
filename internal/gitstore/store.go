@@ -285,9 +285,6 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err != nil {
 		return err
 	}
-	if err := w.refuseOverLink(change, inIndex); err != nil {
-		return err
-	}
 	can, err := w.executables(change, inIndex)
 	if err != nil {
 		return err
@@ -296,6 +293,10 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 		before, existed := seen.contents[file.Path]
 		return existed && bytes.Equal(before, file.Content) && (file.Executable == nil || *file.Executable == can[file.Path])
 	})
+	// Only what the write changes would be written over.
+	if err := w.refuseOverLink(change, inIndex); err != nil {
+		return err
+	}
 	if len(change.Moves)+len(change.Removed)+len(change.Files) == 0 {
 		return nil
 	}

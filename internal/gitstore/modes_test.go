@@ -130,7 +130,7 @@ func TestOnWindowsARecordThatIsALinkIsNotWrittenOver(t *testing.T) {
 			link(t, store, root)
 			was := commits(t, root)
 
-			err := write(store, "over the link", "sample/it01/S002.md", before)
+			err := write(store, "over the link", "sample/it01/S002.md", before+"over\n")
 
 			if says := store.Path("sample/it01/S002.md") + " is a link, which xp does not write over on Windows"; err == nil || !strings.Contains(err.Error(), says) ||
 				!strings.Contains(err.Error(), "nothing was changed") {
@@ -185,5 +185,26 @@ func TestOnWindowsAWriteWhoseCommitLandedStandsWhenTheIndexOfThePersonCannotFoll
 	checkCommits(t, root, "executable M "+script)
 	if mode := strings.TrimSpace(gittest.Git(t, root, "ls-tree", "--format=%(objectmode)", "HEAD", ofRepository+script)); mode != "100755" {
 		t.Errorf("the script is %s in the last commit", mode)
+	}
+}
+
+func TestOnWindowsALinkThatAWriteLeavesAsItIsRefusesNothing(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	asOnTheSystem(t, root)
+	linkByHand(t, root, "sample/it01/S002.md", "S001.md")
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		link, err := fs.ReadFile(tree, "sample/it01/S002.md")
+		_, _ = fs.ReadFile(tree, story)
+		return gitstore.Change{Message: "more", Files: []records.File{{Path: "sample/it01/S002.md", Content: link}, {Path: story, Content: []byte(before + "more\n")}}}, err
+	}, noAnswer)
+
+	if err != nil {
+		t.Errorf("Write() error = %v, want the link left as it is and the story written", err)
+	}
+	checkCommits(t, root, "more M "+story)
+	if mode := modeInGit(t, root, "sample/it01/S002.md"); mode != "120000" {
+		t.Errorf("the link is %s in git", mode)
 	}
 }
