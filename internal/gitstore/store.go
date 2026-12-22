@@ -168,18 +168,25 @@ func (w writer) lookAtAll() error {
 	return nil
 }
 
+func (w writer) sees() bool { return w.sight != nil && w.sight.holds }
+
 func (w writer) lookAgain() {
 	if w.sight != nil {
 		w.sight.holds = false
 	}
 }
 
-// seenIn answers what git status -- places would, from the folder of the writer, and whether the sight still holds;
-// with no place, all that it saw.
-func (w writer) seenIn(places ...string) (seen []uncommitted, holds bool) {
-	if w.sight == nil || !w.sight.holds {
-		return nil, false
+// seenIn answers what git status --ignored=matching -- places says, from the folder of the writer; with no place, of
+// all of it.
+func (w writer) seenIn(places ...string) ([]uncommitted, error) {
+	if !w.sees() {
+		args := []string{"--ignored=matching"}
+		if len(places) > 0 {
+			args = append(append(args, "--"), places...)
+		}
+		return w.status(args...)
 	}
+	var seen []uncommitted
 	for _, entry := range w.sight.entries {
 		file, inFolder := entry.file, w.folder == ""
 		if !inFolder {
@@ -190,18 +197,24 @@ func (w writer) seenIn(places ...string) (seen []uncommitted, holds bool) {
 			seen = append(seen, entry)
 		}
 	}
-	return seen, true
+	return seen, nil
 }
 
-// removedFromIndex answers, from what was seen, what git diff --cached --diff-filter=D -- places would.
-func (w writer) removedFromIndex(places ...string) (removed []string, holds bool) {
-	seen, holds := w.seenIn(places...)
+// removedFromIndex answers what git diff --cached --diff-filter=D --relative -- places says, from the folder of the
+// writer.
+func (w writer) removedFromIndex(places ...string) ([]string, error) {
+	if !w.sees() {
+		answer, err := w.run(nil, append([]string{"diff", "--cached", "--name-only", "--diff-filter=D", "--no-renames", "--relative", "-z", "--"}, places...)...)
+		return split(answer), err
+	}
+	seen, err := w.seenIn(places...)
+	var removed []string
 	for _, entry := range seen {
 		if entry.code[0] == 'D' && !entry.unmerged() {
 			removed = append(removed, entry.file)
 		}
 	}
-	return removed, holds
+	return removed, err
 }
 
 var errChangedMeanwhile = errors.New("the records kept changing while they were being written, and nothing was changed; try again")
@@ -392,18 +405,21 @@ func (w writer) refuseUnfinishedWork() error {
 	return errors.New(text)
 }
 
+// conflicts answers what git diff --diff-filter=U says, of the whole repository.
 func (w writer) conflicts() ([]string, error) {
-	if seen, holds := w.whole().seenIn(); holds {
-		var files []string
-		for _, entry := range seen {
-			if entry.unmerged() {
-				files = append(files, entry.file)
-			}
-		}
-		return files, nil
+	w = w.whole()
+	if !w.sees() {
+		answer, err := w.run(nil, "diff", "--name-only", "--no-relative", "--diff-filter=U", "-z")
+		return split(answer), err
 	}
-	answer, err := w.run(nil, "diff", "--name-only", "--no-relative", "--diff-filter=U", "-z")
-	return split(answer), err
+	seen, err := w.seenIn()
+	var files []string
+	for _, entry := range seen {
+		if entry.unmerged() {
+			files = append(files, entry.file)
+		}
+	}
+	return files, err
 }
 
 func (w writer) refuseInCourse() error {
@@ -532,16 +548,15 @@ func inGroups(read records.Project, paths []string) map[string]group {
 
 func (w writer) notCommitted(place string) ([]string, error) {
 	// What was seen leaves out a record that is in a folder that git ignores whole.
-	entries, holds := w.seenIn(place)
-	if !holds || len(w.ignored) > 0 {
-		args := []string{"--", place}
-		if len(w.ignored) > 0 {
-			args = append([]string{"--ignored"}, args...)
-		}
-		var err error
-		if entries, err = w.status(args...); err != nil {
-			return nil, err
-		}
+	var entries []uncommitted
+	var err error
+	if len(w.ignored) > 0 {
+		entries, err = w.status("--ignored", "--", place)
+	} else {
+		entries, err = w.seenIn(place)
+	}
+	if err != nil {
+		return nil, err
 	}
 	var paths []string
 	for _, entry := range entries {
