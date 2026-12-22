@@ -591,10 +591,13 @@ func TestGitDecidesWhenToCleanTheRepositoryAfterAWrite(t *testing.T) {
 
 func TestNoWriteWaitsForTheCleaning(t *testing.T) {
 	store, _ := sample(t)
+	// The writes start many programs, each slower on a busy Windows: a write that waited is told by a bound far from
+	// them and from the life of what the cleaning left, which the test kills when it ends.
+	const lasts, waited = time.Minute, 20 * time.Second
 	started := filepath.Join(t.TempDir(), "started")
 	gittest.BeforeGit(t, "gc --auto", func(call *standin.Call) standin.Then {
 		// As the cleaning of git does, it leaves at work a process that holds all that git was handed but its output.
-		call.LeaveBehind(standin.Left{For: 3 * time.Second, Detached: true})
+		call.LeaveBehind(standin.Left{For: lasts, Detached: true})
 		return standin.Touch(started)(call)
 	})
 	start := time.Now()
@@ -602,7 +605,7 @@ func TestNoWriteWaitsForTheCleaning(t *testing.T) {
 	mustWrite(t, store, "change", story, before+"one\n")
 	mustWrite(t, store, "change", story, before+"two\n")
 
-	if took := time.Since(start); took > 2*time.Second {
+	if took := time.Since(start); took > waited {
 		t.Errorf("the writes took %v, want none to wait", took)
 	}
 	if _, err := os.Stat(started); err != nil {
