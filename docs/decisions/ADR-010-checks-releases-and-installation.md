@@ -16,7 +16,10 @@ cancelled run fails it; the job of the analysis always runs too, so that no canc
 2026-12-22: the parts on Windows start the real git, not the launcher of Git for Windows, keep the results and the
 coverage of their tests in a cache of go for each part, which a second run of the same commit must take whole, and
 run again on a push to `master`, before its release; and on 2026-12-22: on Windows `xp setup` copies the skill and offers no hooks yet; and on 2026-12-22: a skill or an
-agent that another program has open on Windows is waited for a short time
+agent that another program has open on Windows is waited for a short time; and on 2026-12-22: every test runs on Windows,
+and a part fails on a skip that names no story that brings its test there, of which only the hooks of the records and
+a terminal are left; a test of what Windows cannot have is built only for the other systems; and the lint also reads
+the code that only Windows builds
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -32,8 +35,15 @@ from `master` with a changelog, and for the installation with mise from the rele
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
   On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building
-  there, and the tests of every package run, except the ones that the workflow names under the story that brings
-  each there: what xp asks of the system of Windows is proven only by a run on it. A program takes much longer to
+  there, and every test runs: what xp asks of the system of Windows is proven only by a run on it. A test may skip
+  there only with a reason that names the story that brings it there, and only two are left, the hooks of the
+  records and a terminal; each part lists every test that it skipped with its reason, says how many, and fails on a
+  skip that names neither, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run
+  the tests with it. A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that
+  outlives its command, is built only for the other systems, and the processes that other tests start are no tests:
+  their skip is passed over, each known by its package and its name. A test that never ended, at the limit, in a
+  panic or at an exit, is printed with what it said, and on a failure the JSON of the part is kept as an artifact. `mise run lint` also runs the linter for Windows, which alone reads the files that
+  only Windows builds. A program takes much longer to
   start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for
   the parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis
   waits for it and reads that profile with the one of `check`, so that the files that only Windows compiles are
@@ -207,8 +217,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- xp is released for nobody on Windows: every package is compiled and tested there, but for the tests that the
-  workflow names, which do not pass there yet; the binaries for macOS are built on Linux and were never run by the project.
+- xp is released for nobody on Windows: every package is compiled and tested there, but for the tests of the hooks of
+  the records and of a terminal, which skip there until their stories; the binaries for macOS are built on Linux and were never run by the project.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.

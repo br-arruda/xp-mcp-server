@@ -143,10 +143,7 @@ func TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty(t *testi
 }
 
 func TestInATerminalTheCommitIsALinkBehindItsShortName(t *testing.T) {
-	script, err := exec.LookPath("script")
-	if err != nil || exec.Command(script, "--version").Run() != nil {
-		t.Skip("there is no script of util-linux to give a terminal")
-	}
+	script := scriptOfATerminal(t)
 	t.Setenv("TERM", "xterm")
 	checkout, remote, on := hosts(t)
 	on("here")

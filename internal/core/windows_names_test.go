@@ -1,16 +1,15 @@
+//go:build unix
+
+// Windows cannot have such a name at all.
+
 package core_test
 
 import (
 	"slices"
 	"testing"
-
-	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func TestTheCheckTellsEachNameInTheRecordsThatWindowsCannotHave(t *testing.T) {
-	if system.Windows() {
-		t.Skip("Windows cannot have such a name at all")
-	}
 	workspace := newProject(t)
 	createSpike(t, workspace, "1", "a")
 	writeByHand(t, "sample/it01/K001/run:me.sh", "echo\n")

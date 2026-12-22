@@ -7,9 +7,11 @@ import (
 
 func inAGroupOfItsOwn(*exec.Cmd) {}
 
+// killWithAllThatItStarted kills the command alone: on Windows what it started is in a job that only it holds, and
+// ends with it.
 func killWithAllThatItStarted(t *testing.T, cmd *exec.Cmd) {
 	t.Helper()
-	_ = cmd.Process.Kill()
-	_ = cmd.Wait()
-	t.Skip("a test kills a command together with the git that it runs only on Linux and macOS; story 162 brings it to Windows")
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
 }

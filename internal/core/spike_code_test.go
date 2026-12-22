@@ -23,7 +23,14 @@ import (
 func fileAfter(t *testing.T, dir, command, file string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("the test pastes in a sh the command that xp answers, and Windows has no sh; story 162 brings it to Windows")
+		// What xp answers there is for PowerShell, and each of them opens the same place.
+		found := fileAfterInPowerShell(t, dir, command, file)
+		for name, each := range found {
+			if each != found["powershell"] {
+				t.Errorf("in %s, %s opens %q, and in powershell %q", name, command, each, found["powershell"])
+			}
+		}
+		return found["powershell"]
 	}
 	cmd := exec.Command("sh", "-c", command+"\ncat "+file)
 	cmd.Dir = dir

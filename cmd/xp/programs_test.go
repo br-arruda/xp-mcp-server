@@ -26,12 +26,19 @@ func atATerminal(t *testing.T, checkout, answers, args string) (seen string, sta
 	return atATerminalWith(t, checkout, strings.NewReader(answers), args)
 }
 
-func atATerminalWith(t *testing.T, checkout string, person io.Reader, args string) (seen string, status int) {
+// scriptOfATerminal answers the script of util-linux, which gives a command a terminal.
+func scriptOfATerminal(t *testing.T) string {
 	t.Helper()
 	script, err := exec.LookPath("script")
 	if err != nil || exec.Command(script, "--version").Run() != nil {
-		t.Skip("there is no script of util-linux to give a terminal")
+		t.Skip("there is no script of util-linux to give a terminal; story 166 brings one to the tests on Windows")
 	}
+	return script
+}
+
+func atATerminalWith(t *testing.T, checkout string, person io.Reader, args string) (seen string, status int) {
+	t.Helper()
+	script := scriptOfATerminal(t)
 	cmd := exec.Command(script, "--quiet", "--return", "--command", binary+" "+args, os.DevNull)
 	cmd.Dir, cmd.Stdin = checkout, person
 	output, err := cmd.CombinedOutput()
@@ -69,6 +76,8 @@ func configOf(t *testing.T) string {
 }
 
 func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing.T) {
+	// A machine with no terminal for the test is told so first, and not that it lacks a program that the test reads.
+	scriptOfATerminal(t)
 	gittest.IsolateOnANewHost(t)
 	git, ps := pathOf(t, "git"), pathOf(t, "ps")
 	checkout := gittest.NewCheckout(t, origin)

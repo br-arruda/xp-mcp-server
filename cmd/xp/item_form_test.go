@@ -477,10 +477,7 @@ func (a *atTheScreen) Write(printed []byte) (int, error) {
 // atAScreen runs the built xp at a terminal of 80 columns.
 func atAScreen(t *testing.T, checkout, args string, answers ...[2]string) (status int) {
 	t.Helper()
-	script, err := exec.LookPath("script")
-	if err != nil || exec.Command(script, "--version").Run() != nil {
-		t.Skip("there is no script of util-linux to give a terminal")
-	}
+	script := scriptOfATerminal(t)
 	t.Setenv("TERM", "xterm-256color")
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()

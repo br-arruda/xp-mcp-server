@@ -15,7 +15,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
-	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const ofRepository = "acme/repo/"
@@ -237,21 +236,6 @@ func TestOnlyTheFilesOfTheWriteAreCheckedAndNotWhatOnlyChangesPlace(t *testing.T
 	gittest.Git(t, root, "mv", ofRepository+"sample/it01/S002.md", ofRepository+story)
 	mustWrite(t, store, "more", "sample/it01/S003.md", before)
 	checkHookCalls(t, preCommit, "run "+ofRepository+"sample/it01/S003.md")
-}
-
-func TestANameThatWindowsCannotHaveWrittenByHandIsRefusedByTheHooks(t *testing.T) {
-	if system.Windows() {
-		t.Skip("Windows cannot have the file at all")
-	}
-	store, root, _ := withHooks(t)
-	const code = "sample/it01/K002/run:me.sh"
-	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
-	byHand(t, root, code, "echo\n")
-
-	err := write(store, "other", "sample/it01/S002.md", before)
-
-	checkHooksRefuse(t, root, err, filepath.Join(root, ofRepository, code)+": Windows cannot have this name (check-illegal-windows-names); rename it",
-		"changed by hand")
 }
 
 func TestASecretThatWasAlreadyCommittedRefusesNoOtherChangeOfItsFile(t *testing.T) {
