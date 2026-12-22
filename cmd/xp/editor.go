@@ -9,12 +9,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/editor"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const draftNote = "What is in the editor is in .drafts, in the folder of the records, until it is written."
@@ -167,7 +169,12 @@ func (e editing) read(path string, reasons map[string]string) (texts, error) {
 		if name == "." {
 			name = ""
 		}
-		saved[filepath.ToSlash(name)] = core.File{Text: string(content), Executable: err == nil && info.Mode()&0o100 != 0}
+		name = filepath.ToSlash(name)
+		executable := err == nil && info.Mode()&0o100 != 0
+		if system.Windows() {
+			executable = e.opened.isExecutable(name)
+		}
+		saved[name] = core.File{Text: string(content), Executable: executable}
 		return err
 	})
 	if errors.Is(err, fs.ErrNotExist) {
@@ -181,6 +188,23 @@ func (e editing) read(path string, reasons map[string]string) (texts, error) {
 		return clean, err
 	}
 	return e.keep(clean)
+}
+
+var inIteration = regexp.MustCompile(`^it\d+/`)
+
+// isExecutable answers whether the file opened at the place was, or else the one in the same spike of another
+// iteration: Windows keeps no mode in the copy, so a file goes on as git had it, and a new one cannot be executed.
+func (t texts) isExecutable(name string) bool {
+	if opened, isThere := t[name]; isThere {
+		return opened.Executable
+	}
+	moved := inIteration.ReplaceAllString(name, "")
+	for other, opened := range t {
+		if opened.Executable && inIteration.MatchString(other) && inIteration.ReplaceAllString(other, "") == moved {
+			return true
+		}
+	}
+	return false
 }
 
 func (e editing) kind() string {

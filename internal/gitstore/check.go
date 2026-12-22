@@ -221,7 +221,7 @@ func (w writer) readsTheSame(file string, before, after []byte) bool {
 
 // The hooks of xp setup, by what their failure means. One that a person added refuses.
 var (
-	searches   = []string{"gitleaks", "detect-private-key", "check-added-large-files", "check-merge-conflict"}
+	searches   = []string{"gitleaks", "detect-private-key", "check-added-large-files", "check-merge-conflict", "check-illegal-windows-names"}
 	ofMarkdown = []string{"end-of-file-fixer", "trailing-whitespace", "markdownlint-cli2"}
 )
 
@@ -316,6 +316,8 @@ var (
 	privateKey = regexp.MustCompile(`(?m)^Private key found: (.+)$`)
 	largeFile  = regexp.MustCompile(`(?m)^(.+) \((\d+ KB)\) exceeds (\d+ KB)\.$`)
 	keyLine    = regexp.MustCompile(`PRIVATE KEY|PuTTY-User-Key-File|OpenVPN Static key`)
+	// The hook fails for every file that it is given, and names them below its entry.
+	windowsNames = regexp.MustCompile(`(?s)^Illegal Windows filenames detected\n\n(.*)$`)
 )
 
 // failuresIn reads what pre-commit prints: a line for each hook and, below it, the id and the output of the one that failed, or
@@ -380,6 +382,14 @@ func (f failure) problems(texts map[string]string) []records.Problem {
 				problem.Line = 1 + strings.Count(texts[at[1]][:key[0]], "\n")
 			}
 			found = append(found, problem)
+		}
+	case "check-illegal-windows-names":
+		if at := windowsNames.FindStringSubmatch(f.output); at != nil {
+			for file := range strings.Lines(at[1]) {
+				if file = strings.TrimSuffix(file, "\n"); file != "" {
+					found = append(found, records.Problem{Path: file, Text: "Windows cannot have this name (check-illegal-windows-names); rename it"})
+				}
+			}
 		}
 	case "check-added-large-files":
 		for _, at := range largeFile.FindAllStringSubmatch(f.output, -1) {

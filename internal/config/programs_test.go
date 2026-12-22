@@ -15,6 +15,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func keep(t *testing.T, home string, chosen map[string]string, declined ...string) {
@@ -138,11 +139,13 @@ func TestABrokenFileIsNotWrittenAndALinkStaysALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	keep(t, home, map[string]string{"git": gittest.Whole("/new/git")})
-	if leadsTo, err := os.Readlink(path); err != nil || leadsTo != "../../dotfiles/xp.toml" {
+	// Windows keeps where a link leads with \.
+	if leadsTo, err := os.Readlink(path); err != nil || filepath.ToSlash(leadsTo) != "../../dotfiles/xp.toml" {
 		t.Errorf("the link leads to %q (%v), want it as it was", leadsTo, err)
 	}
 	info, err := os.Stat(dotfile)
-	if want := byXP("# mine\n\n[programs]\ngit = \"/new/git\"\n", "/new/git"); err != nil || contentOf(t, dotfile) != want || info.Mode().Perm() != 0o644 {
+	// Windows keeps no mode but whether a file can be written.
+	if want := byXP("# mine\n\n[programs]\ngit = \"/new/git\"\n", "/new/git"); err != nil || contentOf(t, dotfile) != want || !system.Windows() && info.Mode().Perm() != 0o644 {
 		t.Errorf("the file is %q with %v (%v), want %q with its mode", contentOf(t, dotfile), info, err, want)
 	}
 }
@@ -150,6 +153,9 @@ func TestABrokenFileIsNotWrittenAndALinkStaysALink(t *testing.T) {
 func TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes anywhere")
+	}
+	if system.Windows() {
+		t.Skip("Windows keeps no mode that refuses a write in a folder; only a list of access, of the system, does")
 	}
 	home := gittest.IsolateOnANewHost(t)
 	folder := filepath.Dir(writeConfig(t, filepath.Join(home, ".config"), "# mine\n"))

@@ -71,6 +71,10 @@ func (f *Folder) readFrom(tree fs.FS, deleted []string, store gitstore.Store) er
 	if err != nil {
 		return err
 	}
+	can, err := store.Executables(codeIn(found))
+	if err != nil {
+		return err
+	}
 	for _, file := range found {
 		if slices.Contains(ignored, file) {
 			continue
@@ -79,7 +83,7 @@ func (f *Folder) readFrom(tree fs.FS, deleted []string, store gitstore.Store) er
 		if err != nil {
 			return err
 		}
-		f.Files[f.short(file)] = File{Text: string(content), Executable: isCode(file) && store.IsExecutable(file)}
+		f.Files[f.short(file)] = File{Text: string(content), Executable: can[file]}
 	}
 	return nil
 }

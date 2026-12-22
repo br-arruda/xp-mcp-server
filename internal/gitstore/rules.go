@@ -12,6 +12,8 @@ type rootFile struct {
 	name, text, message string
 	// The others are written only when a person asks for them.
 	comesBack bool
+	// What earlier releases of xp wrote, which nobody wrote either.
+	earlier []string
 }
 
 var (
@@ -19,6 +21,9 @@ var (
 	defaultRules string
 	//go:embed records.pre-commit-config.yaml
 	defaultHooks string
+	// As every release up to 0.10 wrote it.
+	//go:embed records.pre-commit-config.earlier.yaml
+	earlierHooks string
 	//go:embed records.markdownlint.yaml
 	defaultMarkdown string
 )
@@ -38,14 +43,37 @@ func RootFiles() []string {
 }
 
 var rootFiles = []rootFile{
-	{".gitignore", defaultRules, "The .gitignore of the records: secrets and generated files stay out", true},
-	{hooksFile, defaultHooks, "The hooks of the records: no secret goes in, and the markdown is corrected", false},
-	{markdownFile, defaultMarkdown, "The rules of the markdown of the records", false},
+	{".gitignore", defaultRules, "The .gitignore of the records: secrets and generated files stay out", true, nil},
+	{hooksFile, defaultHooks, "The hooks of the records: no secret goes in, and the markdown is corrected", false, []string{earlierHooks}},
+	{markdownFile, defaultMarkdown, "The rules of the markdown of the records", false, nil},
 }
 
 // isDefault tells what nobody wrote.
 func isDefault(name string, text []byte) bool {
 	return slices.ContainsFunc(rootFiles, func(file rootFile) bool { return file.name == name && file.text == string(text) })
+}
+
+// isEarlierDefault tells what an earlier release of xp wrote.
+func isEarlierDefault(name string, text []byte) bool {
+	return slices.ContainsFunc(rootFiles, func(file rootFile) bool { return file.name == name && slices.Contains(file.earlier, string(text)) })
+}
+
+// bringUpToDate writes the default over what an earlier release of xp wrote, which nobody changed since. Where the
+// person accepted the hooks, they are asked again, as for any other change of these files.
+func (w writer) bringUpToDate() error {
+	w = w.whole()
+	for _, file := range rootFiles {
+		there, err := w.look(file.name)
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(there.mode, "100") && isEarlierDefault(file.name, there.text) {
+			if err := w.put(file.name, there, content{mode: there.mode, text: []byte(file.text)}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // writeRoot never writes over what is in the folder: only where there is nothing the default is written.
@@ -170,6 +198,9 @@ func (s Store) Prepare() (done Prepared, err error) {
 			return err
 		}
 		if err := w.refuseLaterModel(); err != nil {
+			return err
+		}
+		if err := w.bringUpToDate(); err != nil {
 			return err
 		}
 		// They are written before the person is asked, who then answers once. What a try that is done again wrote counts too.

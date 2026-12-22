@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func writeUsing(store gitstore.Store, model records.ModelMark, message, path, content string) error {
@@ -177,8 +178,14 @@ func TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks(t *testing.T) {
 			chmod(t, filepath.Join(root, records.ModelFile), 0o755)
 		},
 		"a program by hand": func(t *testing.T, root string) { chmod(t, filepath.Join(root, records.ModelFile), 0o755) },
+		"a program in git alone": func(t *testing.T, root string) {
+			gittest.Git(t, root, "update-index", "--chmod=+x", records.ModelFile)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "a program by hand" && system.Windows() {
+				t.Skip("Windows keeps in the folder no mode that makes a program of a file")
+			}
 			store, root, _ := withHooks(t)
 			mustWriteUsing(t, store, records.ModelMark{Version: 2, Release: "0.9.0"}, "tags", story, before+"tags\n")
 

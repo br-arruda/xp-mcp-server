@@ -427,17 +427,30 @@ func TestNothingArrivesThroughAFolderThatIsALink(t *testing.T) {
 
 func TestWhatElseAPersonHasInTheRepositoryGoesAsItIs(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	if err := errors.Join(os.WriteFile(filepath.Join(here.root, "run.sh"), []byte("echo run\n"), 0o700), os.Symlink("run.sh", filepath.Join(here.root, "link")),
-		os.WriteFile(filepath.Join(here.root, "with a\ttab é"), []byte{0, 1, 2}, 0o600), os.WriteFile(filepath.Join(here.root, "place"), nil, 0o600)); err != nil {
+	// Windows has no name with a tab, and a person there makes a file executable, and a link, in git alone.
+	odd, link := "with a\ttab é", func() error { return os.Symlink("run.sh", filepath.Join(here.root, "link")) }
+	if system.Windows() {
+		odd, link = "with é", func() error { return os.WriteFile(filepath.Join(here.root, "link"), []byte("run.sh"), 0o600) }
+	}
+	if err := errors.Join(os.WriteFile(filepath.Join(here.root, "run.sh"), []byte("echo run\n"), 0o700), link(),
+		os.WriteFile(filepath.Join(here.root, odd), []byte{0, 1, 2}, 0o600), os.WriteFile(filepath.Join(here.root, "place"), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	here.git(t, "add", "--all")
+	if system.Windows() {
+		here.git(t, "update-index", "--chmod=+x", "run.sh")
+		object := strings.TrimSpace(here.git(t, "hash-object", "-w", "link"))
+		here.git(t, "update-index", "--cacheinfo", "120000,"+object+",link")
+	}
 	here.git(t, "commit", "--quiet", "--message", "mine")
 	here.mustExchange(t)
 	there.mustExchange(t)
 	checkSame(t, here, there)
-	if info, err := os.Stat(filepath.Join(there.root, "run.sh")); err != nil || info.Mode().Perm()&0o100 == 0 {
+	if info, err := os.Stat(filepath.Join(there.root, "run.sh")); !system.Windows() && (err != nil || info.Mode().Perm()&0o100 == 0) {
 		t.Errorf("run.sh = %v (%v), want it executable", info, err)
+	}
+	if modes := there.git(t, "ls-tree", "--format=%(objectmode) %(path)", "HEAD", "run.sh", "link"); modes != "120000 link\n100755 run.sh" {
+		t.Errorf("git has %q, want run.sh executable and the link", modes)
 	}
 
 	here.git(t, "rm", "--quiet", "place", "link")

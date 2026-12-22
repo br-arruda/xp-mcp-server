@@ -149,14 +149,15 @@ func (s *Setup) AboutTheHooks() (string, error) {
 	}
 	if s.HaveOthers() && s.shown.Changes != "" {
 		return fmt.Sprintf(`The files at the root of the records in %s that the hooks run with are not the ones that you accepted on this machine:
-they came to be others by a sync or by hand. xp runs no hook and writes nothing until you answer. With a yes, pre-commit
-downloads what the hooks need, and their commands run here with these files, at each write of xp and at each commit of
-yours. With a no, xp writes with no hooks. What changed, with - before what is gone and + before what is new:
+they came to be others by a sync, by hand or by a release of xp that brought them up to date. xp runs no hook and writes
+nothing until you answer. With a yes, pre-commit downloads what the hooks need, and their commands run here with these
+files, at each write of xp and at each commit of yours. With a no, xp writes with no hooks. What changed, with - before what is gone and + before what is new:
 %s`, s.Folder, s.shown.Changes), nil
 	}
 	about := fmt.Sprintf(`The hooks look at what is committed to the records in %s on this machine, by you and by xp. As xp writes them, they refuse
-a secret, a private key, a new file of more than 500 KB and, in a merge, the marks of a conflict, and correct the markdown: xp commits the
-correction with the write, and a commit of yours stops, for you to add it. What they refuse, xp does not write.
+a secret, a private key, a new file of more than 500 KB, a name that Windows cannot have and, in a merge, the marks of a
+conflict, and correct the markdown: xp commits the correction with the write, and a commit of yours stops, for you to add
+it. What they refuse, xp does not write.
 To install them, pre-commit downloads gitleaks, pre-commit-hooks and markdownlint-cli2 from GitHub, with the packages of Go,
 Python and Node that they need, about 600 MB, to its cache. From then on each write takes about a second longer, or two when
 the markdown is corrected.`, s.Folder)

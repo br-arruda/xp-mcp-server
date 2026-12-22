@@ -72,7 +72,7 @@ func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 
 func TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder(t *testing.T) {
 	workspace := newWorkspace(t)
-	for _, label := range []string{"ação", "with space", "100%?#[a]*", ":(top)"} {
+	for _, label := range []string{"ação", "with space", "100%#[a]", "!(top)"} {
 		createProject(t, workspace, label)
 		if _, err := workspace.CreateIteration(core.NewIteration{Project: label, Title: "First"}); err != nil {
 			t.Errorf("CreateIteration() in %q error = %v", label, err)
@@ -88,6 +88,8 @@ func TestALabelThatCannotNameAProjectCreatesNothing(t *testing.T) {
 	for label, says := range map[string]string{
 		"": "it is empty", "a/b": "path separator", ".git": "starts with a dot", "settings": "is a word of the command line; a label cannot be any of: mcp, backlog",
 		"deleted": "is a word of the command line", "findings": "is a word of the command line",
+		":(top)": `it has ":", which Windows does not allow`, "100%?": `it has "?"`, "ends.": "ends with a dot", "ends ": "ends with a space",
+		"con": "keeps for a device", "nul.md": "keeps for a device",
 	} {
 		checkRefused(t, "CreateProject("+label+")", errorOf(workspace.CreateProject(label)), says)
 	}

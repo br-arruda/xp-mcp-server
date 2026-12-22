@@ -1,6 +1,7 @@
 package gitstore_test
 
 import (
+	_ "embed"
 	"errors"
 	"io/fs"
 	"os"
@@ -241,4 +242,53 @@ func TestASyncThatCannotBringAndHasWhatWaitsSaysEachApart(t *testing.T) {
 	out := here.Sync()
 
 	checkSays(t, out, 0, "commit the change or undo it with git, and run xp sync; besides, the files at the root of the records")
+}
+
+var (
+	//go:embed records.pre-commit-config.earlier.yaml
+	earlierHooks string
+	//go:embed records.pre-commit-config.yaml
+	currentHooks string
+)
+
+// withEarlierHooks is withHooks as an earlier release of xp left it, with what it wrote at the root accepted.
+func withEarlierHooks(t *testing.T) (store gitstore.Store, root, preCommit string) {
+	t.Helper()
+	store, root, preCommit = withHooks(t)
+	configureHooks(t, root, strings.TrimSuffix(earlierHooks, "\n"))
+	return store, root, preCommit
+}
+
+func TestTheHooksThatAnEarlierReleaseWroteAreBroughtUpToDateAndAskedForAgain(t *testing.T) {
+	store, root, preCommit := withEarlierHooks(t)
+
+	err := write(store, "more", story, before+"more\n")
+
+	checkHooksRefuse(t, root, err, append(asksForSetup(root), "or by a release of xp that brought them up to date")...)
+	checkHookCalls(t, preCommit)
+	if shown, err := store.ShowHooks(); err != nil || !strings.Contains(shown.Changes, hooksFile+", changed:\n@@") ||
+		!strings.Contains(shown.Changes, "\n+      - id: check-illegal-windows-names\n") {
+		t.Errorf("ShowHooks() = %+v, %v, want the new hook shown", shown, err)
+	}
+	gittest.AcceptHooksAsTheyAre(t, root)
+	mustWrite(t, store, "more", story, before+"more\n")
+	checkCommits(t, root, "more M "+story, "The hooks of the records: no secret goes in, and the markdown is corrected M .pre-commit-config.yaml")
+}
+
+func TestTheHooksThatAnEarlierReleaseWroteAreBroughtUpToDateAlsoWhereNobodyAcceptedThem(t *testing.T) {
+	store, root, _ := withEarlierHooks(t)
+
+	mustWrite(t, store.WithHooks(false), "more", story, before+"more\n")
+
+	checkCommits(t, root, "more M "+story, "The hooks of the records: no secret goes in, and the markdown is corrected M .pre-commit-config.yaml")
+	checkStatus(t, root, "")
+}
+
+func TestHooksThatAPersonChangedFromWhatAnEarlierReleaseWroteStayAsTheyAre(t *testing.T) {
+	store, root, _ := withHooks(t)
+	configureHooks(t, root, earlierHooks+"# mine")
+
+	mustWrite(t, store, "more", story, before+"more\n")
+
+	checkContent(t, root, "../../"+hooksFile, earlierHooks+"# mine\n")
 }

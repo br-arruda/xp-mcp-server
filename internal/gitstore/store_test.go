@@ -15,6 +15,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -975,6 +976,9 @@ func TestTheLocksOfAGitThatWasKilledAreTakenAway(t *testing.T) {
 }
 
 func TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone(t *testing.T) {
+	if system.Windows() {
+		t.Skip("Windows keeps no such mode; what keeps the records of the person alone there is the folder of their home")
+	}
 	store, _ := sample(t)
 	if err := os.Chmod(store.Path("sample/project.md"), 0o640); err != nil {
 		t.Fatal(err)
