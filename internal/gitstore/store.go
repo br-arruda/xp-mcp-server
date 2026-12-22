@@ -290,6 +290,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseThroughLink(change.Paths()...); err != nil {
 		return err
 	}
+	if err := w.refuseWhatWindowsCannotHave(change); err != nil {
+		return err
+	}
 	if err := w.refuseIgnoredCode(change); err != nil {
 		return err
 	}
@@ -373,6 +376,24 @@ func (w writer) refuseThroughLink(files ...string) error {
 		for folder := w.Path(path.Dir(file)); folder != filepath.Clean(w.root); folder = filepath.Dir(folder) {
 			if info, err := os.Lstat(folder); err == nil && info.Mode()&fs.ModeSymlink != 0 {
 				return fmt.Errorf("%s is a link, and xp changes nothing through one, so nothing was changed; remove it, and try again", folder)
+			}
+		}
+	}
+	return nil
+}
+
+// Records made on one system are checked out on every other. A name that is already there was told by xp check.
+func (w writer) refuseWhatWindowsCannotHave(change Change) error {
+	for _, file := range change.Files {
+		parts := strings.Split(file.Path, "/")
+		for n := range parts {
+			place := path.Join(parts[:n+1]...)
+			// On Windows such a name may answer for a device, which is no file of the records.
+			if info, err := os.Lstat(w.Path(place)); err == nil && info.Mode()&(fs.ModeDevice|fs.ModeCharDevice|fs.ModeNamedPipe) == 0 {
+				continue
+			}
+			if reason := records.WindowsRefuses(parts[n]); reason != "" {
+				return fmt.Errorf("%s cannot be created, as %s, so nothing was changed; give it another name, and try again", w.Path(place), reason)
 			}
 		}
 	}

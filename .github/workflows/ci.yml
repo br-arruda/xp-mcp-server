@@ -96,7 +96,6 @@ jobs:
             run: '^TestA[D-S]'
             skip:
               # Story 160.
-              - TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder
               - TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved
           - part: core-3
             packages: ./internal/core/

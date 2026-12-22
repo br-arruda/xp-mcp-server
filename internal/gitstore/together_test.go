@@ -9,6 +9,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // manyAtOnce moves two records, takes a file out of one of them and puts new ones in folders that do not exist.
@@ -180,4 +181,37 @@ func TestAFileThatTakesThePlaceOfAFolderOrTheOtherWayRoundIsTakenBackWhenGitRefu
 		checkContent(t, root, to, "new")
 	}
 	checkCommits(t, root, "other place D sample/it01/K002/one A sample/it01/K002/one/main.go")
+}
+
+func TestAFileOrAFolderWithANameThatWindowsCannotHaveIsNotCreated(t *testing.T) {
+	for file, refused := range map[string]struct{ part, says string }{
+		"sample/it01/K002/old/a:b.go":     {"sample/it01/K002/old/a:b.go", `it has ":", which Windows does not allow in a name`},
+		"sample/it01/K002/con/main.go":    {"sample/it01/K002/con", "it is CON, a name that Windows keeps for a device"},
+		"sample/it01/K002/new./a/main.go": {"sample/it01/K002/new.", "it ends with a dot"},
+	} {
+		t.Run(file, func(t *testing.T) {
+			store, root := twoIterationsWithASpike(t)
+
+			err := write(store, "new code", file, "new")
+
+			says := store.Path(refused.part) + " cannot be created, as " + refused.says
+			if err == nil || !strings.Contains(err.Error(), says) || !strings.Contains(err.Error(), "nothing was changed") {
+				t.Errorf("Write() error = %v, want it to say %q", err, says)
+			}
+			checkStatus(t, root, "")
+		})
+	}
+}
+
+func TestAFileWithANameThatWindowsCannotHaveIsStillWrittenWhereItIs(t *testing.T) {
+	if system.Windows() {
+		t.Skip("Windows cannot have the file at all")
+	}
+	store, root := twoIterationsWithASpike(t)
+	byHand(t, root, "sample/it01/K002/old/a:b.go", "by hand")
+	mustWrite(t, store, "commits it", story, before+"1\n")
+
+	mustWrite(t, store, "changes it", "sample/it01/K002/old/a:b.go", "changed")
+
+	checkCommits(t, root, "changes it M sample/it01/K002/old/a:b.go")
 }
