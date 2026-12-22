@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
@@ -167,9 +168,12 @@ func (w writer) put(file string, seen, wanted content) error {
 		return errors.Join(err, errChangedMeanwhile)
 	}
 	if wanted.mode != "" {
-		return os.Rename(written, target)
+		if err := inuse.Replace(written, target); err != nil {
+			return errors.Join(err, os.RemoveAll(written))
+		}
+		return nil
 	}
-	if err := os.Remove(target); err != nil {
+	if err := inuse.Remove(target); err != nil {
 		return err
 	}
 	for parent := filepath.Dir(target); parent != filepath.Clean(w.root) && os.Remove(parent) == nil; {
@@ -455,7 +459,7 @@ func (w writer) finish(a advance, steps []step) error {
 		if _, err := os.Lstat(w.Path(move.To)); err == nil || gone != nil {
 			continue
 		}
-		if err := os.Rename(w.Path(move.From), w.Path(move.To)); err != nil {
+		if err := inuse.Move(w.Path(move.From), w.Path(move.To)); err != nil {
 			return err
 		}
 	}
