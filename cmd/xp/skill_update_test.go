@@ -313,3 +313,41 @@ func TestOnWindowsTheNextCommandReplacesACopyOfTheSkillThatIsBehindTheOneOfTheAg
 		t.Errorf("the next command again says %q, want nothing", stderr)
 	}
 }
+
+func TestOnWindowsTheNextCommandReplacesTheLinkThatAnEarlierBuildMadeAndSaysSo(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	t.Cleanup(system.Pretend(false))
+	mustInstall(t, "setup", "--only", "skill")
+	t.Cleanup(system.Pretend(true))
+
+	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+
+	if want := "xp: Replaced the link at " + link + ", which an earlier build of xp made, with a copy of the skill \"xp\" of xp development build\n"; !strings.Contains(stderr, want) {
+		t.Errorf("xp list projects: error output %q, want %q", stderr, want)
+	}
+	assertTheSkillIsAlsoAt(t, installed, link)
+}
+
+func TestOnWindowsALinkThatXPDidNotMakeWhereTheSkillIsCopiedIsLeftAndSaidOncePerCommand(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	link := filepath.Join(home, ".claude", "skills", "xp")
+	t.Cleanup(system.Pretend(true))
+	mustInstall(t, "setup", "--only", "skill")
+	elsewhere := filepath.Join(home, "elsewhere")
+	mustWrite(t, filepath.Join(elsewhere, "SKILL.md"), "---\nname: xp\n---\nA skill of someone else.\n")
+	if err := errors.Join(os.RemoveAll(link), os.Symlink(elsewhere, link)); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, home)
+
+	for range 2 {
+		_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+
+		want := "xp: left " + link + " as it is, as xp did not make it; on Windows xp copies the skill \"xp\" there: remove it and run xp setup --only skill to have the copy\n"
+		if strings.Count(stderr, want) != 1 || strings.Contains(stderr, "earlier build") {
+			t.Errorf("xp list projects: error output %q, want %q once", stderr, want)
+		}
+	}
+	assertUnchanged(t, before, snapshot(t, home))
+}
