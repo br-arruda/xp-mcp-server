@@ -199,10 +199,10 @@ jobs:
         with:
           go-version-file: go.mod
       # The git on the PATH of the image is a launcher that starts the real one, and the tests start git thousands of
-      # times. Where the real one lives changes between images and processors, so it is looked for where git says
-      # its programs are and in the folders of each toolchain that Git for Windows is built with, and only a git of the
-      # same version counts. A job that finds none fails, so that a slower run is never taken for a faster one. The
-      # launcher also gave git the folder of `sh`, which the hooks of the tests need.
+      # times, and each start through the launcher costs time. Where the real one lives changes between images and
+      # processors. The version must be the launcher's, so that another git on the image is never taken. A job that
+      # finds none fails, so that a slower run is never taken for a faster one. The launcher also gave git the folder
+      # of `sh`, which the hooks of the tests need.
       - name: Start git without its launcher
         id: git
         run: |
