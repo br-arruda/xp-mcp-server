@@ -678,8 +678,9 @@ func TestWithoutARemoteNothingIsDone(t *testing.T) {
 	}
 }
 
-// anSSHThatGoesNowhere puts first on the PATH, by the name given, an ssh that refuses every key, and answers its path and the file where it
-// writes, for each call, its arguments, the variables that would let it ask and whether it reaches a terminal.
+// anSSHThatGoesNowhere puts, by the name given, an ssh that refuses every key, and answers its path and the file where
+// it writes, for each call, its arguments, the variables that would let it ask and whether it reaches a terminal. It is
+// not put on the PATH: a test names it by its path, because the sh of Git for Windows finds its own ssh first.
 func anSSHThatGoesNowhere(t *testing.T, name string) (ssh, said string) {
 	t.Helper()
 	folder := t.TempDir()
@@ -694,21 +695,20 @@ func anSSHThatGoesNowhere(t *testing.T, name string) (ssh, said string) {
 		if err := os.WriteFile(said, []byte(string(before)+strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 			t.Error(err)
 		}
-		call.Complain("me@example.com: Permission denied (publickey).\n")
+		call.Complain("me@example.invalid: Permission denied (publickey).\n")
 		return standin.Exit(255)
 	})
-	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
-	// Git for Windows puts its own folders, and its own ssh, before the PATH where MSYSTEM is not set.
-	t.Setenv("MSYSTEM", "MINGW64")
 	t.Setenv("SSH_ASKPASS", "/bin/true")
-	// The ssh that git finds is the one above, which goes nowhere.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")
 	return ssh, said
 }
 
+// A host that no name server knows, so that an ssh that is not the stand-in fails before it reaches anything.
+const nowhere = "git@example.invalid:acme/records.git"
+
 func checkSSHAskedNothing(t *testing.T, said, wants string) {
 	t.Helper()
-	here := newHost(t, "git@example.com:acme/records.git")
+	here := newHost(t, nowhere)
 	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
 
 	checkSays(t, here.Exchange(), 2, "Permission denied (publickey)")
@@ -720,27 +720,68 @@ func checkSSHAskedNothing(t *testing.T, said, wants string) {
 	}
 }
 
+// sshCommandGivenToGit answers the GIT_SSH_COMMAND of the git that xp starts to reach the remote, which is stopped
+// there, before it starts any ssh.
+func sshCommandGivenToGit(t *testing.T) string {
+	t.Helper()
+	given := filepath.Join(t.TempDir(), "given")
+	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+		for _, variable := range call.Env {
+			if command, found := strings.CutPrefix(variable, "GIT_SSH_COMMAND="); found {
+				if err := os.WriteFile(given, []byte(command), 0o600); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		call.Complain("fatal: Could not read from remote repository.\n")
+		return standin.Exit(128)
+	})
+	here := newHost(t, nowhere)
+	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
+	here.Exchange()
+	command, err := os.ReadFile(given)
+	if err != nil {
+		t.Fatalf("the git of the network was not started, or with no GIT_SSH_COMMAND: %v", err)
+	}
+	return string(command)
+}
+
 func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	ssh, said := anSSHThatGoesNowhere(t, "ssh")
-	config := filepath.Join(t.TempDir(), "gitconfig")
+	folder := t.TempDir()
+	config, mine, key := filepath.Join(folder, "gitconfig"), filepath.Join(folder, "mine"), filepath.Join(folder, "key")
+	// sh takes a \ of Windows for an escape, and the sh of Git for Windows writes a path that starts with / in its own
+	// folder for a program that is not of it.
+	ssh, mine, key = filepath.ToSlash(ssh), filepath.ToSlash(mine), filepath.ToSlash(key)
 	for name, test := range map[string]struct {
 		prepare func(t *testing.T)
-		wants   string
+		// ofSSH is what the stand-in gets after what git is given, where it is the one that git starts.
+		given, ofSSH string
 	}{
-		"nothing configured":            {func(*testing.T) {}, "-o BatchMode=yes"},
-		"the configuration of git":      {func(t *testing.T) { t.Setenv("GIT_CONFIG_GLOBAL", config) }, "-F /mine -o BatchMode=yes"},
-		"a blank variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", "  ") }, "-o BatchMode=yes"},
-		// sh takes a \ of Windows for an escape.
-		"the variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", filepath.ToSlash(ssh)+" -i /key") }, "-i /key -o BatchMode=yes"},
+		// Git for Windows starts its own ssh for this one, before the PATH: so only what git is given is looked at.
+		"nothing configured":            {func(*testing.T) {}, "ssh -o BatchMode=yes", ""},
+		"a blank variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", "  ") }, "ssh -o BatchMode=yes", ""},
+		"the configuration of git": {func(t *testing.T) { t.Setenv("GIT_CONFIG_GLOBAL", config) },
+			ssh + " -F " + mine + " -o BatchMode=yes", "-F " + mine + " -o BatchMode=yes"},
+		"the variable of the shell": {func(t *testing.T) { t.Setenv("GIT_SSH_COMMAND", ssh+" -i "+key) },
+			ssh + " -i " + key + " -o BatchMode=yes", "-i " + key + " -o BatchMode=yes"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := errors.Join(os.WriteFile(config, []byte("[core]\n\tsshCommand = ssh -F /mine\n"), 0o600), os.RemoveAll(said)); err != nil {
+			if err := errors.Join(os.WriteFile(config, []byte("[core]\n\tsshCommand = "+ssh+" -F "+mine+"\n"), 0o600),
+				os.WriteFile(mine, nil, 0o600), os.WriteFile(key, nil, 0o600), os.RemoveAll(said)); err != nil {
 				t.Fatal(err)
 			}
 			test.prepare(t)
 
-			checkSSHAskedNothing(t, said, test.wants)
+			t.Run("what git is given", func(t *testing.T) {
+				if got := sshCommandGivenToGit(t); got != test.given {
+					t.Errorf("git is given GIT_SSH_COMMAND=%q, want %q", got, test.given)
+				}
+			})
+			if test.ofSSH != "" {
+				checkSSHAskedNothing(t, said, test.ofSSH)
+			}
 		})
 	}
 }
@@ -761,25 +802,25 @@ func TestOnWindowsAPlinkByAnyWayThatGitTakesItAsksNothing(t *testing.T) {
 		// The first arguments that the program gets, before the host.
 		wants string
 	}{
-		"plink of GIT_SSH":            {"plink.exe", func(t *testing.T, program string) { t.Setenv("GIT_SSH", program) }, "-batch git@example.com"},
-		"plink of the variable":       {"plink.exe", func(t *testing.T, _ string) { t.Setenv("GIT_SSH_COMMAND", "plink.exe -v") }, "-v -batch git@example.com"},
-		"tortoiseplink of the config": {"tortoiseplink.exe", withSSHCommand("tortoiseplink.exe"), "-batch git@example.com"},
+		"plink of GIT_SSH":            {"plink.exe", func(t *testing.T, program string) { t.Setenv("GIT_SSH", program) }, "-batch git@example.invalid"},
+		"plink of the variable":       {"plink.exe", func(t *testing.T, program string) { t.Setenv("GIT_SSH_COMMAND", filepath.ToSlash(program)+" -v") }, "-v -batch git@example.invalid"},
+		"tortoiseplink of the config": {"tortoiseplink.exe", withSSHCommand, "-batch git@example.invalid"},
 		"a variant that the variable names": {"tunnel.exe", func(t *testing.T, program string) {
 			t.Setenv("GIT_SSH", program)
 			t.Setenv("GIT_SSH_VARIANT", "putty")
-		}, "-batch git@example.com"},
+		}, "-batch git@example.invalid"},
 		"a variant that the config names": {"tunnel.exe", func(t *testing.T, program string) {
-			withSSHCommand("tunnel.exe")(t, program)
+			withSSHCommand(t, program)
 			appendToGlobal(t, "[ssh]\n\tvariant = plink\n")
-		}, "-batch git@example.com"},
+		}, "-batch git@example.invalid"},
 		"an ssh that the variable says is simple": {"ssh.exe", func(t *testing.T, program string) {
 			t.Setenv("GIT_SSH", program)
 			t.Setenv("GIT_SSH_VARIANT", "simple")
-		}, "-o BatchMode=yes git@example.com"},
+		}, "-o BatchMode=yes git@example.invalid"},
 		"an ssh that the config says is plink": {"ssh.exe", func(t *testing.T, program string) {
 			t.Setenv("GIT_SSH", program)
 			appendToGlobal(t, "[ssh]\n\tvariant = plink\n")
-		}, "-o BatchMode=yes git@example.com"},
+		}, "-o BatchMode=yes git@example.invalid"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
@@ -809,20 +850,20 @@ func TestAnSSHOfAVariantThatXPDoesNotKnowIsLeftAsThePersonWroteIt(t *testing.T) 
 		// git takes a variant that it does not know of for ssh, and the program may be another.
 		t.Setenv("GIT_SSH_VARIANT", "openssh")
 		t.Cleanup(system.Pretend(onWindows))
-		here := newHost(t, "git@example.com:acme/records.git")
+		here := newHost(t, nowhere)
 		mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
 
 		here.Exchange()
 
-		if content, _ := os.ReadFile(said); !strings.Contains(string(content), "git@example.com") ||
+		if content, _ := os.ReadFile(said); !strings.Contains(string(content), "git@example.invalid") ||
 			strings.Contains(string(content), "-batch") || strings.Contains(string(content), "BatchMode") {
 			t.Errorf("on Windows %v the program was called with %q, want it as git calls it", onWindows, content)
 		}
 	}
 }
 
-func withSSHCommand(command string) func(t *testing.T, program string) {
-	return func(t *testing.T, _ string) { appendToGlobal(t, "[core]\n\tsshCommand = "+command+"\n") }
+func withSSHCommand(t *testing.T, program string) {
+	appendToGlobal(t, "[core]\n\tsshCommand = "+filepath.ToSlash(program)+"\n")
 }
 
 // appendToGlobal adds to a configuration of git for all the repositories of the person, made for the test.
