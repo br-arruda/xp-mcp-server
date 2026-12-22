@@ -10,6 +10,7 @@ Revised in place on 2026-12-20: what the limit of the hooks counts
 Revised in place on 2026-12-21: what the lock is on Windows
 Revised in place on 2026-12-21: what ends with a command at its limit, and what stands on Windows for the lock that
 goes along with git
+Revised in place on 2026-12-22: the cleaning after a write is started only when git would find work
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -159,7 +160,13 @@ saved after it looked. The records must be readable at every moment, and nobody'
     git at work and refuses, until a later story tells them apart without `ps`. The end at once makes such a lock
     likelier there.
   - The cleaning that git decides on after a write is started after the lock was given back, with no lock and in no
-    job, so on every system it goes on after an xp that was killed.
+    job, so on every system it goes on after an xp that was killed. xp starts `git gc --auto` only when git would
+    find work by the limits that git counts itself: more loose objects in `objects/17` than `gc.auto` allows there,
+    or more packs without a `.keep` than `gc.autoPackLimit`, both at the values of git when nothing sets them. When
+    the configuration of the repository has a section `gc`, or an `include` or `includeIf` that may bring one, or the
+    repository has a `config.worktree`, or its configuration cannot be read, xp starts it and git decides. Each start
+    of git costs tens of milliseconds on Windows, the suite started git some 170 thousand times, and after most
+    writes git would do nothing.
 - **The git of a person is respected.** xp waits for another git at work in the repository, and removes
   only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and
   says how to go on.
