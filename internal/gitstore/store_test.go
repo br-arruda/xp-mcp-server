@@ -590,7 +590,9 @@ func TestGitDecidesWhenToCleanTheRepositoryAfterAWrite(t *testing.T) {
 }
 
 func TestNoWriteWaitsForTheCleaning(t *testing.T) {
-	store, _ := sample(t)
+	store, root := sample(t)
+	// With a setting of its own, git decides at each write whether to clean.
+	gittest.Git(t, root, "config", "gc.auto", "1")
 	// The writes start many programs, each slower on a busy Windows: a write that waited is told by a bound far from
 	// them and from the life of what the cleaning left, which the test kills when it ends.
 	const lasts, waited = time.Minute, 20 * time.Second
