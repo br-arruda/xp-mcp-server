@@ -153,12 +153,20 @@ func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 	}
 }
 
+// Each says whether the secret of an arrival may also stay in the old folder when the command is killed:
+// only a spike that another host moved leaves a folder that this one goes from.
+var secretStaysBehind = map[string][]bool{
+	"another spike has its number":      {false},
+	"its iteration gets another number": {false},
+	"another host moves it":             {false, true},
+}
+
 func TestWhatGitIgnoresArrivesAlsoWhenTheCommandIsKilledHalfWay(t *testing.T) {
 	for name, arrival := range arrivals {
-		for _, stays := range []bool{false, true} {
-			if stays && name != "another host moves it" {
-				continue
-			}
+		if len(secretStaysBehind[name]) == 0 {
+			t.Errorf("nothing says where the secret is when %s", name)
+		}
+		for _, stays := range secretStaysBehind[name] {
 			here, there, remote := twoHosts(t)
 			arrival.before(t, here, there)
 			byHand(t, here.root, arrival.from+"/.gitignore", ".secret\n")
