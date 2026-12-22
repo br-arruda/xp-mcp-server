@@ -53,12 +53,8 @@ jobs:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
     env:
-      # What the part tests, the same when it runs again. No pattern and no package has a space. The names after the ones
-      # of the part are no tests: they are the processes that other tests start, and skip when nothing started them.
-      TESTS: >-
-        -run ${{ matrix.run }}
-        -skip ^(${{ join(matrix.skip, '|') }}|TestChainProcess|TestHolderProcess|TestProcessOfARole|TestSyncProcess|TestWriterProcess|TestXPProcess)$
-        ${{ matrix.packages }}
+      # What the part tests, the same when it runs again. No pattern and no package has a space.
+      TESTS: -run ${{ matrix.run }} -skip ^(${{ join(matrix.skip, '|') }})$ ${{ matrix.packages }}
     strategy:
       fail-fast: false
       matrix:
@@ -238,11 +234,16 @@ jobs:
                 $line
               }
             }
-      # What each test that failed said, and each test that was skipped, with why. A skip that names no story that brings
-      # the test to Windows fails the part, as a test that fails does.
+      # What each test that failed said, also one that never ended, as at the limit, a panic or an exit, and each test
+      # that was skipped, with why. A skip whose reason names no story that brings the test to Windows fails the part,
+      # as a test that fails does. The processes that other tests start are no tests, and skip when nothing started
+      # them: each is known by its package and its name.
       - name: What failed and what was skipped
         if: ${{ !cancelled() && hashFiles('tests.json') != '' }}
         run: |
+          $module = 'github.com/br-arruda/xp-mcp-server/internal'
+          $processes = "$module/lock TestHolderProcess", "$module/tree TestChainProcess", "$module/tree TestXPProcess",
+            "$module/core TestProcessOfARole", "$module/gitstore TestSyncProcess", "$module/gitstore TestWriterProcess"
           $said = @{}
           $ended = @{}
           foreach ($line in Get-Content tests.json) {
@@ -255,22 +256,25 @@ jobs:
               continue
             }
             $test = "$($entry.Package) $($entry.Test)"
-            if ($entry.Action -eq 'output') {
+            if ($entry.Action -eq 'run') {
+              $ended[$test] = 'never ended'
+            } elseif ($entry.Action -eq 'output') {
               $said[$test] += $entry.Output
             } elseif ($entry.Action -in 'pass', 'fail', 'skip') {
               $ended[$test] = $entry.Action
             }
           }
-          foreach ($test in $ended.Keys | Where-Object { $ended[$_] -eq 'fail' } | Sort-Object) {
-            "::group::$test failed"
+          foreach ($test in $ended.Keys | Where-Object { $ended[$_] -in 'fail', 'never ended' } | Sort-Object) {
+            "::group::$test $($ended[$test] -replace 'fail', 'failed')"
             $said[$test]
             "::endgroup::"
           }
-          $skipped = @($ended.Keys | Where-Object { $ended[$_] -eq 'skip' } | Sort-Object)
+          $skipped = @($ended.Keys | Where-Object { $ended[$_] -eq 'skip' -and $_ -notin $processes } | Sort-Object)
           $unnamed = 0
           foreach ($test in $skipped) {
-            $why = ($said[$test] -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(=== |--- )' } |
-              ForEach-Object { $_.Trim() }) -join ' '
+            # The reason is what the test said last: the line of its skip, and not anything it logged before.
+            $why = @($said[$test] -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(=== |--- )' } |
+              ForEach-Object { $_.Trim() })[-1]
             if ($why -match '\bstory 16[56]\b') {
               "$test, skipped: $why"
             } else {
@@ -282,6 +286,12 @@ jobs:
           if ($unnamed) {
             exit 1
           }
+      # What go said whole, for a failure that the lines above do not explain.
+      - if: ${{ failure() && hashFiles('tests.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-windows-${{ matrix.part }}
+          path: tests.json
       # Run again in the same job, a part whose packages did not change takes its results and its coverage from the
       # cache of go, which costs only the build of the tests. A part that runs its tests again fails, so that a cache
       # that stopped working is never paid for unseen, and its limit is the one of a run from the cache. GODEBUG stays
