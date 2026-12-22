@@ -19,7 +19,8 @@ run again on a push to `master`, before its release; and on 2026-12-22: on Windo
 agent that another program has open on Windows is waited for a short time; and on 2026-12-22: every test runs on Windows,
 and a part fails on a skip that names no story that brings its test there, of which only the hooks of the records and
 a terminal are left; a test of what Windows cannot have is built only for the other systems; and the lint also reads
-the code that only Windows builds
+the code that only Windows builds; and on 2026-12-22: a release also holds a zip of `xp.exe` for Windows on amd64,
+which mise takes there by the same lines, and the job `build` hands over every file that the checksums name
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -97,8 +98,12 @@ from `master` with a changelog, and for the installation with mise from the rele
   release brings its tag, on the commit that was built. Nobody tags by hand. The runs of the pushes
   to `master` go one at a time, each in its turn, and a run computes its version from the tags that
   exist when it runs.
-- **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, and
-  the file of their checksums. Its notes list the `feat` and `fix` commits since the release
+- **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, a zip
+  for Windows on amd64 only, with `xp.exe`, the license and the README, and the file of their checksums. The archives
+  keep the names that they had, `xp-mcp-server_<version>_<os>_<arch>.tar.gz`, so that what installs them goes on
+  working, and the zip is `xp-mcp-server_<version>_windows_amd64.zip`, which Windows opens with no other program.
+  The job `build` hands over to `release` every file that the checksums name, so that a tag from before the zip,
+  built later, is published with the files that its own configuration made. Its notes list the `feat` and `fix` commits since the release
   before, under two titles, from the latest to the oldest, with no author on the line; below them come the pull requests the
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
 - **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
@@ -154,7 +159,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   its `program_notices` say that they are of another version and the command that installs them again. A run
   with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.
 - **Installation:** with mise, from the release (`github:br-arruda/xp-mcp-server`), then
-  `xp setup`; from a clone, with Go, for whoever changes the code.
+  `xp setup`; from a clone, with Go, for whoever changes the code. On Windows the lines that `xp setup` writes for mise
+  are the same: mise takes the zip by its system and its processor and finds `xp.exe` in it; or by hand, with `xp.exe`
+  in a folder of the `PATH`.
 
 ## Alternatives considered
 - A pull request of release kept by a tool, with a changelog file versioned — rejected by the
@@ -181,7 +188,7 @@ from `master` with a changelog, and for the installation with mise from the rele
 - A pull request from a fork gets no GitHub identity to exchange, so its analysis cannot run
   and that job fails; its check runs.
 - The jobs `build` and `release` run only on `master`, so a pull request cannot prove them; every pull request
-  validates the release configuration and builds the four platforms without publishing.
+  validates the release configuration and builds the five platforms without publishing.
 - What is published was built from the commit that was tested, by a build of its own: the tests compile the
   code themselves, and no two builds give the same bytes, because the binary says when it was built.
 - GitHub creates the tag when the release is published, so a release that fails leaves no tag: the next push
@@ -217,8 +224,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- xp is released for nobody on Windows: every package is compiled and tested there, but for the tests of the hooks of
-  the records and of a terminal, which skip there until their stories; the binaries for macOS are built on Linux and were never run by the project.
+- xp is released for Windows on amd64 with no hooks of the records, which are not offered there yet: every package is
+  compiled and tested there, but for the tests of the hooks of the records and of a terminal, which skip there until
+  their stories. Nothing is released for Windows on arm64, where no test runs. The binaries for macOS are built on
+  Linux and were never run by the project, and the zip of Windows was never installed by the project before its first
+  release: that mise takes it was proven only by `mise lock` for Windows on amd64, against a stand-in of the release.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.
