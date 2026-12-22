@@ -44,10 +44,39 @@ func TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusal
 	session := startedBy(t, exec.Command(installed, "mcp"))
 
 	before := callTool(t, session, "read_backlog", map[string]any{})
-	if err := os.Rename(next, installed); err != nil {
+	replace(t, installed, next)
+	assertToldToRestart(t, session, before, installed)
+}
+
+// As a shim of a manager of versions does: the binary is called by a name that the PATH finds as another file.
+func TestAServerCalledByANameThatThePATHFindsAsAnotherFileWatchesTheBinaryItIs(t *testing.T) {
+	folder, shims := t.TempDir(), t.TempDir()
+	installed, next := filepath.Join(folder, standin.Named("xp")), filepath.Join(folder, standin.Named("xp.next"))
+	buildRelease(t, installed, "0.8.0")
+	buildRelease(t, next, "0.9.0")
+	if err := os.WriteFile(filepath.Join(shims, standin.Named("xp")), []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
+	server := exec.Command(installed, "mcp")
+	server.Args[0] = "xp"
+	session := startedBy(t, server)
+
+	before := callTool(t, session, "read_backlog", map[string]any{})
+	replace(t, installed, next)
 	assertToldToRestart(t, session, before, installed)
+}
+
+// replace puts next where running is as an installation does on Windows, which lets a running binary be moved
+// aside but not written over.
+func replace(t *testing.T, running, next string) {
+	t.Helper()
+	if err := os.Rename(running, running+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(next, running); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // As mise installs a release: a link to the folder of the latest, which an update points to a new folder, leaving
