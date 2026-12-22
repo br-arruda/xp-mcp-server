@@ -1,6 +1,10 @@
 package program
 
-import "time"
+import (
+	"context"
+	"os/exec"
+	"time"
+)
 
 func StopWatchingSelf() { watched.Store(nil) }
 
@@ -11,3 +15,7 @@ func AskWithin(t interface{ Cleanup(func()) }, limit time.Duration) {
 }
 
 func StopNoticingAlso() { alsoNoticed.Store(nil) }
+
+func AskedForItsVersion(ctx context.Context, path string) *exec.Cmd {
+	return askedForItsVersion(ctx, path)
+}

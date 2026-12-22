@@ -49,8 +49,7 @@ jobs:
   # two hours in one job. A part is a package and the first letters of the names of its tests, and together the parts
   # of a package take every name. `skip` names the tests that do not pass on Windows yet, under the story that brings
   # each there and takes it from the list: 160 the mode of a file, a link and a name that Windows refuses, 162 what is
-  # left of the suite, 165 the hooks of the records, 166 a terminal, and 170 a git that xp starts opens no console and
-  # asks nothing there.
+  # left of the suite, 165 the hooks of the records, and 166 a terminal.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -142,8 +141,6 @@ jobs:
             skip:
               # Story 160.
               - TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone
-              # Story 170.
-              - TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid
           - part: gitstore-8
             packages: ./internal/gitstore/
             run: '^TestWhat[A-H]'
