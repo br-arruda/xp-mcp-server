@@ -184,6 +184,17 @@ minimum_release_age_excludes = ["xp"]
 version = "latest"
 bin = "xp"`
 
+func TestTheLinesOfMiseAreTheSameOnEverySystem(t *testing.T) {
+	for _, onWindows := range []bool{false, true} {
+		t.Cleanup(system.Pretend(onWindows))
+		machine := aMachine(t)
+		file := filepath.Join(machine.Repository, "mise.toml")
+		write(t, file, "[tools]\ngo = \"1.27\"\n")
+		// mise takes the xp.exe of the zip of Windows for the bin named xp, as spike 150 saw.
+		checkSteps(t, machine, missing("declare xp in "+file+", joining the tables it already has", miseLines))
+	}
+}
+
 func TestARepositoryWithNoFileOfMiseIsToldNothingOfIt(t *testing.T) {
 	outside := aMachine(t)
 	outside.Repository = ""
