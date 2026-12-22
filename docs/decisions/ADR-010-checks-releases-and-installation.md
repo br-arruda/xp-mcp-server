@@ -40,11 +40,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   The parts start the real git of the image, and not the launcher of Git for Windows that the image puts first on
   the `PATH`, which is one more process at each start of git, and the tests start git thousands of times. A part
   takes the git beside the launcher only when it says the same version, so that another git of the image is never
-  taken, and fails when it finds none, so that a slower run is never taken for a faster one; it also puts on the
-  `PATH` the folder of `sh`, which the launcher gave git and the hooks of the tests need. Each part keeps the
-  results and the coverage of its tests in a cache of go of its own, under a key of the part, the version of that
-  git, the stand-in of the tests and the commit: a run of a pull request reads what its own pull request or
-  `master` kept, and a push to `master` only what `master` kept. go takes a result from its cache only when the
+  taken, and fails when it finds none, so that a slower run is never taken for a faster one; when no `sh` is on the
+  `PATH`, it also puts there the folder of the one that the launcher gave git, which the hooks of the tests need.
+  Each part keeps the results and the coverage of its tests in a cache of go of its own, under a key of the part,
+  the version of that git, the stand-in of the tests and the commit: a run of a pull request reads what its own
+  pull request or `master` kept, and a push to `master` only what `master` kept. go takes a result from its cache only when the
   files that the test read have the time they had, so each file and folder of the checkout gets a time made from
   its object of git. The part then runs its tests a second time, which must come whole from the cache of go, with
   the same coverage, or the part fails, so that a cache that stopped working is never paid for unseen. A push to
