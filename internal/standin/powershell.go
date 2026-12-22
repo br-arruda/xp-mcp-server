@@ -24,11 +24,12 @@ func PowerShells() map[string]Pasted {
 	return shells
 }
 
-// inPowerShell gives PowerShell the line as it is, in the encoding that it reads with no quoting of its own.
+// inPowerShell gives PowerShell the line as it is, in the encoding that it reads with no quoting of its own. The
+// first use of its modules on a machine otherwise writes its progress, as CLIXML, among what the line prints.
 func inPowerShell(program string) Pasted {
 	return func(ctx context.Context, line string) *exec.Cmd {
 		var encoded []byte
-		for _, unit := range utf16.Encode([]rune(line)) {
+		for _, unit := range utf16.Encode([]rune("$ProgressPreference = 'SilentlyContinue'\n" + line)) {
 			encoded = append(encoded, byte(unit), byte(unit>>8))
 		}
 		return exec.CommandContext(ctx, program, "-NoProfile", "-NonInteractive", "-EncodedCommand",

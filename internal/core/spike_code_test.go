@@ -46,9 +46,11 @@ func fileAfterInPowerShell(t *testing.T, dir, command, file string) map[string]s
 	for name, paste := range shells {
 		cmd := paste(t.Context(), command+"\nGet-Content -Raw "+shell.Word(file))
 		cmd.Dir = dir
-		output, err := cmd.CombinedOutput()
+		var errorOutput strings.Builder
+		cmd.Stderr = &errorOutput
+		output, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("in %s, %s: %v\n%s", name, command, err, output)
+			t.Fatalf("in %s, %s: %v\n%s%s", name, command, err, output, errorOutput.String())
 		}
 		// PowerShell ends with a line what it prints.
 		found[name] = strings.TrimSuffix(strings.ReplaceAll(string(output), "\r\n", "\n"), "\n")
