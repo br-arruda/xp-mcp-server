@@ -34,20 +34,20 @@ from `master` with a changelog, and for the installation with mise from the rele
   on every pull request and on every push to `master`. A second job sends the analysis to
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
-  On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building
-  there, and every test runs: what xp asks of the system of Windows is proven only by a run on it. A test may skip
-  there only with a reason that names the story that brings it there, and only two are left, the hooks of the
-  records and a terminal; each part lists every test that it skipped with its reason, says how many, and fails on a
-  skip that names neither, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run
-  the tests with it. A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that
-  outlives its command, is built only for the other systems, and the processes that other tests start are no tests:
-  their skip is passed over, each known by its package and its name. A test that never ended, at the limit, in a
-  panic or at an exit, is printed with what it said, and on a failure the JSON of the part is kept as an artifact. `mise run lint` also runs the linter for Windows, which alone reads the files that
-  only Windows builds. A program takes much longer to
-  start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for
-  the parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis
-  waits for it and reads that profile with the one of `check`, so that the files that only Windows compiles are
-  counted as the others, with no file left out of the analysis.
+  On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building there,
+  and every test runs: what xp asks of the system of Windows is proven only by a run on it. A test may skip there only
+  with a reason that names the story that brings it there, and only two are left, the hooks of the records and a
+  terminal; each part lists every test that it skipped with its reason, says how many, and fails on a skip that names
+  neither, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it.
+  A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is
+  built only for the other systems, and the processes that other tests start are no tests: their skip is passed over,
+  each known by its package and its name. A test that never ended, at the limit, in a panic or at an exit, is printed
+  with what it said, and the JSON of the first run of a part that failed is kept as an artifact. `mise run lint` also
+  runs the linter for Windows, which alone reads the files that only Windows builds. A program takes much longer to
+  start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for the
+  parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis waits for
+  it and reads that profile with the one of `check`, so that the files that only Windows compiles are counted as the
+  others, with no file left out of the analysis.
   The parts start the real git of the image, and not the launcher of Git for Windows that the image puts first on
   the `PATH`, which is one more process at each start of git, and the tests start git thousands of times. A part
   takes the git beside the launcher only when it says the same version, so that another git of the image is never
