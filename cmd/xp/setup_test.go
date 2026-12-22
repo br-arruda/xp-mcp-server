@@ -15,6 +15,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // goesWell is a pre-commit that fails at nothing.
@@ -195,6 +196,38 @@ func TestWithoutPreCommitSetupSaysHowToInstallItAndDoesTheRest(t *testing.T) {
 	checkHooksAnswer(t, root, "")
 	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
 	checkSeen(t, stderr, status, 1, "there is no pre-commit on this machine")
+}
+
+func TestOnWindowsSetupSaysThatTheHooksAreNotOfferedThereAndAsksNothingAboutThem(t *testing.T) {
+	checkout, root, calls := onANewHostWith(t, goesWell)
+	t.Cleanup(system.Pretend(true))
+	notOffered := "The hooks of the records are not offered on Windows yet, so xp writes the records with none on this machine\n"
+
+	printed := mustRun(t, checkout, "setup")
+
+	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", notOffered)
+	for _, unwanted := range []string{"gitleaks", "pre-commit", "--accept-hooks", "pipx", "brew"} {
+		if strings.Contains(strings.ReplaceAll(printed, "Wrote .pre-commit-config.yaml", ""), unwanted) {
+			t.Errorf("xp setup printed\n%s\nwant nothing of the hooks but that they are not offered, and no %s", printed, unwanted)
+		}
+	}
+	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
+	checkSeen(t, stderr, status, 1, "the hooks of the records are not offered on Windows yet")
+	checkCalls(t, calls)
+	checkHooksAnswer(t, root, "")
+}
+
+func TestWithoutPreCommitOnWindowsSetupNamesNoWayToInstallIt(t *testing.T) {
+	checkout, root, _ := onANewHostWith(t, nil)
+	t.Cleanup(system.Pretend(true))
+
+	printed := mustRun(t, checkout, "setup")
+
+	checkSeen(t, printed, 0, 0, "not offered on Windows yet")
+	if strings.Contains(printed, "pipx") || strings.Contains(printed, "brew") {
+		t.Errorf("xp setup printed\n%s\nwant no pipx and no brew", printed)
+	}
+	checkHooksAnswer(t, root, "")
 }
 
 func TestHooksThatCannotBeInstalledAreToldWithTheReasonAndNoAnswerIsKept(t *testing.T) {

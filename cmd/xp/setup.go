@@ -13,6 +13,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
@@ -131,9 +132,15 @@ func setUpRecords(answer hooksAnswer, project string, required bool) (core.Setup
 	return setup, true, answer.settle(&setup)
 }
 
+// hooksNotOffered is said on Windows, where the hooks of the records are not proven to run yet.
+const hooksNotOffered = "the hooks of the records are not offered on Windows yet, so xp writes the records with none on this machine"
+
 func (a hooksAnswer) settle(setup *core.Setup) error {
 	if a.decline {
 		return setup.DeclineHooks()
+	}
+	if system.Windows() {
+		return a.cannot(setup, hooksNotOffered)
 	}
 	if has, err := setup.HasHooks(); has || err != nil {
 		return err
