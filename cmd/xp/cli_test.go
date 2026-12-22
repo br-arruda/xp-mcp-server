@@ -14,15 +14,29 @@ import (
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const origin = "https://example.com/acme/sample.git"
 
 func recordPath(path string) string {
-	return filepath.Join(os.Getenv("HOME"), ".local/share/xp/acme/sample", filepath.FromSlash(path))
+	return filepath.Join(gittest.Home(), ".local/share/xp/acme/sample", filepath.FromSlash(path))
 }
 
-func today() string { return time.Now().Format(time.DateOnly) }
+// createdOn is the day, on this host, that the item of that number was created, as the backlog shows it.
+func createdOn(t *testing.T, checkout, number string) string {
+	t.Helper()
+	workspace, err := core.OpenWorkspace(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := workspace.ReadItem(core.ItemName{Number: number})
+	if err != nil {
+		t.Fatal(err)
+	}
+	day, _, _ := strings.Cut(core.LocalTime(item.CreatedAt), " ")
+	return day
+}
 
 func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
@@ -33,10 +47,33 @@ func TestBacklogPrintsTheOpenBacklogOfTheOnlyProject(t *testing.T) {
 
 	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 1 done, 0 of 2 points done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
-		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n"
+		"| 1 | S | normal | ready | 2 | " + createdOn(t, checkout, "1") + " | Story one | |\n"
 	if unpadded(stdout) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0",
 			stdout, stderr, status, want)
+	}
+}
+
+func TestTheBacklogIsCheckedAgainstTheDayTheItemWasCreatedAlsoWhenTheDayChangedSince(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := projectWithAStory(t, checkout, "feature-a")
+	story, err := workspace.ReadItem(core.ItemName{Number: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	lastMoment := midnight.Add(-time.Millisecond)
+	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "created_at: "+story.CreatedAt, "created_at: "+lastMoment.UTC().Format("2006-01-02T15:04:05.000Z"))
+
+	stdout := unpadded(mustRun(t, checkout, "backlog"))
+
+	if day := createdOn(t, checkout, "1"); day != lastMoment.Format(time.DateOnly) {
+		t.Errorf("the day the test expects for story 1 is %s, want %s, the day before the check when it was created", day, lastMoment.Format(time.DateOnly))
+	}
+	if row := "| 1 | S | normal | ready | 2 | " + createdOn(t, checkout, "1") + " | Story one | |\n"; !strings.HasSuffix(stdout, row) {
+		t.Errorf("xp backlog printed\n%s\nwant it to end with %q", stdout, row)
 	}
 }
 
@@ -345,7 +382,7 @@ func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-b")
 
 	story, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "1")
-	if want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
+	if want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
 		t.Errorf("xp show 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", story, stderr, status, want)
 	}
 	spike, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "2")
@@ -419,12 +456,12 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 	}
 	story, _, _ := runXP(t, checkout, "show", "1")
 	want := "# Story 1: Command line\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 13\n- **Theme:** CLI\n- **Origin:** review\n" +
-		"- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
+		"- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
 	if story != want {
 		t.Errorf("xp show 1 printed %q, want %q", story, want)
 	}
 	spike, _, _ := runXP(t, checkout, "show", "2")
-	want = "# Spike 2: Worktrees\n\n- **Iteration:** 1\n- **Status:** pending\n- **Time box:** 2h\n- **File:** " + recordPath("feature-a/it01/K002/README.md") + "\n\n## Uncertainties\n\nDoes it work?\n"
+	want = "# Spike 2: Worktrees\n\n- **Iteration:** 1\n- **Status:** pending\n- **Time box:** 2h\n- **File:** " + xp.Inline(recordPath("feature-a/it01/K002/README.md")) + "\n\n## Uncertainties\n\nDoes it work?\n"
 	if spike != want {
 		t.Errorf("xp show S1 printed %q, want %q", spike, want)
 	}
@@ -440,7 +477,7 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "- [x] It moves.", "--points", "3", "1")
 
-	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **Theme:** CLI\n- **File:** " + recordPath("feature-a/it01/S001.md") + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
+	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **Theme:** CLI\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
 	}
@@ -569,8 +606,8 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 	backlog, stderr, status := runXP(t, checkout, "backlog")
 	want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 2 done, 0 of 2 points done\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
-		"| 1 | S | normal | ready | 2 | " + today() + " | Story one | |\n" +
-		"| 2 | K | normal | ready | 30min | " + today() + " | Spike one | |\n"
+		"| 1 | S | normal | ready | 2 | " + createdOn(t, checkout, "1") + " | Story one | |\n" +
+		"| 2 | K | normal | ready | 30min | " + createdOn(t, checkout, "2") + " | Spike one | |\n"
 	if unpadded(backlog) != want || stderr != "" || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want %q, nothing and 0", backlog, stderr, status, want)
 	}
@@ -648,7 +685,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			[]string{"-project", "-iteration", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <title>\n",
 			[]string{"-project", "-iteration", "-uncertainties", "-time-box", "-priority", "-depends-on", "-theme", "-origin"}},
-		{[]string{"edit", "--help"}, "usage: xp edit [story|spike|bug] [flags] <number>\nWithout field flags it opens $EDITOR on the whole file of the item, the fields on top and the text below, and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written. " +
+		{[]string{"edit", "--help"}, "usage: xp edit [story|spike|bug] [flags] <number>\nWithout field flags it opens your editor on the whole file of the item, the fields on top and the text below, and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written. " +
 			"All the items of an iteration, or of the project, are opened together, as a folder, with \"xp edit iteration <number>\" and \"xp edit project\". " +
 			"The text alone of a story, a spike, a bug or an iteration is edited with \"xp edit text [story|spike|bug|iteration] <number>\", " +
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
@@ -656,9 +693,9 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"the heading of a section with \"xp edit settings --heading <text> <section>\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
 			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin", "-uncertainties", "-time-box", "-code"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|bug|iteration] [flags] <number>\n" +
-			"Without --from it opens $EDITOR on the text and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
-		{[]string{"edit", "iteration", "--help"}, "usage: xp edit iteration [flags] <number>\nIt opens $EDITOR on a copy of the folder", []string{"-project", "-output"}},
-		{[]string{"edit", "project", "--help"}, "usage: xp edit project [flags]\nIt opens $EDITOR on a copy of the folder", []string{"-project", "-output"}},
+			"Without --from it opens your editor on the text and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
+		{[]string{"edit", "iteration", "--help"}, "usage: xp edit iteration [flags] <number>\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
+		{[]string{"edit", "project", "--help"}, "usage: xp edit project [flags]\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|<section>\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language", "-heading"}},
 		{[]string{"move", "--help"}, "usage: xp move [story|spike|bug] [flags] <number>\n", []string{"-project", "-iteration"}},
@@ -687,7 +724,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 
 func TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	development := filepath.Join(t.TempDir(), "xp-dev")
+	development := filepath.Join(t.TempDir(), standin.Named("xp-dev"))
 	content, err := os.ReadFile(binary)
 	if err != nil {
 		t.Fatal(err)

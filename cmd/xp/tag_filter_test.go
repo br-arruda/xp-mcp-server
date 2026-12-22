@@ -16,7 +16,7 @@ func TestTheBacklogAndTheListsShowTheTagsAndAreNarrowedToTheItemsWithAllOfThem(t
 	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "cli", "Three")
 
 	header := "| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS | TAGS |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
-	both := "| 2 | S | normal | ready | - | " + today() + " | Two | | cli, docs |\n"
+	both := "| 2 | S | normal | ready | - | " + createdOn(t, checkout, "2") + " | Two | | cli, docs |\n"
 	for _, args := range [][]string{{"--tag", "cli", "--tag", "DOCS"}, {"--tag", "cli, docs"}} {
 		want := "# Project feature-a\n\n## Iteration 1: First\n\n0 of 3 done, 0 of 2 points done, 2 items without estimate\n\n" + header + both
 		if got := unpadded(mustRun(t, checkout, append([]string{"backlog"}, args...)...)); got != want {

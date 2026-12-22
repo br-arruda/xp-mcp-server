@@ -9,13 +9,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
-	"syscall"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 type host struct {
@@ -172,7 +177,7 @@ func TestARecentFetchIsNotDoneAgainUnlessSomethingWaits(t *testing.T) {
 	mustWrite(t, there.Store, "change 1", story, titled("from there"))
 	there.mustExchange(t)
 	called := filepath.Join(t.TempDir(), "called")
-	gittest.BeforeGit(t, "fetch", "touch "+called)
+	gittest.BeforeGit(t, "fetch", standin.Touch(called))
 
 	here.mustExchange(t)
 	if _, err := os.Stat(called); err == nil {
@@ -193,7 +198,14 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 	gitstore.NetworkTakesOnly(t, 2*time.Second)
 	pid := filepath.Join(t.TempDir(), "pid")
 	// As one of ssh may, it does not end when it is asked to.
-	gittest.BeforeGit(t, "fetch", "(trap '' TERM; exec sleep 300) & echo $! >"+pid+"; wait")
+	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+		left := call.LeaveBehind(standin.Left{For: 5 * time.Minute, IgnoringTheAskToEnd: true})
+		if err := os.WriteFile(pid, []byte(strconv.Itoa(left)), 0o600); err != nil {
+			t.Error(err)
+		}
+		call.UntilItIsGone()
+		return standin.Exit(1)
+	})
 	mustWrite(t, here.Store, "change 1", story, titled("one"))
 	started := time.Now()
 
@@ -224,16 +236,16 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 // holdFor takes a lock of xp in the folder of git, as another command at work, and frees it after a while.
 func holdFor(t *testing.T, h host, file string, hold time.Duration) {
 	t.Helper()
-	lock, err := os.OpenFile(filepath.Join(h.root, ".git", file), os.O_RDWR|os.O_CREATE, 0o600)
+	held, err := os.OpenFile(filepath.Join(h.root, ".git", file), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+	if err := lock.Take(held, lock.Alone); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
 		time.Sleep(hold)
-		_ = lock.Close()
+		_ = held.Close()
 	}()
 }
 
@@ -253,7 +265,7 @@ func TestTheLimitOfTheRemoteCountsNeitherTheWorkHereNorTheWaitForALock(t *testin
 
 	mustWrite(t, here.Store, "change 1", story, titled("on a loaded machine"))
 	// Each count of commits here takes as long as a loaded machine may.
-	gittest.BeforeGit(t, "rev-list", "sleep 1")
+	gittest.BeforeGit(t, "rev-list", standin.Take(time.Second))
 	here.mustExchange(t)
 }
 
@@ -265,7 +277,7 @@ func TestAFailureOfTheRemoteThatMadeNobodyWaitPausesNothingOnALoadedMachine(t *t
 		t.Fatal(err)
 	}
 	mustWrite(t, here.Store, "change 1", story, titled("offline"))
-	gittest.BeforeGit(t, "rev-list", "sleep 1")
+	gittest.BeforeGit(t, "rev-list", standin.Take(time.Second))
 
 	checkSays(t, here.Exchange(), 1, "does not appear to be a git repository")
 
@@ -279,7 +291,14 @@ func TestAnotherCommandWritesWhileTheNetworkHangsAndWhatItWroteGoesWithTheOther(
 	here, there, _ := twoHosts(t)
 	folder := t.TempDir()
 	waiting, goOn := filepath.Join(folder, "waiting"), filepath.Join(folder, "go-on")
-	gittest.BeforeGit(t, "fetch", "touch "+waiting+"; while ! test -e "+goOn+"; do sleep 0.01; done")
+	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+		if err := os.WriteFile(waiting, nil, 0o600); err != nil {
+			t.Error(err)
+		}
+		for _, err := os.Stat(goOn); err != nil && call.Sleep(10*time.Millisecond); _, err = os.Stat(goOn) {
+		}
+		return standin.GoOn
+	})
 	done := make(chan gitstore.Outcome)
 	go func() { done <- here.Exchange() }()
 	waitForFile(t, waiting)
@@ -407,7 +426,7 @@ func TestNothingArrivesThroughAFolderThatIsALink(t *testing.T) {
 
 func TestWhatElseAPersonHasInTheRepositoryGoesAsItIs(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	if err := errors.Join(os.WriteFile(filepath.Join(here.root, "run.sh"), []byte("#!/bin/sh\n"), 0o700), os.Symlink("run.sh", filepath.Join(here.root, "link")),
+	if err := errors.Join(os.WriteFile(filepath.Join(here.root, "run.sh"), []byte("echo run\n"), 0o700), os.Symlink("run.sh", filepath.Join(here.root, "link")),
 		os.WriteFile(filepath.Join(here.root, "with a\ttab é"), []byte{0, 1, 2}, 0o600), os.WriteFile(filepath.Join(here.root, "place"), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
@@ -471,16 +490,13 @@ func TestTheFirstUse(t *testing.T) {
 
 func TestAPushWhoseAnswerWasLostIsNotDoneAgain(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	path, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	git, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	git := gittest.RealGit(t)
 	t.Run("cut", func(t *testing.T) {
-		gittest.BeforeGit(t, "push", git+` "$@" >/dev/null 2>&1; echo "fatal: the remote end hung up unexpectedly" >&2; exit 128`)
+		gittest.BeforeGit(t, "push", func(call *standin.Call) standin.Then {
+			_, _ = call.Run(git, call.Args...)
+			call.Complain("fatal: the remote end hung up unexpectedly\n")
+			return standin.Exit(128)
+		})
 		mustWrite(t, here.Store, "change 1", story, titled("once"))
 		checkSays(t, here.Exchange(), 0)
 		checkSays(t, here.Exchange(), 0)
@@ -581,9 +597,13 @@ func TestWhatAPersonFetchesMeanwhileIsNotWrittenOver(t *testing.T) {
 
 func fetchedAt(t *testing.T, moment int, h host, remote string) {
 	t.Helper()
-	looks := filepath.Join(t.TempDir(), "looks")
-	gittest.BeforeGit(t, "for-each-ref", fmt.Sprintf("echo >>%s; [ $(wc -l <%[1]s) != %d ] || GIT_DIR=%s git fetch --quiet %s +main:refs/remotes/origin/main",
-		looks, moment, filepath.Join(h.root, ".git"), remote))
+	var looks atomic.Int64
+	gittest.BeforeGit(t, "for-each-ref", func(call *standin.Call) standin.Then {
+		if looks.Add(1) == int64(moment) {
+			_, _ = call.Run("git", "--git-dir="+filepath.Join(h.root, ".git"), "fetch", "--quiet", remote, "+main:refs/remotes/origin/main")
+		}
+		return standin.GoOn
+	})
 }
 
 func TestWhatWasTakenOutOfTheRemoteIsNotPutBackWheneverAPersonFetches(t *testing.T) {
@@ -645,7 +665,7 @@ func TestWithoutARemoteNothingIsDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := filepath.Join(t.TempDir(), "called")
-	gittest.BeforeGit(t, "*", "touch "+called)
+	gittest.BeforeGit(t, "*", standin.Touch(called))
 
 	if out := store.Exchange(); fmt.Sprint(out) != fmt.Sprint(gitstore.Outcome{}) {
 		t.Errorf("Exchange() = %+v, want nothing", out)
@@ -661,13 +681,20 @@ func TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid(t *testing.T
 	gittest.IsolateFromTheUser(t)
 	folder := t.TempDir()
 	said := filepath.Join(folder, "said")
-	ssh := filepath.Join(folder, "ssh")
-	script := "#!/bin/sh\necho \"$@\" >>" + said + "\nenv | grep -E '^(GIT_TERMINAL_PROMPT|GIT_ASKPASS|SSH_ASKPASS)=' >>" + said +
-		"\n(: </dev/tty) 2>/dev/null && echo 'has a terminal' >>" + said + "\necho 'me@example.com: Permission denied (publickey).' >&2\nexit 255\n"
-	if err := os.WriteFile(ssh, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	asked := regexp.MustCompile("^(GIT_TERMINAL_PROMPT|GIT_ASKPASS|SSH_ASKPASS)=")
+	ssh := standin.Program(t, filepath.Join(folder, "ssh"), func(call *standin.Call) standin.Then {
+		lines := append([]string{strings.Join(call.Args, " ")}, slices.DeleteFunc(slices.Clone(call.Env), func(variable string) bool { return !asked.MatchString(variable) })...)
+		if call.ReachesATerminal {
+			lines = append(lines, "has a terminal")
+		}
+		before, _ := os.ReadFile(said)
+		if err := os.WriteFile(said, []byte(string(before)+strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+		call.Complain("me@example.com: Permission denied (publickey).\n")
+		return standin.Exit(255)
+	})
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("SSH_ASKPASS", "/bin/true")
 	// The ssh that git finds is the one above, which goes nowhere.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")
@@ -741,7 +768,7 @@ func TestNoPieceOfACredentialIsSaid(t *testing.T) {
 		"https://git.example.com/acme/records.git?private_token=s3cr3t-word": "remote: the token s3cr3t-word is not accepted",
 	} {
 		t.Run(address, func(t *testing.T) {
-			gittest.BeforeGit(t, "fetch", "echo '"+says+"' >&2; exit 128")
+			gittest.BeforeGit(t, "fetch", standin.Fail(says+"\n", 128))
 			here := newHost(t, address)
 
 			if out := here.Sync(); out.Reason == "" || strings.Contains(out.Reason, "s3cr3t") {
@@ -815,7 +842,7 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 			mustWrite(t, here.Store, "change", "sample/it01/S002.md", dependingOn("b", "[3]"))
 			byHand(t, here.root, "sample/it01/notes.md", "mine")
 			t.Run("killed", func(t *testing.T) {
-				gittest.BeforeGit(t, test.at, "kill -9 $PPID; exit 1")
+				gittest.BeforeGit(t, test.at, standin.KillTheCaller)
 				if err := syncProcess(here, remote).Run(); err == nil {
 					t.Fatal("the command was not killed")
 				}
@@ -863,7 +890,7 @@ func TestACommandKilledInTheNetworkStepLeavesWhatTheNextOneGoesOnFrom(t *testing
 			t.Fatal(err)
 		}
 		time.Sleep(time.Duration(10+round*20) * time.Millisecond)
-		_ = syscall.Kill(process.Process.Pid, syscall.SIGKILL)
+		_ = process.Process.Kill()
 		_ = process.Wait()
 
 		here.mustSync(t)

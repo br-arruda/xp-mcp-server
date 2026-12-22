@@ -1,15 +1,15 @@
 package core
 
 import (
-	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
+	"github.com/br-arruda/xp-mcp-server/internal/editor"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // Program is one that xp calls, as it is now.
@@ -22,13 +22,26 @@ type Program struct {
 }
 
 func readConfig() (config.Config, error) {
-	home := os.Getenv("HOME")
-	if home == "" {
-		return config.Config{}, errors.New("HOME is not set")
+	home, err := userhome.Folder()
+	if err != nil {
+		return config.Config{}, err
 	}
 	read, err := config.Read(home)
 	program.Use(read.Programs)
 	return read, err
+}
+
+// Editor answers the editor that the person named on this host.
+func Editor() (editor.Editor, error) {
+	read, err := readConfig()
+	if err != nil {
+		return editor.Editor{}, err
+	}
+	home, err := userhome.Folder()
+	if err != nil {
+		return editor.Editor{}, err
+	}
+	return editor.Choose(read.Editor, config.File(home))
 }
 
 // FindProgram answers what there is of a program with what is confirmed now.
@@ -100,6 +113,10 @@ func ConfirmPrograms(given map[string]string) error {
 	if _, err := readConfig(); err != nil {
 		return err
 	}
+	home, err := userhome.Folder()
+	if err != nil {
+		return err
+	}
 	chosen := map[string]string{}
 	var declined []string
 	for _, name := range slices.Sorted(maps.Keys(given)) {
@@ -112,9 +129,9 @@ func ConfirmPrograms(given map[string]string) error {
 			declined = append(declined, found)
 		}
 	}
-	if err := config.KeepPrograms(os.Getenv("HOME"), chosen, declined); err != nil {
+	if err := config.KeepPrograms(home, chosen, declined); err != nil {
 		return err
 	}
-	_, err := readConfig()
+	_, err = readConfig()
 	return err
 }

@@ -7,10 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // projectToEdit has the stories 1 to 3 and the spike 4, with its code, in iteration 1, and the empty iteration 2.
@@ -30,14 +33,30 @@ func projectToEdit(t *testing.T) (checkout string) {
 }
 
 const (
-	newStory  = `printf -- '---\ntitle: Story new\n---\n\n## Acceptance criteria\n\n- [x] It works.\n'`
-	keptIn    = "\nNothing was written; your text is kept in "
-	changeOne = `sed -i 's/Story one/Edited/' "$1/S001.md"; `
+	newStory = "---\ntitle: Story new\n---\n\n## Acceptance criteria\n\n- [x] It works.\n"
+	keptIn   = "\nNothing was written; your text is kept in "
 )
+
+// changeOne is an edit of the first story in the folder of its iteration.
+func changeOne(t *testing.T) edit { return replaces(t, "S001.md", "Story one", "Edited") }
+
+// filesIn answers the files of a folder and of the folders inside it, in the order of their bytes, each with a space after it.
+func filesIn(folder string) (files string, err error) {
+	var found []string
+	err = filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() {
+			inside, _ := filepath.Rel(folder, path)
+			found = append(found, filepath.ToSlash(inside)+" ")
+		}
+		return err
+	})
+	slices.Sort(found)
+	return strings.Join(found, ""), err
+}
 
 func countCommits(t *testing.T) int {
 	t.Helper()
-	return strings.Count(gittest.Git(t, filepath.Join(os.Getenv("HOME"), ".local/share/xp"), "log", "--format=%H"), "\n")
+	return strings.Count(gittest.Git(t, filepath.Join(gittest.Home(), ".local/share/xp"), "log", "--format=%H"), "\n")
 }
 
 // keptCopy answers the folder that the last line says the text of the person is in.
@@ -54,8 +73,11 @@ func TestTheFolderOfAnIterationIsEditedWholeInOneCommit(t *testing.T) {
 	checkout := projectToEdit(t)
 	mustWrite(t, recordPath("feature-a/it01/notes.md"), "mine")
 	opened := filepath.Join(t.TempDir(), "opened")
-	standInEditor(t, `printf '%s' "$1" > `+opened+`; printf ' ' >> `+opened+`; find "$1" -type f -printf '%P\n' | LC_ALL=C sort | tr '\n' ' ' >> `+opened+`; `+changeOne+
-		`sed -i 's/works/is fast/' "$1/S002.md"; printf new > "$1/K004/probe.py"; `+newStory+` > "$1/new.md"; echo mine > "$1/mine.txt"; touch "$1/K004/.probe.py.swp"`)
+	standInEditor(t, func(call *standin.Call) int {
+		files, err := filesIn(openedBy(call, ""))
+		return did(t, errors.Join(err, os.WriteFile(opened, []byte(openedBy(call, "")+" "+files), 0o600)))
+	}, changeOne(t), replaces(t, "S002.md", "works", "is fast"), writes(t, "K004/probe.py", "new"), writes(t, "new.md", newStory),
+		writes(t, "mine.txt", "mine\n"), writes(t, "K004/.probe.py.swp", ""))
 	before := countCommits(t)
 
 	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "--project", "feature-a", "iteration", "1")
@@ -64,7 +86,7 @@ func TestTheFolderOfAnIterationIsEditedWholeInOneCommit(t *testing.T) {
 		t.Errorf("xp edit iteration printed %q, exit status %d, want %q and 0", stdout, status, want)
 	}
 	folder, files, _ := strings.Cut(mustRead(t, opened), " ")
-	if name := `/\.drafts/feature-a-iteration-1-\d{8}-\d{6}-\d+$`; !regexp.MustCompile(name).MatchString(folder) || files != "K004/README.md K004/probe.py S001.md S002.md S003.md iteration.md " {
+	if name := `[/\\]\.drafts[/\\]feature-a-iteration-1-\d{8}-\d{6}-\d+$`; !regexp.MustCompile(name).MatchString(folder) || files != "K004/README.md K004/probe.py S001.md S002.md S003.md iteration.md " {
 		t.Errorf("the editor opened %s with %s, want %s with the records of the iteration", folder, files, name)
 	}
 	if want := "Warning: not in the copy, because they are not records: notes.md\n" +
@@ -84,7 +106,7 @@ func TestWithATitleTheIterationIsRenamedInOneCommitWithNoEditor(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	standInEditor(t, "exit 1")
+	standInEditor(t, endsWith(1))
 	before := countCommits(t)
 
 	renamed, stderr, status := runXP(t, checkout, "edit", "iteration", "--title", "Sign up", "1")
@@ -122,7 +144,7 @@ func TestWithATitleTheIterationIsRenamedInOneCommitWithNoEditor(t *testing.T) {
 
 func TestInTheFolderOfAProjectAFileInAnotherIterationIsTheItemMoved(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, `mv "$1/it01/S002.md" "$1/it01/K004" "$1/it02"; sed -i 's/Story two/Moved/' "$1/it02/S002.md"`)
+	standInEditor(t, moves(t, "it01/S002.md", "it02"), moves(t, "it01/K004", "it02"), replaces(t, "it02/S002.md", "Story two", "Moved"))
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "project", "--output", "json")
 
@@ -144,7 +166,7 @@ func TestInTheFolderOfAProjectAFileInAnotherIterationIsTheItemMoved(t *testing.T
 	}
 	checkDrafts(t)
 
-	standInEditor(t, `mv "$1/it02/S002.md" "$1/it01"`)
+	standInEditor(t, moves(t, "it02/S002.md", "it01"))
 	if stdout := mustRun(t, checkout, "edit", "project"); stdout != "Story 2 is now in iteration 1.\n" {
 		t.Errorf("xp edit project printed %q", stdout)
 	}
@@ -152,7 +174,7 @@ func TestInTheFolderOfAProjectAFileInAnotherIterationIsTheItemMoved(t *testing.T
 
 func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, changeOne+`rm "$1/S002.md" "$1/K004/probe.py" "$1/iteration.md"; mv "$1/S003.md" "$1/S033.md"`)
+	standInEditor(t, changeOne(t), removes(t, "S002.md", "K004/probe.py", "iteration.md"), moves(t, "S003.md", "S033.md"))
 
 	// An answer that is neither is asked again.
 	printed, status := atATerminal(t, checkout, "\nwhat\nd\n\n", "edit iteration 1")
@@ -162,7 +184,7 @@ func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T
 		"S002.md is gone. Delete story 2, as xp delete does, or bring it back? [d to delete, Enter to bring back] ",
 		"S003.md has another name, S033.md, and xp gives the names. Give it its name back, or delete story 3 and make a new one from S033.md? [d to delete, Enter to bring back] ",
 		"Story 1 changed: title.\nStory 2 is now deleted.\n")
-	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(os.Getenv("HOME"), ".local/share/xp/.drafts/feature-a-iteration-1-"))
+	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(gittest.Home(), ".local/share/xp/.drafts/feature-a-iteration-1-"))
 	if where < 0 || where > strings.Index(printed, "Gone from the code") || strings.Count(printed, "what you saved is in") != 1 {
 		t.Errorf("what was seen is\n%s\nwant it to say where the copy is, once, before the first question", printed)
 	}
@@ -180,7 +202,7 @@ func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T
 
 func TestWhatIsGoneMayBeDeletedWithItsFileRenamedToANewItemOrWithTheCodeOfASpike(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, `rm "$1/K004/probe.py"; mv "$1/S003.md" "$1/S033.md"`)
+	standInEditor(t, removes(t, "K004/probe.py"), moves(t, "S003.md", "S033.md"))
 
 	printed, status := atATerminal(t, checkout, "d\nd\n", "edit iteration 1")
 
@@ -192,8 +214,8 @@ func TestWhatIsGoneMayBeDeletedWithItsFileRenamedToANewItemOrWithTheCodeOfASpike
 
 func TestWithNoTerminalWhatIsGoneIsRefusedAndTheCopyIsKept(t *testing.T) {
 	checkout := projectToEdit(t)
-	for _, script := range []string{`rm "$1/S002.md"`, `mv "$1/S002.md" "$1/S022.md"`} {
-		standInEditor(t, changeOne+script)
+	for _, gone := range []edit{removes(t, "S002.md"), moves(t, "S002.md", "S022.md")} {
+		standInEditor(t, changeOne(t), gone)
 
 		stdout, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
@@ -214,10 +236,14 @@ func TestInAFolderEachFileOpensAgainWithItsOwnReasonUntilAllAreCorrected(t *test
 	checkout := projectToEdit(t)
 	opened := t.TempDir()
 	editorOfManyOpenings(t,
-		`sed -i 's/points: 2/points: 4/' "$1/S001.md"; sed -i 's/Story two/Edited/' "$1/S002.md"; rm "$1/S003.md"; echo '# A story' > "$1/S010.md"; printf '# xp: mine\n' >> "$1/S002.md"`,
+		each(replaces(t, "S001.md", "points: 2", "points: 4"), replaces(t, "S002.md", "Story two", "Edited"), removes(t, "S003.md"), writes(t, "S010.md", "# A story\n"),
+			adds(t, "S002.md", "# xp: mine\n")),
 		// One is corrected, and the other is moved with its reason and left broken.
-		`cp -r "$1" `+opened+`/second; sed -i 's/points: 4/points: 5/' "$1/S001.md"; mv "$1/S010.md" "$1/new.md"; sed -i "/^# A story/d" "$1/new.md"; `+newStory+` >> "$1/new.md"; sed -i 's/title: .*/title:/' "$1/new.md"`,
-		`cp -r "$1" `+opened+`/third; sed -i 's/title:$/title: Corrected/' "$1/new.md"`)
+		each(copiesTo(t, "", filepath.Join(opened, "second")), replaces(t, "S001.md", "points: 4", "points: 5"), moves(t, "S010.md", "new.md"),
+			rewrites(t, "new.md", func(text string) string {
+				return strings.Replace(text, "# A story\n", "", 1) + strings.Replace(newStory, "title: Story new", "title:", 1)
+			})),
+		each(copiesTo(t, "", filepath.Join(opened, "third")), rewrites(t, "new.md", func(text string) string { return strings.Replace(text, "title:\n", "title: Corrected\n", 1) })))
 
 	printed, status := atATerminal(t, checkout, "d\n", "edit iteration 1")
 
@@ -244,7 +270,7 @@ func TestInAFolderEachFileOpensAgainWithItsOwnReasonUntilAllAreCorrected(t *test
 func TestAFolderLeftAsItIsAfterARefusalIsKeptWithoutTheReasons(t *testing.T) {
 	checkout := projectToEdit(t)
 	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
-	editorOfManyOpenings(t, `sed -i 's/points: 2/points: 4/' "$1/S001.md"`, "true")
+	editorOfManyOpenings(t, replaces(t, "S001.md", "points: 2", "points: 4"), endsWith(0))
 
 	printed, status := atATerminal(t, checkout, "\n", "edit iteration 1")
 
@@ -256,7 +282,7 @@ func TestAFolderLeftAsItIsAfterARefusalIsKeptWithoutTheReasons(t *testing.T) {
 
 func TestWhatAnotherProcessWroteWhileTheFolderWasOpenIsNamedAndTheCopyIsKept(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, changeOne+`sed -i 's/Story two/Mine/' "$1/S002.md"; `+binary+` edit --title Theirs 1 > /dev/null; `+binary+` edit --title 'Not touched' 3 > /dev/null`)
+	standInEditor(t, changeOne(t), replaces(t, "S002.md", "Story two", "Mine"), runsXP("edit", "--title", "Theirs", "1"), runsXP("edit", "--title", "Not touched", "3"))
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
@@ -275,7 +301,8 @@ func TestWhatAnotherProcessWroteWhileTheFolderWasOpenIsNamedAndTheCopyIsKept(t *
 func TestAnEditorThatReturnsAtOnceWithAFolderMakesXPWaitForEnter(t *testing.T) {
 	checkout := projectToEdit(t)
 	saved := filepath.Join(t.TempDir(), "saved")
-	standInEditor(t, `touch "$1/.S001.md.swp"; (sleep 0.5; rm "$1/.S001.md.swp"; `+changeOne+`touch `+saved+`) > /dev/null 2>&1 &`)
+	standInEditor(t, writes(t, ".S001.md.swp", ""), afterItReturned(500*time.Millisecond, removes(t, ".S001.md.swp"), changeOne(t),
+		func(*standin.Call) int { return did(t, appendTo(saved, "")) }))
 
 	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit iteration 1")
 
@@ -285,14 +312,18 @@ func TestAnEditorThatReturnsAtOnceWithAFolderMakesXPWaitForEnter(t *testing.T) {
 
 func TestAFolderSavedAsItWasOrTakenOutWritesNothing(t *testing.T) {
 	checkout := projectToEdit(t)
-	for script, want := range map[string][2]string{
-		"true":                            {"Nothing changed in iteration 1; nothing was written.\n", ""},
-		`rm -r "$1"`:                      {"", "xp edit: the folder was gone when the editor closed\nNothing was written\n"},
-		`touch "$1/S001.md~"; rm "$1"/*~`: {"Nothing changed in iteration 1; nothing was written.\n", ""},
+	for name, test := range map[string]struct {
+		edit edit
+		want [2]string
+	}{
+		"saved as it was":                 {endsWith(0), [2]string{"Nothing changed in iteration 1; nothing was written.\n", ""}},
+		"taken out":                       {removes(t, ""), [2]string{"", "xp edit: the folder was gone when the editor closed\nNothing was written\n"}},
+		"with a copy made and taken away": {each(writes(t, "S001.md~", ""), removes(t, "S001.md~")), [2]string{"Nothing changed in iteration 1; nothing was written.\n", ""}},
 	} {
-		standInEditor(t, script)
+		want := test.want
+		standInEditor(t, test.edit)
 		if stdout, stderr, _ := runXP(t, checkout, "edit", "iteration", "1"); stdout != want[0] || stderr != want[1] {
-			t.Errorf("after %s, xp edit iteration printed %q, error output %q; want %q and %q", script, stdout, stderr, want[0], want[1])
+			t.Errorf("a folder %s: xp edit iteration printed %q, error output %q; want %q and %q", name, stdout, stderr, want[0], want[1])
 		}
 		checkDrafts(t)
 	}
@@ -301,11 +332,20 @@ func TestAFolderSavedAsItWasOrTakenOutWritesNothing(t *testing.T) {
 func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
 	checkout := projectToEdit(t)
 	script := recordPath("feature-a/it01/K004/run.sh")
-	mustWrite(t, script, "#!/bin/sh\n")
+	mustWrite(t, script, "echo run\n")
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	standInEditor(t, `test -x "$1/K004/run.sh" || exit 3; echo 'echo edited' >> "$1/K004/run.sh"; cp -p "$1/K004/run.sh" "$1/K004/new.sh"`)
+	standInEditor(t, func(call *standin.Call) int {
+		run := openedBy(call, "K004/run.sh")
+		info, err := os.Stat(run)
+		if err != nil || info.Mode()&0o100 == 0 {
+			return 3
+		}
+		content, err := os.ReadFile(run)
+		edited := append(content, "echo edited\n"...)
+		return did(t, errors.Join(err, os.WriteFile(run, edited, 0o600), os.WriteFile(openedBy(call, "K004/new.sh"), edited, info.Mode().Perm())))
+	})
 
 	if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Spike 4 changed: code.\n" {
 		t.Errorf("xp edit iteration printed %q", stdout)
@@ -324,7 +364,17 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 			checkout := projectToEdit(t)
 			mustWrite(t, recordPath("feature-a/it01/K004/.gitignore"), ".env\n__pycache__/\n")
 			mustWrite(t, recordPath("feature-a/it01/K004/.env"), "SECRET")
-			standInEditor(t, `cd "$1/`+folder+`K004" && ls -A > "$HOME/opened" && printf new > probe.py && printf 'SECRET 2' > .env && mkdir __pycache__ && printf SECRET > __pycache__/x.pyc`)
+			code := folder + "K004/"
+			standInEditor(t, func(call *standin.Call) int {
+				entries, err := os.ReadDir(openedBy(call, code))
+				names := ""
+				for _, entry := range entries {
+					names += entry.Name() + "\n"
+				}
+				return did(t, errors.Join(err, os.WriteFile(filepath.Join(gittest.Home(), "opened"), []byte(names), 0o600)))
+			}, writes(t, code+"probe.py", "new"), writes(t, code+".env", "SECRET 2"), func(call *standin.Call) int {
+				return did(t, os.Mkdir(openedBy(call, code+"__pycache__"), 0o700))
+			}, writes(t, code+"__pycache__/x.pyc", "SECRET"))
 
 			stdout, stderr, status := runBuiltXP(t, checkout, append([]string{"edit"}, strings.Fields(command)...)...)
 
@@ -336,7 +386,7 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 			if !found || !strings.HasSuffix(stderr, left) || mustRead(t, filepath.Join(kept, folder, "K004/.env")) != "SECRET 2" {
 				t.Errorf("xp edit %s said %q, want where %q is kept", command, stderr, left)
 			}
-			if opened := mustRead(t, filepath.Join(os.Getenv("HOME"), "opened")); opened != ".gitignore\nREADME.md\nprobe.py\n" {
+			if opened := mustRead(t, filepath.Join(gittest.Home(), "opened")); opened != ".gitignore\nREADME.md\nprobe.py\n" {
 				t.Errorf("the copy had\n%s\nwant nothing that git ignores", opened)
 			}
 			if mustRead(t, recordPath("feature-a/it01/K004/.env")) != "SECRET" {
@@ -352,7 +402,7 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 
 func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, `cp "$1/S001.md" "$1/.S001.md"`)
+	standInEditor(t, func(call *standin.Call) int { return copiesTo(t, "S001.md", openedBy(call, ".S001.md"))(call) })
 
 	if stdout, _, _ := runXP(t, checkout, "edit", "iteration", "1"); stdout != "Nothing changed in iteration 1; nothing was written.\n" {
 		t.Errorf("xp edit iteration printed %q", stdout)
@@ -362,7 +412,7 @@ func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
 func TestAFolderOfCodeDoesNotComeBackOverTheFileThatTookItsPlace(t *testing.T) {
 	checkout := projectToEdit(t)
 	mustWrite(t, recordPath("feature-a/it01/K004/lib/a.py"), "a")
-	standInEditor(t, `rm -r "$1/K004/lib"; printf mine > "$1/K004/lib"`)
+	standInEditor(t, removes(t, "K004/lib"), writes(t, "K004/lib", "mine"))
 
 	printed, status := atATerminal(t, checkout, "\n", "edit iteration 1")
 
@@ -377,31 +427,42 @@ func TestAFolderOfCodeDoesNotComeBackOverTheFileThatTookItsPlace(t *testing.T) {
 }
 
 func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
-	const gone, linked = `rm -r "$1/K004/lib"; `, `ln -s "$HOME/mine/lib" "$1/K004/lib"; `
+	// The home, and so what the links go to, is another in each case.
+	inMine := func(t *testing.T, name, file string) edit {
+		return func(call *standin.Call) int {
+			return linksTo(t, name, filepath.Join(gittest.Home(), "mine", file))(call)
+		}
+	}
+	file := func(t *testing.T) edit { return inMine(t, "K004/probe.py", "probe.py") }
+	folder := func(t *testing.T) edit { return each(removes(t, "K004/lib"), inMine(t, "K004/lib", "lib")) }
 	for name, test := range map[string]struct {
-		script, answers string
-		status          int
-		says, leaves    []string
+		edit         func(t *testing.T) edit
+		answers      string
+		status       int
+		says, leaves []string
 	}{
-		"a file, brought back":   {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"`, "\n", 0, []string{"Nothing changed"}, nil},
-		"a file, deleted":        {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"`, "d\n", 0, []string{"Spike 4 changed: code", "and kept in ", ": K004/probe.py\n"}, []string{"K004/probe.py"}},
-		"a file, not answered":   {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"`, "", 1, []string{keptIn}, []string{"K004/probe.py"}},
-		"a folder, brought back": {gone + linked, "\n", 0, []string{"Nothing changed"}, nil},
-		"a folder, deleted":      {gone + linked, "d\n", 0, []string{"Spike 4 changed: code", ": K004/lib\n"}, []string{"K004/lib"}},
-		"a folder inside the copy": {`mv "$1/K004/lib" "$1/K004/other"; ln -s other "$1/K004/lib"`, "\n", 0,
+		"a file, brought back":   {file, "\n", 0, []string{"Nothing changed"}, nil},
+		"a file, deleted":        {file, "d\n", 0, []string{"Spike 4 changed: code", "and kept in ", ": K004/probe.py\n"}, []string{"K004/probe.py"}},
+		"a file, not answered":   {file, "", 1, []string{keptIn}, []string{"K004/probe.py"}},
+		"a folder, brought back": {folder, "\n", 0, []string{"Nothing changed"}, nil},
+		"a folder, deleted":      {folder, "d\n", 0, []string{"Spike 4 changed: code", ": K004/lib\n"}, []string{"K004/lib"}},
+		"a folder inside the copy": {func(t *testing.T) edit {
+			return each(moves(t, "K004/lib", "K004/other"), linksTo(t, "K004/lib", "other"))
+		}, "\n", 0,
 			[]string{"Spike 4 changed: code"}, nil},
-		"a new link":              {`ln -s "$HOME/mine" "$1/mine"`, "\n", 0, []string{"Nothing changed", ": mine\n"}, []string{"mine"}},
-		"the folder of the copy":  {`rm -r "$1"; ln -s "$HOME/mine" "$1"`, "", 1, []string{"gone when the editor closed"}, nil},
-		"a file refused and then": {`ln -sf "$HOME/mine/probe.py" "$1/K004/probe.py"; sed -i 's/points: 2/points: 4/' "$1/S001.md"`, "\n", 1, []string{keptIn}, nil},
+		"a new link":             {func(t *testing.T) edit { return inMine(t, "mine", "") }, "\n", 0, []string{"Nothing changed", ": mine\n"}, []string{"mine"}},
+		"the folder of the copy": {func(t *testing.T) edit { return each(removes(t, ""), inMine(t, "", "")) }, "", 1, []string{"gone when the editor closed"}, nil},
+		"a file refused and then": {func(t *testing.T) edit { return each(file(t), replaces(t, "S001.md", "points: 2", "points: 4")) }, "\n", 1,
+			[]string{keptIn}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			checkout := projectToEdit(t)
 			mustWrite(t, recordPath("feature-a/it01/K004/lib/a.py"), "a")
-			mine := filepath.Join(os.Getenv("HOME"), "mine")
+			mine := filepath.Join(gittest.Home(), "mine")
 			mustWrite(t, filepath.Join(mine, "lib/a.py"), "a")
 			mustWrite(t, filepath.Join(mine, "probe.py"), "mine")
 			mustWrite(t, filepath.Join(mine, "S001.md"), "mine")
-			standInEditor(t, `printf '%s' "$1" > "$HOME/opened"; `+test.script)
+			standInEditor(t, notesIn(t, filepath.Join(gittest.Home(), "opened")), test.edit(t))
 
 			printed, status := atATerminal(t, checkout, test.answers, "edit iteration 1")
 
@@ -412,7 +473,7 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 				}
 			}
 			for _, file := range test.leaves {
-				path := filepath.Join(mustRead(t, filepath.Join(os.Getenv("HOME"), "opened")), file)
+				path := filepath.Join(mustRead(t, filepath.Join(gittest.Home(), "opened")), file)
 				if info, err := os.Lstat(path); err != nil || info.Mode()&fs.ModeSymlink == 0 {
 					t.Errorf("%s in the copy: %v (%v), want the link", file, info, err)
 				}
@@ -422,16 +483,16 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 }
 
 func TestInAFolderALinkWithoutTheFullCommitWritesNothingAndOneThatWasDoneWithItStopsNoOther(t *testing.T) {
-	const result = `\n## Result\n\nhttps://example.com/acme/sample/blob/main/a.go\n`
+	const result = "\n## Result\n\nhttps://example.com/acme/sample/blob/main/a.go\n"
 	checkout := projectToEdit(t)
 	done := recordPath("feature-a/it01/S003.md")
-	mustWrite(t, done, strings.Replace(mustRead(t, done), "status: pending", "status: done\nclosed_at: 2026-12-01", 1)+strings.ReplaceAll(result, `\n`, "\n"))
+	mustWrite(t, done, strings.Replace(mustRead(t, done), "status: pending", "status: done\nclosed_at: 2026-12-01", 1)+result)
 	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
-	for name, script := range map[string]string{
-		"S002.md": changeOne + `printf '` + result + `' >> "$1/S002.md"`,
-		"new.md":  changeOne + `{ ` + newStory + `; printf '` + result + `'; } > "$1/new.md"`,
+	for name, withTheLink := range map[string]edit{
+		"S002.md": adds(t, "S002.md", result),
+		"new.md":  writes(t, "new.md", newStory+result),
 	} {
-		standInEditor(t, script)
+		standInEditor(t, changeOne(t), withTheLink)
 
 		stdout, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
@@ -443,7 +504,7 @@ func TestInAFolderALinkWithoutTheFullCommitWritesNothingAndOneThatWasDoneWithItS
 		}
 	}
 
-	standInEditor(t, changeOne+`printf '\n## Notes\n\nSlow.\n' >> "$1/S003.md"`)
+	standInEditor(t, changeOne(t), adds(t, "S003.md", "\n## Notes\n\nSlow.\n"))
 	if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Story 1 changed: title.\nStory 3 changed: text.\n" {
 		t.Errorf("xp edit iteration beside a done story with such a link printed %q", stdout)
 	}

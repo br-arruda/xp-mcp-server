@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,6 +19,9 @@ import (
 // fileAfter pastes a command in a terminal and answers a file of the place where it ends.
 func fileAfter(t *testing.T, dir, command, file string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the test pastes in a sh the command that xp answers, and Windows has no sh; story 162 brings it to Windows")
+	}
 	cmd := exec.Command("sh", "-c", command+"\ncat "+file)
 	cmd.Dir = dir
 	output, err := cmd.Output()
@@ -158,7 +163,8 @@ func TestCodeInAGitRepositoryOfItsOwnIsPointedToAndIsCommittedOnceThatIsGone(t *
 		changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
 		pointed := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done", Findings: "It does."})
 
-		says := filepath.Join(inside, ".git") + " makes a git repository of its own"
+		// The folder is named inside the record as git names it.
+		says := path.Join(inside, ".git") + " makes a git repository of its own"
 		if len(pointed.Problems) != 1 || !strings.Contains(pointed.Problems[0], says) || !reflect.DeepEqual(readBacklog(t, workspace).Problems, pointed.Problems) {
 			t.Errorf("the spike has the problems %q, want one with %q, and the backlog the same", pointed.Problems, says)
 		}
@@ -169,7 +175,7 @@ func TestCodeInAGitRepositoryOfItsOwnIsPointedToAndIsCommittedOnceThatIsGone(t *
 		if problems := readItem(t, workspace, "1").Problems; len(problems) != 0 {
 			t.Errorf("the spike has the problems %q, want none", problems)
 		}
-		if committed := lastFiles(t); !strings.Contains(committed, filepath.Join("K001", inside, "main.go")) {
+		if committed := lastFiles(t); !strings.Contains(committed, path.Join("K001", inside, "main.go")) {
 			t.Errorf("the commits have %s, want the code", committed)
 		}
 	}

@@ -4,11 +4,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirmed(t *testing.T) {
@@ -24,14 +26,14 @@ func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirme
 
 	for range 2 {
 		refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a"})
-		for _, want := range []string{"git at " + git, "ask the person", "create_project again with programs {\"git\":\"" + git + "\""} {
+		for _, want := range []string{"git at " + git, "ask the person", "create_project again with programs {\"git\":" + strconv.Quote(git)} {
 			if !strings.Contains(refused, want) {
 				t.Errorf("create_project error = %q, want %q in it", refused, want)
 			}
 		}
 	}
 	refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": "/none/git"}})
-	if !strings.Contains(refused, "/none/git cannot be git") {
+	if !strings.Contains(refused, filepath.FromSlash("/none/git")+" cannot be git") {
 		t.Errorf("create_project with a path of nothing error = %q", refused)
 	}
 	callToolError(t, session, "create_project", map[string]any{"label": "recover", "programs": map[string]any{"git": git}})
@@ -43,7 +45,7 @@ func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirme
 	callTool(t, session, "create_project", map[string]any{"label": "feature-b"}, &struct{}{})
 	var settings core.Settings
 	callTool(t, session, "read_settings", map[string]any{"project": "feature-a"}, &settings)
-	if want := (core.Program{Name: "git", Path: git, Confirmed: true}); len(settings.Programs) != 4 || settings.Programs[0] != want {
+	if want := (core.Program{Name: "git", Path: git, Confirmed: true}); len(settings.Programs) != 3 || settings.Programs[0] != want {
 		t.Errorf("read_settings answers the programs %+v, want first %+v", settings.Programs, want)
 	}
 }
@@ -55,12 +57,9 @@ func TestAnAnswerSaysThatAnotherGitWasFoundAndTheServerFollowsWhatIsConfirmedWhi
 		t.Fatal(err)
 	}
 	folder := t.TempDir()
-	other := filepath.Join(folder, "git")
-	if err := os.WriteFile(other, []byte("#!/bin/sh\nexec "+git+" \"$@\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	other := standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
 	checkout := gittest.NewCheckout(t, origin)
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	session := connect(t, checkout)
 	var answered struct {
 		ProgramNotices []string `json:"program_notices"`

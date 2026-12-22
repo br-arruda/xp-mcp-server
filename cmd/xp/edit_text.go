@@ -12,7 +12,7 @@ import (
 
 func editTextFlags(flags *flag.FlagSet) (project *string, output *outputFormat, from *string, appended *bool) {
 	return projectFlag(flags), outputFlag(flags),
-		flags.String("from", "", "write the content of this `file`, or of the standard input for -, in place of opening $EDITOR"),
+		flags.String("from", "", "write the content of this `file`, or of the standard input for -, in place of opening your editor"),
 		flags.Bool("append", false, "add the content of --from to the end of the text instead of replacing it")
 }
 
@@ -22,7 +22,7 @@ func editText(args []string, stdout io.Writer) error {
 	recordType, positional, err := parseTyped(flags, args, textTypeWords, numberArgument)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Without --from it opens $EDITOR on the text and writes what was saved. " + draftNote
+		asked.note = "Without --from it opens your editor on the text and writes what was saved. " + draftNote
 		return asked
 	}
 	if err != nil {

@@ -238,7 +238,7 @@ func TestAListOfSectionsSaysWhichFileCouldNotBeReadAndNotThatItHasNoSection(t *t
 	listed := mustRun(t, checkout, "list", "items", "--only", "result")
 	asJSON := decode(t, mustRun(t, checkout, "list", "items", "--only", "result", "--output", "json"))["items"].([]any)[0].(map[string]any)
 
-	if strings.Contains(listed, "It has no") || !strings.Contains(listed, "\n\nIts sections cannot be read; what to correct in its file is below.\n\n**To correct by hand:**\n\n- "+story+":1: ") {
+	if strings.Contains(listed, "It has no") || !strings.Contains(listed, "\n\nIts sections cannot be read; what to correct in its file is below.\n\n**To correct by hand:**\n\n- "+xp.Inline(story+":1: ")) {
 		t.Errorf("xp list items --only printed\n%s\nwant that the sections of story 1 cannot be read, and what to correct", listed)
 	}
 	if asJSON["is_unreadable"] != true || asJSON["missing_sections"] != nil {
@@ -342,7 +342,7 @@ func TestARecordThatHasToBeCorrectedIsSaidByEveryListThatHasIt(t *testing.T) {
 	}
 
 	for _, args := range [][]string{{"backlog"}, {"list", "items"}, {"list", "iterations"}, {"show", "iteration", "1"}, {"show", "1"}} {
-		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, "\n\n**To correct by hand:**\n\n- "+story+":3: ") {
+		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, "\n\n**To correct by hand:**\n\n- "+xp.Inline(story+":3: ")) {
 			t.Errorf("xp %v printed %q, want what to correct in %s", args, printed, story)
 		}
 	}
@@ -398,7 +398,7 @@ func TestShowIterationPrintsOneIterationWholeWithAllItsItemsInOrder(t *testing.T
 	_, unknown, unknownStatus := runXP(t, checkout, "show", "iteration", "9")
 
 	want := "# Iteration 1: First\n\n- **Status:** closed\n- **Created:** " + core.LocalTime(closed.CreatedAt) + "\n- **Closed:** " + core.LocalTime(closed.ClosedAt) + ", ended\n" +
-		"- **Reason:** Spike 2 was not needed\n- **Points:** 2 of 2 done\n- **File:** " + closed.Path + "\n\n" +
+		"- **Reason:** Spike 2 was not needed\n- **Points:** 2 of 2 done\n- **File:** " + xp.Inline(closed.Path) + "\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- |\n" +
 		"| 1 | story | normal | done | 2 | Story one | |\n" +
 		"| 2 | spike | normal | discarded | 30min | Spike one | |\n"

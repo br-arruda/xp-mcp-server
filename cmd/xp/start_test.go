@@ -3,6 +3,7 @@ package main_test
 import (
 	"context"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -129,7 +130,7 @@ func TestAStartThatWasLostIsToldByTheCommandAfterTheOneThatWasInterrupted(t *tes
 			checkout := startedOffline(t)
 			// The command stops where Ctrl-C would stop it while it sends what it joined.
 			t.Run("interrupted", func(t *testing.T) {
-				gittest.BeforeGit(t, "push", "kill -INT $PPID; exit 1")
+				gittest.BeforeGit(t, "push", interruptTheCaller(t))
 				interrupted(t, checkout)
 			})
 
@@ -144,6 +145,9 @@ func TestAStartThatWasLostIsToldByTheCommandAfterTheOneThatWasInterrupted(t *tes
 }
 
 func TestANoticeThatCouldNotBeWrittenIsToldAgain(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test runs xp through sh with an output that cannot be written, and Windows has neither; story 162 brings it to Windows")
+	}
 	checkout := startedOffline(t)
 	for _, redirected := range []string{"backlog 2>/dev/full", "backlog --output json >/dev/full 2>&1"} {
 		command := exec.Command("sh", "-c", binary+" "+redirected)

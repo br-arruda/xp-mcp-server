@@ -1,5 +1,5 @@
-// Package config reads what the person says, for this host, about where the records are and which programs xp
-// calls, and keeps what they confirm about the programs and answer about the hooks.
+// Package config reads what the person says, for this host, about where the records are, which programs xp
+// calls and which editor it opens, and keeps what they confirm about the programs and answer about the hooks.
 package config
 
 import (
@@ -10,10 +10,13 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/editor"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -24,6 +27,8 @@ type Config struct {
 	general  Place
 	projects map[string]Place
 	Programs program.Choice
+	// Editor has no program when the person named none.
+	Editor editor.Editor
 	// Hooks has, by the folder of a repository of records, whether the person accepted its hooks on this host.
 	Hooks map[string]bool
 }
@@ -52,7 +57,15 @@ func splitName(name string) (repository, project string) {
 	return name[:last], strings.TrimPrefix(name[last:], "/")
 }
 
-const example = `write it as in:
+// wholePath says how a whole path starts on the system of this host, and aGit is a whole path of git there, in TOML.
+var wholePath, aGit = func() (string, string) {
+	if runtime.GOOS == "windows" {
+		return `from its drive, as C:\, or from ~\`, `'C:\Program Files\Git\cmd\git.exe'`
+	}
+	return "from / or from ~/", `"/usr/bin/git"`
+}()
+
+var example = `write it as in:
 folder = "~/records"
 remote = "git@example.com:acme/records.git"
 
@@ -61,23 +74,34 @@ folder = "~/other-records"
 remote = "git@example.com:acme/other-records.git"
 
 [programs]
-git = "/usr/bin/git"
+git = ` + aGit + `
+
+[editor]
+command = "code"
+args = ["--wait"]
 
 [hooks]
 "~/records" = true`
 
-type document[Folder, Remote, Program any] struct {
+type document[Folder, Remote, Program, Command any] struct {
 	Folder   Folder                           `toml:"folder"`
 	Remote   Remote                           `toml:"remote"`
 	Projects map[string]entry[Folder, Remote] `toml:"projects"`
 	Programs programs[Program]                `toml:"programs"`
+	Editor   *editorTable[Command]            `toml:"editor"`
 	Hooks    map[string]bool                  `toml:"hooks"`
 }
 
+type editorTable[Command any] struct {
+	Command *Command `toml:"command"`
+	Args    []string `toml:"args"`
+}
+
 type programs[Program any] struct {
-	Git       Program   `toml:"git"`
-	Ps        Program   `toml:"ps"`
-	Sh        Program   `toml:"sh"`
+	Git Program `toml:"git"`
+	Ps  Program `toml:"ps"`
+	// An older xp opened the editor through sh, and confirmed it; whatever it is, nothing reads it.
+	Sh        any       `toml:"sh"`
 	PreCommit Program   `toml:"pre-commit"`
 	Declined  []Program `toml:"declined"`
 }
@@ -93,18 +117,38 @@ type (
 	givenFolder  struct{ text string }
 	givenRemote  struct{ text string }
 	givenProgram struct{ givenFolder }
+	givenCommand struct{ givenFolder }
 )
+
+func (c *givenCommand) UnmarshalText(text []byte) error {
+	switch c.text = string(text); {
+	case c.text == "":
+		return errors.New("the command of [editor] is empty; write the program of the editor, or take the table out")
+	case c.isName(), c.isWhole():
+		return nil
+	}
+	return fmt.Errorf("the command %q is relative; write a name that the PATH finds, or its whole path, %s", c.text, wholePath)
+}
 
 func (f *givenFolder) UnmarshalText(text []byte) error { return f.take("folder", text) }
 
 func (p *givenProgram) UnmarshalText(text []byte) error { return p.take("program", text) }
 
 func (f *givenFolder) take(what string, text []byte) error {
-	f.text = string(text)
-	if f.text != "~" && !strings.HasPrefix(f.text, "~/") && !filepath.IsAbs(f.text) {
-		return fmt.Errorf("the %s %q is relative; write its whole path, from / or from ~/", what, f.text)
+	if f.text = string(text); !f.isWhole() {
+		return fmt.Errorf("the %s %q is relative; write its whole path, %s", what, f.text, wholePath)
 	}
 	return nil
+}
+
+// isName is of a command that the PATH finds.
+func (c givenCommand) isName() bool {
+	return !strings.ContainsFunc(c.text, func(char rune) bool { return char < 0x80 && os.IsPathSeparator(uint8(char)) })
+}
+
+func (f givenFolder) isWhole() bool {
+	_, fromHome := userhome.Within("", f.text)
+	return fromHome || filepath.IsAbs(f.text)
 }
 
 func (r *givenRemote) UnmarshalText(text []byte) error {
@@ -115,11 +159,14 @@ func (r *givenRemote) UnmarshalText(text []byte) error {
 }
 
 func (f givenFolder) in(home string) string {
-	if rest, ofHome := strings.CutPrefix(f.text, "~"); ofHome {
-		return filepath.Join(home, rest)
+	if path, fromHome := userhome.Within(home, f.text); fromHome {
+		return path
 	}
 	return filepath.Clean(f.text)
 }
+
+// File is where the configuration of the host is.
+func File(home string) string { return fileIn(home) }
 
 func Read(home string) (Config, error) {
 	content, err := contentOf(fileIn(home))
@@ -150,10 +197,10 @@ func contentOf(file string) ([]byte, error) {
 
 func parse(file string, content []byte, home string) (Config, error) {
 	// The decoder gives the types below also a number, as a text, and without its line.
-	if err := decode(content, &document[string, string, string]{}); err != nil {
+	if err := decode(content, &document[string, string, string, string]{}); err != nil {
 		return Config{}, withPlace(file, err, "; "+example)
 	}
-	var written document[givenFolder, givenRemote, givenProgram]
+	var written document[givenFolder, givenRemote, givenProgram, givenCommand]
 	if err := decode(content, &written); err != nil {
 		return Config{}, withPlace(file, err, "")
 	}
@@ -162,6 +209,9 @@ func parse(file string, content []byte, home string) (Config, error) {
 		return Config{}, fmt.Errorf("%s: %w", file, err)
 	}
 	found.Programs = choiceIn(written.Programs, home)
+	if found.Editor, err = editorIn(written.Editor, home); err != nil {
+		return Config{}, fmt.Errorf("%s: %w", file, err)
+	}
 	if found.Hooks, err = hooksIn(written.Hooks, home); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", file, err)
 	}
@@ -170,7 +220,7 @@ func parse(file string, content []byte, home string) (Config, error) {
 
 func choiceIn(written programs[givenProgram], home string) program.Choice {
 	choice := program.Choice{Kept: map[string]string{}}
-	for name, given := range map[string]givenProgram{"git": written.Git, "ps": written.Ps, "sh": written.Sh, program.PreCommit: written.PreCommit} {
+	for name, given := range map[string]givenProgram{"git": written.Git, "ps": written.Ps, program.PreCommit: written.PreCommit} {
 		if given.text != "" {
 			choice.Kept[name] = given.in(home)
 		}
@@ -181,6 +231,18 @@ func choiceIn(written programs[givenProgram], home string) program.Choice {
 	return choice
 }
 
+func editorIn(written *editorTable[givenCommand], home string) (editor.Editor, error) {
+	switch {
+	case written == nil:
+		return editor.Editor{}, nil
+	case written.Command == nil:
+		return editor.Editor{}, errors.New("the table [editor] has args and no command; write the program of the editor in command")
+	case written.Command.isName():
+		return editor.Editor{Program: written.Command.text, Args: written.Args}, nil
+	}
+	return editor.Editor{Program: written.Command.in(home), Args: written.Args}, nil
+}
+
 func hooksIn(written map[string]bool, home string) (map[string]bool, error) {
 	found := map[string]bool{}
 	for name, accepted := range written {
@@ -189,7 +251,7 @@ func hooksIn(written map[string]bool, home string) (map[string]bool, error) {
 			return nil, err
 		}
 		folder := given.in(home)
-		if _, twice := found[folder]; twice {
+		if _, twice := (Config{Hooks: found}).AnswerAbout(folder); twice {
 			return nil, fmt.Errorf("the folder %s has two answers in the table [hooks]; keep one", folder)
 		}
 		found[folder] = accepted
@@ -214,7 +276,7 @@ func withPlace(file string, err error, whatToWrite string) error {
 	return fmt.Errorf("%s: %s%s", file, text, whatToWrite)
 }
 
-func placesIn(written document[givenFolder, givenRemote, givenProgram], home string) (Config, error) {
+func placesIn(written document[givenFolder, givenRemote, givenProgram, givenCommand], home string) (Config, error) {
 	if written.Folder.text == "" {
 		written.Folder.text = "~/.local/share/xp"
 	}

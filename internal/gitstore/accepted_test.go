@@ -1,6 +1,7 @@
 package gitstore_test
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const otherHooks = "repos: [other]\n"
@@ -140,7 +142,12 @@ func TestAMergeThatBringsOtherHooksIsConcludedOnlyWithThemAccepted(t *testing.T)
 
 func TestAFileAtTheRootThatChangesDuringAWriteDoesNotGoToTheHooks(t *testing.T) {
 	store, root, preCommit := withHooks(t)
-	gittest.BeforeGit(t, "status", "echo 'repos: [other]' > "+filepath.Join(root, hooksFile))
+	gittest.BeforeGit(t, "status", func(*standin.Call) standin.Then {
+		if err := os.WriteFile(filepath.Join(root, hooksFile), []byte("repos: [other]\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+		return standin.GoOn
+	})
 
 	err := write(store, "more", story, before+"more\n")
 
@@ -180,7 +187,18 @@ func TestAFileAtTheRootThatGitDoesNotTrackIsNeitherAskedAboutNorSeenByTheHooks(t
 	for _, stray := range []string{".DS_Store", ".env", ".gitleaks.toml"} {
 		gittest.WriteFile(t, filepath.Join(root, stray), "mine\n")
 	}
-	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo at the root: $(ls -A | grep '^[.]') >> "+preCommit+"/calls\n")
+	gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) {
+		entries, err := os.ReadDir(call.Dir)
+		hidden := "at the root:"
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), ".") {
+				hidden += " " + entry.Name()
+			}
+		}
+		if err := errors.Join(err, gittest.NoteHookCall(preCommit, hidden)); err != nil {
+			t.Error(err)
+		}
+	})
 
 	mustWrite(t, store, "more", story, before+"more\n")
 

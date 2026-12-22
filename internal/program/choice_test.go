@@ -5,10 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func use(t *testing.T, choice program.Choice) {
@@ -96,14 +98,12 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Chdir(home)
-	path := filepath.Join(home, "git")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	path := standin.Put(t, filepath.Join(home, "git")).Path()
 	if err := os.WriteFile(filepath.Join(home, "text"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, given := range []string{path, "git", "./git", "~/git"} {
+	name := filepath.Base(path)
+	for _, given := range []string{path, name, "./" + name, "~/" + name} {
 		if full, err := program.Full("git", given); full != path || err != nil {
 			t.Errorf("Full(%q) = %q, %v, want %q", given, full, err, path)
 		}
@@ -113,16 +113,23 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 			t.Errorf("Full(%q) = %q, %v, want a refusal with %q", given, full, err, want)
 		}
 	}
-	if _, err := program.Full("make", path); err == nil || !strings.Contains(err.Error(), "git, ps, sh") {
+	if _, err := program.Full("make", path); err == nil || !strings.Contains(err.Error(), "git, ps, pre-commit") {
 		t.Errorf("Full() of another program: %v, want the ones that xp uses", err)
 	}
 }
 
 func TestTheCommandThatConfirmsIsWrittenForAShell(t *testing.T) {
-	for path, want := range map[string]string{
+	paths := map[string]string{
 		"/usr/bin/git":       "--program git=/usr/bin/git",
 		"/my tools/it's/git": `--program 'git=/my tools/it'\''s/git'`,
-	} {
+	}
+	if runtime.GOOS == "windows" {
+		paths = map[string]string{
+			`C:\Users\ANA~1\git.exe`:        `--program git=C:\Users\ANA~1\git.exe`,
+			`C:\Program Files\it's\git.exe`: `--program "git=C:\Program Files\it's\git.exe"`,
+		}
+	}
+	for path, want := range paths {
 		if got := program.Flag("git", path); got != want {
 			t.Errorf("Flag(%q) = %q, want %q", path, got, want)
 		}

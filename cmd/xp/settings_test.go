@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
@@ -21,12 +22,12 @@ const sections = "| SECTION | HEADING |\n| --- | --- |\n| acceptance_criteria | 
 func programsOfTheTest(t *testing.T) string {
 	t.Helper()
 	shown := "\n| PROGRAM | CONFIRMED | PATH |\n| --- | --- | --- |\n"
-	for _, name := range []string{"git", "ps", "sh", "pre-commit"} {
+	for _, name := range []string{"git", "ps", "pre-commit"} {
 		path, err := exec.LookPath(name)
 		if err != nil {
 			path = "not found"
 		}
-		shown += fmt.Sprintf("| %s | %s | %s |\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], path)
+		shown += fmt.Sprintf("| %s | %s | %s |\n", name, map[bool]string{true: "yes", false: "no"}[name == "git"], xp.Inline(path))
 	}
 	return shown
 }
@@ -38,12 +39,12 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 
 	stdout, stderr, status := runXP(t, checkout, "show", "settings")
 
-	want := "# Project feature-a\n\n- **Records:** " + recordPath("feature-a") + "\n\n" +
+	want := "# Project feature-a\n\n- **Records:** " + xp.Inline(recordPath("feature-a")) + "\n\n" +
 		"| ARTIFACT | STORAGE | PATH | RESOLVED |\n| --- | --- | --- | --- |\n" +
 		"| project_document | repository | docs/project.md | docs/project.md |\n" +
 		"| decisions | repository | docs/decisions/ | docs/decisions/ |\n" +
 		"| contracts | repository | docs/ | docs/ |\n" +
-		"| spikes | local | | " + recordPath("feature-a/itNN/KNNN") + " |\n" +
+		"| spikes | local | | " + xp.Inline(recordPath("feature-a/itNN/KNNN")) + " |\n" +
 		"\n- **Language of the records:** repository\n\n" + sections + programsOfTheTest(t)
 	if unpadded(stdout) != want || stderr != "" || status != 0 {
 		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
@@ -78,7 +79,7 @@ func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenO
 		t.Fatal(stderr)
 	}
 
-	if shown, want := mustRun(t, checkout, "show", "settings"), "\n- **Records:** "+home+"/records/acme/sample/feature-a\n"; !strings.Contains(shown, want) {
+	if shown, want := mustRun(t, checkout, "show", "settings"), "\n- **Records:** "+xp.Inline(filepath.Join(home, "records/acme/sample/feature-a"))+"\n"; !strings.Contains(shown, want) {
 		t.Errorf("xp show settings printed %q, want %q", shown, want)
 	}
 

@@ -7,12 +7,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // atATerminal runs the built xp in a pseudo-terminal where the person writes the answers, and answers all that
@@ -49,15 +53,7 @@ func pathOf(t *testing.T, name string) string {
 // anotherGit puts a git of its own file in a folder.
 func anotherGit(t *testing.T, folder string) (path string) {
 	t.Helper()
-	real, err := filepath.EvalSymlinks(pathOf(t, "git"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	path = filepath.Join(folder, "git")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nexec "+real+" \"$@\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
 }
 
 func checkSeen(t *testing.T, seen string, status, wantStatus int, parts ...string) {
@@ -80,17 +76,17 @@ func configOf(t *testing.T) string {
 
 func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
-	git, ps, sh := pathOf(t, "git"), pathOf(t, "ps"), pathOf(t, "sh")
+	git, ps := pathOf(t, "git"), pathOf(t, "ps")
 	checkout := gittest.NewCheckout(t, origin)
 	mine := anotherGit(t, checkout)
 
-	seen, status := atATerminal(t, checkout, "./none\n./git\n\n\n", "create project feature-a")
+	seen, status := atATerminal(t, checkout, "./none\n./git\n\n", "create project feature-a")
 
-	checkSeen(t, seen, status, 0, "git ["+git+"]: ", checkout+"/none cannot be git: no such file or directory\n", "ps ["+ps+"]: ", "sh ["+sh+"]: ",
+	checkSeen(t, seen, status, 0, "git ["+git+"]: ", checkout+"/none cannot be git: no such file or directory\n", "ps ["+ps+"]: ",
 		"Project \"feature-a\" created.\n")
-	want := "[programs]\ngit = \"" + mine + "\"\nps = \"" + ps + "\"\nsh = \"" + sh + "\"\ndeclined = [\"" + git + "\"]\n"
-	if got := configOf(t); got != want {
-		t.Errorf("the configuration is %q, want %q", got, want)
+	want := "[programs]\ngit = " + strconv.Quote(mine) + "\nps = " + strconv.Quote(ps) + "\ndeclined = [" + strconv.Quote(git) + "]\n"
+	if got := configOf(t); got != want || strings.Contains(seen, "sh [") {
+		t.Errorf("the configuration is %q, want %q, and no question about sh in\n%s", got, want, seen)
 	}
 	seen, status = atATerminal(t, checkout, "", "create project feature-b")
 	if want := "Project \"feature-b\" created.\n"; !strings.HasSuffix(seen, want) || strings.Contains(seen, "[") || status != 0 {
@@ -110,6 +106,64 @@ func TestAQuestionThatIsNotAnsweredStopsTheCommand(t *testing.T) {
 	}
 }
 
+// wordsPasted are the words that the shell of this system gives xp for a line that xp printed to paste: a POSIX
+// shell, or on Windows PowerShell, where a quote written twice inside single quotes is one.
+func wordsPasted(t *testing.T, line string) []string {
+	t.Helper()
+	var words []string
+	var word strings.Builder
+	inWord := false
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == ' ':
+			if inWord {
+				words, inWord = append(words, word.String()), false
+				word.Reset()
+			}
+			continue
+		case c == '\'' || c == '"':
+			for i++; ; i++ {
+				if i == len(line) {
+					t.Fatalf("%q has a quote that does not end", line)
+				}
+				if line[i] == c {
+					if c != '\'' || runtime.GOOS != "windows" || i+1 == len(line) || line[i+1] != '\'' {
+						break
+					}
+					i++
+				}
+				word.WriteByte(line[i])
+			}
+		case c == '\\' && runtime.GOOS != "windows" && i+1 < len(line):
+			i++
+			word.WriteByte(line[i])
+		default:
+			word.WriteByte(c)
+		}
+		inWord = true
+	}
+	if inWord {
+		words = append(words, word.String())
+	}
+	return words
+}
+
+func TestTheWordsPastedAreTheOnesThatTheShellGivesXP(t *testing.T) {
+	lines := map[string][]string{
+		`edit settings --program git=/usr/bin/git --program 'sh=/my tools/it'\''s/sh'`: {"edit", "settings", "--program", "git=/usr/bin/git", "--program", "sh=/my tools/it's/sh"},
+	}
+	if runtime.GOOS == "windows" {
+		lines = map[string][]string{
+			`edit settings --program git=C:\git.exe --program "sh=C:\Program Files\sh.exe" --program 'ps=C:\$it''s\ps.exe'`: {"edit", "settings", "--program", `git=C:\git.exe`, "--program", `sh=C:\Program Files\sh.exe`, "--program", `ps=C:\$it's\ps.exe`},
+		}
+	}
+	for line, want := range lines {
+		if got := wordsPasted(t, line); !slices.Equal(got, want) {
+			t.Errorf("wordsPasted(%q) = %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
@@ -124,7 +178,7 @@ func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testin
 	_, command, _ := strings.Cut(stderr, "with: xp ")
 	command, _, _ = strings.Cut(command, "; ")
 	// It is of the host, so it needs no repository.
-	if shown := mustRun(t, t.TempDir(), strings.Fields(command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
+	if shown := mustRun(t, t.TempDir(), wordsPasted(t, command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
 		t.Errorf("xp %s printed %q, want git confirmed", command, shown)
 	}
 	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
@@ -138,7 +192,7 @@ func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
 	mustRun(t, checkout, "create", "project", "feature-a")
 	kept, folder := pathOf(t, "git"), t.TempDir()
 	other := anotherGit(t, folder)
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	notice := "the PATH finds git at " + other + ", and xp goes on with " + kept
 
 	seen, status := atATerminal(t, checkout, "", "list projects")
@@ -186,7 +240,7 @@ func TestYesUsesTheOtherGitAndNoKeepsTheConfirmedOneInAnyCase(t *testing.T) {
 			if usesTheOther {
 				want = other
 			}
-			t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+			t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 			seen, status := atATerminal(t, checkout, answer+"\n", "create iteration First")
 
@@ -246,7 +300,7 @@ func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
 	mine := anotherGit(t, checkout)
-	t.Setenv("PATH", ".:"+os.Getenv("PATH"))
+	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_, stderr, status := runXP(t, checkout, "list", "projects")
 	checkSeen(t, stderr, status, 1, mine+" through a relative entry of the PATH", "--program git="+mine)
 
@@ -256,22 +310,24 @@ func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
 	checkGit(t, checkout, mine)
 }
 
-func TestTheShellOfTheEditorIsSettledBeforeItOpens(t *testing.T) {
+func TestAShellThatAnOlderXPConfirmedIsNeitherAskedAboutNorShownNorUsedToOpenTheEditor(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
-	mustWrite(t, config, configOf(t)+"sh = \"/none/sh\"\n")
-	standInEditor(t, "exit 0")
+	written := configOf(t) + "sh = \"/none/sh\"\n"
+	mustWrite(t, configFile(), written)
+	standInEditor(t)
 
-	if _, stderr, status := runXP(t, checkout, "list", "projects"); stderr != "" || status != 0 {
-		t.Errorf("a command that uses no shell: %q with exit status %d", stderr, status)
+	stdout, stderr, status := runXP(t, checkout, "edit", "1")
+	checkSeen(t, stdout+stderr, status, 0, "Nothing changed in story 1")
+	stdout, stderr, status = runXP(t, checkout, "show", "settings")
+	if strings.Contains(stdout, "| sh |") || stderr != "" || status != 0 {
+		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want no sh among the programs", stdout, stderr, status)
 	}
-	_, stderr, status := runXP(t, checkout, "edit", "1")
-	checkSeen(t, stderr, status, 1, "the editor cannot be opened: sh was confirmed at /none/sh, which is gone")
-	// The second Enter is for the editor, which returns at once.
-	seen, status := atATerminal(t, checkout, "\n\n", "edit 1")
-	checkSeen(t, seen, status, 0, "sh ["+pathOf(t, "sh")+"]: ", "Nothing changed in story 1")
+	_, stderr, status = runXP(t, checkout, "edit", "settings", "--program", "git="+pathOf(t, "git"))
+	if configOf(t) != written || stderr != "" || status != 0 {
+		t.Errorf("after a confirmation the configuration is %q (error output %q, exit status %d), want it as it was, sh with it", configOf(t), stderr, status)
+	}
 }
 
 func TestAWrongConfirmationChangesNothing(t *testing.T) {
@@ -284,9 +340,10 @@ func TestAWrongConfirmationChangesNothing(t *testing.T) {
 		status int
 	}{
 		{[]string{"--program", "git"}, "use <name>=<path>", 2},
-		{[]string{"--program", "git=/none/git"}, "/none/git cannot be git: no such file or directory; nothing was confirmed", 1},
-		{[]string{"--program", "make=/bin/sh"}, "give one of git, ps, sh", 1},
-		{[]string{"--program", "sh=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
+		{[]string{"--program", "git=/none/git"}, filepath.FromSlash("/none/git") + " cannot be git: ", 1},
+		{[]string{"--program", "make=/bin/sh"}, "give one of git, ps, pre-commit", 1},
+		{[]string{"--program", "sh=/bin/sh"}, `xp does not use a program "sh"`, 1},
+		{[]string{"--program", "git=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
 	} {
 		_, stderr, status := runXP(t, checkout, append([]string{"edit", "settings"}, test.args...)...)
 		checkSeen(t, stderr, status, test.status, test.says)

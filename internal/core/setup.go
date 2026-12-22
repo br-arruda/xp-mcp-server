@@ -3,12 +3,12 @@ package core
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // Setup is what was done to the repository of the records, what was already there, and what is left for the person.
@@ -104,11 +104,15 @@ func (s *Setup) complete() error {
 
 // answered goes on with what waited for the answer.
 func (s *Setup) answered(accepted bool, done string) error {
-	if err := config.KeepHooks(os.Getenv("HOME"), s.Folder, accepted); err != nil {
+	home, err := userhome.Folder()
+	if err != nil {
+		return err
+	}
+	if err := config.KeepHooks(home, s.Folder, accepted); err != nil {
 		return err
 	}
 	s.Done = append(s.Done, done+" "+hooksOnThisMachine)
-	s.workspace.config.Hooks[s.Folder] = accepted
+	s.workspace.config.Answer(s.Folder, accepted)
 	s.store = s.workspace.storeIn(s.place)
 	if !s.waits {
 		return nil
@@ -120,7 +124,10 @@ func (s *Setup) answered(accepted bool, done string) error {
 	return nil
 }
 
-func (s Setup) wereAccepted() bool { return s.workspace.config.Hooks[s.Folder] }
+func (s Setup) wereAccepted() bool {
+	accepted, _ := s.workspace.config.AnswerAbout(s.Folder)
+	return accepted
+}
 
 // downloadHooks brings what an accepted configuration has come to need, as with another version of a hook.
 func (s Setup) downloadHooks() (done bool, err error) {
@@ -239,7 +246,7 @@ func (w Workspace) SetupNotices() []string {
 		given := w.exchanges.given[place]
 		given.Created = untold.Created
 		w.exchanges.given[place] = given
-		if _, answered := w.config.Hooks[place.Folder]; untold.Created && !answered {
+		if _, answered := w.config.AnswerAbout(place.Folder); untold.Created && !answered {
 			notices = append(notices, fmt.Sprintf("the repository of the records was created in %s; to have it look for secrets and correct the markdown, "+
 				"run xp setup, which asks the person before it installs anything", place.Folder))
 		}

@@ -9,9 +9,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/samepath"
 )
 
 // State is what xp could tell of a step.
@@ -45,6 +45,9 @@ type Machine struct {
 	// Command starts the program: its name, or its full path when the PATH does not find it by that name.
 	Command string
 	InPath  func(program string) bool
+	// Editor is the program and the arguments of the editor that the person named, and nothing when they named none or
+	// the one they named cannot be started.
+	Editor []string
 }
 
 // Steps answers what is left for the person, leaving out what is done and the assistants that are not installed.
@@ -96,20 +99,10 @@ func (m Machine) runs(command string, args []string) bool {
 	return filepath.Base(command) == m.Name && len(args) > 0 && args[0] == "mcp"
 }
 
-// plain is what a POSIX shell takes as one word as it is.
-var plain = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
-
-// quoted makes word one word for a POSIX shell, so that the line to paste runs what it says.
-func quoted(word string) string {
-	if plain.MatchString(word) {
-		return word
-	}
-	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
-}
-
-// samePath answers whether two paths name the same folder, through links and with a slash at the end.
+// samePath answers whether two paths name the same folder, through links, with a slash at the end, and as the
+// system compares names.
 func samePath(one, other string) bool {
-	return resolved(one) == resolved(other)
+	return samepath.Is(resolved(one), resolved(other))
 }
 
 func resolved(path string) string {

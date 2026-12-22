@@ -10,9 +10,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // skillOfAnotherBuild is a skill that this program installed, as another build of it.
@@ -150,11 +151,11 @@ func onlyTheHooks(args []string) bool {
 // and says what it did with each in one line. Runs at once leave it to the one that holds the folder of the
 // skills, which looks again once it holds it, for another may have just done it.
 func updateTheSkills(name string, stderr io.Writer) error {
-	home, err := os.UserHomeDir()
+	home, err := userhome.Folder()
 	if err != nil || len(skillsOfAnotherBuild(home)) == 0 {
 		return nil
 	}
-	held, err := lockSkills(home, syscall.LOCK_EX|syscall.LOCK_NB)
+	held, err := lockSkills(home, lock.Try)
 	if err != nil {
 		// A command never fails because of the skill, nor says anything while another run installs it.
 		return nil
@@ -182,7 +183,7 @@ func updateTheSkills(name string, stderr io.Writer) error {
 // skillNotices say, for a server, which skills of this program are of another build, and how to install them
 // again: a server writes only the records.
 func skillNotices() []string {
-	home, err := os.UserHomeDir()
+	home, err := userhome.Folder()
 	if err != nil {
 		return nil
 	}

@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
 // hooksLimit is for all the times that the hooks run while the lock is held once. It counts only the time that they
@@ -280,11 +280,10 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 	cmd.Dir, cmd.Env = w.root, append(append(withNoRules, withNoConfiguration...),
 		"SKIP="+strings.Join(skip, ","), "GIT_ALLOW_PROTOCOL=file", "GOPROXY=off",
 		"http_proxy="+nowhere, "https_proxy="+nowhere, "HTTP_PROXY="+nowhere, "HTTPS_PROXY="+nowhere, "no_proxy=", "NO_PROXY=")
-	if w.lock != nil {
-		cmd.ExtraFiles = []*os.File{w.lock}
-	}
-	inItsOwnGroup(cmd)
-	output, err := cmd.CombinedOutput()
+	tree.HandLock(cmd, w.lock)
+	var output bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &output, &output
+	err := tree.Run(cmd, tree.Kill)
 	if err == nil {
 		return nil, nil
 	}
@@ -294,9 +293,9 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 	if _, ran := errors.AsType[*exec.ExitError](err); !ran {
 		return nil, couldNotRun(err.Error() + "; pre-commit is installed as https://pre-commit.com/#install says")
 	}
-	failed := failuresIn(string(output))
+	failed := failuresIn(output.String())
 	if len(failed) == 0 {
-		return nil, couldNotRun("pre-commit says:\n" + strings.TrimSpace(string(output)))
+		return nil, couldNotRun("pre-commit says:\n" + strings.TrimSpace(output.String()))
 	}
 	for _, one := range failed {
 		if slices.Contains(ofMarkdown, one.hook) && one.code > 1 {
@@ -304,13 +303,6 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 		}
 	}
 	return failed, nil
-}
-
-// inItsOwnGroup makes all that the program starts end with it.
-func inItsOwnGroup(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = time.Second
 }
 
 type failure struct {

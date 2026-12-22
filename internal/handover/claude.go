@@ -3,7 +3,11 @@ package handover
 import (
 	"encoding/json"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
 )
 
 type servers map[string]json.RawMessage
@@ -23,7 +27,7 @@ func (m Machine) claudeCode() []Step {
 		return nil
 	}
 	step := Step{What: "register " + m.Name + " in Claude Code", State: Missing,
-		Command: "claude mcp add --scope user " + quoted(m.Name) + " -- " + quoted(m.Command) + " mcp"}
+		Command: "claude mcp add --scope user " + shell.Word(m.Name) + " -- " + shell.Word(m.Command) + " mcp"}
 	var ofThePerson struct {
 		Servers  servers                  `json:"mcpServers"`
 		Projects map[string]claudeProject `json:"projects"`
@@ -62,13 +66,28 @@ func (m Machine) claudeCode() []Step {
 		}
 		for _, settings := range refused {
 			off = append(off, Step{What: "open " + settings + " and take the server " + name + " of .mcp.json out of its disabledMcpjsonServers",
-				State: Disabled, Command: `"${EDITOR:-vi}" ` + quoted(settings)})
+				State: Disabled, Command: m.opening(settings)})
 		}
 	}
 	if len(off) > 0 {
 		return off
 	}
 	return []Step{step.unknownWhen(failures...)}
+}
+
+// opening is the line that opens the file in the editor of the person, or in the one that every system of its kind has.
+func (m Machine) opening(file string) string {
+	words := m.Editor
+	if len(words) == 0 && runtime.GOOS == "windows" {
+		words = []string{"notepad"}
+	} else if len(words) == 0 {
+		words = []string{"vi"}
+	}
+	var line []string
+	for _, word := range append(slices.Clone(words), file) {
+		line = append(line, shell.Word(word))
+	}
+	return strings.Join(line, " ")
 }
 
 // settingsThatRefuse answers, by server, the files of settings of the person and of the project that refuse it, any of

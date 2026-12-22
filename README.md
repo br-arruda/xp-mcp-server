@@ -33,9 +33,10 @@ To build it from a clone of this repository instead, with Go installed:
 go install ./cmd/xp
 ```
 
-`xp` runs `git`, which has to be installed, and `sh` to open your editor. Where there is no `/proc`, as on
-macOS, it also runs `ps`. Inside tmux, when `COLORTERM` does not say `truecolor`, a command run at the terminal also runs
-`tmux info`, with the `tmux` of the `PATH`, to know how many colors there are; that one is not asked for.
+`xp` runs `git`, which has to be installed, and starts your editor itself, with no shell (see
+[Configuration](#configuration)). Where there is no `/proc`, as on macOS, it also runs `ps`. Inside tmux, when
+`COLORTERM` does not say `truecolor`, a command run at the terminal also runs `tmux info`, with the `tmux` of the
+`PATH`, to know how many colors there are; that one is not asked for.
 
 Register the server in the assistant; `xp setup` ends with these lines when it is missing (see below):
 
@@ -126,7 +127,6 @@ $ xp create project website
 xp calls these programs. Enter confirms the path that was found, or give another.
 git [/usr/bin/git]: 
 ps [/usr/bin/ps]: 
-sh [/usr/bin/sh]: 
 Project "website" created.
 $ xp create iteration "First release"
 Iteration 1 created.
@@ -334,8 +334,9 @@ writes over an `xp-model` that you changed and did not commit.
 writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or
 discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused
 opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is
-kept in `~/.local/share/xp/.drafts/`. Set `EDITOR` to a command that waits until the file is closed, such as
-`EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
+kept in `~/.local/share/xp/.drafts/`. The editor is the one of the table `[editor]` of the configuration (see
+[Configuration](#configuration)), or else the one of `VISUAL`, or else the one of `EDITOR`. Name one that waits until
+the file is closed, such as `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
 `xp edit iteration 1` opens the folder of an iteration, and `xp edit project` that of the whole project, for an
 editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and
@@ -378,9 +379,14 @@ remote = "git@example.com:acme/other-records.git"
 [programs]
 git = "/usr/bin/git"
 ps = "/usr/bin/ps"
-sh = "/usr/bin/sh"
 # Found later, and not wanted: xp does not ask about them again.
 declined = ["/opt/other/bin/git"]
+
+# The editor that xp opens, before VISUAL and EDITOR: the program, by its name in the PATH or by its whole path,
+# and the arguments that go before the file.
+[editor]
+command = "code"
+args = ["--wait"]
 
 # Whether you accepted the hooks of each repository of records on this machine.
 [hooks]
@@ -389,12 +395,24 @@ declined = ["/opt/other/bin/git"]
 
 Changing `folder` moves nothing: move the old folder yourself.
 
+`xp` starts the editor itself, with no shell, on Linux, macOS and Windows, with the path of the file after the
+arguments. Without `[editor]` it takes `VISUAL`, or else `EDITOR`, as git does: its whole value when that is a
+program, such as `C:\Program Files\Notepad++\notepad++.exe`, and otherwise its words, split at the spaces outside
+quotes, so that `EDITOR="code --wait"` is `code` with `--wait`, and `EDITOR="'/opt/My Editor/ed' -w"` is the program
+in quotes with `-w`. Nothing else in it is read as a shell would read it: a `$HOME`, a `~`, a `|` or a `;` stays as it
+is written, and the message says so when no such program is found; name that editor by its whole path in `[editor]`.
+On Windows an editor that is a `.cmd` or a `.bat`, as `code` is, can be started only through `cmd.exe`: `xp` writes
+the line, with the path of the file in the variable `XP_EDITED_FILE`, and refuses an argument that the line cannot
+carry, one with a `%`, a `"` or a line break, or that ends in `\`, saying which. A `sh` among the `[programs]`, which
+an older `xp` confirmed to open the editor, is read and no longer used, and `xp` leaves it as it is when it writes
+that table.
+
 When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, and the next command that writes
 asks which to use. When yours is gone, it waits for you to confirm another. A script confirms with no question,
 for one program or more:
 
 ```sh
-xp edit settings --program git=/usr/bin/git --program sh=/usr/bin/sh
+xp edit settings --program git=/usr/bin/git --program ps=/usr/bin/ps
 ```
 
 The settings of a project are among the records. `xp show settings` shows where its project document, its
@@ -559,7 +577,7 @@ xp create story  # at a terminal, it asks for each field
 At a terminal, `xp create story`, `xp create spike` and `xp create bug` with nothing after them ask for each field: first what is
 needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in:
 `xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and
-Ctrl+E opens your `$EDITOR`. The item is shown before it is created, to create it, change something or give up. Ctrl+C,
+Ctrl+E opens your editor. The item is shown before it is created, to create it, change something or give up. Ctrl+C,
 Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions
 do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
 
@@ -718,5 +736,9 @@ failing formatting, `go vet` or the linter.
 GitHub Actions runs the same `mise run check` on every pull request and on every push to `master`
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
-itself. A failing check or a failing Quality Gate fails the run. GitHub gives a pull request from a
-fork no identity to sign in with, so its analysis cannot run; its check does.
+itself. Every package is built, vetted and tested on Windows too, in parts that run side by side behind one job,
+but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis; `xp`
+is not released for Windows yet. A failing
+check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
+two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
+sign in with, so its analysis cannot run; its check does.

@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — extends ADR-002 and ADR-003. Revised in place on 2026-12-16: the file of the host
-says where the records are, and `XDG_CONFIG_HOME` is followed to find that file. Revised in place on 2026-12-17: git is asked about the commits that an item names
+says where the records are, and `XDG_CONFIG_HOME` is followed to find that file. Revised in place on 2026-12-17: git is asked about the commits that an item names.
+Revised in place on 2026-12-21: the folder of the user on Windows, and the project of a checkout as Claude Code keeps it
+there
 
 ## Context
 ADR-002 says the server identifies its target from the git `origin`, which assumes the server
@@ -18,9 +20,14 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
   the process working directory,
   resolves the top level with `git rev-parse --show-toplevel` and reads `origin`. It does not use
   the protocol roots or the `CLAUDE_PROJECT_DIR` variable.
-- The records are in `~/.local/share/xp/<organization>/<repository>/`, from `HOME` alone, unless the file
-  of the host says another folder (ADR-002). `XDG_DATA_HOME` is not consulted. `XDG_CONFIG_HOME` is, to
-  find that file, as a person who sets it expects.
+- The records are in `~/.local/share/xp/<organization>/<repository>/`, unless the file of the host says another
+  folder (ADR-002). `~` is the folder of the user: `HOME`, and on Windows, where cmd and PowerShell set none,
+  `USERPROFILE` when `HOME` is not set, as for Go, git and the assistants. One function answers it for all of xp: the
+  configuration, the records, the skill and the agents, and what is read of the assistants. `XDG_DATA_HOME` is not
+  consulted. `XDG_CONFIG_HOME` is, to find that file, as a person who sets it expects.
+- What xp reads of an assistant about the checkout is found by its path, through links and with a slash at the end:
+  Claude Code keeps a project on Windows by its path with forward slashes and its drive, and there a path is the same
+  in any case of its letters (ADR-002).
 - Outside a git repository, or without an `origin`, the server refuses with an error that says
   what is missing and creates nothing. An `origin` that cannot name the repository is refused without
   showing its address, which may have a credential.

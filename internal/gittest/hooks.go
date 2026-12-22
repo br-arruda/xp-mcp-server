@@ -2,10 +2,18 @@ package gittest
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // Secret is what the gitleaks of FalsePreCommit finds, in a line where nothing allows it.
@@ -20,83 +28,237 @@ const Secret = "sesame-" + "1234"
 func FalsePreCommit(t *testing.T) (folder string) {
 	t.Helper()
 	folder = t.TempDir()
-	script := `#!/bin/sh
-if [ "$1" != run ]; then echo "$1" >> ` + folder + `/calls; exit 0; fi
-if [ -e ` + folder + `/broken ]; then echo "An unexpected error has occurred: no network"; exit 3; fi
-if [ ! -f .pre-commit-config.yaml ]; then echo "An error has occurred: no configuration"; exit 1; fi
-result=0
-staged=$(git diff --cached --name-only --no-renames --diff-filter=d)
-echo "run $(echo $staged)" >> ` + folder + `/calls
-[ ! -e ` + folder + `/meanwhile ] || sh ` + folder + `/meanwhile
-hook() {
-	case ",$SKIP," in *",$1,"*) echo "$1...Skipped"; return ;; esac
-	out=
-	$2
-	if [ -n "$out" ]; then
-		result=1
-		printf '%s\n%s\n\n%s\n\n' "$1...Failed" "- hook id: $1
-- exit code: 1" "$out"
-		! grep -q 'fail_fast: true' .pre-commit-config.yaml || exit 1
-	elif grep -q 'verbose: true' .pre-commit-config.yaml; then
-		printf '%s\n%s\n' "$1...Passed" "- hook id: $1
-- duration: 0.01s"
-	else
-		echo "$1...Passed"
-	fi
-}
-rewrite() {
-	sed "$1" "$file" > .git/fixed
-	cmp -s .git/fixed "$file" || { cat .git/fixed > "$file"; out="Fixing $file"; }
-}
-tidy() { for file in $staged; do rewrite 's/TIDY//'; done; }
-gitleaks() {
-	[ -z "$GITLEAKS_CONFIG$GITLEAKS_CONFIG_TOML" ] || return
-	for file in $staged; do
-		added=$(git diff --cached -U0 -- "$file" | grep '^+' | grep '` + Secret + `' | grep -v gitleaks:allow)
-		[ -z "$added" ] || out="$out
-Finding:     $added
-Fingerprint: $file:false-rule:$(grep -n '` + Secret + `' "$file" | grep -v gitleaks:allow | head -n 1 | cut -d: -f1)"
-	done
-}
-keys() { for file in $staged; do ! grep -q 'BEGIN.*PRIVATE KEY' "$file" || out="Private key found: $file"; done; }
-large() {
-	for file in $(git diff --cached --name-only --no-renames --diff-filter=A); do
-		size=$(($(wc -c < "$file") / 1024))
-		[ $size -le 500 ] || out="$file ($size KB) exceeds 500 KB."
-	done
-}
-foreign() { for file in $staged; do ! grep -q FOREIGN "$file" || out="$file is foreign"; done; }
-spaces() { for file in $staged; do case "$file" in *.md) rewrite 's/ *$//' ;; esac; done; }
-complain() {
-	for file in $staged; do
-		for end in .jsonc .json .yaml .yml .cjs .mjs -cli2.jsonc -cli2.yaml -cli2.cjs -cli2.mjs; do
-			config=$(dirname "$file")/.markdownlint$end
-			[ ! -f "$config" ] || echo "read $config" >> ` + folder + `/calls
-		done
-	done
-	for file in $staged; do ! grep -q COMPLAINT "$file" || out="$file complains"; done
-}
-hook tidy-of-the-person tidy
-grep -q 'complaints: first' .pre-commit-config.yaml && hook markdownlint-cli2 complain
-hook gitleaks gitleaks
-hook detect-private-key keys
-hook check-added-large-files large
-hook of-the-person foreign
-hook trailing-whitespace spaces
-hook markdownlint-cli2 complain
-exit $result
-`
-	if err := errors.Join(os.WriteFile(filepath.Join(folder, "pre-commit"), []byte(script), 0o700), os.WriteFile(filepath.Join(folder, "calls"), nil, 0o600)); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, "calls"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	standin.Program(t, filepath.Join(folder, "pre-commit"), func(call *standin.Call) standin.Then {
+		defer afterARun()
+		return standin.Exit((&falsePreCommit{Call: call, folder: folder}).run())
+	})
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return folder
+}
+
+// DuringTheHooks does the play in each run of the FalsePreCommit of the folder, after it noted its call and before
+// its hooks, as what a person or another program does meanwhile.
+func DuringTheHooks(t *testing.T, folder string, play func(call *standin.Call)) {
+	t.Helper()
+	meanwhile.Store(folder, play)
+	t.Cleanup(func() { meanwhile.Delete(folder) })
+}
+
+// A test stands here, where a run of the false pre-commit ended: its play goes on after the program was killed.
+var afterARun = func() {}
+
+var (
+	meanwhile sync.Map
+	// noting keeps whole each line of the calls, which two runs at one time may write.
+	noting sync.Mutex
+)
+
+// NoteHookCall adds a line to what HookCalls answers.
+func NoteHookCall(folder, line string) error {
+	noting.Lock()
+	defer noting.Unlock()
+	calls, err := os.OpenFile(filepath.Join(folder, "calls"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = calls.WriteString(line + "\n")
+	return errors.Join(err, calls.Close())
+}
+
+type falsePreCommit struct {
+	*standin.Call
+	folder string
+	// configuration is the .pre-commit-config.yaml of the folder where it runs.
+	configuration string
+	staged        []string
+	failed        bool
+}
+
+func (p *falsePreCommit) run() (status int) {
+	if command := strings.Join(p.Args[:min(1, len(p.Args))], ""); command != "run" {
+		return p.unless(NoteHookCall(p.folder, command))
+	}
+	if exists(filepath.Join(p.folder, "broken")) {
+		p.Say("An unexpected error has occurred: no network\n")
+		return 3
+	}
+	configuration, err := os.ReadFile(p.in(".pre-commit-config.yaml"))
+	if err != nil {
+		p.Say("An error has occurred: no configuration\n")
+		return 1
+	}
+	p.configuration = string(configuration)
+	p.staged = p.git("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=d")
+	// The play goes on after its program was killed, which would have noted no call and done nothing more.
+	if p.Gone() {
+		return 1
+	}
+	if err := NoteHookCall(p.folder, "run "+strings.Join(p.staged, " ")); err != nil {
+		return p.unless(err)
+	}
+	if play, told := meanwhile.Load(p.folder); told {
+		play.(func(*standin.Call))(p.Call)
+	}
+	hooks := []struct {
+		id    string
+		finds func() string
+	}{
+		{"tidy-of-the-person", func() string {
+			return p.rewrite(p.staged, func(line string) string { return strings.Replace(line, "TIDY", "", 1) })
+		}},
+		{"markdownlint-cli2", p.complain},
+		{"gitleaks", p.gitleaks},
+		{"detect-private-key", func() string { return p.lastWith(regexp.MustCompile("BEGIN.*PRIVATE KEY"), "Private key found: %s") }},
+		{"check-added-large-files", p.large},
+		{"of-the-person", func() string { return p.lastWith(regexp.MustCompile("FOREIGN"), "%s is foreign") }},
+		{"trailing-whitespace", func() string {
+			return p.rewrite(slices.DeleteFunc(slices.Clone(p.staged), func(file string) bool { return !strings.HasSuffix(file, ".md") }),
+				func(line string) string { return strings.TrimRight(line, " ") })
+		}},
+		{"markdownlint-cli2", p.complain},
+	}
+	for at, hook := range hooks {
+		if at == 1 && !strings.Contains(p.configuration, "complaints: first") {
+			continue
+		}
+		// What was killed at its limit goes no further.
+		if p.Gone() || p.hook(hook.id, hook.finds) {
+			return 1
+		}
+	}
+	if p.failed {
+		return 1
+	}
+	return 0
+}
+
+// unless ends well, or says why the stand-in could not do its part.
+func (p *falsePreCommit) unless(err error) (status int) {
+	if err == nil {
+		return 0
+	}
+	p.Complain("the false pre-commit: " + err.Error() + "\n")
+	return 97
+}
+
+func (p *falsePreCommit) in(file string) string { return filepath.Join(p.Dir, file) }
+
+// git answers the words of what git says where pre-commit runs, with its environment: the index is the one of xp.
+func (p *falsePreCommit) git(args ...string) []string {
+	said, err := p.Run("git", args...)
+	if err != nil {
+		p.Complain("the false pre-commit: git " + strings.Join(args, " ") + ": " + err.Error() + "\n")
+	}
+	return strings.Fields(said)
+}
+
+// hook runs one hook as pre-commit shows it, and says whether all ends there.
+func (p *falsePreCommit) hook(id string, finds func() string) (ends bool) {
+	if strings.Contains(","+p.Getenv("SKIP")+",", ","+id+",") {
+		p.Say(id + "...Skipped\n")
+		return false
+	}
+	found := finds()
+	switch {
+	case found != "":
+		p.failed = true
+		p.Say(id + "...Failed\n- hook id: " + id + "\n- exit code: 1\n\n" + found + "\n\n")
+		return strings.Contains(p.configuration, "fail_fast: true")
+	case strings.Contains(p.configuration, "verbose: true"):
+		p.Say(id + "...Passed\n- hook id: " + id + "\n- duration: 0.01s\n")
+	default:
+		p.Say(id + "...Passed\n")
+	}
+	return false
+}
+
+// rewrite changes each line of the files, and answers what a hook that fixes says of the last one that it changed.
+func (p *falsePreCommit) rewrite(files []string, fixed func(line string) string) (found string) {
+	for _, file := range files {
+		content, err := os.ReadFile(p.in(file))
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(content), "\n")
+		for at, line := range lines {
+			lines[at] = fixed(line)
+		}
+		if after := strings.Join(lines, "\n"); after != string(content) && os.WriteFile(p.in(file), []byte(after), 0o600) == nil {
+			found = "Fixing " + file
+		}
+	}
+	return found
+}
+
+// lastWith answers the message for the last of the files that has a line as the pattern.
+func (p *falsePreCommit) lastWith(pattern *regexp.Regexp, message string) (found string) {
+	for _, file := range p.staged {
+		if content, err := os.ReadFile(p.in(file)); err == nil && pattern.Match(content) {
+			found = fmt.Sprintf(message, file)
+		}
+	}
+	return found
+}
+
+func (p *falsePreCommit) gitleaks() (found string) {
+	if p.Getenv("GITLEAKS_CONFIG")+p.Getenv("GITLEAKS_CONFIG_TOML") != "" {
+		return ""
+	}
+	leaks := func(line string) bool {
+		return strings.Contains(line, Secret) && !strings.Contains(line, "gitleaks:allow")
+	}
+	for _, file := range p.staged {
+		diff, _ := p.Run("git", "diff", "--cached", "-U0", "--", file)
+		var added []string
+		for line := range strings.Lines(diff) {
+			if strings.HasPrefix(line, "+") && leaks(line) {
+				added = append(added, strings.TrimSuffix(line, "\n"))
+			}
+		}
+		if len(added) == 0 {
+			continue
+		}
+		at := ""
+		content, _ := os.ReadFile(p.in(file))
+		for number, line := range strings.Split(string(content), "\n") {
+			if leaks(line) {
+				at = strconv.Itoa(number + 1)
+				break
+			}
+		}
+		found += "\nFinding:     " + strings.Join(added, "\n") + "\nFingerprint: " + file + ":false-rule:" + at
+	}
+	return found
+}
+
+func (p *falsePreCommit) large() (found string) {
+	for _, file := range p.git("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A") {
+		if info, err := os.Stat(p.in(file)); err == nil && info.Size()/1024 > 500 {
+			found = fmt.Sprintf("%s (%d KB) exceeds 500 KB.", file, info.Size()/1024)
+		}
+	}
+	return found
+}
+
+func (p *falsePreCommit) complain() (found string) {
+	for _, file := range p.staged {
+		for _, end := range []string{".jsonc", ".json", ".yaml", ".yml", ".cjs", ".mjs", "-cli2.jsonc", "-cli2.yaml", "-cli2.cjs", "-cli2.mjs"} {
+			configuration := path.Dir(file) + "/.markdownlint" + end
+			if info, err := os.Stat(p.in(configuration)); err == nil && info.Mode().IsRegular() {
+				_ = NoteHookCall(p.folder, "read "+configuration)
+			}
+		}
+	}
+	return p.lastWith(regexp.MustCompile("COMPLAINT"), "%s complains")
 }
 
 // AcceptHooks makes the host of IsolateFromTheUser one where the hooks of the records were accepted.
 func AcceptHooks(t *testing.T) (preCommit string) {
 	t.Helper()
-	home := os.Getenv("HOME")
+	home := Home()
 	config := filepath.Join(home, ".config", "xp", "config.toml")
 	content, err := os.ReadFile(config)
 	if err != nil {

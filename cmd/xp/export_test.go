@@ -16,6 +16,8 @@ var WriteAgentContent = &writeAgentContent
 
 var InZone = inZone
 
+var Inline = inline
+
 // AnswerForms has the forms answered by a test, in place of a person at a terminal.
 func AnswerForms(t *testing.T, run func(tea.Model) error, printed io.Writer) {
 	before := findPerson

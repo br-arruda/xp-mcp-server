@@ -6,7 +6,13 @@ the hook before the push is gone, with the analysis run by hand; and on 2026-12-
 the instructions of the server say their version; and on 2026-12-20: what goes away warns for one release, and `xp setup` installs the skill and its agents in place of
 `xp install skill`, and the first command of a new build installs them again; and on 2026-12-20: the skill
 `<name>-backlog` comes with the skill; and on 2026-12-21: the files of a release are built by a job that cannot
-write, and the job that writes only publishes them
+write, and the job that writes only publishes them; and on 2026-12-21: a job runs on Windows the tests of the
+packages that pass there, and the analysis reads its coverage too; the lock of the folder of the skills is a
+file inside it on Windows; the job of the analysis fails, with no analysis, when a job that it waits for did
+not pass, and `master` requires the job `Windows` too; and on 2026-12-21: the job `Windows` builds and vets every
+package and compiles the tests of all; and on 2026-12-21: the tests of every package run on Windows, in parts side by
+side, except the ones that the workflow names, and the job `Windows` waits for the parts and always runs, so that a
+cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -20,8 +26,23 @@ from `master` with a changelog, and for the installation with mise from the rele
 - **Checks.** A workflow of GitHub Actions runs `mise run check`, the same command a person runs,
   on every pull request and on every push to `master`. A second job sends the analysis to
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
-  reads the coverage profile that job wrote. `master` requires both jobs before a merge, and a
-  release waits for both. The hooks before the commit stay; none runs before the push.
+  reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
+  On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building
+  there, and the tests of every package run, except the ones that the workflow names under the story that brings
+  each there: what xp asks of the system of Windows is proven only by a run on it. A program takes much longer to
+  start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for
+  the parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis
+  waits for it and reads that profile with the one of `check`, so that the files that only Windows compiles are
+  counted as the others, with no file left out of the analysis.
+  `master` requires the three jobs before a merge, `check`, `SonarQube` and `Windows`, and a release waits for
+  the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed or
+  was cancelled, and takes a skipped job for one that passed, also where `master` requires it. So neither
+  `Windows` nor the job of the analysis is ever skipped: both always run, also in a run that a person cancelled.
+  The job of the analysis fails with no analysis when `check` or `Windows` did not pass, cancelled or not; in a run
+  cancelled after both passed it analyses, and its result is the one of the analysis. And `Windows` is required by itself and fails when the parts did not all
+  pass, cancelled or not, for the run that is cancelled after `check` passed and while the parts still ran. The
+  jobs that build and publish a release have no such condition: they run only when all that they wait for passed,
+  so no release is built in either case.
 - **Workflows write releases,** so every action is pinned by the full commit of a released
   version and each job asks only for the permission it needs. No token of Sonar is stored: the
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
@@ -96,7 +117,7 @@ from `master` with a changelog, and for the installation with mise from the rele
   program is told by the command that the skill says updates it, with the name the program was started by and the
   name of the skill, and by the kind of build: a development build and a release leave each other's skill alone,
   even under the same names. One run at a time installs a skill, holding the folder of the skills with a lock of
-  the system; a run that finds it held leaves the update to the other and says nothing. A skill whose link xp did not make is left, and the
+  the system, which on Windows, where no folder is locked, is of the file `.xp-lock` inside it; a run that finds it held leaves the update to the other and says nothing. A skill whose link xp did not make is left, and the
   line says why and how to install it. With no skill installed nothing is installed. `xp mcp` never writes them:
   its `program_notices` say that they are of another version and the command that installs them again. A run
   with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.
@@ -164,8 +185,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- Windows is compiled by nobody and released for nobody; the binaries for macOS are built on
-  Linux and were never run by the project.
+- xp is released for nobody on Windows: every package is compiled and tested there, but for the tests that the
+  workflow names, which do not pass there yet; the binaries for macOS are built on Linux and were never run by the project.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.

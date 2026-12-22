@@ -52,7 +52,7 @@ func TestWhatThePersonTicksInTheEditorNeedsNoDayAndWhatComesFromAFileDoes(t *tes
 		t.Errorf("xp edit text --from: error output %q, exit status %d; want it refused", stderr, status)
 	}
 	for _, edit := range [][]string{{"edit", "1"}, {"edit", "text", "1"}} {
-		standInEditor(t, `sed -i 's/\[ \] (client)/[x] (client)/' "$1"`)
+		standInEditor(t, replaces(t, "", "[ ] (client)", "[x] (client)"))
 		mustRun(t, checkout, edit...)
 		if text := mustRead(t, recordPath("feature-a/it01/S001.md")); !strings.Contains(text, "\n- [x] (client) Three.\n") {
 			t.Errorf("after xp %q the file is\n%s\nwant the tick of the person", edit, text)

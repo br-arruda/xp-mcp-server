@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // checkNoBlobHas looks at every object, also those that no commit has.
@@ -94,22 +94,27 @@ func TestWhatGitIgnoresGoesWithItsSpikeWhenAnotherHostMovesItOrTakesItsNumber(t 
 	}
 }
 
+// Each is where a rule that ignores the secret of an arrival stays behind when the spike goes:
+// the folder of an iteration that gets another number goes along with it, and only another spike takes its number.
+var rulesLeftBehind = map[string][]string{
+	"another spike has its number":      {"sample/it01/.gitignore", "sample/.gitignore", ".gitignore", "sample/it01/K003/.gitignore of the number"},
+	"its iteration gets another number": {"sample/.gitignore", ".gitignore"},
+	"another host moves it":             {"sample/it01/.gitignore", "sample/.gitignore", ".gitignore"},
+}
+
 func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 	for name, arrival := range arrivals {
-		for _, outside := range []string{path(arrival.from) + "/.gitignore", "sample/.gitignore", ".gitignore", "sample/it01/K003/.gitignore of the number"} {
+		if len(rulesLeftBehind[name]) == 0 {
+			t.Errorf("no rule is left behind when %s", name)
+		}
+		for _, outside := range rulesLeftBehind[name] {
 			t.Run(name+" with the rule in "+outside, func(t *testing.T) {
 				here, there, remote := twoHosts(t)
 				arrival.before(t, here, there)
 				rule := strings.TrimPrefix(arrival.from+"/.secret", strings.TrimSuffix(outside, ".gitignore"))
 				file, isNumber := strings.CutSuffix(outside, "/K003/.gitignore of the number")
 				if isNumber {
-					if name != "another spike has its number" {
-						t.Skip("only the number changes")
-					}
 					file, rule = file+"/.gitignore", "K00[0-3]/**/.secret\nK00[0-3]/.secret"
-				}
-				if outside == path(arrival.from)+"/.gitignore" && name == "its iteration gets another number" {
-					t.Skip("the rule goes along with the iteration")
 				}
 				byHand(t, here.root, file, rule+"\n")
 				byHand(t, here.root, arrival.from+"/.secret", "SECRET")
@@ -148,20 +153,26 @@ func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 	}
 }
 
-func path(spike string) string { return filepath.ToSlash(filepath.Dir(spike)) }
+// Each says whether the secret of an arrival may also stay in the old folder when the command is killed:
+// only a spike that another host moved leaves a folder that this one goes from.
+var secretStaysBehind = map[string][]bool{
+	"another spike has its number":      {false},
+	"its iteration gets another number": {false},
+	"another host moves it":             {false, true},
+}
 
 func TestWhatGitIgnoresArrivesAlsoWhenTheCommandIsKilledHalfWay(t *testing.T) {
 	for name, arrival := range arrivals {
-		for _, stays := range []bool{false, true} {
-			if stays && name != "another host moves it" {
-				continue
-			}
+		if len(secretStaysBehind[name]) == 0 {
+			t.Errorf("nothing says where the secret is when %s", name)
+		}
+		for _, stays := range secretStaysBehind[name] {
 			here, there, remote := twoHosts(t)
 			arrival.before(t, here, there)
 			byHand(t, here.root, arrival.from+"/.gitignore", ".secret\n")
 			byHand(t, here.root, arrival.from+"/.secret", "SECRET")
 			t.Run(name, func(t *testing.T) {
-				gittest.BeforeGit(t, "read-tree -i -m", "kill -9 $PPID; exit 1")
+				gittest.BeforeGit(t, "read-tree -i -m", standin.KillTheCaller)
 				if err := syncProcess(here, remote).Run(); err == nil {
 					t.Fatal("the command was not killed")
 				}

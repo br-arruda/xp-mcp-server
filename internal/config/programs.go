@@ -12,8 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
@@ -50,11 +50,11 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	lock, err := lockFolder(filepath.Dir(file))
-	if err != nil {
-		return err
+	// A lock that cannot be taken still lets the person be told what to write.
+	held, errOfLock := lockFolder(filepath.Dir(file))
+	if errOfLock == nil {
+		defer func() { _ = held.Close() }()
 	}
-	defer func() { _ = lock.Close() }()
 	content, err := contentOf(file)
 	if err != nil {
 		return err
@@ -68,6 +68,10 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 		return nil
 	}
 	byHand := fmt.Sprintf("write it yourself in %s:\n%s", file, asked.byHand)
+	notKept := func(err error) error { return fmt.Errorf("what was confirmed could not be kept: %w; %s", err, byHand) }
+	if errOfLock != nil {
+		return notKept(errOfLock)
+	}
 
 	// The person may write the same table in ways that are not looked for here.
 	after, err := parse(file, asked.written, home)
@@ -75,27 +79,24 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 		return fmt.Errorf("the table [%s] is not written as xp writes it, so nothing was changed; %s", asked.table, byHand)
 	}
 	if err := replace(file, asked.written); err != nil {
-		return fmt.Errorf("what was confirmed could not be kept: %w; %s", err, byHand)
+		return notKept(err)
 	}
 	return nil
 }
 
-// The folder is what is locked, because the file is replaced, and one more file would be left among those of
-// the person. The system frees the lock when the process ends.
+// openLock opens what is locked for a folder.
+var openLock = lock.OpenFolder
+
+// The folder is what is locked, because the file is replaced. The system frees the lock when the process ends.
 func lockFolder(path string) (*os.File, error) {
-	folder, err := os.Open(path)
+	folder, err := openLock(path)
 	if err != nil {
 		return nil, err
 	}
-	for {
-		err := syscall.Flock(int(folder.Fd()), syscall.LOCK_EX)
-		if err == nil {
-			return folder, nil
-		}
-		if !errors.Is(err, syscall.EINTR) {
-			return nil, errors.Join(err, folder.Close())
-		}
+	if err := lock.Take(folder, lock.Alone); err != nil {
+		return nil, errors.Join(err, folder.Close())
 	}
+	return folder, nil
 }
 
 var (

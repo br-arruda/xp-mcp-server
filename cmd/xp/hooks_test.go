@@ -2,12 +2,14 @@ package main_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestATextWithASecretOpensAgainWithItsLineAndIsWrittenWithoutIt(t *testing.T) {
@@ -17,7 +19,10 @@ func TestATextWithASecretOpensAgainWithItsLineAndIsWrittenWithoutIt(t *testing.T
 			checkout := gittest.NewCheckout(t, origin)
 			projectWithAStory(t, checkout, "feature-a")
 			gittest.AcceptHooks(t)
-			seen := editorOfManyOpenings(t, `printf '\n%s\n' '`+gittest.Secret+`' >> "$1"`, `sed -i '$d' "$1"`)
+			seen := editorOfManyOpenings(t, adds(t, "", "\n"+gittest.Secret+"\n"), rewrites(t, "", func(text string) string {
+				whole := strings.TrimSuffix(text, "\n")
+				return whole[:strings.LastIndex(whole, "\n")+1]
+			}))
 
 			printed, status := atATerminal(t, checkout, "", command)
 
@@ -38,7 +43,7 @@ func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing
 	checkout := projectToEdit(t)
 	gittest.AcceptHooks(t)
 	before := countCommits(t)
-	standInEditor(t, changeOne+`echo '`+gittest.Secret+`' >> "$1/K004/probe.py"`)
+	standInEditor(t, changeOne(t), adds(t, "K004/probe.py", gittest.Secret+"\n"))
 
 	_, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
@@ -52,7 +57,13 @@ func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing
 }
 
 func TestSetupDownloadsWhatAnAcceptedConfigurationNeedsAndTurnsOffHooksThatCannotRun(t *testing.T) {
-	checkout, root, calls := onANewHostWith(t, `[ ! -e "$0.off" ] || { echo no network; exit 3; }`)
+	checkout, root, calls := onANewHostWith(t, func(call *standin.Call) standin.Then {
+		if _, err := os.Stat(call.Program + ".off"); err != nil {
+			return standin.GoOn
+		}
+		call.Say("no network\n")
+		return standin.Exit(3)
+	})
 	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	mustWrite(t, preCommitOf(t)+".off", "")

@@ -10,17 +10,18 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
+	"sync"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 var binary string
 
 func TestMain(m *testing.M) {
-	os.Exit(runWithBuiltBinary(m))
+	os.Exit(standin.During(func() int { return runWithBuiltBinary(m) }))
 }
 
 // A test that reaches the editor without setting its own fails at once instead of opening the
@@ -32,21 +33,23 @@ func runWithBuiltBinary(m *testing.M) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	editor := filepath.Join(dir, "editor")
-	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho 'a test reached the editor without setting its own' >&2\nexit 97\n"), 0o700); err != nil {
+	editor, stop, err := standin.OutsideATest(filepath.Join(dir, "editor"), standin.Fail("a test reached the editor without setting its own\n", 97))
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	defer stop()
 	temporary := filepath.Join(dir, "tmp")
 	if err := os.Mkdir(temporary, 0o700); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := errors.Join(os.Setenv("EDITOR", editor), os.Setenv("TMPDIR", temporary)); err != nil {
+	// VISUAL comes before EDITOR, and would be the editor of the person.
+	if err := errors.Join(os.Unsetenv("VISUAL"), os.Setenv("EDITOR", editor), os.Setenv("TMPDIR", temporary)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	binary = filepath.Join(dir, "xp")
+	binary = filepath.Join(dir, standin.Named("xp"))
 	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "building xp: %v\n%s", err, output)
 		return 1
@@ -265,7 +268,7 @@ func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWri
 		byPerson                       func(t *testing.T) []string
 	}{
 		{"a story edited in the editor", "story", "S001.md", storyText, func(t *testing.T) []string {
-			standInEditor(t, `printf 'Person.\n' >> "$1"`)
+			standInEditor(t, adds(t, "", "Person.\n"))
 			return []string{"edit", "text", "story", "1"}
 		}},
 		{"an iteration edited from a file", "iteration", "iteration.md", "", func(t *testing.T) []string {
@@ -313,27 +316,27 @@ func TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeep
 	projectWithAStory(t, checkout, "feature-a")
 	story := recordPath("feature-a/it01/S001.md")
 	session := startServer(t, checkout)
-	opened, saving := filepath.Join(t.TempDir(), "opened"), filepath.Join(t.TempDir(), "saving")
-	for _, fifo := range []string{opened, saving} {
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	standInEditor(t, `echo > `+opened+`; cat `+saving+` > /dev/null; printf 'Person.\n' >> "$1"`)
+	// The editor is open until the test lets the person save.
+	opened, saving := make(chan struct{}), make(chan struct{})
+	open := sync.OnceFunc(func() { close(opened) })
+	save := sync.OnceFunc(func() { close(saving) })
+	standInEditor(t, func(*standin.Call) int {
+		open()
+		<-saving
+		return 0
+	}, adds(t, "", "Person.\n"))
+	// The stand-in waits for its edits when it goes, and this one would wait for a test that failed before it saved.
+	t.Cleanup(save)
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary, "edit", "text", "1")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = checkout, &stdout, &stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.ReadFile(opened); err != nil {
-		t.Fatal(err)
-	}
+	<-opened
 	read := decode(t, callTool(t, session, "read_text", map[string]any{"number": 1}))
 	callTool(t, session, "change_text", map[string]any{"number": 1, "text": storyText + "Assistant.\n", "version": read["version"]})
-	if err := os.WriteFile(saving, nil, 0); err != nil {
-		t.Fatal(err)
-	}
+	save()
 
 	err := cmd.Wait()
 

@@ -4,10 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
 )
 
 const (
@@ -79,7 +82,7 @@ func TestClaudeCodeIsNotListedWhenAServerRunsThisProgramInAnyPlaceItReads(t *tes
 		t.Run(test.name, func(t *testing.T) {
 			machine := aMachine(t, "claude")
 			path := strings.ReplaceAll(filepath.Join(machine.Home, test.file), filepath.Join(machine.Home, "REPOSITORY"), machine.Repository)
-			write(t, path, strings.ReplaceAll(test.content, "REPOSITORY", machine.Repository))
+			write(t, path, strings.ReplaceAll(test.content, "REPOSITORY", keyOf(machine.Repository)))
 
 			checkSteps(t, machine)
 		})
@@ -131,7 +134,7 @@ func TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 	settings := filepath.Join(machine.Home, ".claude", "settings.json")
 	write(t, settings, `{"disabledMcpjsonServers": ["xp"]}`)
 	checkSteps(t, machine, handover.Step{What: "open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
-		State: handover.Disabled, Command: `"${EDITOR:-vi}" ` + settings})
+		State: handover.Disabled, Command: map[bool]string{true: "notepad ", false: "vi "}[runtime.GOOS == "windows"] + shell.Word(settings)})
 }
 
 func TestCodexIsInstalledWhenThePATHFindsItOrItsHomeHasMoreThanTheAgentsOfXP(t *testing.T) {
@@ -239,8 +242,12 @@ func TestTheRepositoryOfAFolderIsTheNearestThatHoldsGit(t *testing.T) {
 func TestAPathOrANameThatTheShellWouldSplitIsQuotedInTheCommand(t *testing.T) {
 	machine := aMachine(t, "claude", "codex")
 	machine.Name, machine.Command = "xp-dev", "/home/ana/with space/it's/xp-dev"
-
 	quoted := `'/home/ana/with space/it'\''s/xp-dev'`
+	if runtime.GOOS == "windows" {
+		machine.Command = `C:\Users\ana\with space\it's\xp-dev.exe`
+		quoted = `"` + machine.Command + `"`
+	}
+
 	checkSteps(t, machine, missing("register xp-dev in Claude Code", "claude mcp add --scope user xp-dev -- "+quoted+" mcp"),
 		missing("register xp-dev in Codex", "codex mcp add xp-dev -- "+quoted+" mcp"))
 }
@@ -248,13 +255,13 @@ func TestAPathOrANameThatTheShellWouldSplitIsQuotedInTheCommand(t *testing.T) {
 func TestAServerOfClaudeCodeThatIsTurnedOffIsToldHowToTurnItOn(t *testing.T) {
 	ofThePerson := aMachine(t, "claude")
 	write(t, filepath.Join(ofThePerson.Home, ".claude.json"), `{"mcpServers": {"records": {"command": "xp", "args": ["mcp"]}},
-		"projects": {"`+ofThePerson.Repository+`": {"disabledMcpServers": ["records"]}}}`)
+		"projects": {"`+keyOf(ofThePerson.Repository)+`": {"disabledMcpServers": ["records"]}}}`)
 	checkSteps(t, ofThePerson, handover.Step{What: "turn on the server records of xp, turned off in this project, in the panel of Claude Code",
 		State: handover.Disabled, Command: "/mcp"})
 
 	ofTheProject := aMachine(t, "claude")
 	write(t, filepath.Join(ofTheProject.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
-	write(t, filepath.Join(ofTheProject.Home, ".claude.json"), `{"projects": {"`+ofTheProject.Repository+`": {"disabledMcpjsonServers": ["xp"]}}}`)
+	write(t, filepath.Join(ofTheProject.Home, ".claude.json"), `{"projects": {"`+keyOf(ofTheProject.Repository)+`": {"disabledMcpjsonServers": ["xp"]}}}`)
 	checkSteps(t, ofTheProject, handover.Step{What: "approve again the server xp of .mcp.json, which you refused, as Claude Code asks at its next start",
 		State: handover.Disabled, Command: "claude mcp reset-project-choices"})
 }
@@ -272,8 +279,12 @@ const serverOfCodex = "[mcp_servers.xp]\ncommand = \"xp\"\nargs = [\"mcp\"]\n"
 
 // trusted is what the configuration of Codex of the person has of a repository that the person trusts.
 func trusted(repository string) string {
-	return "\n[projects.\"" + repository + "\"]\ntrust_level = \"trusted\"\n"
+	return "\n[projects." + strconv.Quote(repository) + "]\ntrust_level = \"trusted\"\n"
 }
+
+// keyOf is the key of a project in .claude.json: Claude Code writes its path with forward slashes, and on Windows
+// with its drive.
+func keyOf(repository string) string { return filepath.ToSlash(repository) }
 
 func TestTheConfigurationOfCodexOfAProjectThatThePersonTrustsIsReadOverTheirs(t *testing.T) {
 	registered := aMachine(t, "codex")
@@ -313,7 +324,7 @@ func TestTheConfigurationOfCodexOfAProjectThatThePersonTrustsIsReadOverTheirs(t 
 func TestTheConfigurationOfCodexOfAProjectThatThePersonDoesNotTrustIsNotRead(t *testing.T) {
 	for _, trust := range []string{"", "\n[projects.\"REPOSITORY\"]\ntrust_level = \"untrusted\"\n", "\n[projects.\"/elsewhere\"]\ntrust_level = \"trusted\"\n"} {
 		turnedOn := aMachine(t, "codex")
-		trust = strings.ReplaceAll(trust, "REPOSITORY", turnedOn.Repository)
+		trust = strings.ReplaceAll(trust, `"REPOSITORY"`, strconv.Quote(turnedOn.Repository))
 		ofThePerson := filepath.Join(turnedOn.Home, ".codex", "config.toml")
 		write(t, ofThePerson, serverOfCodex+"enabled = false\n"+trust)
 		write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\nenabled = true\n")
@@ -321,7 +332,7 @@ func TestTheConfigurationOfCodexOfAProjectThatThePersonDoesNotTrustIsNotRead(t *
 			State: handover.Disabled, Command: "enabled = true"})
 
 		registered := aMachine(t, "codex")
-		write(t, filepath.Join(registered.Home, ".codex", "config.toml"), strings.ReplaceAll(trust, turnedOn.Repository, registered.Repository))
+		write(t, filepath.Join(registered.Home, ".codex", "config.toml"), strings.ReplaceAll(trust, strconv.Quote(turnedOn.Repository), strconv.Quote(registered.Repository)))
 		write(t, filepath.Join(registered.Repository, ".codex", "config.toml"), serverOfCodex)
 		checkSteps(t, registered, missing("register xp in Codex", codexCommand))
 	}
@@ -359,7 +370,7 @@ func TestTheProjectOfClaudeCodeIsFoundThroughALinkAndWithASlashAtTheEnd(t *testi
 	if err := os.Symlink(machine.Repository, link); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(machine.Home, ".claude.json"), `{"projects": {"`+machine.Repository+`/": {"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}}}`)
+	write(t, filepath.Join(machine.Home, ".claude.json"), `{"projects": {"`+keyOf(machine.Repository)+`/": {"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}}}`)
 	machine.Repository = link
 
 	checkSteps(t, machine)
@@ -386,6 +397,7 @@ func TestATableOfAliasesOfVersionsIsReadAndIsNotXP(t *testing.T) {
 
 func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThatRefusesIt(t *testing.T) {
 	machine := aMachine(t, "claude")
+	machine.Editor = []string{filepath.Join(machine.Home, "my editor", "code"), "--wait"}
 	write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
 	refused := `{"disabledMcpjsonServers": ["xp"]}`
 	local, shared, user := filepath.Join(machine.Repository, ".claude", "settings.local.json"),
@@ -396,7 +408,7 @@ func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThat
 
 	takeOut := func(file string) handover.Step {
 		return handover.Step{What: "open " + file + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
-			State: handover.Disabled, Command: `"${EDITOR:-vi}" ` + file}
+			State: handover.Disabled, Command: shell.Word(machine.Editor[0]) + " --wait " + shell.Word(file)}
 	}
 	checkSteps(t, machine, takeOut(local), takeOut(shared))
 
@@ -410,7 +422,7 @@ func TestAFileOfSettingsThatCannotBeReadMakesTheServerOfTheProjectUnknown(t *tes
 	for _, settings := range []string{"REPOSITORY/.claude/settings.local.json", "REPOSITORY/.claude/settings.json", "HOME/.claude/settings.json"} {
 		machine := aMachine(t, "claude")
 		write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
-		file := strings.NewReplacer("REPOSITORY", machine.Repository, "HOME", machine.Home).Replace(settings)
+		file := filepath.FromSlash(strings.NewReplacer("REPOSITORY", machine.Repository, "HOME", machine.Home).Replace(settings))
 		write(t, file, `{"disabledMcpjsonServers": [`)
 
 		steps := machine.Steps()
@@ -427,7 +439,7 @@ func TestAFileOfSettingsThatCannotBeReadMakesTheServerOfTheProjectUnknown(t *tes
 func TestOfTwoKeysOfTheSameFolderTheOneWrittenAsTheRepositoryIsRead(t *testing.T) {
 	machine := aMachine(t, "claude")
 	write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}, "projects": {
-		"`+machine.Repository+`": {"disabledMcpServers": ["xp"]}, "`+machine.Repository+`/": {}}}`)
+		"`+keyOf(machine.Repository)+`": {"disabledMcpServers": ["xp"]}, "`+keyOf(machine.Repository)+`/": {}}}`)
 
 	for range 20 {
 		checkSteps(t, machine, handover.Step{What: "turn on the server xp of xp, turned off in this project, in the panel of Claude Code",
@@ -471,13 +483,33 @@ func TestARepositoryWithOnlyToolVersionsIsToldNothingOfMise(t *testing.T) {
 }
 
 func TestARepositoryWhosePathHasMarksOfAPatternFindsItsFilesOfMise(t *testing.T) {
-	for _, name := range []string{"re[po]", "re*po", "re?po"} {
+	names := []string{"re[po]", `re\[po]`}
+	if runtime.GOOS != "windows" {
+		// Windows takes neither in a name.
+		names = append(names, "re*po", "re?po")
+	}
+	for _, name := range names {
 		machine := aMachine(t)
 		machine.Repository = filepath.Join(machine.Repository, name)
 		write(t, filepath.Join(machine.Repository, "mise.toml"), "[tools]\ngo = \"1.27\"\n")
 
 		if steps := machine.Steps(); len(steps) != 1 {
 			t.Errorf("in %s, the steps are %#v, want to declare xp", machine.Repository, steps)
+		}
+	}
+}
+
+func TestTheProjectOfClaudeCodeIsFoundByTheKeyThatClaudeCodeWritesForIt(t *testing.T) {
+	machine := aMachine(t, "claude")
+	keys := []string{keyOf(machine.Repository)}
+	if runtime.GOOS == "windows" {
+		// The drive and the folders in another case of their letters are the same on Windows.
+		keys = append(keys, strings.ToLower(keyOf(machine.Repository)), strings.ToUpper(keyOf(machine.Repository)))
+	}
+	for _, key := range keys {
+		write(t, filepath.Join(machine.Home, ".claude.json"), `{"projects": {`+strconv.Quote(key)+`: {"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}}}`)
+		if steps := machine.Steps(); len(steps) != 0 {
+			t.Errorf("with the project kept as %s, the steps are %#v, want none", key, steps)
 		}
 	}
 }

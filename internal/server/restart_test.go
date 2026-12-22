@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,24 +9,25 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
+// standInOf puts at the path, as an installation does, a stand-in of xp that says it is of the build.
 func standInOf(t *testing.T, path, build string) {
 	t.Helper()
-	next := path + ".next"
-	if err := os.WriteFile(next, []byte("#!/bin/sh\necho \"xp "+build+", which writes the records up to model 2\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(next, path); err != nil {
-		t.Fatal(err)
-	}
+	next := standin.Put(t, path+".next")
+	next.When("", func(call *standin.Call) standin.Then {
+		call.Say("xp " + build + ", which writes the records up to model 2\n")
+		return standin.Exit(0)
+	})
+	next.MoveTo(path)
 }
 
 func TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway(t *testing.T) {
 	server.ToolsGoingAway["read_item"] = deprecation.GoingAway{What: "read_item", InPlaceOf: "read_text", RemovedIn: "0.10.0"}
 	t.Cleanup(func() { delete(server.ToolsGoingAway, "read_item") })
 	gittest.IsolateFromTheUser(t)
-	started := filepath.Join(t.TempDir(), "xp")
+	started := standin.Named(filepath.Join(t.TempDir(), "xp"))
 	standInOf(t, started, "0.8.0")
 	program.WatchSelf(started, "0.8.0")
 	// A path that is gone gives no notice to the tests that come after.

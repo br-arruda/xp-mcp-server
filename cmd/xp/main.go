@@ -44,10 +44,10 @@ projects, iterations and items with csv or tsv.
   create story                           create a pending story in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
   create spike                           create a pending spike in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
   create bug                             create a pending bug in an iteration, which comes before every story and spike, asking in the same way
-  edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in $EDITOR
-  edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in $EDITOR, or write it from a file
-  edit iteration                         open in $EDITOR the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
-  edit project                           open in $EDITOR the folder of the project, with all its iterations; a file moved to another one is the item moved
+  edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in your editor
+  edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in your editor, or write it from a file
+  edit iteration                         open in your editor the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
+  edit project                           open in your editor the folder of the project, with all its iterations; a file moved to another one is the item moved
   edit settings                          change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
   move [story|spike|bug]                 move a pending story, spike or bug to another open iteration
   status [story|spike|bug]               change the status of a story, a spike or a bug

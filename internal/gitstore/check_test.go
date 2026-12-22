@@ -7,11 +7,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 const ofRepository = "acme/repo/"
@@ -69,9 +72,9 @@ func TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule(t 
 		text string
 		says []string
 	}{
-		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{story + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
-		"a private key":        {"\n" + key(), []string{story + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml, and run xp setup --only hooks,"}},
-		"a large file":         {strings.Repeat("a\n", 300*1024), []string{"sample/it01/S002.md: the file has 600 KB, more than the 500 KB"}},
+		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{filepath.FromSlash(story) + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
+		"a private key":        {"\n" + key(), []string{filepath.FromSlash(story) + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml, and run xp setup --only hooks,"}},
+		"a large file":         {strings.Repeat("a\n", 300*1024), []string{filepath.FromSlash("sample/it01/S002.md") + ": the file has 600 KB, more than the 500 KB"}},
 		"a hook of the person": {"\nFOREIGN\n", []string{"the hook of-the-person says:\n" + ofRepository + story + " is foreign"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -144,7 +147,7 @@ func TestTheConfigurationOfGitAndOfGitleaksOfThePersonChangesNothingInTheCheck(t
 			store, root, _ := withHooks(t)
 			set(t)
 
-			checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), story+":9: ", "false-rule")
+			checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), filepath.FromSlash(story)+":9: ", "false-rule")
 		})
 	}
 }
@@ -264,7 +267,8 @@ func TestWhatThePersonSavesWhileTheHooksRunIsNotLostNorCommittedUnseen(t *testin
 	store, root, preCommit := withHooks(t)
 	byHand(t, root, story, before+"by hand\n")
 	file := filepath.Join(root, ofRepository, story)
-	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "rm "+preCommit+"/meanwhile; echo 'later  ' >> "+file+"\n")
+	var once sync.Once
+	gittest.DuringTheHooks(t, preCommit, func(*standin.Call) { once.Do(func() { addByHand(t, file, "later  \n") }) })
 
 	mustWrite(t, store, "other", "sample/it01/S002.md", before)
 
@@ -327,14 +331,17 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 		}, "no configuration"},
 		"it takes too long": {func(t *testing.T, _, preCommit string) {
 			gitstore.HooksTakeOnly(t, 100)
-			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 20\n")
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { call.Sleep(20 * time.Second) })
 		}, "did not end in the 100ms that a write has for all of it; try again first, since the first run after a download is slower"},
 		"each time is short but not all": {func(t *testing.T, root, preCommit string) {
 			gitstore.HooksTakeOnly(t, 1500)
-			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"; sleep 0.5\n")
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) {
+				addByHand(t, filepath.Join(call.Dir, ofRepository, story), "x \n")
+				call.Sleep(500 * time.Millisecond)
+			})
 		}, "did not end in"},
 		"they never agree": {func(t *testing.T, _, preCommit string) {
-			gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "echo 'x ' >> "+ofRepository+story+"\n")
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { addByHand(t, filepath.Join(call.Dir, ofRepository, story), "x \n") })
 		}, "go on changing the files, each time that they run; correct them in .pre-commit-config.yaml, and run xp setup --only hooks,"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -354,7 +361,7 @@ func TestTheLimitOfTheHooksCountsOnlyTheTimeThatTheyRun(t *testing.T) {
 	store, root, _ := withHooks(t)
 	gitstore.HooksTakeOnly(t, 2000)
 	// What git does under the lock before the hooks takes as long as a loaded machine may.
-	gittest.BeforeGit(t, "--allow-empty --message", "sleep 3")
+	gittest.BeforeGit(t, "--allow-empty --message", standin.Take(3*time.Second))
 
 	mustWrite(t, store, "more", story, before+"more  \n")
 
@@ -366,7 +373,7 @@ func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderOneLock(t *testing.T) {
 	byHand(t, root, story, before+"by hand\n")
 	other := "sample/it01/S002.md"
 	gitstore.HooksTakeOnly(t, 3500)
-	gittest.WriteFile(t, filepath.Join(preCommit, "meanwhile"), "sleep 2\n")
+	gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { call.Sleep(2 * time.Second) })
 
 	err := write(store, "other", other, before)
 
@@ -378,8 +385,7 @@ func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderOneLock(t *testing.T) {
 
 func onlyGit(t *testing.T) string {
 	t.Helper()
-	first, _, _ := strings.Cut(strings.SplitAfterN(os.Getenv("PATH"), ":", 2)[1], ":")
-	return first
+	return filepath.SplitList(os.Getenv("PATH"))[1]
 }
 
 func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll(t *testing.T) {
@@ -395,7 +401,7 @@ func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSends
 
 	out := here.Sync()
 
-	checkHooksRefuse(t, here.root, errors.New(out.Reason), story+":10: ", "false-rule")
+	checkHooksRefuse(t, here.root, errors.New(out.Reason), filepath.FromSlash(story)+":10: ", "false-rule")
 	if now := gittest.Git(t, remote, "rev-parse", "main"); now != was {
 		t.Error("something was sent")
 	}
@@ -433,4 +439,16 @@ func TestTheConclusionOfAMergeChecksWhatThisHostBringsAndNotWhatArrived(t *testi
 	}
 	checkContent(t, here.root, story, arrived+"\nsolved\n")
 	checkStatus(t, here.root, "")
+}
+
+// addByHand adds to the end of a file, as a person who saves it meanwhile.
+func addByHand(t *testing.T, file, more string) {
+	t.Helper()
+	content, err := os.ReadFile(file)
+	if err == nil {
+		err = os.WriteFile(file, append(content, more...), 0o600)
+	}
+	if err != nil {
+		t.Error(err)
+	}
 }

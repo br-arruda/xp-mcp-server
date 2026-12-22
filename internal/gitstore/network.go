@@ -13,11 +13,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 
+	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
 // They would lead git to another repository, or leave it waiting for an answer.
@@ -53,17 +54,8 @@ func (s Store) reach(ctx context.Context, variables, args []string) error {
 		"-c", "core.fsync=committed,reference",
 	}, args...)...)
 	cmd.Dir, cmd.Env = s.root, variables
-	// Without a terminal, nothing that git starts can ask the person there; and the whole group ends
-	// together, because a connection that hangs is of a child of git.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
-	// A connection of ssh that is kept for the next command keeps the output of git open.
-	cmd.WaitDelay = time.Second
-	_, err := runCommand(cmd, args[0])
+	_, err := runUnder(tree.AskThenKill, cmd, args[0])
 	if ctx.Err() != nil {
-		if cmd.Process != nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		}
 		return errNoAnswer
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
@@ -80,8 +72,8 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 	if command == "" {
 		cmd := program.Command(context.Background(), "git", "config", "--get", "core.sshCommand")
 		cmd.Dir, cmd.Env = s.root, variables
-		given, _ := cmd.Output()
-		command = strings.TrimSpace(string(given))
+		given, _ := runCommand(cmd, "config")
+		command = strings.TrimSpace(given)
 	}
 	if command == "" && os.Getenv("GIT_SSH") != "" {
 		return ""
@@ -280,11 +272,11 @@ func (s Store) networkLock(wait bool) (*os.File, error) {
 		return nil, err
 	}
 	for deadline := time.Now().Add(lockLimit); ; {
-		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err := lock.Try(file, lock.Alone)
 		if err == nil {
 			return file, nil
 		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+		if !errors.Is(err, lock.ErrHeld) {
 			return nil, errors.Join(err, file.Close())
 		}
 		if !wait || time.Now().After(deadline) {

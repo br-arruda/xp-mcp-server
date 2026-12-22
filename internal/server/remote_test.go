@@ -26,7 +26,7 @@ func hosts(t *testing.T) (session *mcp.ClientSession, remote, folder string, on 
 	session = connect(t, gittest.NewCheckout(t, origin))
 	folder = t.TempDir()
 	on = func(name string) {
-		t.Setenv("HOME", filepath.Join(folder, name))
+		gittest.UseHome(t, filepath.Join(folder, name))
 		t.Setenv("XP_HOST", name)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(folder, name, "config"))
 		if err := os.MkdirAll(filepath.Join(folder, name, "config/xp"), 0o700); err != nil {

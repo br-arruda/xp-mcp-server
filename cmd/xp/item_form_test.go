@@ -6,12 +6,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +21,7 @@ import (
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // presses is a person who presses keys, given as a text with the name of the others between < and >. Nothing of it
@@ -324,8 +325,13 @@ func TestARefusalAtTheCreationGoesBackToTheFormWithEverythingFilledIn(t *testing
 					}
 					return
 				}
-				once := filepath.Join(t.TempDir(), "failed")
-				gittest.BeforeGit(t, "commit", "[ -e '"+once+"' ] || { touch '"+once+"'; echo 'no space left' >&2; exit 1; }")
+				var failed atomic.Bool
+				gittest.BeforeGit(t, "commit", func(call *standin.Call) standin.Then {
+					if failed.Swap(true) {
+						return standin.GoOn
+					}
+					return standin.Fail("no space left\n", 1)(call)
+				})
 			}
 
 			stdout, _, status := runXP(t, checkout, "create", "story")
@@ -346,7 +352,7 @@ func TestARefusalAtTheCreationGoesBackToTheFormWithEverythingFilledIn(t *testing
 
 func TestALongTextGoesOnAndALineEndOfAnotherSystemIsOne(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `printf -- '- Zero\r\n- One\r\n' > "$1"`)
+	standInEditor(t, writes(t, "", "- Zero\r\n- One\r\n"))
 	lines := strings.Repeat("<enter>- x", 120)
 	person := answeredWith(t, "Sign in<enter><ctrl+e><enter><paste>"+lines+"<tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
@@ -494,7 +500,12 @@ func atAScreen(t *testing.T, checkout, args string, answers ...[2]string) (statu
 
 func TestATextIsWrittenInTheEditorOfThePersonWithItsArguments(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `[ "$1" = --wait ] && printf '%s\n' '- One' '- Two, with	a tab' > "$2"`)
+	standInEditor(t, func(call *standin.Call) int {
+		if len(call.Args) != 2 || call.Args[0] != "--wait" {
+			return 1
+		}
+		return writes(t, "", "- One\n- Two, with\ta tab\n")(call)
+	})
 	t.Setenv("EDITOR", os.Getenv("EDITOR")+" --wait")
 	person := answeredWith(t, "Sign in<enter>Zero<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
@@ -511,12 +522,13 @@ func TestATextIsWrittenInTheEditorOfThePersonWithItsArguments(t *testing.T) {
 
 func TestAnEditorThatFailsIsToldInTheFormWhichKeepsTheText(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, "exit 3")
+	standInEditor(t, endsWith(3))
 	person := answeredWith(t, "Sign in<enter>One<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
 	stdout, _, _ := runXP(t, checkout, "create", "story")
 
-	person.checkSeen("the editor failed: exit status 3", "your text is kept in ")
+	// The path is on a line of its own when a long one has no - to break at, as on Windows.
+	person.checkSeen("the editor failed: exit status 3", "your text is kept in")
 	if got := readItem(t, checkout, "3"); stdout != "Story 3 created in iteration 2.\n" || got.AcceptanceCriteria != "- [ ] One" {
 		t.Errorf("printed %q, and the criteria are %q", stdout, got.AcceptanceCriteria)
 	}
@@ -524,7 +536,7 @@ func TestAnEditorThatFailsIsToldInTheFormWhichKeepsTheText(t *testing.T) {
 
 func TestAnEditorThatTakesTheFileAwayLeavesTheTextInTheForm(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `rm "$1"`)
+	standInEditor(t, removes(t, ""))
 	person := answeredWith(t, "Sign in<enter>One<ctrl+e><tab><enter>"+"<enter><enter><enter><enter><enter><enter>"+"<enter>")
 
 	runXP(t, checkout, "create", "story")
@@ -541,9 +553,14 @@ func TestAnEditorThatTakesTheFileAwayLeavesTheTextInTheForm(t *testing.T) {
 
 func TestAtATerminalTheFormIsShownLeavesItsPlaceToTheEditorAndComesBack(t *testing.T) {
 	checkout := projectToAskIn(t)
-	standInEditor(t, `[ -t 0 ] && [ -t 1 ] && printf '%s\n' 'Written' > "$1"`)
+	standInEditor(t, func(call *standin.Call) int {
+		if !call.AtATerminal {
+			return 1
+		}
+		return writes(t, "", "Written\n")(call)
+	})
 
-	status := atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e $EDITOR", "\x05"},
+	status := atAScreen(t, checkout, "create story", [2]string{"enter next", "Sign in\r"}, [2]string{"ctrl+e your editor", "\x05"},
 		[2]string{"Written", "\x03"}, [2]string{"What you wrote is lost", "\x03"})
 
 	if status != 130 {
@@ -559,7 +576,7 @@ func TestWithNoEditorTheKeyIsNotOfferedAndTheFormGoesOn(t *testing.T) {
 
 	stdout, _, _ := runXP(t, checkout, "create", "story")
 
-	if stdout != "Story 3 created in iteration 2.\n" || strings.Contains(person.seen.String(), "EDITOR") {
+	if stdout != "Story 3 created in iteration 2.\n" || strings.Contains(person.seen.String(), "ctrl+e") {
 		t.Errorf("printed %q; what was seen ends with\n%s", stdout, person.end())
 	}
 }

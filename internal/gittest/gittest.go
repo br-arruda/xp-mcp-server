@@ -6,10 +6,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // IsolateFromTheUser answers the home of a host that was set up, with its git confirmed and the hooks of the records
@@ -28,7 +33,7 @@ func IsolateFromTheUser(t *testing.T) (home string) {
 func IsolateOnANewHost(t *testing.T) (home string) {
 	t.Helper()
 	home = t.TempDir()
-	t.Setenv("HOME", home)
+	UseHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "xdg-data"))
 	t.Setenv("XP_HOST", "laptop")
@@ -38,15 +43,91 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	// No test leaves this host: what is not a folder or a server of the test itself is refused by git.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:http")
-	// The path of git stays the same when BeforeGit changes what is there.
 	folder := t.TempDir()
-	if err := os.Symlink(pathOfGit(t), filepath.Join(folder, "git")); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+	putGit(t, folder)
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	// What an earlier test of the same process read does not hold for this one.
 	program.Use(program.Choice{})
 	return home
+}
+
+// UseHome makes the folder the one of the user, by each name that the system and its programs ask it by. On Windows
+// HOME is not set, as in cmd and PowerShell.
+func UseHome(t *testing.T, home string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Setenv("HOME", home)
+		return
+	}
+	t.Setenv("HOME", "")
+	if err := os.Unsetenv("HOME"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("USERPROFILE", home)
+	// git looks for its home there before USERPROFILE.
+	t.Setenv("HOMEDRIVE", filepath.VolumeName(home))
+	t.Setenv("HOMEPATH", strings.TrimPrefix(home, filepath.VolumeName(home)))
+}
+
+// Drive is what a whole path starts with before its first slash: C: on Windows, and nothing elsewhere.
+func Drive() string {
+	if runtime.GOOS == "windows" {
+		return "C:"
+	}
+	return ""
+}
+
+// Whole is the whole path of this system for one written from /.
+func Whole(path string) string { return filepath.FromSlash(Drive() + path) }
+
+// Home is the folder of the user, as xp finds it, or nothing where it is not set.
+func Home() string {
+	home, _ := userhome.Folder()
+	return home
+}
+
+// gitOfATest is the git that IsolateOnANewHost put in a folder of a test.
+type gitOfATest struct {
+	real string
+	// before is what stands in its place while something comes before it, and always where a link does not do.
+	before *standin.StandIn
+	plays  int
+}
+
+var gits = struct {
+	sync.Mutex
+	byPath map[string]*gitOfATest
+}{byPath: map[string]*gitOfATest{}}
+
+func gitAt(path string) *gitOfATest {
+	gits.Lock()
+	defer gits.Unlock()
+	return gits.byPath[path]
+}
+
+// putGit gives the test a git of its own path, which stays the same when BeforeGit changes what is there.
+func putGit(t *testing.T, folder string) {
+	t.Helper()
+	mine := &gitOfATest{real: pathOfGit(t)}
+	if earlier := gitAt(mine.real); earlier != nil {
+		mine.real = earlier.real
+	}
+	path := filepath.Join(folder, "git")
+	if runtime.GOOS == "windows" {
+		// A link to the git of Windows does not find the rest of its installation, and asks for a privilege.
+		mine.before = standin.Put(t, path).Before(mine.real)
+		path = mine.before.Path()
+	} else if err := os.Symlink(mine.real, path); err != nil {
+		t.Fatal(err)
+	}
+	gits.Lock()
+	gits.byPath[path] = mine
+	gits.Unlock()
+	t.Cleanup(func() {
+		gits.Lock()
+		delete(gits.byPath, path)
+		gits.Unlock()
+	})
 }
 
 // Programs is the end of the config.toml of IsolateFromTheUser, with the git of the test and the answer about the hooks.
@@ -94,23 +175,48 @@ func Git(t *testing.T, dir string, args ...string) string {
 	return string(output)
 }
 
-// BeforeGit runs a script before each git whose arguments have the words given, which the test or a process of
-// it calls. It is for a test that is isolated from the user.
-func BeforeGit(t *testing.T, command, script string) {
+// BeforeGit does the play before each git whose arguments have the words given, which the test or a process of it
+// calls; "*" is every git. It is for a test that is isolated from the user.
+func BeforeGit(t *testing.T, command string, play standin.Play) {
 	t.Helper()
-	path, git := pathOfGit(t), filepath.Join(t.TempDir(), "git")
-	if err := os.Rename(path, git); err != nil {
+	if err := beforeGit(t, command, play); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func beforeGit(t *testing.T, command string, play standin.Play) error {
+	t.Helper()
+	path := pathOfGit(t)
+	mine := gitAt(path)
+	if mine == nil {
+		return fmt.Errorf("the git that was found, %s, is not one that IsolateOnANewHost put in a folder of this test: nothing is put in its place", path)
+	}
+	if mine.before == nil {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		mine.before = standin.Put(t, path).Before(mine.real)
+	}
+	words := command
+	if command == "*" {
+		words = ""
+	}
+	forget := mine.before.When(words, play)
+	mine.plays++
 	t.Cleanup(func() {
-		if err := os.Rename(git, path); err != nil {
+		forget()
+		mine.plays--
+		if mine.plays > 0 || runtime.GOOS == "windows" {
+			return
+		}
+		// The stand-in ends with the test that put it, and the git of the others is the link again.
+		mine.before.Close()
+		mine.before = nil
+		if err := errors.Join(os.Remove(path), os.Symlink(mine.real, path)); err != nil {
 			t.Error(err)
 		}
 	})
-	wrapper := "#!/bin/sh\ncase \"$*\" in *\" " + command + " \"*)\n" + script + "\n;; esac\nexec " + git + " \"$@\"\n"
-	if err := os.WriteFile(path, []byte(wrapper), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	return nil
 }
 
 // ArrivesAtTheNextCommit hides the last commits of the remote until this host commits, as when another host
@@ -120,9 +226,25 @@ func ArrivesAtTheNextCommit(t *testing.T, remote string, commits int) {
 	branch := strings.TrimSpace(Git(t, remote, "for-each-ref", "--format=%(refname)", "refs/heads"))
 	last := strings.TrimSpace(Git(t, remote, "rev-parse", branch))
 	Git(t, remote, "update-ref", branch, fmt.Sprint(last, "~", commits))
-	hidden := filepath.Join(t.TempDir(), "hidden")
-	if err := os.WriteFile(hidden, nil, 0o600); err != nil {
-		t.Fatal(err)
+	git := pathOfGit(t)
+	var hidden atomic.Bool
+	hidden.Store(true)
+	BeforeGit(t, "commit --quiet", func(*standin.Call) standin.Then {
+		if hidden.Swap(false) {
+			if output, err := exec.Command(git, "--git-dir="+remote, "update-ref", branch, last).CombinedOutput(); err != nil {
+				t.Errorf("the commits that were hidden did not arrive: %v\n%s", err, output)
+			}
+		}
+		return standin.GoOn
+	})
+}
+
+// RealGit answers the git of the machine, which the one of the test stands before.
+func RealGit(t *testing.T) string {
+	t.Helper()
+	path := pathOfGit(t)
+	if mine := gitAt(path); mine != nil {
+		return mine.real
 	}
-	BeforeGit(t, "commit --quiet", "rm '"+hidden+"' 2>/dev/null && git --git-dir='"+remote+"' update-ref "+branch+" "+last)
+	return path
 }

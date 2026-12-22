@@ -31,7 +31,10 @@ type editorClosed struct {
 	err error
 }
 
-func hasEditor() bool { return os.Getenv("EDITOR") != "" }
+func hasEditor() bool {
+	_, err := core.Editor()
+	return err == nil
+}
 
 func (e *editableText) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -71,7 +74,8 @@ type inEditor struct {
 }
 
 func (i *inEditor) Run() error {
-	if err := settle("sh"); err != nil {
+	chosen, err := chosenEditor()
+	if err != nil {
 		return err
 	}
 	path, err := i.draft()
@@ -82,7 +86,7 @@ func (i *inEditor) Run() error {
 	if err := putTexts(path, nil, opened); err != nil {
 		return err
 	}
-	saved, err := editing{opened: opened, named: i.named, stdout: os.Stderr}.open(path, opened, nil)
+	saved, err := editing{opened: opened, named: i.named, stdout: os.Stderr, editor: chosen}.open(path, opened, nil)
 	if errors.Is(err, errGone) {
 		return fmt.Errorf("%w; the text here is the one from before", err)
 	}

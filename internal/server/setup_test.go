@@ -36,7 +36,7 @@ func TestAToolThatWritesASecretIsRefusedWithTheFileTheLineAndTheRule(t *testing.
 
 	refusal := callToolError(t, session, "create_iteration", map[string]any{"title": gittest.Secret})
 
-	for _, part := range []string{"feature-a/it01/iteration.md:2: ", "rule false-rule", "take it out", "only when the person says"} {
+	for _, part := range []string{filepath.FromSlash("feature-a/it01/iteration.md") + ":2: ", "rule false-rule", "take it out", "only when the person says"} {
 		if !strings.Contains(refusal, part) {
 			t.Errorf("the refusal is %q, want %q in it", refusal, part)
 		}
