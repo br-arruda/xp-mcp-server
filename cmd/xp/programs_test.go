@@ -17,7 +17,6 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
-	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // atATerminal runs the built xp in a pseudo-terminal where the person writes the answers, and answers all that
@@ -51,12 +50,6 @@ func pathOf(t *testing.T, name string) string {
 	return path
 }
 
-// anotherGit puts a git of its own file in a folder.
-func anotherGit(t *testing.T, folder string) (path string) {
-	t.Helper()
-	return standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
-}
-
 func checkSeen(t *testing.T, seen string, status, wantStatus int, parts ...string) {
 	t.Helper()
 	seen = ansi.Strip(seen)
@@ -79,7 +72,7 @@ func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing
 	gittest.IsolateOnANewHost(t)
 	git, ps := pathOf(t, "git"), pathOf(t, "ps")
 	checkout := gittest.NewCheckout(t, origin)
-	mine := anotherGit(t, checkout)
+	mine := gittest.GitOfItsOwn(t, checkout)
 
 	seen, status := atATerminal(t, checkout, "./none\n./git\n\n", "create project feature-a")
 
@@ -192,7 +185,7 @@ func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	mustRun(t, checkout, "create", "project", "feature-a")
 	kept, folder := pathOf(t, "git"), t.TempDir()
-	other := anotherGit(t, folder)
+	other := gittest.GitOfItsOwn(t, folder)
 	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	notice := "the PATH finds git at " + other + ", and xp goes on with " + kept
 
@@ -237,7 +230,7 @@ func TestYesUsesTheOtherGitAndNoKeepsTheConfirmedOneInAnyCase(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
 			checkout, folder := gittest.NewCheckout(t, origin), t.TempDir()
 			mustRun(t, checkout, "create", "project", "feature-a")
-			want, other := pathOf(t, "git"), anotherGit(t, folder)
+			want, other := pathOf(t, "git"), gittest.GitOfItsOwn(t, folder)
 			if usesTheOther {
 				want = other
 			}
@@ -273,7 +266,7 @@ func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	// The git that the host confirmed is the one of the machine, which is not the test's to remove.
 	ofItsOwn, folder := t.TempDir(), t.TempDir()
-	gone, other := anotherGit(t, ofItsOwn), anotherGit(t, folder)
+	gone, other := gittest.GitOfItsOwn(t, ofItsOwn), gittest.GitOfItsOwn(t, folder)
 	t.Setenv("PATH", ofItsOwn+string(os.PathListSeparator)+os.Getenv("PATH"))
 	checkout := gittest.NewCheckout(t, origin)
 	mustRun(t, checkout, "edit", "settings", "--program", "git="+gone)
@@ -304,7 +297,7 @@ func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
-	mine := anotherGit(t, checkout)
+	mine := gittest.GitOfItsOwn(t, checkout)
 	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_, stderr, status := runXP(t, checkout, "list", "projects")
 	checkSeen(t, stderr, status, 1, mine+" through a relative entry of the PATH", program.Flag("git", mine))

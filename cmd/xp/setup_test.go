@@ -31,7 +31,7 @@ func onANewHostWith(t *testing.T, preCommit standin.Play) (checkout, root, calls
 	calls = filepath.Join(folder, "calls")
 	// Only these are found, so that the pre-commit of who runs the tests is never called. A link to a program of
 	// Windows does not find what is installed beside it.
-	git := standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
+	git := gittest.GitOfItsOwn(t, folder)
 	for _, name := range []string{"sh", "script"} {
 		if path, err := exec.LookPath(name); err == nil && runtime.GOOS != "windows" {
 			if err := os.Symlink(path, filepath.Join(folder, name)); err != nil {

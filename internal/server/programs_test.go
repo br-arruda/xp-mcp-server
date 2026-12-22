@@ -11,7 +11,6 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
-	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirmed(t *testing.T) {
@@ -64,7 +63,7 @@ func TestAnAnswerSaysThatAnotherGitWasFoundAndTheServerFollowsWhatIsConfirmedWhi
 		t.Fatal(err)
 	}
 	folder := t.TempDir()
-	other := standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
+	other := gittest.GitOfItsOwn(t, folder)
 	checkout := gittest.NewCheckout(t, origin)
 	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	session := connect(t, checkout)
