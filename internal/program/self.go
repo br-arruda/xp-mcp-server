@@ -63,14 +63,18 @@ func (s *self) notice() string {
 		"; restart the assistant to use the new one"
 }
 
+func askedForItsVersion(ctx context.Context, path string) *exec.Cmd {
+	asked := withNoWindow(exec.CommandContext(ctx, path, "--version"))
+	asked.WaitDelay = waitDelay
+	return asked
+}
+
 // buildAt answers the build that xp --version says, between the name it was called by and the model it writes; a
 // file that does not answer is taken for this build until it changes again.
 func (s *self) buildAt() string {
 	ctx, cancel := context.WithTimeout(context.Background(), askedTimeout)
 	defer cancel()
-	asked := exec.CommandContext(ctx, s.path, "--version")
-	asked.WaitDelay = waitDelay
-	output, err := asked.Output()
+	output, err := askedForItsVersion(ctx, s.path).Output()
 	if err != nil {
 		return ""
 	}

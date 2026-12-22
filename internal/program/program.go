@@ -78,7 +78,7 @@ func Use(choice Choice) { current.Store(&known{choice: choice}) }
 // is the error of running the command.
 func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	finding := Find(name)
-	cmd := exec.CommandContext(ctx, finding.path(), args...)
+	cmd := withNoWindow(exec.CommandContext(ctx, finding.path(), args...))
 	if err := finding.Err(); err != nil {
 		cmd.Err = err
 	}
