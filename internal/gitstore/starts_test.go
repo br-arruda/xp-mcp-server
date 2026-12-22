@@ -32,13 +32,13 @@ func startsOfGit(t *testing.T) func() []string {
 }
 
 // On Windows each start of git costs tens of milliseconds, which a person waits for at every write.
-func TestAWriteStartsGitNineTimes(t *testing.T) {
+func TestAWriteStartsGitFiveTimes(t *testing.T) {
 	store, _ := sample(t)
 	starts := startsOfGit(t)
 
 	mustWrite(t, store, "change story", story, strings.Replace(before, "title: a", "title: b", 1))
 
-	if got := starts(); len(got) != 9 {
-		t.Errorf("the write started git %d times, want 9:\n%s", len(got), strings.Join(got, "\n"))
+	if got := starts(); len(got) != 5 {
+		t.Errorf("the write started git %d times, want 5:\n%s", len(got), strings.Join(got, "\n"))
 	}
 }

@@ -2,6 +2,7 @@ package gitstore_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -732,6 +733,28 @@ func TestWhileThereAreConflictsNothingIsWrittenAndTheFilesAreNamed(t *testing.T)
 			checkCommits(t, root, "change project M sample/project.md", "change M "+story, "change M "+story)
 		})
 	}
+}
+
+func TestAConflictInTheRecordsOfAnotherProjectAlsoHoldsTheWrite(t *testing.T) {
+	store, root := sample(t)
+	const other = "other/repo/sample/project.md"
+	blob := strings.TrimSpace(gittest.Git(t, root, "hash-object", "-w", "--", filepath.Join(root, "acme/repo", story)))
+	var stages strings.Builder
+	for stage := 1; stage <= 3; stage++ {
+		fmt.Fprintf(&stages, "100644 %s %d\t%s\n", blob, stage, other)
+	}
+	update := exec.Command("git", "update-index", "--index-info")
+	update.Dir, update.Stdin = root, strings.NewReader(stages.String())
+	if output, err := update.CombinedOutput(); err != nil {
+		t.Fatalf("git update-index: %v\n%s", err, output)
+	}
+
+	err := write(store, "change story", story, before+"one\n")
+
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(root, other)) {
+		t.Errorf("Write() error = %v, want it refused with the file in conflict", err)
+	}
+	checkContent(t, root, story, before)
 }
 
 func TestARecordAlmostNamedWaitsWithTheDeletionOfItsRightName(t *testing.T) {

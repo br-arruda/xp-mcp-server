@@ -120,7 +120,13 @@ func (w writer) run(stdin []byte, args ...string) (string, error) {
 	return w.runWith(nil, stdin, args...)
 }
 
+// What git only reads with leaves the repository as it was seen.
+var onlyReads = []string{"status", "diff", "for-each-ref", "rev-parse", "rev-list", "ls-files", "ls-tree", "cat-file", "merge-base"}
+
 func (w writer) runWith(variables []string, stdin []byte, args ...string) (string, error) {
+	if !slices.Contains(onlyReads, args[0]) {
+		w.lookAgain()
+	}
 	cmd := program.Command(context.Background(), "git", append(slices.Clone(withoutCleaning), args...)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)
 	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)

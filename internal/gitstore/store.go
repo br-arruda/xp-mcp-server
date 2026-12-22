@@ -131,7 +131,7 @@ func (s Store) locked(act func(writer) error) error {
 	if err != nil {
 		return err
 	}
-	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}}
+	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
 	for range 10 {
 		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
 			break
@@ -147,6 +147,61 @@ type writer struct {
 	hooks *allowance
 	// The records that the person ignores and that the write changes; the others stay ignored.
 	ignored map[string]bool
+	sight   *sight
+}
+
+// sight is what one git status said of the whole repository. Until xp changes something in it, it answers for each
+// step that would ask git about a part of it: each start of git costs tens of milliseconds on Windows.
+type sight struct {
+	entries []uncommitted
+	holds   bool
+}
+
+// lookAtAll asks git once for what the steps up to the plan would ask it apart. Matching is the only way of showing
+// what git ignores that does not go into a folder that it ignores whole.
+func (w writer) lookAtAll() error {
+	entries, err := w.whole().status("--ignored=matching")
+	if err != nil {
+		return err
+	}
+	*w.sight = sight{entries: entries, holds: true}
+	return nil
+}
+
+func (w writer) lookAgain() {
+	if w.sight != nil {
+		w.sight.holds = false
+	}
+}
+
+// seenIn answers what git status -- places would, from the folder of the writer, and whether the sight still holds;
+// with no place, all that it saw.
+func (w writer) seenIn(places ...string) (seen []uncommitted, holds bool) {
+	if w.sight == nil || !w.sight.holds {
+		return nil, false
+	}
+	for _, entry := range w.sight.entries {
+		file, inFolder := entry.file, w.folder == ""
+		if !inFolder {
+			file, inFolder = strings.CutPrefix(file, w.folder+"/")
+		}
+		if inFolder && (len(places) == 0 || slices.ContainsFunc(places, func(place string) bool { return inPath(file, place) })) {
+			entry.file = file
+			seen = append(seen, entry)
+		}
+	}
+	return seen, true
+}
+
+// removedFromIndex answers, from what was seen, what git diff --cached --diff-filter=D -- places would.
+func (w writer) removedFromIndex(places ...string) (removed []string, holds bool) {
+	seen, holds := w.seenIn(places...)
+	for _, entry := range seen {
+		if entry.code[0] == 'D' && !entry.unmerged() {
+			removed = append(removed, entry.file)
+		}
+	}
+	return removed, holds
 }
 
 var errChangedMeanwhile = errors.New("the records kept changing while they were being written, and nothing was changed; try again")
@@ -181,6 +236,10 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.open(); err != nil {
 		return err
 	}
+	defer w.lookAgain()
+	if err := w.lookAtAll(); err != nil {
+		return err
+	}
 	if err := w.refuseUnfinishedWork(); err != nil {
 		return err
 	}
@@ -194,6 +253,8 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 		return err
 	}
 	waiting, err := w.commitWhatIsNot(project)
+	// A person may change the files while the plan reads them, which only a new look sees.
+	w.lookAgain()
 	if err != nil {
 		return err
 	}
@@ -314,21 +375,35 @@ func (w writer) refuseUnfinishedWork() error {
 	if !strings.HasPrefix(string(head), "ref: ") {
 		return fmt.Errorf("the repository of the records, %s, is not on a branch, so nothing was changed; finish the rebase, or go back with git switch, and try again", w.root)
 	}
-	conflicts, err := w.run(nil, "diff", "--name-only", "--no-relative", "--diff-filter=U", "-z")
+	conflicts, err := w.conflicts()
 	if err != nil {
 		return err
 	}
-	if conflicts == "" {
+	if len(conflicts) == 0 {
 		return w.refuseInCourse()
 	}
 	text := "there are conflicts in the records, so nothing was changed; correct each file, take it as solved with git add, and try again:"
 	if _, err := os.Stat(w.git("MERGE_HEAD")); err == nil && w.remote != "" {
 		text = "there is a merge in course in the records, so nothing was changed; correct each file and run xp sync, or leave the merge with git merge --abort in " + w.root + ":"
 	}
-	for file := range strings.SplitSeq(strings.TrimSuffix(conflicts, "\x00"), "\x00") {
+	for _, file := range conflicts {
 		text += "\n" + filepath.Join(w.root, file)
 	}
 	return errors.New(text)
+}
+
+func (w writer) conflicts() ([]string, error) {
+	if seen, holds := w.whole().seenIn(); holds {
+		var files []string
+		for _, entry := range seen {
+			if entry.unmerged() {
+				files = append(files, entry.file)
+			}
+		}
+		return files, nil
+	}
+	answer, err := w.run(nil, "diff", "--name-only", "--no-relative", "--diff-filter=U", "-z")
+	return split(answer), err
 }
 
 func (w writer) refuseInCourse() error {
@@ -456,13 +531,17 @@ func inGroups(read records.Project, paths []string) map[string]group {
 }
 
 func (w writer) notCommitted(place string) ([]string, error) {
-	args := []string{"--", place}
-	if len(w.ignored) > 0 {
-		args = append([]string{"--ignored"}, args...)
-	}
-	entries, err := w.status(args...)
-	if err != nil {
-		return nil, err
+	// What was seen leaves out a record that is in a folder that git ignores whole.
+	entries, holds := w.seenIn(place)
+	if !holds || len(w.ignored) > 0 {
+		args := []string{"--", place}
+		if len(w.ignored) > 0 {
+			args = append([]string{"--ignored"}, args...)
+		}
+		var err error
+		if entries, err = w.status(args...); err != nil {
+			return nil, err
+		}
 	}
 	var paths []string
 	for _, entry := range entries {
@@ -477,6 +556,12 @@ func (w writer) notCommitted(place string) ([]string, error) {
 type uncommitted struct {
 	file    string
 	ignored bool
+	// What git status says of the index and of the folder, against HEAD and against the index.
+	code string
+}
+
+func (u uncommitted) unmerged() bool {
+	return slices.Contains([]string{"DD", "AU", "UD", "UA", "DU", "AA", "UU"}, u.code)
 }
 
 func (w writer) status(args ...string) ([]uncommitted, error) {
@@ -487,7 +572,7 @@ func (w writer) status(args ...string) ([]uncommitted, error) {
 	var entries []uncommitted
 	for entry := range strings.SplitSeq(strings.TrimSuffix(answer, "\x00"), "\x00") {
 		if len(entry) > 3 {
-			entries = append(entries, uncommitted{file: strings.TrimPrefix(entry[3:], w.folder+"/"), ignored: entry[:2] == "!!"})
+			entries = append(entries, uncommitted{file: strings.TrimPrefix(entry[3:], w.folder+"/"), ignored: entry[:2] == "!!", code: entry[:2]})
 		}
 	}
 	return entries, nil
