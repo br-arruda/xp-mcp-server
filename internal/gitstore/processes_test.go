@@ -484,3 +484,16 @@ func TestOnWindowsAGitThatRunsIsWaitedForAndThenNamedByItsNameAndNumber(t *testi
 		t.Errorf("the lock of the git that runs is gone (%v), want it left", left)
 	}
 }
+
+func TestOnWindowsAGitThatEndsAtTheLimitLeavesItsLockToBeTakenAwayAndNoRefusalWithoutAName(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	gitstore.RunningUntilAsked(t, 4242, 1)
+	gitstore.WaitForGitOnly(t, 0)
+	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
+
+	mustWrite(t, store, "change", story, before+"more\n")
+
+	checkCommits(t, root, "change M "+story)
+	checkStatus(t, root, "")
+}

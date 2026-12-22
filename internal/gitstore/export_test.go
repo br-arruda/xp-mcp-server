@@ -64,3 +64,16 @@ func RunningAre(t *testing.T, running map[uint32]string) {
 		return listed, nil
 	})
 }
+
+// RunningUntilAsked has xp find a git with the number among the processes the first times it asks Windows, and no
+// process after.
+func RunningUntilAsked(t *testing.T, id uint32, times int) {
+	asked := 0
+	set(t, &processes, func() ([]process, error) {
+		asked++
+		if asked > times {
+			return nil, nil
+		}
+		return []process{{name: "git.exe", id: id}}, nil
+	})
+}

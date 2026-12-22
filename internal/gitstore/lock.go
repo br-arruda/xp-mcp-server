@@ -88,20 +88,21 @@ func (s Store) gitAtWork(locks []string) error {
 		return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed; finish what it is doing, "+
 			"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
 	}
+	// The person is told which git to end or wait for, so one that ended since the last look leaves a lock of nobody.
 	gits, err := gitsOfWindows()
 	if err != nil {
 		return err
+	}
+	if len(gits) == 0 {
+		return removeAll(locks)
 	}
 	var named []string
 	for _, git := range gits {
 		named = append(named, fmt.Sprintf("%s (process %d)", git.name, git.id))
 	}
-	if len(named) == 0 {
-		named = []string{"no git at this moment"}
-	}
 	return fmt.Errorf("another git may be at work in %s, which holds %s, so nothing was changed; xp does not look where "+
-		"a git works, and these run now: %s. Finish what the one of these records is doing, such as a commit that "+
-		"waits in an editor, or end it, and try again", s.root, strings.Join(locks, ", "), strings.Join(named, ", "))
+		"a git works, and these run now: %s. If one of them works in these records, let it finish, such as a commit "+
+		"that waits in an editor, or end it, and try again", s.root, strings.Join(locks, ", "), strings.Join(named, ", "))
 }
 
 func (s Store) locksOfGit() ([]string, error) {
