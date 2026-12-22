@@ -14,6 +14,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -27,6 +28,15 @@ var (
 	lockLimit = 30 * time.Second
 	gitLimit  = 10 * time.Second
 )
+
+// process is a program that runs, as Windows lists it, and not more: xp never reads the memory of another process.
+type process struct {
+	name string
+	id   uint32
+}
+
+// processes is a variable so that a test on any system says what runs.
+var processes = runningProcesses
 
 // The system frees the lock when the last process that holds the file ends, killed or not.
 func takeLock(path string, flags int, mode lock.Mode) (*os.File, error) {
@@ -59,7 +69,7 @@ func (s Store) waitForGit() error {
 		}
 		runs := slices.ContainsFunc(locks, isRecent)
 		if !runs {
-			runs, err = gitRunsIn(s.root)
+			runs, err = gitRuns(s.root)
 		}
 		if err != nil {
 			return err
@@ -68,10 +78,31 @@ func (s Store) waitForGit() error {
 			return removeAll(locks)
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed; finish what it is doing, "+
-				"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
+			return s.gitAtWork(locks)
 		}
 	}
+}
+
+func (s Store) gitAtWork(locks []string) error {
+	if !system.Windows() {
+		return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed; finish what it is doing, "+
+			"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
+	}
+	// The person is told which git to end or wait for, so one that ended since the last look leaves a lock of nobody.
+	gits, err := gitsOfWindows()
+	if err != nil {
+		return err
+	}
+	if len(gits) == 0 {
+		return removeAll(locks)
+	}
+	var named []string
+	for _, git := range gits {
+		named = append(named, fmt.Sprintf("%s (process %d)", git.name, git.id))
+	}
+	return fmt.Errorf("another git may be at work in %s, which holds %s, so nothing was changed; xp does not look where "+
+		"a git works, and these run now: %s. If one of them works in these records, let it finish, such as a commit "+
+		"that waits in an editor, or end it, and try again", s.root, strings.Join(locks, ", "), strings.Join(named, ", "))
 }
 
 func (s Store) locksOfGit() ([]string, error) {
@@ -109,6 +140,23 @@ func removeAll(paths []string) error {
 		}
 	}
 	return nil
+}
+
+func gitRuns(root string) (bool, error) {
+	if !system.Windows() {
+		return gitRunsIn(root)
+	}
+	gits, err := gitsOfWindows()
+	return len(gits) > 0, err
+}
+
+// Windows says where a git works only to who reads its memory, which xp never does, so any git that runs counts.
+func gitsOfWindows() ([]process, error) {
+	running, err := processes()
+	if err != nil {
+		return nil, fmt.Errorf("xp could not list the programs that run, to know whether a git is at work: %w", err)
+	}
+	return slices.DeleteFunc(running, func(p process) bool { return system.ProgramName(p.name) != "git" }), nil
 }
 
 // Where /proc does not say the folder a git is in, as on macOS, any git that runs counts.

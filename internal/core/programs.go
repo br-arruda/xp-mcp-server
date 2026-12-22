@@ -90,7 +90,7 @@ func ReadPrograms() ([]Program, error) {
 
 func programsNow() []Program {
 	var all []Program
-	for _, name := range program.Names {
+	for _, name := range program.Names() {
 		found := program.Find(name)
 		one := Program{Name: name, Path: found.Kept, Confirmed: found.Kept != ""}
 		if !one.Confirmed {
@@ -112,7 +112,7 @@ func UnconfirmedPrograms() ([]program.Finding, error) {
 		return nil, err
 	}
 	var all []program.Finding
-	for _, name := range program.Names {
+	for _, name := range program.Names() {
 		if name == program.PreCommit {
 			continue
 		}
