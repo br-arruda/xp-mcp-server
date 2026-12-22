@@ -195,6 +195,25 @@ jobs:
               - TestAPathIsValidWhereverItIsIfItCanBeExecuted
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Go takes a result of a test from its cache only when the files and folders of the module that the test read
+      # have the size and the time they had when it ran (golang/go#58571), and a checkout gives each the time of the
+      # checkout. The tests of a package read its folder, and the time of each of its entries. A time made from the
+      # object of git of each file and folder is the same on every machine, and another one when the content changes.
+      - name: The times of the files from what they hold
+        run: |
+          $since = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+          $entries = (git ls-tree -r -t -z HEAD) -join "`n" -split "`0" | Where-Object { $_ }
+          foreach ($entry in $entries) {
+            $about, $path = $entry -split "`t", 2
+            $kind, $object = ($about -split ' ')[1, 2]
+            $time = $since.AddSeconds([Convert]::ToInt64($object.Substring(0, 7), 16))
+            $full = Join-Path $env:GITHUB_WORKSPACE $path
+            if ($kind -eq 'tree') {
+              [IO.Directory]::SetLastWriteTimeUtc($full, $time)
+            } elseif ($kind -eq 'blob') {
+              [IO.File]::SetLastWriteTimeUtc($full, $time)
+            }
+          }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
