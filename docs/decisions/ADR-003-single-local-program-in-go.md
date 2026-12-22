@@ -7,8 +7,8 @@ Revised in place on 2026-12-17: `pre-commit`, only for who accepted the hooks of
 the terminal, and one that shows markdown there.
 Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`; and on
 2026-12-22: the step that opens a file of settings is written for PowerShell on Windows, and the server watches the
-binary it really is when the PATH finds another file by the name it was called by
-Revised in place on 2026-12-22: on Windows what xp starts opens no console window
+binary it really is when the PATH finds another file by the name it was called by.
+Revised in place on 2026-12-22: on Windows what xp starts opens no console window.
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
