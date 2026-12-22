@@ -27,7 +27,9 @@ an askpass are told not to ask, and an ssh, by whatever path or case of its name
 command of the person, or as all of it when the person gave none. On Linux and macOS a git under the limit has no
 terminal either, so the program of `GIT_SSH` is left to git there. On Windows an ssh that asked would wait at a console
 that nobody sees until the limit, so when `GIT_SSH` is an ssh it gets the same option through `GIT_SSH_COMMAND`, which
-git prefers. A program of `GIT_SSH` that is not ssh, as plink, is left as it is.
+git prefers. There a plink, or a putty, gets `-batch` in the same ways, taken as git takes it: by `GIT_SSH_VARIANT`, or
+else `ssh.variant`, or else the name of the program; git gives `-batch` to tortoiseplink itself. A program of a variant
+that xp does not know of is left as the person wrote it.
 
 **The join** is made by xp, and not by the lines of git. Items are paired by type and number, wherever each
 side put them. Each field and each section joins by itself: what only one side changed is taken. The
