@@ -109,6 +109,43 @@ func linkByHand(t *testing.T, root, file, leadsTo string) {
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a link by hand")
 }
 
+func TestOnWindowsARecordThatIsALinkIsNotWrittenOver(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	for name, link := range map[string]func(t *testing.T, store gitstore.Store, root string){
+		"as git checks it out": func(t *testing.T, _ gitstore.Store, root string) {
+			linkByHand(t, root, "sample/it01/S002.md", "S001.md")
+		},
+		"a link of the system": func(t *testing.T, store gitstore.Store, root string) {
+			if err := os.Symlink("S001.md", store.Path("sample/it01/S002.md")); err != nil {
+				t.Fatal(err)
+			}
+			gittest.Git(t, root, "add", ofRepository+"sample/it01/S002.md")
+			gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a link by hand")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			asOnTheSystem(t, root)
+			link(t, store, root)
+			was := commits(t, root)
+
+			err := write(store, "over the link", "sample/it01/S002.md", before)
+
+			if says := store.Path("sample/it01/S002.md") + " is a link, which xp does not write over on Windows"; err == nil || !strings.Contains(err.Error(), says) ||
+				!strings.Contains(err.Error(), "nothing was changed") {
+				t.Errorf("Write() error = %v, want %q", err, says)
+			}
+			if mode := modeInGit(t, root, "sample/it01/S002.md"); mode != "120000" {
+				t.Errorf("the link is %s in git", mode)
+			}
+			if now := commits(t, root); strings.Join(now, "\n") != strings.Join(was, "\n") {
+				t.Errorf("commits = %v, want none more", now)
+			}
+			checkStatus(t, root, "")
+		})
+	}
+}
+
 func TestOnWindowsALinkInTheCodeOfASpikeThatMovesIsStillALink(t *testing.T) {
 	t.Cleanup(system.Pretend(true))
 	store, root := twoIterationsWithASpike(t)

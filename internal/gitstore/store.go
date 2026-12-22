@@ -285,6 +285,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err != nil {
 		return err
 	}
+	if err := w.refuseOverLink(change, inIndex); err != nil {
+		return err
+	}
 	can, err := w.executables(change, inIndex)
 	if err != nil {
 		return err
@@ -331,6 +334,22 @@ func (w writer) modesOf(change Change, seen map[string][]byte) (map[string]strin
 		}
 	}
 	return w.modesInIndex(asked)
+}
+
+// On Windows a link would become a file with what was written, or git would commit the text of the record as where the
+// link leads.
+func (w writer) refuseOverLink(change Change, inIndex map[string]string) error {
+	if !system.Windows() {
+		return nil
+	}
+	for _, file := range change.Files {
+		info, err := os.Lstat(w.Path(file.Path))
+		if inIndex[file.Path] == link || err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a link, which xp does not write over on Windows, where it would become a file, so nothing was changed; "+
+				"write the file that it leads to, or take the link out with git, and try again", w.Path(file.Path))
+		}
+	}
+	return nil
 }
 
 func (w writer) executables(change Change, inIndex map[string]string) (map[string]bool, error) {

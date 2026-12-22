@@ -1,6 +1,8 @@
 package gitstore
 
 import (
+	"errors"
+	"os"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -21,5 +23,32 @@ func TestOnWindowsAFileIsAsGitHasItWhenItHoldsTheSameWhateverItsMode(t *testing.
 				t.Errorf("on Windows %v, a file is as %+v", windows, other)
 			}
 		}
+	}
+}
+
+// Windows makes a link only for an administrator or in its Developer Mode, and git checks it out otherwise as a file.
+func TestOnWindowsALinkThatTheSystemRefusesIsWrittenAsGitChecksItOut(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	set(t, &makeLink, func(string, string) error { return errors.New("A required privilege is not held by the client.") })
+	w := writer{Store: New(t.TempDir(), "", "")}
+
+	if err := w.create(w.Path("written"), w.Path("link"), content{mode: link, text: []byte("dir/S001.md")}); err != nil {
+		t.Fatal(err)
+	}
+
+	if text, err := os.ReadFile(w.Path("written")); err != nil || string(text) != "dir/S001.md" {
+		t.Errorf("the link was written as %q (%v), want a file that holds where it leads", text, err)
+	}
+}
+
+func TestOnWindowsWhereALinkLeadsIsReadWithTheSlashesOfGit(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	w := writer{Store: New(t.TempDir(), "", "")}
+	if err := os.Symlink(`dir\S001.md`, w.Path("link")); err != nil {
+		t.Fatal(err)
+	}
+
+	if seen, err := w.look("link"); err != nil || seen.mode != link || string(seen.text) != "dir/S001.md" {
+		t.Errorf("look() = %s %q (%v), want a link to dir/S001.md", seen.mode, seen.text, err)
 	}
 }

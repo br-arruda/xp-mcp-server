@@ -148,6 +148,10 @@ func (w writer) look(file string) (content, error) {
 		return content{mode: folder}, nil
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(w.Path(file))
+		// Windows keeps where a link leads with \, and git with /.
+		if system.Windows() {
+			target = strings.ReplaceAll(target, `\`, "/")
+		}
 		return content{mode: link, text: []byte(target)}, err
 	}
 	mode := "100644"
@@ -188,9 +192,17 @@ func (w writer) put(file string, seen, wanted content) error {
 	return nil
 }
 
+// makeLink is a variable so that a test can see what a person on Windows gets, who has no right to make one.
+var makeLink = os.Symlink
+
 func (w writer) create(written, target string, wanted content) error {
 	if wanted.mode == link {
-		return os.Symlink(string(wanted.text), written)
+		err := makeLink(string(wanted.text), written)
+		if err == nil || !system.Windows() {
+			return err
+		}
+		// Git checks a link out there as such a file, where Windows does not let it make one.
+		return os.WriteFile(written, wanted.text, 0o600)
 	}
 	mode := fs.FileMode(0o600)
 	if info, err := os.Stat(target); err == nil {
