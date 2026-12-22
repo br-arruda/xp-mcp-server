@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,6 +20,9 @@ func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirme
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The editor is of the host too, and is not started.
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", `"`+git+`" --wait`)
 	session := connect(t, gittest.NewCheckout(t, origin))
 	if refused := callToolError(t, session, "read_backlog", map[string]any{}); !strings.Contains(refused, "create one") || strings.Contains(refused, "confirm") {
 		t.Errorf("read_backlog error = %q, want it to work as on any host without a project", refused)
@@ -47,6 +51,9 @@ func TestTheFirstProjectOfAHostIsCreatedOnlyWithTheProgramsThatThePersonConfirme
 	callTool(t, session, "read_settings", map[string]any{"project": "feature-a"}, &settings)
 	if want := (core.Program{Name: "git", Path: git, Confirmed: true}); len(settings.Programs) != 3 || settings.Programs[0] != want {
 		t.Errorf("read_settings answers the programs %+v, want first %+v", settings.Programs, want)
+	}
+	if want := []string{git, "--wait"}; !slices.Equal(settings.Editor.Command, want) || settings.Editor.From != "EDITOR" || settings.Editor.Problem != "" {
+		t.Errorf("read_settings answers the editor %+v, want %q of EDITOR", settings.Editor, want)
 	}
 }
 

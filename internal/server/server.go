@@ -143,7 +143,8 @@ func New(workingDir, build string) *Server {
 			"a new spike goes: in a folder of the spike, as K074, inside that path; or, when local, beside its report, with no path set. "+
 			"It also answers records, the folder of the project among the records; the language "+
 			"in which they are written, which the server never detects or translates; sections, the heading of each in their files; "+
-			"the programs that xp calls on this host and whether the person confirmed them; and the version "+
+			"the programs that xp calls on this host and whether the person confirmed them; the editor that xp would open "+
+			"on this host, where the person named it, and why it cannot be started when it cannot; and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
 	addTool(server, found, "change_settings", writesOnce, changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+

@@ -15,8 +15,9 @@ import (
 type Editor struct {
 	Program string
 	Args    []string
-	// namedIn is where the person named it, and otherwise how they name it elsewhere.
-	namedIn, otherwise string
+	// from is where the person named it, namedIn the same with what they wrote there, and otherwise how they name it
+	// elsewhere.
+	from, namedIn, otherwise string
 }
 
 // ErrNone is of a host where the person named no editor.
@@ -27,7 +28,8 @@ var ErrNone = errors.New("there is no editor to open")
 func Choose(configured Editor, configFile string) (Editor, error) {
 	inTheConfiguration := "name the editor with command and args in the table [editor] of " + configFile
 	if configured.Program != "" {
-		configured.namedIn = "the table [editor] of " + configFile
+		configured.from = "the table [editor] of " + configFile
+		configured.namedIn = configured.from
 		return configured, nil
 	}
 	// A blank value is as one that is not set, as git takes it.
@@ -40,7 +42,7 @@ func Choose(configured Editor, configFile string) (Editor, error) {
 	if strings.TrimSpace(value) == "" {
 		return Editor{}, fmt.Errorf("%w; name one with command and args in the table [editor] of %s, or set VISUAL or EDITOR", ErrNone, configFile)
 	}
-	chosen := Editor{Program: value, namedIn: fmt.Sprintf("%s=%q", variable, value),
+	chosen := Editor{Program: value, from: variable, namedIn: fmt.Sprintf("%s=%q", variable, value),
 		otherwise: "xp starts the first word of " + variable + " as a program, with no shell, so a $, a ~ or a | in it is not read; " +
 			"set " + variable + " to a program and its arguments, or " + inTheConfiguration}
 	if _, err := exec.LookPath(value); err == nil {
@@ -48,10 +50,20 @@ func Choose(configured Editor, configFile string) (Editor, error) {
 	}
 	words, err := Split(value)
 	if err != nil {
-		return Editor{}, fmt.Errorf("%s is %q, and %w; correct it, or %s", variable, value, err, inTheConfiguration)
+		// What cannot be split is shown as one word, as it was named.
+		return Editor{Program: value, from: variable}, fmt.Errorf("%s is %q, and %w; correct it, or %s", variable, value, err, inTheConfiguration)
 	}
 	chosen.Program, chosen.Args = words[0], words[1:]
 	return chosen, nil
+}
+
+// From is where the person named it: the table [editor] of the configuration, VISUAL or EDITOR.
+func (e Editor) From() string { return e.from }
+
+// Startable answers why the editor cannot be started, if it cannot, starting nothing.
+func (e Editor) Startable() error {
+	_, err := e.Command(context.Background(), "")
+	return err
 }
 
 // Words are the program and its arguments, as the person named them.

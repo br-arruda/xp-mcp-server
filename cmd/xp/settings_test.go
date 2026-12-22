@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -45,7 +47,7 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 		"| decisions | repository | docs/decisions/ | docs/decisions/ |\n" +
 		"| contracts | repository | docs/ | docs/ |\n" +
 		"| spikes | local | | " + xp.Inline(recordPath("feature-a/itNN/KNNN")) + " |\n" +
-		"\n- **Language of the records:** repository\n\n" + sections + programsOfTheTest(t)
+		"\n- **Language of the records:** repository\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
 	if unpadded(stdout) != want || stderr != "" || status != 0 {
 		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -143,7 +145,7 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
 
-	want := "\n- **Language of the records:** fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t)
+	want := "\n- **Language of the records:** fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
 	if !strings.HasSuffix(unpadded(stdout), "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
 		t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
 			"nothing about files", stdout, stderr, status, want)
@@ -185,7 +187,7 @@ func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t
 		{[]string{"show", "settings", "--deleted"}, "", "xp show: flag provided but not defined: -deleted\n", 2},
 		{[]string{"edit", "settings"}, "", nothingToChange, 2},
 		{[]string{"edit", "--project", "feature-a", "settings"}, "", nothingToChange, 2},
-		{[]string{"show", "--output", "yaml", "settings"}, "language:\n  mode: repository\n", "", 0},
+		{[]string{"show", "--output", "yaml", "settings"}, "editor:\n  command:\n", "", 0},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -193,6 +195,98 @@ func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t
 			(run.stderr == "") != (stderr == "") || status != run.status {
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want %q, %q and %d",
 				run.args, stdout, stderr, status, run.stdout, run.stderr, run.status)
+		}
+	}
+}
+
+// editorOfTheTest is how the editor that every test starts with is shown.
+func editorOfTheTest() string {
+	return "\n- **Editor:** " + xp.Inline(asAWord(os.Getenv("EDITOR"))) + ", from EDITOR\n"
+}
+
+// asAWord is a word of the editor as it is shown, in quotes when it has a blank.
+func asAWord(word string) string {
+	if strings.ContainsAny(word, " \t") {
+		return `"` + word + `"`
+	}
+	return word
+}
+
+func TestShowSettingsShowsTheEditorThatXPWouldOpenAndWhereItWasNamedInEveryFormat(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	program := os.Getenv("EDITOR")
+	shown := asAWord(program)
+	inTheTable := "the table [editor] of " + configFile()
+	none := "there is no editor to open; name one with command and args in the table [editor] of " + configFile() + ", or set VISUAL or EDITOR"
+
+	for _, host := range []struct {
+		name, visual, editor, table string
+		shown                       string
+		want                        core.HostEditor
+	}{
+		{name: "EDITOR alone", editor: `"` + program + `" --wait`, shown: shown + " --wait, from EDITOR",
+			want: core.HostEditor{Command: []string{program, "--wait"}, From: "EDITOR"}},
+		{name: "VISUAL before EDITOR", visual: program, editor: "none", shown: shown + ", from VISUAL",
+			want: core.HostEditor{Command: []string{program}, From: "VISUAL"}},
+		{name: "the table before both", visual: "none", editor: "none", shown: shown + ` --wait "a b", from ` + inTheTable,
+			table: "\n[editor]\ncommand = " + strconv.Quote(program) + "\nargs = [\"--wait\", \"a b\"]\n",
+			want:  core.HostEditor{Command: []string{program, "--wait", "a b"}, From: inTheTable}},
+		{name: "none, with blanks", visual: " ", shown: "none", want: core.HostEditor{Problem: none}},
+	} {
+		t.Run(host.name, func(t *testing.T) {
+			t.Setenv("VISUAL", host.visual)
+			t.Setenv("EDITOR", host.editor)
+			mustWrite(t, configFile(), gittest.Programs(t)+host.table)
+
+			stdout, stderr, status := runXP(t, checkout, "show", "settings")
+
+			want := "\n- **Editor:** " + xp.Inline(host.shown) + "\n"
+			if host.want.Problem != "" {
+				want += "\n" + xp.Inline(host.want.Problem) + "\n"
+			}
+			if !strings.HasSuffix(stdout, want) || stderr != "" || status != 0 {
+				t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want it to end with %q", stdout, stderr, status, want)
+			}
+			stdout, stderr, status = runXP(t, checkout, "show", "settings", "--output", "json")
+			var answered core.Settings
+			if err := json.Unmarshal([]byte(stdout), &answered); err != nil || !reflect.DeepEqual(answered.Editor, host.want) || stderr != "" || status != 0 {
+				t.Errorf("xp show settings --output json: printed %q (%v), error output %q, exit status %d; want the editor %+v",
+					stdout, err, stderr, status, host.want)
+			}
+		})
+	}
+	t.Setenv("VISUAL", program)
+	if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "editor:\n  command:\n  - "+program+"\n  from: VISUAL\n") {
+		t.Errorf("xp show settings --output yaml printed %q, want the editor as YAML", stdout)
+	}
+}
+
+func TestShowSettingsShowsAnEditorThatCannotBeStartedWithTheReason(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+
+	for value, named := range map[string]struct{ shown, reason string }{
+		"$HOME/bin/ed --wait": {"$HOME/bin/ed --wait", `the editor "$HOME/bin/ed" of EDITOR="$HOME/bin/ed --wait" cannot be started: `},
+		// What cannot be split is one word, as it was named.
+		"'ed --wait": {`"'ed --wait"`, `EDITOR is "'ed --wait", and it has a ' that is not closed; `},
+	} {
+		reason := named.reason
+		t.Setenv("EDITOR", value)
+
+		stdout, stderr, status := runXP(t, checkout, "show", "settings")
+
+		shown, problem, found := strings.Cut(stdout, "\n- **Editor:** "+xp.Inline(named.shown)+", from EDITOR\n\n")
+		if !found || !strings.HasPrefix(problem, xp.Inline(reason)) || !strings.HasSuffix(problem, "\n") || stderr != "" || status != 0 {
+			t.Errorf("xp show settings with EDITOR=%s: printed %q, error output %q, exit status %d; want the editor and then %q",
+				value, shown+problem, stderr, status, reason)
+		}
+		stdout, _, _ = runXP(t, checkout, "show", "settings", "--output", "json")
+		var answered core.Settings
+		if err := json.Unmarshal([]byte(stdout), &answered); err != nil || answered.Editor.From != "EDITOR" || !strings.HasPrefix(answered.Editor.Problem, reason) {
+			t.Errorf("xp show settings --output json with EDITOR=%s printed %q (%v), want the editor of EDITOR with %q", value, stdout, err, reason)
 		}
 	}
 }

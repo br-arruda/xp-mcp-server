@@ -21,6 +21,15 @@ type Program struct {
 	Problem   string `json:"problem,omitempty"`
 }
 
+// HostEditor is the editor that xp would open on this host.
+type HostEditor struct {
+	// The program and the arguments that go before the file.
+	Command []string `json:"command,omitempty"`
+	// Where the person named it.
+	From    string `json:"from,omitempty"`
+	Problem string `json:"problem,omitempty"`
+}
+
 func readConfig() (config.Config, error) {
 	home, err := userhome.Folder()
 	if err != nil {
@@ -37,11 +46,32 @@ func Editor() (editor.Editor, error) {
 	if err != nil {
 		return editor.Editor{}, err
 	}
+	return editorOf(read)
+}
+
+func editorOf(read config.Config) (editor.Editor, error) {
 	home, err := userhome.Folder()
 	if err != nil {
 		return editor.Editor{}, err
 	}
 	return editor.Choose(read.Editor, config.File(home))
+}
+
+// editorNow answers the editor of this host, with the reason when it cannot be started. It takes the configuration
+// that was read, because reading it again forgets what was already told about the programs.
+func editorNow(read config.Config) HostEditor {
+	chosen, err := editorOf(read)
+	if err == nil {
+		err = chosen.Startable()
+	}
+	now := HostEditor{From: chosen.From()}
+	if chosen.Program != "" {
+		now.Command = chosen.Words()
+	}
+	if err != nil {
+		now.Problem = err.Error()
+	}
+	return now
 }
 
 // FindProgram answers what there is of a program with what is confirmed now.

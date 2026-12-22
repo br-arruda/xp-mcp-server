@@ -417,7 +417,9 @@ xp edit settings --program git=/usr/bin/git --program ps=/usr/bin/ps
 
 The settings of a project are among the records. `xp show settings` shows where its project document, its
 decisions, its contracts and the code of its spikes live, in which language the records are written, the
-headings of the sections, and the programs in use; `xp edit settings` changes them. The server never reads or
+headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it
+and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as
+[Configuration](#configuration) says. The server never reads or
 writes files of your repository: the assistant does.
 
 ### Two machines

@@ -3,6 +3,7 @@ package core_test
 import (
 	"encoding/json"
 	"errors"
+	"os/exec"
 	"reflect"
 	"testing"
 
@@ -21,6 +22,13 @@ func readSettings(t *testing.T, workspace core.Workspace) core.Settings {
 func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testing.T) {
 	workspace := newProject(t)
 	before := files(t)
+	// Any program will do for the editor, which is not started.
+	editor, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", editor)
 
 	settings := readSettings(t, workspace)
 
@@ -28,7 +36,7 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 		t.Errorf("ReadSettings() answers the programs %+v, want git alone confirmed", settings.Programs)
 	}
 	want := core.Settings{
-		Programs: settings.Programs, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
+		Programs: settings.Programs, Editor: core.HostEditor{Command: []string{editor}, From: "EDITOR"}, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
 		Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "evidence": "Evidence", "uncertainties": "Uncertainties", "findings": "Findings", "root_cause": "Root cause", "decisions": "Decisions", "result": "Result"},
 		Storage: []core.Destination{
 			{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},

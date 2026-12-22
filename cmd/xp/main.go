@@ -38,7 +38,7 @@ projects, iterations and items with csv or tsv.
   list criteria                          list the acceptance criteria not met of the open stories and bugs, by iteration, and in each first those that hold back the most open items
   show [story|spike|bug]                 print a story, a spike or a bug whole, or only the sections that --only names
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
-  show settings                          print where the records and each artifact of the project live, the language of the records, their sections and the programs that xp calls
+  show settings                          print where the records and each artifact of the project live, the language of the records, their sections, the programs that xp calls and the editor that it opens
   create project                         create a project in this repository
   create iteration                       create an open iteration in the project
   create story                           create a pending story in an iteration, asking for each field at a terminal when nothing is given, or with --interactive

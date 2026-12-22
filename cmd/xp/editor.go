@@ -91,8 +91,7 @@ func chosenEditor() (editor.Editor, error) {
 	if err != nil {
 		return editor.Editor{}, err
 	}
-	_, err = chosen.Command(context.Background(), "")
-	return chosen, err
+	return chosen, chosen.Startable()
 }
 
 func corrects(err error) bool {
