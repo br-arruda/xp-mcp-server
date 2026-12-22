@@ -9,6 +9,7 @@ Revised in place on 2026-12-17: the answer about the hooks
 Revised in place on 2026-12-21: what is locked to write the file of the host on Windows; on Windows the places are
 the same, under the folder of the user, and a folder is written and compared as Windows does.
 Revised in place on 2026-12-21: the table `[editor]`
+Revised in place on 2026-12-22: the file of the host that another program has open on Windows
 
 ## Context
 Projects differ in where each artifact may live: some repositories accept folders for decisions and
@@ -44,7 +45,8 @@ that the places are the same on every system.
 - The address of the remote becomes the `origin` of the repository of the records.
 - When xp writes a table, every other byte stays, comments and line ends included, and a link stays a link.
   It replaces the file at once, under a lock of the folder of the file, since the file itself is replaced. Windows
-  locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays. A broken file, or a table written in a way that xp does not
+  locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays. When another program has the
+  file open there, it is waited for 2 seconds and then named, and the file of before stays whole (ADR-008). A broken file, or a table written in a way that xp does not
   recognize, is refused and not written, and the message says what to write by hand; so does a lock that cannot be
   opened, as in a folder that cannot be written on Windows.
 
