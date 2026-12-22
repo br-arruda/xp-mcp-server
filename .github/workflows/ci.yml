@@ -51,8 +51,11 @@ jobs:
   # each there and takes it from the list: 157 the name that xp says of itself, 158 a git left behind told from one at
   # work without ps, 160 the mode of a file, a link and a name that Windows refuses, 162 what is left of the suite, 165
   # the hooks of the records, 166 a terminal, and 170 a git that xp starts opens no console and asks nothing there.
+  # They run only on a pull request, which `master` requires them to pass before the merge: on the push of the merge
+  # the same tree would be tested again, and a test that failed there only by its time held the release.
   windows-parts:
     name: Windows, ${{ matrix.part }}
+    if: github.event_name == 'pull_request'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -219,11 +222,12 @@ jobs:
   # The check that `master` requires: it passes only when every part did, and hands Sonar one profile for all of them.
   # GitHub skips a job that waits for one that failed or was cancelled, and takes a skipped job for one that passed,
   # also where `master` requires it. So this one always runs, also in a run that a person cancelled while the parts
-  # ran, and its first step fails it when the parts did not all pass: a cancelled run then holds the merge.
+  # ran, and its first step fails it when the parts did not all pass: a cancelled run then holds the merge. A push
+  # to `master` runs no part, and so not this job either.
   windows:
     name: Windows
     needs: windows-parts
-    if: ${{ always() }}
+    if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a part did not pass
@@ -247,8 +251,8 @@ jobs:
     # GitHub skips a job that waits for one that failed or was cancelled, and takes a skipped job for one that
     # passed, also where `master` requires it. So this one always runs, also in a run that a person cancelled, and
     # its first step fails it, with no analysis, when a job that it waits for did not pass, cancelled or not. A run
-    # cancelled after both passed is analysed, and the result is the one of the analysis. What builds and publishes
-    # a release has no such condition, and so runs only when all that it waits for passed.
+    # cancelled after both passed is analysed, and the result is the one of the analysis. On a push to `master`,
+    # where `Windows` does not run, it waits for `check` alone.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
@@ -256,7 +260,9 @@ jobs:
       id-token: write
     steps:
       - name: Fail when check or Windows did not pass
-        if: ${{ always() && (needs.check.result != 'success' || needs.windows.result != 'success') }}
+        if: >-
+          ${{ always() && (needs.check.result != 'success'
+          || (github.event_name == 'pull_request' && needs.windows.result != 'success')) }}
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -271,7 +277,8 @@ jobs:
         with:
           name: coverage
           path: coverage
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-windows
           path: coverage
@@ -285,11 +292,16 @@ jobs:
           args: >
             -Dsonar.organization=${{ steps.auth.outputs.organization }}
             -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
+            ${{ github.event_name == 'push' && '-Dsonar.go.coverage.reportPaths=coverage/go.out' || '' }}
 
-  # The files of a release are built where nothing can be written to the repository.
+  # The files of a release are built where nothing can be written to the repository. GitHub skips a job when any job
+  # before it in the chain was skipped, as the Windows jobs are on a push, so this one and `release` say what they
+  # wait for themselves: each runs only when all of it passed, and never in a cancelled run.
   build:
     needs: [check, sonarqube]
-    if: github.event_name == 'push'
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push'
+      && needs.check.result == 'success' && needs.sonarqube.result == 'success' }}
     runs-on: ubuntu-latest
     outputs:
       tags: ${{ steps.files.outputs.tags }}
@@ -367,7 +379,7 @@ jobs:
   # shell and the `gh` of the runner.
   release:
     needs: build
-    if: needs.build.outputs.tags != ''
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.tags != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
