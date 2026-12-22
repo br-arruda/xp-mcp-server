@@ -133,5 +133,28 @@ func writeSettings(w io.Writer, settings core.Settings) error {
 	out.table([]string{"SECTION", "HEADING"}, headings)
 	writeProblems(&out, settings.Problems)
 	writePrograms(&out, settings.Programs)
+	writeEditor(&out, settings.Editor)
 	return out.err
+}
+
+func writeEditor(out *printer, chosen core.HostEditor) {
+	shown := "none"
+	if len(chosen.Command) > 0 {
+		words := make([]string, len(chosen.Command))
+		for n, word := range chosen.Command {
+			words[n] = word
+			if strings.ContainsAny(word, " \t") {
+				words[n] = `"` + word + `"`
+			}
+		}
+		shown = strings.Join(words, " ")
+	}
+	if chosen.From != "" {
+		shown += ", from " + chosen.From
+	}
+	out.printf("\n")
+	out.field("Editor", shown)
+	if chosen.Problem != "" {
+		out.printf("\n%s\n", inline(chosen.Problem))
+	}
 }

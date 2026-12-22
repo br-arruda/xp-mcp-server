@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
@@ -161,7 +162,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 
 	printed := mustRun(t, checkout, "setup")
 
-	confirm := "xp edit settings --program pre-commit=" + preCommitOf(t)
+	confirm := "xp edit settings " + program.Flag("pre-commit", preCommitOf(t))
 	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", confirm+" && xp setup --only hooks --accept-hooks\n")
 	checkHooksAnswer(t, root, "")
 	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")

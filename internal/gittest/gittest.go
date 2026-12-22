@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
@@ -45,7 +46,7 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:http")
 	folder := t.TempDir()
 	putGit(t, folder)
-	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+withoutFoldersOfTests(os.Getenv("PATH")))
 	// What an earlier test of the same process read does not hold for this one.
 	program.Use(program.Choice{})
 	return home
@@ -86,12 +87,14 @@ func Home() string {
 	return home
 }
 
-// gitOfATest is the git that IsolateOnANewHost put in a folder of a test.
+// gitOfATest is the folder that IsolateOnANewHost put first in the PATH, which is empty until a play comes before git:
+// on Windows nothing but a stand-in can be there, and a stand-in is one more process at each start of git.
 type gitOfATest struct {
-	real string
-	// before is what stands in its place while something comes before it, and always where a link does not do.
+	// at is where the stand-in goes, and real what it stands before.
+	at, real string
+	// owner is the test that isolated the host, which the stand-in lasts as long as.
+	owner  testing.TB
 	before *standin.StandIn
-	plays  int
 }
 
 var gits = struct {
@@ -105,21 +108,23 @@ func gitAt(path string) *gitOfATest {
 	return gits.byPath[path]
 }
 
-// putGit gives the test a git of its own path, which stays the same when BeforeGit changes what is there.
+// withoutFoldersOfTests leaves out of the PATH the folders of the hosts that were isolated before: a stand-in that a
+// play put there would be found where the git of the machine is meant to be.
+func withoutFoldersOfTests(path string) string {
+	var kept []string
+	for _, folder := range filepath.SplitList(path) {
+		if gitAt(standin.Named(filepath.Join(folder, "git"))) == nil {
+			kept = append(kept, folder)
+		}
+	}
+	return strings.Join(kept, string(os.PathListSeparator))
+}
+
+// putGit keeps the folder for a stand-in of the git that the test finds now.
 func putGit(t *testing.T, folder string) {
 	t.Helper()
-	mine := &gitOfATest{real: pathOfGit(t)}
-	if earlier := gitAt(mine.real); earlier != nil {
-		mine.real = earlier.real
-	}
-	path := filepath.Join(folder, "git")
-	if runtime.GOOS == "windows" {
-		// A link to the git of Windows does not find the rest of its installation, and asks for a privilege.
-		mine.before = standin.Put(t, path).Before(mine.real)
-		path = mine.before.Path()
-	} else if err := os.Symlink(mine.real, path); err != nil {
-		t.Fatal(err)
-	}
+	path := standin.Named(filepath.Join(folder, "git"))
+	mine := &gitOfATest{at: path, real: RealGit(t), owner: t}
 	gits.Lock()
 	gits.byPath[path] = mine
 	gits.Unlock()
@@ -176,7 +181,8 @@ func Git(t *testing.T, dir string, args ...string) string {
 }
 
 // BeforeGit does the play before each git whose arguments have the words given, which the test or a process of it
-// calls; "*" is every git. It is for a test that is isolated from the user.
+// calls; "*" is every git. It is for a test that is isolated from the user. From the first play on, the git that the
+// test finds and that the host confirmed is a stand-in, until the test that isolated the host ends.
 func BeforeGit(t *testing.T, command string, play standin.Play) {
 	t.Helper()
 	if err := beforeGit(t, command, play); err != nil {
@@ -186,36 +192,60 @@ func BeforeGit(t *testing.T, command string, play standin.Play) {
 
 func beforeGit(t *testing.T, command string, play standin.Play) error {
 	t.Helper()
-	path := pathOfGit(t)
-	mine := gitAt(path)
-	if mine == nil {
-		return fmt.Errorf("the git that was found, %s, is not one that IsolateOnANewHost put in a folder of this test: nothing is put in its place", path)
+	mine, err := gitOfThisTest(t)
+	if err != nil {
+		return err
 	}
 	if mine.before == nil {
-		if err := os.Remove(path); err != nil {
+		// A play of a subtest still finds the stand-in in the rest of the test, as it found the git of the host.
+		mine.before = standin.Put(mine.owner, mine.at).Before(mine.real)
+		if err := pointXPAt(mine.real, mine.before.Path()); err != nil {
 			return err
 		}
-		mine.before = standin.Put(t, path).Before(mine.real)
 	}
 	words := command
 	if command == "*" {
 		words = ""
 	}
-	forget := mine.before.When(words, play)
-	mine.plays++
-	t.Cleanup(func() {
-		forget()
-		mine.plays--
-		if mine.plays > 0 || runtime.GOOS == "windows" {
-			return
+	t.Cleanup(mine.before.When(words, play))
+	return nil
+}
+
+// gitOfThisTest answers the folder of the test that the PATH comes to before any git.
+func gitOfThisTest(t *testing.T) (*gitOfATest, error) {
+	t.Helper()
+	found := pathOfGit(t)
+	for _, folder := range filepath.SplitList(os.Getenv("PATH")) {
+		if mine := gitAt(standin.Named(filepath.Join(folder, "git"))); mine != nil {
+			return mine, nil
 		}
-		// The stand-in ends with the test that put it, and the git of the others is the link again.
-		mine.before.Close()
-		mine.before = nil
-		if err := errors.Join(os.Remove(path), os.Symlink(mine.real, path)); err != nil {
-			t.Error(err)
+		if filepath.Clean(folder) == filepath.Dir(found) {
+			break
 		}
-	})
+	}
+	return nil, fmt.Errorf("the git that was found, %s, is not one that IsolateOnANewHost put in a folder of this test: nothing is put in its place", found)
+}
+
+// pointXPAt makes the host confirm the stand-in where it confirmed the git of the machine, and makes xp in this
+// process look for git again, as xp does on its next command.
+func pointXPAt(real, standIn string) error {
+	home, err := userhome.Folder()
+	if err != nil {
+		return err
+	}
+	read, err := config.Read(home)
+	if err != nil {
+		return err
+	}
+	if kept := read.Programs.Kept["git"]; kept != "" && program.Same(kept, real) {
+		if err := config.KeepPrograms(home, map[string]string{"git": standIn}, nil); err != nil {
+			return err
+		}
+		if read, err = config.Read(home); err != nil {
+			return err
+		}
+	}
+	program.Use(read.Programs)
 	return nil
 }
 

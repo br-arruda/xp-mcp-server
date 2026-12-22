@@ -153,6 +153,7 @@ func (w writer) look(file string) (content, error) {
 
 // put changes a file only while it is as it was seen, as any write of xp does.
 func (w writer) put(file string, seen, wanted content) error {
+	w.lookAgain()
 	if err := w.refuseThroughLink(file); err != nil {
 		return err
 	}

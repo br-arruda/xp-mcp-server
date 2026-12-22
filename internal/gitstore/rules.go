@@ -122,9 +122,15 @@ func (w writer) commitRootFile(file rootFile) error {
 // The rules may ignore themselves, and what they keep out still has to stay out when others arrive. The other files,
 // when the person ignores them, are only of this host.
 func (w writer) changedAtRoot() ([]uncommitted, error) {
-	changed, err := w.status(append([]string{"--ignored", "--"}, RootFiles()...)...)
-	if err != nil || len(changed) == 0 {
-		return nil, err
+	changed, holds := w.seenIn(RootFiles()...)
+	if !holds {
+		var err error
+		if changed, err = w.status(append([]string{"--ignored", "--"}, RootFiles()...)...); err != nil {
+			return nil, err
+		}
+	}
+	if len(changed) == 0 {
+		return nil, nil
 	}
 	ignored, err := w.ignoredAtRoot()
 	return slices.DeleteFunc(changed, func(entry uncommitted) bool { return slices.Contains(ignored, entry.file) }), err
@@ -141,15 +147,22 @@ func (w writer) ignoredAtRoot() ([]string, error) {
 }
 
 func (w writer) commitRootTakenOut() error {
-	answer, err := w.run(nil, append([]string{"diff", "--cached", "--name-only", "--diff-filter=D", "--no-renames", "-z", "--"}, RootFiles()...)...)
-	if err != nil || answer == "" {
-		return err
+	removed, holds := w.removedFromIndex(RootFiles()...)
+	if !holds {
+		answer, err := w.run(nil, append([]string{"diff", "--cached", "--name-only", "--diff-filter=D", "--no-renames", "-z", "--"}, RootFiles()...)...)
+		if err != nil {
+			return err
+		}
+		removed = split(answer)
+	}
+	if len(removed) == 0 {
+		return nil
 	}
 	ignored, err := w.ignoredAtRoot()
 	if err != nil {
 		return err
 	}
-	out := slices.DeleteFunc(split(answer), func(file string) bool { return !slices.Contains(ignored, file) })
+	out := slices.DeleteFunc(removed, func(file string) bool { return !slices.Contains(ignored, file) })
 	return w.takeOut(out, "The "+strings.Join(out, " and the ")+" of the records taken out by hand")
 }
 

@@ -26,7 +26,7 @@ func TestTheConfirmedPathIsComparedWithWhatThePATHFinds(t *testing.T) {
 	if err := os.Symlink(kept, filepath.Join(linked, "tool")); err != nil {
 		t.Fatal(err)
 	}
-	const change = "with: xp edit settings --program tool="
+	change := func(path string) string { return "with: xp edit settings " + program.Flag("tool", path) }
 	for name, test := range map[string]struct {
 		kept, path string
 		declined   []string
@@ -37,10 +37,10 @@ func TestTheConfirmedPathIsComparedWithWhatThePATHFinds(t *testing.T) {
 		"the same":                             {kept: kept, path: filepath.Dir(kept), runs: kept},
 		"the same by a link":                   {kept: kept, path: linked, runs: kept},
 		"the PATH finds nothing":               {kept: kept, path: t.TempDir(), runs: kept},
-		"another":                              {kept: kept, path: filepath.Dir(other), runs: kept, says: []string{other, kept, change + other, change + kept}},
+		"another":                              {kept: kept, path: filepath.Dir(other), runs: kept, says: []string{other, kept, change(other), change(kept)}},
 		"another that was declined":            {kept: kept, path: filepath.Dir(other), declined: []string{other}, runs: kept},
-		"the kept one is gone":                 {kept: gone, path: filepath.Dir(other), refusal: []string{gone, "gone", other, change + other}},
-		"gone and the other one was declined":  {kept: gone, path: filepath.Dir(other), declined: []string{other}, refusal: []string{gone, change + other}},
+		"the kept one is gone":                 {kept: gone, path: filepath.Dir(other), refusal: []string{gone, "gone", other, change(other)}},
+		"gone and the other one was declined":  {kept: gone, path: filepath.Dir(other), declined: []string{other}, refusal: []string{gone, change(other)}},
 		"the kept one is gone, with no other":  {kept: gone, path: t.TempDir(), refusal: []string{"tool", gone, "finds no other", "with the yes of the person"}},
 		"nothing was confirmed and it is here": {path: filepath.Dir(other), runs: other},
 	} {
@@ -88,7 +88,7 @@ func TestAProgramOfARelativeEntryRunsOnceItIsConfirmed(t *testing.T) {
 	if !errors.Is(err, exec.ErrDot) {
 		t.Errorf("Run() error = %v, want %v", err, exec.ErrDot)
 	}
-	checkHolds(t, err, []string{path, "--program tool=" + path})
+	checkHolds(t, err, []string{path, program.Flag("tool", path)})
 
 	use(t, program.Choice{Kept: map[string]string{"tool": path}})
 	checkRuns(t, path)

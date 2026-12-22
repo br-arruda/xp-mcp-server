@@ -45,7 +45,8 @@ type Settings struct {
 	Problems []string          `json:"problems,omitempty"`
 	Version  string            `json:"version"`
 	// They are of this host, and of no project.
-	Programs []Program `json:"programs"`
+	Programs []Program  `json:"programs"`
+	Editor   HostEditor `json:"editor"`
 	// Only a change of destination sets it, so that its caller cannot miss that the files stayed.
 	Moved string `json:"moved,omitempty"`
 }
@@ -120,6 +121,7 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	}
 	settings.Records = w.pathOf(project.Label)
 	settings.Programs = programsNow()
+	settings.Editor = editorNow(w.config)
 	settings.Problems = w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
 	return settings, err
 }

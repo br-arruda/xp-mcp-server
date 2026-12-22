@@ -2,6 +2,7 @@ package gitstore_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -590,11 +591,16 @@ func TestGitDecidesWhenToCleanTheRepositoryAfterAWrite(t *testing.T) {
 }
 
 func TestNoWriteWaitsForTheCleaning(t *testing.T) {
-	store, _ := sample(t)
+	store, root := sample(t)
+	// With a setting of its own, git decides at each write whether to clean.
+	gittest.Git(t, root, "config", "gc.auto", "1")
+	// The writes start many programs, each slower on a busy Windows: a write that waited is told by a bound far from
+	// them and from the life of what the cleaning left, which the test kills when it ends.
+	const lasts, waited = time.Minute, 20 * time.Second
 	started := filepath.Join(t.TempDir(), "started")
 	gittest.BeforeGit(t, "gc --auto", func(call *standin.Call) standin.Then {
 		// As the cleaning of git does, it leaves at work a process that holds all that git was handed but its output.
-		call.LeaveBehind(standin.Left{For: 3 * time.Second, Detached: true})
+		call.LeaveBehind(standin.Left{For: lasts, Detached: true})
 		return standin.Touch(started)(call)
 	})
 	start := time.Now()
@@ -602,7 +608,7 @@ func TestNoWriteWaitsForTheCleaning(t *testing.T) {
 	mustWrite(t, store, "change", story, before+"one\n")
 	mustWrite(t, store, "change", story, before+"two\n")
 
-	if took := time.Since(start); took > 2*time.Second {
+	if took := time.Since(start); took > waited {
 		t.Errorf("the writes took %v, want none to wait", took)
 	}
 	if _, err := os.Stat(started); err != nil {
@@ -727,6 +733,28 @@ func TestWhileThereAreConflictsNothingIsWrittenAndTheFilesAreNamed(t *testing.T)
 			checkCommits(t, root, "change project M sample/project.md", "change M "+story, "change M "+story)
 		})
 	}
+}
+
+func TestAConflictInTheRecordsOfAnotherProjectAlsoHoldsTheWrite(t *testing.T) {
+	store, root := sample(t)
+	const other = "other/repo/sample/project.md"
+	blob := strings.TrimSpace(gittest.Git(t, root, "hash-object", "-w", "--", filepath.Join(root, "acme/repo", story)))
+	var stages strings.Builder
+	for stage := 1; stage <= 3; stage++ {
+		fmt.Fprintf(&stages, "100644 %s %d\t%s\n", blob, stage, other)
+	}
+	update := exec.Command("git", "update-index", "--index-info")
+	update.Dir, update.Stdin = root, strings.NewReader(stages.String())
+	if output, err := update.CombinedOutput(); err != nil {
+		t.Fatalf("git update-index: %v\n%s", err, output)
+	}
+
+	err := write(store, "change story", story, before+"one\n")
+
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(root, other)) {
+		t.Errorf("Write() error = %v, want it refused with the file in conflict", err)
+	}
+	checkContent(t, root, story, before)
 }
 
 func TestARecordAlmostNamedWaitsWithTheDeletionOfItsRightName(t *testing.T) {

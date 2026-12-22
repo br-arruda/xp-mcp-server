@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -119,7 +120,13 @@ func (w writer) run(stdin []byte, args ...string) (string, error) {
 	return w.runWith(nil, stdin, args...)
 }
 
+// What git only reads with leaves the repository as it was seen.
+var onlyReads = []string{"status", "diff", "for-each-ref", "rev-parse", "rev-list", "ls-files", "ls-tree", "cat-file", "merge-base"}
+
 func (w writer) runWith(variables []string, stdin []byte, args ...string) (string, error) {
+	if !slices.Contains(onlyReads, args[0]) {
+		w.lookAgain()
+	}
 	cmd := program.Command(context.Background(), "git", append(slices.Clone(withoutCleaning), args...)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)
 	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)
@@ -140,9 +147,52 @@ func (w writer) ask(args ...string) (string, error) {
 // clean lets git decide, as it does after the commits of a person, and go on by itself. It is for
 // after the lock was given back, and what fails in it is no failure of a write.
 func (s Store) clean() {
+	// Each start of git costs a person tens of milliseconds on Windows, and git would most often do nothing.
+	if !wouldClean(s.git()) {
+		return
+	}
 	cmd := program.Command(context.Background(), "git", append(slices.Clone(neutral), "-c", "gc.autoDetach=true", "gc", "--auto", "--quiet")...)
 	cmd.Dir, cmd.Env = s.root, environment("GIT_DIR="+s.git())
 	_ = cmd.Run()
+}
+
+// The limits of git when nothing sets them: gc.auto, which git checks against the loose objects in objects/17 times
+// 256, and gc.autoPackLimit.
+const (
+	looseLimit = (6700 + 255) / 256
+	packLimit  = 50
+)
+
+// A setting may change the limits only in the configuration of the repository: xp gives git no other.
+var settingOfCleaning = regexp.MustCompile(`(?im)^\s*\[\s*(gc|include|includeif)\b`)
+
+// wouldClean answers whether git gc --auto could find work, as git itself counts it; with a setting that may change its
+// limits, git decides.
+func wouldClean(git string) bool {
+	config, err := os.ReadFile(filepath.Join(git, "config"))
+	if _, worktree := os.Stat(filepath.Join(git, "config.worktree")); err != nil || worktree == nil || settingOfCleaning.Match(config) {
+		return true
+	}
+	loose, _ := os.ReadDir(filepath.Join(git, "objects", "17"))
+	count := 0
+	for _, entry := range loose {
+		if isObjectName(entry.Name()) {
+			count++
+		}
+	}
+	packs, _ := filepath.Glob(filepath.Join(git, "objects", "pack", "*.pack"))
+	unkept := 0
+	for _, pack := range packs {
+		if _, err := os.Stat(strings.TrimSuffix(pack, ".pack") + ".keep"); err != nil {
+			unkept++
+		}
+	}
+	return count > looseLimit || unkept > packLimit
+}
+
+// The rest of the name of an object of SHA-1 or of SHA-256, in small letters, as git counts it.
+func isObjectName(name string) bool {
+	return (len(name) == 38 || len(name) == 62) && strings.Trim(name, "0123456789abcdef") == ""
 }
 
 func (w writer) runOn(paths []string, args ...string) error {

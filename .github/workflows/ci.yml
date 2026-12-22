@@ -54,6 +54,9 @@ jobs:
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
+    env:
+      # What the part tests, the same when it runs again. No pattern and no package has a space.
+      TESTS: -run ${{ matrix.run }} -skip ^(${{ join(matrix.skip, '|') }})$ ${{ matrix.packages }}
     strategy:
       fail-fast: false
       matrix:
@@ -191,9 +194,102 @@ jobs:
               - TestAPathIsValidWhereverItIsIfItCanBeExecuted
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Go takes a result of a test from its cache only when the files and folders of the module that the test read
+      # have the size and the time they had when it ran (golang/go#58571), and a checkout gives each the time of the
+      # checkout. The tests of a package read its folder, and the time of each of its entries. A time made from the
+      # object of git of each file and folder is the same on every machine, and another one when the content changes.
+      - name: The times of the files from what they hold
+        run: |
+          $since = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+          $entries = (git ls-tree -r -t -z HEAD) -join "`n" -split "`0" | Where-Object { $_ }
+          foreach ($entry in $entries) {
+            $about, $path = $entry -split "`t", 2
+            $kind, $object = ($about -split ' ')[1, 2]
+            $time = $since.AddSeconds([Convert]::ToInt64($object.Substring(0, 7), 16))
+            $full = Join-Path $env:GITHUB_WORKSPACE $path
+            if ($kind -eq 'tree') {
+              [IO.Directory]::SetLastWriteTimeUtc($full, $time)
+            } elseif ($kind -eq 'blob') {
+              [IO.File]::SetLastWriteTimeUtc($full, $time)
+            }
+          }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # Its cache is saved once for each go.sum, by whichever part ends first: the results of the tests of the
+          # others would never be kept. Each part keeps its own below.
+          cache: false
+      # The git on the PATH of the image is a launcher that starts the real one, and the tests start git thousands of
+      # times, and each start through the launcher costs time. Where the real one lives changes between images and
+      # processors. The version must be the launcher's, so that another git on the image is never taken. A job that
+      # finds none fails, so that a slower run is never taken for a faster one. The launcher also gave git the folder
+      # of `sh`, which the hooks of the tests need.
+      - name: Start git without its launcher
+        id: git
+        run: |
+          $launcher = (Get-Command git -CommandType Application -TotalCount 1).Source
+          $root = Split-Path (Split-Path $launcher)
+          $version = & $launcher --version
+          $programs = [IO.Path]::GetFullPath((& $launcher --exec-path))
+          $folders = @((Join-Path (Split-Path (Split-Path $programs)) bin), $programs) +
+            ('ucrt64', 'clang64', 'mingw64', 'clangarm64' | ForEach-Object { Join-Path $root "$_\bin" })
+          $launchers = (Join-Path $root bin), (Join-Path $root cmd)
+          $found = $folders | Where-Object {
+            $git = Join-Path $_ git.exe
+            $_ -notin $launchers -and (Test-Path $git) -and (& $git --version) -eq $version
+          } | Select-Object -First 1
+          if (-not $found) {
+            "::error::No git of $version without its launcher, in: $($folders -join '; ')"
+            exit 1
+          }
+          if (-not (Get-Command sh -CommandType Application -ErrorAction SilentlyContinue)) {
+            Join-Path $root usr\bin >> $env:GITHUB_PATH
+          }
+          $found >> $env:GITHUB_PATH
+          "git=$(Join-Path $found git.exe)" >> $env:GITHUB_OUTPUT
+          "launcher=$launcher" >> $env:GITHUB_OUTPUT
+          "version=$($version -replace '[^\w.]+', '-')" >> $env:GITHUB_OUTPUT
+      # The time of one start is what the move to the real git was for, and the launcher beside it shows what it saved.
+      - name: The git that the tests start
+        env:
+          GIT: ${{ steps.git.outputs.git }}
+          LAUNCHER: ${{ steps.git.outputs.launcher }}
+        run: |
+          $onPath = (Get-Command git -CommandType Application -TotalCount 1).Source
+          if ($onPath -ne $env:GIT) {
+            "::error::The tests would start $onPath, not $env:GIT"
+            exit 1
+          }
+          $sh = Get-Command sh -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
+          if (-not $sh) {
+            "::error::No sh on the PATH for the hooks of the tests"
+            exit 1
+          }
+          "git: $onPath, $(git --version); sh: $($sh.Source)"
+          foreach ($git in $env:GIT, $env:LAUNCHER) {
+            & $git --version > $null
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            for ($i = 0; $i -lt 100; $i++) { & $git --version > $null }
+            "SPEED-MICRO git $git $([math]::Round($watch.Elapsed.TotalMilliseconds / 100, 1))"
+          }
+      - name: Where go keeps what it built and the results of the tests
+        id: gocache
+        run: |
+          "path=$(go env GOCACHE)" >> $env:GITHUB_OUTPUT
+      # A run of a pull request reads what its own pull request or `master` kept, and a push to `master` only what
+      # `master` kept. Go tells a test result apart by its binary, the variables and the files of the module that it
+      # read, and nothing else: not the git that the tests start, nor the stand-in that they build from a package that
+      # none of them imports. So both are in the key, and a cache made with another one is never restored. The commit
+      # ends the key so that every run keeps the results of its own commit.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.gocache.outputs.path }}
+          key: >-
+            go-tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.part }}-${{ steps.git.outputs.version }}-${{
+            hashFiles('internal/standin/stand-in/**') }}-${{ github.sha }}
+          restore-keys: >-
+            go-tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.part }}-${{ steps.git.outputs.version }}-${{
+            hashFiles('internal/standin/stand-in/**') }}-
       - if: matrix.part == 'rest'
         run: go build ./...
       - if: matrix.part == 'rest'
@@ -204,11 +300,28 @@ jobs:
       # The limit is the one of the tests on Linux, in `mise run test`: a part took more than the ten minutes that go
       # gives a package when none is said, with no test that hung. The limit and the profile are given with no `=`:
       # PowerShell breaks in two, at its first dot, an argument that starts with a dash.
-      - run: >
-          go test -timeout 30m -coverprofile windows.out
-          -run '${{ matrix.run }}'
-          -skip '^(${{ join(matrix.skip, '|') }})$'
-          ${{ matrix.packages }}
+      - run: go test -timeout 30m -coverprofile windows.out @($env:TESTS -split ' ')
+      # Run again in the same job, a part whose packages did not change takes its results and its coverage from the
+      # cache of go, which costs only the build of the tests. A part that runs its tests again fails, so that a cache
+      # that stopped working is never paid for unseen, and its limit is the one of a run from the cache. GODEBUG stays
+      # as it is: go keeps it with each result.
+      - name: The same tests again, from the cache of go
+        timeout-minutes: 5
+        run: |
+          $said = go test -timeout 30m -coverprofile again.out @($env:TESTS -split ' ')
+          $said
+          if ($LASTEXITCODE -ne 0) {
+            exit 1
+          }
+          $ran = $said | Where-Object { $_ -match '^ok\s' -and $_ -notmatch '\(cached\)' }
+          if ($ran) {
+            "::error::go ran these tests again: $($ran -join '; ')"
+            exit 1
+          }
+          if (Compare-Object (Get-Content windows.out | Sort-Object) (Get-Content again.out | Sort-Object)) {
+            "::error::The coverage from the cache of go is not the one of the run"
+            exit 1
+          }
       # Sonar counts the lines that only Windows compiles from this profile.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

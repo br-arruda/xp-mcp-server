@@ -164,11 +164,14 @@ func TestAPlayThatWaitsEndsWhenItsStandInIsKilled(t *testing.T) {
 }
 
 func TestAStandInLeavesBehindAProcessThatOutlivesItAndHoldsItsOutputOnlyWhenTold(t *testing.T) {
+	// A start of a program on a busy Windows runner took more than a second: a stand-in that waited is told by a
+	// bound far from both a few starts and the life of what it left, which its test kills when it ends.
+	const lasts, waited = 30 * time.Second, 10 * time.Second
 	for name, detached := range map[string]bool{"with its output": false, "with no output": true} {
 		t.Run(name, func(t *testing.T) {
 			left := make(chan int, 1)
 			tool := standin.Program(t, filepath.Join(t.TempDir(), "tool"), func(call *standin.Call) standin.Then {
-				left <- call.LeaveBehind(standin.Left{For: 2 * time.Second, Detached: detached})
+				left <- call.LeaveBehind(standin.Left{For: lasts, Detached: detached})
 				return standin.Exit(0)
 			})
 			cmd := exec.Command(tool)
@@ -178,7 +181,7 @@ func TestAStandInLeavesBehindAProcessThatOutlivesItAndHoldsItsOutputOnlyWhenTold
 			_, err := cmd.Output()
 
 			pid := <-left
-			if held := errors.Is(err, exec.ErrWaitDelay); held == detached || time.Since(start) > time.Second {
+			if held := errors.Is(err, exec.ErrWaitDelay); held == detached || time.Since(start) > waited {
 				t.Errorf("the stand-in ended with %v after %v, want the output held only by the process with its output, and no wait for it", err, time.Since(start))
 			}
 			if pid == 0 || !lives(pid) {
@@ -316,7 +319,8 @@ func TestACallPlayedInTheTestHandsTheInputOnAndLeavesBehindAsTheProgramDoes(t *t
 	var left int
 	before := standin.Put(t, filepath.Join(folder, "before")).Before(real)
 	before.When("", func(call *standin.Call) standin.Then {
-		left = call.LeaveBehind(standin.Left{For: 2 * time.Second, IgnoringTheAskToEnd: true, Detached: true})
+		// It has to live through the start of the program and of another, which on a busy Windows took more than a second.
+		left = call.LeaveBehind(standin.Left{For: time.Minute, IgnoringTheAskToEnd: true, Detached: true})
 		call.ReadInput()
 		return standin.GoOn
 	})
