@@ -31,7 +31,7 @@ const mostShown = 50 * 1024
 type OtherHooks struct{ files []string }
 
 func (o OtherHooks) Error() string {
-	return "the files at the root of the records that the hooks run with are not the ones that the person accepted on this machine, by a sync or by hand: " +
+	return "the files at the root of the records that the hooks run with are not the ones that the person accepted on this machine, by a sync, by hand or by a release of xp that brought them up to date: " +
 		strings.Join(o.files, ", ") + "; so xp runs no hook and writes nothing; run xp setup --only hooks, which shows what changed and asks: the person decides, and nobody accepts for them"
 }
 

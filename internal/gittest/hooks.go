@@ -20,7 +20,7 @@ import (
 const Secret = "sesame-" + "1234"
 
 // FalsePreCommit puts first in the PATH one that does, as the real one prints it, what the hooks of the records do: it
-// refuses Secret, a private key and a new file of more than 500 KB, takes the spaces from the end of a line of markdown,
+// refuses Secret, a private key, a new file of more than 500 KB and a name that Windows cannot have, takes the spaces from the end of a line of markdown,
 // and only complains of a COMPLAINT. Of the hooks that are not of xp, the first takes out TIDY and another refuses
 // FOREIGN. It obeys SKIP, fail_fast and verbose, and the configuration of git, as the real one, and finds no Secret
 // with one of gitleaks in the environment. With a file named broken in the folder answered nothing can run. Each call is a line of the file calls, with the files that it looked at, and so
@@ -113,6 +113,7 @@ func (p *falsePreCommit) run() (status int) {
 		{"gitleaks", p.gitleaks},
 		{"detect-private-key", func() string { return p.lastWith(regexp.MustCompile("BEGIN.*PRIVATE KEY"), "Private key found: %s") }},
 		{"check-added-large-files", p.large},
+		{"check-illegal-windows-names", p.windowsNames},
 		{"of-the-person", func() string { return p.lastWith(regexp.MustCompile("FOREIGN"), "%s is foreign") }},
 		{"trailing-whitespace", func() string {
 			return p.rewrite(slices.DeleteFunc(slices.Clone(p.staged), func(file string) bool { return !strings.HasSuffix(file, ".md") }),
@@ -241,6 +242,22 @@ func (p *falsePreCommit) large() (found string) {
 		}
 	}
 	return found
+}
+
+// The pattern is the one of the hook in pre-commit-hooks v6.0.0.
+var illegalOnWindows = regexp.MustCompile(`(?i)((^|/)(CON|PRN|AUX|NUL|COM[\d¹²³]|LPT[\d¹²³])(\.|/|$)|[<>:"\\|?*\x00-\x1F]|/[^/]*[\.\s]/|[^/]*[\.\s]$)`)
+
+func (p *falsePreCommit) windowsNames() (found string) {
+	var illegal []string
+	for _, file := range p.staged {
+		if illegalOnWindows.MatchString(file) {
+			illegal = append(illegal, file)
+		}
+	}
+	if len(illegal) == 0 {
+		return ""
+	}
+	return "Illegal Windows filenames detected\n\n" + strings.Join(illegal, "\n")
 }
 
 func (p *falsePreCommit) complain() (found string) {

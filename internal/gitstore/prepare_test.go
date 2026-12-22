@@ -108,6 +108,24 @@ func TestTheFilesOfTheHooksThatAPersonChangedHoldWhenTheDefaultArrives(t *testin
 	}
 }
 
+func TestTheHooksThatAnEarlierReleaseWroteGiveWayToTheDefaultOfAnotherHost(t *testing.T) {
+	for name, earlierHere := range map[string]bool{"here": true, "there": false} {
+		t.Run(name, func(t *testing.T) {
+			here, there, _ := twoHosts(t)
+			earlier, current := map[bool]host{true: here, false: there}[earlierHere], map[bool]host{true: there, false: here}[earlierHere]
+			gittest.WriteFile(t, filepath.Join(earlier.root, hooksFile), earlierHooks)
+			prepare(t, current.Store, hooksFile, markdownFile)
+			current.mustSync(t)
+
+			earlier.mustSync(t)
+			current.mustSync(t)
+
+			checkSame(t, here, there)
+			checkContent(t, here.root, "../../"+hooksFile, currentHooks)
+		})
+	}
+}
+
 func TestARepositoryThatWasCreatedIsToldOnceAndNotAfterPrepare(t *testing.T) {
 	store, _ := sample(t)
 	notices, err := store.Untold()
@@ -156,7 +174,8 @@ func TestTheHooksHaveFixedVersionsAndOnlyThoseOfMarkdownRewriteFiles(t *testing.
 			}
 		}
 	}
-	if want := []string{"gitleaks v8.30.1", "detect-private-key v6.0.0", "check-added-large-files v6.0.0", "check-merge-conflict v6.0.0"}; !slices.Equal(seeAll, want) {
+	if want := []string{"gitleaks v8.30.1", "detect-private-key v6.0.0", "check-added-large-files v6.0.0", "check-merge-conflict v6.0.0",
+		"check-illegal-windows-names v6.0.0"}; !slices.Equal(seeAll, want) {
 		t.Errorf("every file is seen by %v, want %v", seeAll, want)
 	}
 	if want := []string{"end-of-file-fixer v6.0.0", "trailing-whitespace v6.0.0", "markdownlint-cli2 v0.20.0"}; !slices.Equal(seeMarkdown, want) {

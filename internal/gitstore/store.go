@@ -260,6 +260,9 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseLaterModel(); err != nil {
 		return err
 	}
+	if err := w.bringUpToDate(); err != nil {
+		return err
+	}
 	if err := w.RefuseOtherHooks(); err != nil {
 		return err
 	}

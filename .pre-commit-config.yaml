@@ -17,6 +17,8 @@ repos:
     hooks:
       # Merges are made without squash, so a conflict mark committed on a branch reaches `master`.
       - id: check-merge-conflict
+      # The module is built and tested on Windows, where such a name cannot be checked out.
+      - id: check-illegal-windows-names
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1

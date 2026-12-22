@@ -16,6 +16,8 @@ repos:
       - id: detect-private-key
       - id: check-added-large-files
       - id: check-merge-conflict
+      # Records made on one system are checked out on every other.
+      - id: check-illegal-windows-names
       # These and the one below rewrite files, so they see only markdown, and none that is code of a spike.
       - id: end-of-file-fixer
         files: \.md$
