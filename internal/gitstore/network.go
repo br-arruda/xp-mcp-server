@@ -88,9 +88,10 @@ func (s Store) sshWithoutQuestions(variables []string) string {
 }
 
 // firstWordForSh answers the program that sh starts for the command, as git hands the command to sh; a command
-// that sh could not read is not read.
+// that sh could not read, also after its first word, is not read.
 func firstWordForSh(command string) (string, bool) {
 	var word strings.Builder
+	first, ended := "", false
 	quote, escaped, started := rune(0), false, false
 	for _, char := range command {
 		started = started || !strings.ContainsRune(" \t\n", char) || quote != 0 || escaped
@@ -112,14 +113,17 @@ func firstWordForSh(command string) (string, bool) {
 		case quote == 0 && (char == '"' || char == '\''):
 			quote = char
 		case quote == 0 && (char == ' ' || char == '\t' || char == '\n'):
-			if started {
-				return word.String(), true
+			if started && !ended {
+				first, ended = word.String(), true
 			}
 		default:
 			word.WriteRune(char)
 		}
 	}
-	return word.String(), quote == 0 && !escaped
+	if !ended {
+		first = word.String()
+	}
+	return first, quote == 0 && !escaped
 }
 
 // fetch brings what is new, and never forces: when the history of the remote was rewritten, the

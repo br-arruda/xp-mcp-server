@@ -36,7 +36,7 @@ func TestTheSSHOfThePersonInQuotesOrWithEscapesAsShWouldReadItAsksNothing(t *tes
 }
 
 func TestAProgramThatShWouldNotReadAsSSHIsLeftAsThePersonWroteIt(t *testing.T) {
-	for _, command := range []string{`"ssh -i key"`, `'/opt/ssh'x`, `/opt/ssh\ x`, `"unclosed/ssh`, `"" ssh`} {
+	for _, command := range []string{`"ssh -i key"`, `'/opt/ssh'x`, `/opt/ssh\ x`, `"unclosed/ssh`, `"" ssh`, `ssh 'unclosed`, `ssh -i "key`, `ssh -i key\`} {
 		t.Setenv("GIT_SSH_COMMAND", command)
 
 		if got := (Store{root: t.TempDir()}).sshWithoutQuestions(nil); got != command {
