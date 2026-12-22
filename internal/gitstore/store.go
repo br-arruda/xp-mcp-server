@@ -713,7 +713,14 @@ func (w writer) commitWith(paths []string, modes map[string]string, message stri
 	}
 	index := w.git("xp-index")
 	apart := []string{"GIT_INDEX_FILE=" + index}
-	defer func() { err = errors.Join(err, os.RemoveAll(index)) }()
+	landed := false
+	// Once the commit landed the write stands, as when a person committed it first: undoing the folder would leave
+	// HEAD with what is no longer there. The index of the person goes back to HEAD at the next write.
+	defer func() {
+		if cleaned := os.RemoveAll(index); !landed {
+			err = errors.Join(err, cleaned)
+		}
+	}()
 	if err := os.RemoveAll(index); err != nil {
 		return err
 	}
@@ -739,7 +746,9 @@ func (w writer) commitWith(paths []string, modes map[string]string, message stri
 	if _, err := w.runWith(apart, nil, "commit", "--quiet", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text()); err != nil {
 		return err
 	}
-	return w.runOn(paths, "reset", "--quiet")
+	landed = true
+	_ = w.runOn(paths, "reset", "--quiet")
+	return nil
 }
 
 // apply has git commit the mode of each file that it writes as the change asks, also on Windows, where git takes none from

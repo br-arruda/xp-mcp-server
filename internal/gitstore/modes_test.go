@@ -9,6 +9,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
@@ -163,4 +164,26 @@ func TestOnWindowsALinkInTheCodeOfASpikeThatMovesIsStillALink(t *testing.T) {
 		t.Errorf("the link is %s in git", mode)
 	}
 	checkStatus(t, root, "")
+}
+
+func TestOnWindowsAWriteWhoseCommitLandedStandsWhenTheIndexOfThePersonCannotFollow(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := twoIterationsWithASpike(t)
+	asOnTheSystem(t, root)
+	const script = "sample/it01/K002/old/main.go"
+	gittest.BeforeGit(t, "reset", standin.Fail("fatal: refused\n", 128))
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		_, err := fs.ReadFile(tree, script)
+		return gitstore.Change{Message: "executable", Files: []records.File{{Path: script, Content: []byte("new"), Executable: new(true)}}}, err
+	}, noAnswer)
+
+	if err != nil {
+		t.Errorf("Write() error = %v, want the write to stand", err)
+	}
+	checkContent(t, root, script, "new")
+	checkCommits(t, root, "executable M "+script)
+	if mode := strings.TrimSpace(gittest.Git(t, root, "ls-tree", "--format=%(objectmode)", "HEAD", ofRepository+script)); mode != "100755" {
+		t.Errorf("the script is %s in the last commit", mode)
+	}
 }
