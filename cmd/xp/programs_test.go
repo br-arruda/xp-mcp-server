@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
@@ -174,7 +175,7 @@ func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testin
 
 	_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
 
-	checkSeen(t, stderr, status, 1, "the PATH finds git at "+git+", ", "with the yes of the person, confirm them with: xp edit settings --program git="+git+" --program ")
+	checkSeen(t, stderr, status, 1, "the PATH finds git at "+git+", ", "with the yes of the person, confirm them with: xp edit settings "+program.Flag("git", git)+" --program ")
 	_, command, _ := strings.Cut(stderr, "with: xp ")
 	command, _, _ = strings.Cut(command, "; ")
 	// It is of the host, so it needs no repository.
@@ -196,7 +197,7 @@ func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
 	notice := "the PATH finds git at " + other + ", and xp goes on with " + kept
 
 	seen, status := atATerminal(t, checkout, "", "list projects")
-	checkSeen(t, seen, status, 0, "feature-a", "xp: "+notice, "--program git="+other+";", "--program git="+kept)
+	checkSeen(t, seen, status, 0, "feature-a", "xp: "+notice, program.Flag("git", other)+";", program.Flag("git", kept))
 	stdout, stderr, status := runXP(t, checkout, "create", "iteration", "First")
 	checkSeen(t, stdout+stderr, status, 0, "Iteration 1 created.", "xp: "+notice)
 	var answered struct {
@@ -284,7 +285,7 @@ func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 	before := configOf(t)
 	for _, args := range [][]string{{"list", "projects"}, {"create", "iteration", "First"}} {
 		_, stderr, status := runXP(t, checkout, args...)
-		checkSeen(t, stderr, status, 1, "git was confirmed at "+gone+", which is gone", "the PATH finds "+other, "with the yes of the person", "--program git="+other+"\n")
+		checkSeen(t, stderr, status, 1, "git was confirmed at "+gone+", which is gone", "the PATH finds "+other, "with the yes of the person", program.Flag("git", other)+"\n")
 	}
 	t.Setenv("PATH", t.TempDir())
 	_, stderr, status := runXP(t, checkout, "create", "iteration", "First")
@@ -306,7 +307,7 @@ func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
 	mine := anotherGit(t, checkout)
 	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_, stderr, status := runXP(t, checkout, "list", "projects")
-	checkSeen(t, stderr, status, 1, mine+" through a relative entry of the PATH", "--program git="+mine)
+	checkSeen(t, stderr, status, 1, mine+" through a relative entry of the PATH", program.Flag("git", mine))
 
 	seen, status := atATerminal(t, checkout, "\n\n\n", "create project feature-a")
 
