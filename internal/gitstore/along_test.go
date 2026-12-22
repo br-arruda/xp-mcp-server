@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -95,22 +94,27 @@ func TestWhatGitIgnoresGoesWithItsSpikeWhenAnotherHostMovesItOrTakesItsNumber(t 
 	}
 }
 
+// Each is where a rule that ignores the secret of an arrival stays behind when the spike goes:
+// the folder of an iteration that gets another number goes along with it, and only another spike takes its number.
+var rulesLeftBehind = map[string][]string{
+	"another spike has its number":      {"sample/it01/.gitignore", "sample/.gitignore", ".gitignore", "sample/it01/K003/.gitignore of the number"},
+	"its iteration gets another number": {"sample/.gitignore", ".gitignore"},
+	"another host moves it":             {"sample/it01/.gitignore", "sample/.gitignore", ".gitignore"},
+}
+
 func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 	for name, arrival := range arrivals {
-		for _, outside := range []string{path(arrival.from) + "/.gitignore", "sample/.gitignore", ".gitignore", "sample/it01/K003/.gitignore of the number"} {
+		if len(rulesLeftBehind[name]) == 0 {
+			t.Errorf("no rule is left behind when %s", name)
+		}
+		for _, outside := range rulesLeftBehind[name] {
 			t.Run(name+" with the rule in "+outside, func(t *testing.T) {
 				here, there, remote := twoHosts(t)
 				arrival.before(t, here, there)
 				rule := strings.TrimPrefix(arrival.from+"/.secret", strings.TrimSuffix(outside, ".gitignore"))
 				file, isNumber := strings.CutSuffix(outside, "/K003/.gitignore of the number")
 				if isNumber {
-					if name != "another spike has its number" {
-						t.Skip("only the number changes")
-					}
 					file, rule = file+"/.gitignore", "K00[0-3]/**/.secret\nK00[0-3]/.secret"
-				}
-				if outside == path(arrival.from)+"/.gitignore" && name == "its iteration gets another number" {
-					t.Skip("the rule goes along with the iteration")
 				}
 				byHand(t, here.root, file, rule+"\n")
 				byHand(t, here.root, arrival.from+"/.secret", "SECRET")
@@ -148,8 +152,6 @@ func TestASyncStopsBeforeGitWouldSeeWhatItIgnored(t *testing.T) {
 		}
 	}
 }
-
-func path(spike string) string { return filepath.ToSlash(filepath.Dir(spike)) }
 
 func TestWhatGitIgnoresArrivesAlsoWhenTheCommandIsKilledHalfWay(t *testing.T) {
 	for name, arrival := range arrivals {
