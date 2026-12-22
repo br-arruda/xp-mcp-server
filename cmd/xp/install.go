@@ -142,25 +142,40 @@ func installSkillHeld(home, name string, told *core.Setup) error {
 	}
 	done := len(told.Done)
 	err := installSkillParts(home, name, told)
-	if file, held := inuse.Held(err); held {
-		return heldMidway(file, name, told.Done[done:])
+	written := writtenBefore(told.Done[done:])
+	if left, isLeft := errors.AsType[leftBeside](err); isLeft {
+		cause, when, _ := inuse.Stopped(left.err)
+		return stoppedMidway{fmt.Sprintf("%s, so it stays beside the skill that took its place, and what of the skill %q comes "+
+			"after it was left as it was; %s; %s, %s takes it away and finishes the install", cause, name, written, when, updateCommand(name))}
+	}
+	if cause, when, stopped := inuse.Stopped(err); stopped {
+		return stoppedMidway{fmt.Sprintf("%s, so it was left as it was, and so was what of the skill %q comes after it; %s; "+
+			"%s, %s finishes the install", cause, name, written, when, updateCommand(name))}
 	}
 	return err
 }
 
-// heldMidway says what an install wrote before a file that another program has open stopped it, since that stays.
-func heldMidway(file, name string, written []string) error {
-	before := "nothing was written before it"
-	if len(written) > 0 {
-		lines := make([]string, len(written))
-		for n, line := range written {
-			lines[n] = strings.ToLower(line[:1]) + line[1:]
-		}
-		before = "before it, xp " + strings.Join(lines, ", ")
+// writtenBefore says what an install wrote before a file that it could not change stopped it, since that stays.
+func writtenBefore(done []string) string {
+	if len(done) == 0 {
+		return "nothing was written before it"
 	}
-	return stoppedMidway{fmt.Sprintf("%s is in use by another program, so it was left as it was, and so was what of the skill %q comes "+
-		"after it; %s; once it is closed, %s finishes the install", file, name, before, updateCommand(name))}
+	lines := make([]string, len(done))
+	for n, line := range done {
+		lines[n] = strings.ToLower(line[:1]) + line[1:]
+	}
+	return "before it, xp " + strings.Join(lines, ", ")
 }
+
+// leftBeside is a skill that took the place of its copy of before, which could not be taken away.
+type leftBeside struct {
+	replaced string
+	err      error
+}
+
+func (l leftBeside) Error() string { return l.err.Error() }
+
+func (l leftBeside) Unwrap() error { return l.err }
 
 // stoppedMidway is a failure after which some of the skill, its backlog skill and its agents were written.
 type stoppedMidway struct{ message string }
@@ -206,7 +221,7 @@ func placeSkill(home, name string, write func(written string) error, told *core.
 // putSkill writes the skill folder named name at place, and tells in told what it did.
 func putSkill(place, name string, write func(written string) error, told *core.Setup) error {
 	done, err := replaceSkill(place, name, write)
-	if err != nil {
+	if _, isLeft := errors.AsType[leftBeside](err); err != nil && !isLeft {
 		return err
 	}
 	if skill := fmt.Sprintf("the skill %q of xp %s in %s", name, buildDescription(), place); done == unchanged {
@@ -214,7 +229,7 @@ func putSkill(place, name string, write func(written string) error, told *core.S
 	} else {
 		told.Done = append(told.Done, done+" "+skill)
 	}
-	return nil
+	return err
 }
 
 func isLinkTo(link, target string) bool {
@@ -274,7 +289,7 @@ func notInstalledByXP(path string) error {
 func replaceSkill(installed, name string, write func(written string) error) (string, error) {
 	written := filepath.Join(filepath.Dir(installed), "."+name+".installing-by-xp")
 	replaced := filepath.Join(filepath.Dir(installed), "."+name+".replaced-by-xp")
-	if err := errors.Join(os.RemoveAll(written), os.RemoveAll(replaced)); err != nil {
+	if err := errors.Join(inuse.RemoveAll(written), inuse.RemoveAll(replaced)); err != nil {
 		return "", err
 	}
 	err := write(written)
@@ -304,10 +319,9 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 		done = "Installed"
 	}
 	err = inuse.RemoveAll(replaced)
-	if _, held := inuse.Held(err); held {
+	if _, _, stopped := inuse.Stopped(err); stopped {
 		// The next run takes it away before anything else, so the install is not undone for it.
-		return done, fmt.Errorf("the skill %q in %s was updated, but its copy of before, %s, is in use by another program and "+
-			"stays beside it; once it is closed, %s takes it away", name, installed, replaced, updateCommand(name))
+		return done, leftBeside{replaced: replaced, err: err}
 	}
 	return done, err
 }

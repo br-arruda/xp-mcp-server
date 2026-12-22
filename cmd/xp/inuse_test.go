@@ -65,28 +65,55 @@ func TestOnWindowsASkillOpenBeforeAnythingWasWrittenSaysThatNothingWas(t *testin
 	}
 }
 
-func TestOnWindowsTheCopyOfBeforeThatAnotherProgramKeepsOpenIsSaidAndTakenAwayByTheNextRun(t *testing.T) {
+func TestOnWindowsTheCopyOfBeforeThatAnotherProgramKeepsOpenIsSaidAndTheNextRunTakesItAwayAndFinishes(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	t.Cleanup(system.Pretend(true))
-	installed := filepath.Join(home, ".agents", "skills", "xp")
+	installed, copied := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
 	mustInstall(t, "setup", "--only", "skill")
-	mustWrite(t, filepath.Join(installed, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
+	for _, place := range []string{installed, copied} {
+		mustWrite(t, filepath.Join(place, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
+	}
+	before := snapshot(t, filepath.Dir(copied))
 	replaced := filepath.Join(home, ".agents", "skills", ".xp.replaced-by-xp")
 	release := inuse.Hold(replaced, math.MaxInt)
 
 	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
-	want := "the skill \"xp\" in " + installed + " was updated, but its copy of before, " + replaced +
-		", is in use by another program and stays beside it; once it is closed, xp setup --only skill takes it away"
+	want := replaced + " is in use by another program, so it stays beside the skill that took its place, and what of the " +
+		"skill \"xp\" comes after it was left as it was; before it, xp updated the skill \"xp\" of xp development build in " +
+		installed + "; once it is closed, xp setup --only skill takes it away and finishes the install"
 	if status != 1 || !strings.Contains(stderr, want) {
 		t.Errorf("xp setup --only skill with the copy of before open: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 	assertTheSkillIsInstalled(t, installed, "xp")
+	assertUnchanged(t, before, snapshot(t, filepath.Dir(copied)))
 
 	release()
-	mustInstall(t, "setup", "--only", "skill")
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+	if want := "Updated the skill \"xp\" of xp development build in " + copied + "\n"; !strings.Contains(stdout, want) || status != 0 {
+		t.Errorf("xp setup --only skill once it is closed: printed %q, error output %q, exit status %d; want %q and 0", stdout, stderr, status, want)
+	}
 	if _, err := os.Lstat(replaced); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("%s: %v, want it taken away", replaced, err)
+	}
+}
+
+func TestOnWindowsALeftoverThatAnotherProgramKeepsOpenStopsTheNextRunSayingWhatItWrote(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	mustInstall(t, "setup", "--only", "skill")
+	agent := filepath.Join(home, ".claude", "agents", "xp-writer.md")
+	mustWrite(t, agent, earlierAgent)
+	replaced := filepath.Join(home, ".agents", "skills", ".xp.replaced-by-xp")
+	mustWrite(t, filepath.Join(replaced, "SKILL.md"), "the skill of before\n")
+	t.Cleanup(inuse.Hold(replaced, math.MaxInt))
+
+	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	want := replaced + " is in use by another program, so it was left as it was, and so was what of the skill \"xp\" " +
+		"comes after it; before it, xp updated the agent xp-writer for Claude Code in " + agent
+	if status != 1 || !strings.Contains(stderr, want) {
+		t.Errorf("xp setup --only skill with a leftover open: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 }
 

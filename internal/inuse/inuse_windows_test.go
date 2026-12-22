@@ -13,7 +13,7 @@ func TestAFileThatAnotherProgramKeepsOpenIsNotReplacedAndIsOnceItIsClosed(t *tes
 	written, target := twoFiles(t)
 	closeIt := gittest.OpenAsAnotherProgram(t, target)
 	err := inuse.Replace(written, target)
-	if err == nil || !strings.Contains(err.Error(), target+" is in use by another program, so nothing was written; try again") {
+	if err == nil || !strings.HasPrefix(err.Error(), target+" ") || !strings.Contains(err.Error(), ", so nothing was written; try again once") {
 		t.Fatalf("Replace() of an open file error = %v, want one that names it", err)
 	}
 	checkContent(t, target, "before")

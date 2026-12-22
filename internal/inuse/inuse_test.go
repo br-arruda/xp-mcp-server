@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -101,4 +102,20 @@ func TestOutsideWindowsNothingIsTriedAgain(t *testing.T) {
 		t.Fatalf("Replace() error = %v", err)
 	}
 	checkContent(t, target, "after")
+}
+
+func TestOnWindowsAFileThatCannotBeChangedIsSaidWithTheReasonOfTheSystemAndNotAsOpen(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	written, target := twoFiles(t)
+	t.Cleanup(inuse.Deny(target, math.MaxInt))
+
+	err := inuse.Replace(written, target)
+
+	want := target + " could not be changed, and the system says " + strconv.Quote(syscall.Errno(5).Error()) +
+		": another program may have it open, or it may be read only or in a folder that an antivirus protects, so nothing " +
+		"was written; try again once it can be changed"
+	if err == nil || err.Error() != want || !errors.Is(err, syscall.Errno(5)) {
+		t.Errorf("Replace() error = %v, want %q", err, want)
+	}
+	checkContent(t, target, "before")
 }

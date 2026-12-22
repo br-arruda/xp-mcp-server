@@ -13,7 +13,7 @@ func TestARecordThatAnotherProgramHoldsOpenIsWrittenOnlyOnceItIsClosed(t *testin
 
 	err := writeBoth(store)
 
-	if err == nil || !strings.Contains(err.Error(), store.Path(story)+" is in use by another program, so nothing was written; try again") {
+	if err == nil || !strings.Contains(err.Error(), store.Path(story)+" ") || !strings.Contains(err.Error(), ", so nothing was written; try again once") {
 		t.Errorf("Write() error = %v, want one that names the record that is open", err)
 	}
 	checkContent(t, root, "sample/project.md", "---\n---\n")

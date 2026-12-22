@@ -22,8 +22,12 @@ const (
 	pause = 50 * time.Millisecond
 )
 
-// Windows answers ERROR_SHARING_VIOLATION, or ERROR_ACCESS_DENIED when the file is the one that is replaced.
-var whileOpen = []error{syscall.Errno(32), syscall.Errno(5)}
+// Windows answers ERROR_SHARING_VIOLATION, or ERROR_ACCESS_DENIED when the file is the one that is replaced. The
+// second is also its answer for a file that is read only or that an antivirus protects, so it is not said to be open.
+const (
+	sharingViolation = syscall.Errno(32)
+	accessDenied     = syscall.Errno(5)
+)
 
 // Replace puts written in the place of target.
 func Replace(written, target string) error {
@@ -45,22 +49,36 @@ func RemoveAll(folder string) error {
 	return whenFree(folder, "remove", func() error { return os.RemoveAll(folder) })
 }
 
-// Held answers the file that a failure found in use, so that a caller that wrote other files before it can say so.
-func Held(err error) (file string, held bool) {
-	failure, held := errors.AsType[inUse](err)
-	return failure.file, held
+// Stopped answers, of a failure past the limit, why the file was not changed and when the same command can go on,
+// so that a caller that wrote other files before it can say what it wrote.
+func Stopped(err error) (cause, when string, stopped bool) {
+	failure, stopped := errors.AsType[notFree](err)
+	return failure.cause(), failure.when(), stopped
 }
 
-type inUse struct {
+type notFree struct {
 	file string
 	err  error
 }
 
-func (e inUse) Error() string {
-	return fmt.Sprintf("%s is in use by another program, so nothing was written; try again once it is closed", e.file)
+func (e notFree) cause() string {
+	if !errors.Is(e.err, accessDenied) {
+		return e.file + " is in use by another program"
+	}
+	return fmt.Sprintf("%s could not be changed, and the system says %q: another program may have it open, or it may be "+
+		"read only or in a folder that an antivirus protects", e.file, accessDenied.Error())
 }
 
-func (e inUse) Unwrap() error { return e.err }
+func (e notFree) when() string {
+	if !errors.Is(e.err, accessDenied) {
+		return "once it is closed"
+	}
+	return "once it can be changed"
+}
+
+func (e notFree) Error() string { return e.cause() + ", so nothing was written; try again " + e.when() }
+
+func (e notFree) Unwrap() error { return e.err }
 
 func whenFree(file, operation string, change func() error) error {
 	err := tried(file, operation, change)
@@ -69,7 +87,7 @@ func whenFree(file, operation string, change func() error) error {
 	}
 	for until := time.Now().Add(limit); isOpen(err); {
 		if time.Now().After(until) {
-			return inUse{file: file, err: err}
+			return notFree{file: file, err: err}
 		}
 		time.Sleep(pause)
 		err = tried(file, operation, change)
@@ -77,39 +95,44 @@ func whenFree(file, operation string, change func() error) error {
 	return err
 }
 
-func isOpen(err error) bool {
-	for _, open := range whileOpen {
-		if errors.Is(err, open) {
-			return true
-		}
-	}
-	return false
+func isOpen(err error) bool { return errors.Is(err, sharingViolation) || errors.Is(err, accessDenied) }
+
+type hold struct {
+	tries int
+	err   syscall.Errno
 }
 
 var (
 	holding sync.Mutex
-	held    = map[string]int{}
+	held    = map[string]hold{}
 )
 
 func tried(file, operation string, change func() error) error {
 	holding.Lock()
-	tries := held[filepath.Clean(file)]
-	if tries > 0 {
-		held[filepath.Clean(file)] = tries - 1
+	now := held[filepath.Clean(file)]
+	if now.tries > 0 {
+		held[filepath.Clean(file)] = hold{tries: now.tries - 1, err: now.err}
 	}
 	holding.Unlock()
-	if tries > 0 {
-		return &os.PathError{Op: operation, Path: file, Err: syscall.Errno(32)}
+	// Nobody holds open a file that is not there.
+	if _, err := os.Lstat(file); now.tries > 0 && err == nil {
+		return &os.PathError{Op: operation, Path: file, Err: now.err}
 	}
 	return change()
 }
 
 // Hold has the next tries to replace, move or remove file fail as on Windows while another program has it open, until
 // the function it answers is called; only tests call it.
-func Hold(file string, tries int) (release func()) {
+func Hold(file string, tries int) (release func()) { return holdWith(file, tries, sharingViolation) }
+
+// Deny has the next tries to replace, move or remove file fail as on Windows for a file that cannot be changed, until
+// the function it answers is called; only tests call it.
+func Deny(file string, tries int) (release func()) { return holdWith(file, tries, accessDenied) }
+
+func holdWith(file string, tries int, err syscall.Errno) (release func()) {
 	holding.Lock()
 	defer holding.Unlock()
-	held[filepath.Clean(file)] = tries
+	held[filepath.Clean(file)] = hold{tries: tries, err: err}
 	return func() {
 		holding.Lock()
 		defer holding.Unlock()

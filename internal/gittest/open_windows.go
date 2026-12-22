@@ -7,7 +7,8 @@ import (
 )
 
 // OpenAsAnotherProgram opens file as an editor or an antivirus does, which lets others read and write it and nobody
-// delete it, until the function it answers or the end of the test closes it.
+// delete it, until the function it answers or the end of the test closes it. Windows refuses to replace it with
+// ERROR_SHARING_VIOLATION or ERROR_ACCESS_DENIED, by what is done to it.
 func OpenAsAnotherProgram(t *testing.T, file string) (closeIt func()) {
 	t.Helper()
 	name, err := syscall.UTF16PtrFromString(file)
