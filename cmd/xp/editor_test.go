@@ -17,6 +17,7 @@ import (
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // edit is what a stand-in editor does in one call, with the file or the folder that xp opened, and the status that it
@@ -326,8 +327,9 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 		!regexp.MustCompile(name).MatchString(filepath.Base(refused)) {
 		t.Errorf("the editor opened %s (exit status %d), want a draft in %s with a name as %s", refused, status, usual, name)
 	}
+	// Windows keeps no such mode; there the draft is in the home of the person.
 	for path, want := range map[string]os.FileMode{usual: 0o700, refused: 0o600} {
-		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want {
+		if info, err := os.Stat(path); err != nil || !system.Windows() && info.Mode().Perm() != want {
 			t.Errorf("%s is %v (%v), want the mode %v", path, info, err, want)
 		}
 	}

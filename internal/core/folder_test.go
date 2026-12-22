@@ -573,32 +573,36 @@ func TestANewSpikeWithItsCodeInTheRepositoryOfTheCodeGetsTheFolderOfTheSetting(t
 }
 
 func TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt(t *testing.T) {
-	workspace := projectToEdit(t)
-	for _, name := range []string{"run.sh", "same.sh", "stops.sh"} {
-		writeByHand(t, "sample/it01/K004/"+name, "echo run\n")
-		makeExecutable(t, "sample/it01/K004/"+name)
-	}
-	read, _ := readFolder(t, workspace, "")
-	saved := maps.Clone(read.Files)
-	for _, name := range []string{"README.md", "run.sh", "same.sh", "stops.sh", "probe.py", "lib/a.py"} {
-		saved["it02/K004/"+name] = saved["it01/K004/"+name]
-		delete(saved, "it01/K004/"+name)
-	}
-	saved["it02/K004/run.sh"] = core.File{Text: "echo run\necho edited\n", Executable: true}
-	saved["it02/K004/stops.sh"] = core.File{Text: "echo run\n"}
-	saved["it02/K004/probe.py"] = core.File{Text: "old", Executable: true}
-	saved["it02/K004/bin/new.sh"] = core.File{Text: "new", Executable: true}
-	saved["it01/probe/README.md"] = core.File{Text: "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"}
-	saved["it01/probe/new.sh"] = core.File{Text: "new", Executable: true}
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		workspace := projectToEdit(t)
+		asOnTheSystem(t)
+		for _, name := range []string{"run.sh", "same.sh", "stops.sh"} {
+			writeByHand(t, "sample/it01/K004/"+name, "echo run\n")
+			makeExecutable(t, "sample/it01/K004/"+name)
+		}
+		read, _ := readFolder(t, workspace, "")
+		saved := maps.Clone(read.Files)
+		for _, name := range []string{"README.md", "run.sh", "same.sh", "stops.sh", "probe.py", "lib/a.py"} {
+			saved["it02/K004/"+name] = saved["it01/K004/"+name]
+			delete(saved, "it01/K004/"+name)
+		}
+		saved["it02/K004/run.sh"] = core.File{Text: "echo run\necho edited\n", Executable: true}
+		saved["it02/K004/stops.sh"] = core.File{Text: "echo run\n"}
+		saved["it02/K004/probe.py"] = core.File{Text: "old", Executable: true}
+		saved["it02/K004/bin/new.sh"] = core.File{Text: "new", Executable: true}
+		saved["it01/probe/README.md"] = core.File{Text: "---\ntitle: New\ntime_box: 1h\n---\n\n## Uncertainties\n\n- Is it?\n"}
+		saved["it01/probe/new.sh"] = core.File{Text: "new", Executable: true}
 
-	if _, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, saved)); err != nil {
-		t.Fatal(err)
-	}
+		if _, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, saved)); err != nil {
+			t.Fatal(err)
+		}
 
-	for name, want := range map[string]bool{"it02/K004/run.sh": true, "it02/K004/same.sh": true, "it02/K004/stops.sh": false, "it02/K004/probe.py": true,
-		"it02/K004/bin/new.sh": true, "it01/K006/new.sh": true, "it02/K004/lib/a.py": false, "it02/K004/README.md": false} {
-		checkExecutable(t, "sample/"+name, want)
-	}
+		for name, want := range map[string]bool{"it02/K004/run.sh": true, "it02/K004/same.sh": true, "it02/K004/stops.sh": false, "it02/K004/probe.py": true,
+			"it02/K004/bin/new.sh": true, "it01/K006/new.sh": true, "it02/K004/lib/a.py": false, "it02/K004/README.md": false} {
+			checkExecutable(t, "sample/"+name, want)
+		}
+
+	})
 }
 
 // projectWithSecrets has, beside the code of the spike 4, what three rules make git ignore, and a file that git has

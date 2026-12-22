@@ -8,6 +8,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func moveItem(t *testing.T, workspace core.Workspace, move core.ItemMove) core.Item {
@@ -85,24 +86,42 @@ func TestAMoveDoesNotTakeThePlaceOfAnotherFile(t *testing.T) {
 }
 
 func TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved(t *testing.T) {
-	workspace := newProject(t)
-	createSpike(t, workspace, "1", "a")
-	writeByHand(t, "sample/it01/K001/run.sh", "echo run\n")
-	makeExecutable(t, "sample/it01/K001/run.sh")
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		workspace := newProject(t)
+		asOnTheSystem(t)
+		createSpike(t, workspace, "1", "a")
+		writeByHand(t, "sample/it01/K001/run.sh", "echo run\n")
+		makeExecutable(t, "sample/it01/K001/run.sh")
 
-	moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "2"})
+		moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "2"})
 
-	checkExecutable(t, "sample/it02/K001/run.sh", true)
+		checkExecutable(t, "sample/it02/K001/run.sh", true)
+	})
 }
 
-func makeExecutable(t *testing.T, path string) {
+// asOnTheSystem has git of the records take the modes as it does on the system that xp serves: Windows keeps no
+// executable bit in the folder, and git there knows it.
+func asOnTheSystem(t *testing.T) {
 	t.Helper()
-	if err := os.Chmod(pathOf(path), 0o700); err != nil {
-		t.Fatal(err)
+	if system.Windows() {
+		gittest.Git(t, repository(), "config", "core.fileMode", "false")
 	}
 }
 
-// checkExecutable looks at the file and at what git has of it.
+// makeExecutable does it as a person does on Windows too, where only git keeps it: with a commit of their own.
+func makeExecutable(t *testing.T, path string) {
+	t.Helper()
+	if !system.Windows() {
+		if err := os.Chmod(pathOf(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	gittest.Git(t, repository(), "add", "--chmod=+x", "acme/repo/"+path)
+	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "executable by hand")
+}
+
+// checkExecutable looks at what git has of the file, and where the folder keeps it, at the file.
 func checkExecutable(t *testing.T, path string, want bool) {
 	t.Helper()
 	info, err := os.Stat(pathOf(path))
@@ -110,7 +129,7 @@ func checkExecutable(t *testing.T, path string, want bool) {
 		t.Fatal(err)
 	}
 	inGit := gittest.Git(t, repository(), "ls-tree", "--format=%(objectmode)", "HEAD", "acme/repo/"+path)
-	if (info.Mode()&0o100 != 0) != want || (inGit == "100755\n") != want {
+	if !system.Windows() && (info.Mode()&0o100 != 0) != want || (inGit == "100755\n") != want {
 		t.Errorf("%s is %v, and %s in git, want it executable: %v", path, info.Mode(), inGit, want)
 	}
 }

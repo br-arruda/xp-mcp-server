@@ -14,6 +14,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // projectToEdit has the stories 1 to 3 and the spike 4, with its code, in iteration 1, and the empty iteration 2.
@@ -330,31 +331,66 @@ func TestAFolderSavedAsItWasOrTakenOutWritesNothing(t *testing.T) {
 }
 
 func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
-	checkout := projectToEdit(t)
-	script := recordPath("feature-a/it01/K004/run.sh")
-	mustWrite(t, script, "echo run\n")
-	if err := os.Chmod(script, 0o755); err != nil {
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		checkout := projectToEdit(t)
+		records := filepath.Join(gittest.Home(), ".local/share/xp")
+		script := recordPath("feature-a/it01/K004/run.sh")
+		mustWrite(t, script, "echo run\n")
+		makeExecutable(t, records, "acme/sample/feature-a/it01/K004/run.sh")
+		standInEditor(t, func(call *standin.Call) int {
+			run := openedBy(call, "K004/run.sh")
+			info, err := os.Stat(run)
+			if err != nil || !system.Windows() && info.Mode()&0o100 == 0 {
+				return 3
+			}
+			content, err := os.ReadFile(run)
+			edited := append(content, "echo edited\n"...)
+			return did(t, errors.Join(err, os.WriteFile(run, edited, 0o600), os.WriteFile(openedBy(call, "K004/new.sh"), edited, info.Mode().Perm())))
+		})
+
+		if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Spike 4 changed: code.\n" {
+			t.Errorf("xp edit iteration printed %q", stdout)
+		}
+
+		// Windows keeps no mode in the copy, so a new file there is as any other.
+		for name, want := range map[string]bool{"run.sh": true, "new.sh": !system.Windows()} {
+			checkExecutable(t, records, "acme/sample/feature-a/it01/K004/"+name, want)
+		}
+		standInEditor(t, func(call *standin.Call) int {
+			return did(t, os.Rename(openedBy(call, "it01/K004"), openedBy(call, "it02/K004")))
+		})
+		mustRun(t, checkout, "edit", "project")
+		checkExecutable(t, records, "acme/sample/feature-a/it02/K004/run.sh", true)
+		if status := gittest.Git(t, records, "status", "--porcelain"); status != "" {
+			t.Errorf("git status = %q, want nothing changed by hand", status)
+		}
+	})
+}
+
+// makeExecutable does it as a person does it on Windows too, where only git keeps it: with a commit of their own.
+func makeExecutable(t *testing.T, records, file string) {
+	t.Helper()
+	if !system.Windows() {
+		if err := os.Chmod(filepath.Join(records, file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	gittest.Git(t, records, "config", "core.fileMode", "false")
+	gittest.Git(t, records, "add", "--chmod=+x", file)
+	gittest.Git(t, records, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "executable by hand")
+}
+
+// checkExecutable looks at what git has of the file, and where the folder keeps it, at the file.
+func checkExecutable(t *testing.T, records, file string, want bool) {
+	t.Helper()
+	info, err := os.Stat(filepath.Join(records, file))
+	if err != nil {
 		t.Fatal(err)
 	}
-	standInEditor(t, func(call *standin.Call) int {
-		run := openedBy(call, "K004/run.sh")
-		info, err := os.Stat(run)
-		if err != nil || info.Mode()&0o100 == 0 {
-			return 3
-		}
-		content, err := os.ReadFile(run)
-		edited := append(content, "echo edited\n"...)
-		return did(t, errors.Join(err, os.WriteFile(run, edited, 0o600), os.WriteFile(openedBy(call, "K004/new.sh"), edited, info.Mode().Perm())))
-	})
-
-	if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Spike 4 changed: code.\n" {
-		t.Errorf("xp edit iteration printed %q", stdout)
-	}
-
-	for _, name := range []string{"run.sh", "new.sh"} {
-		if info, err := os.Stat(recordPath("feature-a/it01/K004/" + name)); err != nil || info.Mode()&0o100 == 0 {
-			t.Errorf("%s is %v (%v), want it executable", name, info, err)
-		}
+	inGit := gittest.Git(t, records, "ls-tree", "--format=%(objectmode)", "HEAD", file)
+	if !system.Windows() && (info.Mode()&0o100 != 0) != want || (inGit == "100755\n") != want {
+		t.Errorf("%s is %v, and %s in git, want it executable: %v", file, info.Mode(), inGit, want)
 	}
 }
 

@@ -206,7 +206,13 @@ func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 			looked = append(looked, file)
 		}
 	}
-	changed := append(slices.DeleteFunc(looked, f.isAsItWas), slices.DeleteFunc(receive, f.isSameRecord)...)
+	can, err := f.workspace.storeOf(f.project.Label).Executables(append(codeIn(looked), codeIn(receive)...))
+	if err != nil {
+		return err
+	}
+	isAsItWas := func(file string) bool { return f.isAsItWas(file, can) }
+	isSameRecord := func(file string) bool { return f.isSameRecord(file, can) }
+	changed := append(slices.DeleteFunc(looked, isAsItWas), slices.DeleteFunc(receive, isSameRecord)...)
 	if len(changed) == 0 {
 		return nil
 	}
@@ -214,21 +220,22 @@ func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 	return f.changedMeanwhile(slices.Compact(changed))
 }
 
-func (f *folderDraft) isSameRecord(file string) bool {
+func (f *folderDraft) isSameRecord(file string, can map[string]bool) bool {
 	now, err := fs.ReadFile(f.tree, file)
 	created := createdAt(f.was[file].Text)
 	if err != nil || created == "" {
-		return f.isAsItWas(file)
+		return f.isAsItWas(file, can)
 	}
 	is := records.Project{}.ItemWith(records.Item{}, now)
 	return is.CreatedAt == created && is.Status != statusDeleted
 }
 
-func (f *folderDraft) isAsItWas(file string) bool {
+// can says which of the code can be executed now.
+func (f *folderDraft) isAsItWas(file string, can map[string]bool) bool {
 	was, wasThere := f.was[file]
 	now, err := fs.ReadFile(f.tree, file)
 	return (err == nil) == wasThere && string(now) == was.Text &&
-		(!isCode(file) || f.workspace.storeOf(f.project.Label).IsExecutable(file) == was.Executable)
+		(!isCode(file) || can[file] == was.Executable)
 }
 
 func (f *folderDraft) changedMeanwhile(files []string) error {

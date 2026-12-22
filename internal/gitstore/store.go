@@ -19,6 +19,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 type Store struct {
@@ -280,9 +281,17 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err != nil {
 		return err
 	}
+	inIndex, err := w.modesOf(change, seen.contents)
+	if err != nil {
+		return err
+	}
+	can, err := w.executables(change, inIndex)
+	if err != nil {
+		return err
+	}
 	change.Files = slices.DeleteFunc(change.Files, func(file records.File) bool {
 		before, existed := seen.contents[file.Path]
-		return existed && bytes.Equal(before, file.Content) && (file.Executable == nil || *file.Executable == w.IsExecutable(file.Path))
+		return existed && bytes.Equal(before, file.Content) && (file.Executable == nil || *file.Executable == can[file.Path])
 	})
 	if len(change.Moves)+len(change.Removed)+len(change.Files) == 0 {
 		return nil
@@ -305,7 +314,38 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.checkChange(change, seen.contents); err != nil {
 		return err
 	}
-	return w.apply(change, seen.contents)
+	return w.apply(change, seen.contents, inIndex, can)
+}
+
+// modesOf answers, on Windows, what the index of git has of the files that the change writes with a mode, and of those
+// that may be links: git checks a link out there as a file that holds only where it leads. Elsewhere the folder tells.
+func (w writer) modesOf(change Change, seen map[string][]byte) (map[string]string, error) {
+	if !system.Windows() {
+		return nil, nil
+	}
+	var asked []string
+	for _, file := range change.Files {
+		before, existed := seen[file.Path]
+		if file.Executable != nil || existed && !bytes.Contains(before, []byte("\n")) {
+			asked = append(asked, file.Path)
+		}
+	}
+	return w.modesInIndex(asked)
+}
+
+func (w writer) executables(change Change, inIndex map[string]string) (map[string]bool, error) {
+	if system.Windows() {
+		can := map[string]bool{}
+		for file, mode := range inIndex {
+			can[file] = mode == executable
+		}
+		return can, nil
+	}
+	var files []string
+	for _, file := range change.Files {
+		files = append(files, file.Path)
+	}
+	return w.Executables(files)
 }
 
 // Whatever is the reason for a change by hand not to be committed, no write goes over it. What can
@@ -633,10 +673,63 @@ func (w writer) commit(paths []string, message string) error {
 	return refused
 }
 
-func (w writer) apply(change Change, seen map[string][]byte) (err error) {
+// modesGitWouldNotTake are those of the modes that differ from what git commit takes: the mode in the index for a file
+// that it has, and a file that cannot be executed for a new one.
+func modesGitWouldNotTake(modes, inIndex map[string]string) map[string]string {
+	differ := map[string]string{}
+	for file, mode := range modes {
+		if mode != cmp.Or(inIndex[file], "100644") {
+			differ[file] = mode
+		}
+	}
+	return differ
+}
+
+// commitWith commits as commit does, with the modes given in place of those that git takes. git commit --only takes the
+// mode of each file from the commit before, where the folder does not tell it, so the commit is made from an index
+// apart, and the index of the person then takes what was committed.
+func (w writer) commitWith(paths []string, modes map[string]string, message string) (err error) {
+	if len(modes) == 0 {
+		return w.commit(paths, message)
+	}
+	index := w.git("xp-index")
+	apart := []string{"GIT_INDEX_FILE=" + index}
+	defer func() { err = errors.Join(err, os.RemoveAll(index)) }()
+	if err := os.RemoveAll(index); err != nil {
+		return err
+	}
+	if _, err := w.runWith(apart, nil, "read-tree", "HEAD"); err != nil {
+		return err
+	}
+	if _, err := w.runWith(apart, []byte(strings.Join(paths, "\x00")), "add", "--force", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+		return err
+	}
+	staged, err := w.entriesOfIndex(apart)
+	if err != nil {
+		return err
+	}
+	var lines strings.Builder
+	for _, file := range slices.Sorted(maps.Keys(modes)) {
+		if entry, isThere := staged[file]; isThere {
+			fmt.Fprintf(&lines, "%s %s\t%s\x00", modes[file], entry.object, w.fromRoot(file))
+		}
+	}
+	if _, err := w.runWith(apart, []byte(lines.String()), "update-index", "-z", "--index-info"); err != nil {
+		return err
+	}
+	if _, err := w.runWith(apart, nil, "commit", "--quiet", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text()); err != nil {
+		return err
+	}
+	return w.runOn(paths, "reset", "--quiet")
+}
+
+// apply has git commit the mode of each file that it writes as the change asks, also on Windows, where git takes none from
+// the folder: inIndex is what the index has there, and can what can be executed now.
+func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]string, can map[string]bool) (err error) {
 	var undo []func() error
 	var paths, added []string
 	var hidden []records.Move
+	modes := map[string]string{}
 	defer func() {
 		if err == nil {
 			return
@@ -655,7 +748,7 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 			return err
 		}
 		hidden = append(hidden, along...)
-		moved, undoMove, err := w.move(move, seen)
+		moved, undoMove, err := w.move(move, seen, modes)
 		if err != nil {
 			return err
 		}
@@ -680,7 +773,13 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	}
 	for _, file := range change.Files {
 		before, existed := seen[file.Path]
-		wasExecutable := w.IsExecutable(file.Path)
+		wasExecutable := can[file.Path]
+		if file.Executable != nil && system.Windows() {
+			modes[file.Path] = "100644"
+			if *file.Executable {
+				modes[file.Path] = executable
+			}
+		}
 		if err := w.replace(file, before, existed); err != nil {
 			return err
 		}
@@ -706,16 +805,18 @@ func (w writer) apply(change Change, seen map[string][]byte) (err error) {
 	}
 	// Git takes a file out by itself when what is in a folder of the same name goes in, and refuses the name of one
 	// that is a folder now.
-	return w.commit(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
+	return w.commitWith(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
 		return slices.ContainsFunc(added, func(other string) bool { return other != file && inPath(other, file) })
-	}), change.Message)
+	}), modesGitWouldNotTake(modes, inIndex), change.Message)
 }
 
 // It answers where each committed file was and where it is now; what the person ignores goes along
 // and is still ignored.
-func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string, undo func() error, err error) {
+// On Windows modes gets the mode that the index has of each file that was moved, by where it is now: git takes no
+// executable file and no link from the folder there.
+func (w writer) move(asked records.Move, seen map[string][]byte, modes map[string]string) (paths []string, undo func() error, err error) {
 	from, to := w.Path(asked.From), w.Path(asked.To)
-	tracked, err := w.run(nil, "ls-files", "-z", "--", asked.From)
+	tracked, err := w.run(nil, "ls-files", "--stage", "-z", "--", asked.From)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -727,8 +828,16 @@ func (w writer) move(asked records.Move, seen map[string][]byte) (paths []string
 			seen[asked.To+strings.TrimPrefix(file, asked.From)] = content
 		}
 	}
-	for _, file := range strings.FieldsFunc(tracked, func(r rune) bool { return r == 0 }) {
-		paths = append(paths, file, asked.To+strings.TrimPrefix(file, asked.From))
+	for _, entry := range strings.FieldsFunc(tracked, func(r rune) bool { return r == 0 }) {
+		about, file, _ := strings.Cut(entry, "\t")
+		now := asked.To + strings.TrimPrefix(file, asked.From)
+		if slices.Contains(paths, file) {
+			continue
+		}
+		paths = append(paths, file, now)
+		if mode, _, _ := strings.Cut(about, " "); system.Windows() {
+			modes[now] = mode
+		}
 	}
 	return paths, func() error { return unlessChanged(renameToNothing(to, from)) }, nil
 }
@@ -781,9 +890,62 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	return nil
 }
 
-func (s Store) IsExecutable(file string) bool {
-	info, err := os.Stat(s.Path(file))
-	return err == nil && info.Mode().IsRegular() && info.Mode()&0o100 != 0
+// Executables answers which of the files can be executed. Windows keeps that only in the index of git, which is asked
+// once for all of them.
+func (s Store) Executables(files []string) (map[string]bool, error) {
+	if system.Windows() {
+		return writer{Store: s}.executablesInIndex(files)
+	}
+	can := map[string]bool{}
+	for _, file := range files {
+		info, err := os.Stat(s.Path(file))
+		can[file] = err == nil && info.Mode().IsRegular() && info.Mode()&0o100 != 0
+	}
+	return can, nil
+}
+
+func (w writer) executablesInIndex(files []string) (map[string]bool, error) {
+	modes, err := w.modesInIndex(files)
+	can := map[string]bool{}
+	for _, file := range files {
+		can[file] = modes[file] == executable
+	}
+	return can, err
+}
+
+// modesInIndex answers the mode that the index of git has for each of the files that it has.
+func (w writer) modesInIndex(files []string) (map[string]string, error) {
+	modes := map[string]string{}
+	if len(files) == 0 {
+		return modes, nil
+	}
+	entries, err := w.entriesOfIndex(nil)
+	for _, file := range files {
+		if entry, isThere := entries[file]; isThere {
+			modes[file] = entry.mode
+		}
+	}
+	return modes, err
+}
+
+type indexEntry struct{ mode, object string }
+
+// entriesOfIndex answers what the index has in the folder of the writer, by path from there. git ls-files takes no
+// paths from its input, and a command line on Windows holds few of them.
+func (w writer) entriesOfIndex(variables []string) (map[string]indexEntry, error) {
+	answer, err := w.runWith(variables, nil, "ls-files", "--stage", "-z")
+	if err != nil {
+		return nil, err
+	}
+	entries := map[string]indexEntry{}
+	for entry := range strings.SplitSeq(answer, "\x00") {
+		if about, file, isEntry := strings.Cut(entry, "\t"); isEntry {
+			if fields := strings.Fields(about); len(fields) == 3 {
+				entries[file] = indexEntry{mode: fields[0], object: fields[1]}
+			}
+		}
+	}
+	return entries, nil
 }
 
 func modeFor(file records.File, now fs.FileMode) fs.FileMode {

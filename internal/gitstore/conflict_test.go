@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // Both changed the title of the story 1, and each a thing of its own.
@@ -421,26 +422,29 @@ func TestAnItemMovedToTwoIterationsTakesInNoneWhatAnotherHostChanged(t *testing.
 
 func TestAFileMadeExecutableOnOneSideAndChangedOnBothIsExecutable(t *testing.T) {
 	const script = "sample/it01/K003/run.sh"
-	for _, executableHere := range []bool{true, false} {
-		here, there := withTwoIterations(t)
-		byHand(t, here.root, script, "one\ntwo\nthree\n")
-		here.mustSync(t)
-		there.mustSync(t)
-		byHand(t, here.root, script, "1\ntwo\nthree\n")
-		byHand(t, there.root, script, "one\ntwo\n3\n")
-		if err := os.Chmod(map[bool]host{true: here, false: there}[executableHere].Path(script), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		there.mustSync(t)
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		for _, executableHere := range []bool{true, false} {
+			here, there := withTwoIterations(t)
+			asOnTheSystem(t, here.root)
+			asOnTheSystem(t, there.root)
+			byHand(t, here.root, script, "one\ntwo\nthree\n")
+			here.mustSync(t)
+			there.mustSync(t)
+			byHand(t, here.root, script, "1\ntwo\nthree\n")
+			byHand(t, there.root, script, "one\ntwo\n3\n")
+			writeMode(t, map[bool]host{true: here, false: there}[executableHere].Store, "executable", script, true)
+			there.mustSync(t)
 
-		here.mustSync(t)
+			here.mustSync(t)
 
-		checkContent(t, here.root, script, "1\ntwo\n3\n")
-		if info, err := os.Stat(here.Path(script)); err != nil || info.Mode().Perm()&0o100 == 0 {
-			t.Errorf("made executable here %v: the file is %v (%v), want it executable", executableHere, info.Mode(), err)
+			checkContent(t, here.root, script, "1\ntwo\n3\n")
+			if info, err := os.Stat(here.Path(script)); !system.Windows() && (err != nil || info.Mode().Perm()&0o100 == 0) {
+				t.Errorf("made executable here %v: the file is %v (%v), want it executable", executableHere, info.Mode(), err)
+			}
+			if mode := modeInGit(t, here.root, script); mode != "100755" {
+				t.Errorf("made executable here %v: the mode in git is %s", executableHere, mode)
+			}
+			checkStatus(t, here.root, "")
 		}
-		if mode := here.git(t, "ls-tree", "--format=%(objectmode)", "HEAD", "acme/repo/"+script); mode != "100755" {
-			t.Errorf("made executable here %v: the mode in git is %s", executableHere, mode)
-		}
-	}
+	})
 }

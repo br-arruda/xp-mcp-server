@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,8 @@ func hosts(t *testing.T) (checkout, remote string, on func(name string)) {
 	t.Setenv("GIT_CONFIG_VALUE_0", webRemote)
 	folder := t.TempDir()
 	on = func(name string) {
-		home := filepath.Join(folder, name)
+		// A name of a host may have what no name of a folder can have on Windows.
+		home := filepath.Join(folder, url.QueryEscape(name))
 		gittest.UseHome(t, home)
 		t.Setenv("XP_HOST", name)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))

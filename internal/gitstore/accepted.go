@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,12 +41,12 @@ func (o OtherHooks) Error() string {
 // came from no other host. The model of the records is a number, which no hook can run, and is raised by a write.
 func (s Store) rootOfHooks() (map[string][]byte, error) {
 	w := s.unlocked()
-	tracked, err := w.run(nil, "ls-files", "-z")
+	tracked, err := w.entriesOfIndex(nil)
 	if err != nil {
 		return nil, err
 	}
 	files := map[string][]byte{}
-	for _, name := range append(split(tracked), hooksFile, markdownFile) {
+	for _, name := range append(slices.Collect(maps.Keys(tracked)), hooksFile, markdownFile) {
 		if strings.Contains(name, "/") || name == ".gitignore" {
 			continue
 		}
@@ -53,7 +54,9 @@ func (s Store) rootOfHooks() (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := records.ReadModel(there.text); name == records.ModelFile && there.mode == "100644" && err == nil {
+		// Windows keeps in the folder no mode that makes a program of a file, and git there only in the index.
+		isProgram := there.mode != "100644" || tracked[name].mode == executable
+		if _, err := records.ReadModel(there.text); name == records.ModelFile && !isProgram && err == nil {
 			continue
 		}
 		if strings.HasPrefix(there.mode, "100") {

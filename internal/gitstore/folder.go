@@ -15,6 +15,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -46,9 +47,14 @@ type content struct {
 	text []byte
 }
 
+// On Windows the folder keeps no executable bit, and git there may check a link out as a file that holds where it leads,
+// so the mode of a file says nothing of what git has.
 func (c content) is(other content) bool {
-	return c.mode == other.mode && bytes.Equal(c.text, other.text)
+	sameMode := c.mode == other.mode || system.Windows() && c.isFile() && other.isFile()
+	return sameMode && bytes.Equal(c.text, other.text)
 }
+
+func (c content) isFile() bool { return c.mode != "" && c.mode != folder }
 
 const (
 	executable = "100755"

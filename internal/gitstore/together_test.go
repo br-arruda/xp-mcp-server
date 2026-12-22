@@ -2,12 +2,14 @@ package gitstore_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
@@ -96,30 +98,43 @@ func TestAFileToRemoveThatChangedMeanwhileIsAskedAgain(t *testing.T) {
 }
 
 func TestAFileThatBecomesExecutableAloneIsAChangeAndIsTakenBackWhenGitRefusesIt(t *testing.T) {
-	store, root := twoIterationsWithASpike(t)
-	const script = "sample/it01/K002/old/main.go"
-	becomes := func(message string) error {
-		return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
-			content, err := fs.ReadFile(tree, script)
-			return gitstore.Change{Message: message, Files: []records.File{{Path: script, Content: content, Executable: new(true)}}}, err
-		}, noAnswer)
-	}
-	mode := func() fs.FileMode {
-		info, err := os.Stat(store.Path(script))
-		if err != nil {
-			t.Fatal(err)
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		store, root := twoIterationsWithASpike(t)
+		asOnTheSystem(t, root)
+		const script = "sample/it01/K002/old/main.go"
+		becomes := func(message string) error {
+			return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				content, err := fs.ReadFile(tree, script)
+				return gitstore.Change{Message: message, Files: []records.File{{Path: script, Content: content, Executable: new(true)}}}, err
+			}, noAnswer)
 		}
-		return info.Mode().Perm()
-	}
+		// Windows keeps the mode in the index of git alone.
+		mode := func() string {
+			info, err := os.Stat(store.Path(script))
+			if err != nil {
+				t.Fatal(err)
+			}
+			staged, _, _ := strings.Cut(gittest.Git(t, root, "ls-files", "--stage", ofRepository+script), " ")
+			if system.Windows() {
+				return staged
+			}
+			return fmt.Sprintf("%s %o", staged, info.Mode().Perm())
+		}
+		was := mode()
 
-	// No command takes this message.
-	if err := becomes("a\x00b"); err == nil || mode() != 0o600 {
-		t.Errorf("Write() error = %v, and the file is %v, want the failure of git and the file as it was", err, mode())
-	}
-	if err := becomes("executable"); err != nil || mode() != 0o700 {
-		t.Errorf("Write() error = %v, and the file is %v, want it executable", err, mode())
-	}
-	checkCommits(t, root, "executable M "+script)
+		// No command takes this message.
+		if err := becomes("a\x00b"); err == nil || mode() != was {
+			t.Errorf("Write() error = %v, and the file is %v, want the failure of git and the file as it was, %v", err, mode(), was)
+		}
+		if err := becomes("executable"); err != nil || modeInGit(t, root, script) != "100755" {
+			t.Errorf("Write() error = %v, and the file is %v, want it executable", err, mode())
+		}
+		if info, err := os.Stat(store.Path(script)); !system.Windows() && (err != nil || info.Mode().Perm() != 0o700) {
+			t.Errorf("the file is %v (%v), want it executable", info, err)
+		}
+		checkCommits(t, root, "executable M "+script)
+		checkStatus(t, root, "")
+	})
 }
 
 func TestNothingIsWrittenMovedNorRemovedThroughAFolderThatIsALink(t *testing.T) {
