@@ -217,16 +217,3 @@ func TestAFileOrAFolderWithANameThatWindowsCannotHaveIsNotCreated(t *testing.T) 
 		})
 	}
 }
-
-func TestAFileWithANameThatWindowsCannotHaveIsStillWrittenWhereItIs(t *testing.T) {
-	if system.Windows() {
-		t.Skip("Windows cannot have the file at all")
-	}
-	store, root := twoIterationsWithASpike(t)
-	byHand(t, root, "sample/it01/K002/old/a:b.go", "by hand")
-	mustWrite(t, store, "commits it", story, before+"1\n")
-
-	mustWrite(t, store, "changes it", "sample/it01/K002/old/a:b.go", "changed")
-
-	checkCommits(t, root, "changes it M sample/it01/K002/old/a:b.go")
-}

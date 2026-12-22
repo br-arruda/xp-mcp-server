@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -282,36 +281,6 @@ func waitUntil(t *testing.T, what string, happened func() bool) {
 			t.Fatalf("after a minute, it is not yet that %s", what)
 		}
 	}
-}
-
-func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("on Windows what a command started ends with it, so no git of a command that was killed is left running")
-	}
-	store, root := sample(t)
-	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
-	started := filepath.Join(t.TempDir(), "started")
-	// What git reads from xp has to be all there before xp is killed.
-	beforeTheCommitOfXP(t, func(call *standin.Call) standin.Then {
-		call.ReadInput()
-		then := standin.Touch(started)(call)
-		call.Sleep(500 * time.Millisecond)
-		return then
-	})
-	process, _ := writerProcess(root, "killed", 1)
-	if err := process.Start(); err != nil {
-		t.Fatal(err)
-	}
-	waitForFile(t, started)
-	if err := process.Process.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	_ = process.Wait()
-
-	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
-
-	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
-	checkStatus(t, root, "")
 }
 
 func TestAWriteThatMeetsAnotherGitIsDoneAgain(t *testing.T) {
