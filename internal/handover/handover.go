@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/br-arruda/xp-mcp-server/internal/samepath"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // State is what xp could tell of a step.
@@ -96,7 +97,7 @@ func (s Step) unknownWhen(failures ...error) Step {
 
 // runs answers whether the command starts the server of this program, by its name or by any path to it.
 func (m Machine) runs(command string, args []string) bool {
-	return filepath.Base(command) == m.Name && len(args) > 0 && args[0] == "mcp"
+	return system.ProgramName(command) == m.Name && len(args) > 0 && args[0] == "mcp"
 }
 
 // samePath answers whether two paths name the same folder, through links, with a slash at the end, and as the

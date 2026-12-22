@@ -115,6 +115,24 @@ func TestTheDevelopmentBuildIsRegisteredByItsNameAndByItsPathWhenThePATHDoesNotF
 	checkSteps(t, machine)
 }
 
+func TestOnWindowsAServerThatRunsXPExeByAnyPathAndCaseIsOneOfThisProgram(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	for _, command := range []string{"xp.exe", "XP.EXE", `C:\Program Files\xp\xp.exe`, "C:/tools/Xp.exe"} {
+		machine := aMachine(t, "claude")
+		write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"records": {"command": `+strconv.Quote(command)+`, "args": ["mcp"]}}}`)
+
+		checkSteps(t, machine)
+	}
+}
+
+func TestOutsideWindowsAServerThatRunsXPExeIsOfAnotherProgram(t *testing.T) {
+	t.Cleanup(system.Pretend(false))
+	machine := aMachine(t, "claude")
+	write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"records": {"command": "/opt/xp.exe", "args": ["mcp"]}}}`)
+
+	checkSteps(t, machine, missing("register xp in Claude Code", claudeCommand))
+}
+
 func TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 	machine := aMachine(t)
 	file := filepath.Join(machine.Home, ".claude.json")
