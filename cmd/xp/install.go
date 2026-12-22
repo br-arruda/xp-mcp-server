@@ -15,6 +15,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
@@ -153,14 +154,18 @@ func installSkillHeld(home, name string, told *core.Setup) error {
 // placeSkill puts in its place, with write, the skill folder named name and its link, and tells in told what it did.
 func placeSkill(home, name string, write func(written string) error, told *core.Setup) error {
 	installed, link := skillPlaces(home, name)
-	done, err := replaceSkill(installed, name, write)
-	if err != nil {
+	if err := putSkill(installed, name, write, told); err != nil {
 		return err
 	}
-	if skill := fmt.Sprintf("the skill %q of xp %s in %s", name, buildDescription(), installed); done == unchanged {
-		told.InPlace = append(told.InPlace, skill)
-	} else {
-		told.Done = append(told.Done, done+" "+skill)
+	if system.Windows() {
+		// Windows makes a link only for an administrator or in its Developer Mode, so the assistant gets a copy; a
+		// link that xp made there before goes, and the folder it links to stays.
+		if isLinkTo(link, installed) {
+			if err := os.Remove(link); err != nil {
+				return err
+			}
+		}
+		return putSkill(link, name, write, told)
 	}
 	linked, err := linkSkill(installed, link)
 	switch {
@@ -174,6 +179,25 @@ func placeSkill(home, name string, write func(written string) error, told *core.
 	return nil
 }
 
+// putSkill writes the skill folder named name at place, and tells in told what it did.
+func putSkill(place, name string, write func(written string) error, told *core.Setup) error {
+	done, err := replaceSkill(place, name, write)
+	if err != nil {
+		return err
+	}
+	if skill := fmt.Sprintf("the skill %q of xp %s in %s", name, buildDescription(), place); done == unchanged {
+		told.InPlace = append(told.InPlace, skill)
+	} else {
+		told.Done = append(told.Done, done+" "+skill)
+	}
+	return nil
+}
+
+func isLinkTo(link, target string) bool {
+	found, err := os.Readlink(link)
+	return err == nil && found == target
+}
+
 // updateCommand is the command that installs the skill named name again.
 func updateCommand(name string) string {
 	update := startedAs + " setup --only skill"
@@ -185,15 +209,23 @@ func updateCommand(name string) string {
 
 // Both places are checked before anything is written, so that a refusal leaves nothing half done.
 func refuseWhatXPDidNotInstall(installed, link string) error {
-	if info, err := os.Lstat(installed); err == nil {
-		marker, err := os.Lstat(filepath.Join(installed, skillMarker))
-		if !info.IsDir() || err != nil || !marker.Mode().IsRegular() {
-			return notInstalledByXP(installed)
-		}
+	if err := refuseAFolderXPDidNotInstall(installed); err != nil {
+		return err
 	}
-	if _, err := os.Lstat(link); err == nil {
-		if target, err := os.Readlink(link); err != nil || target != installed {
-			return notInstalledByXP(link)
+	if _, err := os.Lstat(link); err != nil || isLinkTo(link, installed) {
+		return nil
+	}
+	if system.Windows() {
+		return refuseAFolderXPDidNotInstall(link)
+	}
+	return notInstalledByXP(link)
+}
+
+func refuseAFolderXPDidNotInstall(folder string) error {
+	if info, err := os.Lstat(folder); err == nil {
+		marker, err := os.Lstat(filepath.Join(folder, skillMarker))
+		if !info.IsDir() || err != nil || !marker.Mode().IsRegular() {
+			return notInstalledByXP(folder)
 		}
 	}
 	return nil
@@ -337,7 +369,7 @@ func nameTheAgents(installed, name string) error {
 
 // linkSkill answers whether it made the link, which is not there when it is already right.
 func linkSkill(installed, link string) (bool, error) {
-	if target, err := os.Readlink(link); err == nil && target == installed {
+	if isLinkTo(link, installed) {
 		return false, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
