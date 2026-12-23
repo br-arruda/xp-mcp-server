@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // DownloadHooks brings what the hooks that the person accepted need. It uses the network, so it is for who holds no lock.
@@ -36,14 +37,15 @@ func (s Store) HasHooksFile() bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// HasHooks answers whether the hook that git runs at a commit of the person is the one of pre-commit.
+// HasHooks answers whether the hook that git runs at a commit of the person is the one of pre-commit. The folder of
+// Windows says of no file that it can be executed, and git runs there a hook that is a file.
 func (s Store) HasHooks() bool {
 	hook, err := s.hookInUse()
 	if err != nil {
 		return false
 	}
 	info, err := os.Stat(hook)
-	if err != nil || info.Mode()&0o100 == 0 {
+	if err != nil || !system.Windows() && info.Mode()&0o100 == 0 {
 		return false
 	}
 	content, err := os.ReadFile(hook)
