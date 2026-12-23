@@ -22,22 +22,35 @@ The step that `xp setup` prints to open a file of settings names the editor
 ([ADR-003](../decisions/ADR-003-single-local-program-in-go.md)). On Windows the line is for PowerShell, Windows
 PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, when the program is quoted.
 
+## An item
+
+An item is edited whole ([ADR-008](../decisions/ADR-008-writing-the-records.md)). It is refused when it changes a field
+that xp writes, with the command that does it, when it changes more than the prose of a done or discarded item, and when
+the file is not the one that was opened any more.
+
 ## A folder
 
-`xp edit iteration` and `xp edit project` open a copy of the folder
-([ADR-008](../decisions/ADR-008-writing-the-records.md)). A new markdown file with fields is a new story, or a new bug
-when its name starts as `B9`, and a new folder with such a `README.md` a new spike: the number of its name is kept when
-no file of the project has it or almost has it. A file in another iteration is the item moved. Of a file that is gone or
-renamed the person is asked whether the item is deleted or the file comes back; where there is no terminal that is
-refused. Iterations are not created, closed or deleted there, nor the settings changed, which have commands of their
-own. What the person changed has to be there as it was opened. The spike that receives code, and the iteration that
-receives an item, only have to be the same record, by its `created_at`, and not deleted, because their numbers may be of
-others after a sync. Another process may change everything else meanwhile.
+`xp edit iteration` and `xp edit project` open a copy of the folder, with the names of the records and without what is
+deleted. What was saved is written in one commit, or nothing is; a refusal says what is wrong in each file. A new
+markdown file with fields is a new story, or a new bug when its name starts as `B9`, and a new folder with such a
+`README.md` a new spike: the number of its name is kept when no file of the project has it or almost has it. A file in
+another iteration is the item moved. Of a file that is gone or renamed the person is asked whether the item is deleted
+or the file comes back; where there is no terminal that is refused. Iterations are not created, closed or deleted there,
+nor the settings changed, which have commands of their own. What the person changed has to be there as it was opened.
+The spike that receives code, and the iteration that receives an item, only have to be the same record, by its
+`created_at`, and not deleted, because their numbers may be of others after a sync. Another process may change
+everything else meanwhile.
 
 ## Drafts
 
-What `xp edit` opens is a file or a folder in `.drafts/` ([ADR-008](../decisions/ADR-008-writing-the-records.md)).
-Refused for what is in it, it opens again in the terminal with the reason above the text, in lines that start with
-`# xp: ` and are taken out when it is read back. It is kept, without them, when the person leaves it as it is, when what
-refused it is not in the text, and where there is no terminal. In a folder, the reasons are in the file they are about,
-and what is not of a record is named and stays in the copy, which is then kept with it.
+What `xp edit` opens in the editor is a file or a folder in `.drafts/`, at the root of the repository of the records,
+which git ignores. It is removed when it is written. Refused for what is in it, it opens again in the terminal with the
+reason above the text, in lines that start with `# xp: ` and are taken out when it is read back. It is kept, without
+them, when the person leaves it as it is, when what refused it is not in the text, and where there is no terminal. In a
+folder, the reasons are in the file they are about, and what is not of a record is named and stays in the copy, which is
+then kept with it.
+
+## An editor that does not wait
+
+An editor that does not wait is one that returns in less than 3 seconds with nothing changed. In a terminal, xp then
+waits for Enter before it reads the file.

@@ -4,11 +4,38 @@ Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../
 
 ## The two files that xp setup writes
 
-`xp setup` completes the root of the repository of the records with `.pre-commit-config.yaml` and `.markdownlint.yaml`
-([ADR-008](../decisions/ADR-008-writing-the-records.md)). `xp setup` downloads nothing by what an earlier release wrote,
-whose hooks may be ones that cannot be installed any more, and says which file it brought up to date. In a join, what an
-earlier release wrote gives way to any other version of the file. When the person ignores them they are only of that
-host: unlike the `.gitignore`, they keep no secret out, so xp commits neither, and `xp setup` says so.
+`xp setup` completes the root with `.pre-commit-config.yaml`, whose hooks have fixed versions, and `.markdownlint.yaml`,
+by the same rules of the `.gitignore`: never over what a person wrote, committed as they are, and the default gives way
+in a join. Nothing else writes these two, also after they were deleted, but one that is just as an earlier release of xp
+wrote it, which nobody wrote either: the next write or `xp setup` writes the default of this release over it, on every
+system. Where the person accepted the hooks, that is a change of them as any other, so they are asked again (below)
+before any hook runs with it. `xp setup` downloads nothing by what an earlier release wrote, whose hooks may be ones
+that cannot be installed any more, and says which file it brought up to date. In a join, what an earlier release wrote
+gives way to any other version of the file. When the person ignores them they are only of that host: unlike the
+`.gitignore`, they keep no secret out, so xp commits neither, and `xp setup` says so.
+
+## The fixed versions
+
+The Node that the hook of the markdown runs with is one of the fixed versions, named with its three numbers: the newest
+of a line with long support that nodejs.org has built for Linux, macOS and Windows. With none named, pre-commit uses the
+Node of the system where it finds `node` and `npm`, and never on Windows; otherwise it has nodeenv take the first
+version of the list of nodejs.org. From 2026-10-29 until 27 is released, in April 2027, that one is an alpha of 27,
+whose name nodeenv cannot read, so no hook was installed. A part of a version, as `26`, has nodeenv read that same list
+and fail as well, and `lts` is the one of the day of each host. The fixed versions, the `rev` of each hook and this
+Node, are brought up to date by hand, in a release of xp, all in one change: when one of them has a correction of
+security that the records need or is no longer supported, which for Node 26 is the end of April 2029, and whenever the
+file changes for another reason. Who changes them checks that the hook of the markdown accepts that Node, as `engines`
+in its `package.json` says, and adds the text that the release before wrote to the ones that are brought up to date, so
+that every host gets the new one and is asked again. That question is the price of each change, so they are not changed
+more often than that.
+
+## What the hooks search and correct
+
+The searches (secrets, private keys, large files, marks of a conflict in a merge, names that Windows cannot have,
+ADR-004) see every file; what rewrites sees only markdown, and no code of a spike. The rules of markdown that complain
+most and cannot correct are off, so that the hooks accept every file that xp writes. So are those whose correction
+changes what a text says, and not only its form, as they correct what nobody looks at again: each rule with a correction
+was tried, and the text compared as it is shown.
 
 ## When the hooks are in place
 
@@ -23,7 +50,11 @@ with a `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothin
 
 ## The files that the yes is for
 
-Of the files at the root that the person accepted ([ADR-008](../decisions/ADR-008-writing-the-records.md)):
+A yes to the hooks is for the files at the root that the person saw
+([ADR-008](../decisions/ADR-008-writing-the-records.md)), all but the `.gitignore`, which is of git only. They travel by
+the remote and the hooks run with them: a hook in `.pre-commit-config.yaml` is a command, `.markdownlint-cli2.cjs` is a
+program, a script may be what a hook calls, and `.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may blind the
+search of secrets. So one that came from another host would act here with nobody looking.
 
 - They are the ones that git tracks at the root, also when a rule ignores them, and the two that `xp setup` writes. A
   stray file came from no other host, so it is not compared, and the check does not copy it, so it cannot act there.
@@ -31,7 +62,9 @@ Of the files at the root that the person accepted ([ADR-008](../decisions/ADR-00
   shows by its name what changed in each. git compares them outside the repository, where no attribute that arrived,
   such as `ident`, has it show other than what the file has. One that is not text, or has more than 50 KB, is said by
   name and size.
-- The check compares what it copied, and not the folder, so a file that changes meanwhile does not enter.
+- While one is new, changed or gone, by a sync, by hand or by a release of xp, xp runs no hook, downloads nothing, and
+  refuses every write, also the commit of what was changed by hand; readings go on. The check compares what it copied,
+  and not the folder, so a file that changes meanwhile does not enter.
 - A join brings what is new, these files included. What was changed by hand then stays, nothing is sent, and the reason
   is said; with nothing changed by hand, all that waits was checked and goes.
 - `xp setup` asks before it commits anything, also with a merge open, which could not be concluded otherwise. When
@@ -48,27 +81,36 @@ Of the files at the root that the person accepted ([ADR-008](../decisions/ADR-00
 
 ## How a write goes through the hooks
 
-xp calls `pre-commit run` in a repository apart inside `.git`, which has only the files of the write
-([ADR-008](../decisions/ADR-008-writing-the-records.md)). There it goes: a write; what was changed by hand, before xp
-commits it; and what this host brings to a merge, when `xp sync` concludes it. Not checked are what only changes place,
-what arrived, the new numbers that xp gives and the join that it computes, whose parts were checked when they were
-written, and the defaults of the root.
+xp still commits with no hook of git. It calls `pre-commit run` itself, before it changes anything, in a repository
+apart inside `.git`, which has only the files of the write: in its one commit as they were, and then staged as they
+would be. So a hook sees what it sees in a commit by hand, the lines and the files that are new, and nothing around
+them; and what is refused reaches neither the records nor the objects of their git. There it goes: a write; what was
+changed by hand, before xp commits it; and what this host brings to a merge, when `xp sync` concludes it. Not checked
+are what only changes place, what arrived, the new numbers that xp gives and the join that it computes, whose parts were
+checked when they were written, and the defaults of the root.
 
-- The output is read with the line ends of either system: on Windows a hook in Python ends each line with CRLF, and
-  pre-commit hands that on. A hook that a person added refuses too, with what it says, unless a search refuses.
+- The searches refuse. The refusal says the file, the line and the rule, read from the output, and never repeats the
+  output, because gitleaks hides in a line only the secret that it is telling of. The output is read with the line ends
+  of either system: on Windows a hook in Python ends each line with CRLF, and pre-commit hands that on. A hook that a
+  person added refuses too, with what it says, unless a search refuses.
+- The hooks of markdown are told by their id. What they correct goes in the commit, unless xp would then read other
+  fields or other sections, and then the text goes as it was given. What they only complain of refuses nothing.
 - The hooks run again until nothing changes, all of them each time, so what is committed is what every search saw,
   whatever a hook before it changed or, with `fail_fast`, stopped. A text that goes as it was given is seen once more.
 - They run with no configuration of git of the person, which changes what a hook reads, and with neither
   `GITLEAKS_CONFIG` nor `GITLEAKS_CONFIG_TOML`, the two variables that give gitleaks other rules. Who wants others has
   `.gitleaks.toml` at the root, which is seen and accepted.
+- When what was changed by hand is refused, the person takes the secret out, or writes `gitleaks:allow` in a line that
+  has none.
 
 ## The limit of the hooks
 
-The hooks run for 20 seconds at most in all ([ADR-008](../decisions/ADR-008-writing-the-records.md)). The 20 seconds
-count only the time that the hooks run, so that the rest of a write on a slow machine is not counted as theirs: what git
-does under the lock before and between them spends none. Hooks that are themselves slower than that, as a loaded machine
-may make them, are still refused. The refusal for the time says first to try again, because the first run after a
-download is slower.
+Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds at most
+in all, less than what another xp waits for the lock. The 20 seconds count only the time that the hooks run, so that the
+rest of a write on a slow machine is not counted as theirs: what git does under the lock before and between them spends
+none. Hooks that are themselves slower than that, as a loaded machine may make them, are still refused. The refusal for
+the time says first to try again, because the first run after a download is slower. Only `xp setup` downloads, also
+another version that the configuration came to ask for; with `--decline-hooks` it runs none.
 
 ## What the hooks cost
 
@@ -76,6 +118,11 @@ Measured with the real hooks on one Linux machine: 0.9 s for a creation or an ed
 s when the markdown is corrected; 1.9 s for a folder with 100 stories changed, 3.3 s with all corrected; 1.8 s when
 something changed by hand goes first. Before this, a run of all the hooks was measured at about 0.9 s, and the search
 for secrets alone at 0.5 s.
+
+Node is downloaded for the hook of the markdown also where pre-commit used the one of the system: 61 MB from nodejs.org,
+and about 230 MB more in the cache of pre-commit, on the one Linux machine where it was measured. With the real
+pre-commit 4.7.0 and no Node in the `PATH` there, that hook could not be installed without the version and, with it, was
+installed and corrected a file; for macOS and Windows only the download of that version was seen to exist.
 
 ## On Windows
 
