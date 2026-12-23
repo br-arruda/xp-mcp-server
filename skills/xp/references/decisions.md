@@ -10,19 +10,30 @@ A choice that shapes nothing else, such as that of most libraries, needs no ADR:
 
 ## Whether the project uses ADRs, and how
 
-When a project starts, and before you write or propose an ADR, look in the contract and in the directory of decisions (paths in [records.md](records.md)):
+When a project starts, and before you write or propose an ADR, look in the contract and in the directory of decisions (paths in [records.md](records.md)). The first of these that is true holds:
 
+- **A rule of the contract says that the project uses none:** write and propose none. Where this skill asks to record a decision, what governs the code goes in a rule of the contract or in its layer of the architecture, besides the `decisions` of the item while it is open. Asked for an ADR, say that the user chose not to use them, and in which document that is written. Only if they change the choice, revoke the rule and go on as with neither.
 - **An ADR says how the project uses them:** follow it. Where it says something else than this file, it prevails.
-- **A rule of the contract says that the project uses none:** write and propose none. Wherever this skill asks to record a decision, it goes in the `decisions` of its item, in a rule of the contract or in its layer of the architecture, which has no "Recorded decisions". Asked for an ADR, say that the user chose not to use them, and in which document that is written. Go on only if they change the choice: revoke the rule, and write the ADR about ADRs.
 - **Neither:** suggest deciding it now, before any other decision, in one question: ADRs as this file says, which you propose; ADRs with something different, which they tell; or no ADRs. Write what they choose only after their yes; the ADRs that exist stay as they are, unless they ask. Without an answer the work goes on, by this file, and you ask again before the next ADR.
 
-**The ADR about ADRs** answers "how are the decisions of this project recorded?", in the form that it defines. Its alternatives are the ways that the user weighed: ask which. Its decision says:
+**The ADR about ADRs** answers "how are the decisions of this project recorded?", in the form that it defines. Its alternatives are the ways that the user weighed: ask which. Its decision says what a decision is for the project, what goes without an ADR, where the detail goes, when an optional section is there, and, in this table, an exception to the prose, the lines at the top and every section of level 2 that an ADR may have, in the order of the file (those of level 3 are free):
 
-- what a decision is for the project, and what goes without an ADR;
-- the lines at the top and the sections of level 2, in a table with one row for each, in the order of the file: the exact name, as the file has it, and `always` or when it is there, as `## Revisions` from the first revision on. By this file there is no other section of level 2, and those of level 3 are free;
-- where the detail that stays out of an ADR goes.
+```markdown
+| Line | When |
+|---|---|
+| `# ADR-<NNN> — <text>` | always |
+| `**Date:** <YYYY-MM-DD>` | always |
+| `**Status:** <text>` | always |
+| `## Context` | always |
+| `## Alternatives considered` | always |
+| `## Decision` | always |
+| `## Consequences` | always |
+| `## Revisions` | optional |
+```
 
-**No ADRs** is a rule under "Convention" in the [contract](contract.md), with the day and the reason that the user gives; no ADR is created, not even to say it:
+What is outside `<` and `>` is in every ADR exactly so, its names in the language of the records. Never translate the header of the table, `always`, `optional`, `<NNN>` (the number), `<YYYY-MM-DD>` (a day) and `<text>` (any text).
+
+**No ADRs** is a rule under "Convention" in the [contract](contract.md), with the day, and the reason if the user gives one. No ADR is created to say it, and an architecture without "Recorded decisions" gets none. Where there are ADRs, they and that index stay, and the status of the one about ADRs, if any, says that they were given up, and names the contract.
 
 ```markdown
 - **Write no ADR and propose none.**
@@ -34,7 +45,7 @@ When a project starts, and before you write or propose an ADR, look in the contr
 1. Find the one question that the decision answers, before you write; the context says it. A text that answers two questions is two decisions.
 2. Recover from the context why the question came up, the alternatives and the reasons, the consequences and the restrictions. Ask only what is missing for a faithful record: an alternative that nothing shows to have been weighed is asked about, and when there was only one way, the ADR says so.
 3. Write it as the next section says, with the template below, in the file `ADR-NNN-short-title.md`, with the next free number in the directory of decisions (empty: `001`), whose path is in [records.md](records.md). The title is short and says the subject (`ADR-002-token-authentication.md`).
-4. Add its line to "Recorded decisions" in the architecture.
+4. Add its line to "Recorded decisions" in the architecture or, with no architecture yet, when it is written.
 5. Ask whether the decision generates a rule every agent must follow; if so, go on to
    [contract.md](contract.md).
 

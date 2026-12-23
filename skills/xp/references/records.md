@@ -25,7 +25,7 @@ and call `create_project`. On a new machine it first answers which programs it f
 are right, and give them in `programs` only with their yes. When there is more than one, the refusal lists them: ask which, and pass
 `project` in every call from then on. Never pick one yourself.
 
-Then suggest that the first decision of the project be whether it uses ADRs, and how, with the model of this skill as the answer you propose ([decisions.md](decisions.md)). It is one question, and the work does not wait for it.
+Then, before any other decision, follow "Whether the project uses ADRs, and how" in [decisions.md](decisions.md): the repository may already have the answer.
 
 **`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup`
 prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which
