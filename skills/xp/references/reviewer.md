@@ -51,3 +51,6 @@ In the language of the project, which is the language the request came in. At mo
 - **Notes,** one line each: what you would change and what breaks no claim and no rule.
 - **What you ran** and the result of each command.
 - **What you could not evaluate,** and why.
+
+Give each source you cite outside the change, such as a run, a job, a comment or a page, with its
+link, as "The sources" in [records.md](records.md) says: the navigator writes the record from it.

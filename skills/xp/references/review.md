@@ -66,8 +66,8 @@ for tests, lint and types; and the absolute path of `references/reviewer.md` of 
 with the instruction to read it first. The range is of commits: a change the writer left in
 the working tree is reviewed only after the client commits it or allows the commit, and the
 item is done only when the reviewed commit holds it ([navigator.md](navigator.md)). Write the request in the language of the project and
-ask for the report in it. Label the delegation with the iteration and the story, as
-[navigator.md](navigator.md) says for the writer.
+ask for the report in it, each source with its link. Label the delegation with the iteration and the
+story, as [navigator.md](navigator.md) says for the writer.
 
 Without subagents to run `xp-reviewer`, do the attack yourself, after the acceptance, and tell the client that one
 reader did both.
