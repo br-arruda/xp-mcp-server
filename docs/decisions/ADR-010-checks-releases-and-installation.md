@@ -22,7 +22,8 @@ a terminal are left; a test of what Windows cannot have is built only for the ot
 the code that only Windows builds; and on 2026-12-22: a release also holds a zip of `xp.exe` for Windows on amd64,
 which mise takes there by the same lines, and the job `build` hands over every file that the checksums name; and on
 2026-12-23: the hooks of the records are offered on Windows (ADR-008), so their tests run there, and only the tests of
-a terminal skip
+a terminal skip; and on 2026-12-23: the scripts of the project are nushell, so every task of mise runs in it, and a part
+on Windows runs `mise run lint`
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -46,7 +47,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   built only for the other systems, and the processes that other tests start are no tests: their skip is passed over,
   each known by its package and its name. A test that never ended, at the limit, in a panic or at an exit, is printed
   with what it said, and the JSON of the first run of a part that failed is kept as an artifact. `mise run lint` also
-  runs the linter for Windows, which alone reads the files that only Windows builds. A program takes much longer to
+  runs the linter for Windows, which alone reads the files that only Windows builds, and one part on Windows, the one
+  that builds every package, runs that task in place of a vet of its own: the tasks are written once, for nushell, and
+  only a run there proves that they start there. A program takes much longer to
   start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for the
   parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis waits for
   it and reads that profile with the one of `check`, so that the files that only Windows compiles are counted as the
@@ -72,6 +75,12 @@ from `master` with a changelog, and for the installation with mise from the rele
   pass, cancelled or not, for the run that is cancelled after `check` passed and while the parts still ran. The
   jobs that build and publish a release have no such condition: they run only when all that they wait for passed,
   so no release is built in either case.
+- **The scripts of the project are nushell,** by the owner's decision. Every task of `mise.toml` runs in it
+  (`[task_config] shell = "nu -c"`), the same on Linux, macOS and Windows, which has no `sh`. `nu` is a tool of
+  `mise.toml` as the others, at a version of its own and with its address and its checksum in `mise.lock` for each
+  system, so who runs a task needs only Go and mise, and a job that runs a task installs it with them, with `--locked`,
+  which the action of mise gives where there is a `mise.lock`. A task that is one command stays one command. The steps
+  of the workflows are no tasks and stay in the shell of their runner.
 - **Workflows write releases,** so every action is pinned by the full commit of a released
   version and each job asks only for the permission it needs. No token of Sonar is stored: the
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
@@ -166,6 +175,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   in a folder of the `PATH`.
 
 ## Alternatives considered
+- The tasks in `sh`, as they were, with a second `run_windows` beside each for PowerShell — rejected: every task would
+  be written twice, and the second one run by nobody who works on Linux. The `sh` of Git for Windows — rejected: a task
+  would depend on a program that mise does not install, and that not every machine with Windows has on its `PATH`.
 - A pull request of release kept by a tool, with a changelog file versioned — rejected by the
   owner: it adds a merge to every release.
 - A tag pushed by hand — rejected by the owner: a manual step.
@@ -220,7 +232,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   `v0.1.0`.
 - `mise.lock` freezes what it names, so the released `xp` for who works in the repository is declared in a
   file of its own, `.config/mise/conf.d/xp.toml`, with no lock beside it. A version changed in `mise.toml` goes
-  with `mise lock golangci-lint goreleaser svu`.
+  with `mise lock golangci-lint goreleaser nu svu`.
+- A task is written in the syntax of nushell, which is not that of `sh`: each entry of a list is a nushell of its own,
+  and a bare word with `...` that does not start with `./` is read as `../..`, so `-coverpkg=./...` goes in quotes.
+  mise records no provenance for nushell, as it does for the other tools, so its lock holds the checksum alone. On
+  Windows only `mise run lint` is run by the project, and no task was ever run on macOS, where no job runs.
 - The first release, `v0.1.0`, lists the `feat` and `fix` commits of the whole history.
 - The version and the notes read the commits by two rules: `svu` also counts a breaking mark on
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects

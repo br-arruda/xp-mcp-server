@@ -44,11 +44,12 @@ jobs:
       # A broken release configuration shows on the pull request, not after the merge.
       - run: mise run release-check
 
-  # What xp asks of the system of Windows is proven only there. Every package is built and vetted for it, and its tests
-  # run there in parts, side by side, because a program takes much longer to start on Windows: all of them took over
-  # two hours in one job. A part is a package and the first letters of the names of its tests, and together the parts
-  # of a package take every name. Every test passes there, but for the ones that skip and name the story that brings
-  # them there: 166, a terminal. A test of what Windows cannot have is not built there.
+  # What xp asks of the system of Windows is proven only there. Every package is built and linted for it, by the task
+  # that a person runs there, and its tests run there in parts, side by side, because a program takes much longer to
+  # start on Windows: all of them took over two hours in one job. A part is a package and the first letters of the
+  # names of its tests, and together the parts of a package take every name. Every test passes there, but for the ones
+  # that skip and name the story that brings them there: 166, a terminal. A test of what Windows cannot have is not
+  # built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -213,8 +214,14 @@ jobs:
             hashFiles('internal/standin/stand-in/**') }}-
       - if: matrix.part == 'rest'
         run: go build ./...
+      # The tasks of mise are written once, for nushell, and only a run on Windows proves that they start there. One
+      # part runs the lint, which vets too: the one that already builds every package, so the linter reads what go
+      # has just compiled. The action installs all that `mise.toml` names, nushell too, with `--locked`, as in
+      # `check`, because the repository has a `mise.lock`: a tool with no entry there for Windows fails the part.
       - if: matrix.part == 'rest'
-        run: go vet ./...
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - if: matrix.part == 'rest'
+        run: mise run lint
       # Vet reads the tests and links none.
       - if: matrix.part == 'rest'
         run: go test -c -o ${{ runner.temp }}/tests/ ./...
