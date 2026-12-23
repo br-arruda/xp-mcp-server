@@ -60,7 +60,16 @@ func linkedCommit(commit core.Commit) string {
 
 func isTerminal(out io.Writer) bool {
 	file, isFile := fileOf(out).(*os.File)
-	return isFile && os.Getenv("TERM") != "" && os.Getenv("TERM") != "dumb" && isDeviceOfAPerson(file)
+	return isFile && isDeviceOfAPerson(file) && showsStyle(os.Getenv("TERM"), func() bool { return obeysSequences(file) })
+}
+
+// showsStyle is what TERM says, and dumb is of no style on any system. A console of Windows sets no TERM, so with none
+// the console itself answers.
+func showsStyle(kind string, isConsole func() bool) bool {
+	if kind == "" {
+		return isConsole()
+	}
+	return kind != "dumb"
 }
 
 // The null device is also one of characters, and no terminal.

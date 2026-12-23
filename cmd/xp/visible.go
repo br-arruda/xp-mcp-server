@@ -70,8 +70,8 @@ func (t toAPerson) Write(given []byte) (int, error) {
 // madeByXP is what xp wrote to be obeyed by a terminal, as the link of a commit.
 var madeByXP []string
 
-// isReadByAPerson is true at any terminal, also one of which TERM says nothing, where the style is left out but what a
-// terminal would obey is shown all the same.
+// isReadByAPerson is true at any terminal, also one that shows no style, where what a terminal would obey is shown all
+// the same.
 func isReadByAPerson(out io.Writer) bool {
 	file, isFile := fileOf(out).(*os.File)
 	return isFile && isDeviceOfAPerson(file)
