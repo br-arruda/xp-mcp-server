@@ -110,3 +110,14 @@ func TestTheNoticesSayWhatWasAddedToThemEachTimeTheyAreAskedFor(t *testing.T) {
 		t.Errorf("the notices were %q and then %q, want [first] and then none", first, second)
 	}
 }
+
+func TestAProgramOfAnEntryThatEndsInASeparatorIsFoundAtThePathThatGoGivesIt(t *testing.T) {
+	folder := t.TempDir()
+	path := put(t, folder)
+	t.Setenv("PATH", folder+string(filepath.Separator)+string(os.PathListSeparator)+t.TempDir())
+
+	if found := program.Find("tool"); found.Found != path || found.Err() != nil {
+		t.Errorf("Find() = %+v, %v; want it found at %s", found, found.Err(), path)
+	}
+	checkRuns(t, path)
+}

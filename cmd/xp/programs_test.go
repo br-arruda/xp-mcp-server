@@ -212,6 +212,29 @@ func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
 	checkGit(t, checkout, kept)
 }
 
+func TestAGitOfAnEntryOfThePATHThatEndsInASeparatorIsDeclinedOnceAndForAll(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	mustRun(t, checkout, "create", "project", "feature-a")
+	kept, folder := pathOf(t, "git"), t.TempDir()
+	other := gittest.GitOfItsOwn(t, folder)
+	t.Setenv("PATH", folder+string(filepath.Separator)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_, stderr, status := runXP(t, checkout, "list", "projects")
+	checkSeen(t, stderr, status, 0, "the PATH finds git at "+other+", and xp goes on with "+kept)
+
+	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--program", "git="+kept)
+
+	if status != 0 || !strings.Contains(configOf(t), "declined = ["+strconv.Quote(other)+"]\n") {
+		t.Fatalf("xp edit settings printed %q and %q with exit status %d, and the configuration is %q; want the other git declined at %s", stdout, stderr, status, configOf(t), other)
+	}
+	for _, args := range [][]string{{"list", "projects"}, {"create", "iteration", "First"}} {
+		if _, stderr, status := runXP(t, checkout, args...); status != 0 || strings.Contains(stderr, other) {
+			t.Errorf("xp %v after the other git was declined: exit status %d, %q; want no more of it", args, status, stderr)
+		}
+	}
+	checkGit(t, checkout, kept)
+}
+
 func checkGit(t *testing.T, checkout, path string) {
 	t.Helper()
 	if shown := unpadded(mustRun(t, checkout, "show", "settings")); !strings.Contains(shown, "| git | yes | "+path+" |\n") {
