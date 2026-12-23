@@ -58,12 +58,13 @@ saved after it looked. The records must be readable at every moment, and nobody'
   committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted,
   but one that is just as an earlier release of xp wrote it, which nobody wrote either: the next write or `xp setup`
   writes the default of this release over it, on every system. Where the person accepted the hooks, that is a change of
-  them as any other, so they are asked again (below) before any hook runs with it. In a join, what an earlier release
-  wrote gives way to any other version of the file.
+  them as any other, so they are asked again (below) before any hook runs with it. `xp setup` downloads nothing by
+  what an earlier release wrote, whose hooks may be ones that cannot be installed any more, and says which file it
+  brought up to date. In a join, what an earlier release wrote gives way to any other version of the file.
   The Node that the hook of the markdown runs with is one of the fixed versions, named with its three numbers: the newest
   of a line with long support that nodejs.org has built for Linux, macOS and Windows. With none named, pre-commit uses the
   Node of the system where it finds `node` and `npm`, and never on Windows; otherwise it has nodeenv take the first
-  version of the list of nodejs.org. From 2026-10-28 until 27 is released, in April 2027, that one is an alpha of 27,
+  version of the list of nodejs.org. From 2026-10-29 until 27 is released, in April 2027, that one is an alpha of 27,
   whose name nodeenv cannot read, so no hook was installed. A part of a version, as `26`, has nodeenv read that same
   list and fail as well, and `lts` is the one of the day of each host.
   The fixed versions, the `rev` of each hook and this Node, are brought up to date by hand, in a release of xp, all in one
