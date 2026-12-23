@@ -108,6 +108,11 @@
   branch lands on `master` as it is_
 - **Write every script of the project, and every task of `mise.toml`, in nushell.**
   _Source: owner's decision 2026-12-21; ADR-010_
+- **Keep an ADR to the decision (the motivation that gave rise to it, what was known at the time, each alternative
+  with what led to choosing or rejecting it, the way that was chosen and its consequences), and put how the chosen way
+  works, with its steps, its cases, its measurements and the names of functions and files, in a document of
+  `docs/design/`, one for each subject, which the ADR links at the sentence that it supports.**
+  _Source: owner's decision 2026-12-23_
 
 ## Quality
 - **A change reaches `master` only through a pull request whose jobs `check`, `SonarQube` and `Windows`
