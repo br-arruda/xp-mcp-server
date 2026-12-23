@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -58,12 +59,25 @@ func isDark(background color.Color) bool {
 func backgroundOfTheTerminal(out io.Writer) (string, error) {
 	file, isFile := fileOf(out).(*os.File)
 	if !isFile || !isDeviceOfAPerson(os.Stdin) {
-		return backgroundOf(os.Getenv, noQuestion)
+		return backgroundWithNoQuestion()
 	}
-	return backgroundOf(os.Getenv, func() (color.Color, error) { return lipgloss.BackgroundColor(os.Stdin, file) })
+	return backgroundOf(os.Getenv, askedOn(runtime.GOOS, func() (color.Color, error) { return lipgloss.BackgroundColor(os.Stdin, file) }))
+}
+
+func backgroundWithNoQuestion() (string, error) {
+	return backgroundOf(os.Getenv, askedOn(runtime.GOOS, noQuestion))
 }
 
 func noQuestion() (color.Color, error) { return nil, errors.New("the terminal is not asked") }
+
+// askedOn leaves a console of Windows unasked, with the dark background that it has unless the person changed it: the
+// one before the Terminal does not answer for its background, and one that answers nothing is waited for.
+func askedOn(system string, ask func() (color.Color, error)) func() (color.Color, error) {
+	if system == "windows" {
+		return func() (color.Color, error) { return color.Black, nil }
+	}
+	return ask
+}
 
 // codeStyles are the styles of chroma whose colors are read best on each background, by their contrast, with no
 // background of their own: the one of the terminal stays.

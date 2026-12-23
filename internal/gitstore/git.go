@@ -214,7 +214,8 @@ func runUnder(limit tree.Limit, cmd *exec.Cmd, name string) (string, error) {
 		}
 	}
 	if err != nil {
-		return "", Explain(err)
+		// A program that git left behind may hold its output open after git ended well, and what git said is whole.
+		return stdout.String(), Explain(err)
 	}
 	return stdout.String(), nil
 }

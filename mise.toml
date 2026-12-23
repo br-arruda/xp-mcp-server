@@ -1,9 +1,14 @@
 # CI installs these only as `mise.lock` names them, by address and checksum, so a version changed here goes
-# with `mise lock golangci-lint goreleaser svu`. A bare `mise lock` would also write a lock for `xp`.
+# with `mise lock golangci-lint goreleaser nu svu`. A bare `mise lock` would also write a lock for `xp`.
 [tools]
 golangci-lint = "2.16.0"
 goreleaser = "2.20.6"
+nu = "0.118.0"
 svu = "3.4.4"
+
+# Windows has no `sh`, and mise installs nushell on every system, so a task is written once for all of them.
+[task_config]
+shell = "nu -c"
 
 [tasks.check]
 description = "Check formatting, vet, lint and tests without rewriting any file"
@@ -25,15 +30,16 @@ run = [
 description = "Run the tests and write the coverage profile that Sonar reads"
 # With `-coverpkg=./...` a line counts as covered when any test of the module runs it; otherwise a
 # helper used only by other packages' tests counts as 0%. The tests of a package run one after another, and those
-# of gitstore pass 10 minutes, the default of go test, beside the checks of other worktrees.
+# of gitstore pass 10 minutes, the default of go test, beside the checks of other worktrees. `-coverpkg` is quoted
+# because nushell reads `...` as `../..` in a bare word, except in one that starts with `./`.
 run = [
-  "mkdir -p coverage",
-  "go test -timeout=30m -coverpkg=./... -coverprofile=coverage/go.out ./...",
+  "mkdir coverage",
+  "go test -timeout=30m '-coverpkg=./...' -coverprofile=coverage/go.out ./...",
 ]
 
 [tasks.build]
-description = "Build ./cmd/xp into bin/xp"
-run = "go build -o bin/xp ./cmd/xp"
+description = "Build ./cmd/xp into bin/, as xp, or xp.exe on Windows"
+run = "go build -o bin/ ./cmd/xp"
 
 [tasks.release-check]
 description = "Validate the GoReleaser configuration and build the release of every platform into dist/ without publishing it"
@@ -44,9 +50,13 @@ run = [
 
 [tasks.install-dev]
 description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, then install with it the skill it carries as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, with its agents xp-dev-writer and xp-dev-reviewer, for local use of the development build"
-run = [
-  'mkdir -p "$HOME/.local/bin"',
-  'go build -o "$HOME/.local/bin/xp-dev" ./cmd/xp',
-  'echo "Installed the development build at $HOME/.local/bin/xp-dev"',
-  '"$HOME/.local/bin/xp-dev" setup --only skill --skill-name xp-dev',
-]
+# One script, because each entry of a list is a nushell of its own, and the path is said once. Windows starts a
+# program only by a name that ends as `go env GOEXE` says.
+run = '''
+let folder = $nu.home-dir | path join .local bin
+let xp = $folder | path join $"xp-dev(go env GOEXE)"
+mkdir $folder
+go build -o $xp ./cmd/xp
+print $"Installed the development build at ($xp)"
+^$xp setup --only skill --skill-name xp-dev
+'''

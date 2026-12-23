@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,14 +18,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
-
-// hooksAreOffered skips a test of the hooks of the records where xp does not offer them yet.
-func hooksAreOffered(t *testing.T) {
-	t.Helper()
-	if system.Windows() {
-		t.Skip("the hooks of the records are not offered on Windows yet; story 165 brings them there")
-	}
-}
 
 // goesWell is a pre-commit that fails at nothing.
 func goesWell(*standin.Call) standin.Then { return standin.GoOn }
@@ -52,7 +45,7 @@ func onANewHostWith(t *testing.T, preCommit standin.Play) (checkout, root, calls
 		standin.Program(t, filepath.Join(folder, "pre-commit"), func(call *standin.Call) standin.Then {
 			// The folder is written by the name that the test knows it by: the system may answer another, through a link.
 			where := call.Dir
-			for _, known := range []string{root, checkout} {
+			for _, known := range []string{root, checkout, filepath.Join(root, ".git", "xp-check")} {
 				if sameFolder(known, where) {
 					where = known
 				}
@@ -71,10 +64,24 @@ func onANewHostWith(t *testing.T, preCommit standin.Play) (checkout, root, calls
 			return standin.GoOn
 		})
 	}
-	t.Setenv("PATH", folder)
+	t.Setenv("PATH", folder+inWindowsTheFolderOfSh())
 	checkout = gittest.NewCheckout(t, origin)
 	mustRun(t, checkout, "edit", "settings", "--program", "git="+git)
 	return checkout, root, calls
+}
+
+// inWindowsTheFolderOfSh answers what the PATH needs besides the folder of the stand-ins: git reaches a remote that
+// is a folder through sh, which cannot be linked from there on Windows. A folder that has a pre-commit too is left
+// out, because the host of these tests has only the one that the test gives it.
+func inWindowsTheFolderOfSh() string {
+	sh, err := exec.LookPath("sh")
+	if err != nil || runtime.GOOS != "windows" {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(sh), "pre-commit.exe")); err == nil {
+		return ""
+	}
+	return string(os.PathListSeparator) + filepath.Dir(sh)
 }
 
 func sameFolder(one, other string) bool {
@@ -111,7 +118,6 @@ func checkHooksAnswer(t *testing.T, root, answer string) {
 }
 
 func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := onANewHostWith(t, goesWell)
 
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
@@ -147,7 +153,6 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 }
 
 func TestANoToTheHooksIsKeptAndAskedAgainOnlyBySetup(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := onANewHostWith(t, goesWell)
 
 	seen, status := atATerminal(t, checkout, "what\n\n", "setup")
@@ -169,13 +174,16 @@ func TestANoToTheHooksIsKeptAndAskedAgainOnlyBySetup(t *testing.T) {
 }
 
 func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := onANewHostWith(t, goesWell)
 
 	printed := mustRun(t, checkout, "setup")
 
 	confirm := "xp edit settings " + program.Flag("pre-commit", preCommitOf(t))
-	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", confirm+" && xp setup --only hooks --accept-hooks\n")
+	then := confirm + " && xp setup --only hooks --accept-hooks\n"
+	if system.Windows() {
+		then = confirm + "; if ($?) { xp setup --only hooks --accept-hooks }\n"
+	}
+	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", then)
 	checkHooksAnswer(t, root, "")
 	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
 	checkSeen(t, stderr, status, 1, "pre-commit was not confirmed", confirm)
@@ -199,7 +207,6 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 }
 
 func TestWithoutPreCommitSetupSaysHowToInstallItAndDoesTheRest(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, _ := onANewHostWith(t, nil)
 
 	seen, status := atATerminal(t, checkout, "", "setup")
@@ -210,40 +217,45 @@ func TestWithoutPreCommitSetupSaysHowToInstallItAndDoesTheRest(t *testing.T) {
 	checkSeen(t, stderr, status, 1, "there is no pre-commit on this machine")
 }
 
-func TestOnWindowsSetupSaysThatTheHooksAreNotOfferedThereAndAsksNothingAboutThem(t *testing.T) {
+func TestOnWindowsSetupOffersTheHooksAsElsewhereWithALineToPasteThatPowerShellTakes(t *testing.T) {
 	checkout, root, calls := onANewHostWith(t, goesWell)
 	t.Cleanup(system.Pretend(true))
-	notOffered := "The hooks of the records are not offered on Windows yet, so xp writes the records with none on this machine\n"
 
 	printed := mustRun(t, checkout, "setup")
 
-	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", notOffered)
-	for _, unwanted := range []string{"gitleaks", "pre-commit", "--accept-hooks", "pipx", "brew"} {
-		if strings.Contains(strings.ReplaceAll(printed, "Wrote .pre-commit-config.yaml", ""), unwanted) {
-			t.Errorf("xp setup printed\n%s\nwant nothing of the hooks but that they are not offered, and no %s", printed, unwanted)
-		}
+	confirm := "xp edit settings " + program.Flag("pre-commit", preCommitOf(t))
+	// Windows PowerShell 5.1 has no &&.
+	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks, pre-commit-hooks and markdownlint-cli2", "only with the yes of the person",
+		confirm+"; if ($?) { xp setup --only hooks --accept-hooks }\n")
+	if strings.Contains(printed, "not offered") || strings.Contains(printed, "&&") {
+		t.Errorf("xp setup printed\n%s\nwant the hooks offered, and no && in a line for PowerShell", printed)
 	}
-	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
-	checkSeen(t, stderr, status, 1, "the hooks of the records are not offered on Windows yet")
 	checkCalls(t, calls)
-	checkHooksAnswer(t, root, "")
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+
+	checkSeen(t, mustRun(t, checkout, "setup", "--accept-hooks"), 0, 0, "Installed the hooks on this machine\n")
+
+	checkCalls(t, calls, root+downloadsShown, root+" install")
+	checkHooksAnswer(t, root, "true")
+	checkSeen(t, mustRun(t, checkout, "setup", "--only", "hooks"), 0, 0, "Already there: the hooks on this machine\n", "All is in place.")
 }
 
-func TestWithoutPreCommitOnWindowsSetupNamesNoWayToInstallIt(t *testing.T) {
+func TestWithoutPreCommitOnWindowsSetupSaysHowToInstallItWithWhatWindowsHas(t *testing.T) {
 	checkout, root, _ := onANewHostWith(t, nil)
 	t.Cleanup(system.Pretend(true))
 
 	printed := mustRun(t, checkout, "setup")
 
-	checkSeen(t, printed, 0, 0, "not offered on Windows yet")
-	if strings.Contains(printed, "pipx") || strings.Contains(printed, "brew") {
-		t.Errorf("xp setup printed\n%s\nwant no pipx and no brew", printed)
+	checkSeen(t, printed, 0, 0, "here is no pre-commit on this machine", "pip install pre-commit", "https://pre-commit.com/#install", "xp setup --only hooks")
+	if strings.Contains(printed, "brew") || strings.Contains(printed, "not offered") {
+		t.Errorf("xp setup printed\n%s\nwant no brew, which Windows has not, and the hooks offered", printed)
 	}
 	checkHooksAnswer(t, root, "")
+	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
+	checkSeen(t, stderr, status, 1, "there is no pre-commit on this machine")
 }
 
 func TestHooksThatCannotBeInstalledAreToldWithTheReasonAndNoAnswerIsKept(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := onANewHostWith(t, func(call *standin.Call) standin.Then {
 		call.Say("Could not resolve host: github.com\n")
 		return standin.Exit(3)
@@ -264,7 +276,6 @@ func TestHooksThatCannotBeInstalledAreToldWithTheReasonAndNoAnswerIsKept(t *test
 }
 
 func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := onANewHostWith(t, goesWell)
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 	checkSeen(t, seen, status, 0, "Installed the hooks")
@@ -307,7 +318,6 @@ func TestHooksThatGitDoesNotRunAreNotInPlace(t *testing.T) {
 }
 
 func TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, _, _ := onANewHostWith(t, goesWell)
 	// git quotes a path with an accent, or, as on Windows, with a backslash.
 	config := filepath.Join(t.TempDir(), "caf\u00e9", "gitconfig")
@@ -428,7 +438,6 @@ func checkNothingIsObeyed(t *testing.T, seen string) {
 }
 
 func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePersonAccepts(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := withOtherHooks(t)
 	mustRun(t, checkout, "sync")
 
@@ -452,7 +461,6 @@ func TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePerso
 }
 
 func TestANoToHooksThatChangedHasXPWriteWithNone(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := withOtherHooks(t)
 	mustRun(t, checkout, "sync")
 
@@ -465,7 +473,6 @@ func TestANoToHooksThatChangedHasXPWriteWithNone(t *testing.T) {
 }
 
 func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := withOtherHooks(t)
 	mustRun(t, checkout, "sync")
 
@@ -483,7 +490,6 @@ func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
 }
 
 func TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, _ := withOtherHooks(t)
 	mustRun(t, checkout, "sync")
 	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "title: Story one", "title: Mine")
@@ -504,7 +510,6 @@ func TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent(t *testin
 }
 
 func TestTheFirstYesShowsWhatXPDidNotWriteInTheHooks(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := onANewHostWith(t, goesWell)
 	mustRun(t, checkout, "setup", "--decline-hooks")
 	mustWrite(t, filepath.Join(root, ".pre-commit-config.yaml"), mustRead(t, filepath.Join(root, ".pre-commit-config.yaml"))+localHook)
@@ -516,7 +521,6 @@ func TestTheFirstYesShowsWhatXPDidNotWriteInTheHooks(t *testing.T) {
 }
 
 func TestHooksThatChangedAreAcceptedAlsoWhereGitRunsNone(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := withOtherHooks(t)
 	mustRun(t, checkout, "sync")
 	elsewhere := filepath.Join(t.TempDir(), "gitconfig")
@@ -531,7 +535,6 @@ func TestHooksThatChangedAreAcceptedAlsoWhereGitRunsNone(t *testing.T) {
 }
 
 func TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := withOtherHooks(t)
 	mustRun(t, checkout, "setup")
 	mustRun(t, checkout, "setup", "--accept-hooks")
@@ -553,7 +556,6 @@ func TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo(t *testing
 }
 
 func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, _ := withOtherHooks(t)
 	gittest.Git(t, root, "fetch", "--quiet")
 	merge := exec.Command("git", "-c", "user.name=me", "-c", "user.email=me@localhost", "merge", "--quiet", "--no-ff", "--no-commit", "origin/main")
@@ -573,7 +575,6 @@ func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
 }
 
 func TestAYesWhoseHooksAreNotKnownAnyMoreIsAskedAgainWithWhatTheHooksDo(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, _ := onANewHostWith(t, goesWell)
 	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
 	mustRun(t, checkout, "setup", "--accept-hooks")
@@ -593,13 +594,18 @@ func TestAYesWhoseHooksAreNotKnownAnyMoreIsAskedAgainWithWhatTheHooksDo(t *testi
 }
 
 func TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName(t *testing.T) {
-	hooksAreOffered(t)
 	checkout, root, calls := withOtherHooks(t)
 	there := filepath.Join(t.TempDir(), "there")
 	gittest.Git(t, "", "clone", "--quiet", strings.TrimSpace(gittest.Git(t, root, "remote", "get-url", "origin")), there)
 	mustWrite(t, filepath.Join(there, ".markdownlint-cli2.cjs"), "run()\n")
 	mustWrite(t, filepath.Join(there, ".gitleaks.toml"), "[allowlist]\n")
-	mustWrite(t, filepath.Join(there, "a\nb\x1b"), "")
+	// Windows has no file with such a name, so there nothing shows how it would be written out.
+	strange := []string{"\n" + `a\nb\x1b, new: 0 bytes` + "\n"}
+	if system.Windows() {
+		strange = nil
+	} else {
+		mustWrite(t, filepath.Join(there, "a\nb\x1b"), "")
+	}
 	mustWrite(t, filepath.Join(there, "image.png"), "\x00"+strings.Repeat("a", 2047))
 	mustWrite(t, filepath.Join(there, "large.txt"), strings.Repeat("a\n", 60*1024))
 	mustWrite(t, filepath.Join(there, ".gitignore"), "theirs\n")
@@ -616,8 +622,8 @@ func TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName(t *testing.T
 	checkNothingIsObeyed(t, stderr)
 	seen, status := atATerminal(t, checkout, "y\n", "setup")
 
-	checkSeen(t, seen, status, 0, append(changesShown, "\n.markdownlint-cli2.cjs, new:\n@@", "\n+run()\n", "\n.gitleaks.toml, new:\n@@", "\n+[allowlist]\n",
-		"\n.pre-commit-config.yaml, changed:\n@@", "\n"+`a\nb\x1b, new: 0 bytes`+"\n",
+	checkSeen(t, seen, status, 0, append(slices.Concat(changesShown, strange), "\n.markdownlint-cli2.cjs, new:\n@@", "\n+run()\n", "\n.gitleaks.toml, new:\n@@", "\n+[allowlist]\n",
+		"\n.pre-commit-config.yaml, changed:\n@@",
 		"\nimage.png, new: 2048 bytes, not text or too large to show\n", "\nlarge.txt, new: 122880 bytes, not text or too large to show\n",
 		"Wrote .markdownlint.yaml\n", "Installed the hooks")...)
 	checkNothingIsObeyed(t, seen)

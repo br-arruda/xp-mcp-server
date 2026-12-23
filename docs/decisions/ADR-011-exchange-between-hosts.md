@@ -1,7 +1,7 @@
 # ADR-011 — The exchange of the records between hosts
 
-**Date:** 2026-12-16, revised 2026-12-20 with the model of the records and with what the limit of the network counts, and
-2026-12-22 with what keeps an ssh from asking on Windows
+**Date:** 2026-12-16, revised 2026-12-20 with the model of the records and with what the limit of the network counts,
+2026-12-22 with what keeps an ssh from asking on Windows, and 2026-12-23 with the branch that the hosts share
 **Status:** Accepted — extends ADR-002, ADR-004 and ADR-008
 
 ## Context
@@ -30,6 +30,21 @@ that nobody sees until the limit, so when `GIT_SSH` is an ssh it gets the same o
 git prefers. There a plink, or a putty, gets `-batch` in the same ways, taken as git takes it: by `GIT_SSH_VARIANT`, or
 else `ssh.variant`, or else the name of the program; git gives `-batch` to tortoiseplink itself. A program of a variant
 that xp does not know of is left as the person wrote it.
+
+**The branch** that the hosts share is the one that the remote names as its default, the one of its `HEAD`. xp creates the
+records of a host on `main`, and the git of another host, or its service, may have named the branch of the remote
+otherwise. So a host whose branch xp neither sent to the remote nor received from it asks the remote for that name
+before its first fetch. When it is another, the host takes it: its branch is renamed, with its commits, and what it has
+is joined with what is there, as two histories with nothing in common are; no second branch is created on the remote.
+The name is changed under the lock, after the answer came, in steps that each leave the repository whole. The `HEAD`
+of a remote may name a branch that has no commit, or no branch at all, beside the records, as when the remote was
+created with one name and the first host sent another: in the same trip the host asks for the branches that are
+there. The only one holds the records, and the host takes it. Of several, the one of the name of the host is fetched
+as it is; when none has that name, xp cannot tell which one holds the records, so it refuses, names them, and says to
+give the name of one to the branch of the host. Only a remote with no branch is empty, and takes the one of the host
+that sends first. A branch of the name of the shared one that the host already has with other commits is of a
+person: xp refuses, and says to rename it. A host stays on a branch that it already shares with the remote, also when that is not the default one, so
+a person who wants the records of a host on a branch apart sends it once with `git push`.
 
 **The join** is made by xp, and not by the lines of git. Items are paired by type and number, wherever each
 side put them. Each field and each section joins by itself: what only one side changed is taken. The
@@ -76,6 +91,12 @@ What has to be told is kept on disk until a command or a tool has told it.
 - Numbers reserved at the remote, or random names — rejected: the first needs the network to create, and
   the second gives names that nobody says aloud.
 - Waiting for the network at each write — rejected: the work would stop with it.
+- Sending the branch of each host by its own name — rejected: two hosts whose branches have different names would
+  each write to a branch that the other never reads, and both would say that nothing is new.
+- Keeping the name of the branch of the host, and pairing it with the one of the remote — rejected: every fetch, join
+  and push would translate the name, and what a person does there with git would see two names; renaming loses nothing.
+- Asking the remote for its default branch at every fetch — rejected: one more trip to the remote in each command, for
+  a name that changes almost never; a host that already shares a branch stays on it.
 - A process that synchronizes in the background — rejected: ADR-003 has no long-running process.
 - An older xp that refuses only the items that use what it does not know — rejected: it would have to know what
   it does not know; refusing every write is safe.
@@ -86,6 +107,11 @@ What has to be told is kept on disk until a command or a tool has told it.
 
 ## Consequences
 - The name of the machine goes to the remote with each start. `XP_HOST` gives another name.
+- The first time that a host meets a remote takes one more trip to it, to ask for the name of its default branch.
+- A remote that changes its default branch afterwards is not followed: the hosts stay on the branch that they share.
+- Versions up to 0.12.0 sent the branch of the host by its own name, so a remote may hold a second branch that one of
+  them created. The host that created it stays on it, as on any branch that it shares, until a person renames the
+  branch of that host to the default one, with `git branch --move`; the second branch is then theirs to delete.
 - Two hosts that are offline may work on the same item, and know it only when they meet.
 - A number written in prose, in a commit message or in the code does not follow a change of number.
 - While a conflict waits, the records here are still written and read, and those of the other hosts do not

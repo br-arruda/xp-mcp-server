@@ -37,8 +37,8 @@ ways:
 - By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest),
   take `xp.exe` out of it and put it in a folder that is on your `PATH`.
 
-The hooks of the records are not offered on Windows yet: `xp setup` installs the skill and the records there, and
-asks nothing about the hooks.
+`xp setup` offers the hooks of the records on Windows as everywhere, and they need
+[pre-commit](https://pre-commit.com/#install) there too, as with `pip install pre-commit`.
 
 To build it from a clone of this repository instead, with Go installed:
 
@@ -112,9 +112,8 @@ a file there that xp did not write, or any link, is left as it is.
 
 On Windows, where only an administrator or the Developer Mode makes a link, `xp setup` copies the skill, and its
 backlog skill, into `~/.claude/skills/` too, in place of the link, and an update replaces both copies; a folder there
-that xp did not install is refused, as everywhere. There it says that the hooks of the records are not
-offered on Windows yet, and asks nothing about them. Every line that `xp` prints to paste is written there for
-PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
+that xp did not install is refused, as everywhere. It asks about the hooks of the records there as everywhere. Every
+line that `xp` prints to paste is written there for PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
 
 `mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
 beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a
@@ -189,7 +188,8 @@ the commands that read print is plain markdown, to paste in an issue or a pull r
 ```
 
 A code has the colors of its language when the background of the terminal is known: from `COLORFGBG`, or by asking
-the terminal, only when there is a code to show; with no answer, it has none.
+the terminal, only when there is a code to show; with no answer, it has none. A console of Windows is not asked: its
+background is taken for dark.
 `XP_STYLE=dark`, `light` or `none` says it, and nothing is asked.
 
 A link, a path and the lines of a code are never broken by `xp`, so they are copied whole. What a terminal would obey in a text,
@@ -465,6 +465,28 @@ Every machine that shares the records runs the same version of `xp`: an older on
 4. On the other, clone the repository of your code and run `xp backlog` in it. The records arrive, and the
    project is there: do not create it again.
 
+All machines keep the records on the branch that the remote names as its default, or on its only branch when
+its `HEAD` names none that has commits. A remote with no branch takes the branch of the machine that sends first,
+which is `main` where `xp` created the records. A machine that meets the remote for the first time, and has its
+records on a branch of another name, renames its branch to the one of the remote, with what it has, and joins it
+with what is there: `xp` creates no second branch on the remote. When that machine already has another branch of
+that name, with other commits, `xp` changes nothing and says to rename it. When the remote has several branches,
+its `HEAD` names none of them and none has the name of the branch of the machine, `xp` changes nothing either, and
+names them: give the name of the one that holds the records to the branch of the machine, with
+`git branch --move`, and run `xp sync`.
+A machine stays on a branch that it already shares with the remote; to keep the records of a machine on a branch
+apart, send it once yourself with `git push`.
+
+An `xp` up to 0.12.0 sent the branch of the machine by its own name, and so may have created a second branch on the
+remote, with the records of that machine alone. That machine stays on it. In the folder of its records, rename its
+branch to the one of the remote, run `xp sync`, which joins the two, and then delete the second branch:
+
+```sh
+git branch --move main master
+xp sync
+git push origin --delete main
+```
+
 From then on, each write is sent after it is made, and a reading brings what is new when the last look at the
 remote was over a minute ago; `xp sync` does it at once. With no network the work goes on, and the commits
 wait:
@@ -473,8 +495,9 @@ wait:
 xp: 1 commit waits here to go to the remote: ...
 ```
 
-- **Both machines had records.** They are joined. Of two records with one number, the one that is already on
-  the remote keeps it, and `xp` tells the new number of the other:
+- **Both machines had records.** They are joined, also when each had them on a branch of another name. Of two
+  records with one number, the one that is already on the remote keeps it, and `xp` tells the new number of the
+  other:
 
   ```text
   xp: your story 4 is now 5, because another host created 4 (project website; there: commit ac33da3; here: commit 8a21aa4)
@@ -738,9 +761,17 @@ mise run check
 It runs `go vet`, the linter and the tests. The linter also fails on a file that is not formatted,
 without rewriting it. Its version is pinned in `mise.toml`, and mise installs it on the first run.
 `mise.lock` keeps the address and the checksum of each tool of `mise.toml`, and GitHub Actions installs
-only what it names: a version changed in `mise.toml` goes with `mise lock golangci-lint goreleaser svu`.
+only what it names: a version changed in `mise.toml` goes with `mise lock golangci-lint goreleaser nu svu`.
 
-`mise run build` builds the binary into `bin/xp`, which git ignores.
+The scripts of the project are [nushell](https://www.nushell.sh): every task of `mise.toml` runs in it
+(`shell = "nu -c"`), the same on Linux, macOS and Windows, which has no `sh`, and mise installs `nu` with the other
+tools, at the version of `mise.toml`. So a task, and any script that the project gains, is written in the syntax of
+nushell and not of `sh`: no `&&`, no `$HOME`, and its own `mkdir`, which takes no `-p`. Each line of a task that is a
+list is a nushell of its own, so what shares a variable is one script. nushell reads `...` in a bare word as `../..`,
+except in a word that starts with `./`: `go vet ./...` stays as it is, and `'-coverpkg=./...'` goes in quotes. The
+steps of the workflows are not tasks, and stay in the shell of their runner.
+
+`mise run build` builds the binary into `bin/`, as `xp`, or `xp.exe` on Windows; git ignores the folder.
 
 ```sh
 mise run release-check
@@ -765,8 +796,9 @@ failing formatting, `go vet` or the linter.
 GitHub Actions runs the same `mise run check` on every pull request and on every push to `master`
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
-itself. Every package is built, vetted and tested on Windows too, in parts that run side by side behind one job,
-but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis. A failing
+itself. Every package is built, linted by `mise run lint` and tested on Windows too, in parts that run side by side
+behind one job, but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same
+analysis. A failing
 check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
 two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
 sign in with, so its analysis cannot run; its check does.

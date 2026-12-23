@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
@@ -103,6 +104,35 @@ func TestTwoHostsThatWriteOfflineEndWithTheSameRecords(t *testing.T) {
 	}
 	if again := mustRun(t, checkout, "backlog"); again != stdout {
 		t.Errorf("the two hosts show %q and %q", again, stdout)
+	}
+}
+
+func TestRecordsCreatedBeforeTheRemoteWasNamedJoinItsDefaultBranchOfAnotherName(t *testing.T) {
+	checkout, remote, on := hosts(t)
+	on("there")
+	mustRun(t, checkout, "create", "project", "feature-a")
+	mustRun(t, checkout, "create", "iteration", "First")
+	// As the remote of a host whose git, or whose service, named the branch of the records.
+	gittest.Git(t, remote, "symbolic-ref", "HEAD", "refs/heads/main")
+	gittest.Git(t, remote, "branch", "--move", "main", "master")
+	on("here")
+	if _, err := gitstore.New(filepath.Join(gittest.Home(), ".local/share/xp"), "", "").Prepare(); err != nil {
+		t.Fatal(err)
+	}
+
+	backlog := mustRun(t, checkout, "backlog")
+
+	if !strings.Contains(backlog, "Iteration 1: First") {
+		t.Errorf("xp backlog on a host with records on another branch printed %q, want what the remote has", backlog)
+	}
+	if synced := mustRun(t, checkout, "sync"); synced != "there was nothing to send and nothing new\n" {
+		t.Errorf("xp sync after the join printed %q", synced)
+	}
+	if branches := strings.Fields(gittest.Git(t, remote, "for-each-ref", "--format=%(refname:short)", "refs/heads")); !slices.Equal(branches, []string{"master"}) {
+		t.Errorf("the remote has the branches %v, want only master", branches)
+	}
+	if sent := gittest.Git(t, remote, "ls-tree", "--name-only", "master"); !strings.Contains(sent, ".pre-commit-config.yaml\n") {
+		t.Errorf("the remote has %q, want also what this host had", sent)
 	}
 }
 
