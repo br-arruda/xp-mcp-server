@@ -20,6 +20,8 @@ brought up to date
 Revised in place on 2026-12-23: the hooks of the records are offered on Windows too
 Revised in place on 2026-12-23: the hook of the markdown names its version of Node, and how the fixed versions of the
 hooks are brought up to date
+Revised in place on 2026-12-23: on Windows xp is itself in a job, so that what it started and had not yet put in the
+job of its command ends with it, and the refusal for a git that runs says who started it
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -186,11 +188,19 @@ saved after it looked. The records must be readable at every moment, and nobody'
     background; on Linux and macOS that goes on. `pre-commit run` is started so too, and each hook that it starts
     is in its job, which ends whole at the 20 seconds; a test starts a program as the hooks are started, under the
     lock, and the program does not find the file of the lock among its own handles.
+    Between its start and that job a program is in no job of a command, and an xp that was killed there would leave it
+    suspended for good, with nobody to resume it: a git that never ran. So xp itself is in a job of its own, which
+    only it holds, from before the first program that `program.Command` starts. A program is born in the job of who
+    starts it, and the job of a command is inside that one, so Windows ends with xp, killed or not, all that xp
+    starts from then on, at whatever moment. The editor alone is started outside that job: it may be a window that the
+    person keeps open, with other files, after xp ended. Where Windows refuses xp that job, all is as without it.
   - Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked
     takes its own lock files away, and one that ends at once may leave them, which the next command meets as those
     of any git that was killed, and the end at once makes such a lock likelier there.
   - The cleaning that git decides on after a write is started after the lock was given back, with no lock and in no
-    job, so on every system it goes on after an xp that was killed. xp starts `git gc --auto` only when git would
+    job of a command, so on Linux and macOS it goes on after an xp that was killed. On Windows it is in the job of xp
+    itself and ends with it: a cleaning that was killed loses nothing that git keeps, and
+    what it leaves is what any git that was killed leaves. xp starts `git gc --auto` only when git would
     find work by the limits that git counts itself: more loose objects in `objects/17` than `gc.auto` allows there,
     or more packs without a `.keep` than `gc.autoPackLimit`, both at the values of git when nothing sets them. When
     the configuration of the repository has a section `gc`, or an `include` or `includeIf` that may bring one, or the
@@ -203,10 +213,12 @@ saved after it looked. The records must be readable at every moment, and nobody'
   - On Linux a git is at work in the repository when `/proc` says that a process named git has its folder, its
     arguments or its variables there; on macOS, with `ps`, when any process named git runs.
   - On Windows a snapshot of the system (`CreateToolhelp32Snapshot`) lists the processes by the name of their
-    program and their number, and nothing else; `ps` is neither called nor asked about there. When no `git.exe`
-    runs, the lock is of a git that was killed and is taken away, as on Linux. When any runs, xp waits within the
-    same limit and then refuses, naming each `git.exe` and its process, so the person can end the one of the
-    records or wait for it.
+    program, their number and the number of the process that started each, and nothing else; `ps` is neither called
+    nor asked about there. When no `git.exe` runs, the lock is of a git that was killed and is taken away, as on
+    Linux. When any runs, xp waits within the same limit and then refuses, naming each `git.exe`, its process and
+    who started it, by the name that the list has for that number, or saying that who started it no longer runs. So
+    the person can tell the git of an editor or of a terminal from one that a killed program left, and end the one
+    of the records or wait for it. Whoever started it, a git that runs is never taken for one that holds no lock.
   - **On Windows xp never reads the memory of another process,** by no call of the system and no tool that does it
     for xp: Windows says where a git works, with what arguments and variables, only to who opens the process to
     read its memory. A program that keeps records has no reason to look into the other programs of the person, and
@@ -288,7 +300,16 @@ saved after it looked. The records must be readable at every moment, and nobody'
   whose locks and rules xp has to share.
 - xp itself inside a Job Object that ends with it, so that every program that it starts is in it with nothing done
   at each start — not adopted: an editor that the person leaves open after `xp edit` would end with xp, and a limit
-  would still need a job for each command, since ending the job of xp ends xp.
+  would still need a job for each command, since ending the job of xp ends xp. On 2026-12-23 that job was adopted
+  beside the one of a command, which stays for the limits, and with the editor started outside it (above): only a
+  job that a program is born in reaches what a killed xp had started and not yet put in the job of its command.
+- Telling a git that a killed xp left from the others by the number of who started it, which each xp would write in
+  the records — rejected: Windows may give the number of a process that ended to another, so a git of the person
+  could be taken for one that never ran, and its lock taken away; the list of the system says nothing else that
+  tells them apart.
+- Each program started inside the job of its command by a call of the system, in place of the start that Go has —
+  not adopted: it is the whole start of a program written again, its pipes, its environment and its command line,
+  and a program that xp starts with no job of a command, as the cleaning of git, would still be left.
 - Reading where a git works on Windows, its folder or its command line, from the memory of the process — rejected:
   xp reads no other process there (above).
 - A file that another program has open retried for as long as the lock is waited for, or for a time that the
@@ -347,13 +368,22 @@ saved after it looked. The records must be readable at every moment, and nobody'
   with it, was installed and corrected a file; for macOS and Windows only the download of that version was seen to
   exist.
 - Nothing warns when a fixed version grows old: it is looked at when the file changes, and no sooner.
-- An xp that is killed on Windows in the instant between the start of a program and its job leaves that program
-  suspended and in no job: it runs nothing, and stays until the person ends it. Until then it holds its working
-  folder, which is one of the repository of the records, and Windows lets nobody rename or remove that folder. Go
-  starts no program inside a job.
+- An xp that is killed on Windows between the start of a program and the job of its command, which Go cannot start it
+  in, leaves that program suspended, and Windows ends it with xp, in whose own job it was born. Where Windows refused
+  xp its own job, and with an xp of a release before that job, such a program outlives xp and does not end by itself:
+  it runs nothing, it holds its working folder, most often one of the repository of the records, so that Windows lets
+  nobody rename or remove that folder, and when it is a git, a command that meets a lock left behind finds it among
+  the processes. In the CI, tests that kill commands at random met a `git.exe` still there after the whole limit,
+  [started by a process that no longer ran](https://github.com/br-arruda/xp-mcp-server/actions/runs/51284343212/job/158419477920);
+  no run showed it suspended, which was reasoned from the code. A test on Windows now kills an xp in that instant and
+  looks for what is left.
 - On Windows any git that runs keeps a lock left behind, also one of another repository or of an editor that runs
   git by itself: xp then waits in vain for the whole limit and refuses, naming that git. That is the price of
-  reading no other process.
+  reading no other process. The name of who started a git is the one of the process that has that number now:
+  Windows may give the number of a process that ended to another.
+- On Windows what xp started in its job ends when xp ends, also when it ends well. xp waits for each program that it
+  starts, the cleaning of git too, so only what one of them left at work in the background is cut short there; the
+  editor is outside the job of xp, and with it outside the jobs around xp, up to the first that lets no program leave.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the

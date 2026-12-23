@@ -22,7 +22,7 @@ env:
   MISE_DISABLE_TOOLS: xp
   # The processes that other tests start are no tests, and skip on every system when nothing started them: no job counts
   # them among the tests that were skipped. No name of a test has a space.
-  PROCESSES: TestHolderProcess TestChainProcess TestXPProcess TestLockHandleProcess TestProcessOfARole TestSyncProcess TestWriterProcess
+  PROCESSES: TestHolderProcess TestChainProcess TestXPProcess TestLockHandleProcess TestXPInItsOwnJobProcess TestProcessOfARole TestSyncProcess TestWriterProcess
 
 jobs:
   check:

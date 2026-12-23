@@ -43,3 +43,9 @@ func HandLock(cmd *exec.Cmd, lock *os.File) {
 		cmd.ExtraFiles = []*os.File{lock}
 	}
 }
+
+// EndWithXP does nothing: here a program runs from its start, so none is left that never ran.
+func EndWithXP() {}
+
+// OutliveXP does nothing: here an editor is in nothing that ends with xp.
+func OutliveXP(*exec.Cmd) {}

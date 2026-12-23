@@ -16,6 +16,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
+	"github.com/br-arruda/xp-mcp-server/internal/tree"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
@@ -79,6 +80,8 @@ func Use(choice Choice) { current.Store(&known{choice: choice}) }
 // is the error of running the command.
 func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	finding := Find(name)
+	// On Windows, where it lets xp have a job, what this command starts then ends with xp, killed or not.
+	tree.EndWithXP()
 	cmd := withNoWindow(exec.CommandContext(ctx, finding.path(), args...))
 	if err := finding.Err(); err != nil {
 		cmd.Err = err
