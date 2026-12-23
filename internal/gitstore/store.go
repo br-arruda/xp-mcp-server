@@ -887,7 +887,7 @@ func renameToNothing(from, to string) error {
 	if _, err := os.Lstat(to); err == nil {
 		return errChangedMeanwhile
 	}
-	return inuse.Move(from, to)
+	return inuse.Move(from, to, nil)
 }
 
 // The last look at the file is right before the rename, so that what a person saved since it was
@@ -906,17 +906,27 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	if err := errors.Join(os.RemoveAll(written), os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
 		return err
 	}
-	now, err := os.ReadFile(target)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	look := stillHas(target, before, existed)
+	if err := look(); err != nil {
 		return err
 	}
-	if existed != (err == nil) || !bytes.Equal(now, before) {
-		return errChangedMeanwhile
-	}
-	if err := inuse.Replace(written, target); err != nil {
+	if err := inuse.Replace(written, target, look); err != nil {
 		return errors.Join(err, os.Remove(written))
 	}
 	return nil
+}
+
+func stillHas(target string, before []byte, existed bool) inuse.Look {
+	return func() error {
+		now, err := os.ReadFile(target)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if existed != (err == nil) || !bytes.Equal(now, before) {
+			return errChangedMeanwhile
+		}
+		return nil
+	}
 }
 
 // Executables answers which of the files can be executed. Windows keeps that only in the index of git, which is asked
@@ -1007,11 +1017,12 @@ func (w writer) restore(written records.File, before []byte, existed, wasExecuta
 		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before, Executable: &wasExecutable}, written.Content, true))
 	}
 	target := w.Path(written.Path)
-	if now, err := os.ReadFile(target); err != nil || !bytes.Equal(now, written.Content) {
+	look := stillHas(target, written.Content, true)
+	if look() != nil {
 		return nil
 	}
-	if err := inuse.Remove(target); err != nil {
-		return err
+	if err := inuse.Remove(target, look); err != nil {
+		return unlessChanged(err)
 	}
 	// They go only when they are empty, as when they were created for the file.
 	for folder := filepath.Dir(target); os.Remove(folder) == nil; {

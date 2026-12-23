@@ -189,7 +189,7 @@ func (w writer) takeInto(move records.Move, done *[]records.Move) error {
 	from, to := w.Path(move.From), w.Path(move.To)
 	there, err := os.Lstat(to)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := errors.Join(os.MkdirAll(filepath.Dir(to), 0o700), inuse.Move(from, to)); err != nil {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(to), 0o700), inuse.Move(from, to, nil)); err != nil {
 			return err
 		}
 		*done = append(*done, move)

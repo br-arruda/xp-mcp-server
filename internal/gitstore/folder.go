@@ -177,13 +177,20 @@ func (w writer) put(file string, seen, wanted content) error {
 	if now, err := w.look(file); err != nil || !now.is(seen) {
 		return errors.Join(err, errChangedMeanwhile)
 	}
+	look := func() error {
+		now, err := w.look(file)
+		if err == nil && !now.is(seen) {
+			return errChangedMeanwhile
+		}
+		return err
+	}
 	if wanted.mode != "" {
-		if err := inuse.Replace(written, target); err != nil {
+		if err := inuse.Replace(written, target, look); err != nil {
 			return errors.Join(err, os.RemoveAll(written))
 		}
 		return nil
 	}
-	if err := inuse.Remove(target); err != nil {
+	if err := inuse.Remove(target, look); err != nil {
 		return err
 	}
 	for parent := filepath.Dir(target); parent != filepath.Clean(w.root) && os.Remove(parent) == nil; {
@@ -470,7 +477,7 @@ func (w writer) finishJoin() error {
 	}
 	err = w.finish(a, steps)
 	// What the join had already changed stays, as it is the rest of it that is still to do.
-	if cause, when, stopped := inuse.Stopped(err); stopped {
+	if cause, when, stopped := inuse.Stopped(err); stopped && !errors.Is(err, errChangedMeanwhile) {
 		return fmt.Errorf("%s, so the join of what another host wrote, which a command left unfinished, stopped midway "+
 			"again; %s, the next command of xp finishes it", cause, when)
 	}
@@ -483,7 +490,7 @@ func (w writer) finish(a advance, steps []step) error {
 		if _, err := os.Lstat(w.Path(move.To)); err == nil || gone != nil {
 			continue
 		}
-		if err := inuse.Move(w.Path(move.From), w.Path(move.To)); err != nil {
+		if err := inuse.Move(w.Path(move.From), w.Path(move.To), nil); err != nil {
 			return err
 		}
 	}

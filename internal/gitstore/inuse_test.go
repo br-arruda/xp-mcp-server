@@ -142,3 +142,139 @@ func TestARecordThatAnotherProgramOpensForAMomentOnWindowsIsRemovedAndMoved(t *t
 	checkContent(t, root, "sample/it01/S003.md", before)
 	checkCommits(t, root, "remove and move D sample/it01/S001.md D sample/it01/S002.md A sample/it01/S003.md")
 }
+
+// saves is what a person does to a file while xp waits for it.
+func saves(t *testing.T, file, content string) func() {
+	return func() {
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestWhatAPersonSavesWhileARecordIsWaitedForIsCommittedApartAndTheWriteIsMadeAgainFromIt(t *testing.T) {
+	const saved = before + "by hand\n"
+	for name, test := range map[string]struct {
+		change func(content []byte) gitstore.Change
+		commit string
+		at     string
+	}{
+		"replaced": {func(content []byte) gitstore.Change {
+			return gitstore.Change{Files: []records.File{{Path: story, Content: append(content, "by xp\n"...)}}}
+		}, "again M " + story, story},
+		"removed": {func([]byte) gitstore.Change {
+			return gitstore.Change{Removed: []string{story}}
+		}, "again D " + story, ""},
+		"moved": {func(content []byte) gitstore.Change {
+			return gitstore.Change{
+				Moves: []records.Move{{From: story, To: "sample/it01/S009.md"}},
+				Files: []records.File{{Path: "sample/it01/S009.md", Content: append(content, "by xp\n"...)}},
+			}
+		}, "again D " + story + " A sample/it01/S009.md", "sample/it01/S009.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			t.Cleanup(system.Pretend(true))
+			t.Cleanup(inuse.HoldWhile(store.Path(story), 1, saves(t, store.Path(story), saved)))
+
+			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				content, err := fs.ReadFile(tree, story)
+				change := test.change(content)
+				change.Message = "again"
+				return change, err
+			}, noAnswer)
+
+			if err != nil {
+				t.Fatalf("Write() error = %v", err)
+			}
+			checkCommits(t, root, test.commit, "sample it01: S001 changed by hand M "+story, "create story A "+story)
+			if got := gittest.Git(t, root, "show", "HEAD^:"+ofRepository+story); got != saved {
+				t.Errorf("the commit of the change by hand has %q, want %q", got, saved)
+			}
+			if test.at != "" {
+				checkContent(t, root, test.at, saved+"by xp\n")
+			}
+			checkStatus(t, root, "")
+			noFileWrittenFor(t, root)
+		})
+	}
+}
+
+func TestTheUndoOfAWriteThatWaitsForARecordLeavesWhatAPersonSavesMeanwhile(t *testing.T) {
+	const created = "sample/it02/iteration.md"
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	beforeTheCommitOfXP(t, func(*standin.Call) standin.Then {
+		for _, file := range []string{story, created} {
+			t.Cleanup(inuse.HoldWhile(store.Path(file), 1, saves(t, store.Path(file), "mine\n")))
+		}
+		return standin.Exit(1)
+	})
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		_, err := fs.ReadFile(tree, story)
+		return gitstore.Change{Message: "refused", Files: []records.File{
+			{Path: story, Content: []byte("by xp")}, {Path: created, Content: []byte("by xp")},
+		}}, err
+	}, noAnswer)
+
+	if err == nil {
+		t.Error("Write() error = nil, want the failure of git")
+	}
+	for _, file := range []string{story, created} {
+		checkContent(t, root, file, "mine\n")
+	}
+}
+
+func TestWhatAPersonSavesWhileAJoinWaitsForARecordIsJoinedAndNotOverwritten(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	mustWrite(t, here.Store, "change", story, dated("a", "pending", "2026-01-01T00:00:00.000Z", "a"))
+	here.mustExchange(t)
+	there.mustExchange(t)
+	mustWrite(t, there.Store, "change", story, dated("b", "pending", "2026-01-02T00:00:00.000Z", "a"))
+	there.mustExchange(t)
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.HoldWhile(here.Path(story), 1, saves(t, here.Path(story), dated("a", "pending", "2026-01-01T00:00:00.000Z", "a, by hand"))))
+
+	here.mustSync(t)
+
+	checkContent(t, here.root, story, dated("b", "pending", "2026-01-02T00:00:00.000Z", "a, by hand"))
+	checkStatus(t, here.root, "")
+	noFileWrittenFor(t, here.root)
+}
+
+func TestWhatAPersonSavesWhileAJoinThatAKilledCommandLeftWaitsIsNotOverwritten(t *testing.T) {
+	const three, four = "sample/it01/S003.md", "sample/it01/S004.md"
+	for name, test := range map[string]struct{ held, saved, three string }{
+		"in the record that arrives": {story, story, titled("three from there")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, there, remote := twoHosts(t)
+			mustWrite(t, there.Store, "change", story, titled("from there"))
+			mustWrite(t, there.Store, "create", three, titled("three from there"))
+			there.mustExchange(t)
+			mustWrite(t, here.Store, "create", three, titled("three from here"))
+			t.Run("killed", func(t *testing.T) {
+				gittest.BeforeGit(t, "read-tree -i -m", standin.KillTheCaller)
+				if err := syncProcess(here, remote).Run(); err == nil {
+					t.Fatal("the command was not killed")
+				}
+			})
+			// As when it was killed before it got to what the next command waits for.
+			if test.held == story {
+				byHand(t, here.root, story, before)
+			} else if err := os.Rename(here.Path(four), here.Path(three)); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(system.Pretend(true))
+			t.Cleanup(inuse.HoldWhile(here.Path(test.held), 1, saves(t, here.Path(test.saved), titled("by hand"))))
+
+			if err := here.Read(func(fs.FS) error { return nil }); err != nil {
+				t.Fatalf("Read() error = %v", err)
+			}
+
+			checkContent(t, here.root, test.saved, titled("by hand"))
+			checkContent(t, here.root, three, test.three)
+		})
+	}
+}
