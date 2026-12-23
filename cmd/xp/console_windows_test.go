@@ -52,26 +52,42 @@ func TestAConsoleThatDidNotObeyTheSequencesIsMadeToObeyThem(t *testing.T) {
 	}
 }
 
-func TestWhatIsNoConsoleObeysNoSequences(t *testing.T) {
+// noConsoles answers what a program may have as its input or its output besides a console.
+func noConsoles(t *testing.T) map[string]*os.File {
+	t.Helper()
 	file, err := os.Create(filepath.Join(t.TempDir(), "output.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = file.Close() }()
+	t.Cleanup(func() { _ = file.Close() })
 	read, write, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _, _ = read.Close(), write.Close() }()
-	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	t.Cleanup(func() { _, _ = read.Close(), write.Close() })
+	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = null.Close() }()
+	t.Cleanup(func() { _ = null.Close() })
+	return map[string]*os.File{"a file": file, "a pipe": write, "the null device": null}
+}
 
-	for name, one := range map[string]*os.File{"a file": file, "a pipe": write, "the null device": null} {
+func TestWhatIsNoConsoleObeysNoSequences(t *testing.T) {
+	for name, one := range noConsoles(t) {
 		if obeysSequences(one) {
 			t.Errorf("%s is said to obey the sequences of a terminal", name)
+		}
+	}
+}
+
+func TestOnlyAConsoleIsTheDeviceOfAPerson(t *testing.T) {
+	if !isDeviceOfAPerson(console(t)) {
+		t.Error("a console is said not to be the device of a person")
+	}
+	for name, one := range noConsoles(t) {
+		if isDeviceOfAPerson(one) {
+			t.Errorf("%s is said to be the device of a person", name)
 		}
 	}
 }
