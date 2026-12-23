@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
@@ -53,11 +54,14 @@ func openPseudoTerminal(cmd *exec.Cmd, columns, rows int, outputOnly bool) (*pse
 }
 
 // Read ends when the program ended and nothing more is there to read: a program that it left behind may hold the
-// terminal for long.
+// terminal for long. It waits with select, because the poll of macOS takes no device.
 func (p *pseudoTerminal) Read(sent []byte) (int, error) {
+	terminal := int(p.ofThePerson.Fd())
 	for {
-		waiting := []unix.PollFd{{Fd: int32(p.ofThePerson.Fd()), Events: unix.POLLIN}}
-		ready, err := unix.Poll(waiting, 20)
+		var waiting unix.FdSet
+		waiting.Set(terminal)
+		wait := unix.NsecToTimeval(int64(20 * time.Millisecond))
+		ready, err := unix.Select(terminal+1, &waiting, nil, nil, &wait)
 		switch {
 		case errors.Is(err, unix.EINTR):
 		case err != nil:
