@@ -97,12 +97,6 @@ keeps no mode there either: a file in it is as executable as the one opened at i
 another iteration, and a new one is not. Who makes a file executable on Windows does it with `git add --chmod=+x` and a
 commit of their own.
 
-## A link on Windows
+## A link
 
-A link is not written over on Windows ([ADR-008](../decisions/ADR-008-writing-the-records.md)). Git there checks a link
-out as a file that holds where it leads, unless Windows lets it make links, and takes the mode of such a file from the
-index, so what xp wrote in it would be committed as where the link leads. A write of a record that is a link, in the
-folder or in the index, is refused there, and the file and the reason are said; xp asks the index only of the files that
-hold no line break, as a link checked out as a file does, so most writes start git no more. A link moved with its spike
-stays a link, and one that a join brings is written as a file that holds where it leads when Windows does not let xp
-make a link. On Linux and macOS a write of a link replaces it by a file, as before.
+A record that is a link is not written over, on any system ([ADR-008](../decisions/ADR-008-writing-the-records.md)). A write of a record that is a link is refused, and the file and the reason are said; the link is looked for where the change moves the file from. On Linux and macOS the folder says that a file is a link. Git on Windows checks a link out as a file that holds where it leads, unless Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be committed as where the link leads; there xp asks the index too, only of the files that hold no line break, as a link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one that a join brings is written as a file that holds where it leads when Windows does not let xp make a link.
