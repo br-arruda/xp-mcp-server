@@ -200,20 +200,42 @@ func TestWhatAPersonSavesWhileARecordIsWaitedForIsCommittedApartAndTheWriteIsMad
 	}
 }
 
-func TestTheUndoOfAWriteThatWaitsForARecordLeavesWhatAPersonSavesMeanwhile(t *testing.T) {
-	const created = "sample/it02/iteration.md"
+func TestARecordThatAPersonPutsWhereAnotherIsWaitedForToMoveIsNotOverwritten(t *testing.T) {
+	const there = "sample/it01/S009.md"
 	store, root := sample(t)
 	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.HoldWhile(store.Path(story), 1, saves(t, store.Path(there), titled("by hand"))))
+	refusal, asked := errors.New("asked again"), 0
+
+	err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
+		if asked++; asked == 2 {
+			return gitstore.Change{}, refusal
+		}
+		return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: there}}}, nil
+	}, noAnswer)
+
+	if !errors.Is(err, refusal) {
+		t.Errorf("Write() error = %v, want it to ask again", err)
+	}
+	checkContent(t, root, story, before)
+	checkContent(t, root, there, titled("by hand"))
+}
+
+func TestTheUndoOfAWriteThatWaitsForARecordLeavesWhatAPersonSavesMeanwhile(t *testing.T) {
+	const created, moved, back = "sample/it02/iteration.md", "sample/it01/S009.md", "sample/it01/S002.md"
+	store, root := sample(t)
+	mustWrite(t, store, "create story", back, titled("b"))
+	t.Cleanup(system.Pretend(true))
 	beforeTheCommitOfXP(t, func(*standin.Call) standin.Then {
-		for _, file := range []string{story, created} {
-			t.Cleanup(inuse.HoldWhile(store.Path(file), 1, saves(t, store.Path(file), "mine\n")))
+		for file, saved := range map[string]string{story: story, created: created, moved: back} {
+			t.Cleanup(inuse.HoldWhile(store.Path(file), 1, saves(t, store.Path(saved), "mine\n")))
 		}
 		return standin.Exit(1)
 	})
 
 	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
 		_, err := fs.ReadFile(tree, story)
-		return gitstore.Change{Message: "refused", Files: []records.File{
+		return gitstore.Change{Message: "refused", Moves: []records.Move{{From: back, To: moved}}, Files: []records.File{
 			{Path: story, Content: []byte("by xp")}, {Path: created, Content: []byte("by xp")},
 		}}, err
 	}, noAnswer)
@@ -221,9 +243,10 @@ func TestTheUndoOfAWriteThatWaitsForARecordLeavesWhatAPersonSavesMeanwhile(t *te
 	if err == nil {
 		t.Error("Write() error = nil, want the failure of git")
 	}
-	for _, file := range []string{story, created} {
+	for _, file := range []string{story, created, back} {
 		checkContent(t, root, file, "mine\n")
 	}
+	checkContent(t, root, moved, titled("b"))
 }
 
 func TestWhatAPersonSavesWhileAJoinWaitsForARecordIsJoinedAndNotOverwritten(t *testing.T) {
@@ -243,10 +266,43 @@ func TestWhatAPersonSavesWhileAJoinWaitsForARecordIsJoinedAndNotOverwritten(t *t
 	noFileWrittenFor(t, here.root)
 }
 
+func TestARecordThatAPersonPutsWhereAJoinWaitsToMoveAnotherIsNotOverwritten(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("three from there"))
+	there.mustExchange(t)
+	mustWrite(t, here.Store, "create", "sample/it01/S003.md", titled("three from here"))
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.HoldWhile(here.Path("sample/it01/S003.md"), 1, saves(t, here.Path("sample/it01/S004.md"), titled("by hand"))))
+
+	here.mustSync(t)
+
+	checkContent(t, here.root, "sample/it01/S003.md", titled("three from there"))
+	checkContent(t, here.root, "sample/it01/S004.md", titled("by hand"))
+	checkContent(t, here.root, "sample/it01/S005.md", titled("three from here"))
+}
+
+func TestWhatAPersonPutsWhereAJoinWaitsToTakeWhatGitIgnoresIsNotOverwritten(t *testing.T) {
+	here, there := hostsWithSecret(t)
+	moveTo("it02")(t, there)
+	there.mustSync(t)
+	byHand(t, here.root, "sample/.gitignore", ".secret\n")
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.HoldWhile(here.Path("sample/it01/K003/.secret"), 1, saves(t, here.Path("sample/it02/K003/.secret"), "another")))
+
+	out := here.Sync()
+
+	if !strings.Contains(out.Reason, here.Path("sample/it02/K003/.secret")) || !strings.Contains(out.Reason, "run xp sync") {
+		t.Errorf("Sync() = %+v, want it to name what is in the way", out)
+	}
+	checkContent(t, here.root, "sample/it01/K003/.secret", "SECRET")
+	checkContent(t, here.root, "sample/it02/K003/.secret", "another")
+}
+
 func TestWhatAPersonSavesWhileAJoinThatAKilledCommandLeftWaitsIsNotOverwritten(t *testing.T) {
 	const three, four = "sample/it01/S003.md", "sample/it01/S004.md"
 	for name, test := range map[string]struct{ held, saved, three string }{
-		"in the record that arrives": {story, story, titled("three from there")},
+		"in the record that arrives":           {story, story, titled("three from there")},
+		"where a record goes to be renumbered": {three, four, titled("three from here")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			here, there, remote := twoHosts(t)

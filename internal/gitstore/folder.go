@@ -490,7 +490,7 @@ func (w writer) finish(a advance, steps []step) error {
 		if _, err := os.Lstat(w.Path(move.To)); err == nil || gone != nil {
 			continue
 		}
-		if err := inuse.Move(w.Path(move.From), w.Path(move.To), nil); err != nil {
+		if err := renameToNothing(w.Path(move.From), w.Path(move.To)); err != nil {
 			return err
 		}
 	}

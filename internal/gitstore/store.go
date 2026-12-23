@@ -884,10 +884,16 @@ func (w writer) remove(file string, before []byte) (undo func() error, err error
 
 // A rename would take the place of a file that a person put there meanwhile.
 func renameToNothing(from, to string) error {
-	if _, err := os.Lstat(to); err == nil {
-		return errChangedMeanwhile
+	stillNothing := func() error {
+		if _, err := os.Lstat(to); err == nil {
+			return errChangedMeanwhile
+		}
+		return nil
 	}
-	return inuse.Move(from, to, nil)
+	if err := stillNothing(); err != nil {
+		return err
+	}
+	return inuse.Move(from, to, stillNothing)
 }
 
 // The last look at the file is right before the rename, so that what a person saved since it was
