@@ -719,6 +719,9 @@ func anSSHThatGoesNowhere(t *testing.T, name string) (ssh, said string) {
 // A host that no name server knows, so that an ssh that is not the stand-in fails before it reaches anything.
 const nowhere = "git@example.invalid:acme/records.git"
 
+// What a host that never met the remote asks it first, for the name of its default branch.
+const firstReach = "ls-remote"
+
 func checkSSHAskedNothing(t *testing.T, said, wants string) {
 	t.Helper()
 	here := newHost(t, nowhere)
@@ -738,7 +741,7 @@ func checkSSHAskedNothing(t *testing.T, said, wants string) {
 func sshCommandGivenToGit(t *testing.T) string {
 	t.Helper()
 	given := filepath.Join(t.TempDir(), "given")
-	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+	gittest.BeforeGit(t, firstReach, func(call *standin.Call) standin.Then {
 		for _, variable := range call.Env {
 			if command, found := strings.CutPrefix(variable, "GIT_SSH_COMMAND="); found {
 				if err := os.WriteFile(given, []byte(command), 0o600); err != nil {
@@ -934,7 +937,7 @@ func TestNoPieceOfACredentialIsSaid(t *testing.T) {
 		"https://git.example.com/acme/records.git?private_token=s3cr3t-word": "remote: the token s3cr3t-word is not accepted",
 	} {
 		t.Run(address, func(t *testing.T) {
-			gittest.BeforeGit(t, "fetch", standin.Fail(says+"\n", 128))
+			gittest.BeforeGit(t, firstReach, standin.Fail(says+"\n", 128))
 			here := newHost(t, address)
 
 			if out := here.Sync(); out.Reason == "" || strings.Contains(out.Reason, "s3cr3t") {
