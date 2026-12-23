@@ -9,4 +9,4 @@ paths the request names in their place, and follow them with the request.
 
 Change no file and not the state of git: use the shell only to read, to compare and to run the
 commands for tests, lint and types of the project and the product itself. Hand back the
-report as reviewer.md says, each source with its link, in the language the request came in.
+report as reviewer.md says, in the language the request came in.
