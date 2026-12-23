@@ -6,7 +6,7 @@
 
 ## Context
 
-A record is free text, written by assistants and by persons, so a secret may get into one. Once committed, it stays in the history also after it is taken out of the file, and the remote brings it to every other host (ADR-011). pre-commit and its hooks find such things before a commit. But they are programs: they are downloaded, they run at each write, and the files that configure them are in the same repository, so they travel with the records.
+xp keeps the records of the work on a project, its stories, spikes and bugs, as files in a git repository. Assistants write them through the server of xp, and persons by its command line or by hand. A record is free text, so a secret may get into one. Once committed, it stays in the history also after it is taken out of the file, and the remote brings it to every other host (ADR-011). pre-commit and its hooks find such things before a commit. But they are programs: they are downloaded, they run at each write, and the files that configure them are in the same repository, so they travel with the records.
 
 The question is: **who decides that something checks the records on a machine, and what it runs there?**
 
@@ -35,7 +35,7 @@ xp offers the hooks and never imposes them.
 ## Consequences
 
 - A host where nobody accepted writes with no check, and what it writes reaches the others.
-- Each write takes longer: 0.9 s in place of 0.06 s on the one Linux machine where it was measured, and 4 to 8 s in all on one Windows machine ([design](../design/hooks.md#what-the-hooks-cost)). One whose hooks cannot run, or pass their limit of time, is refused ([design](../design/hooks.md#the-limit-of-the-hooks)).
+- Each write takes longer, and on Windows some seconds more ([design](../design/hooks.md#what-the-hooks-cost)). One whose hooks cannot run, or pass their limit of time, is refused ([design](../design/hooks.md#the-limit-of-the-hooks)).
 - What was changed by hand and is refused stops the writes of its project and the exchange, and no reading, until the person corrects it.
 - Nothing warns when a fixed version grows old.
 - A secret still gets in where the searches do not look: in a binary file, in the name of a file or of a project, and in what the files that the person accepted tell them to pass over.

@@ -8,9 +8,7 @@ git and pre-commit start other programs: git its sh and its ssh, pre-commit each
 `PATH` is itself a program that starts git. So what ends at a limit, the 20 seconds of the hooks or the one of the
 network (ADR-011), is the whole tree, and never the first program alone. Three kinds of program are started in one
 place, `internal/tree`: the gits that xp runs in the repository of the records, those of a write among them, the git of
-the network, and `pre-commit run`. The others are started as before: `ps` where there is no `/proc`, which looks for a
-living git under the lock, the cleaning that git decides on after a write, and the `pre-commit install` and
-`install-hooks` of `xp setup`. None of them was ever handed the lock on Linux or macOS either. The limits are the same
+the network, and `pre-commit run`. What needs neither the tree nor the lock is started apart: `ps` where there is no `/proc`, which looks for a living git under the lock; the cleaning that git decides on after a write; the `pre-commit install` and `install-hooks` of `xp setup`; the git that reads the repository of the code; the `--version` that the server asks of its own binary; and the editor of the person. None of them is handed the lock. The limits are the same
 on every system, and so is what xp says when one is reached.
 
 At the limit of the network Windows ends the tree at once, since it has no way to ask a tree to end. A git that is asked takes its own lock files away, and one that ends at once may leave them, which the next command meets as those of any git that was killed: such a lock is likelier there.
@@ -70,14 +68,14 @@ thousand times, and after most writes git would do nothing.
 - On Windows a snapshot of the system (`CreateToolhelp32Snapshot`) lists the processes by the name of their program,
   their number and the number of the process that started each, and nothing else; `ps` is neither called nor asked about
   there. When no `git.exe` runs, the lock is of a git that was killed and is taken away, as on Linux. When any runs, xp
-  waits within the same limit and then refuses, naming each `git.exe`, its process and who started it, by the name that
+  waits for up to 10 seconds, as on every system, and then refuses, naming each `git.exe`, its process and who started it, by the name that
   the list has for that number, or saying that who started it no longer runs. So the person can tell the git of an
   editor or of a terminal from one that a killed program left, and end the one of the records or wait for it. Whoever
   started it, a git that runs is never taken for one that holds no lock.
 
 xp waits for another git at work in the repository, and removes only a lock that no living git holds. During a merge, a cherry-pick or a rebase no record is written, and xp says how to go on; `xp sync` concludes a merge that is open.
 
-xp does not read the memory of another process, on any system, by no call of the system and no tool that does it for xp: a right to read the other programs of the person is one that a program that spies asks for. It reads only what the system publishes about the processes that run, and that is not the same everywhere. On Linux `/proc` says where each git works. On macOS xp asks `ps` only for the names. Windows says where a git works, with what arguments and variables, only to who opens the process to read its memory. So on macOS and on Windows a git of another repository, or of an editor that runs git by itself, keeps a lock left behind: xp then waits in vain for the whole limit and refuses.
+xp opens no other process to read its memory, on any system, by no call of the system and no tool that does it for xp: a right to read the other programs of the person is one that a program that spies asks for. It reads only what the system publishes about the processes that run, and that is not the same everywhere. On Linux `/proc` says where each git works. On macOS xp asks `ps` only for the names. Windows says where a git works, with what arguments and variables, only to who opens the process to read its memory. So on macOS and on Windows a git of another repository, or of an editor that runs git by itself, keeps a lock left behind: xp then waits in vain for those 10 seconds and refuses.
 
 Other ways to know which git holds a lock on Windows were rejected:
 

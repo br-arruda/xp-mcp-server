@@ -147,5 +147,6 @@
   sight; ADR-004-records-as-files-in-git_
 
 - **Never open another process to read its memory; only what the system publishes about it, such as its name, is read.**
+  _Source: owner's decision 2026-12-22; ADR-008-writing-the-records_
 
 ## Revoked

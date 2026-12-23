@@ -61,7 +61,7 @@ At no terminal nothing is installed without a flag. Who creates the repository i
 ## The files that the yes is for
 
 A yes to the hooks is for the files at the root that the person saw
-([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)), all but the `.gitignore`, which is of git only. They travel by
+([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)), all but the `.gitignore`, which is of git only, and an `xp-model` that holds nothing but the model of the records, a number that no hook can run. They travel by
 the remote and the hooks run with them: a hook in `.pre-commit-config.yaml` is a command, `.markdownlint-cli2.cjs` is a
 program, a script may be what a hook calls, and `.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may blind the
 search of secrets. So one that came from another host would act here with nobody looking.
