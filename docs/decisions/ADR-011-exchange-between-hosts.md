@@ -24,26 +24,15 @@ the network is used.
 **The way there** is the `git` of the person, with its configuration and credentials, and with nobody to
 answer a question. Credentials in an address are taken out of every message. Nobody answers: git, its manager of credentials and
 an askpass are told not to ask, and an ssh, by whatever path or case of its name, gets `-o BatchMode=yes` after the
-command of the person, or as all of it when the person gave none. On Linux and macOS a git under the limit has no
-terminal either, so the program of `GIT_SSH` is left to git there. On Windows an ssh that asked would wait at a console
-that nobody sees until the limit, so when `GIT_SSH` is an ssh it gets the same option through `GIT_SSH_COMMAND`, which
-git prefers. There a plink, or a putty, gets `-batch` in the same ways, taken as git takes it: by `GIT_SSH_VARIANT`, or
-else `ssh.variant`, or else the name of the program; git gives `-batch` to tortoiseplink itself. A program of a variant
-that xp does not know of is left as the person wrote it.
+command of the person, or as all of it when the person gave none ([design](../design/exchange.md#an-ssh-that-asks-nothing)).
 
 **The branch** that the hosts share is the one that the remote names as its default, the one of its `HEAD`. xp creates the
 records of a host on `main`, and the git of another host, or its service, may have named the branch of the remote
 otherwise. So a host whose branch xp neither sent to the remote nor received from it asks the remote for that name
 before its first fetch. When it is another, the host takes it: its branch is renamed, with its commits, and what it has
-is joined with what is there, as two histories with nothing in common are; no second branch is created on the remote.
-The name is changed under the lock, after the answer came, in steps that each leave the repository whole. The `HEAD`
-of a remote may name a branch that has no commit, or no branch at all, beside the records, as when the remote was
-created with one name and the first host sent another: in the same trip the host asks for the branches that are
-there. The only one holds the records, and the host takes it. Of several, the one of the name of the host is fetched
-as it is; when none has that name, xp cannot tell which one holds the records, so it refuses, names them, and says to
-give the name of one to the branch of the host. Only a remote with no branch is empty, and takes the one of the host
-that sends first. A branch of the name of the shared one that the host already has with other commits is of a
-person: xp refuses, and says to rename it. A host stays on a branch that it already shares with the remote, also when that is not the default one, so
+is joined with what is there, as two histories with nothing in common are; no second branch is created on the remote
+([design](../design/exchange.md#the-branch-that-the-hosts-share)).
+A host stays on a branch that it already shares with the remote, also when that is not the default one, so
 a person who wants the records of a host on a branch apart sends it once with `git push`.
 
 **The join** is made by xp, and not by the lines of git. Items are paired by type and number, wherever each
