@@ -53,6 +53,4 @@ skip what does not apply.
 ## Translation
 ```
 
-Write it next to the project document (path in [records.md](records.md)), add
-"Conventions: see `<file>`" to the frontend layer of the architecture, and propose **one**
-consolidated decision ([decisions.md](decisions.md)), not one per convention.
+Write it next to the project document (path in [records.md](records.md)), and add "Conventions: see `<file>`" to the frontend layer of the architecture. The conventions are rules, and live in that file. Record a decision ([decisions.md](decisions.md)), which links it, only for a question that was really in dispute and shapes the rest, such as folders by type or by feature; with none in dispute, there is no decision to record.
