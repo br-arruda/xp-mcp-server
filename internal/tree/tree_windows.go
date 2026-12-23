@@ -58,7 +58,8 @@ func Run(cmd *exec.Cmd, limit Limit) error {
 // A test stands here, where the program was started and is not yet in the job of its command.
 var beforeTheJob = func() {}
 
-// ofXP is the job that xp itself is in, when Windows let it be.
+// Every command asks for the job of xp, so it is made once; and Windows may refuse it, where a program that asks to
+// leave a job would not start.
 var ofXP struct {
 	sync.Once
 	in bool

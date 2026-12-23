@@ -153,7 +153,6 @@ func TestALimitReachedBeforeAProgramIsInItsJobStillEndsIt(t *testing.T) {
 }
 
 const (
-	// How the process that stands for xp starts its program.
 	startsAProgram = "TREE_TEST_XP_STARTS_A_PROGRAM"
 	beforeItsJob   = "under the lock, and is killed before the program is in the job of its command"
 	byItself       = "by itself"
