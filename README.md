@@ -465,11 +465,15 @@ Every machine that shares the records runs the same version of `xp`: an older on
 4. On the other, clone the repository of your code and run `xp backlog` in it. The records arrive, and the
    project is there: do not create it again.
 
-All machines keep the records on the branch that the remote names as its default. An empty remote takes the
-branch of the machine that sends first, which is `main` where `xp` created the records. A machine that meets the
-remote for the first time, and has its records on a branch of another name, renames its branch to the one of the
-remote, with what it has, and joins it with what is there: `xp` creates no second branch on the remote. When that
-machine already has another branch of that name, with other commits, `xp` changes nothing and says to rename it.
+All machines keep the records on the branch that the remote names as its default, or on its only branch when
+its `HEAD` names none that has commits. A remote with no branch takes the branch of the machine that sends first,
+which is `main` where `xp` created the records. A machine that meets the remote for the first time, and has its
+records on a branch of another name, renames its branch to the one of the remote, with what it has, and joins it
+with what is there: `xp` creates no second branch on the remote. When that machine already has another branch of
+that name, with other commits, `xp` changes nothing and says to rename it. When the remote has several branches,
+its `HEAD` names none of them and none has the name of the branch of the machine, `xp` changes nothing either, and
+names them: give the name of the one that holds the records to the branch of the machine, with
+`git branch --move`, and run `xp sync`.
 A machine stays on a branch that it already shares with the remote; to keep the records of a machine on a branch
 apart, send it once yourself with `git push`.
 

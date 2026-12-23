@@ -36,10 +36,14 @@ records of a host on `main`, and the git of another host, or its service, may ha
 otherwise. So a host whose branch xp neither sent to the remote nor received from it asks the remote for that name
 before its first fetch. When it is another, the host takes it: its branch is renamed, with its commits, and what it has
 is joined with what is there, as two histories with nothing in common are; no second branch is created on the remote.
-The name is changed under the lock, after the answer came, in steps that each leave the repository whole. A remote
-whose `HEAD` has no commit, as an empty one, names no branch, and takes the one of the host that sends first. A branch
-of the name of the default one that the host already has with other commits is of a person: xp refuses, and says to
-rename it. A host stays on a branch that it already shares with the remote, also when that is not the default one, so
+The name is changed under the lock, after the answer came, in steps that each leave the repository whole. The `HEAD`
+of a remote may name a branch that has no commit, or no branch at all, beside the records, as when the remote was
+created with one name and the first host sent another: in the same trip the host asks for the branches that are
+there. The only one holds the records, and the host takes it. Of several, the one of the name of the host is fetched
+as it is; when none has that name, xp cannot tell which one holds the records, so it refuses, names them, and says to
+give the name of one to the branch of the host. Only a remote with no branch is empty, and takes the one of the host
+that sends first. A branch of the name of the shared one that the host already has with other commits is of a
+person: xp refuses, and says to rename it. A host stays on a branch that it already shares with the remote, also when that is not the default one, so
 a person who wants the records of a host on a branch apart sends it once with `git push`.
 
 **The join** is made by xp, and not by the lines of git. Items are paired by type and number, wherever each
