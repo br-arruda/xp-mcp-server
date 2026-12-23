@@ -1,27 +1,7 @@
 # ADR-008 — Writing the records on one host
 
 **Date:** 2026-12-14
-**Status:** Accepted — extends ADR-004 and ADR-007. Revised in place on 2026-12-16, with another title and
-file name: it told how the database of a project was opened; it tells now how the files are written,
-beside a person and other assistants that write them too.
-Revised in place on 2026-12-17: `xp setup` and its hooks, which what xp writes goes through too,
-and which run only as the person accepted them
-Revised in place on 2026-12-20: what the limit of the hooks counts
-Revised in place on 2026-12-21: what the lock is on Windows
-Revised in place on 2026-12-21: what ends with a command at its limit, and what stands on Windows for the lock that
-goes along with git
-Revised in place on 2026-12-22: the cleaning after a write is started only when git would find work
-Revised in place on 2026-12-22: how a git left behind is told from a git at work on Windows, without `ps` and
-without reading another process
-Revised in place on 2026-12-22: a file that another program has open on Windows is waited for a short time
-Revised in place on 2026-12-22: on Windows the mode of a file and a link are kept in git, where the folder keeps
-neither; the hooks of the records refuse a name that Windows cannot have, and what an earlier release wrote of them is
-brought up to date
-Revised in place on 2026-12-23: the hooks of the records are offered on Windows too
-Revised in place on 2026-12-23: the hook of the markdown names its version of Node, and how the fixed versions of the
-hooks are brought up to date
-Revised in place on 2026-12-23: on Windows xp is itself in a job, so that what it started and had not yet put in the
-job of its command ends with it, and the refusal for a git that runs says who started it
+**Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-23 ([revisions](#revisions)).
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -225,3 +205,20 @@ saved after it looked. The records must be readable at every moment, and nobody'
   root.
 - An organization, a repository or a project with a name that the default has, such as `node_modules`, is ignored
   by it: a new record made there by hand is committed only when xp writes it. What xp creates is committed as any other.
+
+## Revisions
+- **2026-12-16:** another title and file name: it told how the database of a project was opened; it tells now how
+  the files are written, beside a person and other assistants that write them too.
+- **2026-12-17:** `xp setup` and its hooks, which what xp writes goes through too, and which run only as the person
+  accepted them.
+- **2026-12-20:** what the limit of the hooks counts.
+- **2026-12-21:** what the lock is on Windows; what ends with a command at its limit, and what stands on Windows for
+  the lock that goes along with git.
+- **2026-12-22:** the cleaning after a write is started only when git would find work; how a git left behind is told
+  from a git at work on Windows, without reading another process; a file that another program has open on Windows is
+  waited for a short time; on Windows the mode of a file and a link are kept in git; the hooks of the records refuse a
+  name that Windows cannot have, and what an earlier release wrote of them is brought up to date.
+- **2026-12-23:** the hooks of the records are offered on Windows too; the hook of the markdown names its version of
+  Node, and how the fixed versions of the hooks are brought up to date; on Windows xp is itself in a job, so that what
+  it started and had not yet put in the job of its command ends with it, and the refusal for a git that runs says who
+  started it.
