@@ -140,7 +140,7 @@ for secrets alone at 0.5 s.
 Node is downloaded for the hook of the markdown also where pre-commit used the one of the system: 61 MB from nodejs.org,
 and about 230 MB more in the cache of pre-commit, on the one Linux machine where it was measured. With the real
 pre-commit 4.7.0 and no Node in the `PATH` there, that hook could not be installed without the version and, with it, was
-installed and corrected a file; for macOS and Windows only the download of that version was seen to exist.
+installed and corrected a file; for macOS only the download of that version was seen to exist, and on Windows it was installed ([below](#on-windows)).
 
 ## On Windows
 

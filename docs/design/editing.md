@@ -25,7 +25,7 @@ PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, whe
 ## An item
 
 `xp edit` opens the file of the item as it is, and what is saved is checked by the reader of the records, with no rules
-of its own. An item is edited whole ([ADR-008](../decisions/ADR-008-writing-the-records.md)). It is refused when it changes a field
+of its own. An item is edited whole. It is refused when it changes a field
 that xp writes, with the command that does it, when it changes more than the prose of a done or discarded item, and when
 the file is not the one that was opened any more.
 

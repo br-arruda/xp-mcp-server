@@ -12,7 +12,7 @@ The question is: **who decides that something checks the records on a machine, a
 
 ## Alternatives considered
 
-**Nothing checks.** xp commits with no hook, as it did until then, and a secret is a matter of the care of who writes. It costs nothing and downloads nothing. Rejected: the mistake cannot be taken back, and it reaches every host.
+**Nothing checks.** xp commits with no hook, as it did until then, and a secret is a matter of the care of who writes. It costs nothing and downloads nothing. The default `.gitignore` keeps out the files that usually have secrets, but not a secret written in a record. Not kept: the mistake cannot be taken back, and it reaches every host.
 
 **The check comes with the records.** The first write, or a tool of the server, installs the hooks, and each host runs what the files that arrive say. Every host would be guarded with nobody having to remember it. Rejected: it would download programs and make each write slower with no question, and it trusts the remote, so whoever writes in the records could run programs on every machine.
 
@@ -24,9 +24,9 @@ xp offers the hooks and never imposes them.
 
 **The yes is of the person.** `xp setup` says what is downloaded and that each write takes longer, and asks. No tool of the server runs it, and an assistant does not accept for them ([design](../design/hooks.md#when-the-hooks-are-in-place)).
 
-**The yes is for what they saw.** When a file that the hooks run with is new or changed, by another host, by hand or by a release of xp, no hook runs and xp writes nothing until the person looks at the difference and says yes again. Readings go on ([design](../design/hooks.md#the-files-that-the-yes-is-for)).
+**The yes is for what they saw.** When a file that the hooks run with is new or changed, by another host, by hand or by a release of xp, no hook runs and xp writes no record until the person looks at the difference and answers: with a yes the hooks run with it, and with a no xp writes with no hooks. Readings go on, and so does bringing what other hosts wrote ([design](../design/hooks.md#the-files-that-the-yes-is-for)).
 
-**Once given, it holds for the writes of xp too.** Installing a hook protects nothing by itself, because xp commits with the hooks of git off (ADR-008). So xp runs them itself, before it changes anything, and what they refuse reaches neither the records nor the objects of git ([design](../design/hooks.md#how-a-write-goes-through-the-hooks)).
+**Once given, it holds for the writes of xp too.** A hook that is installed sees only the commits that the person makes, because xp commits with the hooks of git off (ADR-008). So xp runs them itself, before it changes anything, and what they refuse reaches neither the records nor the objects of git ([design](../design/hooks.md#how-a-write-goes-through-the-hooks)).
 
 **A check refuses a secret, and corrects only the form of a text.** The rules that would change what a text says are off ([design](../design/hooks.md#what-the-hooks-search-and-correct)).
 
@@ -35,12 +35,13 @@ xp offers the hooks and never imposes them.
 ## Consequences
 
 - A host where nobody accepted writes with no check, and what it writes reaches the others.
-- Each write takes longer: 0.9 s in place of 0.06 s, on the one Linux machine where it was measured ([design](../design/hooks.md#what-the-hooks-cost)). One whose hooks cannot run, or pass their limit of time, is refused ([design](../design/hooks.md#the-limit-of-the-hooks)).
-- What was changed by hand and is refused stops the writes of its project and the exchange, until the person corrects it.
+- Each write takes longer: 0.9 s in place of 0.06 s on the one Linux machine where it was measured, and 4 to 8 s in all on one Windows machine ([design](../design/hooks.md#what-the-hooks-cost)). One whose hooks cannot run, or pass their limit of time, is refused ([design](../design/hooks.md#the-limit-of-the-hooks)).
+- What was changed by hand and is refused stops the writes of its project and the exchange, and no reading, until the person corrects it.
 - Nothing warns when a fixed version grows old.
 - A secret still gets in where the searches do not look: in a binary file, in the name of a file or of a project, and in what the files that the person accepted tell them to pass over.
 
 ## Revisions
 
+- **2026-12-20:** the limit of time counts only what the hooks run.
 - **2026-12-22:** the hooks refuse a name that Windows cannot have.
 - **2026-12-23:** the hooks are offered on Windows too; the version of Node is one of the fixed versions; a decision of its own, taken out of ADR-008.

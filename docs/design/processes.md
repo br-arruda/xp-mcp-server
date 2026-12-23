@@ -13,7 +13,7 @@ living git under the lock, the cleaning that git decides on after a write, and t
 `install-hooks` of `xp setup`. None of them was ever handed the lock on Linux or macOS either. The limits are the same
 on every system, and so is what xp says when one is reached.
 
-At the limit of the network Windows ends the tree at once, since it has no way to ask a tree to end. A git that is asked takes its own lock files away, and one that ends at once may leave them, which the next command meets as those of any git that was killed.
+At the limit of the network Windows ends the tree at once, since it has no way to ask a tree to end. A git that is asked takes its own lock files away, and one that ends at once may leave them, which the next command meets as those of any git that was killed: such a lock is likelier there.
 
 A library of git in place of the program was not adopted: the person uses the same repository with git, whose locks and rules xp has to share.
 
@@ -75,7 +75,7 @@ thousand times, and after most writes git would do nothing.
   editor or of a terminal from one that a killed program left, and end the one of the records or wait for it. Whoever
   started it, a git that runs is never taken for one that holds no lock.
 
-xp waits for another git at work in the repository, and removes only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and says how to go on.
+xp waits for another git at work in the repository, and removes only a lock that no living git holds. During a merge, a cherry-pick or a rebase no record is written, and xp says how to go on; `xp sync` concludes a merge that is open.
 
 xp does not read the memory of another process, on any system, by no call of the system and no tool that does it for xp: a right to read the other programs of the person is one that a program that spies asks for. It reads only what the system publishes about the processes that run, and that is not the same everywhere. On Linux `/proc` says where each git works. On macOS xp asks `ps` only for the names. Windows says where a git works, with what arguments and variables, only to who opens the process to read its memory. So on macOS and on Windows a git of another repository, or of an editor that runs git by itself, keeps a lock left behind: xp then waits in vain for the whole limit and refuses.
 
@@ -89,7 +89,7 @@ Other ways to know which git holds a lock on Windows were rejected:
 
 On Linux and macOS nothing ends with xp. What a write starts takes the lock of xp along, so what outlives an xp that was killed still keeps the next command waiting, and the records are safe. Its limit is gone with xp: a hook that hangs keeps the lock, so each next command waits for it and gives up, until a person ends the hook. The git of the network takes no lock along, and goes on by itself. No run showed either.
 
-On Windows what xp started ends with it, except the editor ([the jobs](#the-jobs-on-windows)). Having the same on Linux and macOS was not tried: Linux has a signal for the death of who started a program, which reaches that program alone and not the tree, and macOS has none, so it would take a process that watches.
+On Windows what xp started ends with it, except the editor ([the jobs](#the-jobs-on-windows)), and except where Windows refused xp its own job ([a program left suspended](#a-program-left-suspended)). Having the same on Linux and macOS was not tried: Linux has a signal for the death of who started a program, which reaches that program alone and not the tree, and macOS has none, so it would take a process that watches.
 
 ## When xp is killed on Windows
 
@@ -106,8 +106,7 @@ This was reasoned from the code and proven by no run, since no test makes the wi
 
 ## A program left suspended
 
-An xp that is killed on Windows between the start of a program and the job of its command leaves that program suspended
-([ADR-008](../decisions/ADR-008-writing-the-records.md)). Where Windows refused xp its own job, and with an xp of a
+An xp that is killed on Windows between the start of a program and the job of its command leaves that program suspended. Where Windows refused xp its own job, and with an xp of a
 release before that job, such a program outlives xp and does not end by itself: it runs nothing, it holds its working
 folder, most often one of the repository of the records, so that Windows lets nobody rename or remove that folder, and
 when it is a git, a command that meets a lock left behind finds it among the processes.

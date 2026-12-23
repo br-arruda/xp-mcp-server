@@ -46,8 +46,8 @@ that the places are the same on every system.
 - When xp writes a table, every other byte stays, comments and line ends included, and a link stays a link.
   It replaces the file at once, under a lock of the folder of the file, since the file itself is replaced
   ([design](../design/writing.md#the-lock-of-a-folder)). When another program has the
-  file open on Windows, it is waited for 2 seconds and then named, and the file of before stays whole (ADR-008,
-  [design](../design/writing.md#a-file-that-another-program-has-open-on-windows)). A broken file, or a table written in a way that xp does not
+  file open on Windows, it is waited for 2 seconds and then named, and the file of before stays whole
+  ([design](../design/writing.md#a-file-that-another-program-has-open-on-windows)). A broken file, or a table written in a way that xp does not
   recognize, is refused and not written, and the message says what to write by hand; so does a lock that cannot be
   opened, as in a folder that cannot be written on Windows.
 

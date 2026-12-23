@@ -122,7 +122,7 @@ from `master` with a changelog, and for the installation with mise from the rele
   both folders and an update replaces both, with no link of any kind; the hooks of the records are asked about there
   as everywhere (ADR-012). A skill folder with a file that another program has
   open, or an agent file open there, is waited for 2 seconds and then named, and the skill of before stays whole
-  (ADR-008, [design](../design/writing.md#a-file-that-another-program-has-open-on-windows) and
+  ([design](../design/writing.md#a-file-that-another-program-has-open-on-windows) and
   [design](../design/installation.md#a-skill-that-another-program-has-open)). Run again, it says what was already in place and what it changed. It marks the folder it
   installs and replaces only a real folder that holds its mark; anything else at either place is refused, and
   `--skill-name` installs the skill under another name, which the command that updates it carries, in the

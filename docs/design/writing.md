@@ -6,7 +6,7 @@ Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../
 
 Each write of xp is one commit ([ADR-008](../decisions/ADR-008-writing-the-records.md)), of the paths it changed and no other, by the author `xp`. Its message says the project, the iteration, the item and what changed. xp commits with no signature, hook or conversion of line ends, whatever the git of the person is set to do; the hooks that the person accepted it calls by itself ([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)).
 
-A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the root. A command that was killed leaves the records readable, and the next one finishes or sets aside what it left.
+A file in the folder that is not of a record is never committed by xp, except the ones that xp itself keeps at the root: the `.gitignore`, the two files of the hooks and `xp-model`. A command that was killed leaves the records readable, and the next one finishes or sets aside what it left.
 
 ## What was changed by hand
 
@@ -32,8 +32,7 @@ another host, the sync that brings that stops, as above.
 
 ## The default gitignore
 
-The default is a `.gitignore` at the root of the repository of the records
-([ADR-008](../decisions/ADR-008-writing-the-records.md)). xp writes it before its first commit, or, where there is none,
+The default is a `.gitignore` at the root of the repository of the records. xp writes it before its first commit, or, where there is none,
 before the next one, in a commit of its own, so that nothing changed by hand goes in before it. A reading writes no
 default. The text of one that is there is never changed, and it is committed as it is, whoever wrote it, before anything
 else at each write and each join with the remote: one that stayed uncommitted would stop the join, and moving it away
@@ -65,7 +64,8 @@ before the new one takes its place; when it is another, the write is made again 
 ## The lock
 
 The one lock of xp ([ADR-008](../decisions/ADR-008-writing-the-records.md)) is `flock` on `.git/xp-lock`, taken alone to
-write and shared to read. The system frees it when the process ends, killed or not. No network is used while it is held
+write and shared to read. The system frees it when the last process that holds it ends, killed or not: on Linux and macOS what a write started holds it too
+([when xp is killed](processes.md#when-xp-is-killed)). No network is used while it is held
 (ADR-011). On Windows it is `LockFileEx` on one byte far past the end of the same file, freed the same way: a lock there
 refuses the bytes it covers to who reads or writes them through another handle, so it covers none that a file has. Every
 lock of xp is taken in one place, `internal/lock`. On Linux and macOS it is `flock` on the same files and folders as
@@ -84,8 +84,7 @@ the file `.xp-lock` inside it, which stays.
 
 ## A file that another program has open on Windows
 
-A file that another program has open on Windows is waited for 2 seconds, and then named
-([ADR-008](../decisions/ADR-008-writing-the-records.md)). There a file that a program opened without letting it be
+A file that another program has open on Windows is waited for 2 seconds, and then named. There a file that a program opened without letting it be
 deleted, as an antivirus, an indexer or an editor does, can be neither replaced nor removed, nor can a folder with such
 a file be moved: Windows answers `ERROR_SHARING_VIOLATION` or `ERROR_ACCESS_DENIED`. A record, the `config.toml` of the
 host (ADR-002), the folder of a skill and an agent (ADR-010) are put in their place, moved or removed in one place,
@@ -103,7 +102,7 @@ Such programs hold a file for some tenths of a second, so 2 seconds let them end
 
 ## The mode of a file on Windows
 
-On Windows the mode of a file is in git alone ([ADR-008](../decisions/ADR-008-writing-the-records.md)). The folder there
+On Windows the mode of a file is in git alone. The folder there
 says of no file that it can be executed, and git, with `core.fileMode` false, takes the mode from its index;
 `git commit --only`, which xp commits with, takes it from the commit before. So on Windows xp reads whether the code of
 a spike can be executed from the index, in one `git ls-files --stage` for a folder that `xp edit` opens and for a write
@@ -117,4 +116,4 @@ commit of their own.
 
 ## A link
 
-A record that is a link is not written over, on any system ([ADR-008](../decisions/ADR-008-writing-the-records.md)). A person put the link there, and what xp wrote would take its place as a plain file, so a write of a record that is a link is refused, and the file and the reason are said; the link is looked for where the change moves the file from. On Linux and macOS the folder says that a file is a link. Git on Windows checks a link out as a file that holds where it leads, unless Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be committed as where the link leads; there xp asks the index too, only of the files that hold no line break, as a link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one that a join brings is written as a file that holds where it leads when Windows does not let xp make a link.
+A record that is a link is not written over, on any system ([ADR-008](../decisions/ADR-008-writing-the-records.md)). A person put the link there, and what xp wrote would take its place as a plain file, so a write of a record that is a link is refused, and the file, the reason and what to do are said; the link is looked for where the change moves the file from. On Linux and macOS the folder says that a file is a link. Git on Windows checks a link out as a file that holds where it leads, unless Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be committed as where the link leads; there xp asks the index too, only of the files that hold no line break, as a link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one that a join brings is written as a file that holds where it leads when Windows does not let xp make a link.
