@@ -13,8 +13,8 @@ Several assistants, the command line and a person with an editor write the same 
 ### Decision
 
 - **Each write of xp is one commit,** of the paths it changed and no other, by the author `xp`. Its message says the project, the iteration, the item and what changed.
-- **What was changed by hand is committed first,** apart from the write, so that the history does not say that xp made it ([design](../design/writing.md#what-was-changed-by-hand)).
-- **The configuration of the person does not change a record:** xp commits with no signature, hook or conversion of line ends, whatever git is set to do. It calls the hooks of `xp setup` by itself.
+- **What was changed by hand is committed first,** apart from the write, so that the history tells what xp wrote from what a person did ([design](../design/writing.md#what-was-changed-by-hand)).
+- **The configuration of the person does not change a record:** xp commits with no signature, hook or conversion of line ends, whatever git is set to do; the hooks that the person accepted it calls by itself ([the hooks](#the-hooks)).
 - **A contradiction is shown as a problem and refuses nothing:** it is in files that can be read whole, and a write may be what corrects it ([design](../design/writing.md#a-contradiction)).
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what it left.
 
@@ -26,7 +26,7 @@ Several assistants, the command line and a person with an editor write the same 
 
 ### Consequences
 
-- The history tells what xp wrote from what a person did, and any state can be taken back with git.
+- Any state can be taken back with git.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the root.
 
 ## The lock, and what a person does meanwhile
@@ -34,7 +34,7 @@ Several assistants, the command line and a person with an editor write the same 
 ### Decision
 
 - **Nothing done by hand is overwritten with no commit.** An editor takes no lock, so right before a write git itself is asked about the very paths it touches, and the write is refused when one has a change that could not be committed ([design](../design/writing.md#before-a-file-is-replaced)).
-- **One lock, of xp, kept by the system:** it is taken alone to write and shared to read, and the system frees it when the process ends, killed or not, so a crash leaves no lock behind. No network is used while it is held (ADR-011) ([design](../design/writing.md#the-lock)).
+- **One lock, of xp, kept by the system:** it is taken alone to write and shared to read, and the system frees it when the process ends, killed or not. No network is used while it is held (ADR-011) ([design](../design/writing.md#the-lock)).
 
 ### Alternatives considered
 
@@ -85,7 +85,7 @@ Several assistants, the command line and a person with an editor write the same 
 
 ### Consequences
 
-- With the hooks each write is slower, and one whose hooks cannot run, or pass their limit of time, is refused ([design](../design/hooks.md#the-limit-of-the-hooks)).
+- A write whose hooks cannot run, or pass their limit of time, is refused ([design](../design/hooks.md#the-limit-of-the-hooks)).
 - What was changed by hand and is refused stops the writes of its project and the exchange, and no reading ([design](../design/hooks.md#how-a-write-goes-through-the-hooks)).
 - Not seen by the hooks: a secret in a binary file, or in the name of a file or of a project, and what the files at the root that the person accepted have the searches pass over.
 - On Windows the hooks were proven with a stand-in for pre-commit, as on Linux, where no test runs the real one either ([design](../design/hooks.md#on-windows)). The real pre-commit and its three sets of hooks were never run there by the project; what they take there to download and to run was not measured.
@@ -96,23 +96,25 @@ Several assistants, the command line and a person with an editor write the same 
 
 ### Decision
 
-- **What xp starts under a limit or under the lock is never left at work unnoticed.** git and pre-commit start other programs, so what ends at a limit, of the hooks or of the network (ADR-011), is the whole tree, and never the first program alone ([design](../design/processes.md#what-is-started-as-a-tree)).
-  - On Linux and macOS the lock of xp goes along with what a write starts, so what outlives an xp that was killed still keeps the next command waiting ([design](../design/processes.md#a-limit-on-linux-and-macos)).
-  - On Windows a lock is of the process that took it, and goes along with nothing. What stands for it is a Job Object for each program, which only xp holds: it is ended at the limit, and Windows closes it when xp ends, killed or not, so nothing that was started so outlives xp, and nothing is left to wait for. Since 2026-12-23 xp itself is in a job of its own too, because a program that was just started is not yet in the job of its command, and an xp that was killed there would leave it suspended for good. The editor alone is started outside that job: it may be a window that the person keeps open, with other files, after xp ended ([design](../design/processes.md#the-jobs-on-windows)).
+- **What ends at a limit is the whole tree that xp started, and never the first program alone:** git and pre-commit start other programs, and a connection that hangs is of one of them. What becomes of that tree when xp itself is killed is not the same on every system, because the systems do not offer the same ([design](../design/processes.md#what-is-started-as-a-tree)).
+  - On Linux and macOS nothing ends with xp. What a write starts takes the lock of xp along, so what outlives an xp that was killed still keeps the next command waiting, and the records are safe. Its limit is gone with xp, and the git of the network takes no lock along: both go on until they end by themselves ([design](../design/processes.md#a-limit-on-linux-and-macos)).
+  - On Windows a lock is of the process that took it, and goes along with nothing. What stands for it is a Job Object for each program, which only xp holds: it is ended at the limit, and Windows closes it when xp ends, killed or not, so nothing that was started so outlives xp, and nothing is left to wait for. Since 2026-12-23 xp itself is in a job of its own too: Go cannot start a program in the job of its command, so one that was just started is not yet in it, and an xp that was killed there would leave it suspended for good; born in the job of xp, it ends with xp. The editor alone is started outside that job: it may be a window that the person keeps open, with other files, after xp ended ([design](../design/processes.md#the-jobs-on-windows)).
   - The cleaning that git decides on after a write is started after the lock was given back, and only when git would find work: each start of git costs tens of milliseconds on Windows, and after most writes git would do nothing ([design](../design/processes.md#the-cleaning-of-git-after-a-write)).
 
 ### Alternatives considered
 
-- xp itself inside a Job Object that ends with it, so that every program that it starts is in it with nothing done at each start — not adopted: an editor that the person leaves open after `xp edit` would end with xp, and a limit would still need a job for each command, since ending the job of xp ends xp. On 2026-12-23 that job was adopted beside the one of a command, which stays for the limits, and with the editor started outside it (above): only a job that a program is born in reaches what a killed xp had started and not yet put in the job of its command.
+- xp itself inside a Job Object that ends with it, so that every program that it starts is in it with nothing done at each start — not adopted in place of the job of each program: an editor that the person leaves open after `xp edit` would end with xp, and a limit would still need a job for each command, since ending the job of xp ends xp. On 2026-12-23 it was adopted beside the job of a command, with the editor started outside it (above).
+- What xp started ending with it on Linux and macOS too, as on Windows — not tried: Linux has a signal for the death of who started a program, which reaches that program alone and not the tree, and macOS has none, so it would take a process that watches.
 - Each program started inside the job of its command by a call of the system, in place of the start that Go has — not adopted: it is the whole start of a program written again, its pipes, its environment and its command line, and a program that xp starts with no job of a command, as the cleaning of git, would still be left.
 - `taskkill /T` at a limit on Windows — rejected: it is one more program to call, it took 58 to 117 ms where the job took 5, and it does nothing for an xp that was killed.
 
 ### Consequences
 
-- Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked takes its own lock files away, and one that ends at once may leave them, which the next command meets as those of any git that was killed, and the end at once makes such a lock likelier there.
+- On Linux and macOS a program that outlives an xp that was killed runs with no limit. A hook that hangs keeps the lock, so each next command waits for it and gives up, until a person ends the hook; and the git of the network goes on by itself. No run showed either.
+- Windows has no way to ask a tree to end, so at the limit of the network (ADR-011) it ends at once. A git that is asked takes its own lock files away, and one that ends at once may leave them, which the next command meets as those of any git that was killed, and the end at once makes such a lock likelier there.
 - When xp is killed on Windows, the system frees its lock and closes its jobs in no order that it promises. A command that takes the lock in that time runs beside a git that is ending ([design](../design/processes.md#when-xp-is-killed-on-windows)). This was reasoned from the code and proven by no run, since no test makes the window happen; nothing closes it.
-- An xp that is killed on Windows between the start of a program and the job of its command, which Go cannot start it in, leaves that program suspended, and Windows ends it with xp, in whose own job it was born. Where Windows refused xp its own job, and with an xp of a release before that job, such a program outlives xp and does not end by itself ([design](../design/processes.md#a-program-left-suspended)). In the CI, tests that kill commands at random met a `git.exe` still there after the whole limit, [started by a process that no longer ran](https://github.com/br-arruda/xp-mcp-server/actions/runs/51284343212/job/158419477920); no run showed it suspended, which was reasoned from the code. A test on Windows now kills an xp in that instant and looks for what is left.
-- On Windows what xp started in its job ends when xp ends, also when it ends well. xp waits for each program that it starts, the cleaning of git too, so only what one of them left at work in the background is cut short there ([design](../design/processes.md#the-jobs-on-windows)).
+- Where Windows refused xp its own job, and with an xp of a release before that job, a program that was started and not yet put in the job of its command when xp was killed outlives xp, suspended, and does not end by itself ([design](../design/processes.md#a-program-left-suspended)). In the CI, tests that kill commands at random met a `git.exe` still there after the whole limit, [started by a process that no longer ran](https://github.com/br-arruda/xp-mcp-server/actions/runs/51284343212/job/158419477920); no run showed it suspended, which was reasoned from the code. A test on Windows now kills an xp in that instant and looks for what is left.
+- On Windows what xp started in its job ends with it also when xp ends well: xp waits for each program that it starts, the cleaning of git too, so only what one of them left at work in the background is cut short there ([design](../design/processes.md#the-jobs-on-windows)).
 
 ## The git of a person
 
@@ -123,14 +125,14 @@ Several assistants, the command line and a person with an editor write the same 
 
 ### Alternatives considered
 
-- A library of git in place of the program — not adopted: the person uses the same repository with git, whose locks and rules xp has to share.
+- A library of git in place of the program — not adopted, for the reason that opens the decision above.
 - Telling a git that a killed xp left from the others by the number of who started it, which each xp would write in the records — rejected: Windows may give the number of a process that ended to another, so a git of the person could be taken for one that never ran, and its lock taken away; the list of the system says nothing else that tells them apart.
 - Reading where a git works on Windows, its folder or its command line, from the memory of the process — rejected: xp reads the memory of no other process, on any system (above).
 - `tasklist.exe` to list the gits on Windows — rejected: it is one more program to start, which takes tens of milliseconds there, and its output is translated into the language of the system.
 
 ### Consequences
 
-- On macOS and on Windows any git that runs keeps a lock left behind, also one of another repository or of an editor that runs git by itself: xp then waits in vain for the whole limit and refuses, on Windows naming that git. That is the price of reading only what the system publishes about a process. On Windows the name of who started a git is the one of the process that has that number now: Windows may give the number of a process that ended to another.
+- So on macOS and on Windows a git of another repository, or of an editor that runs git by itself, keeps a lock left behind: xp then waits in vain for the whole limit and refuses. That is the price of reading only what the system publishes about a process. And on Windows the name of who started a git is the one of the process that has that number now, which may be another (above).
 
 ## What the system does not let xp change
 
@@ -142,7 +144,7 @@ Several assistants, the command line and a person with an editor write the same 
 
 ### Alternatives considered
 
-- A file that another program has open retried for as long as the lock is waited for, or for a time that the person sets — rejected: a file that stays open is one that the person has to close, and they would wait for nothing, with every other command waiting behind the lock.
+- A file that another program has open retried for as long as the lock is waited for, or for a time that the person sets — rejected for the reason above: the person would wait for nothing, with every other command waiting behind the lock.
 
 ### Consequences
 
