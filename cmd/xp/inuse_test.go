@@ -216,6 +216,22 @@ func TestOnWindowsAFirstInstallThatStaysHeldSaysNothingOfASkillOfBefore(t *testi
 	}
 }
 
+func TestOnWindowsTheNewFolderOfASkillWithNothingToUpdateIsTakenAwayOnceItIsFree(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	mustInstall(t, "setup", "--only", "skill")
+	before := snapshot(t, home)
+	refused := 0
+	t.Cleanup(inuse.HoldWhile(filepath.Join(home, ".agents", "skills", ".xp.installing-by-xp"), 4, func() { refused++ }))
+
+	mustInstall(t, "setup", "--only", "skill")
+
+	if refused == 0 {
+		t.Error("the new folder was taken away without going by what another program holds")
+	}
+	assertUnchanged(t, before, snapshot(t, home))
+}
+
 func TestOnWindowsAnAgentThatAnotherProgramOpensForAMomentIsUpdated(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	t.Cleanup(system.Pretend(true))
