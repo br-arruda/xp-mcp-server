@@ -452,7 +452,7 @@ func TestAFolderOfCodeDoesNotComeBackOverTheFileThatTookItsPlace(t *testing.T) {
 
 	printed, status := atATerminal(t, checkout, "\n", "edit iteration 1")
 
-	checkSeen(t, printed, status, 1, "/K004/lib is not a folder, and what is brought back goes in one; give it another name"+keptIn)
+	checkSeen(t, printed, status, 1, filepath.FromSlash("/K004/lib")+" is not a folder, and what is brought back goes in one; give it another name"+keptIn)
 	if kept := mustRead(t, filepath.Join(keptCopy(t, printed), "K004/lib")); kept != "mine" {
 		t.Errorf("the file in the copy is %q", kept)
 	}
