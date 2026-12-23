@@ -465,6 +465,24 @@ Every machine that shares the records runs the same version of `xp`: an older on
 4. On the other, clone the repository of your code and run `xp backlog` in it. The records arrive, and the
    project is there: do not create it again.
 
+All machines keep the records on the branch that the remote names as its default. An empty remote takes the
+branch of the machine that sends first, which is `main` where `xp` created the records. A machine that meets the
+remote for the first time, and has its records on a branch of another name, renames its branch to the one of the
+remote, with what it has, and joins it with what is there: `xp` creates no second branch on the remote. When that
+machine already has another branch of that name, with other commits, `xp` changes nothing and says to rename it.
+A machine stays on a branch that it already shares with the remote; to keep the records of a machine on a branch
+apart, send it once yourself with `git push`.
+
+An `xp` up to 0.12.0 sent the branch of the machine by its own name, and so may have created a second branch on the
+remote, with the records of that machine alone. That machine stays on it. In the folder of its records, rename its
+branch to the one of the remote, run `xp sync`, which joins the two, and then delete the second branch:
+
+```sh
+git branch --move main master
+xp sync
+git push origin --delete main
+```
+
 From then on, each write is sent after it is made, and a reading brings what is new when the last look at the
 remote was over a minute ago; `xp sync` does it at once. With no network the work goes on, and the commits
 wait:
@@ -473,8 +491,9 @@ wait:
 xp: 1 commit waits here to go to the remote: ...
 ```
 
-- **Both machines had records.** They are joined. Of two records with one number, the one that is already on
-  the remote keeps it, and `xp` tells the new number of the other:
+- **Both machines had records.** They are joined, also when each had them on a branch of another name. Of two
+  records with one number, the one that is already on the remote keeps it, and `xp` tells the new number of the
+  other:
 
   ```text
   xp: your story 4 is now 5, because another host created 4 (project website; there: commit ac33da3; here: commit 8a21aa4)
