@@ -41,8 +41,8 @@ func skillsOfAnotherBuild(home string) []skillOfAnotherBuild {
 	entries, _ := os.ReadDir(folder)
 	var found []skillOfAnotherBuild
 	for _, entry := range entries {
-		// A folder that starts with a dot is of a run that installs a skill, and on Windows a file open in it, also for
-		// a moment, keeps that run from putting it in its place.
+		// No skill of xp starts with a dot, but the folder that another run is writing does, and on Windows a file open
+		// in it, also for a moment, keeps that run from putting it in its place.
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}

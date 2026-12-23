@@ -9,6 +9,10 @@ named ([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)); the
 it, as the agents that go first, and that the same command finishes the install once it is closed. A copy of before that
 stays open after an update is said, and the next run takes it away.
 
+The folder that xp has just written is waited for too, before it takes the place of the skill. Past the limit the skill of before is put back, also with the wait, and where that fails the message says where its copy is.
+
+A command that only looks whether the skill is of an earlier release does not look into a folder that starts with a dot. No skill has such a name, but the folder that another run is writing does, and on Windows a file open in it, also for a moment, keeps that run from putting it in its place.
+
 ## The skill of the backlog
 
 The small skill `<name>-backlog` loads little ([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)): it
