@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -114,6 +115,104 @@ func TestOnWindowsALeftoverThatAnotherProgramKeepsOpenStopsTheNextRunSayingWhatI
 		"comes after it; before it, xp updated the agent xp-writer for Claude Code in " + agent
 	if status != 1 || !strings.Contains(stderr, want) {
 		t.Errorf("xp setup --only skill with a leftover open: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+}
+
+func TestOnWindowsANewSkillThatAnotherProgramHoldsForAMomentStillTakesItsPlace(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	installed := filepath.Join(home, ".agents", "skills", "xp-backlog")
+	mustInstall(t, "setup", "--only", "skill")
+	mustWrite(t, filepath.Join(installed, "SKILL.md"), "the skill of an earlier build\n")
+	refused := 0
+	t.Cleanup(inuse.HoldWhile(filepath.Join(home, ".agents", "skills", ".xp-backlog.installing-by-xp"), 4, func() { refused++ }))
+
+	mustInstall(t, "setup", "--only", "skill")
+
+	if refused == 0 {
+		t.Error("the new folder was put in its place without going by what another program holds")
+	}
+	if skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md")); err != nil || !strings.HasPrefix(string(skill), "---\nname: xp-backlog\n") {
+		t.Errorf("the backlog skill holds %.40q (%v), want the one of this build", skill, err)
+	}
+	if folders := foldersIn(t, filepath.Dir(installed)); !slices.Equal(folders, []string{"xp", "xp-backlog"}) {
+		t.Errorf("the folder of the skills holds the folders %v, want only the skill and its backlog skill", folders)
+	}
+}
+
+func TestOnWindowsANewSkillThatStaysHeldLeavesTheOneOfBeforeInItsPlaceAndTheNextRunFinishes(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	installed := filepath.Join(home, ".agents", "skills", "xp")
+	written := filepath.Join(home, ".agents", "skills", ".xp.installing-by-xp")
+	replaced := filepath.Join(home, ".agents", "skills", ".xp.replaced-by-xp")
+	mustInstall(t, "setup", "--only", "skill")
+	mustWrite(t, filepath.Join(installed, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
+	before := snapshot(t, filepath.Dir(installed))
+	release := inuse.Hold(written, math.MaxInt)
+	putBack := 0
+	t.Cleanup(inuse.HoldWhile(replaced, 4, func() { putBack++ }))
+
+	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	want := written + " is in use by another program, so the new copy that xp wrote there could not take the place of " + installed +
+		", which is back as it was, and what of the skill \"xp\" comes after it was left as it was; nothing was written before it; " +
+		"once it is closed, xp setup --only skill finishes the install"
+	if status != 1 || !strings.Contains(stderr, want) {
+		t.Errorf("xp setup --only skill with the new folder held: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+	if putBack == 0 {
+		t.Error("the skill of before was put back without going by what another program holds")
+	}
+	assertUnchanged(t, before, snapshot(t, filepath.Dir(installed)))
+
+	release()
+	mustInstall(t, "setup", "--only", "skill")
+	assertTheSkillIsInstalled(t, installed, "xp")
+}
+
+func TestOnWindowsASkillThatCouldNotBePutBackEitherIsSaidToBeMissingAndWhereItIs(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	installed := filepath.Join(home, ".agents", "skills", "xp")
+	written := filepath.Join(home, ".agents", "skills", ".xp.installing-by-xp")
+	replaced := filepath.Join(home, ".agents", "skills", ".xp.replaced-by-xp")
+	mustInstall(t, "setup", "--only", "skill")
+	mustWrite(t, filepath.Join(installed, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
+	releases := []func(){inuse.Hold(written, math.MaxInt), inuse.Hold(replaced, math.MaxInt)}
+
+	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	want := written + " is in use by another program, so the new copy that xp wrote there could not be put in " + installed +
+		", which is missing now, as the copy of before could not be put back from " + replaced + " either, and what of the skill \"xp\" " +
+		"comes after it was left as it was; "
+	if status != 1 || !strings.Contains(stderr, want) {
+		t.Errorf("xp setup --only skill with both folders held: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+	if _, err := os.Stat(filepath.Join(replaced, "references", "left-the-skill.md")); err != nil {
+		t.Errorf("the copy of before is not whole where the message says: %v", err)
+	}
+
+	for _, release := range releases {
+		release()
+	}
+	mustInstall(t, "setup", "--only", "skill")
+	assertTheSkillIsInstalled(t, installed, "xp")
+}
+
+func TestOnWindowsAFirstInstallThatStaysHeldSaysNothingOfASkillOfBefore(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	installed := filepath.Join(home, ".agents", "skills", "xp-backlog")
+	written := filepath.Join(home, ".agents", "skills", ".xp-backlog.installing-by-xp")
+	t.Cleanup(inuse.Hold(written, math.MaxInt))
+
+	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	want := written + " is in use by another program, so the new copy that xp wrote there could not be put in " + installed +
+		", and what of the skill \"xp\" comes after it was left as it was; "
+	if status != 1 || !strings.Contains(stderr, want) {
+		t.Errorf("a first xp setup --only skill with the new folder held: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 }
 
