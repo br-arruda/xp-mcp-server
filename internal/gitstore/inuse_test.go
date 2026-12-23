@@ -358,3 +358,63 @@ func TestARecordThatIsSavedAgainAtEachTryWhileItIsWaitedForIsNamedAfterOneMoreWa
 	}
 	checkContent(t, root, story, saved)
 }
+
+func TestOnWindowsANewRecordWithAFolderThatAnotherProgramHoldsForAMomentIsCreated(t *testing.T) {
+	for name, created := range map[string]string{
+		"spike": "sample/it01/K002/spike.md", "iteration": "sample/it02/iteration.md", "project": "another/project.md",
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			t.Cleanup(system.Pretend(true))
+			refused := 0
+			t.Cleanup(inuse.HoldWhile(filepath.Join(root, ".git", "xp-new"), 3, func() { refused++ }))
+
+			mustWrite(t, store, "create", created, titled("new"))
+
+			if refused != 3 {
+				t.Errorf("the new folder was refused %d times, want the 3 that another program holds it", refused)
+			}
+			checkContent(t, root, created, titled("new"))
+			checkCommits(t, root, "create A "+created, "create story A "+story)
+			checkStatus(t, root, "")
+			noFileWrittenFor(t, root)
+		})
+	}
+}
+
+func TestOnWindowsANewRecordWithAFolderThatStaysHeldIsRefusedLeavesNothingAndIsCreatedOnceItIsFree(t *testing.T) {
+	const created = "sample/it01/K002/spike.md"
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	written := filepath.Join(root, ".git", "xp-new")
+	release := inuse.Hold(written, math.MaxInt)
+
+	err := write(store, "create", created, titled("new"))
+
+	if want := written + " is in use by another program, so nothing was written; try again once it is closed"; err == nil || err.Error() != want {
+		t.Errorf("Write() error = %v, want %q", err, want)
+	}
+	if _, err := os.Lstat(filepath.Dir(store.Path(created))); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the spike: %v, want none", err)
+	}
+	checkCommits(t, root, "create story A "+story)
+	checkStatus(t, root, "")
+	noFileWrittenFor(t, root)
+
+	release()
+	mustWrite(t, store, "create", created, titled("new"))
+	checkContent(t, root, created, titled("new"))
+}
+
+func TestAFolderThatAPersonCreatesWhileTheNewOneIsWaitedForIsKept(t *testing.T) {
+	const created, note = "sample/it01/K002/spike.md", "sample/it01/K002/note.md"
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.HoldWhile(filepath.Join(root, ".git", "xp-new"), 1, func() { byHand(t, root, note, "mine\n") }))
+
+	mustWrite(t, store, "create", created, titled("new"))
+
+	checkContent(t, root, note, "mine\n")
+	checkContent(t, root, created, titled("new"))
+	noFileWrittenFor(t, root)
+}

@@ -1019,7 +1019,10 @@ func (w writer) createWithFolder(file records.File) error {
 		return err
 	}
 	folder := w.Path(path.Dir(file.Path))
-	return errors.Join(os.MkdirAll(filepath.Dir(folder), 0o700), os.Rename(written, folder))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(folder), 0o700), renameToNothing(written, folder)); err != nil {
+		return errors.Join(err, os.RemoveAll(written))
+	}
+	return nil
 }
 
 // What a person saved since it was written stays, also when that leaves the write half undone.
