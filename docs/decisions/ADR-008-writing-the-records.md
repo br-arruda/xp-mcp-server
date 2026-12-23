@@ -176,7 +176,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
     Between its start and that job a program is in no job of a command, and an xp that was killed there would leave it
     suspended for good, with nobody to resume it: a git that never ran. So xp itself is in a job of its own, which
     only it holds, from before the first program that `program.Command` starts. A program is born in the job of who
-    starts it, and the job of each command is inside that one, so Windows ends with xp, killed or not, all that xp
+    starts it, and the job of a command is inside that one, so Windows ends with xp, killed or not, all that xp
     starts from then on, at whatever moment. The editor alone is started outside that job: it may be a window that the
     person keeps open, with other files, after xp ended. Where Windows refuses xp that job, all is as without it.
   - Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked
@@ -184,7 +184,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
     of any git that was killed, and the end at once makes such a lock likelier there.
   - The cleaning that git decides on after a write is started after the lock was given back, with no lock and in no
     job of a command, so on Linux and macOS it goes on after an xp that was killed. On Windows it is in the job of xp
-    itself, as all that xp starts, and ends with it: a cleaning that was killed loses nothing that git keeps, and
+    itself and ends with it: a cleaning that was killed loses nothing that git keeps, and
     what it leaves is what any git that was killed leaves. xp starts `git gc --auto` only when git would
     find work by the limits that git counts itself: more loose objects in `objects/17` than `gc.auto` allows there,
     or more packs without a `.keep` than `gc.autoPackLimit`, both at the values of git when nothing sets them. When
@@ -286,7 +286,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - xp itself inside a Job Object that ends with it, so that every program that it starts is in it with nothing done
   at each start — not adopted: an editor that the person leaves open after `xp edit` would end with xp, and a limit
   would still need a job for each command, since ending the job of xp ends xp. On 2026-12-23 that job was adopted
-  beside the one of each command, which stays for the limits, and with the editor started outside it (above): only a
+  beside the one of a command, which stays for the limits, and with the editor started outside it (above): only a
   job that a program is born in reaches what a killed xp had started and not yet put in the job of its command.
 - Telling a git that a killed xp left from the others by the number of who started it, which each xp would write in
   the records — rejected: Windows may give the number of a process that ended to another, so a git of the person
@@ -342,10 +342,10 @@ saved after it looked. The records must be readable at every moment, and nobody'
   PowerShell 5.1 has not.
 - An xp that is killed on Windows between the start of a program and the job of its command, which Go cannot start it
   in, leaves that program suspended, and Windows ends it with xp, in whose own job it was born. Where Windows refused
-  xp its own job, and with an xp of a release before that job, such a program stays in no job until the person ends
-  it: it runs nothing, it holds its working folder, which is one of the repository of the records, so that Windows
-  lets nobody rename or remove that folder, and when it is a git, every later command finds it among the processes. In
-  the CI, tests that kill commands at random met a `git.exe` still there after the whole limit,
+  xp its own job, and with an xp of a release before that job, such a program outlives xp and does not end by itself:
+  it runs nothing, it holds its working folder, most often one of the repository of the records, so that Windows lets
+  nobody rename or remove that folder, and when it is a git, a command that meets a lock left behind finds it among
+  the processes. In the CI, tests that kill commands at random met a `git.exe` still there after the whole limit,
   [started by a process that no longer ran](https://github.com/br-arruda/xp-mcp-server/actions/runs/51284343212/job/158419477920);
   no run showed it suspended, which was reasoned from the code. A test on Windows now kills an xp in that instant and
   looks for what is left.
@@ -355,7 +355,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   Windows may give the number of a process that ended to another.
 - On Windows what xp started in its job ends when xp ends, also when it ends well. xp waits for each program that it
   starts, the cleaning of git too, so only what one of them left at work in the background is cut short there; the
-  editor is outside the job of xp, and now also outside every job around xp that lets a program leave it.
+  editor is outside the job of xp, and with it outside the jobs around xp, up to the first that lets no program leave.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the

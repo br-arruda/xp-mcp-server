@@ -58,18 +58,18 @@ func Run(cmd *exec.Cmd, limit Limit) error {
 // A test stands here, where the program was started and is not yet in the job of its command.
 var beforeTheJob = func() {}
 
-// Every command asks for the job of xp, so it is made once; and Windows may refuse it, where a program that asks to
-// leave a job would not start.
+// Every command asks for the job of xp, so it is made once; Windows may refuse it, and a program is told to leave it
+// only where xp is in it.
 var ofXP struct {
 	sync.Once
 	in bool
 }
 
 // EndWithXP puts xp itself in a job that only it holds, once. A program is born in the job of who starts it, so
-// from then on Windows ends with xp, killed or not, all that xp starts, also what it could not yet put in the job of
+// from then on Windows ends with xp, killed or not, what xp starts, also what it could not yet put in the job of
 // a command: such a program was started suspended, and with nobody left to resume it, it would stay for good, a git
-// that never ran and that every later command would find among the processes. The job of each command is inside
-// this one. Where Windows refuses it, all is as it was without it.
+// that never ran and that a later command that meets a lock left behind would find among the processes. The job of a
+// command is inside this one. Where Windows refuses it, all is as it was without it.
 func EndWithXP() {
 	ofXP.Do(func() {
 		job, err := newJob(windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK)
@@ -89,7 +89,7 @@ func EndWithXP() {
 // other files in it, after xp ended.
 func OutliveXP(cmd *exec.Cmd) {
 	EndWithXP()
-	// Outside a job that lets a program leave it, Windows refuses to start one that asks to.
+	// Without its own job xp may be in one that forbids leaving, where Windows refuses to start a program that asks to.
 	if !ofXP.in {
 		return
 	}
