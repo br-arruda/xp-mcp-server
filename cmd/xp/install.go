@@ -306,7 +306,7 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 	if now, err := filesIn(written); err != nil || maps.Equal(earlier, now) {
 		return unchanged, errors.Join(err, os.RemoveAll(written))
 	}
-	if err := inuse.Move(installed, replaced); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := inuse.Move(installed, replaced, nil); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", errors.Join(err, os.RemoveAll(written))
 	}
 	if err := os.Rename(written, installed); err != nil {

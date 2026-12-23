@@ -198,7 +198,7 @@ func replace(file string, content []byte) error {
 	_, err = beside.Write(content)
 	err = errors.Join(err, beside.Chmod(mode), beside.Sync(), beside.Close())
 	if err == nil {
-		err = inuse.Replace(beside.Name(), file)
+		err = inuse.Replace(beside.Name(), file, nil)
 	}
 	if err != nil {
 		return errors.Join(err, os.Remove(beside.Name()))

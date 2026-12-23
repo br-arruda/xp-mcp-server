@@ -167,7 +167,7 @@ func replaceAgent(path string, content []byte) error {
 	}
 	written := errors.Join(writeAgentContent(file, content), file.Chmod(0o644), file.Close())
 	if written == nil {
-		written = inuse.Replace(file.Name(), path)
+		written = inuse.Replace(file.Name(), path, nil)
 	}
 	if written != nil {
 		return errors.Join(written, os.Remove(file.Name()))
