@@ -66,33 +66,18 @@ conversation. So an item has the section `Decisions`, each with its reason, writ
 are already in the file. When there was no decision, the field `decisions: none` says so, and there is no such section: a
 reader tells it from one that was forgotten. The evidence in both is permalinks: a link to a file, a folder or a
 commit of the repository of the code, or of the one of the records, is refused without a full commit, in the forms that GitHub
-and GitLab give to it. Other links are free. A commit of the repository of the code that is named with no link is refused too, with the link to put
-there, when git knows it and the repository has a web address: an assistant wrote the bare numbers. The field and
-the section together are a problem to correct by hand, also after two hosts are joined. What was there before a write is not judged, and what is done without these sections is no problem: an
-item that is done never changes.
+and GitLab give to it ([design](../design/records.md#the-evidence-of-the-decisions-and-of-the-result)).
 
 **The acceptance criteria.** A validation asked of the owner was once lost among other subjects, and the story was
 marked as done without it. So a criterion is a task of markdown, `- [ ]` or `- [x]`, that a person ticks in any editor
-and xp marks by its place.
+and xp marks by its place ([design](../design/records.md#the-acceptance-criteria)).
 
-- A criterion is an item of a list at the first level of the section, also of one with numbers, and the places follow
-  the order of the section. What is nested in it, boxes too, is its detail. Prose around a list is no criterion, and a
-  section with no list is one.
-- A box is what GitHub reads as one, so there is none outside a list. A criterion with none is not met, and gets its box when xp writes that section: at
-  the creation, at a mark, at an edit of the criteria. No reading writes one, nor does a change of another field, and the
-  records were not rewritten at once. Nothing of a closed item is judged or changed.
 - One that only the person can validate starts with `(client)`. Marked, it keeps the day: `- [x] (client, 2026-12-17) ...`.
-  A mark without the day, or with one after today, is refused, also in a whole text that an assistant gives, where a
-  criterion is matched with the one before it by its words and by its place. Any other start of `(client` is refused at the
-  write, with its form. What the person ticks in an editor
-  needs no day: it is their hand. An edit that takes `(client)` out, followed by another that ticks the criterion, is not
-  refused: the history shows both.
+  A mark without the day, or with one after today, is refused ([design](../design/records.md#the-acceptance-criteria)).
 - `done` is refused while one is not met, naming each, and of a story with no criterion; a bug may have none. One that will not be met is taken out, with the reason in the
   decisions. The uncertainties of a spike have no boxes: its findings answer them.
 - What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`: the criteria not met of the open items of
-  the open iterations, each item with how many are met. The iterations come in their order, and in each first the items that
-  hold back the most open items of any iteration, directly or through others, then the priority, then the order of the backlog;
-  a done item holds nothing back. Across iterations it would put the refinements of a later one before the work of the first. `xp backlog` and
+  the open iterations, each item with how many are met ([design](../design/records.md#the-view-of-what-is-left)). `xp backlog` and
   `read_backlog` count in one line the criteria of `(client)` not met, so that neither the person nor the assistant of a new
   session misses them, and say nothing when there are none.
 
@@ -101,27 +86,19 @@ and xp marks by its place.
 
 - It is no status: the item stays pending or in progress, and so goes back to where it was by itself. The lists show
   it as `blocked` in the place of that, and are narrowed to it.
-- A reason is needed: an empty value takes both fields away, a blank one is refused, and so is the field left empty in a file.
-  Another reason keeps the date of the first.
 - It is never `next`, also when it is a bug or in progress, and its start is refused with the reason, also with `take_over`. To go on,
   the block is taken away first, with the yes of the person; no flag starts it in one step.
 - It is open: it keeps its iteration from closing, and what depends on it waits. `done` and `discarded` are accepted and take
-  the block away, because the answer of the person ended it; git has what it was. In a closed item, where a join of two hosts may
-  leave the fields, they say nothing.
-- What a bug interrupts does not name it, because it cannot be resumed.
+  the block away, because the answer of the person ended it; git has what it was ([design](../design/records.md#the-block)).
 
-**Tags.** A story, a spike or a bug may have `tags`, a list of words to find it by, as labels on GitHub: `tags: [cli, docs]`.
-With none, the field is not there. `theme` stays apart: it is one value, and says what the item belongs to.
+**Tags.** A story, a spike or a bug may have `tags`, a list of words to find it by, as labels on GitHub: `tags: [cli, docs]`
+([design](../design/records.md#the-tags)). With none, the field is not there. `theme` stays apart: it is one value, and says what the item belongs to.
 
-- A tag is a word of letters and digits, which may have `-`, `_`, `.` or `/` after the first letter or digit. What is not a list of
-  such words is a problem, with its line, and the words that can be read stay.
 - One is the same with other capitals and with spaces around it, and a repeated one is kept once. xp writes them in lower case, in
   the order in which each came first, on one line: what a person saves in the editor in another form is written again so. Lower
   case, and not the form of the first time, because a tag is then one text in every file and on every host, so that a list
   narrowed by it, a join and a person reading the files see one spelling; the form of the first time would leave `API` in one
   item and `api` in another, and two hosts that wrote it apart would not agree on which was first.
-- `--tags`, and `tags` in the tools, give all of them, in place of the ones the item has; nothing, or an empty list, takes them
-  away. `--tag` narrows the backlog and the lists to the items that have all those given.
 - When two hosts changed the tags of one item, the join keeps a tag that either added and that neither took out: one added on
   each host is no conflict, and one taken out on a host stays out while the other adds another. A tag is a mark to find the
   item by, which nobody writes against another; a value of any other field changed on both is still a conflict.
@@ -139,9 +116,7 @@ what waits, each group by priority and number, with the open bugs before all tha
 tracks: what goes in sequence, and so what can go in parallel.
 
 **Every name can be checked out on Windows.** Records made on one system are checked out on every other, and
-Windows refuses a name with `< > : " / \ | ? *` or a control character, one that ends with a dot or a space, and the
-names of its devices, `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9` and `LPT0` to `LPT9`, also with `¹ ² ³` in the
-place of the digit, in any case and with any extension: the same names that the hook `check-illegal-windows-names`
+Windows refuses some names ([design](../design/records.md#names-that-windows-cannot-have)): the same names that the hook `check-illegal-windows-names`
 of pre-commit-hooks refuses (ADR-008). No write of xp creates such a file or folder, on any system; the refusal names
 the part of the path and the rule. One that is already there is still written, as the file of the person that it is.
 `xp check` tells each one, by the first part of its path that Windows refuses, and leaves out what git ignores, which
