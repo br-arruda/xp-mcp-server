@@ -36,19 +36,30 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-      # The two commands of `mise run check`, which a person runs, so the workflow and a local check never disagree. go
-      # names a test that it skipped only when it says every test that ran, so here the tests say them, and what they
-      # said is kept for the step after this one.
+      # The same command a person runs, so the workflow and a local check never disagree. go names a test that it
+      # skipped only when it says every test that ran, so it is told here to say them, which changes no other command of
+      # the check, and what the check said is kept for the step after this one.
       - shell: bash
-        run: |
-          mise run lint
-          GOFLAGS=-v mise run test 2>&1 | tee "$RUNNER_TEMP/tests.txt"
-      # The job `Windows` fails on a test that was skipped there and not here, and says how many each system skipped.
+        env:
+          GOFLAGS: -v
+        run: mise run check 2>&1 | tee "$RUNNER_TEMP/check.txt"
+      # Each test that was skipped, with its package, which go says after the tests of the package. The job `Windows`
+      # fails when they are not the ones that were skipped there. mise may put the name of the task before each line. A
+      # check that says no test that passed did not say each test, and no list is made of it.
       - name: The tests that were skipped
         shell: bash
         working-directory: ${{ runner.temp }}
         run: |
-          { grep -oP '^\s*--- SKIP: \K\S+' tests.txt || true; } | { grep -vxFf <(tr ' ' '\n' <<< "$PROCESSES") || true; } | LC_ALL=C sort > skipped.txt
+          sed -E 's/^\[[a-z-]+\] //' check.txt > said.txt
+          if ! grep -qE '^[ \t]*--- PASS: ' said.txt; then
+            echo "::error::The check did not say each test that ran, so the ones that it skipped are unknown"
+            exit 1
+          fi
+          awk -v processes="$PROCESSES" '
+            BEGIN { split(processes, names, " "); for (n in names) process[names[n]] = 1 }
+            /^[ \t]*--- SKIP: / && !($3 in process) { skipped[count++] = $3 }
+            /^(ok|FAIL)[ \t]/ { for (n = 0; n < count; n++) print $2 " " skipped[n]; count = 0 }
+          ' said.txt | LC_ALL=C sort > skipped.txt
           echo "$(wc -l < skipped.txt) tests skipped:"
           cat skipped.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -69,8 +80,8 @@ jobs:
   # run there in parts, side by side, because a program takes much longer to start on Windows: all of them took over
   # two hours in one job. A part is a package and the first letters of the names of its tests, and together the parts
   # of a package take every name once. Every test runs there, also the ones at a terminal, which get a pseudo-console:
-  # each part says which tests it skipped, and the job `Windows` fails on one that Linux did not skip. A test of what
-  # Windows cannot have is not built there.
+  # each part says which tests it skipped, and the job `Windows` fails when they are not the ones that Linux skipped. A
+  # test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -314,7 +325,7 @@ jobs:
             $why = @($said[$test] -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(=== |--- )' } |
               ForEach-Object { $_.Trim() })[-1]
             "$test, skipped: $why"
-            Add-Content -Path skipped.txt -Value "$(($test -split ' ')[1])`t$why"
+            Add-Content -Path skipped.txt -Value "$test`t$why"
           }
           "$($skipped.Count) tests skipped."
       # What go said whole, for a failure that the lines above do not explain.
@@ -361,9 +372,9 @@ jobs:
             skipped.txt
           if-no-files-found: error
 
-  # The check that `master` requires: it passes only when every part did and no test was skipped on Windows that Linux
-  # did not skip, and hands Sonar one profile for all the parts. It waits for `check` too, which says what Linux
-  # skipped, and fails with no list from it. GitHub skips a job that waits for one that failed or was cancelled, and
+  # The check that `master` requires: it passes only when every part did and the tests that were skipped on Windows are
+  # the ones that Linux skipped, and hands Sonar one profile for all the parts. It waits for `check` too, which says
+  # what Linux skipped, and fails with no list from it. GitHub skips a job that waits for one that failed or was cancelled, and
   # takes a skipped job for one that passed, also where `master` requires it. So this one always runs, also in a run
   # that a person cancelled while the parts ran, and its first step fails it when the parts did not all pass: a
   # cancelled run then holds the merge.
@@ -391,17 +402,30 @@ jobs:
         with:
           name: skipped-linux
           path: linux
-      # A part writes each test that it skipped with why, after a tab, and with the line ends of Windows.
-      - name: No test is skipped on Windows that Linux did not skip
+      # A part writes each test that it skipped, with its package, and why after a tab, with the line ends of Windows.
+      # The count of each system is said, and a test that only one of the two skipped fails the job, as a part with no
+      # list does.
+      - name: Windows skipped the tests that Linux skipped, and no other
+        shell: bash
         run: |
+          for part in parts/*/; do
+            if [ ! -f "${part}skipped.txt" ]; then
+              echo "::error::$part has no list of the tests that it skipped"
+              exit 1
+            fi
+          done
           cat parts/*/skipped.txt | tr -d '\r' > skipped.txt
           cut -f 1 skipped.txt | LC_ALL=C sort > windows.txt
           echo "Windows skipped $(wc -l < windows.txt) tests, and Linux $(wc -l < linux/skipped.txt)."
-          only="$(LC_ALL=C comm -23 windows.txt linux/skipped.txt)"
-          if [ -n "$only" ]; then
-            while read -r test; do
-              echo "::error::$test was skipped on Windows and not on Linux: $(awk -F '\t' -v test="$test" '$1 == test { print $2; exit }' skipped.txt)"
-            done <<< "$only"
+          onlyWindows="$(LC_ALL=C comm -23 windows.txt linux/skipped.txt)"
+          onlyLinux="$(LC_ALL=C comm -13 windows.txt linux/skipped.txt)"
+          while read -r test; do
+            [ -z "$test" ] || echo "::error::$test was skipped on Windows and not on Linux: $(awk -F '\t' -v test="$test" '$1 == test { print $2; exit }' skipped.txt)"
+          done <<< "$onlyWindows"
+          while read -r test; do
+            [ -z "$test" ] || echo "::error::$test was skipped on Linux and not on Windows"
+          done <<< "$onlyLinux"
+          if [ -n "$onlyWindows$onlyLinux" ]; then
             exit 1
           fi
 
