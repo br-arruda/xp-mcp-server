@@ -106,6 +106,8 @@
   gives it, and a `fixup!`, `squash!` or `amend!` commit is squashed before the push.**
   _Source: owner's decision 2026-12-14: merges are made without squash, so every commit of a
   branch lands on `master` as it is_
+- **Write every script of the project, and every task of `mise.toml`, in nushell.**
+  _Source: owner's decision 2026-12-21; ADR-010_
 
 ## Quality
 - **A change reaches `master` only through a pull request whose jobs `check`, `SonarQube` and `Windows`
