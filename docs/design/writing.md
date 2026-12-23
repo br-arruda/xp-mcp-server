@@ -61,6 +61,8 @@ before a write, git itself is asked about the very paths it touches, also ignore
 one has a change that could not be committed. The content the write was made from is compared with the file again right
 before the new one takes its place; when it is another, the write is made again from what is there.
 
+While a file is waited for on Windows ([below](#a-file-that-another-program-has-open-on-windows)), a person may save it, so it is compared again before each new try, also when it is to be removed, when a join brings it and when a write is undone. A move looks again whether something came to be at its destination. What it moves is not compared: a save goes along with it, in the commit of the move.
+
 ## The lock
 
 The one lock of xp ([ADR-008](../decisions/ADR-008-writing-the-records.md)) is `flock` on `.git/xp-lock`, taken alone to
@@ -99,6 +101,8 @@ nobody changes it. Linux and macOS replace a file that is open, so there nothing
 git.
 
 Such programs hold a file for some tenths of a second, so 2 seconds let them end without making a person wait for one that stays open, which only they can close. A write waits under the lock, so another command waits as long. Trying for as long as the lock is waited for, or for a time that the person sets, was rejected for that reason: they would wait for nothing, with every other command waiting behind the lock.
+
+A save that is found during the wait has the write start again. The second time in one command, xp stops and names the file, so that a file that is saved again and again does not keep the lock taken. The `config.toml` of the host, an agent and the folder of a skill are not looked at again during the wait.
 
 ## The mode of a file on Windows
 
