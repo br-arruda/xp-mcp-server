@@ -2,11 +2,19 @@
 
 Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md), [ADR-010](../decisions/ADR-010-checks-releases-and-installation.md).
 
+## The commit of a write
+
+Each write of xp is one commit ([ADR-008](../decisions/ADR-008-writing-the-records.md)), of the paths it changed and no other, by the author `xp`. Its message says the project, the iteration, the item and what changed. xp commits with no signature, hook or conversion of line ends, whatever the git of the person is set to do; the hooks that the person accepted it calls by itself ([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)).
+
+A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the root. A command that was killed leaves the records readable, and the next one finishes or sets aside what it left.
+
 ## What was changed by hand
 
 What was changed by hand is committed first, apart from the write
 ([ADR-008](../decisions/ADR-008-writing-the-records.md)): by iteration, with each spike and its code in a commit of its
 own. A record with a problem waits for its correction and holds back no other.
+
+Putting the changes by hand inside the commit of the next write was rejected: the history would say that xp made them.
 
 ## The code of a spike that git ignores
 
@@ -34,12 +42,18 @@ hosts each got one, the default gives way to the other in the join, since nobody
 folder of code, such as `bin/` or `target/`: those go in the `.gitignore` of each spike. Nor does it take the folders
 back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
 
+The default has the usual names of secrets, dependencies and caches. A record is written also when the person ignores it. An organization, a repository or a project with a name that the default has, such as `node_modules`, is ignored by it: a new record made there by hand is committed only when xp writes it, and what xp creates is committed as any other.
+
+Keeping the default in `.git/info/exclude` or in the configuration of xp was rejected: it would not reach another host, and the person would not find it where git users look.
+
 ## A contradiction
 
 A contradiction is shown as a problem and refuses nothing ([ADR-008](../decisions/ADR-008-writing-the-records.md)). An
 open item in a closed iteration, a discarded one in an iteration that ended as finished and a done one with no date are
 in files that can be read whole, and the commands can correct the first: they finish or discard the item, or move it
 once it is pending.
+
+A contradiction that refuses a write, as a broken file does, was rejected: the person would be locked out of the commands that correct it, and what was changed by hand would not be committed.
 
 ## Before a file is replaced
 
@@ -58,6 +72,8 @@ lock of xp is taken in one place, `internal/lock`. On Linux and macOS it is `flo
 before, so that an xp of an earlier release and a later one, at work on the same machine, keep each other out. Two
 processes that write the same project wait for each other. One that waits more than 30 seconds gives up and changes
 nothing.
+
+A lock file created exclusively was rejected, because a crash leaves the lock behind.
 
 ## The lock of a folder
 
@@ -83,6 +99,8 @@ message says that it stopped midway and that the next command finishes it. The l
 nobody changes it. Linux and macOS replace a file that is open, so there nothing is tried again. What git writes is of
 git.
 
+Such programs hold a file for some tenths of a second, so 2 seconds let them end without making a person wait for one that stays open, which only they can close. A write waits under the lock, so another command waits as long. Trying for as long as the lock is waited for, or for a time that the person sets, was rejected for that reason: they would wait for nothing, with every other command waiting behind the lock.
+
 ## The mode of a file on Windows
 
 On Windows the mode of a file is in git alone ([ADR-008](../decisions/ADR-008-writing-the-records.md)). The folder there
@@ -99,4 +117,4 @@ commit of their own.
 
 ## A link
 
-A record that is a link is not written over, on any system ([ADR-008](../decisions/ADR-008-writing-the-records.md)). A write of a record that is a link is refused, and the file and the reason are said; the link is looked for where the change moves the file from. On Linux and macOS the folder says that a file is a link. Git on Windows checks a link out as a file that holds where it leads, unless Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be committed as where the link leads; there xp asks the index too, only of the files that hold no line break, as a link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one that a join brings is written as a file that holds where it leads when Windows does not let xp make a link.
+A record that is a link is not written over, on any system ([ADR-008](../decisions/ADR-008-writing-the-records.md)). A person put the link there, and what xp wrote would take its place as a plain file, so a write of a record that is a link is refused, and the file and the reason are said; the link is looked for where the change moves the file from. On Linux and macOS the folder says that a file is a link. Git on Windows checks a link out as a file that holds where it leads, unless Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be committed as where the link leads; there xp asks the index too, only of the files that hold no line break, as a link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one that a join brings is written as a file that holds where it leads when Windows does not let xp make a link.

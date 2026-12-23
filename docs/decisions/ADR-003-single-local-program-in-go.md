@@ -24,7 +24,7 @@ machine, because it is a single binary.
 - The language is Go, with the official MCP SDK, distributed as a single binary.
 - The program runs the `git` of the machine, for the records and for their remote (ADR-011). It opens no
   connection of its own. It also runs `ps` where there is no `/proc`.
-  It runs `pre-commit` only where the person accepted the hooks of the records (ADR-008): `xp setup`, which asks about its path, to
+  It runs `pre-commit` only where the person accepted the hooks of the records (ADR-012): `xp setup`, which asks about its path, to
   download them, and each write to run them, with no network.
 - It calls each program by its full path, the one that the person confirmed. The first project of a host asks,
   and the choice is kept in the file of the host (ADR-002). Any path that can be executed is valid, wherever it

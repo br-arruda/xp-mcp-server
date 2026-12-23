@@ -24,9 +24,12 @@ PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, whe
 
 ## An item
 
-An item is edited whole ([ADR-008](../decisions/ADR-008-writing-the-records.md)). It is refused when it changes a field
+`xp edit` opens the file of the item as it is, and what is saved is checked by the reader of the records, with no rules
+of its own. An item is edited whole ([ADR-008](../decisions/ADR-008-writing-the-records.md)). It is refused when it changes a field
 that xp writes, with the command that does it, when it changes more than the prose of a done or discarded item, and when
 the file is not the one that was opened any more.
+
+The fields in YAML, with the sections among them, and the prose apart, were replaced by this: the person saw the item in two pieces, in a form that is not the one of the file.
 
 ## A folder
 
@@ -49,6 +52,8 @@ reason above the text, in lines that start with `# xp: ` and are taken out when 
 them, when the person leaves it as it is, when what refused it is not in the text, and where there is no terminal. In a
 folder, the reasons are in the file they are about, and what is not of a record is named and stays in the copy, which is
 then kept with it.
+
+Opening the folder of the records itself, with a check after it, was rejected: another process would read and commit what is half done, and nothing could refuse it.
 
 ## An editor that does not wait
 

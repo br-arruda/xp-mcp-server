@@ -199,3 +199,4 @@ flowchart LR
 | [ADR-009](decisions/ADR-009-grammar-of-the-command-line.md) | The grammar of the command line |
 | [ADR-010](decisions/ADR-010-checks-releases-and-installation.md) | Checks, releases and installation |
 | [ADR-011](decisions/ADR-011-exchange-between-hosts.md) | The exchange of the records between hosts |
+| [ADR-012](decisions/ADR-012-checking-what-enters-the-records.md) | Checking what enters the records |

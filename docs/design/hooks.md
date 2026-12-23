@@ -1,6 +1,6 @@
 # The hooks of the records
 
-Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md).
+Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md).
 
 ## The two files that xp setup writes
 
@@ -13,6 +13,8 @@ before any hook runs with it. `xp setup` downloads nothing by what an earlier re
 that cannot be installed any more, and says which file it brought up to date. In a join, what an earlier release wrote
 gives way to any other version of the file. When the person ignores them they are only of that host: unlike the
 `.gitignore`, they keep no secret out, so xp commits neither, and `xp setup` says so.
+
+Having every write complete these files, as it does the `.gitignore`, was rejected: who does not want them would delete them each time.
 
 ## The fixed versions
 
@@ -29,6 +31,12 @@ in its `package.json` says, and adds the text that the release before wrote to t
 that every host gets the new one and is asked again. That question is the price of each change, so they are not changed
 more often than that.
 
+Other ways to keep the versions were rejected:
+
+- The Node of the system for the hook of the markdown, `system`: a host with no Node would have no hook, and neither would any Windows, where nodeenv takes none.
+- A robot that proposes each new version, as Dependabot: the project has none; it would find neither the file, which the binary carries under another name, nor the Node in it; and a new version asks every person again, so it is for a release to decide.
+- A test that fails once the line of Node is no longer supported: the build would break by the calendar, with no change of the code.
+
 ## What the hooks search and correct
 
 The searches (secrets, private keys, large files, marks of a conflict in a merge, names that Windows cannot have,
@@ -39,7 +47,7 @@ was tried, and the text compared as it is shown.
 
 ## When the hooks are in place
 
-The hooks are installed only where the person accepted them ([ADR-008](../decisions/ADR-008-writing-the-records.md)).
+The hooks are installed only where the person accepted them ([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)).
 They are downloaded before they are installed, so a failure of the network leaves no hook that would stop a commit. They
 count as in place only when the person accepted them and the hook that git would run there, with their configuration, is
 the one of pre-commit, a file that can be executed, or on Windows any file, since the folder there says of none that it
@@ -48,10 +56,12 @@ with one. A yes given before holds for what xp writes also then, and the hooks a
 with a `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothing in a commit made by hand, and
 `xp setup` says so.
 
+At no terminal nothing is installed without a flag. Who creates the repository is told once about `xp setup`.
+
 ## The files that the yes is for
 
 A yes to the hooks is for the files at the root that the person saw
-([ADR-008](../decisions/ADR-008-writing-the-records.md)), all but the `.gitignore`, which is of git only. They travel by
+([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)), all but the `.gitignore`, which is of git only. They travel by
 the remote and the hooks run with them: a hook in `.pre-commit-config.yaml` is a command, `.markdownlint-cli2.cjs` is a
 program, a script may be what a hook calls, and `.gitleaks.toml`, `.gitleaksignore` or `.gitattributes` may blind the
 search of secrets. So one that came from another host would act here with nobody looking.
@@ -79,6 +89,8 @@ search of secrets. So one that came from another host would act here with nobody
   its spike or concludes a merge of it. Those names go to the hooks with `.as-data` at the end, so they are searched as
   the rest, and obeyed by nothing.
 
+Keeping the hash of the accepted files in the `config.toml` of the host was rejected: it tells that one changed, and not what changed, which is what the person decides on.
+
 ## How a write goes through the hooks
 
 xp still commits with no hook of git. It calls `pre-commit run` itself, before it changes anything, in a repository
@@ -103,6 +115,10 @@ checked when they were written, and the defaults of the root.
 - When what was changed by hand is refused, the person takes the secret out, or writes `gitleaks:allow` in a line that
   has none.
 
+Two other ways were rejected. With the hook of git left on in the commits of xp, it would correct files that are already in the folder, what it refuses would have to be taken back, and the secret would stay in the objects of git. With only the search for secrets in the writes of xp, which takes half of the time, the markdown would be corrected only in the commits by hand.
+
+Not seen by the hooks: a secret in a binary file, or in the name of a file or of a project, and what the files at the root that the person accepted have the searches pass over.
+
 ## The limit of the hooks
 
 Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds at most
@@ -111,6 +127,8 @@ rest of a write on a slow machine is not counted as theirs: what git does under 
 none. Hooks that are themselves slower than that, as a loaded machine may make them, are still refused. The refusal for
 the time says first to try again, because the first run after a download is slower. Only `xp setup` downloads, also
 another version that the configuration came to ask for; with `--decline-hooks` it runs none.
+
+A write that downloads the hooks it needs was rejected: what another host changed in the configuration would bring programs to this one with nobody looking.
 
 ## What the hooks cost
 
@@ -125,6 +143,8 @@ pre-commit 4.7.0 and no Node in the `PATH` there, that hook could not be install
 installed and corrected a file; for macOS and Windows only the download of that version was seen to exist.
 
 ## On Windows
+
+No test of the project runs the real pre-commit, on Linux or on Windows; the tests run a stand-in for it. On 2026-12-23 the real one was run by hand on one Windows machine, with the Node of the fixed versions named in the file: the hooks were installed in 40 s, four writes passed in 4 to 8 s each, and a story with a made-up token was refused.
 
 What was proven on Windows with a stand-in for pre-commit: that `xp setup` offers and installs them, that a write runs
 them in a job, under the limit and with no lock handed on, and that a secret is refused. A line of `xp setup` to paste

@@ -117,7 +117,7 @@ tracks: what goes in sequence, and so what can go in parallel.
 
 **Every name can be checked out on Windows.** Records made on one system are checked out on every other, and
 Windows refuses some names ([design](../design/records.md#names-that-windows-cannot-have)): the same names that the hook `check-illegal-windows-names`
-of pre-commit-hooks refuses (ADR-008). No write of xp creates such a file or folder, on any system; the refusal names
+of pre-commit-hooks refuses (ADR-012). No write of xp creates such a file or folder, on any system; the refusal names
 the part of the path and the rule. One that is already there is still written, as the file of the person that it is.
 `xp check` tells each one, by the first part of its path that Windows refuses, and leaves out what git ignores, which
 goes to no other host; it is a problem to correct by renaming, and holds back no write.

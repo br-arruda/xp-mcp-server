@@ -32,7 +32,7 @@ that the places are the same on every system.
 - `[editor]` names the editor that xp opens, with `command`, a name that the `PATH` finds or a whole path, and `args`,
   which go before the file (ADR-003, [design](../design/editing.md#which-editor)). xp never writes it.
 - `[hooks]` has, by the folder of each repository of records, whether the person accepted its hooks on this host
-  (ADR-008). A no is kept too, so that nothing insists, and only `xp setup` asks again. Which files at the root the yes
+  (ADR-012). A no is kept too, so that nothing insists, and only `xp setup` asks again. Which files at the root the yes
   was for is kept in the `.git` of that repository ([design](../design/hooks.md#the-files-that-the-yes-is-for)).
 - A folder is a whole path of the system, or starts at `~` with a slash of the system: on Windows a whole path has its
   drive, and `~\` is taken as `~/` is. A relative one is refused, and the message says how a whole path starts on

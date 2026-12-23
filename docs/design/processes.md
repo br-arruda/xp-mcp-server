@@ -13,6 +13,10 @@ living git under the lock, the cleaning that git decides on after a write, and t
 `install-hooks` of `xp setup`. None of them was ever handed the lock on Linux or macOS either. The limits are the same
 on every system, and so is what xp says when one is reached.
 
+At the limit of the network Windows ends the tree at once, since it has no way to ask a tree to end. A git that is asked takes its own lock files away, and one that ends at once may leave them, which the next command meets as those of any git that was killed.
+
+A library of git in place of the program was not adopted: the person uses the same repository with git, whose locks and rules xp has to share.
+
 ## A limit on Linux and macOS
 
 On Linux and macOS a program that runs under a limit, and only such a one, has a group of processes of its own, with no
@@ -39,6 +43,14 @@ open, with other files, after xp ended. Where Windows refuses xp that job, all i
 
 The editor is outside the job of xp, and with it outside the jobs around xp, up to the first that lets no program leave.
 
+What xp started in its job ends with it also when xp ends well. xp waits for each program that it starts, the cleaning of git too, so only what one of them left at work in the background is cut short there.
+
+Other ways to end what xp started on Windows were weighed:
+
+- xp itself in a job in place of the job of each program — not adopted so, and since 2026-12-23 adopted beside it: a limit still needs a job for each command, since ending the job of xp ends xp, and the editor that the person leaves open after `xp edit` has to be started outside it.
+- Each program started inside the job of its command by a call of the system, in place of the start that Go has — not adopted: it is the whole start of a program written again, its pipes, its environment and its command line, and a program that xp starts with no job of a command, as the cleaning of git, would still be left.
+- `taskkill /T` at a limit — rejected: it is one more program to call, it took 58 to 117 ms where the job took 5, and it does nothing for an xp that was killed.
+
 ## The cleaning of git after a write
 
 The cleaning that git decides on after a write is started after the lock was given back, with no lock and in no job of a
@@ -63,6 +75,22 @@ thousand times, and after most writes git would do nothing.
   editor or of a terminal from one that a killed program left, and end the one of the records or wait for it. Whoever
   started it, a git that runs is never taken for one that holds no lock.
 
+xp waits for another git at work in the repository, and removes only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and says how to go on.
+
+xp does not read the memory of another process, on any system, by no call of the system and no tool that does it for xp: a right to read the other programs of the person is one that a program that spies asks for. It reads only what the system publishes about the processes that run, and that is not the same everywhere. On Linux `/proc` says where each git works. On macOS xp asks `ps` only for the names. Windows says where a git works, with what arguments and variables, only to who opens the process to read its memory. So on macOS and on Windows a git of another repository, or of an editor that runs git by itself, keeps a lock left behind: xp then waits in vain for the whole limit and refuses.
+
+Other ways to know which git holds a lock on Windows were rejected:
+
+- Reading where a git works, its folder or its command line, from the memory of the process: xp reads the memory of no other process.
+- Telling a git that a killed xp left from the others by the number of who started it, which each xp would write in the records: Windows may give the number of a process that ended to another, so a git of the person could be taken for one that never ran, and its lock taken away. For the same reason the name that a refusal gives of who started a git is the one of the process that has that number now.
+- `tasklist.exe` to list the gits: it is one more program to start, which takes tens of milliseconds there, and its output is translated into the language of the system.
+
+## When xp is killed
+
+On Linux and macOS nothing ends with xp. What a write starts takes the lock of xp along, so what outlives an xp that was killed still keeps the next command waiting, and the records are safe. Its limit is gone with xp: a hook that hangs keeps the lock, so each next command waits for it and gives up, until a person ends the hook. The git of the network takes no lock along, and goes on by itself. No run showed either.
+
+On Windows what xp started ends with it, except the editor ([the jobs](#the-jobs-on-windows)). Having the same on Linux and macOS was not tried: Linux has a signal for the death of who started a program, which reaches that program alone and not the tree, and macOS has none, so it would take a process that watches.
+
 ## When xp is killed on Windows
 
 When xp is killed on Windows, the system frees its lock and closes its jobs in no order that it promises, and a tree
@@ -74,6 +102,8 @@ found as one that a person made meanwhile. And what the tree leaves when it ends
 leaves. With the hooks, the folder of the check cannot be removed while a hook of the killed xp still has it open, so
 one command may fail then with the error of the system, having changed nothing.
 
+This was reasoned from the code and proven by no run, since no test makes the window happen; nothing closes it.
+
 ## A program left suspended
 
 An xp that is killed on Windows between the start of a program and the job of its command leaves that program suspended
@@ -81,3 +111,5 @@ An xp that is killed on Windows between the start of a program and the job of it
 release before that job, such a program outlives xp and does not end by itself: it runs nothing, it holds its working
 folder, most often one of the repository of the records, so that Windows lets nobody rename or remove that folder, and
 when it is a git, a command that meets a lock left behind finds it among the processes.
+
+In the CI, tests that kill commands at random met a `git.exe` still there after the whole limit, [started by a process that no longer ran](https://github.com/br-arruda/xp-mcp-server/actions/runs/51284343212/job/158419477920); no run showed it suspended, which was reasoned from the code. A test on Windows now kills an xp in that instant and looks for what is left.

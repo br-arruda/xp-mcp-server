@@ -21,7 +21,7 @@ and a part fails on a skip that names no story that brings its test there, of wh
 a terminal are left; a test of what Windows cannot have is built only for the other systems; and the lint also reads
 the code that only Windows builds; and on 2026-12-22: a release also holds a zip of `xp.exe` for Windows on amd64,
 which mise takes there by the same lines, and the job `build` hands over every file that the checksums name; and on
-2026-12-23: the hooks of the records are offered on Windows (ADR-008), so their tests run there, and only the tests of
+2026-12-23: the hooks of the records are offered on Windows (ADR-012), so their tests run there, and only the tests of
 a terminal skip; and on 2026-12-23: the scripts of the project are nushell, so every task of mise runs in it, and a part
 on Windows runs `mise run lint`; and on 2026-12-23: the tests at a terminal get a pseudo-terminal of the system, with no
 `script`, so they run on Windows and can run on macOS, and the job `Windows` fails when the tests that were skipped
@@ -120,7 +120,7 @@ from `master` with a changelog, and for the installation with mise from the rele
   `~/.claude/skills/<name>`, with the records and their hooks, or alone with `--only skill`, which needs no
   repository. On Windows, where only an administrator or the Developer Mode makes a link, it copies the skill into
   both folders and an update replaces both, with no link of any kind; the hooks of the records are asked about there
-  as everywhere (ADR-008). A skill folder with a file that another program has
+  as everywhere (ADR-012). A skill folder with a file that another program has
   open, or an agent file open there, is waited for 2 seconds and then named, and the skill of before stays whole
   (ADR-008, [design](../design/writing.md#a-file-that-another-program-has-open-on-windows) and
   [design](../design/installation.md#a-skill-that-another-program-has-open)). Run again, it says what was already in place and what it changed. It marks the folder it
