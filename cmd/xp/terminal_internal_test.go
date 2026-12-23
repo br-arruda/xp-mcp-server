@@ -6,27 +6,55 @@ import (
 	"testing"
 )
 
-func TestWhereTERMSaysNothingOnlyAConsoleThatObeysTheSequencesIsATerminal(t *testing.T) {
+func TestAConsoleOfWindowsIsATerminalOnlyWhenItObeysTheSequencesWhateverTERMSays(t *testing.T) {
 	for _, one := range []struct {
 		kind      string
 		isConsole bool
 		want      bool
+		wantAsked bool
 	}{
-		{"xterm-256color", false, true},
-		{"xterm-256color", true, true},
-		{"", true, true},
-		{"", false, false},
-		{"dumb", true, false},
-		{"dumb", false, false},
+		{"xterm-256color", false, false, true},
+		{"xterm-256color", true, true, true},
+		{"", true, true, true},
+		{"", false, false, true},
+		{"dumb", true, false, false},
+		{"dumb", false, false, false},
 	} {
 		asked := false
-		got := showsStyle(one.kind, func() bool {
+		got := showsStyle("windows", one.kind, func() bool {
 			asked = true
 			return one.isConsole
 		})
-		if got != one.want || asked != (one.kind == "") {
-			t.Errorf("with TERM=%q and a console that obeys the sequences %v: a terminal %v, the console asked %v; want %v, and the console asked only with no TERM",
-				one.kind, one.isConsole, got, asked, one.want)
+		if got != one.want || asked != one.wantAsked {
+			t.Errorf("on Windows with TERM=%q and a console that obeys the sequences %v: a terminal %v, the console asked %v; want %v and %v",
+				one.kind, one.isConsole, got, asked, one.want, one.wantAsked)
+		}
+	}
+}
+
+func TestOnAnotherSystemTERMSaysWhatIsATerminalAndTheConsoleIsAskedOnlyWithNone(t *testing.T) {
+	for _, system := range []string{"linux", "darwin"} {
+		for _, one := range []struct {
+			kind      string
+			isConsole bool
+			want      bool
+		}{
+			{"xterm-256color", false, true},
+			{"xterm-256color", true, true},
+			{"", true, true},
+			{"", false, false},
+			{"dumb", true, false},
+			{"dumb", false, false},
+		} {
+			asked := false
+			got := showsStyle(system, one.kind, func() bool {
+				asked = true
+				return one.isConsole
+			})
+			if got != one.want || asked != (one.kind == "") {
+				t.Errorf("on %s with TERM=%q and a console that obeys the sequences %v: a terminal %v, the console asked %v; want %v, and the console asked only with no TERM",
+					system, one.kind, one.isConsole, got, asked, one.want)
+			}
 		}
 	}
 }
