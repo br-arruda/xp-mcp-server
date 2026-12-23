@@ -61,22 +61,37 @@ func isEarlierDefault(name string, text []byte) bool {
 	return slices.ContainsFunc(rootFiles, func(file rootFile) bool { return file.name == name && slices.Contains(file.earlier, string(text)) })
 }
 
-// bringUpToDate writes the default over what an earlier release of xp wrote, which nobody changed since. Where the
-// person accepted the hooks, they are asked again, as for any other change of these files.
-func (w writer) bringUpToDate() error {
+// HasEarlierDefault answers whether a file at the root is still as an earlier release of xp wrote it, so that the next
+// write, or Prepare, writes the default of this release over it.
+func (s Store) HasEarlierDefault() bool {
+	return slices.ContainsFunc(rootFiles, func(file rootFile) bool {
+		there, err := s.unlocked().look(file.name)
+		return err == nil && there.isEarlierDefault(file.name)
+	})
+}
+
+func (c content) isEarlierDefault(name string) bool {
+	return strings.HasPrefix(c.mode, "100") && isEarlierDefault(name, c.text)
+}
+
+// bringUpToDate writes the default over what an earlier release of xp wrote, which nobody changed since, and answers
+// the names of those files. Where the person accepted the hooks, they are asked again, as for any other change of
+// these files.
+func (w writer) bringUpToDate() (brought []string, err error) {
 	w = w.whole()
 	for _, file := range rootFiles {
 		there, err := w.look(file.name)
 		if err != nil {
-			return err
+			return brought, err
 		}
-		if strings.HasPrefix(there.mode, "100") && isEarlierDefault(file.name, there.text) {
+		if there.isEarlierDefault(file.name) {
 			if err := w.put(file.name, there, content{mode: there.mode, text: []byte(file.text)}); err != nil {
-				return err
+				return brought, err
 			}
+			brought = append(brought, file.name)
 		}
 	}
-	return nil
+	return brought, nil
 }
 
 // writeRoot never writes over what is in the folder: only where there is nothing the default is written.
@@ -189,8 +204,9 @@ func (s Store) Exists() bool {
 	return err == nil
 }
 
-// Prepared are the files that Prepare wrote, and those that the person ignores, which go to no other host.
-type Prepared struct{ Written, Ignored []string }
+// Prepared are the files that Prepare wrote, those that it brought up to date from what an earlier release of xp
+// wrote, and those that the person ignores, which go to no other host.
+type Prepared struct{ Written, UpToDate, Ignored []string }
 
 // Prepare completes the repository with what is missing, because a person asked for it. It leaves nothing to tell
 // about the creation.
@@ -203,10 +219,12 @@ func (s Store) Prepare() (done Prepared, err error) {
 		if err := w.refuseLaterModel(); err != nil {
 			return err
 		}
-		if err := w.bringUpToDate(); err != nil {
+		// They are written before the person is asked, who then answers once. What a try that is done again wrote counts too.
+		brought, err := w.bringUpToDate()
+		done.UpToDate = append(done.UpToDate, brought...)
+		if err != nil {
 			return err
 		}
-		// They are written before the person is asked, who then answers once. What a try that is done again wrote counts too.
 		now, err := w.writeRoot(true)
 		done.Written = append(done.Written, now...)
 		if err != nil {

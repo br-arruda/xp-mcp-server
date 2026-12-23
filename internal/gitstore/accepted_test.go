@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -306,11 +307,14 @@ func TestSetupBringsTheHooksThatAnEarlierReleaseWroteUpToDateAndCommitsThemOnlyA
 	for name, earlier := range earlierHooks {
 		t.Run(name, func(t *testing.T) {
 			store, root, preCommit := withEarlierHooks(t, earlier.text)
+			if !store.HasEarlierDefault() {
+				t.Error("HasEarlierDefault() = false before Prepare, want what waits to be brought up to date told")
+			}
 
-			_, err := store.Prepare()
+			prepared, err := store.Prepare()
 
-			if _, waits := errors.AsType[gitstore.OtherHooks](err); !waits {
-				t.Errorf("Prepare() error = %v, want that the hooks are not the ones that the person accepted", err)
+			if _, waits := errors.AsType[gitstore.OtherHooks](err); !waits || !slices.Equal(prepared.UpToDate, []string{hooksFile}) || store.HasEarlierDefault() {
+				t.Errorf("Prepare() = %+v, %v, want %s brought up to date, and that the hooks are not the ones that the person accepted", prepared, err, hooksFile)
 			}
 			checkContent(t, root, "../../"+hooksFile, currentHooks)
 			checkCommits(t, root, "the hooks of the person M .pre-commit-config.yaml")
@@ -344,8 +348,11 @@ func TestHooksThatAPersonChangedFromWhatAnEarlierReleaseWroteStayAsTheyAre(t *te
 			configureHooks(t, root, earlier.text+"# mine")
 
 			mustWrite(t, store, "more", story, before+"more\n")
-			prepare(t, store)
+			prepared, err := store.Prepare()
 
+			if err != nil || len(prepared.UpToDate) > 0 || store.HasEarlierDefault() {
+				t.Errorf("Prepare() = %+v, %v, want nothing brought up to date", prepared, err)
+			}
 			checkContent(t, root, "../../"+hooksFile, earlier.text+"# mine\n")
 		})
 	}

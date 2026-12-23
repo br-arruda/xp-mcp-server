@@ -33,9 +33,12 @@ func (s Store) preCommit(command string, args ...string) error {
 // HasHooksFile answers whether there is a configuration that says which hooks there are. One that is a link leads to
 // what the person is not shown.
 func (s Store) HasHooksFile() bool {
-	info, err := os.Lstat(filepath.Join(s.root, hooksFile))
+	info, err := os.Lstat(s.HooksFile())
 	return err == nil && info.Mode().IsRegular()
 }
+
+// HooksFile is where the person changes what the hooks are.
+func (s Store) HooksFile() string { return filepath.Join(s.root, hooksFile) }
 
 // HasHooks answers whether the hook that git runs at a commit of the person is the one of pre-commit. The folder of
 // Windows says of no file that it can be executed, and git runs there a hook that is a file.
