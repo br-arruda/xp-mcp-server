@@ -39,16 +39,15 @@ machine, because it is a single binary.
   console window (`CREATE_NO_WINDOW`) and hidden: an assistant starts the server with no console, and Windows would open
   a window for each console program, where what it asked would wait unseen.
 - The editor is not one of the programs that xp confirms: the person names it, in the table `[editor]` of the file of
-  the host, with `command` and `args`, or else in `VISUAL`, or else in `EDITOR`, as git and chezmoi read them. xp
-  starts it itself, with `exec.Command` and no shell, on every system, with the path of the file after the arguments.
-  The value of the variable is the program when its whole value is one, and otherwise words that xp splits at the
-  spaces outside quotes; nothing else in it is read. On Windows a `.cmd` or a `.bat` can be started only by `cmd.exe`:
-  xp writes the line, `cmd.exe /d /v:off /s /c ""<program>" "<arg>" "%XP_EDITED_FILE%""`, given as it is through
-  `SysProcAttr.CmdLine`, with the path of the file in that variable, and refuses an argument with a `%`, a `"` or a
-  line break, or that ends in `\`, and a program whose path has a `%`. `cmd.exe` is the one of `SystemRoot`. The step
+  the host, with `command` and `args`, or else in `VISUAL`, or else in `EDITOR`, as git and chezmoi read them
+  ([design](../design/editing.md#which-editor)). xp
+  starts it itself, with no shell, on every system, with the path of the file after the arguments.
+  On Windows a `.cmd` or a `.bat` can be started only by `cmd.exe`:
+  xp writes the line, with the path of the file in a variable
+  ([design](../design/editing.md#how-the-editor-is-started)). The step
   that `xp setup` prints to open a file of settings names that editor, quoted for the shell of the system, or `vi`, or
-  `notepad` on Windows, when none is named or the one named cannot be started. On Windows the line is for PowerShell,
-  Windows PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, when the program is quoted. A `sh` that an older xp confirmed stays
+  `notepad` on Windows, when none is named or the one named cannot be started
+  ([design](../design/editing.md#the-step-that-xp-setup-prints)). A `sh` that an older xp confirmed stays
   in the file, is read and is not used.
 - Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
   that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
@@ -96,10 +95,7 @@ machine, because it is a single binary.
 - The binaries come from cross-compilation, with no cgo.
 - The forms add 2.5 MiB to the binary of a release, from 11.8 to 14.3, and nothing to the start of a command that asks nothing.
 - `glamour` adds 9.6 MiB to it, up to 23.9, and 13 ms to the start of every command, `xp mcp` too, on the machine where it was
-  measured: from 5 to 18 ms for `xp --version`, and from 26 to 38 ms for `xp mcp` until its first answer. Of these, 11 ms are of
-  `chroma`, which colors code and reads all its languages and styles as the program starts, whether they are used or not; no version
-  of it up to 2.27.0 does otherwise. `go-runewidth`, which cost more than that in other versions, builds its table only when it is needed
-  since the one that the forms already brought, and so is not pinned.
+  measured ([design](../design/command-line.md#what-the-libraries-cost)).
 - `lipgloss`, which the forms and `glamour` need, runs `tmux info` as the program starts, with the `tmux` of the `PATH`, when the output is a
   terminal inside tmux and `COLORTERM` does not say `truecolor`. It is one of the two programs that xp runs and nobody confirmed; the library has no way
   to turn it off. `xp mcp` does not run it, because its output is not a terminal.

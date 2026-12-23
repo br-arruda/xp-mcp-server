@@ -1,6 +1,26 @@
 # Editing the records in an editor
 
-Supports [ADR-008](../decisions/ADR-008-writing-the-records.md).
+Supports [ADR-003](../decisions/ADR-003-single-local-program-in-go.md), [ADR-008](../decisions/ADR-008-writing-the-records.md).
+
+## Which editor
+
+The person names the editor in the table `[editor]` of the file of the host, or else in `VISUAL`, or else in `EDITOR`
+([ADR-003](../decisions/ADR-003-single-local-program-in-go.md)). The value of the variable is the program when its whole
+value is one, and otherwise words that xp splits at the spaces outside quotes; nothing else in it is read.
+
+## How the editor is started
+
+xp starts the editor itself, with `exec.Command` and no shell, on every system, with the path of the file after the
+arguments. On Windows a `.cmd` or a `.bat` can be started only by `cmd.exe`: xp writes the line,
+`cmd.exe /d /v:off /s /c ""<program>" "<arg>" "%XP_EDITED_FILE%""`, given as it is through `SysProcAttr.CmdLine`, with
+the path of the file in that variable, and refuses an argument with a `%`, a `"` or a line break, or that ends in `\`,
+and a program whose path has a `%`. `cmd.exe` is the one of `SystemRoot`.
+
+## The step that xp setup prints
+
+The step that `xp setup` prints to open a file of settings names the editor
+([ADR-003](../decisions/ADR-003-single-local-program-in-go.md)). On Windows the line is for PowerShell, Windows
+PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, when the program is quoted.
 
 ## A folder
 
