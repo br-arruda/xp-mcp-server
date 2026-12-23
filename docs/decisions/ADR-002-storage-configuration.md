@@ -30,23 +30,24 @@ that the places are the same on every system.
 - `[projects."<organization>/<repository>/<project>"]` gives another `folder`, with its own `remote`,
   to one project.
 - `[editor]` names the editor that xp opens, with `command`, a name that the `PATH` finds or a whole path, and `args`,
-  which go before the file (ADR-003). xp never writes it.
+  which go before the file (ADR-003, [design](../design/editing.md#which-editor)). xp never writes it.
 - `[hooks]` has, by the folder of each repository of records, whether the person accepted its hooks on this host
   (ADR-008). A no is kept too, so that nothing insists, and only `xp setup` asks again. Which files at the root the yes
-  was for is kept in the `.git` of that repository.
+  was for is kept in the `.git` of that repository ([design](../design/hooks.md#the-files-that-the-yes-is-for)).
 - A folder is a whole path of the system, or starts at `~` with a slash of the system: on Windows a whole path has its
   drive, and `~\` is taken as `~/` is. A relative one is refused, and the message says how a whole path starts on
   that system.
 - On Windows two folders whose names differ only in the case of their letters are one, unless the system says, of two
-  that exist, that they are not: a key of `[hooks]` answers for its folder in any case. A key that xp wrote is read
-  back as the same key, whatever its marks, so an answer given again changes that key and adds none.
+  that exist, that they are not: a key of `[hooks]` answers for its folder in any case
+  ([design](../design/host.md#the-keys-of-hooks)).
 - It is read again at each command and at each call of a tool. What is wrong in it is refused with its
   line, and xp never falls back to the default place.
 - The address of the remote becomes the `origin` of the repository of the records.
 - When xp writes a table, every other byte stays, comments and line ends included, and a link stays a link.
-  It replaces the file at once, under a lock of the folder of the file, since the file itself is replaced. Windows
-  locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays. When another program has the
-  file open there, it is waited for 2 seconds and then named, and the file of before stays whole (ADR-008). A broken file, or a table written in a way that xp does not
+  It replaces the file at once, under a lock of the folder of the file, since the file itself is replaced
+  ([design](../design/writing.md#the-lock-of-a-folder)). When another program has the
+  file open on Windows, it is waited for 2 seconds and then named, and the file of before stays whole (ADR-008,
+  [design](../design/writing.md#a-file-that-another-program-has-open-on-windows)). A broken file, or a table written in a way that xp does not
   recognize, is refused and not written, and the message says what to write by hand; so does a lock that cannot be
   opened, as in a folder that cannot be written on Windows.
 

@@ -1,6 +1,6 @@
 # Writing the records on one host
 
-Supports [ADR-008](../decisions/ADR-008-writing-the-records.md).
+Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md).
 
 ## The code of a spike that git ignores
 
@@ -29,6 +29,11 @@ Windows it is `LockFileEx` on one byte far past the end of the same file, freed 
 bytes it covers to who reads or writes them through another handle, so it covers none that a file has. Every lock of xp
 is taken in one place, `internal/lock`. On Linux and macOS it is `flock` on the same files and folders as before, so
 that an xp of an earlier release and a later one, at work on the same machine, keep each other out.
+
+## The lock of a folder
+
+The file of the host is replaced under a lock of its folder ([ADR-002](../decisions/ADR-002-storage-configuration.md)).
+Windows locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays.
 
 ## A file that another program has open on Windows
 

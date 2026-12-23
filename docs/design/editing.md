@@ -1,6 +1,6 @@
 # Editing the records in an editor
 
-Supports [ADR-003](../decisions/ADR-003-single-local-program-in-go.md), [ADR-008](../decisions/ADR-008-writing-the-records.md).
+Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-003](../decisions/ADR-003-single-local-program-in-go.md), [ADR-008](../decisions/ADR-008-writing-the-records.md).
 
 ## Which editor
 

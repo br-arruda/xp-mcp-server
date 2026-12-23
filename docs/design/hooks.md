@@ -1,6 +1,6 @@
 # The hooks of the records
 
-Supports [ADR-008](../decisions/ADR-008-writing-the-records.md).
+Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md).
 
 ## The two files that xp setup writes
 
