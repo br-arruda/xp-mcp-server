@@ -243,7 +243,7 @@ jobs:
         run: |
           $module = 'github.com/br-arruda/xp-mcp-server/internal'
           $processes = "$module/lock TestHolderProcess", "$module/tree TestChainProcess", "$module/tree TestXPProcess",
-            "$module/core TestProcessOfARole", "$module/gitstore TestSyncProcess", "$module/gitstore TestWriterProcess"
+            "$module/tree TestLockHandleProcess", "$module/core TestProcessOfARole", "$module/gitstore TestSyncProcess", "$module/gitstore TestWriterProcess"
           $said = @{}
           $ended = @{}
           foreach ($line in Get-Content tests.json) {
