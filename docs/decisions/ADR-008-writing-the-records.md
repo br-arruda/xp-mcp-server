@@ -173,11 +173,11 @@ saved after it looked. The records must be readable at every moment, and nobody'
     background; on Linux and macOS that goes on. `pre-commit run` is started so too, and each hook that it starts
     is in its job, which ends whole at the 20 seconds; a test starts a program as the hooks are started, under the
     lock, and the program does not find the file of the lock among its own handles.
-    Between its start and that job a program is in no job of a command, and an xp that was killed there would leave
-    it suspended for good, with nobody to resume it: a git that never ran. So xp itself is in a job of its own, which
-    only it holds, from before the first program that it calls, in `internal/program`. A program is born in the job
-    of who starts it, and the job of each command is inside that one, so Windows ends with xp, killed or not, all
-    that xp started, at whatever moment. The editor alone is started outside that job: it may be a window that the
+    Between its start and that job a program is in no job of a command, and an xp that was killed there would leave it
+    suspended for good, with nobody to resume it: a git that never ran. So xp itself is in a job of its own, which
+    only it holds, from before the first program that `program.Command` starts. A program is born in the job of who
+    starts it, and the job of each command is inside that one, so Windows ends with xp, killed or not, all that xp
+    starts from then on, at whatever moment. The editor alone is started outside that job: it may be a window that the
     person keeps open, with other files, after xp ended. Where Windows refuses xp that job, all is as without it.
   - Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked
     takes its own lock files away, and one that ends at once may leave them, which the next command meets as those
@@ -340,23 +340,22 @@ saved after it looked. The records must be readable at every moment, and nobody'
   there by the project; what they take there to download and to run was not measured. A line of `xp setup` to paste
   that confirms pre-commit and then accepts the hooks is written for PowerShell without `&&`, which Windows
   PowerShell 5.1 has not.
-- An xp that is killed on Windows between the start of a program and the job of its command leaves that program
-  suspended, and Windows ends it with xp, in whose own job it was born. Go starts no program inside a job of its
-  choice, so the program is still put in the job of its command after its start. Where Windows refused xp its own
-  job, and with an xp of a release before that job, such a program stays in no job until the person ends it: it runs
-  nothing, it holds its working folder, which is one of the repository of the records, so that Windows lets nobody
-  rename or remove that folder, and when it is a git, every later command finds it among the processes. On a slow
-  runner of the CI two tests that kill commands at random each met, once, a `git.exe` that was still there after
-  the whole limit, ten seconds in one and the minute of the tests in the other. The run named it only by its number,
-  so that it was such a git was reasoned from the code and proven by no run. A test on Windows now kills an xp in
-  that instant and looks for what is left.
+- An xp that is killed on Windows between the start of a program and the job of its command, which Go cannot start it
+  in, leaves that program suspended, and Windows ends it with xp, in whose own job it was born. Where Windows refused
+  xp its own job, and with an xp of a release before that job, such a program stays in no job until the person ends
+  it: it runs nothing, it holds its working folder, which is one of the repository of the records, so that Windows
+  lets nobody rename or remove that folder, and when it is a git, every later command finds it among the processes. In
+  the CI, tests that kill commands at random met a `git.exe` still there after the whole limit,
+  [started by a process that no longer ran](https://github.com/br-arruda/xp-mcp-server/actions/runs/51284343212/job/158419477920);
+  no run showed it suspended, which was reasoned from the code. A test on Windows now kills an xp in that instant and
+  looks for what is left.
 - On Windows any git that runs keeps a lock left behind, also one of another repository or of an editor that runs
   git by itself: xp then waits in vain for the whole limit and refuses, naming that git. That is the price of
   reading no other process. The name of who started a git is the one of the process that has that number now:
   Windows may give the number of a process that ended to another.
-- On Windows whatever xp started ends when xp ends, also when it ends well. xp waits for each program that it
+- On Windows what xp started in its job ends when xp ends, also when it ends well. xp waits for each program that it
   starts, the cleaning of git too, so only what one of them left at work in the background is cut short there; the
-  editor is outside the job of xp.
+  editor is outside the job of xp, and now also outside every job around xp that lets a program leave it.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the
