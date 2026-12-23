@@ -34,11 +34,9 @@ func onANewHostWith(t *testing.T, preCommit standin.Play) (checkout, root, calls
 	// Only these are found, so that the pre-commit of who runs the tests is never called. A link to a program of
 	// Windows does not find what is installed beside it.
 	git := gittest.GitOfItsOwn(t, folder)
-	for _, name := range []string{"sh", "script"} {
-		if path, err := exec.LookPath(name); err == nil && runtime.GOOS != "windows" {
-			if err := os.Symlink(path, filepath.Join(folder, name)); err != nil {
-				t.Fatal(err)
-			}
+	if path, err := exec.LookPath("sh"); err == nil && runtime.GOOS != "windows" {
+		if err := os.Symlink(path, filepath.Join(folder, "sh")); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if preCommit != nil {
@@ -123,11 +121,10 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 
 	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
-	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp-backlog\" of xp development build",
-		" in "+filepath.Join(home, ".agents", "skills", "xp-backlog")+"\n",
-		"Linked the skill from "+filepath.Join(home, ".claude", "skills", "xp-backlog")+"\nInstalled the skill \"xp\" of xp development build",
-		" in "+filepath.Join(home, ".agents", "skills", "xp")+"\n",
-		"Linked the skill from "+filepath.Join(home, ".claude", "skills", "xp")+"\n")
+	// The binary at the terminal says the commit it was built from, which a run in the test does not.
+	built := regexp.MustCompile(` \(commit [0-9a-f]+, tree (clean|modified)\)`)
+	seen = built.ReplaceAllString(seen, "")
+	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed")+skillLines(home, "xp-backlog", "Installed")+skillLines(home, "xp", "Installed"))
 	checkSeen(t, seen, status, 0, root, "gitleaks, pre-commit-hooks and markdownlint-cli2", "a second longer", "[y/N]", "pre-commit ["+preCommitOf(t)+"]: ",
 		"Created the repository of the records in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
 	checkCalls(t, calls, root+downloadsShown, root+" install")
@@ -140,12 +137,11 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 	}
 
 	seen, status = atATerminal(t, checkout, "", "setup")
-	// The binary at the terminal says the commit it was built from, which a run in the test does not.
-	seen = regexp.MustCompile(` \(commit [0-9a-f]+, tree (clean|modified)\)`).ReplaceAllString(seen, "")
+	seen = built.ReplaceAllString(seen, "")
 
 	want := skillInPlace(home, "xp") + "Already there: the repository of the records in " + root + "\nAlready there: .gitignore\nAlready there: .pre-commit-config.yaml\n" +
 		"Already there: .markdownlint.yaml\nAlready there: the hooks on this machine\nAll is in place.\n"
-	if seen != want || status != 0 {
+	if seen != asAtATerminal(want) || status != 0 {
 		t.Errorf("the second time printed %q with exit status %d, want %q", seen, status, want)
 	}
 	// The configuration may have changed since, and need another version of a hook.

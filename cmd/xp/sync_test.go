@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -173,7 +172,6 @@ func TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty(t *testi
 }
 
 func TestInATerminalTheCommitIsALinkBehindItsShortName(t *testing.T) {
-	script := scriptOfATerminal(t)
 	t.Setenv("TERM", "xterm")
 	checkout, remote, on := hosts(t)
 	on("here")
@@ -187,13 +185,11 @@ func TestInATerminalTheCommitIsALinkBehindItsShortName(t *testing.T) {
 	createStory(t, checkout, "From here")
 	back()
 
-	cmd := exec.Command(script, "--quiet", "--return", "--command", binary+" sync", os.DevNull)
-	cmd.Dir = checkout
-	output, err := cmd.CombinedOutput()
+	seen, status := atATerminal(t, checkout, "", "sync")
 
 	link := `\x1b\]8;;https://git\.example\.com/acme/records/commit/[0-9a-f]{40}\x1b\\[0-9a-f]{7,}\x1b\]8;;\x1b\\`
-	if want := regexp.MustCompile(`there: commit ` + link + `; here: commit ` + link + `\)`); err != nil || !want.Match(output) {
-		t.Errorf("xp sync in a terminal printed %q (%v), want %s", output, err, want)
+	if want := regexp.MustCompile(`there: commit ` + link + `; here: commit ` + link + `\)`); status != 0 || !want.MatchString(seen) {
+		t.Errorf("xp sync in a terminal printed %q with exit status %d, want %s", seen, status, want)
 	}
 }
 

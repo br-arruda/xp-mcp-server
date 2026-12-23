@@ -1,11 +1,7 @@
 package main_test
 
 import (
-	"bytes"
-	"context"
-	"io"
 	"os"
-	"os/exec"
 	"reflect"
 	"regexp"
 	"runtime"
@@ -13,7 +9,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -427,10 +422,15 @@ func TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag(t *testing.T) {
 			t.Errorf("xp create %v: printed %q, error output %q, exit status %d; want nothing, %q and 2", run.args, stdout, stderr, status, run.says)
 		}
 	}
-	if seen, status := atATerminal(t, checkout, "", "create story < /dev/null"); status != 2 || !strings.Contains(seen, "needs <title>\n") {
+	if seen, status := atATerminalWithNoInput(t, checkout, "create story"); status != 2 || !strings.Contains(seen, "needs <title>\n") {
 		t.Errorf("with the input of a program: %q, exit status %d", seen, status)
 	}
-	for _, kind := range []string{"dumb", ""} {
+	kinds := []string{"dumb", ""}
+	if runtime.GOOS == "windows" {
+		// A console sets no TERM, and the form is drawn at it.
+		kinds = []string{"dumb"}
+	}
+	for _, kind := range kinds {
 		t.Setenv("TERM", kind)
 		seen, status := atATerminal(t, checkout, "", "create story --interactive")
 		if want := `--interactive cannot draw at a terminal with TERM="` + kind + `"; leave it out, and give`; status != 2 || !strings.Contains(seen, want) {
@@ -451,48 +451,6 @@ func TestWithNoOpenIterationNothingIsAsked(t *testing.T) {
 	if want := `xp create: there is no open iteration in project "feature-a"; create one first, with xp create iteration <title>` + "\n"; stderr != want || status != 1 {
 		t.Errorf("error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
-}
-
-// atTheScreen is a person who writes each answer only when the text that comes before it is written on the screen,
-// where only what changes is, so an answer waits for one word that was not there.
-type atTheScreen struct {
-	t       *testing.T
-	answers [][2]string
-	screen  bytes.Buffer
-	keys    io.WriteCloser
-}
-
-func (a *atTheScreen) Write(printed []byte) (int, error) {
-	a.screen.Write(printed)
-	for len(a.answers) > 0 && strings.Contains(ansi.Strip(a.screen.String()), a.answers[0][0]) {
-		a.screen.Reset()
-		if _, err := io.WriteString(a.keys, a.answers[0][1]); err != nil {
-			return 0, err
-		}
-		a.answers = a.answers[1:]
-	}
-	return len(printed), nil
-}
-
-// atAScreen runs the built xp at a terminal of 80 columns.
-func atAScreen(t *testing.T, checkout, args string, answers ...[2]string) (status int) {
-	t.Helper()
-	script := scriptOfATerminal(t)
-	t.Setenv("TERM", "xterm-256color")
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, script, "--quiet", "--return", "--command", "stty cols 80 rows 24; "+binary+" "+args, os.DevNull)
-	cmd.Dir = checkout
-	keys, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	person := &atTheScreen{t: t, answers: answers, keys: keys}
-	cmd.Stdout, cmd.Stderr = person, person
-	if err := cmd.Run(); ctx.Err() != nil || len(person.answers) > 0 {
-		t.Fatalf("%v, with %q not answered; the screen has\n%s", err, person.answers, ansi.Strip(person.screen.String()))
-	}
-	return cmd.ProcessState.ExitCode()
 }
 
 func TestATextIsWrittenInTheEditorOfThePersonWithItsArguments(t *testing.T) {

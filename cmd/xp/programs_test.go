@@ -3,7 +3,6 @@ package main_test
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,35 +18,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
-// atATerminal runs the built xp in a pseudo-terminal where the person writes the answers, and answers all that
-// is seen there.
-func atATerminal(t *testing.T, checkout, answers, args string) (seen string, status int) {
-	t.Helper()
-	return atATerminalWith(t, checkout, strings.NewReader(answers), args)
-}
-
-// scriptOfATerminal answers the script of util-linux, which gives a command a terminal.
-func scriptOfATerminal(t *testing.T) string {
-	t.Helper()
-	script, err := exec.LookPath("script")
-	if err != nil || exec.Command(script, "--version").Run() != nil {
-		t.Skip("there is no script of util-linux to give a terminal; story 166 brings one to the tests on Windows")
-	}
-	return script
-}
-
-func atATerminalWith(t *testing.T, checkout string, person io.Reader, args string) (seen string, status int) {
-	t.Helper()
-	script := scriptOfATerminal(t)
-	cmd := exec.Command(script, "--quiet", "--return", "--command", binary+" "+args, os.DevNull)
-	cmd.Dir, cmd.Stdin = checkout, person
-	output, err := cmd.CombinedOutput()
-	if _, failed := errors.AsType[*exec.ExitError](err); err != nil && !failed {
-		t.Fatal(err)
-	}
-	return strings.ReplaceAll(string(output), "\r\n", "\n"), cmd.ProcessState.ExitCode()
-}
-
 func pathOf(t *testing.T, name string) string {
 	t.Helper()
 	path, err := exec.LookPath(name)
@@ -61,7 +31,7 @@ func checkSeen(t *testing.T, seen string, status, wantStatus int, parts ...strin
 	t.Helper()
 	seen = ansi.Strip(seen)
 	for _, part := range parts {
-		if !strings.Contains(seen, part) {
+		if !strings.Contains(seen, part) && !strings.Contains(seen, asAtATerminal(part)) {
 			t.Errorf("what was seen is\n%s\nwant %q in it", seen, part)
 		}
 	}
@@ -76,18 +46,26 @@ func configOf(t *testing.T) string {
 }
 
 func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing.T) {
-	// A machine with no terminal for the test is told so first, and not that it lacks a program that the test reads.
-	scriptOfATerminal(t)
 	gittest.IsolateOnANewHost(t)
-	git, ps := pathOf(t, "git"), pathOf(t, "ps")
+	git := pathOf(t, "git")
 	checkout := gittest.NewCheckout(t, origin)
 	mine := gittest.GitOfItsOwn(t, checkout)
+	// After git, each of the others is confirmed where it was found: Windows has none of them, and names its git with .exe.
+	answers, asked, kept := "./none\n./"+filepath.Base(mine)+"\n", []string{"git [" + git + "]: "}, ""
+	for _, name := range program.Names() {
+		if name != "git" && name != program.PreCommit {
+			answers, asked, kept = answers+"\n", append(asked, name+" ["+pathOf(t, name)+"]: "), kept+name+" = "+strconv.Quote(pathOf(t, name))+"\n"
+		}
+	}
+	notThere := "no such file or directory"
+	if runtime.GOOS == "windows" {
+		notThere = "executable file not found in %PATH%"
+	}
 
-	seen, status := atATerminal(t, checkout, "./none\n./git\n\n", "create project feature-a")
+	seen, status := atATerminal(t, checkout, answers, "create project feature-a")
 
-	checkSeen(t, seen, status, 0, "git ["+git+"]: ", checkout+"/none cannot be git: no such file or directory\n", "ps ["+ps+"]: ",
-		"Project \"feature-a\" created.\n")
-	want := "[programs]\ngit = " + strconv.Quote(mine) + "\nps = " + strconv.Quote(ps) + "\ndeclined = [" + strconv.Quote(git) + "]\n"
+	checkSeen(t, seen, status, 0, append(asked, filepath.Join(checkout, "none")+" cannot be git: "+notThere+"\n", "Project \"feature-a\" created.\n")...)
+	want := "[programs]\ngit = " + strconv.Quote(mine) + "\n" + kept + "declined = [" + strconv.Quote(git) + "]\n"
 	if got := configOf(t); got != want || strings.Contains(seen, "sh [") {
 		t.Errorf("the configuration is %q, want %q, and no question about sh in\n%s", got, want, seen)
 	}
@@ -304,7 +282,7 @@ func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 		t.Errorf("the configuration is %q, want %q", configOf(t), before)
 	}
 
-	t.Setenv("PATH", folder+":/usr/bin:/bin")
+	t.Setenv("PATH", folder)
 	seen, status := atATerminal(t, checkout, "\n", "create iteration First")
 
 	checkSeen(t, seen, status, 0, "git was confirmed at "+gone, "git ["+other+"]: ", "Iteration 1 created.")
