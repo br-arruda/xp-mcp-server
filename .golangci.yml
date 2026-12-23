@@ -1,5 +1,9 @@
 version: "2"
 
+run:
+  # One lock of the lint serves the whole machine: a second run, as of another checkout, waits for it instead of failing.
+  allow-serial-runners: true
+
 formatters:
   enable:
     - gofmt
