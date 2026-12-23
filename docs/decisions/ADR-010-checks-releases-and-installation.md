@@ -23,7 +23,8 @@ the code that only Windows builds; and on 2026-12-22: a release also holds a zip
 which mise takes there by the same lines, and the job `build` hands over every file that the checksums name; and on
 2026-12-23: the hooks of the records are offered on Windows (ADR-008), so their tests run there, and only the tests of
 a terminal skip; and on 2026-12-23: the tests at a terminal get a pseudo-terminal of the system, with no `script`, so
-they run on Windows and can run on macOS, and the job `Windows` fails on a test that was skipped there and not on Linux
+they run on Windows and can run on macOS, and the job `Windows` fails when the tests that were skipped there are not
+the ones that Linux skipped
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -39,12 +40,12 @@ from `master` with a changelog, and for the installation with mise from the rele
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
   On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building there,
-  and every test runs: what xp asks of the system of Windows is proven only by a run on it. No test may skip there that
-  Linux does not skip: each part lists every test that it skipped with its reason and says how many, `check` says the
-  ones that Linux skipped, and the job `Windows` says both counts and fails on a test that was skipped only on Windows,
-  as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it, and
-  names a skipped test otherwise only when it says every test that ran, so `check` runs the two commands of
-  `mise run check` with the tests saying each one.
+  and every test runs: what xp asks of the system of Windows is proven only by a run on it. The tests that skip there
+  are the ones that Linux skips, each known by its package and its name: each part lists every test that it skipped with
+  its reason and says how many, `check` says the ones that Linux skipped, and the job `Windows` says both counts and
+  fails on a test that only one of the two skipped, or on a part with no list, as on a test that fails. go says why a
+  test was skipped only in its JSON, so the parts run the tests with it, and names a skipped test otherwise only when
+  it says every test that ran, so `check` runs `mise run check` with go told, by `GOFLAGS`, to say each one.
   A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is
   built only for the other systems, and the processes that other tests start are no tests: their skip is passed over
   on both systems, each known by its name.
