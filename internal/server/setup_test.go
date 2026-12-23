@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
-	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func TestTheAnswerOfTheWriteThatCreatesTheRepositoryTellsOnceAboutSetup(t *testing.T) {
@@ -71,12 +70,8 @@ func TestAToolIsRefusedWithHooksThatThePersonDidNotAcceptAndTheAssistantIsToldTo
 	}
 }
 
-func TestOnWindowsTheAssistantIsToldOfSetupAndToAskNothingAboutTheHooks(t *testing.T) {
-	for onWindows, want := range map[bool]string{
-		false: `"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. `,
-		true:  `"setup_notices" says that the repository of the records was created: tell the person about xp setup, which offers no hooks on Windows yet, and ask nothing about them. `,
-	} {
-		t.Cleanup(system.Pretend(onWindows))
+func TestTheAssistantIsToldOfSetupAndToAskAboutTheHooksOnEverySystem(t *testing.T) {
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		gittest.IsolateOnANewHost(t)
 		git, err := exec.LookPath("git")
 		if err != nil {
@@ -89,12 +84,13 @@ func TestOnWindowsTheAssistantIsToldOfSetupAndToAskNothingAboutTheHooks(t *testi
 		}
 		callTool(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": git}}, &created)
 
+		want := `"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. `
 		if told := session.InitializeResult().Instructions; !strings.Contains(told, want) {
-			t.Errorf("on Windows %t, the instructions are %q, want %q in them", onWindows, told, want)
+			t.Errorf("the instructions are %q, want %q in them", told, want)
 		}
-		if notices := strings.Join(created.Notices, "\n"); !strings.Contains(notices, "run xp setup") || onWindows != strings.Contains(notices, "not offered on Windows yet") ||
-			onWindows == strings.Contains(notices, "asks the person before it installs anything") {
-			t.Errorf("on Windows %t, the first write tells %q, want xp setup and, on Windows only, that the hooks are not offered", onWindows, notices)
+		if notices := strings.Join(created.Notices, "\n"); !strings.Contains(notices, "run xp setup") || strings.Contains(notices, "not offered") ||
+			!strings.Contains(notices, "asks the person before it installs anything") {
+			t.Errorf("the first write tells %q, want xp setup, which asks before it installs anything", notices)
 		}
-	}
+	})
 }

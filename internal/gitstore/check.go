@@ -321,8 +321,9 @@ var (
 )
 
 // failuresIn reads what pre-commit prints: a line for each hook and, below it, the id and the output of the one that failed, or
-// that is verbose.
+// that is verbose. It hands on what a hook printed as it is, and on Windows a hook in Python ends each line with CRLF.
 func failuresIn(output string) []failure {
+	output = strings.ReplaceAll(output, "\r\n", "\n")
 	var failed []failure
 	found := endOfHook.FindAllStringSubmatchIndex(output, -1)
 	for n, at := range found {

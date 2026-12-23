@@ -450,7 +450,7 @@ func TestTheHelpOfSetupSaysWhereItInstallsTheSkillAndExplainsTheFlags(t *testing
 	}
 	for onWindows, says := range map[bool][]string{
 		false: {"linked from ~/.claude/skills/<name>", "asks about its hooks on this machine"},
-		true:  {"copied into ~/.claude/skills/<name>", "says that its hooks are not offered on Windows yet"},
+		true:  {"copied into ~/.claude/skills/<name>", "asks about its hooks on this machine"},
 	} {
 		t.Cleanup(system.Pretend(onWindows))
 		stdout, _, _ := runXP(t, t.TempDir(), "setup", "--help")

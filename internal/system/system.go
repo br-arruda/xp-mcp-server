@@ -1,5 +1,5 @@
 // Package system says whether xp serves a person on Windows, where the lines to paste are for PowerShell, the skill is
-// copied, the hooks of the records are not offered yet and a program is known by its name without .exe in any case.
+// copied, the folder says of no file that it can be executed and a program is known by its name without .exe in any case.
 package system
 
 import (
