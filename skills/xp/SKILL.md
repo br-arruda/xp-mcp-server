@@ -110,6 +110,7 @@ approval) and ask about each, or say that nothing waits.
 - Nothing closed is reopened. What comes after it is a new item, or a new iteration that says
   it extends the earlier one.
 - Do not invent stories, decisions, context, alternatives or evidence.
+- A project may use no ADRs, by a rule of its contract. Then none is written or proposed, and [references/decisions.md](references/decisions.md) says where a decision goes, for every procedure that asks to record one.
 
 Where each record lives, and how to use the server, is in
 [references/records.md](references/records.md). Read it before the first write of a session.
