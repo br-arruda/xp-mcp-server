@@ -329,9 +329,10 @@ func (w writer) modesOf(change Change, seen map[string][]byte) (map[string]strin
 	}
 	var asked []string
 	for _, file := range change.Files {
-		before, existed := seen[file.Path]
+		source := change.sourceOf(file.Path)
+		before, existed := seen[source]
 		if file.Executable != nil || existed && !bytes.Contains(before, []byte("\n")) {
-			asked = append(asked, file.Path)
+			asked = append(asked, file.Path, source)
 		}
 	}
 	return w.modesInIndex(asked)
@@ -341,10 +342,12 @@ func (w writer) modesOf(change Change, seen map[string][]byte) (map[string]strin
 // text of the record as where the link leads, when it checked the link out as a file.
 func (w writer) refuseOverLink(change Change, inIndex map[string]string) error {
 	for _, file := range change.Files {
-		info, err := os.Lstat(w.Path(file.Path))
-		if inIndex[file.Path] == link || err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		// The link is still where the change moves it from.
+		place := change.sourceOf(file.Path)
+		info, err := os.Lstat(w.Path(place))
+		if inIndex[place] == link || err == nil && info.Mode()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("%s is a link, which xp does not write over, so nothing was changed; "+
-				"write the file that it leads to, or take the link out with git, and try again", w.Path(file.Path))
+				"write the file that it leads to, or take the link out with git, and try again", w.Path(place))
 		}
 	}
 	return nil
