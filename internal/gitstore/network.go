@@ -35,9 +35,14 @@ func ofThePerson() []string {
 	})
 }
 
-// overNetwork runs git with the configuration of the person, where the credentials and the way to the
-// remote are, and with nobody to answer a question.
 func (s Store) overNetwork(remote *allowance, args ...string) error {
+	_, err := s.askOverNetwork(remote, args...)
+	return err
+}
+
+// askOverNetwork runs git with the configuration of the person, where the credentials and the way to the
+// remote are, and with nobody to answer a question.
+func (s Store) askOverNetwork(remote *allowance, args ...string) (string, error) {
 	variables := append(ofThePerson(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
 		"SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never", "GIT_DIR="+s.git(), "GIT_WORK_TREE="+s.root)
 	if ssh := s.sshWithoutQuestions(variables); ssh != "" {
@@ -48,20 +53,20 @@ func (s Store) overNetwork(remote *allowance, args ...string) error {
 	return s.reach(ctx, variables, args)
 }
 
-func (s Store) reach(ctx context.Context, variables, args []string) error {
+func (s Store) reach(ctx context.Context, variables, args []string) (string, error) {
 	cmd := program.Command(ctx, "git", append([]string{
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0", "-c", "maintenance.auto=false",
 		"-c", "core.fsync=committed,reference",
 	}, args...)...)
 	cmd.Dir, cmd.Env = s.root, variables
-	_, err := runUnder(tree.AskThenKill, cmd, args[0])
+	answer, err := runUnder(tree.AskThenKill, cmd, args[0])
 	if ctx.Err() != nil {
-		return errNoAnswer
+		return "", errNoAnswer
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
-		return nil
+		return answer, nil
 	}
-	return err
+	return answer, err
 }
 
 var errNoAnswer = errors.New("the remote did not answer in time")
@@ -178,7 +183,10 @@ func firstWordForSh(command string) (string, bool) {
 // fetch brings what is new, and never forces: when the history of the remote was rewritten, the
 // branch that says where it was stays, and nothing is joined with it.
 func (s Store) fetch(remote *allowance, at position) error {
-	var err error
+	at, err := s.onBranchOfRemote(remote, at)
+	if err != nil {
+		return err
+	}
 	// The git of a command that was killed, or of a person, may bring the same at the same time.
 	for range 3 {
 		if err = s.overNetwork(remote, "fetch", "--no-tags", "--no-prune", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=",
