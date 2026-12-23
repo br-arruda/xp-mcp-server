@@ -23,7 +23,8 @@ An ADR is one decision, with one set of alternatives and one of consequences. A 
 
 - **Alternatives:** the models that were really in dispute as an answer to the question, as many as there were, the one that won among them. Tell each one whole, with what weighed for it and against it.
 - **Decision:** prose led by the idea of the model that won, from which the rest follows. A list of small decisions shows the parts and hides the whole.
-- **How the decision is met** stays out of the ADR: the steps, the cases, the measurements of the implementation, and what was weighed inside the model that won, which is no alternative here. When there is such detail to keep, it goes to a design document, in `design/` beside the directory of decisions (`docs/design/`) unless the project has another place, and the ADR links it at the sentence that it supports.
+- **How the decision is met** stays out of the ADR: the steps, the cases, the measurements of the implementation, and what was weighed inside the model that won, which is no alternative here. The code and its tests already tell most of it, and it is written nowhere else.
+- **A design document** is the exception, and one more text to keep true: avoid it. Write one only when the subject took much investigation, trial and fine adjustment to come out right, so that who changes it without knowing that would go through it all again. It goes in `design/` beside the directory of decisions (`docs/design/`), unless the project has another place, and the ADR links it at the sentence that it supports.
 - **Size:** there is no limit of lines. The ADR keeps to the decision, and is understood without opening the design document.
 - **Lines:** a paragraph is one line in the file, and so is an item of a list; where it wraps is for the editor to say.
 
@@ -63,7 +64,7 @@ The question is: **<the question, in one sentence>**
 
 Revise the decision that answers the question, in place; write a new one only when none answers it.
 
-- Correct the text, and the design document, so that they tell the decision as it is now. When another model wins, the one that had won stays among the alternatives, with why it lost.
+- Correct the text, and the design document where there is one, so that they tell the decision as it is now. When another model wins, the one that had won stays among the alternatives, with why it lost.
 - Say what changed in `## Revisions`, the last section, which the first revision adds after the consequences: `- **YYYY-MM-DD:** <what changed>`.
 - Keep the status in one line, with the date of the last revision and not what changed: `Accepted. Last revised on YYYY-MM-DD.`
 
