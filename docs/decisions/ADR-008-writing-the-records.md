@@ -18,6 +18,8 @@ Revised in place on 2026-12-22: on Windows the mode of a file and a link are kep
 neither; the hooks of the records refuse a name that Windows cannot have, and what an earlier release wrote of them is
 brought up to date
 Revised in place on 2026-12-23: the hooks of the records are offered on Windows too
+Revised in place on 2026-12-23: the hook of the markdown names its version of Node, and how the fixed versions of the
+hooks are brought up to date
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -56,8 +58,21 @@ saved after it looked. The records must be readable at every moment, and nobody'
   committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted,
   but one that is just as an earlier release of xp wrote it, which nobody wrote either: the next write or `xp setup`
   writes the default of this release over it, on every system. Where the person accepted the hooks, that is a change of
-  them as any other, so they are asked again (below) before any hook runs with it. In a join, what an earlier release
-  wrote gives way to any other version of the file.
+  them as any other, so they are asked again (below) before any hook runs with it. `xp setup` downloads nothing by
+  what an earlier release wrote, whose hooks may be ones that cannot be installed any more, and says which file it
+  brought up to date. In a join, what an earlier release wrote gives way to any other version of the file.
+  The Node that the hook of the markdown runs with is one of the fixed versions, named with its three numbers: the newest
+  of a line with long support that nodejs.org has built for Linux, macOS and Windows. With none named, pre-commit uses the
+  Node of the system where it finds `node` and `npm`, and never on Windows; otherwise it has nodeenv take the first
+  version of the list of nodejs.org. From 2026-10-29 until 27 is released, in April 2027, that one is an alpha of 27,
+  whose name nodeenv cannot read, so no hook was installed. A part of a version, as `26`, has nodeenv read that same
+  list and fail as well, and `lts` is the one of the day of each host.
+  The fixed versions, the `rev` of each hook and this Node, are brought up to date by hand, in a release of xp, all in one
+  change: when one of them has a correction of security that the records need or is no longer supported, which for Node
+  26 is the end of April 2029, and whenever the file changes for another reason. Who changes them checks that the hook
+  of the markdown accepts that Node, as `engines` in its `package.json` says, and adds the text that the release before
+  wrote to the ones that are brought up to date, so that every host gets the new one and is asked again. That question
+  is the price of each change, so they are not changed more often than that.
   When the person ignores them they are only of that host: unlike the `.gitignore`, they keep no secret out, so xp
   commits neither, and `xp setup` says so.
   The searches (secrets, private keys, large files, marks of a conflict in a merge, names that Windows cannot have,
@@ -298,6 +313,13 @@ saved after it looked. The records must be readable at every moment, and nobody'
   not what changed, which is what the person decides on.
 - Files of the hooks written by every write, as the `.gitignore` — rejected: who does not want them would delete them
   each time.
+- The Node of the system for the hook of the markdown, `system` — rejected: a host with no Node would have no hook, and
+  neither would any Windows, where nodeenv takes none.
+- A robot that proposes each new version, as Dependabot — rejected: the project has none; it would find neither the file,
+  which the binary carries under another name, nor the Node in it; and a new version asks every person again, so it is
+  for a release to decide.
+- A test that fails once the line of Node is no longer supported — rejected: the build would break by the calendar, with
+  no change of the code.
 
 ## Consequences
 - The history tells what xp wrote from what a person did, and any state can be taken back with git.
@@ -319,6 +341,12 @@ saved after it looked. The records must be readable at every moment, and nobody'
   there by the project; what they take there to download and to run was not measured. A line of `xp setup` to paste
   that confirms pre-commit and then accepts the hooks is written for PowerShell without `&&`, which Windows
   PowerShell 5.1 has not.
+- Node is downloaded for the hook of the markdown also where pre-commit used the one of the system: 61 MB from
+  nodejs.org, and about 230 MB more in the cache of pre-commit, on the one Linux machine where it was measured. With the
+  real pre-commit 4.7.0 and no Node in the `PATH` there, that hook could not be installed without the version and,
+  with it, was installed and corrected a file; for macOS and Windows only the download of that version was seen to
+  exist.
+- Nothing warns when a fixed version grows old: it is looked at when the file changes, and no sooner.
 - An xp that is killed on Windows in the instant between the start of a program and its job leaves that program
   suspended and in no job: it runs nothing, and stays until the person ends it. Until then it holds its working
   folder, which is one of the repository of the records, and Windows lets nobody rename or remove that folder. Go

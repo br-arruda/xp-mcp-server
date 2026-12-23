@@ -88,6 +88,10 @@ func (s *Setup) complete() error {
 		s.written = append(s.written, file)
 		s.Done = append(s.Done, "Wrote "+said(file))
 	}
+	for _, file := range prepared.UpToDate {
+		s.written = append(s.written, file)
+		s.Done = append(s.Done, "Brought up to date what an earlier release of xp wrote: "+said(file))
+	}
 	if s.waits {
 		return nil
 	}
@@ -96,7 +100,7 @@ func (s *Setup) complete() error {
 			s.InPlace = append(s.InPlace, said(file))
 		}
 	}
-	if len(prepared.Written) > 0 {
+	if len(prepared.Written)+len(prepared.UpToDate) > 0 {
 		s.workspace.exchange(s.place)
 	}
 	return nil
@@ -129,13 +133,17 @@ func (s Setup) wereAccepted() bool {
 	return accepted
 }
 
-// downloadHooks brings what an accepted configuration has come to need, as with another version of a hook.
+// downloadHooks brings what an accepted configuration has come to need, as with another version of a hook. It brings
+// nothing for what an earlier release of xp wrote: that is about to be brought up to date, and the person asked again,
+// and the hooks of that release may be ones that cannot be installed any more.
 func (s Setup) downloadHooks() (done bool, err error) {
-	if !s.wereAccepted() || s.workspace.withoutHooks || !s.store.HasHooksFile() || s.store.RefuseOtherHooks() != nil {
+	if !s.wereAccepted() || s.workspace.withoutHooks || !s.store.HasHooksFile() || s.store.HasEarlierDefault() || s.store.RefuseOtherHooks() != nil {
 		return false, nil
 	}
 	if err := s.store.DownloadHooks(); err != nil {
-		return false, fmt.Errorf("the hooks that the person accepted cannot run: %w\ntry again; or, to write without them from now on, only with the yes of the person: xp setup --only hooks --decline-hooks", err)
+		return false, fmt.Errorf(`the hooks that the person accepted cannot run: %w
+try again; or, when it is their configuration that cannot be installed, correct it in %s, and run xp setup --only hooks, which shows the change and asks about it; or, to write without them from now on, only with the yes of the person: xp setup --only hooks --decline-hooks`,
+			err, s.store.HooksFile())
 	}
 	return true, nil
 }

@@ -551,6 +551,143 @@ func TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo(t *testing
 	}
 }
 
+// withoutNode is the pre-commit of a host where it finds no Node of the system: it installs no hooks whose
+// configuration names no version of it, as the one that 0.12.0 and 0.13.0 wrote.
+func withoutNode(call *standin.Call) standin.Then {
+	if len(call.Args) < 3 || call.Args[0] != "install-hooks" {
+		return standin.GoOn
+	}
+	if configuration, err := os.ReadFile(filepath.Join(call.Dir, call.Args[2])); err == nil && strings.Contains(string(configuration), "language_version: ") {
+		return standin.GoOn
+	}
+	call.Say("ValueError: invalid literal for int() with base 10: '0-alpha'\n")
+	return standin.Exit(3)
+}
+
+// hooksCarried answers the hooks as a release wrote them. It is called before any command is run, which leaves the
+// test in the checkout.
+func hooksCarried(t *testing.T, release string) string {
+	t.Helper()
+	return mustRead(t, filepath.FromSlash("../../internal/gitstore/records.pre-commit-config."+release+"yaml"))
+}
+
+// commitHooks leaves the hooks at the root as xp commits them, with no hook of git.
+func commitHooks(t *testing.T, root, text string) {
+	t.Helper()
+	mustWrite(t, filepath.Join(root, ".pre-commit-config.yaml"), text)
+	gittest.Git(t, root, "add", ".pre-commit-config.yaml")
+	gittest.Git(t, root, "-c", "core.hooksPath="+os.DevNull, "-c", "user.name=xp", "-c", "user.email=xp@localhost", "commit", "--quiet", "--message", "the hooks")
+}
+
+const (
+	broughtUpToDate = "Brought up to date what an earlier release of xp wrote: .pre-commit-config.yaml\n"
+	nodeIsNamed     = "\n+        language_version: "
+)
+
+// acceptedWithAnEarlierRelease is a host that accepted the hooks as 0.13.0 wrote them, while its pre-commit found a
+// Node, which it does not any more.
+func acceptedWithAnEarlierRelease(t *testing.T) (checkout, root, calls string) {
+	t.Helper()
+	ofAnEarlierRelease := hooksCarried(t, "0.13.0.")
+	checkout, root, calls = onANewHostWith(t, withoutNode)
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	commitHooks(t, root, ofAnEarlierRelease)
+	gittest.AcceptHooksAsTheyAre(t, root)
+	// What the person was shown last is what they accepted.
+	mustWrite(t, filepath.Join(root, ".git", "xp-hooks-shown", ".pre-commit-config.yaml"), ofAnEarlierRelease)
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+	return checkout, root, calls
+}
+
+func checkHooksAre(t *testing.T, root, want, status string) {
+	t.Helper()
+	if now := mustRead(t, filepath.Join(root, ".pre-commit-config.yaml")); now != want {
+		t.Errorf("the hooks are\n%s\nwant\n%s", now, want)
+	}
+	if left := gittest.Git(t, root, "status", "--porcelain"); left != status {
+		t.Errorf("git status says %q, want %q", left, status)
+	}
+}
+
+func TestSetupBringsTheHooksOfAnEarlierReleaseUpToDateBeforeItDownloadsAnyAndAsksAboutThemAgain(t *testing.T) {
+	ofThisRelease := hooksCarried(t, "")
+	checkout, root, calls := acceptedWithAnEarlierRelease(t)
+
+	stays := mustRun(t, checkout, "setup")
+
+	asks := []string{"\n.pre-commit-config.yaml, changed:\n@@", nodeIsNamed, "only with the yes of the person: xp setup --only hooks --accept-hooks"}
+	checkSeen(t, stays, 0, 0, append(asks, broughtUpToDate)...)
+	checkSeen(t, mustRun(t, checkout, "setup", "--only", "hooks"), 0, 0, asks...)
+	// It waits for the yes, with nothing downloaded and nothing committed.
+	checkCalls(t, calls)
+	checkHooksAre(t, root, ofThisRelease, " M .pre-commit-config.yaml\n")
+}
+
+func TestSetupWithTheFlagAcceptsTheHooksBroughtUpToDateFromAnEarlierReleaseOnlyAfterTheyWereShown(t *testing.T) {
+	ofThisRelease := hooksCarried(t, "")
+	checkout, root, calls := acceptedWithAnEarlierRelease(t)
+
+	_, stderr, status := runXP(t, checkout, "setup", "--only", "hooks", "--accept-hooks")
+	checkSeen(t, stderr, status, 1, nodeIsNamed, "did not see this yet", "Only with their yes to it: xp setup --only hooks --accept-hooks")
+	checkCalls(t, calls)
+	mustRun(t, checkout, "setup", "--only", "hooks", "--accept-hooks")
+
+	checkCalls(t, calls, root+downloadsShown, root+" install")
+	checkHooksAre(t, root, ofThisRelease, "")
+	checkSeen(t, mustRun(t, checkout, "setup", "--only", "hooks"), 0, 0, "All is in place.")
+}
+
+func TestSetupSaysThatItBroughtTheHooksOfAnEarlierReleaseUpToDateAlsoWhereNobodyAcceptedThem(t *testing.T) {
+	for name, before := range map[string]func(t *testing.T, checkout string){
+		"declined":       func(t *testing.T, checkout string) { mustRun(t, checkout, "setup", "--decline-hooks") },
+		"never answered": func(t *testing.T, checkout string) { projectWithAStory(t, checkout, "feature-a") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ofAnEarlierRelease, ofThisRelease := hooksCarried(t, "0.13.0."), hooksCarried(t, "")
+			checkout, root, calls := onANewHostWith(t, withoutNode)
+			mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+			before(t, checkout)
+			commitHooks(t, root, ofAnEarlierRelease)
+
+			stays := mustRun(t, checkout, "setup", "--only", "hooks")
+
+			checkSeen(t, stays, 0, 0, broughtUpToDate, "only with the yes of the person: xp setup --only hooks --accept-hooks")
+			if strings.Contains(stays, "Already there: .pre-commit-config.yaml") {
+				t.Errorf("xp setup printed\n%s\nwant the hooks said as brought up to date only", stays)
+			}
+			checkCalls(t, calls)
+			checkHooksAre(t, root, ofThisRelease, "")
+			mustRun(t, checkout, "setup", "--only", "hooks", "--accept-hooks")
+			checkCalls(t, calls, root+downloadsShown, root+" install")
+		})
+	}
+}
+
+func TestSetupSaysWhatGetsOutOfAcceptedHooksThatCannotBeInstalled(t *testing.T) {
+	checkout, root, calls := onANewHostWith(t, withoutNode)
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	hooks := filepath.Join(root, ".pre-commit-config.yaml")
+	commitHooks(t, root, "repos: []\n")
+	gittest.AcceptHooksAsTheyAre(t, root)
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stderr, status := runXP(t, checkout, "setup", "--only", "hooks")
+
+	checkSeen(t, stderr, status, 1, "the hooks that the person accepted cannot run", "'0-alpha'", "try again; or, when it is their configuration that cannot be installed, correct it in "+hooks+
+		", and run xp setup --only hooks, which shows the change and asks about it; or, to write without them", "xp setup --only hooks --decline-hooks")
+	checkCalls(t, calls, root+downloadsAccepted)
+	mustWrite(t, hooks, "repos: []\n# language_version: 26.15.1\n")
+	checkSeen(t, mustRun(t, checkout, "setup", "--only", "hooks"), 0, 0, "\n.pre-commit-config.yaml, changed:\n@@", "only with the yes of the person")
+	mustRun(t, checkout, "setup", "--only", "hooks", "--accept-hooks")
+	checkCalls(t, calls, root+downloadsAccepted, root+downloadsShown, root+" install", root+checksRun)
+}
+
 func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
 	checkout, root, _ := withOtherHooks(t)
 	gittest.Git(t, root, "fetch", "--quiet")
