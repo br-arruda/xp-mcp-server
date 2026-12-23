@@ -63,7 +63,7 @@ func TestTheDataForAProgramShowsWhatATerminalWouldObeyOnlyWhenItIsPrintedAtOne(t
 		if !strings.Contains(piped, title.piped) {
 			t.Errorf("xp %v in a pipe printed %q, want %q", args, piped, title.piped)
 		}
-		if want := strings.Replace(piped, title.piped, title.seen, 1); seen != want || status != 0 {
+		if want := asAtATerminal(strings.Replace(piped, title.piped, title.seen, 1)); seen != want || status != 0 {
 			t.Errorf("xp %v at a terminal printed %q, exit status %d; want %q and 0", args, seen, status, want)
 		}
 	}
@@ -87,7 +87,7 @@ func TestTheStyleIsOnlyAtATerminalOfAPersonWhoWantsColors(t *testing.T) {
 	for name, value := range map[string]string{"NO_COLOR": "1", "TERM": "dumb"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, value)
-			if seen, _ := atATerminal(t, checkout, "", "backlog"); seen != plain {
+			if seen, _ := atATerminal(t, checkout, "", "backlog"); seen != asAtATerminal(plain) {
 				t.Errorf("with %s=%s xp backlog at a terminal printed\n%s\nwant it as in a pipe\n%s", name, value, seen, plain)
 			}
 		})

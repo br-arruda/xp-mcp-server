@@ -82,8 +82,16 @@ func TestWhatIsNoConsoleObeysNoSequences(t *testing.T) {
 }
 
 func TestOnlyAConsoleIsTheDeviceOfAPerson(t *testing.T) {
-	if !isDeviceOfAPerson(console(t)) {
-		t.Error("a console is said not to be the device of a person")
+	output := console(t)
+	input, err := os.OpenFile("CONIN$", os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = input.Close() }()
+	for name, one := range map[string]*os.File{"the output of a console": output, "the input of a console": input} {
+		if !isDeviceOfAPerson(one) {
+			t.Errorf("%s is said not to be the device of a person", name)
+		}
 	}
 	for name, one := range noConsoles(t) {
 		if isDeviceOfAPerson(one) {
