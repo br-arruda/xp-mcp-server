@@ -68,3 +68,16 @@ func TestALineRunsItsFirstWordAsTheProgramAlsoWhenItIsQuoted(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSecondOfTwoCommandsInALineRunsOnlyWhenTheFirstWentWellAlsoInPowerShellOfWindows(t *testing.T) {
+	for onWindows, want := range map[bool]string{
+		false: "xp edit settings && xp setup",
+		// Windows PowerShell 5.1 refuses a line with &&.
+		true: "xp edit settings; if ($?) { xp setup }",
+	} {
+		t.Cleanup(system.Pretend(onWindows))
+		if got := shell.Both("xp edit settings", "xp setup"); got != want {
+			t.Errorf("on Windows %t, Both() = %s, want %s", onWindows, got, want)
+		}
+	}
+}

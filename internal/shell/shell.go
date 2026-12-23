@@ -50,3 +50,11 @@ func Line(words ...string) string {
 	}
 	return strings.Join(quoted, " ")
 }
+
+// Both is the line that runs first and, only when it went well, then. Windows PowerShell 5.1 has no &&.
+func Both(first, then string) string {
+	if system.Windows() {
+		return first + "; if ($?) { " + then + " }"
+	}
+	return first + " && " + then
+}
