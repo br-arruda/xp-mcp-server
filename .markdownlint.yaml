@@ -1,0 +1,4 @@
+# The rules of the markdown of this repository, which the editor reads too. https://github.com/DavidAnson/markdownlint
+
+# A paragraph is one line, and so is the text of an item of a list: where a line wraps is of the editor that shows it.
+MD013: false
