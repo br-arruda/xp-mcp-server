@@ -22,12 +22,11 @@ the server keeps seeing the checkout it was born in. Every linked worktree repor
   the protocol roots or the `CLAUDE_PROJECT_DIR` variable.
 - The records are in `~/.local/share/xp/<organization>/<repository>/`, unless the file of the host says another
   folder (ADR-002). `~` is the folder of the user: `HOME`, and on Windows, where cmd and PowerShell set none,
-  `USERPROFILE` when `HOME` is not set, as for Go, git and the assistants. One function answers it for all of xp: the
-  configuration, the records, the skill and the agents, and what is read of the assistants. `XDG_DATA_HOME` is not
+  `USERPROFILE` when `HOME` is not set, as for Go, git and the assistants
+  ([design](../design/host.md#the-folder-of-the-user)). `XDG_DATA_HOME` is not
   consulted. `XDG_CONFIG_HOME` is, to find that file, as a person who sets it expects.
-- What xp reads of an assistant about the checkout is found by its path, through links and with a slash at the end:
-  Claude Code keeps a project on Windows by its path with forward slashes and its drive, and there a path is the same
-  in any case of its letters (ADR-002).
+- What xp reads of an assistant about the checkout is found by its path, through links and with a slash at the end
+  ([design](../design/host.md#the-checkout-as-an-assistant-keeps-it)).
 - Outside a git repository, or without an `origin`, the server refuses with an error that says
   what is missing and creates nothing. An `origin` that cannot name the repository is refused without
   showing its address, which may have a credential.
