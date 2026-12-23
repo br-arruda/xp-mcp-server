@@ -45,7 +45,7 @@ func onANewHostWith(t *testing.T, preCommit standin.Play) (checkout, root, calls
 		standin.Program(t, filepath.Join(folder, "pre-commit"), func(call *standin.Call) standin.Then {
 			// The folder is written by the name that the test knows it by: the system may answer another, through a link.
 			where := call.Dir
-			for _, known := range []string{root, checkout} {
+			for _, known := range []string{root, checkout, filepath.Join(root, ".git", "xp-check")} {
 				if sameFolder(known, where) {
 					where = known
 				}
