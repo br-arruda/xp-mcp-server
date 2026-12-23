@@ -1,6 +1,8 @@
 # ADR-008 — Writing the records on one host
 
-**Date:** 2026-12-14 **Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Date:** 2026-12-14
+
+**Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-23 ([revisions](#revisions)).
 
 ## Context
 
