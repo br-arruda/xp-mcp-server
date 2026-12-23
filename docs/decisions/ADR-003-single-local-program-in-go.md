@@ -9,6 +9,8 @@ Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and 
 2026-12-22: the step that opens a file of settings is written for PowerShell on Windows, and the server watches the
 binary it really is when the PATH finds another file by the name it was called by.
 Revised in place on 2026-12-22: on Windows what xp starts opens no console window.
+Revised in place on 2026-12-23: on Windows a program is found only in the folders that the `PATH` names, never in the
+folder where xp runs.
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -27,7 +29,9 @@ machine, because it is a single binary.
 - It calls each program by its full path, the one that the person confirmed. The first project of a host asks,
   and the choice is kept in the file of the host (ADR-002). Any path that can be executed is valid, wherever it
   is. A host where nothing was confirmed works with the absolute path that the `PATH` finds, except to
-  create a project; what is found through a relative entry of the `PATH` waits for the confirmation.
+  create a project; what is found through a relative entry of the `PATH` waits for the confirmation. Windows looks
+  first in the folder where a program runs, which the `PATH` does not name, and a repository could carry a `git.exe`
+  there: xp asks only the folders that the `PATH` names, so that file is never the one found, offered or compared.
 - The confirmed path is compared with what the `PATH` finds. Another one is asked about, once for each path, and
   the confirmed one stays in use meanwhile. When the confirmed one is gone, nothing runs until another is
   confirmed.

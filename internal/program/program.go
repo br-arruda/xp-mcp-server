@@ -130,7 +130,7 @@ func Notices() []string {
 
 func (c Choice) look(name string) Finding {
 	finding := Finding{Name: name, Kept: c.Kept[name]}
-	found, _ := exec.LookPath(name)
+	found := inPath(name)
 	relative := found != "" && !filepath.IsAbs(found)
 	if relative {
 		found, _ = filepath.Abs(found)
