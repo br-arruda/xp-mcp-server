@@ -20,7 +20,9 @@ agent that another program has open on Windows is waited for a short time; and o
 and a part fails on a skip that names no story that brings its test there, of which only the hooks of the records and
 a terminal are left; a test of what Windows cannot have is built only for the other systems; and the lint also reads
 the code that only Windows builds; and on 2026-12-22: a release also holds a zip of `xp.exe` for Windows on amd64,
-which mise takes there by the same lines, and the job `build` hands over every file that the checksums name
+which mise takes there by the same lines, and the job `build` hands over every file that the checksums name; and on
+2026-12-23: the hooks of the records are offered on Windows (ADR-008), so their tests run there, and only the tests of
+a terminal skip
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -37,9 +39,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
   On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building there,
   and every test runs: what xp asks of the system of Windows is proven only by a run on it. A test may skip there only
-  with a reason that names the story that brings it there, and only two are left, the hooks of the records and a
-  terminal; each part lists every test that it skipped with its reason, says how many, and fails on a skip that names
-  neither, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it.
+  with a reason that names the story that brings it there, and only one is left, a
+  terminal; each part lists every test that it skipped with its reason, says how many, and fails on a skip that does
+  not name it, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it.
   A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is
   built only for the other systems, and the processes that other tests start are no tests: their skip is passed over,
   each known by its package and its name. A test that never ended, at the limit, in a panic or at an exit, is printed
@@ -121,8 +123,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   `xp setup` writes it to `~/.agents/skills/<name>`, linked from
   `~/.claude/skills/<name>`, with the records and their hooks, or alone with `--only skill`, which needs no
   repository. On Windows, where only an administrator or the Developer Mode makes a link, it copies the skill into
-  both folders and an update replaces both, with no link of any kind; and it says there that the hooks of the records
-  are not offered on Windows yet, and asks nothing about them. A skill folder with a file that another program has
+  both folders and an update replaces both, with no link of any kind; the hooks of the records are asked about there
+  as everywhere (ADR-008). A skill folder with a file that another program has
   open, or an agent file open there, is waited for 2 seconds and then named, and the skill of before stays whole
   (ADR-008); the message says what was written before it, as the agents that go first, and that the same command
   finishes the install once it is closed. A copy of before that stays open after an update is said, and the next run
@@ -224,9 +226,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- xp is released for Windows on amd64 with no hooks of the records, which are not offered there yet: every package is
-  compiled and tested there, but for the tests of the hooks of the records and of a terminal, which skip there until
-  their stories. Nothing is released for Windows on arm64, where no test runs. The binaries for macOS are built on
+- xp is released for Windows on amd64: every package is
+  compiled and tested there, but for the tests of a terminal, which skip there until
+  their story. Nothing is released for Windows on arm64, where no test runs. The binaries for macOS are built on
   Linux and were never run by the project, and the zip of Windows was never installed by the project before its first
   release: that mise takes it was proven only by `mise lock` for Windows on amd64, against a stand-in of the release.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,

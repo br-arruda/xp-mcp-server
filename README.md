@@ -37,8 +37,8 @@ ways:
 - By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest),
   take `xp.exe` out of it and put it in a folder that is on your `PATH`.
 
-The hooks of the records are not offered on Windows yet: `xp setup` installs the skill and the records there, and
-asks nothing about the hooks.
+`xp setup` offers the hooks of the records on Windows as everywhere, and they need
+[pre-commit](https://pre-commit.com/#install) there too, as with `pip install pre-commit`.
 
 To build it from a clone of this repository instead, with Go installed:
 
@@ -112,9 +112,8 @@ a file there that xp did not write, or any link, is left as it is.
 
 On Windows, where only an administrator or the Developer Mode makes a link, `xp setup` copies the skill, and its
 backlog skill, into `~/.claude/skills/` too, in place of the link, and an update replaces both copies; a folder there
-that xp did not install is refused, as everywhere. There it says that the hooks of the records are not
-offered on Windows yet, and asks nothing about them. Every line that `xp` prints to paste is written there for
-PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
+that xp did not install is refused, as everywhere. It asks about the hooks of the records there as everywhere. Every
+line that `xp` prints to paste is written there for PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
 
 `mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
 beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a

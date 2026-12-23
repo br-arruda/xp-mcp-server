@@ -17,6 +17,7 @@ Revised in place on 2026-12-22: a file that another program has open on Windows 
 Revised in place on 2026-12-22: on Windows the mode of a file and a link are kept in git, where the folder keeps
 neither; the hooks of the records refuse a name that Windows cannot have, and what an earlier release wrote of them is
 brought up to date
+Revised in place on 2026-12-23: the hooks of the records are offered on Windows too
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -49,7 +50,8 @@ saved after it looked. The records must be readable at every moment, and nobody'
   the default. When two hosts each got one, the default gives way to the other in the join, since nobody wrote it. It has no
   name of a common folder of code, such as `bin/` or `target/`: those go in the `.gitignore` of each spike. Nor does
   it take the folders back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
-- **Hooks of git are offered, never imposed.** `xp setup` completes the root with `.pre-commit-config.yaml`, whose hooks
+- **Hooks of git are offered, never imposed, on every system.** `xp setup` completes the root
+  with `.pre-commit-config.yaml`, whose hooks
   have fixed versions, and `.markdownlint.yaml`, by the same rules of the `.gitignore`: never over what a person wrote,
   committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted,
   but one that is just as an earlier release of xp wrote it, which nobody wrote either: the next write or `xp setup`
@@ -66,8 +68,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
   shown. Installing the hooks downloads programs and makes each write slower, so the person is asked, on each machine
   (ADR-002), and at no terminal nothing is installed without a flag. They are downloaded before they are installed, so a
   failure of the network leaves no hook that would stop a commit. They count as in place only when the person accepted
-  them and the hook that git would run there, with their configuration, is the one of pre-commit; with a `core.hooksPath`
-  of the person they are not installed, because pre-commit refuses to with one. A yes given before holds for what xp
+  them and the hook that git would run there, with their configuration, is the one of pre-commit, a file that can be
+  executed, or on Windows any file, since the folder there says of none that it can be, and git runs it; with a
+  `core.hooksPath` of the person they are not installed, because pre-commit refuses to with one. A yes given before holds for what xp
   writes also then, and the hooks are downloaded for it. Nor do they count with a
   `color.ui` or a `color.diff` that is `always`: gitleaks then finds nothing in a commit made by hand, and `xp setup`
   says so. Who creates the repository is told once about `xp setup`; no tool of the server runs it.
@@ -105,7 +108,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
   arrived, the new numbers that xp gives and the join that it computes, whose parts were checked when they were
   written, and the defaults of the root.
   - The searches refuse. The refusal says the file, the line and the rule, read from the output, and never repeats the
-    output, because gitleaks hides in a line only the secret that it is telling of. A hook that a person added refuses
+    output, because gitleaks hides in a line only the secret that it is telling of. The output is read with the line
+    ends of either system: on Windows a hook in Python ends each line with CRLF, and pre-commit hands
+    that on. A hook that a person added refuses
     too, with what it says, unless a search refuses.
   - The hooks of markdown are told by their id. What they correct goes in the commit, unless xp would then read other
     fields or other sections, and then the text goes as it was given. What they only complain of refuses nothing.
@@ -163,7 +168,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
     it starts is in no job. The job is ended at the limit, and Windows closes it when xp ends, killed or not, which
     ends all that is in it: nothing that was started so outlives xp, so nothing is left to wait for. The job of a
     command is also closed when the command returns, which ends whatever the command left at work in the
-    background; on Linux and macOS that goes on.
+    background; on Linux and macOS that goes on. `pre-commit run` is started so too, and each hook that it starts
+    is in its job, which ends whole at the 20 seconds; a test starts a program as the hooks are started, under the
+    lock, and the program does not find the file of the lock among its own handles.
   - Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked
     takes its own lock files away, and one that ends at once may leave them, which the next command meets as those
     of any git that was killed, and the end at once makes such a lock likelier there.
@@ -303,9 +310,15 @@ saved after it looked. The records must be readable at every moment, and nobody'
   the command looked makes the git of the command fail, and the write is done again from what is there. A commit
   that it concludes then is found as one that a person made meanwhile. And what the tree leaves when it ends is
   what a command killed at that moment leaves. With the
-  hooks, which are not offered on Windows yet, the folder of the check cannot be removed while a hook of the killed
+  hooks, the folder of the check cannot be removed while a hook of the killed
   xp still has it open, so one command may fail then with the error of the system, having changed nothing. This
   was reasoned from the code and proven by no run, since no test makes the window happen; nothing closes it.
+- On Windows the hooks were proven with a stand-in for pre-commit, as on Linux, where no test runs the real one
+  either: that `xp setup` offers and installs them, that a write runs them in a job, under the limit and with no
+  lock handed on, and that a secret is refused. The real pre-commit and its three sets of hooks were never run
+  there by the project; what they take there to download and to run was not measured. A line of `xp setup` to paste
+  that confirms pre-commit and then accepts the hooks is written for PowerShell without `&&`, which Windows
+  PowerShell 5.1 has not.
 - An xp that is killed on Windows in the instant between the start of a program and its job leaves that program
   suspended and in no job: it runs nothing, and stays until the person ends it. Until then it holds its working
   folder, which is one of the repository of the records, and Windows lets nobody rename or remove that folder. Go
