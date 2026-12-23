@@ -18,11 +18,13 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
 
+// pathOf answers where the PATH finds a program that the test needs. A machine with none fails the test: a test that
+// was skipped would say nothing of what it proves.
 func pathOf(t *testing.T, name string) string {
 	t.Helper()
 	path, err := exec.LookPath(name)
 	if err != nil {
-		t.Skip("there is no " + name)
+		t.Fatalf("this test needs %s, and the PATH finds none: %v", name, err)
 	}
 	return path
 }
