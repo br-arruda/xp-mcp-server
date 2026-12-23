@@ -69,7 +69,4 @@ Second part of the project document (path in [records.md](records.md)).
 
 ## After writing
 
-Each relevant choice (language, database, main framework, deploy platform) deserves a
-recorded decision ([decisions.md](decisions.md)); group the smaller ones, without a decision
-per library. If the next story needs frontend conventions, go to
-[frontend.md](frontend.md); otherwise go to the planning game or resume the work.
+Each relevant choice (language, database, main framework, deploy platform) deserves a recorded decision ([decisions.md](decisions.md)). A smaller one is told in the decision that it follows from, or only in the layers above, without a decision per library. If the next story needs frontend conventions, go to [frontend.md](frontend.md); otherwise go to the planning game or resume the work.
