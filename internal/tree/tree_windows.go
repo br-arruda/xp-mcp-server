@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -18,7 +19,7 @@ import (
 // leave what it started: the git of the PATH is itself a program that starts git. Windows has no way to ask a
 // tree to end, so AskThenKill does here what Kill does.
 func Run(cmd *exec.Cmd, limit Limit) error {
-	job, err := newJob()
+	job, err := newJob(0)
 	if err != nil {
 		return err
 	}
@@ -33,8 +34,8 @@ func Run(cmd *exec.Cmd, limit Limit) error {
 		// What holds the output of the program open after it ended is not waited for.
 		cmd.WaitDelay = time.Second
 	}
-	// Go has no way to start a program inside a job, and one that ran before it was put there could start
-	// another, which would be in none.
+	// Go has no way to start a program inside the job of its command, and one that ran before it was put there
+	// could start another, which the end of that job would not reach.
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
@@ -47,23 +48,63 @@ func Run(cmd *exec.Cmd, limit Limit) error {
 	if err == nil {
 		err = resume(cmd.Process.Pid)
 	}
-	// The limit may have come while the program was in no job, where the end of the job did not reach it.
+	// The limit may have come while the program was not yet in this job, where the end of the job did not reach it.
 	if err != nil || cut.Load() {
 		_ = errors.Join(end(), cmd.Process.Kill())
 	}
 	return errors.Join(err, cmd.Wait())
 }
 
-// A test stands here, where the program was started and is in no job yet.
+// A test stands here, where the program was started and is not yet in the job of its command.
 var beforeTheJob = func() {}
 
-func newJob() (windows.Handle, error) {
+// ofXP is the job that xp itself is in, when Windows let it be.
+var ofXP struct {
+	sync.Once
+	in bool
+}
+
+// EndWithXP puts xp itself in a job that only it holds, once. A program is born in the job of who starts it, so
+// from then on Windows ends with xp, killed or not, all that xp starts, also what it could not yet put in the job of
+// a command: such a program was started suspended, and with nobody left to resume it, it would stay for good, a git
+// that never ran and that every later command would find among the processes. The job of each command is inside
+// this one. Where Windows refuses it, all is as it was without it.
+func EndWithXP() {
+	ofXP.Do(func() {
+		job, err := newJob(windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK)
+		if err != nil {
+			return
+		}
+		if windows.AssignProcessToJobObject(job, windows.CurrentProcess()) != nil {
+			_ = windows.CloseHandle(job)
+			return
+		}
+		// The handle is never closed: Windows closes it when xp ends, which is what ends the job.
+		ofXP.in = true
+	})
+}
+
+// OutliveXP has the command start outside the job of xp. An editor may be a window that the person keeps open, with
+// other files in it, after xp ended.
+func OutliveXP(cmd *exec.Cmd) {
+	EndWithXP()
+	// Outside a job that lets a program leave it, Windows refuses to start one that asks to.
+	if !ofXP.in {
+		return
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_BREAKAWAY_FROM_JOB
+}
+
+func newJob(more uint32) (windows.Handle, error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return 0, err
 	}
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
-		BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE},
+		BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | more},
 	}
 	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)))

@@ -150,3 +150,88 @@ func TestALimitReachedBeforeAProgramIsInItsJobStillEndsIt(t *testing.T) {
 
 	said.checkNothingIsLeft(t, "the limit")
 }
+
+const (
+	// How the process that stands for xp starts its program.
+	startsAProgram = "TREE_TEST_XP_STARTS_A_PROGRAM"
+	beforeItsJob   = "under the lock, and is killed before the program is in the job of its command"
+	byItself       = "by itself"
+	asAnEditor     = "as an editor"
+	inNoJobYet     = "started, and not yet in the job of its command"
+)
+
+// The process stands for an xp that started a program and is killed. As xp does before the first program that it
+// calls, it puts itself in a job of its own.
+func TestXPInItsOwnJobProcess(t *testing.T) {
+	how := os.Getenv(startsAProgram)
+	if how == "" {
+		t.Skip("run only by the tests that need another process")
+	}
+	tree.EndWithXP()
+	started := chain(context.Background(), 1)
+	started.Stdout = os.Stdout
+	switch how {
+	case beforeItsJob:
+		tree.BetweenStartAndJob(t, func() {
+			fmt.Println(inNoJobYet)
+			// The test kills this process here.
+			time.Sleep(time.Minute)
+		})
+		_ = tree.Run(started, tree.NoLimit)
+	case asAnEditor:
+		tree.OutliveXP(started)
+		_ = started.Run()
+	default:
+		_ = started.Run()
+	}
+}
+
+func xpInItsOwnJob(t *testing.T, how string) (*exec.Cmd, *heard) {
+	t.Helper()
+	xp := exec.Command(os.Args[0], "-test.run=^TestXPInItsOwnJobProcess$")
+	xp.Env = append(os.Environ(), startsAProgram+"="+how)
+	said := hear(t, xp)
+	if err := xp.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return xp, said
+}
+
+func kill(t *testing.T, xp *exec.Cmd) {
+	t.Helper()
+	if err := xp.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = xp.Wait()
+}
+
+// The program was started suspended, and nobody is left to resume it: outside every job it would stay for good, a
+// git that never ran and that the next commands find among the processes.
+func TestAProgramThatAKilledXPHadNotYetPutInTheJobOfItsCommandEndsWithIt(t *testing.T) {
+	xp, said := xpInItsOwnJob(t, beforeItsJob)
+	said.next(t, inNoJobYet)
+
+	kill(t, xp)
+
+	said.checkNothingIsLeft(t, "xp was killed between the start of a program and the job of its command")
+}
+
+func TestAProgramThatXPStartsWithNoJobOfACommandEndsWithItToo(t *testing.T) {
+	xp, said := xpInItsOwnJob(t, byItself)
+	said.waitUp(t, 1)
+
+	kill(t, xp)
+
+	said.checkNothingIsLeft(t, "xp was killed with a program that it had started by itself")
+}
+
+func TestAnEditorGoesOnAfterAnXPThatEnded(t *testing.T) {
+	xp, said := xpInItsOwnJob(t, asAnEditor)
+	said.waitUp(t, 1)
+
+	kill(t, xp)
+
+	if !said.isLeft(2 * time.Second) {
+		t.Error("the program that xp started as an editor ended with xp, want it to go on")
+	}
+}
