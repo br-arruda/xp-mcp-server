@@ -79,7 +79,7 @@ func Use(choice Choice) { current.Store(&known{choice: choice}) }
 // is the error of running the command.
 func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	finding := Find(name)
-	// Before the first program is started, so that none is ever left behind by an xp that was killed.
+	// On Windows, where it lets xp have a job, what this command starts then ends with xp, killed or not.
 	tree.EndWithXP()
 	cmd := withNoWindow(exec.CommandContext(ctx, finding.path(), args...))
 	if err := finding.Err(); err != nil {

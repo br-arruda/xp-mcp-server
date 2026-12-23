@@ -58,16 +58,16 @@ func Run(cmd *exec.Cmd, limit Limit) error {
 // A test stands here, where the program was started and is not yet in the job of its command.
 var beforeTheJob = func() {}
 
-// Every command asks for the job of xp, so it is made once; Windows may refuse it, and a program is told to leave it
-// only where xp is in it.
+// The job of xp is asked for many times and made once; Windows may refuse it, and a program is told to leave it only
+// where xp is in it.
 var ofXP struct {
 	sync.Once
 	in bool
 }
 
 // EndWithXP puts xp itself in a job that only it holds, once. A program is born in the job of who starts it, so
-// from then on Windows ends with xp, killed or not, what xp starts, also what it could not yet put in the job of
-// a command: such a program was started suspended, and with nobody left to resume it, it would stay for good, a git
+// Windows then ends with xp, killed or not, what xp starts in it, also what it could not yet put in the job of a
+// command: such a program was started suspended, and with nobody left to resume it, it would stay for good, a git
 // that never ran and that a later command that meets a lock left behind would find among the processes. The job of a
 // command is inside this one. Where Windows refuses it, all is as it was without it.
 func EndWithXP() {
@@ -80,7 +80,7 @@ func EndWithXP() {
 			_ = windows.CloseHandle(job)
 			return
 		}
-		// The handle is never closed: Windows closes it when xp ends, which is what ends the job.
+		// The handle stays open: Windows closes it when xp ends, which is what ends the job.
 		ofXP.in = true
 	})
 }

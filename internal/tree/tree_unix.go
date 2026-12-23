@@ -44,8 +44,7 @@ func HandLock(cmd *exec.Cmd, lock *os.File) {
 	}
 }
 
-// EndWithXP does nothing: here a program runs from its start, with nobody to resume it, so none is left that never
-// ran, and what outlives xp with its lock keeps the next command waiting.
+// EndWithXP does nothing: here a program runs from its start, so none is left that never ran.
 func EndWithXP() {}
 
 // OutliveXP does nothing: here an editor is in nothing that ends with xp.

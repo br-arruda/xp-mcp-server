@@ -23,7 +23,7 @@ func TestOnWindowsNoProgramThatXPStartsOpensAConsoleWindow(t *testing.T) {
 	}
 }
 
-// Windows asks the job of this process itself: nothing of another process is looked at.
+// Windows is asked about the job of this process itself: nothing of another process is looked at.
 func TestOnWindowsTheFirstProgramThatXPCallsPutsXPInAJobThatEndsWhatItStarts(t *testing.T) {
 	program.Command(context.Background(), "git", "--version")
 

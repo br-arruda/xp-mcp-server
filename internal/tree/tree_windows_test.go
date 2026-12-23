@@ -160,8 +160,8 @@ const (
 	inNoJobYet     = "started, and not yet in the job of its command"
 )
 
-// The process stands for an xp that started a program and is killed. As xp does before the first program that it
-// calls, it puts itself in a job of its own.
+// The process stands for an xp that started a program and is killed. As program.Command does to xp, it puts itself
+// in a job of its own.
 func TestXPInItsOwnJobProcess(t *testing.T) {
 	how := os.Getenv(startsAProgram)
 	if how == "" {
@@ -205,8 +205,7 @@ func kill(t *testing.T, xp *exec.Cmd) {
 	_ = xp.Wait()
 }
 
-// The program was started suspended, and nobody is left to resume it: outside every job it would stay for good, a
-// git that never ran and that the next commands find among the processes.
+// The program was started suspended, and nobody is left to resume it: outside every job it would stay for good.
 func TestAProgramThatAKilledXPHadNotYetPutInTheJobOfItsCommandEndsWithIt(t *testing.T) {
 	xp, said := xpInItsOwnJob(t, beforeItsJob)
 	said.next(t, inNoJobYet)
@@ -248,9 +247,8 @@ func ofTheJobOfThisProcess[Answer any](t *testing.T, what int32) Answer {
 	return answer
 }
 
-// This test and the ones after it put the process of the tests itself in the job of xp, as the first command of xp
-// does to xp. The others prove the same inside it: what they wait to end is ended by the job of its command or by the
-// one of the process that stands for xp, never by this one, which lasts as long as the tests.
+// This test and the ones after it put the process of the tests itself in the job of xp, as program.Command does to
+// xp. That job lasts as long as the tests, so it ends nothing that another test waits to end.
 func TestXPIsInAJobThatEndsWithItAndThatAProgramMayLeave(t *testing.T) {
 	tree.EndWithXP()
 
@@ -272,7 +270,7 @@ type countedOfAJob struct {
 	_        [2]uint32
 }
 
-// Every command of xp asks for the job, and each new one would be a job inside the one before.
+// xp asks for the job many times, and each new one would be a job inside the one before.
 func TestXPIsPutInItsJobOnlyOnce(t *testing.T) {
 	tree.EndWithXP()
 	// A program is born in the job of who starts it, so the job of xp has had this process and that one, and a job
