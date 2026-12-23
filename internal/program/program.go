@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -126,6 +127,32 @@ func Notices() []string {
 	})
 	slices.Sort(notices)
 	return notices
+}
+
+// inPath answers the first file that a folder named in the PATH has for the program. By its name alone, Windows looks
+// first in the folder where a program runs, which the PATH does not name, and go answers that file as it answers one
+// of a relative entry: xp would offer the person, as their git, one that a repository carries. So each folder of the
+// PATH is asked with the program in it, which is how go looks in no other place, and the path is joined as go joins
+// it, so that it is the one that is kept and compared.
+func inPath(name string) string {
+	for _, folder := range filepath.SplitList(os.Getenv("PATH")) {
+		if folder == "" {
+			// An empty entry names no folder on Windows, and the one where xp runs on the other systems.
+			if runtime.GOOS == "windows" {
+				continue
+			}
+			folder = "."
+		}
+		path := filepath.Join(folder, name)
+		if filepath.Base(path) == path {
+			// In the folder where xp runs, the name is alone again: it stays a path of that folder, and relative.
+			path = "." + string(filepath.Separator) + path
+		}
+		if found, err := exec.LookPath(path); err == nil {
+			return found
+		}
+	}
+	return ""
 }
 
 func (c Choice) look(name string) Finding {
