@@ -913,8 +913,8 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 		mode = info.Mode().Perm()
 	}
 	mode = modeFor(file, mode)
-	written := w.git("xp-new")
-	if err := errors.Join(os.RemoveAll(written), os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
+	written := w.provisional()
+	if err := errors.Join(os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
 		return err
 	}
 	look := stillHas(target, before, existed)
@@ -925,6 +925,21 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 		return errors.Join(err, os.Remove(written))
 	}
 	return nil
+}
+
+// provisional answers where to write what then takes its place. On Windows another program may still hold what an
+// attempt before left there, and the undo of that attempt has to write too, so what cannot be removed is passed over
+// and goes away with a later write.
+func (w writer) provisional() string {
+	free := "xp-new"
+	entries, _ := os.ReadDir(w.git())
+	for _, entry := range entries {
+		// They come in order of name, so nothing that stays has the name that follows the last one that stays.
+		if strings.HasPrefix(entry.Name(), "xp-new") && os.RemoveAll(w.git(entry.Name())) != nil {
+			free = entry.Name() + "-"
+		}
+	}
+	return w.git(free)
 }
 
 func stillHas(target string, before []byte, existed bool) inuse.Look {
@@ -1010,8 +1025,8 @@ func modeFor(file records.File, now fs.FileMode) fs.FileMode {
 
 // A folder without its file is a broken record, so a command that is killed must not leave one.
 func (w writer) createWithFolder(file records.File) error {
-	written := w.git("xp-new")
-	if err := errors.Join(os.RemoveAll(written), os.Mkdir(written, 0o700)); err != nil {
+	written := w.provisional()
+	if err := os.Mkdir(written, 0o700); err != nil {
 		return err
 	}
 	inside := filepath.Join(written, path.Base(file.Path))

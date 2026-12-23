@@ -78,3 +78,13 @@ func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
 	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
 	checkStatus(t, root, "")
 }
+
+// keepFromRemoval has the system refuse to remove file, as Windows does while another program has it open, until the
+// function it answers is called.
+func keepFromRemoval(t *testing.T, file string) (letRemove func()) {
+	t.Helper()
+	chmod(t, filepath.Dir(file), 0o500)
+	letRemove = func() { _ = os.Chmod(filepath.Dir(file), 0o700) }
+	t.Cleanup(letRemove)
+	return letRemove
+}

@@ -30,8 +30,8 @@ func writeBoth(store gitstore.Store) error {
 
 func noFileWrittenFor(t *testing.T, root string) {
 	t.Helper()
-	if _, err := os.Lstat(filepath.Join(root, ".git", "xp-new")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the file written for the record: %v, want none", err)
+	if left, err := filepath.Glob(filepath.Join(root, ".git", "xp-new*")); err != nil || len(left) > 0 {
+		t.Errorf("written for the records and left there: %v (%v), want none", left, err)
 	}
 }
 
@@ -383,7 +383,7 @@ func TestOnWindowsANewRecordWithAFolderThatAnotherProgramHoldsForAMomentIsCreate
 }
 
 func TestOnWindowsANewRecordWithAFolderThatStaysHeldIsRefusedLeavesNothingAndIsCreatedOnceItIsFree(t *testing.T) {
-	const created = "sample/it01/K002/spike.md"
+	const created = newSpike
 	store, root := sample(t)
 	t.Cleanup(system.Pretend(true))
 	written := filepath.Join(root, ".git", "xp-new")
@@ -404,6 +404,81 @@ func TestOnWindowsANewRecordWithAFolderThatStaysHeldIsRefusedLeavesNothingAndIsC
 	release()
 	mustWrite(t, store, "create", created, titled("new"))
 	checkContent(t, root, created, titled("new"))
+}
+
+const newSpike = "sample/it01/K002/spike.md"
+
+func TestAWriteOfManyFilesWhoseNewFolderStaysHeldIsUndoneWholeAndIsMadeOnceItIsFree(t *testing.T) {
+	const removed = "sample/it01/S003.md"
+	store, root := sample(t)
+	mustWrite(t, store, "create story", removed, titled("c"))
+	t.Cleanup(system.Pretend(true))
+	written := filepath.Join(root, ".git", "xp-new")
+	var letRemove func()
+	release := inuse.HoldWhile(written, math.MaxInt, func() {
+		if letRemove == nil {
+			letRemove = keepFromRemoval(t, filepath.Join(written, "spike.md"))
+		}
+	})
+	t.Cleanup(release)
+	writeAll := func() error {
+		return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+			_, _ = fs.ReadFile(tree, story)
+			_, _ = fs.ReadFile(tree, removed)
+			return gitstore.Change{Message: "all", Removed: []string{removed}, Files: []records.File{
+				{Path: story, Content: []byte(titled("changed"))}, {Path: newSpike, Content: []byte(titled("new"))},
+			}}, nil
+		}, noAnswer)
+	}
+
+	err := writeAll()
+
+	if want := written + " is in use by another program, so nothing was written; try again once it is closed"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("Write() error = %v, want it to start with %q", err, want)
+	}
+	if letRemove == nil {
+		t.Fatal("the new folder was not held")
+	}
+	checkContent(t, root, story, before)
+	checkContent(t, root, removed, titled("c"))
+	if _, err := os.Lstat(filepath.Dir(store.Path(newSpike))); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the spike: %v, want none", err)
+	}
+	checkCommits(t, root, "create story A "+removed)
+	checkStatus(t, root, "")
+
+	release()
+	letRemove()
+	if err := writeAll(); err != nil {
+		t.Fatalf("Write() once the folder is free error = %v", err)
+	}
+	checkCommits(t, root, "all A "+newSpike+" M "+story+" D "+removed, "create story A "+removed)
+	checkStatus(t, root, "")
+	noFileWrittenFor(t, root)
+}
+
+func TestWhatAnAttemptLeftAndIsStillHeldStopsNoWriteAndNoJoinAndGoesAwayOnceItIsFree(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	mustWrite(t, there.Store, "change", story, titled("from there"))
+	there.mustExchange(t)
+	left := filepath.Join(here.root, ".git", "xp-new", "spike.md")
+	gittest.WriteFile(t, left, "left")
+	letRemove := keepFromRemoval(t, left)
+
+	mustWrite(t, here.Store, "create", newSpike, titled("new"))
+	mustWrite(t, here.Store, "change", newSpike, titled("changed"))
+	here.mustSync(t)
+
+	checkContent(t, here.root, newSpike, titled("changed"))
+	checkContent(t, here.root, story, titled("from there"))
+	checkStatus(t, here.root, "")
+	if all, err := filepath.Glob(filepath.Join(here.root, ".git", "xp-new*")); err != nil || len(all) != 1 {
+		t.Errorf("written for the records and left there: %v (%v), want only what is held", all, err)
+	}
+
+	letRemove()
+	mustWrite(t, here.Store, "change", newSpike, titled("again"))
+	noFileWrittenFor(t, here.root)
 }
 
 func TestAFolderThatAPersonCreatesWhileTheNewOneIsWaitedForIsKept(t *testing.T) {
