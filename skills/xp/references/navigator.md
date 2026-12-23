@@ -53,6 +53,9 @@ Write the request in the language of the project and ask for the report in that 
 language. The language of the project is the language of its records, which `read_settings`
 answers ([records.md](records.md)). With the client, stay in the client's language.
 
+Give each source that the request cites with its link, and ask the same of the report: you write
+the record from it ("The sources" in [records.md](records.md)).
+
 ## Which subagent
 
 The writer is the agent `xp-writer` when the environment offers one by that name; otherwise
@@ -114,7 +117,9 @@ the client, check the acceptance yourself:
 6. Acceptance met: hand the change to the reviewer, `xp-reviewer`, who attacks it ([review.md](review.md)).
    A change of text only skips this step.
 7. Approved by the reviewer: ask the client about the criteria of `(client)`, write in the item the
-   decisions of the writer that are worth one, set it to `done` with its result, write what was learned in the text of
+   decisions of the writer that are worth one, check that every source cited in the item, and in what you
+   conclude it with, has its link ("The sources" in [records.md](records.md)), set it to `done` with its
+   result, write what was learned in the text of
    the iteration, and notify the client as below. If it was the last item open in the iteration,
    go on to "The end of the iteration" in [review.md](review.md) and then to
    [closing.md](closing.md).

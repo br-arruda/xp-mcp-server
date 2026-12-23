@@ -136,6 +136,24 @@ Use headings of level 2; the server gives them no meaning.
 - A done or discarded item and a closed iteration still take text, outside the sections of the item.
 - Write through the tools, not in the files, except for code of a spike, problems and conflicts.
 
+## The sources
+
+What an item states from a source that its reader can open carries the link to it, anchored on the words that state
+it, wherever the link helps to check what is written: in the evidence and the root cause of a bug, the findings of a
+spike, the decisions and the result of any item. What has no such source needs no link.
+
+- **The nearest thing to what is stated:** the job or the step of a run of the CI, not only the run; the lines of a
+  file at a commit, not the file; the comment, not the pull request; the section of a page, not the page.
+- **A permalink:** a commit by its whole hash, never a branch; a run and a job by their numbers.
+- **Never a number alone:** the number of a run, of a pull request or of a commit is written with its link.
+
+```markdown
+Before: The test of the lock failed on Windows in the run 4242, after the commit 1a2b3c4 shortened the wait.
+After: The test of the lock
+[failed on Windows in the run 4242](https://github.com/acme/shop/actions/runs/4242/job/9191#step:5:118), after
+[1a2b3c4 shortened the wait](https://github.com/acme/shop/blob/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/lock.go#L40-L52).
+```
+
 ## Records on more than one machine
 
 With a remote, the server sends each write and brings what is new by itself; without network, it waits.

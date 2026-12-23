@@ -49,6 +49,9 @@ says.
   way chosen, what was asked and answered, and what is still open. Never put these in the decisions
   of the item, which hold only what was decided.
 
+Whatever you write in the item from a source that can be opened carries its link, as "The sources" in
+[records.md](../xp/references/records.md) says.
+
 ## The answer
 
 One line: the number, the title, the iteration and the priority, with the reason when you chose it,

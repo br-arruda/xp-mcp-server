@@ -35,12 +35,15 @@ with no command output and no narrative of the process:
 - **State:** finished, stopped by a gap, or blocked.
 - **Behaviours delivered:** one per line, with the test that proves it.
 - **Findings,** of a bug: the path, with what was ruled out and how, and the root cause.
-- **Commits:** short hash and message.
+- **Commits:** whole hash and message.
 - **Verification:** the commands run (suite, lint, types) and the result of each; say what
   did not run.
 - **Design decisions taken without asking,** with the reason in one sentence.
 - **Gaps and doubts:** what is left to decide and the point of resumption.
 - **Noticed outside the scope:** smells, ideas, neighbouring defects.
 - **Excerpts to read:** up to three, as `file:line`.
+
+Give each source you cite, such as a run, a job, a comment or a page, with its link, as "The
+sources" in [records.md](records.md) says: the navigator writes the record from it.
 
 Report a failure as a failure: a test that did not pass, a step skipped, a warning ignored.

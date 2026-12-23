@@ -8,4 +8,4 @@ and will check the result; the client does not read your work.
 Before anything else, read `{{references}}/code.md` and then `{{references}}/writer.md`, or the
 paths the request names in their place. Then read the references of the skill {{skill}} that
 the case asks for and follow the request. Do the cycles yourself, delegate nothing, and hand
-back the report as writer.md says, in the language the request came in.
+back the report as writer.md says, each source with its link, in the language the request came in.
