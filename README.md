@@ -761,9 +761,17 @@ mise run check
 It runs `go vet`, the linter and the tests. The linter also fails on a file that is not formatted,
 without rewriting it. Its version is pinned in `mise.toml`, and mise installs it on the first run.
 `mise.lock` keeps the address and the checksum of each tool of `mise.toml`, and GitHub Actions installs
-only what it names: a version changed in `mise.toml` goes with `mise lock golangci-lint goreleaser svu`.
+only what it names: a version changed in `mise.toml` goes with `mise lock golangci-lint goreleaser nu svu`.
 
-`mise run build` builds the binary into `bin/xp`, which git ignores.
+The scripts of the project are [nushell](https://www.nushell.sh): every task of `mise.toml` runs in it
+(`shell = "nu -c"`), the same on Linux, macOS and Windows, which has no `sh`, and mise installs `nu` with the other
+tools, at the version of `mise.toml`. So a task, and any script that the project gains, is written in the syntax of
+nushell and not of `sh`: no `&&`, no `$HOME`, and its own `mkdir`, which takes no `-p`. Each line of a task that is a
+list is a nushell of its own, so what shares a variable is one script. nushell reads `...` in a bare word as `../..`,
+except in a word that starts with `./`: `go vet ./...` stays as it is, and `'-coverpkg=./...'` goes in quotes. The
+steps of the workflows are not tasks, and stay in the shell of their runner.
+
+`mise run build` builds the binary into `bin/`, as `xp`, or `xp.exe` on Windows; git ignores the folder.
 
 ```sh
 mise run release-check
@@ -788,8 +796,9 @@ failing formatting, `go vet` or the linter.
 GitHub Actions runs the same `mise run check` on every pull request and on every push to `master`
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
-itself. Every package is built, vetted and tested on Windows too, in parts that run side by side behind one job,
-but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis. A failing
+itself. Every package is built, linted by `mise run lint` and tested on Windows too, in parts that run side by side
+behind one job, but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same
+analysis. A failing
 check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
 two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
 sign in with, so its analysis cannot run; its check does.
