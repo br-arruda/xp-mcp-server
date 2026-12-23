@@ -36,18 +36,20 @@ func TestLockHandleProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The number is asked about before the lock is opened here by its path: where it was not handed, the number is
+	// free, and Windows may give it to the handle that this process opens, which would then be the lock.
+	var inherited, opened windows.ByHandleFileInformation
+	isAFile := windows.GetFileInformationByHandle(windows.Handle(handle), &inherited) == nil
 	named, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = named.Close() }()
-	var inherited, opened windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(windows.Handle(named.Fd()), &opened); err != nil {
 		t.Fatal(err)
 	}
 	// A number that is no handle here, or a handle of anything else, is not the lock.
-	isTheLock := windows.GetFileInformationByHandle(windows.Handle(handle), &inherited) == nil &&
-		inherited.VolumeSerialNumber == opened.VolumeSerialNumber &&
+	isTheLock := isAFile && inherited.VolumeSerialNumber == opened.VolumeSerialNumber &&
 		inherited.FileIndexHigh == opened.FileIndexHigh && inherited.FileIndexLow == opened.FileIndexLow
 	fmt.Println(holds + strconv.FormatBool(isTheLock))
 }
