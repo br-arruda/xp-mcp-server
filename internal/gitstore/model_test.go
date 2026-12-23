@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func writeUsing(store gitstore.Store, model records.ModelMark, message, path, content string) error {
@@ -169,7 +170,7 @@ func TestTheModelRaisedHereDoesNotTakeTheAcceptedHooksForOthers(t *testing.T) {
 
 func TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks(t *testing.T) {
 	// What is not a model, as xp writes it, may be a program that a hook runs.
-	for name, change := range map[string]func(t *testing.T, root string){
+	changes := map[string]func(t *testing.T, root string){
 		"not a model":      func(t *testing.T, root string) { commitModelByHand(t, root, "run()\n") },
 		"no release after": func(t *testing.T, root string) { commitModelByHand(t, root, "2\nxp x; touch pwned\n") },
 		"a program": func(t *testing.T, root string) {
@@ -177,7 +178,15 @@ func TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks(t *testing.T) {
 			chmod(t, filepath.Join(root, records.ModelFile), 0o755)
 		},
 		"a program by hand": func(t *testing.T, root string) { chmod(t, filepath.Join(root, records.ModelFile), 0o755) },
-	} {
+		"a program in git alone": func(t *testing.T, root string) {
+			gittest.Git(t, root, "update-index", "--chmod=+x", records.ModelFile)
+		},
+	}
+	if system.Windows() {
+		// Windows keeps in the folder no mode that makes a program of a file.
+		delete(changes, "a program by hand")
+	}
+	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
 			store, root, _ := withHooks(t)
 			mustWriteUsing(t, store, records.ModelMark{Version: 2, Release: "0.9.0"}, "tags", story, before+"tags\n")

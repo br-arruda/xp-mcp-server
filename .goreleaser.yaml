@@ -5,8 +5,19 @@ builds:
     binary: xp
     env:
       - CGO_ENABLED=0
-    goos: [linux, darwin]
+    goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
+    # xp was never tested on Windows on arm64.
+    ignore:
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - formats: [tar.gz]
+    # What Windows opens with no other program.
+    format_overrides:
+      - goos: windows
+        formats: [zip]
 
 changelog:
   # The job that builds the files cannot give the tag to GitHub, so the commits are read from the clone.

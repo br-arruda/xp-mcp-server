@@ -10,6 +10,13 @@ Revised in place on 2026-12-20: what the limit of the hooks counts
 Revised in place on 2026-12-21: what the lock is on Windows
 Revised in place on 2026-12-21: what ends with a command at its limit, and what stands on Windows for the lock that
 goes along with git
+Revised in place on 2026-12-22: the cleaning after a write is started only when git would find work
+Revised in place on 2026-12-22: how a git left behind is told from a git at work on Windows, without `ps` and
+without reading another process
+Revised in place on 2026-12-22: a file that another program has open on Windows is waited for a short time
+Revised in place on 2026-12-22: on Windows the mode of a file and a link are kept in git, where the folder keeps
+neither; the hooks of the records refuse a name that Windows cannot have, and what an earlier release wrote of them is
+brought up to date
 
 ## Context
 Several assistants, the command line and a person with an editor write the same files at the same time,
@@ -44,10 +51,15 @@ saved after it looked. The records must be readable at every moment, and nobody'
   it take the folders back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
 - **Hooks of git are offered, never imposed.** `xp setup` completes the root with `.pre-commit-config.yaml`, whose hooks
   have fixed versions, and `.markdownlint.yaml`, by the same rules of the `.gitignore`: never over what a person wrote,
-  committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted.
+  committed as they are, and the default gives way in a join. Nothing else writes these two, also after they were deleted,
+  but one that is just as an earlier release of xp wrote it, which nobody wrote either: the next write or `xp setup`
+  writes the default of this release over it, on every system. Where the person accepted the hooks, that is a change of
+  them as any other, so they are asked again (below) before any hook runs with it. In a join, what an earlier release
+  wrote gives way to any other version of the file.
   When the person ignores them they are only of that host: unlike the `.gitignore`, they keep no secret out, so xp
   commits neither, and `xp setup` says so.
-  The searches (secrets, private keys, large files, marks of a conflict in a merge) see every file; what rewrites sees only
+  The searches (secrets, private keys, large files, marks of a conflict in a merge, names that Windows cannot have,
+  ADR-004) see every file; what rewrites sees only
   markdown, and no code of a spike. The rules of markdown that complain most and cannot correct are off, so that the
   hooks accept every file that xp writes. So are those whose correction changes what a text says, and not only its
   form, as they correct what nobody looks at again: each rule with a correction was tried, and the text compared as it is
@@ -68,7 +80,7 @@ saved after it looked. The records must be readable at every moment, and nobody'
   - A copy of each as it was accepted is in `.git/xp-hooks` of the records, which goes to no remote, so that `xp setup`
     shows by its name what changed in each. git compares them outside the repository, where no attribute that arrived, such
     as `ident`, has it show other than what the file has. One that is not text, or has more than 50 KB, is said by name and size.
-  - While one is new, changed or gone, by a sync or by hand, xp runs no hook, downloads nothing, and refuses every
+  - While one is new, changed or gone, by a sync, by hand or by a release of xp, xp runs no hook, downloads nothing, and refuses every
     write, also the commit of what was changed by hand; readings go on. The check compares what it copied, and not the
     folder, so a file that changes meanwhile does not enter.
   - A join brings what is new, these files included. What was changed by hand then stays, nothing is sent, and the reason
@@ -136,9 +148,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
   that starts git. So what ends at a limit, the 20 seconds of the hooks or the one of the network (ADR-011), is the
   whole tree, and never the first program alone. Three kinds of program are started in one place, `internal/tree`:
   the gits that xp runs in the repository of the records, those of a write among them, the git of the network, and
-  `pre-commit run`. The others are started as before: `ps`, which looks for a living git under the lock, the
-  cleaning that git decides on after a write, and the `pre-commit install` and `install-hooks` of `xp setup`. None
-  of them was ever handed the lock on Linux or macOS either.
+  `pre-commit run`. The others are started as before: `ps` where there is no `/proc`, which looks for a living git
+  under the lock, the cleaning that git decides on after a write, and the `pre-commit install` and `install-hooks` of
+  `xp setup`. None of them was ever handed the lock on Linux or macOS either.
   The limits are the same on every system, and so is what xp says when one is reached.
   - On Linux and macOS a program that runs under a limit, and only such a one, has a group of processes of its own,
     with no terminal. At the limit of the hooks
@@ -154,15 +166,62 @@ saved after it looked. The records must be readable at every moment, and nobody'
     background; on Linux and macOS that goes on.
   - Windows has no way to ask a tree to end, so at the limit of the network it ends at once. A git that is asked
     takes its own lock files away, and one that ends at once may leave them, which the next command meets as those
-    of any git that was killed. On Windows such a lock has no way out yet but its removal by hand: xp tells a git at
-    work from one that was left behind with `ps`, which does not answer there, so it takes the lock for one of a
-    git at work and refuses, until a later story tells them apart without `ps`. The end at once makes such a lock
-    likelier there.
+    of any git that was killed, and the end at once makes such a lock likelier there.
   - The cleaning that git decides on after a write is started after the lock was given back, with no lock and in no
-    job, so on every system it goes on after an xp that was killed.
+    job, so on every system it goes on after an xp that was killed. xp starts `git gc --auto` only when git would
+    find work by the limits that git counts itself: more loose objects in `objects/17` than `gc.auto` allows there,
+    or more packs without a `.keep` than `gc.autoPackLimit`, both at the values of git when nothing sets them. When
+    the configuration of the repository has a section `gc`, or an `include` or `includeIf` that may bring one, or the
+    repository has a `config.worktree`, or its configuration cannot be read, xp starts it and git decides. Each start
+    of git costs tens of milliseconds on Windows, the suite started git some 170 thousand times, and after most
+    writes git would do nothing.
 - **The git of a person is respected.** xp waits for another git at work in the repository, and removes
   only a lock that no living git holds. It writes nothing during a merge, a cherry-pick or a rebase, and
   says how to go on.
+  - On Linux a git is at work in the repository when `/proc` says that a process named git has its folder, its
+    arguments or its variables there; on macOS, with `ps`, when any process named git runs.
+  - On Windows a snapshot of the system (`CreateToolhelp32Snapshot`) lists the processes by the name of their
+    program and their number, and nothing else; `ps` is neither called nor asked about there. When no `git.exe`
+    runs, the lock is of a git that was killed and is taken away, as on Linux. When any runs, xp waits within the
+    same limit and then refuses, naming each `git.exe` and its process, so the person can end the one of the
+    records or wait for it.
+  - **On Windows xp never reads the memory of another process,** by no call of the system and no tool that does it
+    for xp: Windows says where a git works, with what arguments and variables, only to who opens the process to
+    read its memory. A program that keeps records has no reason to look into the other programs of the person, and
+    a right to read them is one that a program that spies asks for.
+- **A file that another program has open on Windows is waited for 2 seconds, and then named.** There a file that a
+  program opened without letting it be deleted, as an antivirus, an indexer or an editor does, can be neither
+  replaced nor removed, nor can a folder with such a file be moved: Windows answers `ERROR_SHARING_VIOLATION` or
+  `ERROR_ACCESS_DENIED`. A record, the `config.toml` of the host (ADR-002), the folder of a skill and an agent
+  (ADR-010) are put in their place, moved or removed in one place, `internal/inuse`, which on those two errors alone
+  tries again every 50 ms. Past 2 seconds the command fails, naming the file, saying that nothing was written and to
+  try again; for `ERROR_ACCESS_DENIED`, which Windows also answers for a file that is read only or that an antivirus
+  protects, it gives the words of the system and says that another program may have it open. What the write had
+  already changed is undone as for any other failure, and the file written beside it is removed, on every system, so
+  the file of before is whole and the same command succeeds once the file is closed. A join that a killed command
+  left is the one write that is not undone, since it is finished and not started again: there the message says that
+  it stopped midway and that the next command finishes it. Such programs
+  hold a file for some tenths of a second, so 2 seconds let them end without making a person wait for one that
+  stays open, which only they can close; a write waits under the lock, so another command waits as long. The limit
+  is the same for every file and nobody changes it. Linux and macOS replace a file that is open, so there nothing is
+  tried again. What git writes is of git.
+- **On Windows the mode of a file is in git alone.** The folder there says of no file that it can be executed, and
+  git, with `core.fileMode` false, takes the mode from its index; `git commit --only`, which xp commits with, takes it
+  from the commit before. So on Windows xp reads whether the code of a spike can be executed from the index, in one
+  `git ls-files --stage` for a folder that `xp edit` opens and for a write that sets a mode, and commits a mode that git
+  would not take, of a file that is made executable or not, or of one that a move takes to a new path, from an index
+  apart, `.git/xp-index`, which it then gives to the index of the person. A write that sets no mode and moves nothing
+  starts git as often as before. What a join brings takes its mode from the commit that it joins, as on every system,
+  and the folder is compared with git by the text alone. The copy that `xp edit` opens keeps no mode there either: a
+  file in it is as executable as the one opened at its place, or in the same spike of another iteration, and a new one
+  is not. Who makes a file executable on Windows does it with `git add --chmod=+x` and a commit of their own.
+- **A link is not written over on Windows.** Git there checks a link out as a file that holds where it leads, unless
+  Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be
+  committed as where the link leads. A write of a record that is a link, in the folder or in the index, is refused
+  there, and the file and the reason are said; xp asks the index only of the files that hold no line break, as a
+  link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one
+  that a join brings is written as a file that holds where it leads when Windows does not let xp make a link. On Linux
+  and macOS a write of a link replaces it by a file, as before.
 - **The configuration of the person does not change a record:** xp commits with no signature, hook or
   conversion of line ends, whatever git is set to do. It calls the hooks of `xp setup` by itself.
 - **A command that was killed** leaves the records readable, and the next one finishes or sets aside what
@@ -208,6 +267,13 @@ saved after it looked. The records must be readable at every moment, and nobody'
 - xp itself inside a Job Object that ends with it, so that every program that it starts is in it with nothing done
   at each start — not adopted: an editor that the person leaves open after `xp edit` would end with xp, and a limit
   would still need a job for each command, since ending the job of xp ends xp.
+- Reading where a git works on Windows, its folder or its command line, from the memory of the process — rejected:
+  xp reads no other process there (above).
+- A file that another program has open retried for as long as the lock is waited for, or for a time that the
+  person sets — rejected: a file that stays open is one that the person has to close, and they would wait for
+  nothing, with every other command waiting behind the lock.
+- `tasklist.exe` to list the gits on Windows — rejected: it is one more program to start, which takes tens of
+  milliseconds there, and its output is translated into the language of the system.
 - `taskkill /T` at a limit on Windows — rejected: it is one more program to call, it took 58 to 117 ms where the
   job took 5, and it does nothing for an xp that was killed.
 - The default in `.git/info/exclude` or in the configuration of xp — rejected: it would not reach another host, and
@@ -244,6 +310,9 @@ saved after it looked. The records must be readable at every moment, and nobody'
   suspended and in no job: it runs nothing, and stays until the person ends it. Until then it holds its working
   folder, which is one of the repository of the records, and Windows lets nobody rename or remove that folder. Go
   starts no program inside a job.
+- On Windows any git that runs keeps a lock left behind, also one of another repository or of an editor that runs
+  git by itself: xp then waits in vain for the whole limit and refuses, naming that git. That is the price of
+  reading no other process.
 - Two processes that write the same project wait for each other. One that waits more than 30 seconds
   gives up and changes nothing.
 - A file in the folder that is not of a record is never committed by xp, except the `.gitignore` and the two files of the hooks at the

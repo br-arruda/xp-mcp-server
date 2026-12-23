@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -13,12 +14,16 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // skillOfAnotherBuild is a skill that this program installed, as another build of it.
 type skillOfAnotherBuild struct {
 	name, build string
+	// On Windows, the place of the copy where an earlier build of xp made a link, or where something is that xp did
+	// not make, which is left as it is.
+	linked, foreign string
 }
 
 var (
@@ -52,8 +57,13 @@ func skillsOfAnotherBuild(home string) []skillOfAnotherBuild {
 			continue
 		}
 		build, name := string(version[1]), entry.Name()
-		if follows(build) && slices.Contains(updateCommands(name), string(update[1])) {
-			found = append(found, skillOfAnotherBuild{name, build})
+		if !slices.Contains(updateCommands(name), string(update[1])) {
+			continue
+		}
+		if follows(build) {
+			found = append(found, skillOfAnotherBuild{name: name, build: build})
+		} else if behind, isBehind := copyBehind(home, name, build); isBehind {
+			found = append(found, behind)
 		}
 	}
 	return found
@@ -167,14 +177,27 @@ func updateTheSkills(name string, stderr io.Writer) error {
 		backlog := skill.name + backlogSuffix
 		line := fmt.Sprintf("Updated the skill %q, its backlog skill %q and its agents, which were of xp %s, to xp %s",
 			skill.name, backlog, skill.build, buildDescription())
-		if err := installSkillHeld(home, skill.name, &told); err != nil {
-			line = fmt.Sprintf("the skill %q, its backlog skill %q and its agents are of xp %s, and were not installed again: %v",
-				skill.name, backlog, skill.build, err)
+		failure := fmt.Sprintf("the skill %q, its backlog skill %q and its agents are of xp %s, and were not installed again", skill.name, backlog, skill.build)
+		switch {
+		case skill.foreign != "":
+			_, err := fmt.Fprintf(stderr, "%s: left %s as it is, as xp did not make it; on Windows xp copies the skill %q there: remove it and run %s to have the copy\n",
+				name, skill.foreign, skill.name, updateCommand(skill.name))
+			failed = append(failed, err)
+			continue
+		case skill.linked != "":
+			line = fmt.Sprintf("Replaced the link at %s, which an earlier build of xp made, with a copy of the skill %q of xp %s", skill.linked, skill.name, buildDescription())
+			failure = fmt.Sprintf("the link at %s, which an earlier build of xp made, was not replaced with a copy of the skill %q", skill.linked, skill.name)
+		}
+		err := installSkillHeld(home, skill.name, &told)
+		if _, midway := errors.AsType[stoppedMidway](err); midway {
+			line = fmt.Sprintf("the skill %q, which was of xp %s, was not updated to xp %s whole: %v", skill.name, skill.build, buildDescription(), err)
+		} else if err != nil {
+			line = fmt.Sprintf("%s: %v", failure, err)
 		} else if len(told.Done) == 0 && len(told.Left) == 0 {
 			continue
 		}
 		line = strings.Join(append([]string{line}, told.Left...), "; ")
-		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, line)
+		_, err = fmt.Fprintf(stderr, "%s: %s\n", name, line)
 		failed = append(failed, err)
 	}
 	return errors.Join(failed...)
@@ -189,8 +212,52 @@ func skillNotices() []string {
 	}
 	var notices []string
 	for _, skill := range skillsOfAnotherBuild(home) {
+		switch {
+		case skill.foreign != "":
+			continue
+		case skill.linked != "":
+			notices = append(notices, fmt.Sprintf("the link at %s, which an earlier build of xp made, is to be replaced with a copy of the skill %q: %s does it",
+				skill.linked, skill.name, updateCommand(skill.name)))
+			continue
+		}
 		notices = append(notices, fmt.Sprintf("the skill %q and its agents are of xp %s, not of this server, xp %s: %s installs them again",
 			skill.name, skill.build, buildDescription(), updateCommand(skill.name)))
 	}
 	return notices
+}
+
+// copyBehind answers, on Windows, whether the copy of the skill named name, or of its backlog skill, that the
+// assistant reads is not the one in the folder of the skills, as one that an earlier build left or that failed half
+// way, with the build that it says it is of. Only a build that installed the skill in the folder of the skills
+// replaces its copy, as follows says of that skill, so that no build takes back the copy of another; a place with
+// nothing is left to xp setup.
+func copyBehind(home, name, build string) (skillOfAnotherBuild, bool) {
+	if !system.Windows() || build != buildDescription() || build == developmentBuild {
+		return skillOfAnotherBuild{}, false
+	}
+	for _, skill := range []string{name, name + backlogSuffix} {
+		installed, copied := skillPlaces(home, skill)
+		info, err := os.Lstat(copied)
+		switch {
+		case err != nil:
+			continue
+		case isLinkTo(copied, installed):
+			return skillOfAnotherBuild{name: name, linked: copied}, true
+		case !info.IsDir():
+			return skillOfAnotherBuild{name: name, foreign: copied}, true
+		}
+		// The mark and SKILL.md tell a build from another, and are all that a run with nothing to do reads.
+		mark, err := os.ReadFile(filepath.Join(copied, skillMarker))
+		if err != nil {
+			continue
+		}
+		for _, file := range []string{skillMarker, "SKILL.md"} {
+			original, err := os.ReadFile(filepath.Join(installed, file))
+			now, errOfCopy := os.ReadFile(filepath.Join(copied, file))
+			if copied := strings.TrimSpace(string(mark)); err == nil && (errOfCopy != nil || !bytes.Equal(original, now)) && follows(copied) {
+				return skillOfAnotherBuild{name: name, build: copied}, true
+			}
+		}
+	}
+	return skillOfAnotherBuild{}, false
 }

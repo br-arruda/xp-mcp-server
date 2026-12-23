@@ -11,6 +11,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func use(t *testing.T, choice program.Choice) {
@@ -108,30 +109,56 @@ func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 			t.Errorf("Full(%q) = %q, %v, want %q", given, full, err, path)
 		}
 	}
-	for given, want := range map[string]string{"": "empty", "none": "no such file", "text": "permission denied", home: "directory"} {
+	refusals := map[string]string{"": "empty", "none": "no such file", "text": "permission denied", home: "directory"}
+	if runtime.GOOS == "windows" {
+		// Windows says the same of a path that is missing, of a file with no extension of a program and of a folder.
+		refusals = map[string]string{"": "empty", "none": "executable file not found", "text": "executable file not found", home: "executable file not found"}
+	}
+	for given, want := range refusals {
 		if full, err := program.Full("git", given); err == nil || full != "" || !strings.Contains(err.Error(), want) {
 			t.Errorf("Full(%q) = %q, %v, want a refusal with %q", given, full, err, want)
 		}
 	}
-	if _, err := program.Full("make", path); err == nil || !strings.Contains(err.Error(), "git, ps, pre-commit") {
+	uses := "git, ps, pre-commit"
+	if system.Windows() {
+		// xp asks for no ps there.
+		uses = "git, pre-commit"
+	}
+	if _, err := program.Full("make", path); err == nil || !strings.Contains(err.Error(), uses) {
 		t.Errorf("Full() of another program: %v, want the ones that xp uses", err)
 	}
 }
 
 func TestTheCommandThatConfirmsIsWrittenForAShell(t *testing.T) {
-	paths := map[string]string{
-		"/usr/bin/git":       "--program git=/usr/bin/git",
-		"/my tools/it's/git": `--program 'git=/my tools/it'\''s/git'`,
-	}
-	if runtime.GOOS == "windows" {
-		paths = map[string]string{
+	for onWindows, paths := range map[bool]map[string]string{
+		false: {
+			"/usr/bin/git":       "--program git=/usr/bin/git",
+			"/my tools/it's/git": `--program 'git=/my tools/it'\''s/git'`,
+		},
+		true: {
 			`C:\Users\ANA~1\git.exe`:        `--program git=C:\Users\ANA~1\git.exe`,
 			`C:\Program Files\it's\git.exe`: `--program "git=C:\Program Files\it's\git.exe"`,
+			`C:\Users\ana\$tools\git.exe`:   `--program 'git=C:\Users\ana\$tools\git.exe'`,
+		},
+	} {
+		t.Cleanup(system.Pretend(onWindows))
+		for path, want := range paths {
+			if got := program.Flag("git", path); got != want {
+				t.Errorf("on Windows %t, Flag(%q) = %q, want %q", onWindows, path, got, want)
+			}
 		}
 	}
-	for path, want := range paths {
-		if got := program.Flag("git", path); got != want {
-			t.Errorf("Flag(%q) = %q, want %q", path, got, want)
+}
+
+func TestOnWindowsXPAsksForNoPs(t *testing.T) {
+	ps := put(t, t.TempDir())
+	for onWindows, want := range map[bool]string{true: "git, pre-commit", false: "git, ps, pre-commit"} {
+		t.Cleanup(system.Pretend(onWindows))
+		if got := strings.Join(program.Names(), ", "); got != want {
+			t.Errorf("on Windows %v, the programs that xp calls are %s, want %s", onWindows, got, want)
+		}
+		if _, err := program.Full("ps", ps); (err != nil) != onWindows {
+			t.Errorf("on Windows %v, Full(ps) error = %v", onWindows, err)
 		}
 	}
 }

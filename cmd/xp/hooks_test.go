@@ -57,6 +57,7 @@ func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing
 }
 
 func TestSetupDownloadsWhatAnAcceptedConfigurationNeedsAndTurnsOffHooksThatCannotRun(t *testing.T) {
+	hooksAreOffered(t)
 	checkout, root, calls := onANewHostWith(t, func(call *standin.Call) standin.Then {
 		if _, err := os.Stat(call.Program + ".off"); err != nil {
 			return standin.GoOn

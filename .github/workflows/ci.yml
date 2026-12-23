@@ -47,10 +47,8 @@ jobs:
   # What xp asks of the system of Windows is proven only there. Every package is built and vetted for it, and its tests
   # run there in parts, side by side, because a program takes much longer to start on Windows: all of them took over
   # two hours in one job. A part is a package and the first letters of the names of its tests, and together the parts
-  # of a package take every name. `skip` names the tests that do not pass on Windows yet, under the story that brings
-  # each there and takes it from the list: 157 the name that xp says of itself, 158 a git left behind told from one at
-  # work without ps, 160 the mode of a file, a link and a name that Windows refuses, 162 what is left of the suite, 165
-  # the hooks of the records, 166 a terminal, and 170 a git that xp starts opens no console and asks nothing there.
+  # of a package take every name. Every test passes there, but for the ones that skip and name the story that brings
+  # them there: 165 the hooks of the records, and 166 a terminal. A test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -64,61 +62,18 @@ jobs:
           - part: cmd-1
             packages: ./cmd/xp/
             run: '^TestA'
-            skip:
-              # Story 157.
-              - TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame
-              - TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndItsServerAndItsSkillSayTheSame
-              - TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart
-              - TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart
-              - TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine
-              - TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextCommandInstallsItAgain
-              # Story 157: the refusal says xp.exe.
-              - TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeepsWhatWasTyped
-              # Story 160.
-              - TestAHostOfAnotherMachineReachesNoTerminalAsACommandInAMessage
-              # Story 160: Windows says of no file that it can be executed.
-              - TestAScriptIsExecutableInTheCopyAndAfterItIsWritten
-              # Story 162.
-              - TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne
           - part: cmd-2
             packages: ./cmd/xp/
             run: '^Test[B-M]'
-            skip:
-              # Story 157.
-              - TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole
-              # Story 157: the refusal says xp.exe.
-              - TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingAndKeepsThePersonsText
-              # Story 165: xp takes the hook of git for one of pre-commit only when it can be executed, which Windows
-              # does not say of a file.
-              - TestHooksThatFindNoSecretInACommitOfThePersonAreNotInPlace
-              # Story 166: the person answers at a terminal.
-              - TestHooksThatAnotherHostChangedRunOnlyAfterSetupShowsWhatChangedAndThePersonAccepts
           - part: cmd-3
             packages: ./cmd/xp/
             run: '^Test[^A-M]'
-            skip:
-              # Story 157.
-              - TestOfTwoCommandsThatStartTheSameStoryAtOnceOneWinsAndTheOtherIsToldWhoHasIt
-              - TestSyncWarnsOfAStartThatWasLost
-              - TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty
-              - TestTwoHostsThatWriteOfflineEndWithTheSameRecords
-              - TestTheUsageAndTheErrorPrefixesShowTheNameTheProgramWasStartedWith
-              - TestWhereThereIsNobodyNothingIsAskedAlsoWithTheFlag
-              - TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneLineEach
-              # Story 160: one of its files has a line break in its name.
-              - TestSetupShowsEachFileAtTheRootThatAnotherHostChangedByItsName
-              # Story 160: Windows keeps no mode that makes a draft of the person alone.
-              - TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothingChanged
           - part: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
           - part: core-2
             packages: ./internal/core/
             run: '^TestA[D-S]'
-            skip:
-              # Story 160.
-              - TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder
-              - TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved
           - part: core-3
             packages: ./internal/core/
             run: '^TestA[T-Z]'
@@ -128,20 +83,12 @@ jobs:
           - part: core-5
             packages: ./internal/core/
             run: '^TestT'
-            skip:
-              # Story 160.
-              - TestTheCodeOfASpikeIsAsExecutableAsThePersonSavedIt
           - part: core-6
             packages: ./internal/core/
             run: '^Test[^A-T]'
           - part: gitstore-1
             packages: ./internal/gitstore/
             run: '^TestA[A-L]'
-            skip:
-              # Story 160.
-              - TestAFileMadeExecutableOnOneSideAndChangedOnBothIsExecutable
-              - TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks
-              - TestAFileThatBecomesExecutableAloneIsAChangeAndIsTakenBackWhenGitRefusesIt
           - part: gitstore-2
             packages: ./internal/gitstore/
             run: '^TestA([M-Q]|[^A-Z])'
@@ -160,20 +107,9 @@ jobs:
           - part: gitstore-7
             packages: ./internal/gitstore/
             run: '^TestT'
-            skip:
-              # Story 158.
-              - TestTheLocksOfAGitThatWasKilledAreTakenAway
-              - TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning
-              # Story 160.
-              - TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone
-              # Story 170.
-              - TestTheGitOfThePersonIsUsedWithNoQuestionAndNoCredentialIsSaid
           - part: gitstore-8
             packages: ./internal/gitstore/
             run: '^TestWhat[A-H]'
-            skip:
-              # Story 160.
-              - TestWhatElseAPersonHasInTheRepositoryGoesAsItIs
           - part: gitstore-9
             packages: ./internal/gitstore/
             run: '^Test[^A-T]'
@@ -181,17 +117,8 @@ jobs:
               # They run in the part before this one.
               - TestWhat[A-H].*
           - part: rest
-            packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/tree/ ./internal/userhome/ ./skills/
+            packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/inuse/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/system/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
-            skip:
-              # Story 157.
-              - TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway
-              - TestAServerWhoseBinaryWasReplacedByAnotherVersionSaysInEachNoticeToRestartAndAsksTheNewOneOnce
-              # Story 160: Windows writes the link with \, and keeps no mode that says that a folder cannot be written.
-              - TestABrokenFileIsNotWrittenAndALinkStaysALink
-              - TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite
-              # Story 162.
-              - TestAPathIsValidWhereverItIsIfItCanBeExecuted
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Go takes a result of a test from its cache only when the files and folders of the module that the test read
@@ -247,13 +174,10 @@ jobs:
           }
           $found >> $env:GITHUB_PATH
           "git=$(Join-Path $found git.exe)" >> $env:GITHUB_OUTPUT
-          "launcher=$launcher" >> $env:GITHUB_OUTPUT
           "version=$($version -replace '[^\w.]+', '-')" >> $env:GITHUB_OUTPUT
-      # The time of one start is what the move to the real git was for, and the launcher beside it shows what it saved.
       - name: The git that the tests start
         env:
           GIT: ${{ steps.git.outputs.git }}
-          LAUNCHER: ${{ steps.git.outputs.launcher }}
         run: |
           $onPath = (Get-Command git -CommandType Application -TotalCount 1).Source
           if ($onPath -ne $env:GIT) {
@@ -266,12 +190,6 @@ jobs:
             exit 1
           }
           "git: $onPath, $(git --version); sh: $($sh.Source)"
-          foreach ($git in $env:GIT, $env:LAUNCHER) {
-            & $git --version > $null
-            $watch = [Diagnostics.Stopwatch]::StartNew()
-            for ($i = 0; $i -lt 100; $i++) { & $git --version > $null }
-            "SPEED-MICRO git $git $([math]::Round($watch.Elapsed.TotalMilliseconds / 100, 1))"
-          }
       - name: Where go keeps what it built and the results of the tests
         id: gocache
         run: |
@@ -299,8 +217,81 @@ jobs:
         run: go test -c -o ${{ runner.temp }}/tests/ ./...
       # The limit is the one of the tests on Linux, in `mise run test`: a part took more than the ten minutes that go
       # gives a package when none is said, with no test that hung. The limit and the profile are given with no `=`:
-      # PowerShell breaks in two, at its first dot, an argument that starts with a dash.
-      - run: go test -timeout 30m -coverprofile windows.out @($env:TESTS -split ' ')
+      # PowerShell breaks in two, at its first dot, an argument that starts with a dash. go says why a test was skipped
+      # only in its JSON, which is kept whole for the step after this one; what it says of each package is printed.
+      - name: The tests
+        run: |
+          go test -json -timeout 30m -coverprofile windows.out @($env:TESTS -split ' ') |
+            Tee-Object -FilePath tests.json |
+            ForEach-Object {
+              $line = $_
+              try {
+                $entry = $line | ConvertFrom-Json
+                if (-not $entry.Test -and $entry.Output) {
+                  Write-Host -NoNewline $entry.Output
+                }
+              } catch {
+                $line
+              }
+            }
+      # What each test that failed said, also one that never ended, as at the limit, a panic or an exit, and each test
+      # that was skipped, with why. A skip whose reason names no story that brings the test to Windows fails the part,
+      # as a test that fails does. The processes that other tests start are no tests, and skip when nothing started
+      # them: each is known by its package and its name.
+      - name: What failed and what was skipped
+        if: ${{ !cancelled() && hashFiles('tests.json') != '' }}
+        run: |
+          $module = 'github.com/br-arruda/xp-mcp-server/internal'
+          $processes = "$module/lock TestHolderProcess", "$module/tree TestChainProcess", "$module/tree TestXPProcess",
+            "$module/core TestProcessOfARole", "$module/gitstore TestSyncProcess", "$module/gitstore TestWriterProcess"
+          $said = @{}
+          $ended = @{}
+          foreach ($line in Get-Content tests.json) {
+            try {
+              $entry = $line | ConvertFrom-Json
+            } catch {
+              continue
+            }
+            if (-not $entry.Test) {
+              continue
+            }
+            $test = "$($entry.Package) $($entry.Test)"
+            if ($entry.Action -eq 'run') {
+              $ended[$test] = 'never ended'
+            } elseif ($entry.Action -eq 'output') {
+              $said[$test] += $entry.Output
+            } elseif ($entry.Action -in 'pass', 'fail', 'skip') {
+              $ended[$test] = $entry.Action
+            }
+          }
+          foreach ($test in $ended.Keys | Where-Object { $ended[$_] -in 'fail', 'never ended' } | Sort-Object) {
+            "::group::$test $($ended[$test] -replace 'fail', 'failed')"
+            $said[$test]
+            "::endgroup::"
+          }
+          $skipped = @($ended.Keys | Where-Object { $ended[$_] -eq 'skip' -and $_ -notin $processes } | Sort-Object)
+          $unnamed = 0
+          foreach ($test in $skipped) {
+            # The reason is what the test said last: the line of its skip, and not anything it logged before.
+            $why = @($said[$test] -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(=== |--- )' } |
+              ForEach-Object { $_.Trim() })[-1]
+            if ($why -match '\bstory 16[56]\b') {
+              "$test, skipped: $why"
+            } else {
+              "::error::$test was skipped with no story that brings it to Windows: $why"
+              $unnamed++
+            }
+          }
+          "$($skipped.Count) tests skipped, $unnamed of them with no story that brings them to Windows."
+          if ($unnamed) {
+            exit 1
+          }
+      # What go said whole, for a failure that the lines above do not explain.
+      - if: ${{ failure() && hashFiles('tests.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-windows-${{ matrix.part }}
+          path: tests.json
       # Run again in the same job, a part whose packages did not change takes its results and its coverage from the
       # cache of go, which costs only the build of the tests. A part that runs its tests again fails, so that a cache
       # that stopped working is never paid for unseen, and its limit is the one of a run from the cache. GODEBUG stays
@@ -308,12 +299,19 @@ jobs:
       - name: The same tests again, from the cache of go
         timeout-minutes: 5
         run: |
-          $said = go test -timeout 30m -coverprofile again.out @($env:TESTS -split ' ')
-          $said
-          if ($LASTEXITCODE -ne 0) {
+          $said = go test -json -timeout 30m -coverprofile again.out @($env:TESTS -split ' ')
+          $failed = $LASTEXITCODE
+          $packages = $said | ForEach-Object {
+            try {
+              $_ | ConvertFrom-Json
+            } catch {
+            }
+          } | Where-Object { -not $_.Test -and $_.Output } | ForEach-Object { $_.Output.TrimEnd() }
+          $packages
+          if ($failed -ne 0) {
             exit 1
           }
-          $ran = $said | Where-Object { $_ -match '^ok\s' -and $_ -notmatch '\(cached\)' }
+          $ran = $packages | Where-Object { $_ -match '^ok\s' -and $_ -notmatch '\(cached\)' }
           if ($ran) {
             "::error::go ran these tests again: $($ran -join '; ')"
             exit 1
@@ -434,7 +432,9 @@ jobs:
             git checkout --quiet "$1"
             goreleaser release --clean --skip=publish
             mkdir -p "$out/$1/assets"
-            mv dist/*.tar.gz dist/*_checksums.txt "$out/$1/assets/"
+            # The files that its checksums name: a tag from before Windows was released has no zip.
+            awk '{ print "dist/" $2 }' dist/*_checksums.txt | xargs mv --target-directory "$out/$1/assets/"
+            mv dist/*_checksums.txt "$out/$1/assets/"
             mv dist/CHANGELOG.md "$out/$1/changelog.md"
             git rev-parse HEAD > "$out/$1/commit"
             if before="$(git describe --tags --abbrev=0 "$1^" 2>/dev/null)"; then

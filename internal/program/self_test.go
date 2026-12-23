@@ -9,6 +9,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // release puts at path a stand-in of xp that says it is of the version given, and counts in calls each time
@@ -62,6 +63,23 @@ func TestAServerWhoseBinaryWasReplacedByAnotherVersionSaysInEachNoticeToRestartA
 		if len(notices) != 1 || notices[0] != want {
 			t.Errorf("the notices are %q, want only %q", notices, want)
 		}
+	}
+}
+
+func TestOnWindowsTheNoticeToRestartNamesTheBinaryAsThePersonCallsIt(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	program.Use(program.Choice{})
+	folder := t.TempDir()
+	path, calls := filepath.Join(folder, "XP.exe"), filepath.Join(folder, "calls")
+	release(t, path, "0.8.0", calls)
+	t.Cleanup(program.StopWatchingSelf)
+	program.WatchSelf(path, "0.8.0")
+	release(t, path, "0.9.0", calls)
+	t.Cleanup(system.Pretend(true))
+
+	want := "this server runs xp 0.8.0, and " + path + ", which it was started from, is now xp 0.9.0; restart the assistant to use the new one"
+	if notices := program.Notices(); len(notices) != 1 || notices[0] != want {
+		t.Errorf("the notices are %q, want only %q", notices, want)
 	}
 }
 

@@ -14,7 +14,9 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/br-arruda/xp-mcp-server/skills"
 )
@@ -138,6 +140,49 @@ func installSkillHeld(home, name string, told *core.Setup) error {
 	if err := refuseWhatXPDidNotInstallOf(home, name); err != nil {
 		return err
 	}
+	done := len(told.Done)
+	err := installSkillParts(home, name, told)
+	written := writtenBefore(told.Done[done:])
+	if left, isLeft := errors.AsType[leftBeside](err); isLeft {
+		cause, when, _ := inuse.Stopped(left.err)
+		return stoppedMidway{fmt.Sprintf("%s, so it stays beside the skill that took its place, and what of the skill %q comes "+
+			"after it was left as it was; %s; %s, %s takes it away and finishes the install", cause, name, written, when, updateCommand(name))}
+	}
+	if cause, when, stopped := inuse.Stopped(err); stopped {
+		return stoppedMidway{fmt.Sprintf("%s, so it was left as it was, and so was what of the skill %q comes after it; %s; "+
+			"%s, %s finishes the install", cause, name, written, when, updateCommand(name))}
+	}
+	return err
+}
+
+// writtenBefore says what an install wrote before a file that it could not change stopped it, since that stays.
+func writtenBefore(done []string) string {
+	if len(done) == 0 {
+		return "nothing was written before it"
+	}
+	lines := make([]string, len(done))
+	for n, line := range done {
+		lines[n] = strings.ToLower(line[:1]) + line[1:]
+	}
+	return "before it, xp " + strings.Join(lines, ", ")
+}
+
+// leftBeside is a skill that took the place of its copy of before, which could not be taken away.
+type leftBeside struct {
+	replaced string
+	err      error
+}
+
+func (l leftBeside) Error() string { return l.err.Error() }
+
+func (l leftBeside) Unwrap() error { return l.err }
+
+// stoppedMidway is a failure after which some of the skill, its backlog skill and its agents were written.
+type stoppedMidway struct{ message string }
+
+func (s stoppedMidway) Error() string { return s.message }
+
+func installSkillParts(home, name string, told *core.Setup) error {
 	installed, _ := skillPlaces(home, name)
 	// The agents and the backlog skill go first: the skill of before does not depend on them, and its version is
 	// what tells that the next build has to install all of them again, so a failure leaves it whole.
@@ -153,14 +198,13 @@ func installSkillHeld(home, name string, told *core.Setup) error {
 // placeSkill puts in its place, with write, the skill folder named name and its link, and tells in told what it did.
 func placeSkill(home, name string, write func(written string) error, told *core.Setup) error {
 	installed, link := skillPlaces(home, name)
-	done, err := replaceSkill(installed, name, write)
-	if err != nil {
+	if err := putSkill(installed, name, write, told); err != nil {
 		return err
 	}
-	if skill := fmt.Sprintf("the skill %q of xp %s in %s", name, buildDescription(), installed); done == unchanged {
-		told.InPlace = append(told.InPlace, skill)
-	} else {
-		told.Done = append(told.Done, done+" "+skill)
+	if system.Windows() {
+		// Windows makes a link only for an administrator or in its Developer Mode, so the assistant gets a copy, which
+		// takes the place of a link that xp made there before as of a folder.
+		return putSkill(link, name, write, told)
 	}
 	linked, err := linkSkill(installed, link)
 	switch {
@@ -174,6 +218,25 @@ func placeSkill(home, name string, write func(written string) error, told *core.
 	return nil
 }
 
+// putSkill writes the skill folder named name at place, and tells in told what it did.
+func putSkill(place, name string, write func(written string) error, told *core.Setup) error {
+	done, err := replaceSkill(place, name, write)
+	if _, isLeft := errors.AsType[leftBeside](err); err != nil && !isLeft {
+		return err
+	}
+	if skill := fmt.Sprintf("the skill %q of xp %s in %s", name, buildDescription(), place); done == unchanged {
+		told.InPlace = append(told.InPlace, skill)
+	} else {
+		told.Done = append(told.Done, done+" "+skill)
+	}
+	return err
+}
+
+func isLinkTo(link, target string) bool {
+	found, err := os.Readlink(link)
+	return err == nil && found == target
+}
+
 // updateCommand is the command that installs the skill named name again.
 func updateCommand(name string) string {
 	update := startedAs + " setup --only skill"
@@ -185,15 +248,23 @@ func updateCommand(name string) string {
 
 // Both places are checked before anything is written, so that a refusal leaves nothing half done.
 func refuseWhatXPDidNotInstall(installed, link string) error {
-	if info, err := os.Lstat(installed); err == nil {
-		marker, err := os.Lstat(filepath.Join(installed, skillMarker))
-		if !info.IsDir() || err != nil || !marker.Mode().IsRegular() {
-			return notInstalledByXP(installed)
-		}
+	if err := refuseAFolderXPDidNotInstall(installed); err != nil {
+		return err
 	}
-	if _, err := os.Lstat(link); err == nil {
-		if target, err := os.Readlink(link); err != nil || target != installed {
-			return notInstalledByXP(link)
+	if _, err := os.Lstat(link); err != nil || isLinkTo(link, installed) {
+		return nil
+	}
+	if system.Windows() {
+		return refuseAFolderXPDidNotInstall(link)
+	}
+	return notInstalledByXP(link)
+}
+
+func refuseAFolderXPDidNotInstall(folder string) error {
+	if info, err := os.Lstat(folder); err == nil {
+		marker, err := os.Lstat(filepath.Join(folder, skillMarker))
+		if !info.IsDir() || err != nil || !marker.Mode().IsRegular() {
+			return notInstalledByXP(folder)
 		}
 	}
 	return nil
@@ -218,7 +289,7 @@ func notInstalledByXP(path string) error {
 func replaceSkill(installed, name string, write func(written string) error) (string, error) {
 	written := filepath.Join(filepath.Dir(installed), "."+name+".installing-by-xp")
 	replaced := filepath.Join(filepath.Dir(installed), "."+name+".replaced-by-xp")
-	if err := errors.Join(os.RemoveAll(written), os.RemoveAll(replaced)); err != nil {
+	if err := errors.Join(inuse.RemoveAll(written), inuse.RemoveAll(replaced)); err != nil {
 		return "", err
 	}
 	err := write(written)
@@ -235,7 +306,7 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 	if now, err := filesIn(written); err != nil || maps.Equal(earlier, now) {
 		return unchanged, errors.Join(err, os.RemoveAll(written))
 	}
-	if err := os.Rename(installed, replaced); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := inuse.Move(installed, replaced); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", errors.Join(err, os.RemoveAll(written))
 	}
 	if err := os.Rename(written, installed); err != nil {
@@ -243,19 +314,30 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 		_ = os.Rename(replaced, installed)
 		return "", errors.Join(err, os.RemoveAll(written))
 	}
+	done := "Updated"
 	if earlier == nil {
-		return "Installed", os.RemoveAll(replaced)
+		done = "Installed"
 	}
-	return "Updated", os.RemoveAll(replaced)
+	err = inuse.RemoveAll(replaced)
+	if _, _, stopped := inuse.Stopped(err); stopped {
+		// The next run takes it away before anything else, so the install is not undone for it.
+		return done, leftBeside{replaced: replaced, err: err}
+	}
+	return done, err
 }
 
 // filesIn answers the content of each file under folder by its path there, or nothing when there is no folder.
 func filesIn(folder string) (map[string]string, error) {
-	if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
+	info, err := os.Lstat(folder)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
+	// A link that xp made holds no file of its own, and is replaced as a folder is.
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return map[string]string{}, nil
+	}
 	files := map[string]string{}
-	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+	err = filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -337,7 +419,7 @@ func nameTheAgents(installed, name string) error {
 
 // linkSkill answers whether it made the link, which is not there when it is already right.
 func linkSkill(installed, link string) (bool, error) {
-	if target, err := os.Readlink(link); err == nil && target == installed {
+	if isLinkTo(link, installed) {
 		return false, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {

@@ -5,7 +5,10 @@
 for the network; no database driver; the person confirms the programs that it calls.
 Revised in place on 2026-12-17: `pre-commit`, only for who accepted the hooks of the records; a library of forms for
 the terminal, and one that shows markdown there.
-Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`
+Revised in place on 2026-12-21: xp starts the editor itself, with no shell, and no longer confirms `sh`; and on
+2026-12-22: the step that opens a file of settings is written for PowerShell on Windows, and the server watches the
+binary it really is when the PATH finds another file by the name it was called by.
+Revised in place on 2026-12-22: on Windows what xp starts opens no console window.
 
 ## Context
 The server is used by assistants on several machines of the owner, running Linux and macOS, and
@@ -28,6 +31,9 @@ machine, because it is a single binary.
 - The confirmed path is compared with what the `PATH` finds. Another one is asked about, once for each path, and
   the confirmed one stays in use meanwhile. When the confirmed one is gone, nothing runs until another is
   confirmed.
+- On Windows every program that xp starts, but the editor, which is at the terminal of the person, is started with no
+  console window (`CREATE_NO_WINDOW`) and hidden: an assistant starts the server with no console, and Windows would open
+  a window for each console program, where what it asked would wait unseen.
 - The editor is not one of the programs that xp confirms: the person names it, in the table `[editor]` of the file of
   the host, with `command` and `args`, or else in `VISUAL`, or else in `EDITOR`, as git and chezmoi read them. xp
   starts it itself, with `exec.Command` and no shell, on every system, with the path of the file after the arguments.
@@ -37,7 +43,8 @@ machine, because it is a single binary.
   `SysProcAttr.CmdLine`, with the path of the file in that variable, and refuses an argument with a `%`, a `"` or a
   line break, or that ends in `\`, and a program whose path has a `%`. `cmd.exe` is the one of `SystemRoot`. The step
   that `xp setup` prints to open a file of settings names that editor, quoted for the shell of the system, or `vi`, or
-  `notepad` on Windows, when none is named or the one named cannot be started. A `sh` that an older xp confirmed stays
+  `notepad` on Windows, when none is named or the one named cannot be started. On Windows the line is for PowerShell,
+  Windows PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, when the program is quoted. A `sh` that an older xp confirmed stays
   in the file, is read and is not used.
 - Only a command that writes asks, and only at a terminal. Everything else says what was found and the command
   that confirms, `xp edit settings --program <name>=<path>`. The tool `create_project` takes the confirmed paths,
@@ -93,7 +100,9 @@ machine, because it is a single binary.
   terminal inside tmux and `COLORTERM` does not say `truecolor`. It is one of the two programs that xp runs and nobody confirmed; the library has no way
   to turn it off. `xp mcp` does not run it, because its output is not a terminal.
 - `xp mcp` runs the other: the file at the path that the server itself was started by, with `--version`, once the file changes, to say
-  that the assistant must restart. It is xp itself, by the path that started it, and only its version is asked.
+  that the assistant must restart. The path is the one it was started by, with its links kept, only when the PATH finds this same
+  binary by the name it was called by; otherwise it is the binary the server really is, so that a shim or a launcher does not hide a
+  new release. It is xp itself, and only its version is asked.
 - There are fewer MCP servers written in Go than in TypeScript or Python, so fewer ready-made
   examples. Verified on 2026-12-13: the official SDK is at version 1.9.1 and covers what this
   project uses, typed tools over standard input and output.

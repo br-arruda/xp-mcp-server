@@ -12,7 +12,15 @@ file inside it on Windows; the job of the analysis fails, with no analysis, when
 not pass, and `master` requires the job `Windows` too; and on 2026-12-21: the job `Windows` builds and vets every
 package and compiles the tests of all; and on 2026-12-21: the tests of every package run on Windows, in parts side by
 side, except the ones that the workflow names, and the job `Windows` waits for the parts and always runs, so that a
-cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped
+cancelled run fails it; the job of the analysis always runs too, so that no cancelled run leaves it skipped; and on
+2026-12-22: the parts on Windows start the real git, not the launcher of Git for Windows, keep the results and the
+coverage of their tests in a cache of go for each part, which a second run of the same commit must take whole, and
+run again on a push to `master`, before its release; and on 2026-12-22: on Windows `xp setup` copies the skill and offers no hooks yet; and on 2026-12-22: a skill or an
+agent that another program has open on Windows is waited for a short time; and on 2026-12-22: every test runs on Windows,
+and a part fails on a skip that names no story that brings its test there, of which only the hooks of the records and
+a terminal are left; a test of what Windows cannot have is built only for the other systems; and the lint also reads
+the code that only Windows builds; and on 2026-12-22: a release also holds a zip of `xp.exe` for Windows on amd64,
+which mise takes there by the same lines, and the job `build` hands over every file that the checksums name
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -27,13 +35,32 @@ from `master` with a changelog, and for the installation with mise from the rele
   on every pull request and on every push to `master`. A second job sends the analysis to
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
-  On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building
-  there, and the tests of every package run, except the ones that the workflow names under the story that brings
-  each there: what xp asks of the system of Windows is proven only by a run on it. A program takes much longer to
-  start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for
-  the parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis
-  waits for it and reads that profile with the one of `check`, so that the files that only Windows compiles are
-  counted as the others, with no file left out of the analysis.
+  On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building there,
+  and every test runs: what xp asks of the system of Windows is proven only by a run on it. A test may skip there only
+  with a reason that names the story that brings it there, and only two are left, the hooks of the records and a
+  terminal; each part lists every test that it skipped with its reason, says how many, and fails on a skip that names
+  neither, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it.
+  A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is
+  built only for the other systems, and the processes that other tests start are no tests: their skip is passed over,
+  each known by its package and its name. A test that never ended, at the limit, in a panic or at an exit, is printed
+  with what it said, and the JSON of the first run of a part that failed is kept as an artifact. `mise run lint` also
+  runs the linter for Windows, which alone reads the files that only Windows builds. A program takes much longer to
+  start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for the
+  parts, passes only when every one of them passed, and joins their coverage profiles into one; the analysis waits for
+  it and reads that profile with the one of `check`, so that the files that only Windows compiles are counted as the
+  others, with no file left out of the analysis.
+  The parts start the real git of the image, and not the launcher of Git for Windows that the image puts first on
+  the `PATH`, which is one more process at each start of git, and the tests start git thousands of times. A part
+  takes the git beside the launcher only when it says the same version, so that another git of the image is never
+  taken, and fails when it finds none, so that a slower run is never taken for a faster one; when no `sh` is on the
+  `PATH`, it also puts there the folder of the one that the launcher gave git, which the hooks of the tests need.
+  Each part keeps the results and the coverage of its tests in a cache of go of its own, under a key of the part,
+  the version of that git, the stand-in of the tests and the commit: a run of a pull request reads what its own
+  pull request or `master` kept, and a push to `master` only what `master` kept. go takes a result from its cache only when the
+  files that the test read have the time they had, so each file and folder of the checkout gets a time made from
+  its object of git. The part then runs its tests a second time, which must come whole from the cache of go, with
+  the same coverage, or the part fails, so that a cache that stopped working is never paid for unseen. A push to
+  `master` runs the parts as a pull request does, and its release waits for them.
   `master` requires the three jobs before a merge, `check`, `SonarQube` and `Windows`, and a release waits for
   the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed or
   was cancelled, and takes a skipped job for one that passed, also where `master` requires it. So neither
@@ -71,8 +98,12 @@ from `master` with a changelog, and for the installation with mise from the rele
   release brings its tag, on the commit that was built. Nobody tags by hand. The runs of the pushes
   to `master` go one at a time, each in its turn, and a run computes its version from the tags that
   exist when it runs.
-- **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, and
-  the file of their checksums. Its notes list the `feat` and `fix` commits since the release
+- **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, a zip
+  for Windows on amd64 only, with `xp.exe`, the license and the README, and the file of their checksums. The archives
+  keep the names that they had, `xp-mcp-server_<version>_<os>_<arch>.tar.gz`, so that what installs them goes on
+  working, and the zip is `xp-mcp-server_<version>_windows_amd64.zip`, which Windows opens with no other program.
+  The job `build` hands over to `release` every file that the checksums name, so that a tag from before the zip,
+  built later, is published with the files that its own configuration made. Its notes list the `feat` and `fix` commits since the release
   before, under two titles, from the latest to the oldest, with no author on the line; below them come the pull requests the
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
 - **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
@@ -89,7 +120,13 @@ from `master` with a changelog, and for the installation with mise from the rele
 - **The skill comes inside the program.** The binary carries the skill of its own commit, and
   `xp setup` writes it to `~/.agents/skills/<name>`, linked from
   `~/.claude/skills/<name>`, with the records and their hooks, or alone with `--only skill`, which needs no
-  repository. Run again, it says what was already in place and what it changed. It marks the folder it
+  repository. On Windows, where only an administrator or the Developer Mode makes a link, it copies the skill into
+  both folders and an update replaces both, with no link of any kind; and it says there that the hooks of the records
+  are not offered on Windows yet, and asks nothing about them. A skill folder with a file that another program has
+  open, or an agent file open there, is waited for 2 seconds and then named, and the skill of before stays whole
+  (ADR-008); the message says what was written before it, as the agents that go first, and that the same command
+  finishes the install once it is closed. A copy of before that stays open after an update is said, and the next run
+  takes it away. Run again, it says what was already in place and what it changed. It marks the folder it
   installs and replaces only a real folder that holds its mark; anything else at either place is refused, and
   `--skill-name` installs the skill under another name, which the command that updates it carries, in the
   skill and in the first line of each agent. The skill asks for no yes; the hooks still do. The development
@@ -122,7 +159,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   its `program_notices` say that they are of another version and the command that installs them again. A run
   with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.
 - **Installation:** with mise, from the release (`github:br-arruda/xp-mcp-server`), then
-  `xp setup`; from a clone, with Go, for whoever changes the code.
+  `xp setup`; from a clone, with Go, for whoever changes the code. On Windows the lines that `xp setup` writes for mise
+  are the same: mise takes the zip by its system and its processor and finds `xp.exe` in it; or by hand, with `xp.exe`
+  in a folder of the `PATH`.
 
 ## Alternatives considered
 - A pull request of release kept by a tool, with a changelog file versioned — rejected by the
@@ -149,7 +188,7 @@ from `master` with a changelog, and for the installation with mise from the rele
 - A pull request from a fork gets no GitHub identity to exchange, so its analysis cannot run
   and that job fails; its check runs.
 - The jobs `build` and `release` run only on `master`, so a pull request cannot prove them; every pull request
-  validates the release configuration and builds the four platforms without publishing.
+  validates the release configuration and builds the five platforms without publishing.
 - What is published was built from the commit that was tested, by a build of its own: the tests compile the
   code themselves, and no two builds give the same bytes, because the binary says when it was built.
 - GitHub creates the tag when the release is published, so a release that fails leaves no tag: the next push
@@ -185,8 +224,11 @@ from `master` with a changelog, and for the installation with mise from the rele
   any type and `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
-- xp is released for nobody on Windows: every package is compiled and tested there, but for the tests that the
-  workflow names, which do not pass there yet; the binaries for macOS are built on Linux and were never run by the project.
+- xp is released for Windows on amd64 with no hooks of the records, which are not offered there yet: every package is
+  compiled and tested there, but for the tests of the hooks of the records and of a terminal, which skip there until
+  their stories. Nothing is released for Windows on arm64, where no test runs. The binaries for macOS are built on
+  Linux and were never run by the project, and the zip of Windows was never installed by the project before its first
+  release: that mise takes it was proven only by `mise lock` for Windows on amd64, against a stand-in of the release.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
   and only on that command. It knows two assistants' folders; a home where
   `~/.claude/skills` is itself a link to `~/.agents/skills` is not served.

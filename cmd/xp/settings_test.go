@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +25,7 @@ const sections = "| SECTION | HEADING |\n| --- | --- |\n| acceptance_criteria | 
 func programsOfTheTest(t *testing.T) string {
 	t.Helper()
 	shown := "\n| PROGRAM | CONFIRMED | PATH |\n| --- | --- | --- |\n"
-	for _, name := range []string{"git", "ps", "pre-commit"} {
+	for _, name := range program.Names() {
 		path, err := exec.LookPath(name)
 		if err != nil {
 			path = "not found"
@@ -35,39 +36,41 @@ func programsOfTheTest(t *testing.T) string {
 }
 
 func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
-	projectWithAStory(t, checkout, "feature-a")
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		gittest.IsolateFromTheUser(t)
+		checkout := gittest.NewCheckout(t, origin)
+		projectWithAStory(t, checkout, "feature-a")
 
-	stdout, stderr, status := runXP(t, checkout, "show", "settings")
+		stdout, stderr, status := runXP(t, checkout, "show", "settings")
 
-	want := "# Project feature-a\n\n- **Records:** " + xp.Inline(recordPath("feature-a")) + "\n\n" +
-		"| ARTIFACT | STORAGE | PATH | RESOLVED |\n| --- | --- | --- | --- |\n" +
-		"| project_document | repository | docs/project.md | docs/project.md |\n" +
-		"| decisions | repository | docs/decisions/ | docs/decisions/ |\n" +
-		"| contracts | repository | docs/ | docs/ |\n" +
-		"| spikes | local | | " + xp.Inline(recordPath("feature-a/itNN/KNNN")) + " |\n" +
-		"\n- **Language of the records:** repository\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
-	if unpadded(stdout) != want || stderr != "" || status != 0 {
-		t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
-	}
-
-	for _, args := range [][]string{
-		{"show", "settings", "--output", "json", "--project", "feature-a"},
-		{"show", "--output", "json", "settings"},
-	} {
-		stdout, stderr, status = runXP(t, checkout, args...)
-
-		var answered core.Settings
-		if err := json.Unmarshal([]byte(stdout), &answered); err != nil || stderr != "" || status != 0 ||
-			answered.Project != "feature-a" || len(answered.Storage) != 4 || answered.Sections["findings"] != "Findings" || answered.Language.Mode != "repository" || answered.Version == "" {
-			t.Errorf("xp %v: printed %q (%v), error output %q, exit status %d; want the settings as the tool answers them",
-				args, stdout, err, stderr, status)
+		want := "# Project feature-a\n\n- **Records:** " + xp.Inline(recordPath("feature-a")) + "\n\n" +
+			"| ARTIFACT | STORAGE | PATH | RESOLVED |\n| --- | --- | --- | --- |\n" +
+			"| project_document | repository | docs/project.md | docs/project.md |\n" +
+			"| decisions | repository | docs/decisions/ | docs/decisions/ |\n" +
+			"| contracts | repository | docs/ | docs/ |\n" +
+			"| spikes | local | | " + xp.Inline(recordPath("feature-a/itNN/KNNN")) + " |\n" +
+			"\n- **Language of the records:** repository\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
+		if unpadded(stdout) != want || stderr != "" || status != 0 {
+			t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 		}
-	}
-	if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "artifact: spikes\n") {
-		t.Errorf("xp show settings --output yaml printed %q, want the settings as YAML", stdout)
-	}
+
+		for _, args := range [][]string{
+			{"show", "settings", "--output", "json", "--project", "feature-a"},
+			{"show", "--output", "json", "settings"},
+		} {
+			stdout, stderr, status = runXP(t, checkout, args...)
+
+			var answered core.Settings
+			if err := json.Unmarshal([]byte(stdout), &answered); err != nil || stderr != "" || status != 0 ||
+				answered.Project != "feature-a" || len(answered.Storage) != 4 || answered.Sections["findings"] != "Findings" || answered.Language.Mode != "repository" || answered.Version == "" {
+				t.Errorf("xp %v: printed %q (%v), error output %q, exit status %d; want the settings as the tool answers them",
+					args, stdout, err, stderr, status)
+			}
+		}
+		if stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "yaml"); !strings.Contains(stdout, "artifact: spikes\n") {
+			t.Errorf("xp show settings --output yaml printed %q, want the settings as YAML", stdout)
+		}
+	})
 }
 
 func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenOneRefusesEveryCommand(t *testing.T) {
@@ -139,37 +142,39 @@ func TestEditSettingsChangesTheHeadingOfASection(t *testing.T) {
 }
 
 func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
-	projectWithAStory(t, checkout, "feature-a")
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		gittest.IsolateFromTheUser(t)
+		checkout := gittest.NewCheckout(t, origin)
+		projectWithAStory(t, checkout, "feature-a")
 
-	stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
+		stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
 
-	want := "\n- **Language of the records:** fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
-	if !strings.HasSuffix(unpadded(stdout), "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
-		t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
-			"nothing about files", stdout, stderr, status, want)
-	}
-	if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.HasSuffix(unpadded(shown), want) {
-		t.Errorf("xp show settings after the edit printed %q, want it to end in %q", shown, want)
-	}
-	stdout, _, _ = runXP(t, checkout, "edit", "settings", "--output", "json", "--mode", "user", "language")
-	var answered core.Settings
-	if err := json.Unmarshal([]byte(stdout), &answered); err != nil || answered.Language != (core.Language{Mode: "user"}) {
-		t.Errorf("xp edit settings --output json --mode user language printed %q (%v), want the settings with the mode user", stdout, err)
-	}
-	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--mode", "user", "--storage", "local", "--path", "spikes/", "spikes")
-	if want := "xp edit: give one change: an artifact with its storage and its path, or the language mode, with the language when " +
-		"the mode is fixed, or a section with its heading\n"; stdout != "" || stderr != want || status != 1 {
-		t.Errorf("xp edit settings with a mode and an artifact: printed %q, error output %q, exit status %d; want nothing, %q and 1",
-			stdout, stderr, status, want)
-	}
-	stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--storage", "local", "--path", "x", "language")
-	if want := "xp edit: language takes --mode, and --language when the mode is fixed, and no other flag\n"; stdout != "" ||
-		!strings.HasPrefix(stderr, want) || status != 2 {
-		t.Errorf("xp edit settings language with a storage and a path: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2",
-			stdout, stderr, status, want)
-	}
+		want := "\n- **Language of the records:** fixed, Português do Brasil\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
+		if !strings.HasSuffix(unpadded(stdout), "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
+			t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
+				"nothing about files", stdout, stderr, status, want)
+		}
+		if shown, _, _ := runXP(t, checkout, "show", "settings"); !strings.HasSuffix(unpadded(shown), want) {
+			t.Errorf("xp show settings after the edit printed %q, want it to end in %q", shown, want)
+		}
+		stdout, _, _ = runXP(t, checkout, "edit", "settings", "--output", "json", "--mode", "user", "language")
+		var answered core.Settings
+		if err := json.Unmarshal([]byte(stdout), &answered); err != nil || answered.Language != (core.Language{Mode: "user"}) {
+			t.Errorf("xp edit settings --output json --mode user language printed %q (%v), want the settings with the mode user", stdout, err)
+		}
+		stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--mode", "user", "--storage", "local", "--path", "spikes/", "spikes")
+		if want := "xp edit: give one change: an artifact with its storage and its path, or the language mode, with the language when " +
+			"the mode is fixed, or a section with its heading\n"; stdout != "" || stderr != want || status != 1 {
+			t.Errorf("xp edit settings with a mode and an artifact: printed %q, error output %q, exit status %d; want nothing, %q and 1",
+				stdout, stderr, status, want)
+		}
+		stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--storage", "local", "--path", "x", "language")
+		if want := "xp edit: language takes --mode, and --language when the mode is fixed, and no other flag\n"; stdout != "" ||
+			!strings.HasPrefix(stderr, want) || status != 2 {
+			t.Errorf("xp edit settings language with a storage and a path: printed %q, error output %q, exit status %d; want nothing, %q with the usage and 2",
+				stdout, stderr, status, want)
+		}
+	})
 }
 
 func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t *testing.T) {

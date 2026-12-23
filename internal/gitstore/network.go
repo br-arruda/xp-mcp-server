@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
@@ -70,21 +70,109 @@ var errNoAnswer = errors.New("the remote did not answer in time")
 func (s Store) sshWithoutQuestions(variables []string) string {
 	command := strings.TrimSpace(os.Getenv("GIT_SSH_COMMAND"))
 	if command == "" {
-		cmd := program.Command(context.Background(), "git", "config", "--get", "core.sshCommand")
-		cmd.Dir, cmd.Env = s.root, variables
-		given, _ := runCommand(cmd, "config")
-		command = strings.TrimSpace(given)
+		command, _ = s.configured("core.sshCommand", variables)
 	}
-	if command == "" && os.Getenv("GIT_SSH") != "" {
-		return ""
+	if given := os.Getenv("GIT_SSH"); command == "" && given != "" {
+		return s.sshOfGitSSH(given, variables)
 	}
 	if command == "" {
 		command = "ssh"
 	}
-	if path.Base(strings.Fields(command)[0]) != "ssh" {
+	program, read := firstWordForSh(command)
+	if !read {
 		return command
 	}
-	return command + " -o BatchMode=yes"
+	return command + s.optionsWithNoQuestion(program, variables)
+}
+
+func (s Store) configured(key string, variables []string) (string, bool) {
+	cmd := program.Command(context.Background(), "git", "config", "--get", key)
+	cmd.Dir, cmd.Env = s.root, variables
+	given, err := runCommand(cmd, "config")
+	return strings.TrimSpace(given), err == nil
+}
+
+// sshOfGitSSH gives the program of GIT_SSH its options through the command that git prefers to it. Only on Windows:
+// elsewhere what xp starts under a limit has no terminal, so a program that would ask fails there all the same, while
+// on Windows it would wait at a console that nobody sees until the limit. sh takes / where Windows takes \.
+func (s Store) sshOfGitSSH(program string, variables []string) string {
+	if !system.Windows() {
+		return ""
+	}
+	options := s.optionsWithNoQuestion(program, variables)
+	if options == "" {
+		return ""
+	}
+	path := strings.ReplaceAll(program, `\`, "/")
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'" + options
+}
+
+// optionsWithNoQuestion answers what keeps the program from asking. They go to the program itself, so an ssh is told by
+// its name whatever variant git takes it for; the variant only says which other program is a plink, as git reads it. Of
+// tortoiseplink git asks it itself, and a program that xp does not know of is left as it is.
+func (s Store) optionsWithNoQuestion(program string, variables []string) string {
+	name := system.ProgramName(program)
+	switch {
+	case name == "ssh":
+		return " -o BatchMode=yes"
+	case !system.Windows():
+		return ""
+	}
+	if variant, given := s.sshVariant(variables); given {
+		name = variant
+	}
+	if name == "plink" || name == "putty" {
+		return " -batch"
+	}
+	return ""
+}
+
+// sshVariant answers the variant that the person names, as git reads it.
+func (s Store) sshVariant(variables []string) (string, bool) {
+	named, given := os.LookupEnv("GIT_SSH_VARIANT")
+	if !given {
+		named, given = s.configured("ssh.variant", variables)
+	}
+	return named, given && named != "auto"
+}
+
+// firstWordForSh answers the program that sh starts for the command, as git hands the command to sh; a command
+// that sh could not read, also after its first word, is not read.
+func firstWordForSh(command string) (string, bool) {
+	var word strings.Builder
+	first, ended := "", false
+	quote, escaped, started := rune(0), false, false
+	for _, char := range command {
+		started = started || !strings.ContainsRune(" \t\n", char) || quote != 0 || escaped
+		switch {
+		case escaped:
+			if quote == '"' && !strings.ContainsRune("$`\"\\\n", char) {
+				word.WriteRune('\\')
+			}
+			if char != '\n' {
+				word.WriteRune(char)
+			}
+			escaped = false
+		case quote == '\'' && char != '\'':
+			word.WriteRune(char)
+		case char == '\\':
+			escaped = true
+		case char == quote:
+			quote = 0
+		case quote == 0 && (char == '"' || char == '\''):
+			quote = char
+		case quote == 0 && (char == ' ' || char == '\t' || char == '\n'):
+			if started && !ended {
+				first, ended = word.String(), true
+			}
+		default:
+			word.WriteRune(char)
+		}
+	}
+	if !ended {
+		first = word.String()
+	}
+	return first, quote == 0 && !escaped
 }
 
 // fetch brings what is new, and never forces: when the history of the remote was rewritten, the

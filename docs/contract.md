@@ -33,9 +33,10 @@
   There are two exceptions. One is `tmux info`, which `lipgloss`, the library of the forms and of the style, runs with the `tmux` of the
   `PATH` as the program starts, when its output is a terminal inside tmux and `COLORTERM` does not say `truecolor`: the
   library has no way to turn it off, and it only asks how many colors the terminal has. The other is the file at the path
-  that the server itself was started by, which the server runs with `--version` once the file changes, to say that the
-  assistant must restart: it is xp itself, by the path that started it, and only its version is asked.**
-  _Source: ADR-003-single-local-program-in-go, ADR-002-storage-configuration; refinement 118 for the path that started the server_
+  that the server itself was started by, with its links kept, when the `PATH` finds this same binary by the name it was
+  called by, and otherwise the binary the server really is, so that a shim does not hide a new release: the server runs it
+  with `--version` once the file changes, to say that the assistant must restart; it is xp itself, and only its version is asked.**
+  _Source: ADR-003-single-local-program-in-go, ADR-002-storage-configuration; refinement 118 for the path that started the server; story 157 for the binary behind a shim_
 - **xp uses the network only through `git`, and only to reach the remote that the `config.toml` of the host
   gives; it talks to no other service. The one exception is `pre-commit`, which `xp setup` calls to download the hooks,
   only with the yes of the person on that machine.**
@@ -137,5 +138,7 @@
   one; only the command line does.**
   _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of
   sight; ADR-004-records-as-files-in-git_
+
+- **Never open another process to read its memory; only what the system publishes about it, such as its name, is read.**
 
 ## Revoked

@@ -2,9 +2,11 @@ package main_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -12,6 +14,19 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+// aFolderThatJSONEscapes has in its path a character that an answer in JSON writes otherwise: \ on Windows, " here.
+func aFolderThatJSONEscapes(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return t.TempDir()
+	}
+	folder := filepath.Join(t.TempDir(), `the "xp"`)
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
 
 func buildRelease(t *testing.T, path, version string) {
 	t.Helper()
@@ -37,23 +52,52 @@ func startedBy(t *testing.T, server *exec.Cmd) *mcp.ClientSession {
 }
 
 func TestAServerWhoseBinaryWasReplacedByAnotherReleaseSaysInEachAnswerAndRefusalToRestart(t *testing.T) {
-	folder := t.TempDir()
+	folder := aFolderThatJSONEscapes(t)
 	installed, next := filepath.Join(folder, standin.Named("xp")), filepath.Join(folder, standin.Named("xp.next"))
 	buildRelease(t, installed, "0.8.0")
 	buildRelease(t, next, "0.9.0")
 	session := startedBy(t, exec.Command(installed, "mcp"))
 
 	before := callTool(t, session, "read_backlog", map[string]any{})
-	if err := os.Rename(next, installed); err != nil {
+	replace(t, installed, next)
+	assertToldToRestart(t, session, before, installed)
+}
+
+// As a shim of a manager of versions does: the binary is called by a name that the PATH finds as another file.
+func TestAServerCalledByANameThatThePATHFindsAsAnotherFileWatchesTheBinaryItIs(t *testing.T) {
+	folder, shims := aFolderThatJSONEscapes(t), t.TempDir()
+	installed, next := filepath.Join(folder, standin.Named("xp")), filepath.Join(folder, standin.Named("xp.next"))
+	buildRelease(t, installed, "0.8.0")
+	buildRelease(t, next, "0.9.0")
+	if err := os.WriteFile(filepath.Join(shims, standin.Named("xp")), []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
+	server := exec.Command(installed, "mcp")
+	server.Args[0] = "xp"
+	session := startedBy(t, server)
+
+	before := callTool(t, session, "read_backlog", map[string]any{})
+	replace(t, installed, next)
 	assertToldToRestart(t, session, before, installed)
+}
+
+// replace puts next where running is as an installation does on Windows, which lets a running binary, and a link to
+// its folder, be moved aside but not written over.
+func replace(t *testing.T, running, next string) {
+	t.Helper()
+	if err := os.Rename(running, running+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(next, running); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // As mise installs a release: a link to the folder of the latest, which an update points to a new folder, leaving
 // the old binary where it was.
 func TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSaysToRestart(t *testing.T) {
-	installs := t.TempDir()
+	installs := aFolderThatJSONEscapes(t)
 	for _, version := range []string{"0.8.0", "0.9.0"} {
 		buildRelease(t, filepath.Join(installs, version, standin.Named("xp")), version)
 	}
@@ -68,17 +112,15 @@ func TestAServerStartedFromThePathThroughALinkThatWasPointedToAnotherReleaseSays
 	if err := os.Symlink("0.9.0", latest+".next"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(latest+".next", latest); err != nil {
-		t.Fatal(err)
-	}
+	replace(t, latest, latest+".next")
 	assertToldToRestart(t, session, before, filepath.Join(latest, standin.Named("xp")))
 }
 
 func assertToldToRestart(t *testing.T, session *mcp.ClientSession, before, started string) {
 	t.Helper()
 	answers := []string{
-		callTool(t, session, "read_backlog", map[string]any{}),
-		callTool(t, session, "read_backlog", map[string]any{}),
+		noticesOf(t, callTool(t, session, "read_backlog", map[string]any{})),
+		noticesOf(t, callTool(t, session, "read_backlog", map[string]any{})),
 		callToolError(t, session, "read_item", map[string]any{"number": 99}),
 	}
 
@@ -92,4 +134,15 @@ func assertToldToRestart(t *testing.T, session *mcp.ClientSession, before, start
 			t.Errorf("after the replacement the server answered %s, want %q in it", answer, notice)
 		}
 	}
+}
+
+func noticesOf(t *testing.T, answer string) string {
+	t.Helper()
+	var read struct {
+		ProgramNotices []string `json:"program_notices"`
+	}
+	if err := json.Unmarshal([]byte(answer), &read); err != nil {
+		t.Fatalf("the answer %s is not JSON: %v", answer, err)
+	}
+	return strings.Join(read.ProgramNotices, "\n")
 }

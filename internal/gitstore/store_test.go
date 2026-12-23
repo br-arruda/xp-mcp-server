@@ -974,21 +974,6 @@ func TestTheLocksOfAGitThatWasKilledAreTakenAway(t *testing.T) {
 	checkCommits(t, root, "change M "+story)
 }
 
-func TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone(t *testing.T) {
-	store, _ := sample(t)
-	if err := os.Chmod(store.Path("sample/project.md"), 0o640); err != nil {
-		t.Fatal(err)
-	}
-
-	mustWrite(t, store, "change", "sample/project.md", "---\nlanguage:\n---\n")
-
-	for path, want := range map[string]fs.FileMode{"sample/project.md": 0o640, story: 0o600, "sample/it01": 0o700 | fs.ModeDir} {
-		if info, err := os.Stat(store.Path(path)); err != nil || info.Mode() != want {
-			t.Errorf("mode of %s = %v (%v), want %v", path, info.Mode(), err, want)
-		}
-	}
-}
-
 func TestTheRemoteThatIsGivenIsTheOriginAndWithoutOneTheRemotesAreLeftAlone(t *testing.T) {
 	without, root := sample(t)
 	const first, second = "git@example.com:acme/records.git", "https://example.com/acme/records.git"

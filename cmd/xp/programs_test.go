@@ -17,7 +17,6 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
-	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // atATerminal runs the built xp in a pseudo-terminal where the person writes the answers, and answers all that
@@ -27,12 +26,19 @@ func atATerminal(t *testing.T, checkout, answers, args string) (seen string, sta
 	return atATerminalWith(t, checkout, strings.NewReader(answers), args)
 }
 
-func atATerminalWith(t *testing.T, checkout string, person io.Reader, args string) (seen string, status int) {
+// scriptOfATerminal answers the script of util-linux, which gives a command a terminal.
+func scriptOfATerminal(t *testing.T) string {
 	t.Helper()
 	script, err := exec.LookPath("script")
 	if err != nil || exec.Command(script, "--version").Run() != nil {
-		t.Skip("there is no script of util-linux to give a terminal")
+		t.Skip("there is no script of util-linux to give a terminal; story 166 brings one to the tests on Windows")
 	}
+	return script
+}
+
+func atATerminalWith(t *testing.T, checkout string, person io.Reader, args string) (seen string, status int) {
+	t.Helper()
+	script := scriptOfATerminal(t)
 	cmd := exec.Command(script, "--quiet", "--return", "--command", binary+" "+args, os.DevNull)
 	cmd.Dir, cmd.Stdin = checkout, person
 	output, err := cmd.CombinedOutput()
@@ -49,12 +55,6 @@ func pathOf(t *testing.T, name string) string {
 		t.Skip("there is no " + name)
 	}
 	return path
-}
-
-// anotherGit puts a git of its own file in a folder.
-func anotherGit(t *testing.T, folder string) (path string) {
-	t.Helper()
-	return standin.Put(t, filepath.Join(folder, "git")).Before(gittest.RealGit(t)).Path()
 }
 
 func checkSeen(t *testing.T, seen string, status, wantStatus int, parts ...string) {
@@ -76,10 +76,12 @@ func configOf(t *testing.T) string {
 }
 
 func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing.T) {
+	// A machine with no terminal for the test is told so first, and not that it lacks a program that the test reads.
+	scriptOfATerminal(t)
 	gittest.IsolateOnANewHost(t)
 	git, ps := pathOf(t, "git"), pathOf(t, "ps")
 	checkout := gittest.NewCheckout(t, origin)
-	mine := anotherGit(t, checkout)
+	mine := gittest.GitOfItsOwn(t, checkout)
 
 	seen, status := atATerminal(t, checkout, "./none\n./git\n\n", "create project feature-a")
 
@@ -166,25 +168,33 @@ func TestTheWordsPastedAreTheOnesThatTheShellGivesXP(t *testing.T) {
 }
 
 func TestWithoutATerminalTheFirstProjectWaitsForTheCommandThatConfirms(t *testing.T) {
-	gittest.IsolateOnANewHost(t)
-	checkout := gittest.NewCheckout(t, origin)
-	git := pathOf(t, "git")
-	if listed := mustRun(t, checkout, "list", "projects"); strings.Contains(listed, "git") {
-		t.Errorf("xp list projects on a host with nothing confirmed printed %q", listed)
-	}
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		gittest.IsolateOnANewHost(t)
+		checkout := gittest.NewCheckout(t, origin)
+		git := pathOf(t, "git")
+		if listed := mustRun(t, checkout, "list", "projects"); strings.Contains(listed, "git") {
+			t.Errorf("xp list projects on a host with nothing confirmed printed %q", listed)
+		}
 
-	_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
+		_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
 
-	checkSeen(t, stderr, status, 1, "the PATH finds git at "+git+", ", "with the yes of the person, confirm them with: xp edit settings "+program.Flag("git", git)+" --program ")
-	_, command, _ := strings.Cut(stderr, "with: xp ")
-	command, _, _ = strings.Cut(command, "; ")
-	// It is of the host, so it needs no repository.
-	if shown := mustRun(t, t.TempDir(), wordsPasted(t, command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
-		t.Errorf("xp %s printed %q, want git confirmed", command, shown)
-	}
-	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
-		t.Fatal(stderr)
-	}
+		var found, flags []string
+		for _, name := range program.Names() {
+			if name != program.PreCommit {
+				found, flags = append(found, name+" at "+pathOf(t, name)), append(flags, program.Flag(name, pathOf(t, name)))
+			}
+		}
+		checkSeen(t, stderr, status, 1, "the PATH finds "+strings.Join(found, ", ")+";", "with the yes of the person, confirm them with: xp edit settings "+strings.Join(flags, " ")+";")
+		_, command, _ := strings.Cut(stderr, "with: xp ")
+		command, _, _ = strings.Cut(command, "; ")
+		// It is of the host, so it needs no repository.
+		if shown := mustRun(t, t.TempDir(), wordsPasted(t, command)...); !strings.Contains(unpadded(shown), "| git | yes | "+git+" |\n") {
+			t.Errorf("xp %s printed %q, want git confirmed", command, shown)
+		}
+		if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
+			t.Fatal(stderr)
+		}
+	})
 }
 
 func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
@@ -192,7 +202,7 @@ func TestAnotherGitIsAskedAboutOnceAndOnlyByACommandThatWrites(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	mustRun(t, checkout, "create", "project", "feature-a")
 	kept, folder := pathOf(t, "git"), t.TempDir()
-	other := anotherGit(t, folder)
+	other := gittest.GitOfItsOwn(t, folder)
 	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 	notice := "the PATH finds git at " + other + ", and xp goes on with " + kept
 
@@ -237,7 +247,7 @@ func TestYesUsesTheOtherGitAndNoKeepsTheConfirmedOneInAnyCase(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
 			checkout, folder := gittest.NewCheckout(t, origin), t.TempDir()
 			mustRun(t, checkout, "create", "project", "feature-a")
-			want, other := pathOf(t, "git"), anotherGit(t, folder)
+			want, other := pathOf(t, "git"), gittest.GitOfItsOwn(t, folder)
 			if usesTheOther {
 				want = other
 			}
@@ -273,7 +283,7 @@ func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	// The git that the host confirmed is the one of the machine, which is not the test's to remove.
 	ofItsOwn, folder := t.TempDir(), t.TempDir()
-	gone, other := anotherGit(t, ofItsOwn), anotherGit(t, folder)
+	gone, other := gittest.GitOfItsOwn(t, ofItsOwn), gittest.GitOfItsOwn(t, folder)
 	t.Setenv("PATH", ofItsOwn+string(os.PathListSeparator)+os.Getenv("PATH"))
 	checkout := gittest.NewCheckout(t, origin)
 	mustRun(t, checkout, "edit", "settings", "--program", "git="+gone)
@@ -304,7 +314,7 @@ func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
-	mine := anotherGit(t, checkout)
+	mine := gittest.GitOfItsOwn(t, checkout)
 	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_, stderr, status := runXP(t, checkout, "list", "projects")
 	checkSeen(t, stderr, status, 1, mine+" through a relative entry of the PATH", program.Flag("git", mine))
@@ -336,24 +346,26 @@ func TestAShellThatAnOlderXPConfirmedIsNeitherAskedAboutNorShownNorUsedToOpenThe
 }
 
 func TestAWrongConfirmationChangesNothing(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, origin)
-	before := configOf(t)
-	for _, test := range []struct {
-		args   []string
-		says   string
-		status int
-	}{
-		{[]string{"--program", "git"}, "use <name>=<path>", 2},
-		{[]string{"--program", "git=/none/git"}, filepath.FromSlash("/none/git") + " cannot be git: ", 1},
-		{[]string{"--program", "make=/bin/sh"}, "give one of git, ps, pre-commit", 1},
-		{[]string{"--program", "sh=/bin/sh"}, `xp does not use a program "sh"`, 1},
-		{[]string{"--program", "git=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
-	} {
-		_, stderr, status := runXP(t, checkout, append([]string{"edit", "settings"}, test.args...)...)
-		checkSeen(t, stderr, status, test.status, test.says)
-	}
-	if configOf(t) != before {
-		t.Errorf("the configuration is %q, want %q", configOf(t), before)
-	}
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		gittest.IsolateFromTheUser(t)
+		checkout := gittest.NewCheckout(t, origin)
+		before := configOf(t)
+		for _, test := range []struct {
+			args   []string
+			says   string
+			status int
+		}{
+			{[]string{"--program", "git"}, "use <name>=<path>", 2},
+			{[]string{"--program", "git=/none/git"}, filepath.FromSlash("/none/git") + " cannot be git: ", 1},
+			{[]string{"--program", "make=/bin/sh"}, "give one of " + strings.Join(program.Names(), ", "), 1},
+			{[]string{"--program", "sh=/bin/sh"}, `xp does not use a program "sh"`, 1},
+			{[]string{"--program", "git=/bin/sh", "--mode", "user", "language"}, "--program is of this host", 2},
+		} {
+			_, stderr, status := runXP(t, checkout, append([]string{"edit", "settings"}, test.args...)...)
+			checkSeen(t, stderr, status, test.status, test.says)
+		}
+		if configOf(t) != before {
+			t.Errorf("the configuration is %q, want %q", configOf(t), before)
+		}
+	})
 }

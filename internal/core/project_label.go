@@ -6,10 +6,16 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 func ValidateProjectLabel(label string) error {
-	if err := checkFolderName(label); err != nil {
+	err := checkFolderName(label)
+	if reason := records.WindowsRefuses(label); err == nil && reason != "" {
+		err = errors.New(reason)
+	}
+	if err != nil {
 		return fmt.Errorf("project label %q cannot be a folder name: %w", label, err)
 	}
 	return nil

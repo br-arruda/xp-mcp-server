@@ -13,6 +13,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
@@ -39,10 +40,14 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 	err := parse(flags, args)
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, linked from ~/.claude/skills/<name>, " +
+		reached, hooks := "linked from", "asks about its hooks on this machine"
+		if system.Windows() {
+			reached, hooks = "copied into", "says that its hooks are not offered on Windows yet"
+		}
+		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, " + reached + " ~/.claude/skills/<name>, " +
 			"with the skill <name>-backlog beside it, which sends one idea to the backlog, " +
 			"and its agents <name>-writer and <name>-reviewer in ~/.claude/agents and ~/.codex/agents; a folder, a link or an agent that xp did not write is never replaced. " +
-			"Then it completes the repository of the records of the project, or creates it, and asks about its hooks on this machine. " +
+			"Then it completes the repository of the records of the project, or creates it, and " + hooks + ". " +
 			"Run again, it says what was already in place and what it changed. " +
 			"At its end it lists what only the person can do, with what to paste: the server registered in Claude Code and in Codex, and xp declared in mise; it never writes there."
 		return asked
@@ -131,9 +136,15 @@ func setUpRecords(answer hooksAnswer, project string, required bool) (core.Setup
 	return setup, true, answer.settle(&setup)
 }
 
+// hooksNotOffered is said on Windows, where the hooks of the records are not proven to run yet.
+const hooksNotOffered = "the hooks of the records are not offered on Windows yet, so xp writes the records with none on this machine"
+
 func (a hooksAnswer) settle(setup *core.Setup) error {
 	if a.decline {
 		return setup.DeclineHooks()
+	}
+	if system.Windows() {
+		return a.cannot(setup, hooksNotOffered)
 	}
 	if has, err := setup.HasHooks(); has || err != nil {
 		return err
@@ -250,14 +261,14 @@ func whatOnlyThePersonDoes() []handover.Step {
 
 // commandOfThisProgram is its name when the PATH finds this same file by it, so that it goes on working after an update.
 func commandOfThisProgram() string {
-	started, err := startedFrom()
+	called, err := calledFrom()
 	if err != nil {
 		return startedAs
 	}
-	if found, err := exec.LookPath(startedAs); err == nil && isSameFile(found, started) {
+	if found, err := exec.LookPath(startedAs); err == nil && isSameFile(found, called) {
 		return startedAs
 	}
-	return started
+	return called
 }
 
 func isSameFile(one, other string) bool {

@@ -27,6 +27,19 @@ bin = "xp"
 mise hides a release for its first 24 hours; `minimum_release_age_excludes` lifts that for `xp`
 alone.
 
+**On Windows,** each release has `xp` for amd64, and none for arm64:
+`xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, the license and this README. Install it in one of two
+ways:
+
+- With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip on
+  Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run
+  `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
+- By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest),
+  take `xp.exe` out of it and put it in a folder that is on your `PATH`.
+
+The hooks of the records are not offered on Windows yet: `xp setup` installs the skill and the records there, and
+asks nothing about the hooks.
+
 To build it from a clone of this repository instead, with Go installed:
 
 ```sh
@@ -34,7 +47,8 @@ go install ./cmd/xp
 ```
 
 `xp` runs `git`, which has to be installed, and starts your editor itself, with no shell (see
-[Configuration](#configuration)). Where there is no `/proc`, as on macOS, it also runs `ps`. Inside tmux, when
+[Configuration](#configuration)). Where there is no `/proc`, as on macOS, it also runs `ps`; on Windows it runs no
+`ps` and asks Windows for the names of the programs that run. Inside tmux, when
 `COLORTERM` does not say `truecolor`, a command run at the terminal also runs `tmux info`, with the `tmux` of the
 `PATH`, to know how many colors there are; that one is not asked for.
 
@@ -95,6 +109,13 @@ its backlog skill and their agents as they are, also when an upgrade would insta
 It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to
 `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it;
 a file there that xp did not write, or any link, is left as it is.
+
+On Windows, where only an administrator or the Developer Mode makes a link, `xp setup` copies the skill, and its
+backlog skill, into `~/.claude/skills/` too, in place of the link, and an update replaces both copies; a folder there
+that xp did not install is refused, as everywhere. There it says that the hooks of the records are not
+offered on Windows yet, and asks nothing about them. Every line that `xp` prints to paste is written there for
+PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
+
 `mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
 beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a
 warning.
@@ -239,6 +260,12 @@ d=$(mktemp -d) && git worktree add --detach "$d" 1a2b3c4 && cd "$d"/spikes/K002
 ```
 ````
 
+On Windows the command is for PowerShell, the one of Windows and PowerShell 7:
+
+```powershell
+$d = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()); git worktree add --detach $d 1a2b3c4; if ($?) { cd (Join-Path $d spikes/K002) }
+```
+
 `xp` does not check the commit. When it came from another machine, run `git fetch` first. The folder is the one of
 the setting and of the number as they are now: when the code was committed in another, as before the spike took
 another number, give it too, as in `--code spike/sign-in@1a2b3c4:spikes/K001`. A done spike does not change any more.
@@ -275,8 +302,8 @@ never writes over a file that is there; one that you deleted it writes again. Wh
 only on this machine.
 
 Then it asks about the hooks of [pre-commit](https://pre-commit.com/#install), which refuse a secret, a private key, a
-large file and, while a merge is concluded, the marks of a conflict, and correct the markdown, in the commits that you
-make there by hand and in those of `xp`. They are installed on each machine, only with your yes: about 600 MB are
+large file, a name that Windows cannot have and, while a merge is concluded, the marks of a conflict, and correct the
+markdown, in the commits that you make there by hand and in those of `xp`. They are installed on each machine, only with your yes: about 600 MB are
 downloaded, and each commit takes about a second longer. The answer is kept in `[hooks]` of `~/.config/xp/config.toml`,
 and `xp setup` asks again after a no, or when git does not run them any more. With a `core.hooksPath` of your own, it
 says where that is set and does not install the hook of git; when you had said yes before, it still downloads the hooks,
@@ -681,8 +708,8 @@ which only who can write to the repository sees: delete it by hand.
 
 Each release ([GoReleaser](https://goreleaser.com), configured in
 [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each
-on amd64 and arm64, with the file of their checksums. Its notes list the `feat` and `fix` commits
-since the release before, under Features and Fixes, the latest first, and below them the pull requests the
+on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, and the file of their checksums. Its notes list the
+`feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the
 release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
 records it writes.
 
@@ -719,7 +746,7 @@ only what it names: a version changed in `mise.toml` goes with `mise lock golang
 mise run release-check
 ```
 
-It validates the GoReleaser configuration and builds the release of the four platforms into
+It validates the GoReleaser configuration and builds the release of the five platforms into
 `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull
 request and every push to `master`, so a broken release configuration shows before the merge.
 
@@ -739,8 +766,7 @@ GitHub Actions runs the same `mise run check` on every pull request and on every
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
 itself. Every package is built, vetted and tested on Windows too, in parts that run side by side behind one job,
-but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis; `xp`
-is not released for Windows yet. A failing
+but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis. A failing
 check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
 two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
 sign in with, so its analysis cannot run; its check does.

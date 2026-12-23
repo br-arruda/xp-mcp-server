@@ -386,7 +386,7 @@ func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderOneLock(t *testing.T) {
 func onlyGit(t *testing.T) string {
 	t.Helper()
 	// Only a stand-in is a git apart from the other programs of the machine: on Windows a link to it does not run.
-	return filepath.Dir(standin.Put(t, filepath.Join(t.TempDir(), "git")).Before(gittest.RealGit(t)).Path())
+	return filepath.Dir(gittest.GitOfItsOwn(t, t.TempDir()))
 }
 
 func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll(t *testing.T) {

@@ -155,7 +155,7 @@ func canAsk() bool { return isDeviceOfAPerson(os.Stdin) && isDeviceOfAPerson(os.
 // programsFlag takes the flag once for each program.
 func programsFlag(flags *flag.FlagSet) map[string]string {
 	given := map[string]string{}
-	flags.Func("program", "confirm the path of a program that xp calls on this host, as `name=path`: "+strings.Join(program.Names, ", ")+
+	flags.Func("program", "confirm the path of a program that xp calls on this host, as `name=path`: "+strings.Join(program.Names(), ", ")+
 		"; it may be repeated, and is given alone", func(value string) error {
 		name, path, found := strings.Cut(value, "=")
 		if !found {

@@ -4,11 +4,12 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // self is the binary that this run was started from, which an installation may replace while a server runs.
@@ -57,9 +58,15 @@ func (s *self) notice() string {
 	if replacedBy == "" {
 		return ""
 	}
-	name := filepath.Base(s.path)
+	name := system.ProgramName(s.path)
 	return "this server runs " + name + " " + s.build + ", and " + s.path + ", which it was started from, is now " + name + " " + replacedBy +
 		"; restart the assistant to use the new one"
+}
+
+func askedForItsVersion(ctx context.Context, path string) *exec.Cmd {
+	asked := withNoWindow(exec.CommandContext(ctx, path, "--version"))
+	asked.WaitDelay = waitDelay
+	return asked
 }
 
 // buildAt answers the build that xp --version says, between the name it was called by and the model it writes; a
@@ -67,9 +74,7 @@ func (s *self) notice() string {
 func (s *self) buildAt() string {
 	ctx, cancel := context.WithTimeout(context.Background(), askedTimeout)
 	defer cancel()
-	asked := exec.CommandContext(ctx, s.path, "--version")
-	asked.WaitDelay = waitDelay
-	output, err := asked.Output()
+	output, err := askedForItsVersion(ctx, s.path).Output()
 	if err != nil {
 		return ""
 	}

@@ -14,14 +14,21 @@ import (
 	"sync/atomic"
 
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 // PreCommit is called only for who accepted the hooks of the records, which is when its path is confirmed.
 const PreCommit = "pre-commit"
 
-// Names are the programs that xp calls.
-var Names = []string{"git", "ps", PreCommit}
+// Names answers the programs that xp calls. On Windows a snapshot of the system says which gits run, so there is no ps
+// to ask the person about.
+func Names() []string {
+	if system.Windows() {
+		return []string{"git", PreCommit}
+	}
+	return []string{"git", "ps", PreCommit}
+}
 
 // Choice is what the person confirmed: the path of each program, and the ones that were found besides them
 // and are not to be asked about again.
@@ -71,7 +78,7 @@ func Use(choice Choice) { current.Store(&known{choice: choice}) }
 // is the error of running the command.
 func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	finding := Find(name)
-	cmd := exec.CommandContext(ctx, finding.path(), args...)
+	cmd := withNoWindow(exec.CommandContext(ctx, finding.path(), args...))
 	if err := finding.Err(); err != nil {
 		cmd.Err = err
 	}
@@ -200,8 +207,8 @@ func Flag(name, path string) string { return "--program " + shell.Word(name+"="+
 // Full answers the whole path of a program that the person gave, which may be anywhere as long as it can be
 // executed.
 func Full(name, given string) (string, error) {
-	if !slices.Contains(Names, name) {
-		return "", fmt.Errorf("xp does not use a program %q; give one of %s", name, strings.Join(Names, ", "))
+	if !slices.Contains(Names(), name) {
+		return "", fmt.Errorf("xp does not use a program %q; give one of %s", name, strings.Join(Names(), ", "))
 	}
 	if given == "" {
 		return "", errors.New("the path of " + name + " is empty; give the whole path")

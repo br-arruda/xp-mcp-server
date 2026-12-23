@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -129,34 +131,40 @@ func TestOnlyTheSkillsThisProgramInstalledAreInstalledAgainAndNotByAskingForTheV
 		{"only the hooks are set up, with one dash", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "-only", "hooks"}},
 		{"only the hooks are set up, with one dash in one argument", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "-only=hooks"}},
 	} {
-		t.Run(left.why, func(t *testing.T) {
-			home := gittest.IsolateOnANewHost(t)
-			installedByAnEarlierBuild(t, home, left.name, left.build, left.update)
-			asTheNextRelease(t)
-			before := snapshot(t, home)
+		for _, onWindows := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, on Windows %t", left.why, onWindows), func(t *testing.T) {
+				t.Cleanup(system.Pretend(onWindows))
+				home := gittest.IsolateOnANewHost(t)
+				installedByAnEarlierBuild(t, home, left.name, left.build, left.update)
+				asTheNextRelease(t)
+				before := snapshot(t, home)
 
-			_, stderr, _ := runXP(t, t.TempDir(), left.args...)
+				_, stderr, _ := runXP(t, t.TempDir(), left.args...)
 
-			if strings.Contains(stderr, "skill") {
-				t.Errorf("xp %s: error output %q, want nothing about the skill", strings.Join(left.args, " "), stderr)
-			}
-			assertUnchanged(t, before, snapshot(t, home))
-		})
+				if strings.Contains(stderr, "skill") {
+					t.Errorf("xp %s: error output %q, want nothing about the skill", strings.Join(left.args, " "), stderr)
+				}
+				assertUnchanged(t, before, snapshot(t, home))
+			})
+		}
 	}
 }
 
 // A test binary, as one built with -buildvcs=false, does not know its commit.
 func TestABuildThatDoesNotKnowItsCommitInstallsNoSkillAgain(t *testing.T) {
-	home := gittest.IsolateOnANewHost(t)
-	installedByAnEarlierBuild(t, home, "xp", "development build (commit 0a0a0a0, tree clean)", "xp setup --only skill")
-	before := snapshot(t, home)
+	for _, onWindows := range []bool{false, true} {
+		t.Cleanup(system.Pretend(onWindows))
+		home := gittest.IsolateOnANewHost(t)
+		installedByAnEarlierBuild(t, home, "xp", "development build (commit 0a0a0a0, tree clean)", "xp setup --only skill")
+		before := snapshot(t, home)
 
-	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+		_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-	if strings.Contains(stderr, "skill") {
-		t.Errorf("xp list projects: error output %q, want nothing about the skill", stderr)
+		if strings.Contains(stderr, "skill") {
+			t.Errorf("on Windows %t, xp list projects: error output %q, want nothing about the skill", onWindows, stderr)
+		}
+		assertUnchanged(t, before, snapshot(t, home))
 	}
-	assertUnchanged(t, before, snapshot(t, home))
 }
 
 func TestWithNoSkillInstalledACommandInstallsNothing(t *testing.T) {
@@ -178,7 +186,8 @@ func TestASkillOfAnotherBuildWhoseLinkXPDidNotMakeIsLeftWithItsAgentsAndTheLineS
 	installedByAnEarlierBuild(t, home, "xp", earlierBuild, "xp setup --only skill")
 	asTheNextRelease(t)
 	link := filepath.Join(home, ".claude", "skills", "xp")
-	if err := os.Remove(link); err != nil {
+	// On Windows the place holds a copy, which is taken away as the link is.
+	if err := os.RemoveAll(link); err != nil {
 		t.Fatal(err)
 	}
 	mustWrite(t, filepath.Join(link, "SKILL.md"), "---\nname: xp\n---\nA skill of someone else.\n")
@@ -288,4 +297,74 @@ func runBuiltXPAt(t *testing.T, built string, args ...string) (stdout, stderr st
 		t.Fatal(err)
 	}
 	return out.String(), errOut.String(), 0
+}
+
+func TestOnWindowsTheNextCommandReplacesACopyOfTheSkillThatIsBehindTheOneOfTheAgents(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	asTheNextRelease(t)
+	t.Cleanup(system.Pretend(true))
+	installed, copied := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	mustInstall(t, "setup", "--only", "skill")
+	for _, place := range []string{copied, copied + "-backlog"} {
+		mustWrite(t, filepath.Join(place, ".installed-by-xp"), earlierBuild+"\n")
+	}
+	mustWrite(t, filepath.Join(copied, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
+
+	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+
+	if !strings.Contains(stderr, "xp: Updated the skill \"xp\", its backlog skill \"xp-backlog\" and its agents, which were of xp "+earlierBuild) {
+		t.Errorf("xp list projects: error output %q, want the copy of the skill updated", stderr)
+	}
+	assertTheSkillIsAlsoAt(t, installed, copied)
+	assertTheSkillIsAlsoAt(t, installed+"-backlog", copied+"-backlog")
+	if _, stderr, _ := runXP(t, t.TempDir(), "list", "projects"); strings.Contains(stderr, "Updated") {
+		t.Errorf("the next command again says %q, want nothing", stderr)
+	}
+
+	mustWrite(t, filepath.Join(copied, ".installed-by-xp"), "0.10.0 (commit 0a0a0a0, built 2026-12-25T00:00:00Z)\n")
+	before := snapshot(t, home)
+	if _, stderr, _ := runXP(t, t.TempDir(), "list", "projects"); strings.Contains(stderr, "skill") {
+		t.Errorf("with a copy of a later release, the next command says %q, want nothing about the skill", stderr)
+	}
+	assertUnchanged(t, before, snapshot(t, home))
+}
+
+func TestOnWindowsTheNextCommandReplacesTheLinkThatAnEarlierBuildMadeAndSaysSo(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	asTheNextRelease(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	t.Cleanup(system.Pretend(false))
+	mustInstall(t, "setup", "--only", "skill")
+	t.Cleanup(system.Pretend(true))
+
+	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+
+	if want := "xp: Replaced the link at " + link + ", which an earlier build of xp made, with a copy of the skill \"xp\" of xp " + thisBuild + "\n"; !strings.Contains(stderr, want) {
+		t.Errorf("xp list projects: error output %q, want %q", stderr, want)
+	}
+	assertTheSkillIsAlsoAt(t, installed, link)
+}
+
+func TestOnWindowsALinkThatXPDidNotMakeWhereTheSkillIsCopiedIsLeftAndSaidOncePerCommand(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	asTheNextRelease(t)
+	link := filepath.Join(home, ".claude", "skills", "xp")
+	t.Cleanup(system.Pretend(true))
+	mustInstall(t, "setup", "--only", "skill")
+	elsewhere := filepath.Join(home, "elsewhere")
+	mustWrite(t, filepath.Join(elsewhere, "SKILL.md"), "---\nname: xp\n---\nA skill of someone else.\n")
+	if err := errors.Join(os.RemoveAll(link), os.Symlink(elsewhere, link)); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, home)
+
+	for range 2 {
+		_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
+
+		want := "xp: left " + link + " as it is, as xp did not make it; on Windows xp copies the skill \"xp\" there: remove it and run xp setup --only skill to have the copy\n"
+		if strings.Count(stderr, want) != 1 || strings.Contains(stderr, "earlier build") {
+			t.Errorf("xp list projects: error output %q, want %q once", stderr, want)
+		}
+	}
+	assertUnchanged(t, before, snapshot(t, home))
 }

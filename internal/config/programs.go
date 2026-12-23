@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 )
@@ -197,7 +198,7 @@ func replace(file string, content []byte) error {
 	_, err = beside.Write(content)
 	err = errors.Join(err, beside.Chmod(mode), beside.Sync(), beside.Close())
 	if err == nil {
-		err = os.Rename(beside.Name(), file)
+		err = inuse.Replace(beside.Name(), file)
 	}
 	if err != nil {
 		return errors.Join(err, os.Remove(beside.Name()))

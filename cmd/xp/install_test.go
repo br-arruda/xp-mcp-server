@@ -15,6 +15,7 @@ import (
 
 	xp "github.com/br-arruda/xp-mcp-server/cmd/xp"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 	"github.com/br-arruda/xp-mcp-server/skills"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -31,15 +32,16 @@ func TestSetupOfTheSkillWritesTheSkillToTheAgentsFolderLinksItFromClaudesAndSays
 	}
 	assertTheSkillIsInstalled(t, installed, "xp")
 	assertTheBacklogSkillIsInstalled(t, home, "xp", "xp")
-	if target, err := os.Readlink(link); err != nil || target != installed {
-		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
-	}
+	assertTheSkillIsAlsoAt(t, installed, link)
 }
 
 // skillLines is what setup says of the skill folder named name and of its link, when it did verb to both, or when
 // both were already there.
 func skillLines(home, name, verb string) string {
 	installed, link := filepath.Join(home, ".agents", "skills", name), filepath.Join(home, ".claude", "skills", name)
+	if system.Windows() {
+		return fmt.Sprintf("%[1]s the skill %[2]q of xp development build in %[3]s\n%[1]s the skill %[2]q of xp development build in %[4]s\n", verb, name, installed, link)
+	}
 	if verb == "Already there:" {
 		return fmt.Sprintf("Already there: the skill %q of xp development build in %s\nAlready there: the link to the skill from %s\n", name, installed, link)
 	}
@@ -59,9 +61,50 @@ func assertTheBacklogSkillIsInstalled(t *testing.T, home, program, skill string)
 	if marker, err := os.ReadFile(filepath.Join(installed, ".installed-by-xp")); err != nil || !strings.Contains(string(marker), "development build") {
 		t.Errorf("the marker of the installed %s holds %q (%v), want the description of the build", name, marker, err)
 	}
-	if target, err := os.Readlink(link); err != nil || target != installed {
-		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	assertTheSkillIsAlsoAt(t, installed, link)
+}
+
+// assertTheSkillIsAlsoAt checks that the assistant that reads its skills at link finds there the skill installed: a
+// link to it, or on Windows a copy of it, with no file shared between both.
+func assertTheSkillIsAlsoAt(t *testing.T, installed, link string) {
+	t.Helper()
+	if !system.Windows() {
+		if target, err := os.Readlink(link); err != nil || target != installed {
+			t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+		}
+		return
 	}
+	if info, err := os.Lstat(link); err != nil || !info.IsDir() {
+		t.Fatalf("%s is %v (%v), want a folder", link, info, err)
+	}
+	copied, original := filesUnder(t, link), filesUnder(t, installed)
+	if !maps.Equal(copied, original) {
+		t.Errorf("%s holds %q, want what %s holds, %q", link, slices.Sorted(maps.Keys(copied)), installed, slices.Sorted(maps.Keys(original)))
+	}
+	for file := range original {
+		one, err := os.Lstat(filepath.Join(installed, file))
+		other, otherErr := os.Lstat(filepath.Join(link, file))
+		if err == nil && one.IsDir() {
+			continue
+		}
+		if err != nil || otherErr != nil || !one.Mode().IsRegular() || !other.Mode().IsRegular() || os.SameFile(one, other) {
+			t.Errorf("%s in %s and in %s are %v and %v (%v, %v), want two files of their own", file, installed, link, one, other, err, otherErr)
+		}
+	}
+}
+
+// filesUnder answers the content of each file under folder by its path there.
+func filesUnder(t *testing.T, folder string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for path, content := range snapshot(t, folder) {
+		relative, err := filepath.Rel(folder, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[relative] = content
+	}
+	return files
 }
 
 func backlogSkillOf(t *testing.T, program, skill string) string {
@@ -126,7 +169,7 @@ func TestSetupOfTheSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatL
 	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
 
 	want := "Updated the skill \"xp\" of xp development build in " + installed + "\n" + agentLines(home, "xp", "Already there:") +
-		skillLines(home, "xp-backlog", "Already there:") + "Already there: the link to the skill from " + link + "\n"
+		skillLines(home, "xp-backlog", "Already there:") + alsoAt(link, "Already there:")
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp setup --only skill again: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 	}
@@ -134,9 +177,69 @@ func TestSetupOfTheSkillAgainReplacesWhatAnEarlierBuildInstalledSoThatFilesThatL
 		t.Errorf("%s is still there after the reinstall (%v)", left, err)
 	}
 	assertTheSkillIsInstalled(t, installed, "xp")
-	if target, err := os.Readlink(link); err != nil || target != installed {
-		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
+	assertTheSkillIsAlsoAt(t, installed, link)
+}
+
+// alsoAt is what setup says of the place where the assistant reads the skill, when it did verb to it.
+func alsoAt(link, verb string) string {
+	if system.Windows() {
+		return verb + " the skill \"xp\" of xp development build in " + link + "\n"
 	}
+	return "Already there: the link to the skill from " + link + "\n"
+}
+
+func TestOnWindowsSetupCopiesTheSkillIntoBothFoldersAndAnUpdateReplacesBoth(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	installed, copied := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	// What a build that linked the skill left there is replaced too.
+	t.Cleanup(system.Pretend(false))
+	mustInstall(t, "setup", "--only", "skill", "--skill-name", "xp")
+	if err := os.Remove(filepath.Join(home, ".claude", "skills", "xp-backlog")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(system.Pretend(true))
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	want := "Installed the skill \"xp-backlog\" of xp development build in " + copied + "-backlog\n" +
+		"Updated the skill \"xp\" of xp development build in " + copied + "\n" + agentLines(home, "xp", "Already there:") +
+		"Already there: the skill \"xp-backlog\" of xp development build in " + installed + "-backlog\n" +
+		"Already there: the skill \"xp\" of xp development build in " + installed + "\n"
+	if stdout != want || stderr != "" || status != 0 {
+		t.Errorf("xp setup --only skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
+	}
+	assertTheSkillIsInstalled(t, copied, "xp")
+	assertTheSkillIsAlsoAt(t, installed, copied)
+	assertTheBacklogSkillIsInstalled(t, home, "xp", "xp")
+
+	for _, place := range []string{installed, copied} {
+		mustWrite(t, filepath.Join(place, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
+		mustWrite(t, filepath.Join(place, ".installed-by-xp"), "0.1.0 (commit 0a0a0a0, built 2026-12-01T00:00:00Z)\n")
+	}
+
+	stdout, stderr, status = runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	want = "Updated the skill \"xp\" of xp development build in " + installed + "\nUpdated the skill \"xp\" of xp development build in " + copied + "\n"
+	if !strings.HasPrefix(stdout, want) || stderr != "" || status != 0 {
+		t.Errorf("xp setup --only skill again: printed %q, error output %q, exit status %d; want it to start with %q, nothing and 0", stdout, stderr, status, want)
+	}
+	assertTheSkillIsInstalled(t, copied, "xp")
+	assertTheSkillIsAlsoAt(t, installed, copied)
+}
+
+func TestOnWindowsAFolderThatXPDidNotInstallWhereTheSkillIsCopiedIsRefused(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	t.Cleanup(system.Pretend(true))
+	copied := filepath.Join(home, ".claude", "skills", "xp")
+	mustWrite(t, filepath.Join(copied, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+	before := snapshot(t, home)
+
+	stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	if says := copied + " is a folder that xp did not install"; stdout != "" || status != 1 || !strings.Contains(stderr, says) {
+		t.Errorf("xp setup --only skill: printed %q, error output %q, exit status %d; want nothing, an error saying %q, and 1", stdout, stderr, status, says)
+	}
+	assertUnchanged(t, before, snapshot(t, home))
 }
 
 func TestSetupOfTheSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThereAndHowToUseAnotherName(t *testing.T) {
@@ -272,9 +375,7 @@ func TestSetupOfTheSkillWithANameInstallsItUnderThatNameInBothPlacesAndInItsFron
 	}
 	assertTheSkillIsInstalled(t, installed, "xp-dev")
 	assertTheBacklogSkillIsInstalled(t, home, "xp", "xp-dev")
-	if target, err := os.Readlink(link); err != nil || target != installed {
-		t.Errorf("%s links to %q (%v), want %s", link, target, err, installed)
-	}
+	assertTheSkillIsAlsoAt(t, installed, link)
 }
 
 func TestTheInstalledSkillSaysTheCommandThatUpdatesItWithTheNameOfTheProgramAndOfTheSkill(t *testing.T) {
@@ -347,6 +448,18 @@ func TestTheHelpOfSetupSaysWhereItInstallsTheSkillAndExplainsTheFlags(t *testing
 		!strings.Contains(stdout, ".agents/skills") || status != 0 {
 		t.Errorf("xp setup --help printed %q with exit status %d; want its usage, where it installs the skill, the flags --only and --skill-name and 0", stdout, status)
 	}
+	for onWindows, says := range map[bool][]string{
+		false: {"linked from ~/.claude/skills/<name>", "asks about its hooks on this machine"},
+		true:  {"copied into ~/.claude/skills/<name>", "says that its hooks are not offered on Windows yet"},
+	} {
+		t.Cleanup(system.Pretend(onWindows))
+		stdout, _, _ := runXP(t, t.TempDir(), "setup", "--help")
+		for _, said := range says {
+			if !strings.Contains(strings.Join(strings.Fields(stdout), " "), said) {
+				t.Errorf("on Windows %t, xp setup --help printed %q, want %q in it", onWindows, stdout, said)
+			}
+		}
+	}
 }
 
 func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucceeds(t *testing.T) {
@@ -369,6 +482,36 @@ func TestAnInstallThatFailsHalfWayLeavesTheEarlierInstallWholeAndTheNextRunSucce
 	*xp.CopySkill = saved
 	mustInstall(t, "setup", "--only", "skill")
 	assertTheSkillIsInstalled(t, installed, "xp")
+}
+
+func TestOnWindowsACopyThatFailsHalfWayLeavesTheLinkOfAnEarlierBuildAndTheNextRunReplacesIt(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	installed, link := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
+	t.Cleanup(system.Pretend(false))
+	mustInstall(t, "setup", "--only", "skill")
+	t.Cleanup(system.Pretend(true))
+	saved := *xp.CopySkill
+	t.Cleanup(func() { *xp.CopySkill = saved })
+	calls := 0
+	*xp.CopySkill = func(dir string, skill fs.FS) error {
+		calls++
+		if calls >= 2 {
+			return errors.Join(saved(dir, skill), errors.New("access is denied"))
+		}
+		return saved(dir, skill)
+	}
+
+	_, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill")
+
+	if status != 1 || !strings.Contains(stderr, "access is denied") {
+		t.Errorf("xp setup --only skill failing at the copy: error output %q, exit status %d; want the failure and 1", stderr, status)
+	}
+	if target, err := os.Readlink(link); err != nil || target != installed {
+		t.Errorf("%s links to %q (%v), want the link of before to %s", link, target, err, installed)
+	}
+	*xp.CopySkill = saved
+	mustInstall(t, "setup", "--only", "skill")
+	assertTheSkillIsAlsoAt(t, installed, link)
 }
 
 func TestWhatAnInterruptedInstallLeftBesideTheDestinationDoesNotStopTheNextRun(t *testing.T) {

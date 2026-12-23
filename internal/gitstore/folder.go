@@ -13,7 +13,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -45,9 +47,14 @@ type content struct {
 	text []byte
 }
 
+// On Windows the folder keeps no executable bit, and git there may check a link out as a file that holds where it leads,
+// so the mode of a file says nothing of what git has.
 func (c content) is(other content) bool {
-	return c.mode == other.mode && bytes.Equal(c.text, other.text)
+	sameMode := c.mode == other.mode || system.Windows() && c.isFile() && other.isFile()
+	return sameMode && bytes.Equal(c.text, other.text)
 }
+
+func (c content) isFile() bool { return c.mode != "" && c.mode != folder }
 
 const (
 	executable = "100755"
@@ -141,6 +148,10 @@ func (w writer) look(file string) (content, error) {
 		return content{mode: folder}, nil
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(w.Path(file))
+		// Windows keeps where a link leads with \, and git with /.
+		if system.Windows() {
+			target = strings.ReplaceAll(target, `\`, "/")
+		}
 		return content{mode: link, text: []byte(target)}, err
 	}
 	mode := "100644"
@@ -167,9 +178,12 @@ func (w writer) put(file string, seen, wanted content) error {
 		return errors.Join(err, errChangedMeanwhile)
 	}
 	if wanted.mode != "" {
-		return os.Rename(written, target)
+		if err := inuse.Replace(written, target); err != nil {
+			return errors.Join(err, os.RemoveAll(written))
+		}
+		return nil
 	}
-	if err := os.Remove(target); err != nil {
+	if err := inuse.Remove(target); err != nil {
 		return err
 	}
 	for parent := filepath.Dir(target); parent != filepath.Clean(w.root) && os.Remove(parent) == nil; {
@@ -178,9 +192,17 @@ func (w writer) put(file string, seen, wanted content) error {
 	return nil
 }
 
+// makeLink is a variable so that a test can see what a person on Windows gets, who has no right to make one.
+var makeLink = os.Symlink
+
 func (w writer) create(written, target string, wanted content) error {
 	if wanted.mode == link {
-		return os.Symlink(string(wanted.text), written)
+		err := makeLink(string(wanted.text), written)
+		if err == nil || !system.Windows() {
+			return err
+		}
+		// Git checks a link out there as such a file, where Windows does not let it make one.
+		return os.WriteFile(written, wanted.text, 0o600)
 	}
 	mode := fs.FileMode(0o600)
 	if info, err := os.Stat(target); err == nil {
@@ -446,7 +468,13 @@ func (w writer) finishJoin() error {
 	if !started {
 		return os.Remove(w.git(joinFile))
 	}
-	return w.finish(a, steps)
+	err = w.finish(a, steps)
+	// What the join had already changed stays, as it is the rest of it that is still to do.
+	if cause, when, stopped := inuse.Stopped(err); stopped {
+		return fmt.Errorf("%s, so the join of what another host wrote, which a command left unfinished, stopped midway "+
+			"again; %s, the next command of xp finishes it", cause, when)
+	}
+	return err
 }
 
 func (w writer) finish(a advance, steps []step) error {
@@ -455,7 +483,7 @@ func (w writer) finish(a advance, steps []step) error {
 		if _, err := os.Lstat(w.Path(move.To)); err == nil || gone != nil {
 			continue
 		}
-		if err := os.Rename(w.Path(move.From), w.Path(move.To)); err != nil {
+		if err := inuse.Move(w.Path(move.From), w.Path(move.To)); err != nil {
 			return err
 		}
 	}

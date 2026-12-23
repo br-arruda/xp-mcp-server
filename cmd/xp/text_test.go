@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -121,27 +122,23 @@ func TestEditTextFromAFileOfATextChangedMeanwhileWritesNothingAndSaysWhereTheTex
 	projectWithAStory(t, checkout, "feature-a")
 	story := recordPath("feature-a/it01/S001.md")
 	version := versionOfText(t, checkout)
-	source := filepath.Join(t.TempDir(), "source")
-	makeNamedPipe(t, source)
+	source, open := heldSource(t)
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(binary, "edit", "text", "--from", source, "1")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = checkout, &stdout, &stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	writer, err := os.OpenFile(source, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	writer := open()
 	changeBody(t, story, storyText+"Theirs.\n")
-	if _, err := writer.WriteString("Mine.\n"); err != nil {
+	if _, err := io.WriteString(writer, "Mine.\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	err = cmd.Wait()
+	err := cmd.Wait()
 
 	want := "xp edit: the text of story 1 changed since version " + version + " was read, and nothing was written." +
 		"\nThe text is now in " + story + ".\n"

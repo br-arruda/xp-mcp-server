@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const writerRoot = "GITSTORE_TEST_ROOT"
@@ -281,33 +283,6 @@ func waitUntil(t *testing.T, what string, happened func() bool) {
 	}
 }
 
-func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
-	store, root := sample(t)
-	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
-	started := filepath.Join(t.TempDir(), "started")
-	// What git reads from xp has to be all there before xp is killed.
-	beforeTheCommitOfXP(t, func(call *standin.Call) standin.Then {
-		call.ReadInput()
-		then := standin.Touch(started)(call)
-		call.Sleep(500 * time.Millisecond)
-		return then
-	})
-	process, _ := writerProcess(root, "killed", 1)
-	if err := process.Start(); err != nil {
-		t.Fatal(err)
-	}
-	waitForFile(t, started)
-	if err := process.Process.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	_ = process.Wait()
-
-	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
-
-	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
-	checkStatus(t, root, "")
-}
-
 func TestAWriteThatMeetsAnotherGitIsDoneAgain(t *testing.T) {
 	for name, meets := range map[string]func(t *testing.T, call *standin.Call, root string) standin.Then{
 		"its lock on the index": func(t *testing.T, _ *standin.Call, root string) standin.Then {
@@ -400,11 +375,94 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	}
 	after := write(store, "change", story, before+"more\n")
 
-	if refused == nil || !strings.Contains(refused.Error(), "another git is at work in "+root) || left != nil {
+	if refused == nil || !strings.Contains(refused.Error(), "at work in "+root) || left != nil {
 		t.Errorf("Write() while the person commits error = %v and the lock %v, want it refused and the lock left", refused, left)
 	}
 	if after != nil {
 		t.Errorf("Write() after the person finished error = %v", after)
 	}
 	checkCommits(t, root, "change M "+story, "by a person A sample/it01/notes.md")
+}
+
+// aGitAtWorkIn starts a git that works in the folder and holds no lock, until the function it answers or the end of
+// the test ends it.
+func aGitAtWorkIn(t *testing.T, root string) (git *exec.Cmd, end func()) {
+	t.Helper()
+	git = exec.Command("git", "cat-file", "--batch")
+	git.Dir = root
+	input, err := git.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := git.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// A git that runs another git, as the one of the PATH on Windows, ends with it only once its input ends.
+	end = sync.OnceFunc(func() {
+		_ = input.Close()
+		_ = git.Wait()
+	})
+	t.Cleanup(end)
+	return git, end
+}
+
+func TestOnWindowsTheLockIsTakenAwayWhenNoGitRunsWhatEverElseRuns(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	// Where xp looked at the folder of each git, this one would keep the lock.
+	aGitAtWorkIn(t, root)
+	gitstore.RunningAre(t, map[uint32]string{4: "System", 812: "Code.exe", 990: "git-credential-manager.exe", 1203: "xp.exe"})
+	gitstore.WaitForGitOnly(t, 100*time.Millisecond)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, time.Minute)
+
+	mustWrite(t, store, "change", story, before+"more\n")
+
+	checkCommits(t, root, "change M "+story)
+	checkStatus(t, root, "")
+}
+
+func TestOnWindowsAGitThatRunsIsWaitedForAndThenNamedByItsNameAndNumber(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	gitstore.RunningAre(t, map[uint32]string{812: "Code.exe", 4242: "git.exe", 5150: "GIT.EXE"})
+	const limit = 300 * time.Millisecond
+	gitstore.WaitForGitOnly(t, limit)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, time.Minute)
+
+	began := time.Now()
+	err := write(store, "change", story, before+"more\n")
+	waited := time.Since(began)
+
+	if err == nil {
+		t.Fatal("Write() error = nil, want it refused while a git runs")
+	}
+	for _, want := range []string{"at work in " + root, lock, "git.exe (process 4242)", "GIT.EXE (process 5150)", "end it"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Write() error = %v, want it to say %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "Code.exe") {
+		t.Errorf("Write() error = %v, want no program named that is not git", err)
+	}
+	if waited < limit {
+		t.Errorf("Write() refused after %v, want it to wait for the git %v first", waited, limit)
+	}
+	if _, left := os.Stat(lock); left != nil {
+		t.Errorf("the lock of the git that runs is gone (%v), want it left", left)
+	}
+}
+
+func TestOnWindowsAGitThatEndsAtTheLimitLeavesItsLockToBeTakenAwayAndNoRefusalWithoutAName(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	gitstore.RunningUntilAsked(t, 4242, 1)
+	gitstore.WaitForGitOnly(t, 0)
+	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
+
+	mustWrite(t, store, "change", story, before+"more\n")
+
+	checkCommits(t, root, "change M "+story)
+	checkStatus(t, root, "")
 }

@@ -14,13 +14,23 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // fileAfter pastes a command in a terminal and answers a file of the place where it ends.
 func fileAfter(t *testing.T, dir, command, file string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("the test pastes in a sh the command that xp answers, and Windows has no sh; story 162 brings it to Windows")
+		// What xp answers there is for PowerShell, and each of them opens the same place.
+		found := fileAfterInPowerShell(t, dir, command, file)
+		for name, each := range found {
+			if each != found["powershell"] {
+				t.Errorf("in %s, %s opens %q, and in powershell %q", name, command, each, found["powershell"])
+			}
+		}
+		return found["powershell"]
 	}
 	cmd := exec.Command("sh", "-c", command+"\ncat "+file)
 	cmd.Dir = dir
@@ -29,6 +39,72 @@ func fileAfter(t *testing.T, dir, command, file string) string {
 		t.Fatalf("%s: %v", command, err)
 	}
 	return string(output)
+}
+
+// fileAfterInPowerShell pastes a command in each PowerShell of the machine, and answers a file of the place where it
+// ends in each.
+func fileAfterInPowerShell(t *testing.T, dir, command, file string) map[string]string {
+	t.Helper()
+	shells := standin.PowerShells()
+	if len(shells) == 0 {
+		t.Skip("the test pastes in PowerShell the command that xp answers, and this machine has none")
+	}
+	found := map[string]string{}
+	for name, paste := range shells {
+		cmd := paste(t.Context(), command+"\nGet-Content -Raw "+shell.Word(file))
+		cmd.Dir = dir
+		var errorOutput strings.Builder
+		cmd.Stderr = &errorOutput
+		output, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("in %s, %s: %v\n%s%s", name, command, err, output, errorOutput.String())
+		}
+		// PowerShell ends with a line what it prints.
+		found[name] = strings.TrimSuffix(strings.ReplaceAll(string(output), "\r\n", "\n"), "\n")
+	}
+	return found
+}
+
+func TestOnWindowsTheCodeOfASpikeOpensInPowerShellBesideTheReportAndInACommit(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	configure(t, "folder = \"~/ana's records\"\n"+gittest.Programs(t))
+	checkout := gittest.NewCheckout(t, origin)
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "sample")
+	createIteration(t, workspace, "First")
+	if _, err := workspace.ChangeSettings(core.SettingsChange{Artifact: "spikes", Storage: "repository", Path: "lab of spikes/", Version: readSettings(t, workspace).Version}); err != nil {
+		t.Fatal(err)
+	}
+	commit := commitInABranch(t, checkout, "spike/probe", "lab of spikes/K002/main.go", "package probe\n")
+	createSpike(t, workspace, "1", "Beside")
+	createSpike(t, workspace, "1", "In a commit")
+	folder := filepath.Join(home, "ana's records/acme/repo/sample/it01/K001")
+	gittest.WriteFile(t, filepath.Join(folder, "probe/main.go"), "package probe\n")
+	t.Cleanup(system.Pretend(true))
+
+	beside := readItem(t, workspace, "1").Code
+	concluded := changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done", Findings: "It does.", Code: "spike/probe@" + commit}).Code
+
+	if want := `cd "` + folder + `"`; beside == nil || beside.Open != want {
+		t.Errorf("the code beside the report = %+v, want it opened with %s", beside, want)
+	}
+	want := "$d = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()); git worktree add --detach $d " + commit +
+		`; if ($?) { cd (Join-Path $d "lab of spikes/K002") }`
+	if concluded == nil || concluded.Open != want {
+		t.Fatalf("the code in a commit = %+v, want it opened with %s", concluded, want)
+	}
+	for name, found := range fileAfterInPowerShell(t, home, beside.Open, "probe/main.go") {
+		if found != "package probe\n" {
+			t.Errorf("in %s, %s opens %q, want the code", name, beside.Open, found)
+		}
+	}
+	inside := filepath.Join(checkout, "docs")
+	gittest.WriteFile(t, filepath.Join(inside, "notes.md"), "")
+	for name, found := range fileAfterInPowerShell(t, inside, concluded.Open, "main.go") {
+		if !strings.HasSuffix(found, "package probe\n") {
+			t.Errorf("in %s, %s opens %q, want the code", name, concluded.Open, found)
+		}
+	}
 }
 
 func TestTheCodeBesideTheReportOfASpikeIsAnsweredWithHowToOpenItAndIsNoChangeOfTheSpike(t *testing.T) {

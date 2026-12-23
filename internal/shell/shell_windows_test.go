@@ -1,14 +1,13 @@
 package shell_test
 
 import (
-	"encoding/base64"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"syscall"
 	"testing"
-	"unicode/utf16"
 
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
@@ -18,26 +17,11 @@ func TestMain(m *testing.M) {
 	os.Exit(standin.Main(m))
 }
 
-// pasted runs the line in a shell as a person who pasted it there, and answers how the shell ran it.
-type pasted func(t *testing.T, line string) *exec.Cmd
-
 // inCmd gives cmd the line as it is: /s takes away only the quotes around it.
-func inCmd(t *testing.T, line string) *exec.Cmd {
-	command := exec.CommandContext(t.Context(), "cmd.exe")
+func inCmd(ctx context.Context, line string) *exec.Cmd {
+	command := exec.CommandContext(ctx, "cmd.exe")
 	command.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /s /c "` + line + `"`}
 	return command
-}
-
-// inPowerShell gives PowerShell the line as it is, in the encoding that it reads with no quoting of its own.
-func inPowerShell(program string) pasted {
-	return func(t *testing.T, line string) *exec.Cmd {
-		var encoded []byte
-		for _, unit := range utf16.Encode([]rune(line)) {
-			encoded = append(encoded, byte(unit), byte(unit>>8))
-		}
-		return exec.CommandContext(t.Context(), program, "-NoProfile", "-NonInteractive", "-EncodedCommand",
-			base64.StdEncoding.EncodeToString(encoded))
-	}
 }
 
 func TestAPathThatXPPrintsToPasteReachesTheProgramAsItIsInCmdAndInPowerShell(t *testing.T) {
@@ -48,10 +32,8 @@ func TestAPathThatXPPrintsToPasteReachesTheProgramAsItIsInCmdAndInPowerShell(t *
 		heard <- call.Args
 		return standin.Exit(0)
 	})
-	shells := map[string]pasted{"cmd": inCmd, "powershell": inPowerShell("powershell.exe")}
-	if pwsh, err := exec.LookPath("pwsh"); err == nil {
-		shells["pwsh"] = inPowerShell(pwsh)
-	}
+	shells := standin.PowerShells()
+	shells["cmd"] = inCmd
 
 	// A word with $ or ` is quoted in the only way that PowerShell keeps it, which cmd does not read: cmd gives the
 	// program the quotes too.
@@ -67,7 +49,7 @@ func TestAPathThatXPPrintsToPasteReachesTheProgramAsItIsInCmdAndInPowerShell(t *
 			if name == "cmd" && onlyPowerShell[path] {
 				want[1] = word
 			}
-			output, err := paste(t, "tool --program "+word).CombinedOutput()
+			output, err := paste(t.Context(), "tool --program "+word).CombinedOutput()
 			var got []string
 			select {
 			case got = <-heard:
@@ -76,6 +58,31 @@ func TestAPathThatXPPrintsToPasteReachesTheProgramAsItIsInCmdAndInPowerShell(t *
 			if err != nil || !slices.Equal(got, want) {
 				t.Errorf("in %s, tool --program %s gave the program %q (%v, %s), want %q", name, word, got, err, output, want)
 			}
+		}
+	}
+}
+
+func TestALineWhoseProgramIsInAFolderWithASpaceRunsItInEitherPowerShell(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "my tools")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	heard := make(chan []string, 1)
+	program := standin.Program(t, filepath.Join(folder, "ed"), func(call *standin.Call) standin.Then {
+		heard <- call.Args
+		return standin.Exit(0)
+	})
+	shells := standin.PowerShells()
+	line := shell.Line(program, `C:\a b\settings.json`)
+	for name, paste := range shells {
+		output, err := paste(t.Context(), line).CombinedOutput()
+		var got []string
+		select {
+		case got = <-heard:
+		default:
+		}
+		if want := []string{`C:\a b\settings.json`}; err != nil || !slices.Equal(got, want) {
+			t.Errorf("in %s, %s gave the program %q (%v, %s), want %q", name, line, got, err, output, want)
 		}
 	}
 }

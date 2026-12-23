@@ -1,0 +1,80 @@
+//go:build unix
+
+// What these tests prove Windows cannot have: a name that it refuses, a mode of a file, or a git that outlives the
+// command that started it.
+
+package gitstore_test
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
+)
+
+func TestAFileWithANameThatWindowsCannotHaveIsStillWrittenWhereItIs(t *testing.T) {
+	store, root := twoIterationsWithASpike(t)
+	byHand(t, root, "sample/it01/K002/old/a:b.go", "by hand")
+	mustWrite(t, store, "commits it", story, before+"1\n")
+
+	mustWrite(t, store, "changes it", "sample/it01/K002/old/a:b.go", "changed")
+
+	checkCommits(t, root, "changes it M sample/it01/K002/old/a:b.go")
+}
+
+func TestANameThatWindowsCannotHaveWrittenByHandIsRefusedByTheHooks(t *testing.T) {
+	store, root, _ := withHooks(t)
+	const code = "sample/it01/K002/run:me.sh"
+	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
+	byHand(t, root, code, "echo\n")
+
+	err := write(store, "other", "sample/it01/S002.md", before)
+
+	checkHooksRefuse(t, root, err, filepath.Join(root, ofRepository, code)+": Windows cannot have this name (check-illegal-windows-names); rename it",
+		"changed by hand")
+}
+
+func TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone(t *testing.T) {
+	store, _ := sample(t)
+	if err := os.Chmod(store.Path("sample/project.md"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+
+	mustWrite(t, store, "change", "sample/project.md", "---\nlanguage:\n---\n")
+
+	for path, want := range map[string]fs.FileMode{"sample/project.md": 0o640, story: 0o600, "sample/it01": 0o700 | fs.ModeDir} {
+		if info, err := os.Stat(store.Path(path)); err != nil || info.Mode() != want {
+			t.Errorf("mode of %s = %v (%v), want %v", path, info.Mode(), err, want)
+		}
+	}
+}
+
+func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	started := filepath.Join(t.TempDir(), "started")
+	// What git reads from xp has to be all there before xp is killed.
+	beforeTheCommitOfXP(t, func(call *standin.Call) standin.Then {
+		call.ReadInput()
+		then := standin.Touch(started)(call)
+		call.Sleep(500 * time.Millisecond)
+		return then
+	})
+	process, _ := writerProcess(root, "killed", 1)
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitForFile(t, started)
+	if err := process.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = process.Wait()
+
+	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
+
+	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
+	checkStatus(t, root, "")
+}

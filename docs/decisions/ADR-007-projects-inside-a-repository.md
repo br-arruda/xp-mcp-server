@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted — extends ADR-002 and ADR-004. Revised in place on 2026-12-16: a project is a folder
-with a `project.md`, with no database; closing a project and reading another one stay decided, and are not built yet
+with a `project.md`, with no database; closing a project and reading another one stay decided, and are not built yet.
+Revised in place on 2026-12-22: a label is a name that Windows can have
 
 ## Context
 The earlier decisions treated "project" and "repository" as the same thing. They are not: a
@@ -21,7 +22,9 @@ with a life cycle, and asked for the projects of a repository to be kept apart.
   with the same path is refused, with both named.
 - Every tool accepts the label of the project. Without it, the only project of the repository is used;
   with more than one, the server refuses and lists them.
-- A label cannot be a word of the command line (ADR-009).
+- A label cannot be a word of the command line (ADR-009), nor a name that Windows cannot have (ADR-004), on any
+  system, since the folder of the project is checked out there too. The parts of the address of the repository are
+  not judged so: they name the repository, which the person does not choose in xp.
 - The places of the artifacts (ADR-002) and the record language (ADR-005) belong to each project.
   Projects of the same repository may point to the same folders of decisions and contracts, and
   each points to its own project document.

@@ -4,10 +4,10 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
-	"regexp"
-	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/shell"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // SpikeCode says where the code of a spike is, and the command that opens it in a terminal.
@@ -33,14 +33,23 @@ func (w Workspace) codeOf(held records.Item) *SpikeCode {
 	if !hasFileBeside(folder, report) {
 		return nil
 	}
-	return &SpikeCode{Folder: folder, Open: "cd " + inShell(folder)}
+	return &SpikeCode{Folder: folder, Open: shell.Line("cd", folder)}
 }
 
 // A new folder at each time, so that it opens whatever is checked out, from anywhere in the checkout, and again.
 func openCommit(code records.Code) string {
+	if system.Windows() {
+		place := "$d"
+		if code.Folder != "" {
+			place = "(Join-Path $d " + shell.Word(code.Folder) + ")"
+		}
+		// Windows PowerShell has no && and no mktemp.
+		return "$d = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()); git worktree add --detach $d " + code.Commit +
+			"; if ($?) { cd " + place + " }"
+	}
 	place := `"$d"`
 	if code.Folder != "" {
-		place += "/" + inShell(code.Folder)
+		place += "/" + shell.Word(code.Folder)
 	}
 	return `d=$(mktemp -d) && git worktree add --detach "$d" ` + code.Commit + " && cd " + place
 }
@@ -66,13 +75,4 @@ func hasFileBeside(folder, report string) bool {
 		return filepath.SkipAll
 	})
 	return found
-}
-
-var needsNoQuotes = regexp.MustCompile(`^[\w./+-]+$`)
-
-func inShell(text string) string {
-	if needsNoQuotes.MatchString(text) {
-		return text
-	}
-	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }

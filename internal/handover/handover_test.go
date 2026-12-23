@@ -11,6 +11,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -114,6 +115,24 @@ func TestTheDevelopmentBuildIsRegisteredByItsNameAndByItsPathWhenThePATHDoesNotF
 	checkSteps(t, machine)
 }
 
+func TestOnWindowsAServerThatRunsXPExeByAnyPathAndCaseIsOneOfThisProgram(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	for _, command := range []string{"xp.exe", "XP.EXE", `C:\Program Files\xp\xp.exe`, "C:/tools/Xp.exe"} {
+		machine := aMachine(t, "claude")
+		write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"records": {"command": `+strconv.Quote(command)+`, "args": ["mcp"]}}}`)
+
+		checkSteps(t, machine)
+	}
+}
+
+func TestOutsideWindowsAServerThatRunsXPExeIsOfAnotherProgram(t *testing.T) {
+	t.Cleanup(system.Pretend(false))
+	machine := aMachine(t, "claude")
+	write(t, filepath.Join(machine.Home, ".claude.json"), `{"mcpServers": {"records": {"command": "/opt/xp.exe", "args": ["mcp"]}}}`)
+
+	checkSteps(t, machine, missing("register xp in Claude Code", claudeCommand))
+}
+
 func TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 	machine := aMachine(t)
 	file := filepath.Join(machine.Home, ".claude.json")
@@ -133,8 +152,11 @@ func TestAFileOfClaudeCodeThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 
 	settings := filepath.Join(machine.Home, ".claude", "settings.json")
 	write(t, settings, `{"disabledMcpjsonServers": ["xp"]}`)
-	checkSteps(t, machine, handover.Step{What: "open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
-		State: handover.Disabled, Command: map[bool]string{true: "notepad ", false: "vi "}[runtime.GOOS == "windows"] + shell.Word(settings)})
+	for onWindows, editor := range map[bool]string{true: "notepad ", false: "vi "} {
+		t.Cleanup(system.Pretend(onWindows))
+		checkSteps(t, machine, handover.Step{What: "open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
+			State: handover.Disabled, Command: editor + shell.Word(settings)})
+	}
 }
 
 func TestCodexIsInstalledWhenThePATHFindsItOrItsHomeHasMoreThanTheAgentsOfXP(t *testing.T) {
@@ -179,6 +201,17 @@ minimum_release_age_excludes = ["xp"]
 [tools.xp]
 version = "latest"
 bin = "xp"`
+
+func TestTheLinesOfMiseAreTheSameOnEverySystem(t *testing.T) {
+	for _, onWindows := range []bool{false, true} {
+		t.Cleanup(system.Pretend(onWindows))
+		machine := aMachine(t)
+		file := filepath.Join(machine.Repository, "mise.toml")
+		write(t, file, "[tools]\ngo = \"1.27\"\n")
+		// mise takes the xp.exe of the zip of Windows for the bin named xp, as spike 150 saw.
+		checkSteps(t, machine, missing("declare xp in "+file+", joining the tables it already has", miseLines))
+	}
+}
 
 func TestARepositoryWithNoFileOfMiseIsToldNothingOfIt(t *testing.T) {
 	outside := aMachine(t)
@@ -240,16 +273,34 @@ func TestTheRepositoryOfAFolderIsTheNearestThatHoldsGit(t *testing.T) {
 }
 
 func TestAPathOrANameThatTheShellWouldSplitIsQuotedInTheCommand(t *testing.T) {
-	machine := aMachine(t, "claude", "codex")
-	machine.Name, machine.Command = "xp-dev", "/home/ana/with space/it's/xp-dev"
-	quoted := `'/home/ana/with space/it'\''s/xp-dev'`
-	if runtime.GOOS == "windows" {
-		machine.Command = `C:\Users\ana\with space\it's\xp-dev.exe`
-		quoted = `"` + machine.Command + `"`
-	}
+	for _, on := range []struct {
+		onWindows       bool
+		command, quoted string
+	}{
+		{false, "/opt/with space/it's/xp-dev", `'/opt/with space/it'\''s/xp-dev'`},
+		{false, "/opt/with space/$tools/xp-dev", `'/opt/with space/$tools/xp-dev'`},
+		{true, `C:\Users\ana\with space\it's\xp-dev.exe`, `"C:\Users\ana\with space\it's\xp-dev.exe"`},
+		{true, `C:\Users\ana\with space\$tools\xp-dev.exe`, `'C:\Users\ana\with space\$tools\xp-dev.exe'`},
+	} {
+		t.Cleanup(system.Pretend(on.onWindows))
+		machine := aMachine(t, "claude", "codex")
+		machine.Name, machine.Command = "xp-dev", on.command
 
-	checkSteps(t, machine, missing("register xp-dev in Claude Code", "claude mcp add --scope user xp-dev -- "+quoted+" mcp"),
-		missing("register xp-dev in Codex", "codex mcp add xp-dev -- "+quoted+" mcp"))
+		checkSteps(t, machine, missing("register xp-dev in Claude Code", "claude mcp add --scope user xp-dev -- "+on.quoted+" mcp"),
+			missing("register xp-dev in Codex", "codex mcp add xp-dev -- "+on.quoted+" mcp"))
+	}
+}
+
+func TestAnEditorInAFolderWithASpaceIsRunByTheLineOnWindowsToo(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	machine := aMachine(t, "claude")
+	machine.Editor = []string{`C:\Program Files\Notepad++\notepad++.exe`, "-multiInst"}
+	write(t, filepath.Join(machine.Repository, ".mcp.json"), `{"mcpServers": {"xp": {"command": "xp", "args": ["mcp"]}}}`)
+	settings := filepath.Join(machine.Home, ".claude", "settings.json")
+	write(t, settings, `{"disabledMcpjsonServers": ["xp"]}`)
+
+	checkSteps(t, machine, handover.Step{What: "open " + settings + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
+		State: handover.Disabled, Command: `& "C:\Program Files\Notepad++\notepad++.exe" -multiInst ` + shell.Word(settings)})
 }
 
 func TestAServerOfClaudeCodeThatIsTurnedOffIsToldHowToTurnItOn(t *testing.T) {
@@ -408,7 +459,7 @@ func TestAServerOfTheProjectRefusedInAFileOfSettingsIsToldToBeTakenOutOfEachThat
 
 	takeOut := func(file string) handover.Step {
 		return handover.Step{What: "open " + file + " and take the server xp of .mcp.json out of its disabledMcpjsonServers",
-			State: handover.Disabled, Command: shell.Word(machine.Editor[0]) + " --wait " + shell.Word(file)}
+			State: handover.Disabled, Command: shell.Line(machine.Editor[0], "--wait", file)}
 	}
 	checkSteps(t, machine, takeOut(local), takeOut(shared))
 

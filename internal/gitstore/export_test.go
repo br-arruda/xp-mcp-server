@@ -1,7 +1,9 @@
 package gitstore
 
 import (
+	"maps"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -51,3 +53,27 @@ func HooksTakeOnly(t *testing.T, milliseconds int) {
 
 // ModelsUpTo has this xp write the records up to a model that is later than its own.
 func ModelsUpTo(t *testing.T, version int) { set(t, &lastModel, version) }
+
+// RunningAre has xp find, where it asks Windows, the processes of the numbers with the names.
+func RunningAre(t *testing.T, running map[uint32]string) {
+	set(t, &processes, func() ([]process, error) {
+		var listed []process
+		for _, id := range slices.Sorted(maps.Keys(running)) {
+			listed = append(listed, process{name: running[id], id: id})
+		}
+		return listed, nil
+	})
+}
+
+// RunningUntilAsked has xp find a git with the number among the processes the first times it asks Windows, and no
+// process after.
+func RunningUntilAsked(t *testing.T, id uint32, times int) {
+	asked := 0
+	set(t, &processes, func() ([]process, error) {
+		asked++
+		if asked > times {
+			return nil, nil
+		}
+		return []process{{name: "git.exe", id: id}}, nil
+	})
+}
