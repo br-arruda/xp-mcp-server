@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -109,20 +110,22 @@ func TestTheFilesOfTheHooksThatAPersonChangedHoldWhenTheDefaultArrives(t *testin
 }
 
 func TestTheHooksThatAnEarlierReleaseWroteGiveWayToTheDefaultOfAnotherHost(t *testing.T) {
-	for name, earlierHere := range map[string]bool{"here": true, "there": false} {
-		t.Run(name, func(t *testing.T) {
-			here, there, _ := twoHosts(t)
-			earlier, current := map[bool]host{true: here, false: there}[earlierHere], map[bool]host{true: there, false: here}[earlierHere]
-			gittest.WriteFile(t, filepath.Join(earlier.root, hooksFile), earlierHooks)
-			prepare(t, current.Store, hooksFile, markdownFile)
-			current.mustSync(t)
+	for release, written := range earlierHooks {
+		for name, earlierHere := range map[string]bool{"here": true, "there": false} {
+			t.Run(release+" "+name, func(t *testing.T) {
+				here, there, _ := twoHosts(t)
+				earlier, current := map[bool]host{true: here, false: there}[earlierHere], map[bool]host{true: there, false: here}[earlierHere]
+				gittest.WriteFile(t, filepath.Join(earlier.root, hooksFile), written.text)
+				prepare(t, current.Store, hooksFile, markdownFile)
+				current.mustSync(t)
 
-			earlier.mustSync(t)
-			current.mustSync(t)
+				earlier.mustSync(t)
+				current.mustSync(t)
 
-			checkSame(t, here, there)
-			checkContent(t, here.root, "../../"+hooksFile, currentHooks)
-		})
+				checkSame(t, here, there)
+				checkContent(t, here.root, "../../"+hooksFile, currentHooks)
+			})
+		}
 	}
 }
 
@@ -147,24 +150,52 @@ func TestARepositoryThatWasCreatedIsToldOnceAndNotAfterPrepare(t *testing.T) {
 	}
 }
 
-func TestTheHooksHaveFixedVersionsAndOnlyThoseOfMarkdownRewriteFiles(t *testing.T) {
+type hookWritten struct {
+	ID, Files, Exclude string
+	LanguageVersion    string `yaml:"language_version"`
+}
+
+type repoWritten struct {
+	Rev   string
+	Hooks []hookWritten
+}
+
+// reposWritten are the hooks as Prepare writes them.
+func reposWritten(t *testing.T) []repoWritten {
+	t.Helper()
 	store, root := sample(t)
 	prepare(t, store, hooksFile, markdownFile)
 	content, err := os.ReadFile(filepath.Join(root, hooksFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var hooks struct {
-		Repos []struct {
-			Rev   string
-			Hooks []struct{ ID, Files, Exclude string }
-		}
-	}
+	var hooks struct{ Repos []repoWritten }
 	if err := yaml.Unmarshal(content, &hooks); err != nil {
 		t.Fatal(err)
 	}
+	return hooks.Repos
+}
+
+// With no version pre-commit has nodeenv choose the newest Node of the list of nodejs.org wherever it does not use the
+// one of the system, and with a part of a version nodeenv reads that whole list: neither can be done while the list
+// has a version that is no release yet.
+func TestTheHookOfTheMarkdownAsksForOneExactVersionOfNode(t *testing.T) {
+	var asked []string
+	for _, repo := range reposWritten(t) {
+		for _, hook := range repo.Hooks {
+			if hook.ID == "markdownlint-cli2" {
+				asked = append(asked, hook.LanguageVersion)
+			}
+		}
+	}
+	if len(asked) != 1 || !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(asked[0]) {
+		t.Errorf("the hook of the markdown asks for the Node %q, want one version with its three numbers", asked)
+	}
+}
+
+func TestTheHooksHaveFixedVersionsAndOnlyThoseOfMarkdownRewriteFiles(t *testing.T) {
 	var seeAll, seeMarkdown []string
-	for _, repo := range hooks.Repos {
+	for _, repo := range reposWritten(t) {
 		for _, hook := range repo.Hooks {
 			name := hook.ID + " " + repo.Rev
 			if hook.Files == `\.md$` && strings.Contains(hook.Exclude, `K\d+/`) {

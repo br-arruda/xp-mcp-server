@@ -246,49 +246,107 @@ func TestASyncThatCannotBringAndHasWhatWaitsSaysEachApart(t *testing.T) {
 
 var (
 	//go:embed records.pre-commit-config.0.11.0.yaml
-	earlierHooks string
+	hooksOf0110 string
+	//go:embed records.pre-commit-config.0.13.0.yaml
+	hooksOf0130 string
 	//go:embed records.pre-commit-config.yaml
 	currentHooks string
 )
 
+// earlierHooks are the hooks as each earlier release of xp wrote them, with what this release adds to each.
+var earlierHooks = map[string]struct {
+	text string
+	adds []string
+}{
+	"up to 0.11.0": {hooksOf0110, []string{"\n+      - id: check-illegal-windows-names\n", "\n+        language_version: "}},
+	"up to 0.13.0": {hooksOf0130, []string{"\n+        language_version: "}},
+}
+
 // withEarlierHooks is withHooks as an earlier release of xp left it, with what it wrote at the root accepted.
-func withEarlierHooks(t *testing.T) (store gitstore.Store, root, preCommit string) {
+func withEarlierHooks(t *testing.T, text string) (store gitstore.Store, root, preCommit string) {
 	t.Helper()
 	store, root, preCommit = withHooks(t)
-	configureHooks(t, root, strings.TrimSuffix(earlierHooks, "\n"))
+	configureHooks(t, root, strings.TrimSuffix(text, "\n"))
 	return store, root, preCommit
 }
 
-func TestTheHooksThatAnEarlierReleaseWroteAreBroughtUpToDateAndAskedForAgain(t *testing.T) {
-	store, root, preCommit := withEarlierHooks(t)
-
-	err := write(store, "more", story, before+"more\n")
-
-	checkHooksRefuse(t, root, err, append(asksForSetup(root), "or by a release of xp that brought them up to date")...)
-	checkHookCalls(t, preCommit)
-	if shown, err := store.ShowHooks(); err != nil || !strings.Contains(shown.Changes, hooksFile+", changed:\n@@") ||
-		!strings.Contains(shown.Changes, "\n+      - id: check-illegal-windows-names\n") {
-		t.Errorf("ShowHooks() = %+v, %v, want the new hook shown", shown, err)
+func checkShowsWhatWasAdded(t *testing.T, store gitstore.Store, adds []string) {
+	t.Helper()
+	shown, err := store.ShowHooks()
+	if err != nil || !strings.Contains(shown.Changes, hooksFile+", changed:\n@@") {
+		t.Errorf("ShowHooks() = %+v, %v, want the change of %s", shown, err, hooksFile)
 	}
-	gittest.AcceptHooksAsTheyAre(t, root)
-	mustWrite(t, store, "more", story, before+"more\n")
-	checkCommits(t, root, "more M "+story, "The hooks of the records: no secret goes in, and the markdown is corrected M .pre-commit-config.yaml")
+	for _, added := range adds {
+		if !strings.Contains(shown.Changes, added) {
+			t.Errorf("ShowHooks() = %+v, want %q shown", shown, added)
+		}
+	}
+}
+
+const hooksBroughtUpToDate = "The hooks of the records: no secret goes in, and the markdown is corrected M .pre-commit-config.yaml"
+
+func TestTheHooksThatAnEarlierReleaseWroteAreBroughtUpToDateAndAskedForAgain(t *testing.T) {
+	for name, earlier := range earlierHooks {
+		t.Run(name, func(t *testing.T) {
+			store, root, preCommit := withEarlierHooks(t, earlier.text)
+
+			err := write(store, "more", story, before+"more\n")
+
+			checkHooksRefuse(t, root, err, append(asksForSetup(root), "or by a release of xp that brought them up to date")...)
+			checkHookCalls(t, preCommit)
+			checkShowsWhatWasAdded(t, store, earlier.adds)
+			gittest.AcceptHooksAsTheyAre(t, root)
+			mustWrite(t, store, "more", story, before+"more\n")
+			checkCommits(t, root, "more M "+story, hooksBroughtUpToDate)
+		})
+	}
+}
+
+func TestSetupBringsTheHooksThatAnEarlierReleaseWroteUpToDateAndCommitsThemOnlyAfterTheYes(t *testing.T) {
+	for name, earlier := range earlierHooks {
+		t.Run(name, func(t *testing.T) {
+			store, root, preCommit := withEarlierHooks(t, earlier.text)
+
+			_, err := store.Prepare()
+
+			if _, waits := errors.AsType[gitstore.OtherHooks](err); !waits {
+				t.Errorf("Prepare() error = %v, want that the hooks are not the ones that the person accepted", err)
+			}
+			checkContent(t, root, "../../"+hooksFile, currentHooks)
+			checkCommits(t, root, "the hooks of the person M .pre-commit-config.yaml")
+			checkShowsWhatWasAdded(t, store, earlier.adds)
+			checkHookCalls(t, preCommit)
+			gittest.AcceptHooksAsTheyAre(t, root)
+			prepare(t, store)
+			checkCommits(t, root, hooksBroughtUpToDate)
+			checkStatus(t, root, "")
+		})
+	}
 }
 
 func TestTheHooksThatAnEarlierReleaseWroteAreBroughtUpToDateAlsoWhereNobodyAcceptedThem(t *testing.T) {
-	store, root, _ := withEarlierHooks(t)
+	for name, earlier := range earlierHooks {
+		t.Run(name, func(t *testing.T) {
+			store, root, _ := withEarlierHooks(t, earlier.text)
 
-	mustWrite(t, store.WithHooks(false), "more", story, before+"more\n")
+			mustWrite(t, store.WithHooks(false), "more", story, before+"more\n")
 
-	checkCommits(t, root, "more M "+story, "The hooks of the records: no secret goes in, and the markdown is corrected M .pre-commit-config.yaml")
-	checkStatus(t, root, "")
+			checkCommits(t, root, "more M "+story, hooksBroughtUpToDate)
+			checkStatus(t, root, "")
+		})
+	}
 }
 
 func TestHooksThatAPersonChangedFromWhatAnEarlierReleaseWroteStayAsTheyAre(t *testing.T) {
-	store, root, _ := withHooks(t)
-	configureHooks(t, root, earlierHooks+"# mine")
+	for name, earlier := range earlierHooks {
+		t.Run(name, func(t *testing.T) {
+			store, root, _ := withHooks(t)
+			configureHooks(t, root, earlier.text+"# mine")
 
-	mustWrite(t, store, "more", story, before+"more\n")
+			mustWrite(t, store, "more", story, before+"more\n")
+			prepare(t, store)
 
-	checkContent(t, root, "../../"+hooksFile, earlierHooks+"# mine\n")
+			checkContent(t, root, "../../"+hooksFile, earlier.text+"# mine\n")
+		})
+	}
 }

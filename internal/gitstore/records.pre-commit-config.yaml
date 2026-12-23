@@ -32,6 +32,8 @@ repos:
     rev: v0.20.0
     hooks:
       - id: markdownlint-cli2
+        # With none named, pre-commit may take the newest Node there is, also one that is no release yet.
+        language_version: 26.15.1
         args: [--fix]
         files: \.md$
         exclude: *code-of-a-spike

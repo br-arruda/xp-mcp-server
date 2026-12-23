@@ -1,0 +1,37 @@
+# Written by "xp setup", for the hooks that a person accepts on each machine. https://pre-commit.com
+# You may change it, and xp never writes over it. Deleted, only "xp setup" writes it again.
+
+# The drafts are of this machine only.
+exclude: ^\.drafts/
+
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: detect-private-key
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      # Records made on one system are checked out on every other.
+      - id: check-illegal-windows-names
+      # These and the one below rewrite files, so they see only markdown, and none that is code of a spike.
+      - id: end-of-file-fixer
+        files: \.md$
+        exclude: &code-of-a-spike /it\d+/K\d+/(?!README\.md$)
+      - id: trailing-whitespace
+        # Two spaces at the end of a line break it.
+        args: [--markdown-linebreak-ext=md]
+        files: \.md$
+        exclude: *code-of-a-spike
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.20.0
+    hooks:
+      - id: markdownlint-cli2
+        args: [--fix]
+        files: \.md$
+        exclude: *code-of-a-spike

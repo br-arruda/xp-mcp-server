@@ -555,6 +555,38 @@ func TestTheHooksThatXPWritesInPlaceOfTheAcceptedOnesAreAskedAboutToo(t *testing
 	}
 }
 
+// What 0.12.0 and 0.13.0 wrote names no version of Node, and could not be installed where pre-commit chose one by itself.
+func TestSetupWritesTheHooksOfThisReleaseOverTheOnesOfAnEarlierOneAndAsksAboutThemAgain(t *testing.T) {
+	// Read before a command is run, which leaves the test in the checkout.
+	ofAnEarlierRelease := mustRead(t, filepath.FromSlash("../../internal/gitstore/records.pre-commit-config.0.13.0.yaml"))
+	checkout, root, calls := onANewHostWith(t, goesWell)
+	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
+	mustRun(t, checkout, "setup", "--accept-hooks")
+	hooks := filepath.Join(root, ".pre-commit-config.yaml")
+	ofThisRelease := mustRead(t, hooks)
+	mustWrite(t, hooks, ofAnEarlierRelease)
+	// As xp commits, with no hook of git.
+	gittest.Git(t, root, "-c", "core.hooksPath="+os.DevNull, "-c", "user.name=xp", "-c", "user.email=xp@localhost", "commit", "--quiet", "--all", "--message", "as an earlier release wrote them")
+	gittest.AcceptHooksAsTheyAre(t, root)
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+
+	stays := mustRun(t, checkout, "setup", "--only", "hooks")
+	checkSeen(t, stays, 0, 0, "\n.pre-commit-config.yaml, changed:\n@@", "\n+        language_version: ", "only with the yes of the person: xp setup --only hooks --accept-hooks")
+	// Before the yes, nothing is downloaded but by the copy of what was accepted.
+	checkCalls(t, calls, root+downloadsAccepted)
+	mustRun(t, checkout, "setup", "--only", "hooks", "--accept-hooks")
+
+	checkCalls(t, calls, root+downloadsAccepted, root+downloadsShown, root+" install")
+	if now := mustRead(t, hooks); now != ofThisRelease {
+		t.Errorf("the hooks are\n%s\nwant the ones of this release\n%s", now, ofThisRelease)
+	}
+	if left := gittest.Git(t, root, "status", "--porcelain"); left != "" {
+		t.Errorf("git status says %q, want all committed", left)
+	}
+}
+
 func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
 	checkout, root, _ := withOtherHooks(t)
 	gittest.Git(t, root, "fetch", "--quiet")
