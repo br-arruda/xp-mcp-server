@@ -148,7 +148,12 @@ func installSkillHeld(home, name string, told *core.Setup) error {
 		return stoppedMidway{fmt.Sprintf("%s, so it stays beside the skill that took its place, and what of the skill %q comes "+
 			"after it was left as it was; %s; %s, %s takes it away and finishes the install", cause, name, written, when, updateCommand(name))}
 	}
-	if cause, when, stopped := inuse.Stopped(err); stopped {
+	cause, when, stopped := inuse.Stopped(err)
+	if held, isHeld := errors.AsType[notPlaced](err); isHeld && stopped {
+		return stoppedMidway{fmt.Sprintf("%s, so the new copy that xp wrote there could not %s, and what of the skill %q comes after it "+
+			"was left as it was; %s; %s, %s finishes the install", cause, held.outcome(), name, written, when, updateCommand(name))}
+	}
+	if stopped {
 		return stoppedMidway{fmt.Sprintf("%s, so it was left as it was, and so was what of the skill %q comes after it; %s; "+
 			"%s, %s finishes the install", cause, name, written, when, updateCommand(name))}
 	}
@@ -176,6 +181,28 @@ type leftBeside struct {
 func (l leftBeside) Error() string { return l.err.Error() }
 
 func (l leftBeside) Unwrap() error { return l.err }
+
+// notPlaced is a new copy of a skill that could not be put at installed, with what came of putting back the one of
+// before, which was taken to replaced.
+type notPlaced struct {
+	installed, replaced string
+	putBack, err        error
+}
+
+func (n notPlaced) Error() string { return n.err.Error() }
+
+func (n notPlaced) Unwrap() error { return n.err }
+
+func (n notPlaced) outcome() string {
+	switch {
+	case n.putBack == nil:
+		return fmt.Sprintf("take the place of %s, which is back as it was", n.installed)
+	case errors.Is(n.putBack, fs.ErrNotExist):
+		return "be put in " + n.installed
+	default:
+		return fmt.Sprintf("be put in %s, which is missing now, as the copy of before could not be put back from %s either", n.installed, n.replaced)
+	}
+}
 
 // stoppedMidway is a failure after which some of the skill, its backlog skill and its agents were written.
 type stoppedMidway struct{ message string }
@@ -303,16 +330,19 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 	if err != nil {
 		return "", errors.Join(err, os.RemoveAll(written))
 	}
-	if now, err := filesIn(written); err != nil || maps.Equal(earlier, now) {
-		return unchanged, errors.Join(err, os.RemoveAll(written))
+	now, err := filesIn(written)
+	if err != nil {
+		return "", errors.Join(err, os.RemoveAll(written))
+	}
+	if maps.Equal(earlier, now) {
+		return unchanged, inuse.RemoveAll(written)
 	}
 	if err := inuse.Move(installed, replaced, nil); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", errors.Join(err, os.RemoveAll(written))
 	}
-	if err := os.Rename(written, installed); err != nil {
-		// Best effort: with no earlier install there is nothing to put back.
-		_ = os.Rename(replaced, installed)
-		return "", errors.Join(err, os.RemoveAll(written))
+	if err := inuse.Move(written, installed, nil); err != nil {
+		putBack := inuse.Move(replaced, installed, nil)
+		return "", errors.Join(notPlaced{installed: installed, replaced: replaced, putBack: putBack, err: err}, os.RemoveAll(written))
 	}
 	done := "Updated"
 	if earlier == nil {
