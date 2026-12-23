@@ -109,6 +109,10 @@ so a person could not find the name of a record to act on it.
   - In a pipe, in a file, with `NO_COLOR` or in a terminal with no colors it is the markdown itself, with its tables aligned. The text of a
     record goes as it is in the file. A title, or another text of one line, is escaped when it has a mark that markdown would take;
     its code and its addresses stay.
+  - A terminal is a device of characters, other than the null one, whose `TERM` is set and is not `dumb`. A console of Windows, in
+    `cmd`, in PowerShell or in Windows Terminal, sets no `TERM`: there, with none, a terminal is a console that obeys the sequences
+    of a style, and xp turns that on in the console that has it off, as the one before Windows Terminal, and leaves it on. A `TERM`
+    of `dumb` is of no style on any system. `colorprofile` takes the number of colors there from the version of Windows.
   - At a terminal it has style, at the width of the window. In a table of items only the title shrinks, to 24 columns. With less room come
     the short headers, then no lines between the columns, and then each row as `COLUMN: value`, so that no column is cut.
   - The colors are read on a light and on a dark background; those of the tables are the ones that the person gave to the terminal.
@@ -121,7 +125,9 @@ so a person could not find the name of a record to act on it.
     three. The styles are `modus-vivendi` and `modus-operandi`, the ones of chroma with the most contrast on a dark and on a light
     background, without their own background. Measured at a pseudo-terminal, `xp show` of an item with a code: 27 ms when the terminal
     answered at once, 276 ms when it answered after 250 ms, 24 ms when it answered only the attributes, as tmux with no client, and
-    4 s when it answered nothing.
+    4 s when it answered nothing. A console of Windows is not asked, and has the dark
+    background unless `XP_STYLE` or `COLORFGBG` says another: the one before Windows Terminal does not answer for its background, the
+    wait for one that answers nothing is of seconds, and nearly all of them are dark.
   - An address, a path and the lines of a code are not broken. What is wider than the window goes on in the next row by the terminal
     itself, which copies it whole; one of `http`, `https` or `mailto` can also be clicked where the terminal knows how.
   - What is seen is what a reader of markdown shows: escapes and entities are resolved in a text, and not inside a code.

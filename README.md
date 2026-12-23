@@ -189,7 +189,8 @@ the commands that read print is plain markdown, to paste in an issue or a pull r
 ```
 
 A code has the colors of its language when the background of the terminal is known: from `COLORFGBG`, or by asking
-the terminal, only when there is a code to show; with no answer, it has none.
+the terminal, only when there is a code to show; with no answer, it has none. A console of Windows is not asked: its
+background is taken for dark.
 `XP_STYLE=dark`, `light` or `none` says it, and nothing is asked.
 
 A link, a path and the lines of a code are never broken by `xp`, so they are copied whole. What a terminal would obey in a text,
