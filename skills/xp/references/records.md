@@ -144,14 +144,16 @@ spike, the decisions and the result of any item. What has no such source needs n
 
 - **The nearest thing to what is stated:** the job or the step of a run of the CI, not only the run; the lines of a
   file at a commit, not the file; the comment, not the pull request; the section of a page, not the page.
-- **A permalink:** a commit by its whole hash, never a branch; a run and a job by their numbers.
+- **A permalink:** by the full commit, of 40 characters, never by a branch; a run and a job by their numbers.
 - **Never a number alone:** the number of a run, of a pull request or of a commit is written with its link.
+  `Reviewed up to` in the text of an iteration is a mark, not a source.
 
 ```markdown
 Before: The test of the lock failed on Windows in the run 4242, after the commit 1a2b3c4 shortened the wait.
 After: The test of the lock
 [failed on Windows in the run 4242](https://github.com/acme/shop/actions/runs/4242/job/9191#step:5:118), after
-[1a2b3c4 shortened the wait](https://github.com/acme/shop/blob/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/lock.go#L40-L52).
+[the commit 1a2b3c4](https://github.com/acme/shop/commit/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b)
+[shortened the wait](https://github.com/acme/shop/blob/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/lock.go#L40-L52).
 ```
 
 ## Records on more than one machine

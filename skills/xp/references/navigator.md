@@ -117,12 +117,11 @@ the client, check the acceptance yourself:
 6. Acceptance met: hand the change to the reviewer, `xp-reviewer`, who attacks it ([review.md](review.md)).
    A change of text only skips this step.
 7. Approved by the reviewer: ask the client about the criteria of `(client)`, write in the item the
-   decisions of the writer that are worth one, check that every source cited in the item, and in what you
-   conclude it with, has its link ("The sources" in [records.md](records.md)), set it to `done` with its
-   result, write what was learned in the text of
-   the iteration, and notify the client as below. If it was the last item open in the iteration,
-   go on to "The end of the iteration" in [review.md](review.md) and then to
-   [closing.md](closing.md).
+   decisions of the writer that are worth one, check that every source cited in the item, and in
+   what you conclude it with, has its link ("The sources" in [records.md](records.md)), set it to
+   `done` with its result, write what was learned in the text of the iteration, and notify the
+   client as below. If it was the last item open in the iteration, go on to "The end of the
+   iteration" in [review.md](review.md) and then to [closing.md](closing.md).
 
 ## The notice per story
 

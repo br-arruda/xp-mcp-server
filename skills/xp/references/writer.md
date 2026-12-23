@@ -35,7 +35,7 @@ with no command output and no narrative of the process:
 - **State:** finished, stopped by a gap, or blocked.
 - **Behaviours delivered:** one per line, with the test that proves it.
 - **Findings,** of a bug: the path, with what was ruled out and how, and the root cause.
-- **Commits:** whole hash and message.
+- **Commits:** full hash and message.
 - **Verification:** the commands run (suite, lint, types) and the result of each; say what
   did not run.
 - **Design decisions taken without asking,** with the reason in one sentence.
