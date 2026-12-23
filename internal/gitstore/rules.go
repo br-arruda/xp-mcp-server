@@ -21,9 +21,9 @@ var (
 	defaultRules string
 	//go:embed records.pre-commit-config.yaml
 	defaultHooks string
-	// As every release up to 0.10 wrote it.
-	//go:embed records.pre-commit-config.earlier.yaml
-	earlierHooks string
+	// As every release up to 0.11.0 wrote it.
+	//go:embed records.pre-commit-config.0.11.0.yaml
+	hooksOf0110 string
 	//go:embed records.markdownlint.yaml
 	defaultMarkdown string
 )
@@ -44,7 +44,7 @@ func RootFiles() []string {
 
 var rootFiles = []rootFile{
 	{".gitignore", defaultRules, "The .gitignore of the records: secrets and generated files stay out", true, nil},
-	{hooksFile, defaultHooks, "The hooks of the records: no secret goes in, and the markdown is corrected", false, []string{earlierHooks}},
+	{hooksFile, defaultHooks, "The hooks of the records: no secret goes in, and the markdown is corrected", false, []string{hooksOf0110}},
 	{markdownFile, defaultMarkdown, "The rules of the markdown of the records", false, nil},
 }
 

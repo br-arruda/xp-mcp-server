@@ -9,7 +9,7 @@ import (
 func TestNoFileOfTheRecordsThatTheBinaryCarriesHasCRLF(t *testing.T) {
 	for name, carried := range map[string]string{
 		"records.gitignore": defaultRules, "records.pre-commit-config.yaml": defaultHooks, "records.markdownlint.yaml": defaultMarkdown,
-		"records.pre-commit-config.earlier.yaml": earlierHooks,
+		"records.pre-commit-config.0.11.0.yaml": hooksOf0110,
 	} {
 		if strings.Contains(carried, "\r\n") {
 			t.Errorf("the carried file %s has CRLF, want LF alone, as .gitattributes asks of every checkout", name)

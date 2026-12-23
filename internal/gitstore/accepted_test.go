@@ -245,7 +245,7 @@ func TestASyncThatCannotBringAndHasWhatWaitsSaysEachApart(t *testing.T) {
 }
 
 var (
-	//go:embed records.pre-commit-config.earlier.yaml
+	//go:embed records.pre-commit-config.0.11.0.yaml
 	earlierHooks string
 	//go:embed records.pre-commit-config.yaml
 	currentHooks string
