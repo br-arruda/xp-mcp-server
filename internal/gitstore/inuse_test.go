@@ -457,6 +457,43 @@ func TestAWriteOfManyFilesWhoseNewFolderStaysHeldIsUndoneWholeAndIsMadeOnceItIsF
 	noFileWrittenFor(t, root)
 }
 
+func TestANewSpikeWhoseCodeStaysHeldTwoFoldersDownLeavesNoFolder(t *testing.T) {
+	const readme, code = "sample/it01/K002/README.md", "sample/it01/K002/a/b/x.py"
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	release := func() {}
+	// The folder of the README is written at the same path, so the hold starts at the story, which comes after it.
+	t.Cleanup(inuse.HoldWhile(store.Path(story), 1, func() {
+		release = inuse.Hold(filepath.Join(root, ".git", "xp-new"), math.MaxInt)
+		t.Cleanup(release)
+	}))
+	create := func() error {
+		return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+			_, _ = fs.ReadFile(tree, story)
+			return gitstore.Change{Message: "create", Files: []records.File{
+				{Path: readme, Content: []byte(spikeText)}, {Path: story, Content: []byte(titled("changed"))}, {Path: code, Content: []byte("x\n")},
+			}}, nil
+		}, noAnswer)
+	}
+
+	err := create()
+
+	if err == nil || !strings.Contains(err.Error(), "xp-new is in use by another program, so nothing was written") {
+		t.Errorf("Write() error = %v, want one that names the new folder", err)
+	}
+	if _, err := os.Lstat(store.Path("sample/it01/K002")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the spike: %v, want none", err)
+	}
+	checkContent(t, root, story, before)
+	checkStatus(t, root, "")
+
+	release()
+	if err := create(); err != nil {
+		t.Fatalf("Write() once the folder is free error = %v", err)
+	}
+	checkContent(t, root, code, "x\n")
+}
+
 func TestWhatAnAttemptLeftAndIsStillHeldStopsNoWriteAndNoJoinAndGoesAwayOnceItIsFree(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	mustWrite(t, there.Store, "change", story, titled("from there"))

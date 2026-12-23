@@ -1035,6 +1035,7 @@ func (w writer) createWithFolder(file records.File) error {
 	}
 	folder := w.Path(path.Dir(file.Path))
 	if err := errors.Join(os.MkdirAll(filepath.Dir(folder), 0o700), renameToNothing(written, folder)); err != nil {
+		w.removeEmpty(filepath.Dir(folder))
 		return errors.Join(err, os.RemoveAll(written))
 	}
 	return nil
@@ -1053,11 +1054,16 @@ func (w writer) restore(written records.File, before []byte, existed, wasExecuta
 	if err := inuse.Remove(target, look); err != nil {
 		return unlessChanged(err)
 	}
-	// They go only when they are empty, as when they were created for the file.
-	for folder := filepath.Dir(target); os.Remove(folder) == nil; {
+	w.removeEmpty(filepath.Dir(target))
+	return nil
+}
+
+// removeEmpty takes away folder and those above it only while they are empty, as when they were created for a file. The
+// folder of the records may be a link, which goes as an empty folder does.
+func (w writer) removeEmpty(folder string) {
+	for folder != filepath.Clean(w.root) && os.Remove(folder) == nil {
 		folder = filepath.Dir(folder)
 	}
-	return nil
 }
 
 func unlessChanged(err error) error {

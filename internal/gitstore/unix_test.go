@@ -6,13 +6,18 @@
 package gitstore_test
 
 import (
+	"errors"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 func TestAFileWithANameThatWindowsCannotHaveIsStillWrittenWhereItIs(t *testing.T) {
@@ -77,6 +82,29 @@ func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
 
 	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
 	checkStatus(t, root, "")
+}
+
+// Windows lets only some people make a link.
+func TestTheFirstProjectThatIsRefusedLeavesTheRecordsThatAreReachedByALink(t *testing.T) {
+	store, root := newStore(t)
+	elsewhere := root + "-elsewhere"
+	if err := errors.Join(os.Mkdir(elsewhere, 0o700), os.Symlink(elsewhere, root)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.Hold(filepath.Join(root, ".git", "xp-new"), math.MaxInt))
+
+	err := write(store, "create project", "sample/project.md", "---\n---\n")
+
+	if err == nil || !strings.Contains(err.Error(), "is in use by another program") {
+		t.Errorf("Write() error = %v, want it refused", err)
+	}
+	if target, err := os.Readlink(root); err != nil || target != elsewhere {
+		t.Errorf("the link to the records leads to %q (%v), want %q", target, err, elsewhere)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "acme")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the repository: %v, want none", err)
+	}
 }
 
 // keepFromRemoval has the system refuse to remove file, as Windows does while another program has it open, until the
