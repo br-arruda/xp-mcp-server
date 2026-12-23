@@ -1,6 +1,6 @@
 # The records: what xp reads in an item
 
-Supports [ADR-004](../decisions/ADR-004-records-as-files-in-git.md).
+Supports [ADR-004](../decisions/ADR-004-records-as-files-in-git.md), [ADR-007](../decisions/ADR-007-projects-inside-a-repository.md).
 
 ## The evidence of the decisions and of the result
 
