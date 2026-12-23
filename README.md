@@ -789,7 +789,8 @@ GitHub Actions runs the same `mise run check` on every pull request and on every
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
 itself. Every package is built, vetted and tested on Windows too, in parts that run side by side behind one job,
-but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same analysis. A failing
+which fails on a test that was skipped there and not on Linux, and its coverage goes to the same analysis. The tests
+at a terminal get a pseudo-terminal from the system, on Linux, macOS and Windows, and need no program for it. A failing
 check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
 two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
 sign in with, so its analysis cannot run; its check does.

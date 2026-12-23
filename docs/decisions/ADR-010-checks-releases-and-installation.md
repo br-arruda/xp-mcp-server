@@ -22,7 +22,8 @@ a terminal are left; a test of what Windows cannot have is built only for the ot
 the code that only Windows builds; and on 2026-12-22: a release also holds a zip of `xp.exe` for Windows on amd64,
 which mise takes there by the same lines, and the job `build` hands over every file that the checksums name; and on
 2026-12-23: the hooks of the records are offered on Windows (ADR-008), so their tests run there, and only the tests of
-a terminal skip
+a terminal skip; and on 2026-12-23: the tests at a terminal get a pseudo-terminal of the system, with no `script`, so
+they run on Windows and can run on macOS, and the job `Windows` fails on a test that was skipped there and not on Linux
 
 ## Context
 Until Iteration 4 the checks ran only on the machine of whoever pushed (the hooks before the
@@ -38,13 +39,22 @@ from `master` with a changelog, and for the installation with mise from the rele
   SonarQube Cloud with the official action. Sonar runs no test, so it waits for the first job and
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
   On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building there,
-  and every test runs: what xp asks of the system of Windows is proven only by a run on it. A test may skip there only
-  with a reason that names the story that brings it there, and only one is left, a
-  terminal; each part lists every test that it skipped with its reason, says how many, and fails on a skip that does
-  not name it, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it.
+  and every test runs: what xp asks of the system of Windows is proven only by a run on it. No test may skip there that
+  Linux does not skip: each part lists every test that it skipped with its reason and says how many, `check` says the
+  ones that Linux skipped, and the job `Windows` says both counts and fails on a test that was skipped only on Windows,
+  as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it, and
+  names a skipped test otherwise only when it says every test that ran, so `check` runs the two commands of
+  `mise run check` with the tests saying each one.
   A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is
-  built only for the other systems, and the processes that other tests start are no tests: their skip is passed over,
-  each known by its package and its name. A test that never ended, at the limit, in a panic or at an exit, is printed
+  built only for the other systems, and the processes that other tests start are no tests: their skip is passed over
+  on both systems, each known by its name.
+  The tests at a terminal get one from the system, with no program of the machine: a pseudo-terminal on Linux and on
+  macOS, and a pseudo-console on Windows, by two modules that `huh` already brought to the build list. A machine that
+  gives none fails the test. On Windows the console keeps a screen of its own and paints again what xp wrote, so a
+  test reads there what the screen shows, as a person does, and not the bytes that xp wrote: a text is compared
+  without the spaces that end a line and with a tab as its spaces, and a style or a link is found on the screen written
+  in one way. The terminal of these tests is wider and taller than any text of theirs, so that no console breaks a
+  line or rolls one away. A test that never ended, at the limit, in a panic or at an exit, is printed
   with what it said, and the JSON of the first run of a part that failed is kept as an artifact. `mise run lint` also
   runs the linter for Windows, which alone reads the files that only Windows builds. A program takes much longer to
   start there, so the tests run in parts, side by side, each a job of its own. A third job, `Windows`, waits for the
@@ -227,8 +237,10 @@ from `master` with a changelog, and for the installation with mise from the rele
   that start with `feat` or `fix`. A commit of that kind alone cuts a release whose notes hold
   only its pull requests. No commit of the history does it; kept as a limit.
 - xp is released for Windows on amd64: every package is
-  compiled and tested there, but for the tests of a terminal, which skip there until
-  their story. Nothing is released for Windows on arm64, where no test runs. The binaries for macOS are built on
+  compiled and tested there, the tests at a terminal too. On Windows these prove what a person sees on the screen, and
+  not that xp wrote no other sequence: that xp asks the terminal nothing, and obeys no title that came from another
+  machine, is proven by the bytes only on Linux. No job runs the tests on macOS: the pseudo-terminal of the tests is
+  built for it and was never run there. Nothing is released for Windows on arm64, where no test runs. The binaries for macOS are built on
   Linux and were never run by the project, and the zip of Windows was never installed by the project before its first
   release: that mise takes it was proven only by `mise lock` for Windows on amd64, against a stand-in of the release.
 - `xp setup` writes the skill and its agents outside the folder of the project, in the home of whoever runs it,
