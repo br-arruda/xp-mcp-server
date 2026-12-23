@@ -42,22 +42,10 @@ from `master` with a changelog, and for the installation with mise from the rele
   reads the coverage profile that job wrote. The hooks before the commit stay; none runs before the push.
   On Windows every package is built and vetted and the tests of all are compiled, so that nothing stops building there,
   and every test runs: what xp asks of the system of Windows is proven only by a run on it. The tests that skip there
-  are the ones that Linux skips, each known by its package and its name: each part lists every test that it skipped with
-  its reason and says how many, `check` says the ones that Linux skipped, and the job `Windows` says both counts and
-  fails on a test that only one of the two skipped, or on a part with no list, as on a test that fails. go says why a
-  test was skipped only in its JSON, so the parts run the tests with it, and names a skipped test otherwise only when
-  it says every test that ran, so `check` runs `mise run check` with go told, by `GOFLAGS`, to say each one.
-  A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is
-  built only for the other systems, and the processes that other tests start are no tests: their skip is passed over
-  on both systems, each known by its name.
+  are the ones that Linux skips, each known by its package and its name ([design](../design/checks.md#the-tests-that-skip)).
   The tests at a terminal get one from the system, with no program of the machine: a pseudo-terminal on Linux and on
   macOS, and a pseudo-console on Windows, by two modules that `huh` already brought to the build list. A machine that
-  gives none fails the test. On Windows the console keeps a screen of its own and paints again what xp wrote, so a
-  test reads there what the screen shows, as a person does, and not the bytes that xp wrote: a text is compared
-  without the spaces that end a line and with a tab as its spaces, and a style or a link is found on the screen written
-  in one way. The terminal of these tests is wider and taller than any text of theirs, so that no console breaks a
-  line or rolls one away. A test that never ended, at the limit, in a panic or at an exit, is printed
-  with what it said, and the JSON of the first run of a part that failed is kept as an artifact. `mise run lint` also
+  gives none fails the test ([design](../design/checks.md#the-tests-at-a-terminal)). `mise run lint` also
   runs the linter for Windows, which alone reads the files that only Windows builds, and one part on Windows, the one
   that builds every package, runs that task in place of a vet of its own: the tasks are written once, for nushell, and
   only a run there proves that they start there. A program takes much longer to
@@ -66,26 +54,17 @@ from `master` with a changelog, and for the installation with mise from the rele
   it and reads that profile with the one of `check`, so that the files that only Windows compiles are counted as the
   others, with no file left out of the analysis.
   The parts start the real git of the image, and not the launcher of Git for Windows that the image puts first on
-  the `PATH`, which is one more process at each start of git, and the tests start git thousands of times. A part
-  takes the git beside the launcher only when it says the same version, so that another git of the image is never
-  taken, and fails when it finds none, so that a slower run is never taken for a faster one; when no `sh` is on the
-  `PATH`, it also puts there the folder of the one that the launcher gave git, which the hooks of the tests need.
-  Each part keeps the results and the coverage of its tests in a cache of go of its own, under a key of the part,
-  the version of that git, the stand-in of the tests and the commit: a run of a pull request reads what its own
-  pull request or `master` kept, and a push to `master` only what `master` kept. go takes a result from its cache only when the
-  files that the test read have the time they had, so each file and folder of the checkout gets a time made from
-  its object of git. The part then runs its tests a second time, which must come whole from the cache of go, with
+  the `PATH`, which is one more process at each start of git, and the tests start git thousands of times
+  ([design](../design/checks.md#the-git-of-the-parts-on-windows)).
+  Each part keeps the results and the coverage of its tests in a cache of go of its own
+  ([design](../design/checks.md#the-cache-of-the-parts-on-windows)). The part then runs its tests a second time, which must come whole from the cache of go, with
   the same coverage, or the part fails, so that a cache that stopped working is never paid for unseen. A push to
   `master` runs the parts as a pull request does, and its release waits for them.
   `master` requires the three jobs before a merge, `check`, `SonarQube` and `Windows`, and a release waits for
   the three. Two things hold a pull request back, because GitHub skips a job that waits for one that failed or
   was cancelled, and takes a skipped job for one that passed, also where `master` requires it. So neither
-  `Windows` nor the job of the analysis is ever skipped: both always run, also in a run that a person cancelled.
-  The job of the analysis fails with no analysis when `check` or `Windows` did not pass, cancelled or not; in a run
-  cancelled after both passed it analyses, and its result is the one of the analysis. And `Windows` is required by itself and fails when the parts did not all
-  pass, cancelled or not, for the run that is cancelled after `check` passed and while the parts still ran. The
-  jobs that build and publish a release have no such condition: they run only when all that they wait for passed,
-  so no release is built in either case.
+  `Windows` nor the job of the analysis is ever skipped: both always run, also in a run that a person cancelled
+  ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 - **The scripts of the project are nushell,** by the owner's decision. Every task of `mise.toml` runs in it
   (`[task_config] shell = "nu -c"`), the same on Linux, macOS and Windows, which has no `sh`. `nu` is a tool of
   `mise.toml` as the others, at a version of its own and with its address and its checksum in `mise.lock` for each
@@ -97,16 +76,13 @@ from `master` with a changelog, and for the installation with mise from the rele
   job exchanges its GitHub identity (`id-token: write`) for one that lasts minutes.
 - **Who can publish, and with what.** Only the job `release` can write to the repository, only on a push to
   `master`, and only after `check`, `SonarQube` and `build` of the same run. It has no clone: it runs no code of
-  the repository and no tool that the repository names, only `actions/download-artifact`, pinned by commit, and
-  the shell, `sha256sum`, `tar` and `gh` of the image of the runner, which are trusted as GitHub's. What it
+  the repository and no tool that the repository names ([design](../design/releases.md#what-the-job-release-runs)). What it
   publishes is what the job `build` made, which cannot write: the files of each release, its changelog, its
   commit and the tag before it, in one file. The SHA-256 of that file is an output of the job `build`, which no
   other job can set, and `release` compares it before anything else, so an artifact replaced after the build
   publishes nothing. `build` clones the commit that `check` tested in the same run and builds it with the Go of
-  `go.mod` and with GoReleaser and svu at the version, the address and the checksum that `mise.lock` names.
-  It takes nothing from a cache, which another job saves after it ran the tests and the linter, and which would
-  be used as it is: the modules are downloaded on every run, and Go compares each with `go.sum`; GoReleaser and
-  svu are downloaded on every run, and mise compares each with `mise.lock`; every package is compiled again.
+  `go.mod` and with GoReleaser and svu at the version, the address and the checksum that `mise.lock` names
+  ([design](../design/releases.md#what-the-job-build-takes)).
   Trusted and not checked by the project: the image of the
   runner, the actions at their pinned commits, the Go that `actions/setup-go` downloads, and mise, which its
   action installs at the newest release older than a day and checks against its signed checksums. Past this,
@@ -123,9 +99,9 @@ from `master` with a changelog, and for the installation with mise from the rele
 - **A release holds** one archive of `xp` for Linux and one for macOS, on amd64 and arm64, a zip
   for Windows on amd64 only, with `xp.exe`, the license and the README, and the file of their checksums. The archives
   keep the names that they had, `xp-mcp-server_<version>_<os>_<arch>.tar.gz`, so that what installs them goes on
-  working, and the zip is `xp-mcp-server_<version>_windows_amd64.zip`, which Windows opens with no other program.
-  The job `build` hands over to `release` every file that the checksums name, so that a tag from before the zip,
-  built later, is published with the files that its own configuration made. Its notes list the `feat` and `fix` commits since the release
+  working, and the zip is `xp-mcp-server_<version>_windows_amd64.zip`, which Windows opens with no other program
+  ([design](../design/releases.md#the-files-that-build-hands-over)).
+  Its notes list the `feat` and `fix` commits since the release
   before, under two titles, from the latest to the oldest, with no author on the line; below them come the pull requests the
   release brings, as GitHub lists them, so that a delivery is related to its pull request.
 - **What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
@@ -146,9 +122,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   both folders and an update replaces both, with no link of any kind; the hooks of the records are asked about there
   as everywhere (ADR-008). A skill folder with a file that another program has
   open, or an agent file open there, is waited for 2 seconds and then named, and the skill of before stays whole
-  (ADR-008); the message says what was written before it, as the agents that go first, and that the same command
-  finishes the install once it is closed. A copy of before that stays open after an update is said, and the next run
-  takes it away. Run again, it says what was already in place and what it changed. It marks the folder it
+  (ADR-008, [design](../design/writing.md#a-file-that-another-program-has-open-on-windows) and
+  [design](../design/installation.md#a-skill-that-another-program-has-open)). Run again, it says what was already in place and what it changed. It marks the folder it
   installs and replaces only a real folder that holds its mark; anything else at either place is refused, and
   `--skill-name` installs the skill under another name, which the command that updates it carries, in the
   skill and in the first line of each agent. The skill asks for no yes; the hooks still do. The development
@@ -157,9 +132,8 @@ from `master` with a changelog, and for the installation with mise from the rele
   for Claude Code (`~/.claude/agents/`) and for Codex (`~/.codex/agents/`), from files the
   binary carries, before the skill, and leaves a link or an agent file without its mark as it is. Beside
   the skill, and before it, it installs the small skill `<name>-backlog`, which sends one idea to the backlog
-  (`/xp-backlog high <idea>` in Claude Code, `$xp-backlog high <idea>` in Codex) and loads little: it points
-  to the references of the skill beside it, and names the server as the program was started (`xp`, or `xp-dev`
-  for the development build), which is the name `xp setup` gives to register it, whatever the name of the skill.
+  (`/xp-backlog high <idea>` in Claude Code, `$xp-backlog high <idea>` in Codex) and loads little
+  ([design](../design/installation.md#the-skill-of-the-backlog)).
   It is installed, updated and refused as
   the skill, under the same lock and in the same run; its `SKILL.md` carries no version, so it follows the
   skill and is never taken for one. No skill name ends in `-backlog`, which would take its place.
@@ -176,10 +150,9 @@ from `master` with a changelog, and for the installation with mise from the rele
   program is told by the command that the skill says updates it, with the name the program was started by and the
   name of the skill, and by the kind of build: a development build and a release leave each other's skill alone,
   even under the same names. One run at a time installs a skill, holding the folder of the skills with a lock of
-  the system, which on Windows, where no folder is locked, is of the file `.xp-lock` inside it; a run that finds it held leaves the update to the other and says nothing. A skill whose link xp did not make is left, and the
-  line says why and how to install it. With no skill installed nothing is installed. `xp mcp` never writes them:
-  its `program_notices` say that they are of another version and the command that installs them again. A run
-  with nothing to do reads the folder of the skills and the `SKILL.md` of each that xp marked.
+  the system ([design](../design/writing.md#the-lock-of-a-folder)); a run that finds it held leaves the update to the other and says nothing
+  ([design](../design/installation.md#the-skill-follows-the-program)). `xp mcp` never writes them:
+  its `program_notices` say that they are of another version and the command that installs them again.
 - **Installation:** with mise, from the release (`github:br-arruda/xp-mcp-server`), then
   `xp setup`; from a clone, with Go, for whoever changes the code. On Windows the lines that `xp setup` writes for mise
   are the same: mise takes the zip by its system and its processor and finds `xp.exe` in it; or by hand, with `xp.exe`
@@ -218,34 +191,18 @@ from `master` with a changelog, and for the installation with mise from the rele
   code themselves, and no two builds give the same bytes, because the binary says when it was built.
 - GitHub creates the tag when the release is published, so a release that fails leaves no tag: the next push
   to `master` computes its version from the same tag, the same version or a higher one, and its release
-  contains the commits of the one that failed. The job
-  `release` run again does one of three things with each version that it was handed. With no release of that
-  version, it publishes the files that it was handed. With a release of the commit that its run built, it
-  passes over it and goes on to the next. With a release of another commit, which the run of another push
-  published, it fails and says to run all the jobs of the run again; those compute what is left to release,
-  a later version or nothing. It reads the commit of the tag on GitHub, and not the target that the release
-  says, which is `master` for the releases made at first.
+  contains the commits of the one that failed ([design](../design/releases.md#the-job-release-run-again)).
 - A tag left with no release some other way is still published
-  first: the next run of the job `build`, with all the jobs of the same run again or with a later push, builds
-  the latest tag, when it has no release, before the new version, from the commit of the tag, which a later
-  push did not test. It reads the configuration of that tag, so one that can never be built stops every later run
-  until it is deleted on GitHub. A draft does not count as a release: `gh` deletes its own when the sending
-  fails, a job stopped in the middle may leave one, the next run publishes a new release beside it, and the
-  draft is deleted by hand.
+  first ([design](../design/releases.md#a-tag-left-with-no-release)).
 - The runs of the pushes to `master` share one group of the workflow, so a push waits for the whole run of the
-  one before it, with its checks. None is cancelled while it waits, up to a hundred (`queue: max`); without
-  it GitHub keeps one waiting and cancels it when a later one arrives. GitHub does not promise the order in
-  which the runs that wait start, and nothing here depends on it: a run computes its version from the tags that
-  exist when it runs, and one that starts after the run of a later commit finds its commits released, and
-  releases nothing. The run of a pull request has a group of its own and waits for none.
+  one before it, with its checks ([design](../design/releases.md#the-runs-of-the-pushes-to-master)).
 - The releases after `v0.1.0` and before this change listed the commits from the oldest to the latest, as GitHub compares two tags; the
   job that builds cannot give GitHub the tag, so GoReleaser reads the commits from the clone, as it did for
   `v0.1.0`.
 - `mise.lock` freezes what it names, so the released `xp` for who works in the repository is declared in a
   file of its own, `.config/mise/conf.d/xp.toml`, with no lock beside it. A version changed in `mise.toml` goes
   with `mise lock golangci-lint goreleaser nu svu`.
-- A task is written in the syntax of nushell, which is not that of `sh`: each entry of a list is a nushell of its own,
-  and a bare word with `...` that does not start with `./` is read as `../..`, so `-coverpkg=./...` goes in quotes.
+- A task is written in the syntax of nushell, which is not that of `sh` ([design](../design/checks.md#the-tasks-in-nushell)).
   mise records no provenance for nushell, as it does for the other tools, so its lock holds the checksum alone. On
   Windows only `mise run lint` is run by the project, and no task was ever run on macOS, where no job runs.
 - The first release, `v0.1.0`, lists the `feat` and `fix` commits of the whole history.

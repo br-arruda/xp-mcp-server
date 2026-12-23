@@ -1,6 +1,6 @@
 # Writing the records on one host
 
-Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md).
+Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md), [ADR-010](../decisions/ADR-010-checks-releases-and-installation.md).
 
 ## The code of a spike that git ignores
 
@@ -32,8 +32,10 @@ that an xp of an earlier release and a later one, at work on the same machine, k
 
 ## The lock of a folder
 
-The file of the host is replaced under a lock of its folder ([ADR-002](../decisions/ADR-002-storage-configuration.md)).
-Windows locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays.
+The file of the host is replaced under a lock of its folder ([ADR-002](../decisions/ADR-002-storage-configuration.md)),
+and one run at a time installs a skill, holding the folder of the skills with a lock of the system
+([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). Windows locks no folder, so there the lock is of
+the file `.xp-lock` inside it, which stays.
 
 ## A file that another program has open on Windows
 
