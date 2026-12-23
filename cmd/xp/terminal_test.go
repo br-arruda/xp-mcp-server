@@ -2,11 +2,13 @@ package main_test
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,12 +38,14 @@ type atTerminal struct {
 	reading sync.Mutex
 	sent    bytes.Buffer
 	screen  *screen
+	// What the screen answers to the console, to be typed.
+	answers string
 	// reads answers the keys that the person presses for what the screen shows now.
 	reads       func(shown string) (keys string)
 	nothingMore chan struct{}
-	// typing guards the terminal against a key that is pressed after it was closed.
-	typing sync.Mutex
-	closed bool
+	// No key is pressed after the terminal was closed. Nothing waits for a key that is being pressed: the terminal
+	// takes it only when the program reads, which it may never do.
+	closed atomic.Bool
 }
 
 // startAtATerminal starts the built xp with a new pseudo-terminal as its input, its output and its error output, or
@@ -57,7 +61,7 @@ func startAtATerminal(t *testing.T, checkout, args string, columns, rows int, ou
 	}
 	at := &atTerminal{t: t, args: args, terminal: terminal, screen: newScreen(columns, rows), reads: reads, nothingMore: make(chan struct{})}
 	if consoleRepaints {
-		at.screen.answer = at.types
+		at.screen.answer = func(answer string) { at.answers += answer }
 	}
 	go at.read()
 	return at
@@ -71,10 +75,13 @@ func (a *atTerminal) read() {
 		a.reading.Lock()
 		a.sent.Write(part[:n])
 		_, _ = a.screen.Write(part[:n])
+		keys := a.answers
+		a.answers = ""
 		if a.reads != nil && n > 0 {
-			a.types(a.reads(a.screen.text()))
+			keys += a.reads(a.screen.text())
 		}
 		a.reading.Unlock()
+		a.types(keys)
 		if err != nil {
 			return
 		}
@@ -86,9 +93,7 @@ func (a *atTerminal) types(keys string) {
 	if consoleRepaints {
 		keys = strings.ReplaceAll(keys, "\n", "\r")
 	}
-	a.typing.Lock()
-	defer a.typing.Unlock()
-	if !a.closed {
+	if keys != "" && !a.closed.Load() {
 		_, _ = io.WriteString(a.terminal, keys)
 	}
 }
@@ -106,9 +111,17 @@ func (a *atTerminal) typesAll(person io.Reader) {
 	}
 }
 
-// ends waits for xp to end, and then for what the terminal still has to send.
+// ends waits for xp to end, and then for what the terminal still has to send. A run that passes the limit fails the test.
 func (a *atTerminal) ends(limit time.Duration) (status int) {
 	a.t.Helper()
+	status, err := a.waits(limit)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return status
+}
+
+func (a *atTerminal) waits(limit time.Duration) (status int, err error) {
 	type end struct {
 		status int
 		err    error
@@ -118,20 +131,16 @@ func (a *atTerminal) ends(limit time.Duration) (status int) {
 		status, err := a.terminal.wait()
 		ended <- end{status, err}
 	}()
-	var last end
 	select {
-	case last = <-ended:
+	case last := <-ended:
+		a.hangUp()
+		return last.status, last.err
 	case <-time.After(limit):
 		a.terminal.kill()
 		<-ended
 		a.hangUp()
-		a.t.Fatalf("xp %s at a terminal did not end in %s; what was seen is\n%s", a.args, limit, a.seen())
+		return 0, fmt.Errorf("xp %s at a terminal did not end in %s; what was seen is\n%s", a.args, limit, a.seen())
 	}
-	a.hangUp()
-	if last.err != nil {
-		a.t.Fatal(last.err)
-	}
-	return last.status
 }
 
 func (a *atTerminal) hangUp() {
@@ -140,9 +149,7 @@ func (a *atTerminal) hangUp() {
 	case <-a.nothingMore:
 	case <-time.After(afterTheEnd):
 	}
-	a.typing.Lock()
-	defer a.typing.Unlock()
-	a.closed = true
+	a.closed.Store(true)
 	a.terminal.close()
 }
 

@@ -52,7 +52,9 @@ func (p *pseudoTerminal) Read(sent []byte) (int, error) {
 	return n, err
 }
 
-func (p *pseudoTerminal) Write(keys []byte) (int, error) { return p.console.Write(keys) }
+// Write goes through the file of the pipe, which refuses a write after it was closed: the handle alone could by then
+// be of another file.
+func (p *pseudoTerminal) Write(keys []byte) (int, error) { return p.console.InPipe().Write(keys) }
 
 func (p *pseudoTerminal) wait() (status int, err error) {
 	if event, err := windows.WaitForSingleObject(p.program, windows.INFINITE); err != nil || event != windows.WAIT_OBJECT_0 {
@@ -81,9 +83,10 @@ func (p *pseudoTerminal) hangUp() {
 
 // close is not the one of the library, which closes the console and at once the pipe that the console still writes
 // to, and would close the console a second time. A read that never ended, because a program that was left behind
-// holds the console, is given up first: a pipe is not closed while it is read.
+// holds the console, and a write that nothing takes are given up first: a pipe is not closed while it is used.
 func (p *pseudoTerminal) close() {
 	p.hangUp()
 	_ = windows.CancelIoEx(windows.Handle(p.console.OutPipeFd()), nil)
+	_ = windows.CancelIoEx(windows.Handle(p.console.InPipeFd()), nil)
 	_ = errors.Join(p.console.InPipe().Close(), p.console.OutPipe().Close(), windows.CloseHandle(p.program))
 }

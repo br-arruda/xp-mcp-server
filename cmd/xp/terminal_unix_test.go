@@ -46,7 +46,11 @@ func openPseudoTerminal(cmd *exec.Cmd, columns, rows int, outputOnly bool) (*pse
 		// The session takes its terminal from the output, because the input is none.
 		cmd.Stdin, cmd.SysProcAttr.Ctty = null, 1
 	}
-	if err := errors.Join(pty.Setsize(ofThePerson, &pty.Winsize{Cols: uint16(columns), Rows: uint16(rows)}), cmd.Start()); err != nil {
+	err = pty.Setsize(ofThePerson, &pty.Winsize{Cols: uint16(columns), Rows: uint16(rows)})
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
 		terminal.close()
 		return nil, err
 	}
@@ -58,6 +62,8 @@ func openPseudoTerminal(cmd *exec.Cmd, columns, rows int, outputOnly bool) (*pse
 func (p *pseudoTerminal) Read(sent []byte) (int, error) {
 	terminal := int(p.ofThePerson.Fd())
 	for {
+		// What the program wrote last is in the terminal when it ended, so the end is asked about before the wait.
+		ended := p.ended.Load()
 		var waiting unix.FdSet
 		waiting.Set(terminal)
 		wait := unix.NsecToTimeval(int64(20 * time.Millisecond))
@@ -68,7 +74,7 @@ func (p *pseudoTerminal) Read(sent []byte) (int, error) {
 			return 0, err
 		case ready > 0:
 			return p.ofThePerson.Read(sent)
-		case p.ended.Load():
+		case ended:
 			return 0, io.EOF
 		}
 	}
