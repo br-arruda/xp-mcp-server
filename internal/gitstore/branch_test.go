@@ -17,6 +17,12 @@ import (
 func remoteWithRecordsOn(t *testing.T, branch string) (remote string, there host) {
 	t.Helper()
 	remote = emptyRemoteThatNames(t, branch)
+	return remote, sendsRecordsOn(t, remote, branch)
+}
+
+// sendsRecordsOn answers a host that keeps its records on the branch given, after it sent them to the remote.
+func sendsRecordsOn(t *testing.T, remote, branch string) (there host) {
+	t.Helper()
 	there = newHost(t, remote)
 	mustWrite(t, there.Store, "create project", "sample/project.md", "---\n---\n")
 	mustWrite(t, there.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
@@ -26,7 +32,7 @@ func remoteWithRecordsOn(t *testing.T, branch string) (remote string, there host
 		there.git(t, "branch", "--move", branch)
 	}
 	there.mustExchange(t)
-	return remote, there
+	return there
 }
 
 func emptyRemoteThatNames(t *testing.T, branch string) string {
@@ -299,4 +305,77 @@ func TestAHostStaysOnABranchThatItAlreadySharesWithTheRemoteUntilThePersonRename
 	checkBranches(t, here, remote, "master")
 	there.mustExchange(t)
 	checkSame(t, here, there)
+}
+
+func TestTheOnlyBranchOfARemoteIsTakenWhenItsHeadNamesNoneWithCommits(t *testing.T) {
+	for name, remoteOf := range map[string]func(t *testing.T) (string, host){
+		"a head that names a branch that is not there": func(t *testing.T) (string, host) {
+			remote := emptyRemoteThatNames(t, "main")
+			return remote, sendsRecordsOn(t, remote, "master")
+		},
+		"a head that names no branch": func(t *testing.T) (string, host) {
+			remote, there := remoteWithRecordsOn(t, "master")
+			gittest.Git(t, remote, "update-ref", "--no-deref", "HEAD", there.git(t, "rev-parse", "HEAD"))
+			return remote, there
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			gitstore.FetchAlways(t)
+			remote, there := remoteOf(t)
+			here := preparedBeforeTheRemote(t, remote)
+
+			if out := here.mustExchange(t); out.Arrived != 5 || out.Sent != 4 {
+				t.Errorf("Exchange() = %+v, want the five commits of the remote arrived, and the three of the preparation sent with their join", out)
+			}
+
+			checkContent(t, here.root, story, before)
+			if !here.has("../../" + hooksFile) {
+				t.Errorf("%s is gone, want what this host had kept", hooksFile)
+			}
+			checkBranches(t, here, remote, "master")
+			checkSentAll(t, here, remote)
+			if again := here.mustSync(t); again.Arrived != 0 || again.Sent != 0 {
+				t.Errorf("Sync() after the join = %+v, want nothing to send and nothing new", again)
+			}
+			checkBranches(t, here, remote, "master")
+			there.mustExchange(t)
+			checkSame(t, here, there)
+
+			fresh := newHost(t, remote)
+			fresh.mustExchange(t)
+			checkSame(t, here, fresh)
+		})
+	}
+}
+
+func TestSeveralBranchesOfARemoteWhoseHeadNamesNoneAreLeftToThePersonToChooseFrom(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	gitstore.FetchAlways(t)
+	remote := emptyRemoteThatNames(t, "trunk")
+	there := sendsRecordsOn(t, remote, "master")
+	gittest.Git(t, remote, "branch", "apart", "master~1")
+	here := preparedBeforeTheRemote(t, remote)
+	head, refs := here.git(t, "rev-parse", "HEAD"), gittest.Git(t, remote, "for-each-ref")
+
+	checkSays(t, here.Exchange(), 3, "the remote has the branches apart and master, and its HEAD names none of them", "git branch --move main")
+
+	if got, want := branchesOf(t, here.root), []string{"main"}; !slices.Equal(got, want) || here.git(t, "rev-parse", "main") != head || here.has(story) {
+		t.Errorf("the host has the branches %v, want only main, where it was", got)
+	}
+	if after := gittest.Git(t, remote, "for-each-ref"); after != refs {
+		t.Errorf("the remote has\n%s\nwant it as it was,\n%s", after, refs)
+	}
+
+	t.Run("and the one that the person names is joined", func(t *testing.T) {
+		here.git(t, "branch", "--move", "main", "master")
+		here.mustSync(t)
+		checkContent(t, here.root, story, before)
+		checkSentAll(t, here, remote)
+		if got, want := branchesOf(t, remote), []string{"apart", "master"}; !slices.Equal(got, want) {
+			t.Errorf("the remote has the branches %v, want %v", got, want)
+		}
+		there.mustExchange(t)
+		checkSame(t, here, there)
+	})
 }
