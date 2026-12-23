@@ -334,3 +334,27 @@ func TestWhatAPersonSavesWhileAJoinThatAKilledCommandLeftWaitsIsNotOverwritten(t
 		})
 	}
 }
+
+func TestARecordThatIsSavedAgainAtEachTryWhileItIsWaitedForIsNamedAfterOneMoreWait(t *testing.T) {
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	saved, asked := before, 0
+	t.Cleanup(inuse.HoldWhile(store.Path(story), math.MaxInt, func() {
+		saved += "more\n"
+		saves(t, store.Path(story), saved)()
+	}))
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		asked++
+		content, err := fs.ReadFile(tree, story)
+		return gitstore.Change{Message: "change", Files: []records.File{{Path: story, Content: append(content, "by xp\n"...)}}}, err
+	}, noAnswer)
+
+	if err == nil || !strings.Contains(err.Error(), store.Path(story)+" is in use by another program, so nothing was written; try again once it is closed") {
+		t.Errorf("Write() error = %v, want one that names the record that is in use", err)
+	}
+	if asked != 2 {
+		t.Errorf("the write was made %d times, want one more after the first", asked)
+	}
+	checkContent(t, root, story, saved)
+}

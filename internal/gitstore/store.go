@@ -134,10 +134,15 @@ func (s Store) locked(act func(writer) error) error {
 		return err
 	}
 	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
+	waited := false
 	for range 10 {
-		if err = act(w); !errors.Is(err, errChangedMeanwhile) && !lostRace(err) {
+		err = act(w)
+		// Each wait for a file that another program has open holds the lock, so a second one is the last.
+		_, _, inUse := inuse.Stopped(err)
+		if !errors.Is(err, errChangedMeanwhile) && !lostRace(err) || inUse && waited {
 			break
 		}
+		waited = waited || inUse
 	}
 	return errors.Join(err, held.Close())
 }
