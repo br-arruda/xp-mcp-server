@@ -202,11 +202,7 @@ each one lives, in `storage`:
 | `contracts` | The folder of the project contract, `contract.md` | `docs/` |
 | `spikes` | The code of a new spike | `local`: beside its report, in the folder of the spike |
 
-Use the place the server answers, never the default by heart. With the storage `repository`, `resolved` is
-relative to the root of the checkout you are working in; with `local`, it is an absolute path among the
-records, whose files the server does not commit, except the code of a spike. The frontend conventions live
-beside the project document, as `frontend.md`. A path the project's instructions set is a reason to change the setting,
-with the user's agreement, not to ignore it.
+Use the place the server answers, never the default by heart. With the storage `repository`, `resolved` is relative to the root of the checkout you are working in; with `local`, it is an absolute path among the records, whose files the server does not commit, except the code of a spike. The frontend conventions live beside the project document, as `frontend.md`, and the design documents beside the folder of the decisions, in `design/`. A path the project's instructions set is a reason to change the setting, with the user's agreement, not to ignore it.
 
 When a repository accepts no methodology file, set `project_document`, `decisions` and `contracts` to
 `local` with `change_settings`, one call each. Ask once when it is not evident. A change moves no file:
