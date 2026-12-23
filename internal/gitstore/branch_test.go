@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // remoteWithRecordsOn answers a remote whose only and default branch is the one given, and the host that sent it the
@@ -243,6 +245,25 @@ func TestAChangeOfBranchThatWasCutHalfWayIsFinished(t *testing.T) {
 	checkContent(t, here.root, story, before)
 	checkBranches(t, here, remote, "master")
 	checkSentAll(t, here, remote)
+	there.mustExchange(t)
+	checkSame(t, here, there)
+}
+
+func TestTheDefaultBranchIsReadAlsoWhileWhatGitLeftBehindHoldsItsOutput(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	gitstore.FetchAlways(t)
+	remote, there := remoteWithRecordsOn(t, "master")
+	here := preparedBeforeTheRemote(t, remote)
+	// As an ssh that keeps its connection for the next command, which the test ends.
+	gittest.BeforeGit(t, "ls-remote", func(call *standin.Call) standin.Then {
+		call.LeaveBehind(standin.Left{For: time.Minute})
+		return standin.GoOn
+	})
+
+	here.mustExchange(t)
+
+	checkContent(t, here.root, story, before)
+	checkBranches(t, here, remote, "master")
 	there.mustExchange(t)
 	checkSame(t, here, there)
 }
