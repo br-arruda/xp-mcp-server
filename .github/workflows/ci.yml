@@ -48,7 +48,7 @@ jobs:
   # run there in parts, side by side, because a program takes much longer to start on Windows: all of them took over
   # two hours in one job. A part is a package and the first letters of the names of its tests, and together the parts
   # of a package take every name. Every test passes there, but for the ones that skip and name the story that brings
-  # them there: 165 the hooks of the records, and 166 a terminal. A test of what Windows cannot have is not built there.
+  # them there: 166, a terminal. A test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -67,7 +67,10 @@ jobs:
             run: '^Test[B-M]'
           - part: cmd-3
             packages: ./cmd/xp/
-            run: '^Test[^A-M]'
+            run: '^Test[N-S]'
+          - part: cmd-4
+            packages: ./cmd/xp/
+            run: '^Test[^A-S]'
           - part: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
@@ -275,7 +278,7 @@ jobs:
             # The reason is what the test said last: the line of its skip, and not anything it logged before.
             $why = @($said[$test] -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(=== |--- )' } |
               ForEach-Object { $_.Trim() })[-1]
-            if ($why -match '\bstory 16[56]\b') {
+            if ($why -match '\bstory 166\b') {
               "$test, skipped: $why"
             } else {
               "::error::$test was skipped with no story that brings it to Windows: $why"
