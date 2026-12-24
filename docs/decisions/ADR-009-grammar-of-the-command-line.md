@@ -6,7 +6,7 @@
 
 ## Context
 
-The command line of xp gives a person, at a terminal, the records that an assistant reaches through the tools of the server: projects, iterations, stories, spikes and bugs. It grew one command at a time, as `backlog`, `show`, `create`, `move` or `close`. Most of them put the verb first, but by no stated rule: `create` named the type of the record, `close` assumed an iteration, and nothing listed what was already closed, so a person could not find the name of a record to act on it. Each new command was one more thing to learn.
+The command line of xp gives a person, at a terminal, the records that an AI assistant reaches through the tools of the server of xp: projects, iterations, stories, spikes and bugs. It grew one command at a time, as `backlog`, `show`, `create`, `move` or `close`. Most of them put the verb first, but by no stated rule: `create` named the type of the record, `close` assumed an iteration, and nothing listed what was already closed, so a person could not find the name of a record to act on it. Each new command was one more thing to learn.
 
 The question is: **how does a command say what to do, and on what?**
 
@@ -14,7 +14,7 @@ The question is: **how does a command say what to do, and on what?**
 
 **The record first, and then its verbs,** as in `docker container ls`. The help of each kind of record shows all that can be done with it. Rejected: it pays when each kind has verbs of its own, and here the same few verbs serve almost every kind. The help would repeat them under each one, and the command line would stop mirroring the tools of the server, which start with the verb (`create_story`, `read_item`).
 
-**The verb first, and always the type,** as in `kubectl get pod`. It is the most regular form, and no command is an exception. Rejected: a number already names one story, spike or bug in the whole project, so the person would type `story` in every command to say what xp knows.
+**The verb first, and always the type,** as in `kubectl get pod`. It is the most regular form, and no command is an exception. Rejected: a number already names one story, spike or bug in the whole project, so the user would type `story` in every command to say what xp knows.
 
 **The verb first, and the type only when the number is not enough.** **Chosen,** because it keeps one rule for all the commands and asks for no word that says nothing.
 
@@ -24,21 +24,21 @@ A command is `xp <verb> [type] [flags] <number>`, and reads as a sentence: `xp s
 
 **The type is said when the number alone would not tell.** That is when there is no number yet, in `create` and `list`, and for an iteration, whose numbers are apart. For the other records it may be left out, and when it is given it is checked.
 
-**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show` and changed with `edit`; a bug, a mark on an acceptance criterion and a block have no verb of their own. So the person learns a few verbs once. The exceptions act on no single record: `backlog`, `sync`, `check`, `setup`.
+**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show` and changed with `edit`; a bug is one more type of `create`, and flags of `edit` mark an acceptance criterion as met, or an item as blocked by something outside the backlog. So the user learns a few verbs once. The exceptions act on no single record: `backlog`, `sync`, `check`, `setup`.
 
-**Nothing that the person wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer. The questions are for a person at a terminal, as the form of `create story` with nothing after it, or a write when the program that was confirmed is gone or the `PATH` finds another (ADR-014).
+**Nothing that the user wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer that a script or an assistant would not give. xp asks only a person at a terminal, and in few cases. `create story` with nothing after it opens a form. A command that writes asks which `git` to use when the one that the user had confirmed is gone, or when the `PATH` now finds another (ADR-014).
 
 **What a command reads is printed as markdown,** which is what the records are made of. It has style at a terminal, and in a pipe it is the plain text. A program asks for JSON or YAML, and for CSV or TSV where the answer is a table ([design](../design/command-line.md)).
 
 ## Consequences
 
-- The words of the command line cannot be the label of a project, for `xp show settings` would have two meanings. Each verb or type that is added takes one more word away.
-- A verb that serves a single kind, such as `move`, still has the form of the others.
+- The words of the command line, such as `show`, `story` or `settings`, cannot be the label of a project, so that each always means the same in a command. Each verb or type that is added takes one more word away.
+- A verb that serves a single kind of record, such as `close`, which closes only an iteration, still has the form of the others.
 - A person who comes from a tool that puts the record first has to turn the order around.
-- The server has some readings apart that the command line has as one: it answers the fields of an item and its whole text in two tools, because an assistant pays for what it reads.
+- The server has some readings apart that the command line has as one: it answers the fields of an item and its whole text in two tools, because an assistant pays, in tokens, for what it reads.
 
 ## Revisions
 
-- **2026-12-16:** records are named by their number; before, by a label that the person chose.
+- **2026-12-16:** records are named by their number; before, by a label that the user chose.
 - **2026-12-17:** `show` prints a record whole, and `show text`, so alike that a person had to guess between the two, is gone; what is read is markdown.
 - **2026-12-23:** the text is led by the question that it answers; what each command takes is in its help, and how the text is shown in `docs/design/`.

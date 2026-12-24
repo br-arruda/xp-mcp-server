@@ -12,9 +12,9 @@ The question is: **when does a new version come out, and who decides it?**
 
 ## Alternatives considered
 
-**A pull request of release, kept by a tool.** The tool gathers the changes in a pull request of its own, with a file of changes in the repository, and joining it publishes the version. The person chooses the moment and reads the list before. Rejected by the owner: it adds a merge to every release.
+**A pull request of release, kept by a tool.** The tool gathers the changes in a pull request of its own, with a file of changes in the repository, and joining it publishes the version. The owner chooses the moment and reads the list before. Rejected by the owner: it adds a merge to every release.
 
-**A tag pushed by hand.** It is the simplest to build, and the version is what the person says. Rejected by the owner: it is a manual step.
+**A tag pushed by hand.** It is the simplest to build, and the version is what the owner says. Rejected by the owner: it is a manual step.
 
 **Every push to `master` that brings something to who uses xp.** The commits already say whether they bring a feature or a fix, so they say the version too. **Chosen,** because the decision was already taken when the pull request was joined.
 
@@ -22,23 +22,23 @@ The question is: **when does a new version come out, and who decides it?**
 
 Joining a pull request is what releases. When its checks pass on `master` (ADR-017), the commits since the last version are read: a `fix` raises the last number, a `feat` the middle one, and a push with neither releases nothing, unless a commit is marked as breaking something. While xp is at 0.x a change that breaks something also raises only the middle one. Nobody creates a tag by hand, since the release brings its own.
 
-**The notes tell what changed for who uses it.** They list the features and the fixes, and below them the pull requests. The whole list of commits, with its documentation and its tests, passed a hundred lines in a release of one iteration, and GitHub's own list has one line for each pull request, which may be a whole iteration.
+**The notes tell what changed for who uses it.** They list the features and the fixes, and below them the pull requests. Two other lists were rejected. The one of every commit, with those of the documentation and of the tests, passed a hundred lines in a release of one iteration. The one that GitHub makes by itself has one line for each pull request, which may be a whole iteration.
 
 **Who builds does not publish.** The repository is public, and a program that took part in the build could change what everybody installs. So the job that compiles, with the tools and the configuration of the repository, cannot write in it, and the job that can write runs no code of the repository: it publishes the files that it was handed, after comparing their checksum ([design](../design/releases.md)).
 
-**A release holds one binary for each system where xp is used:** Linux and macOS, on amd64 and arm64, and Windows on amd64. mise installs it from there, and it can be taken by hand. The binary says its version, its commit and its date.
+**A release holds one binary for each system where xp is used:** Linux and macOS, on amd64 and arm64, and Windows on amd64. mise, a program that installs tools, takes it from there, and it can also be downloaded by hand. The binary says its version, its commit and its date.
 
 ## Consequences
 
 - Whoever can join a pull request can publish, and there is no moment to look at a version before it goes out: what is on `master` is taken as ready.
 - The type of a commit is no longer only a word: a wrong one releases too much, or nothing.
 - A release that fails leaves no tag, and its commits go out in the next one.
-- The pushes to `master` go one at a time, so each waits for the one before.
+- Each push to `master` may publish a version, so they are handled one at a time, and each waits for the one before.
 - The jobs that build and publish run only on `master`, so a pull request proves the configuration and the build, and not the publishing.
-- The binaries of macOS are built on Linux, and the project never ran them. Nothing is released for Windows on arm64, where no test runs.
+- The binaries of macOS are built on Linux, and the project never ran them. For Windows on arm64, where xp was never tested either, the owner chose to release none.
 
 ## Revisions
 
 - **2026-12-21:** the job that builds and the one that publishes are apart.
 - **2026-12-22:** a file for Windows.
-- **2026-12-23:** another title and file name. It was also about the checks, the skill, the scripts and what goes away, which are now ADR-017 to ADR-020; the text is led by the question that it answers.
+- **2026-12-23:** another title and file name. It was also about the checks of a change, the skill, the language of the scripts and the commands that go away, which are now ADR-017 to ADR-020; the text is led by the question that it answers.

@@ -6,7 +6,7 @@
 
 ## Context
 
-An assistant writes most of the records of the work: titles, acceptance criteria, reports, and also the decisions and the contract of the project. The skills that guide it wrote all of that in Portuguese, the language of who made them. This repository is public and in English, and other projects have their own language. A person speaks with the assistant in one language and may publish in another.
+An AI assistant writes most of the records of the work: titles, acceptance criteria, reports, and also the decisions and the contract of the project, which has the rules that every agent follows. It is guided by skills, texts that tell it how to work, and these had it write all of that in Portuguese, the language of who made them. This repository is public and in English, and other projects have their own language. A person speaks with the assistant in one language and may publish in another.
 
 The question is: **in what language are the records written?**
 
@@ -14,22 +14,22 @@ The question is: **in what language are the records written?**
 
 **One language, fixed by the method.** Nobody has to choose or to configure anything, and every project reads the same. Rejected: projects differ in their language.
 
-**English for the text of the program, and Portuguese for the records,** which is how the skills wrote them. Rejected by the owner, who wanted the document of this project, its decisions, its contract and its backlog in English too.
+**English for the text of the program, and Portuguese for the records,** which is how the skills asked for them. Rejected by the owner, who wanted the document of this project, its decisions, its contract and its backlog in English too.
 
 **The one that each project says.** **Chosen,** because only the project knows who reads it.
 
 ## Decision
 
-The language of the records is a setting of the project, kept among its records (ADR-002), so every assistant on every machine asks the same source. It is the predominant language of the repository, unless the person names another or says that it is their own.
+The language of the records is a setting of the project, kept among its records (ADR-002), so every assistant on every machine asks the same source. It is the predominant language of the repository, unless the user names another language, or asks for the one in which they speak with the assistant.
 
 **xp keeps the answer, and the assistant applies it.** xp detects no language, checks none and translates nothing. Finding the predominant one takes reading the instructions of the project, its documentation and its comments, which is the work of an assistant.
 
-**What xp itself says is in English,** whatever the setting: its messages, its tools, the names of the fields and the values of the status, for they are part of the program. The headings of the sections in a file are of the person who reads it, so they may be in the language of the records.
+**What xp itself says is in English,** whatever the setting: its messages, its tools, the names of the fields and the values of the status, for they are part of the program. The headings of the sections in a file are for the user who reads it, so the project may set them in the language of its records.
 
 ## Consequences
 
 - The setting governs what is written from then on; what already exists stays as it is.
-- The headings can be changed only while no record has the old ones, since xp finds the sections by them.
+- The headings can be changed only while no record has the old ones, since xp finds each section by the heading that the project has set for it.
 - Two assistants may read "predominant" in two ways in a repository of mixed languages. Naming the language settles it.
 - The records of this project are in English.
 
