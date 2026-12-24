@@ -35,9 +35,6 @@ yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept f
 **`model_notices`** in an answer, or a refusal that says that the records are of a later model, means that another machine
 raised them with a later `xp`, and this one only reads them. Tell the user which `xp` to install, and change nothing until then.
 
-**`deprecation_notices`** in an answer, or a warning of `xp` that something goes away, names what takes its place and the
-release that removes it. Use what it names from then on, and tell the user.
-
 **Files at the root of the records that are not the ones that the user accepted** refuse every write: one is new, changed or
 gone, by another host or by hand, and the hooks would run with it on this machine. Run `xp setup --only hooks`, which
 leaves the skill as it is, show the user what it says that changed, and ask. Run `xp setup --only hooks --accept-hooks`

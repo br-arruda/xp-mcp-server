@@ -4,13 +4,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -22,7 +20,6 @@ import (
 )
 
 const (
-	skillType   = "skill"
 	skillMarker = ".installed-by-xp"
 
 	defaultSkillName = "xp"
@@ -36,31 +33,6 @@ const (
 // What the assistants accept as the name of a skill, which has at most 64 characters, less the ending of the
 // backlog skill, whose name has to be one too.
 var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,55}$`)
-
-// installGoesAwayIn is the release that removes xp install skill, which xp setup --only skill replaced.
-const installGoesAwayIn = "0.10.0"
-
-func install(args []string, stdout io.Writer) error {
-	if len(args) > 0 && slices.Contains(helpFlags, args[0]) {
-		return flag.ErrHelp
-	}
-	if len(args) == 0 || args[0] != skillType {
-		return misuse{`name what to install, as in "install skill"`}
-	}
-	flags := flag.NewFlagSet("install skill", flag.ContinueOnError)
-	name := skillNameFlag(flags)
-	flags.StringVar(name, "name", defaultSkillName, "the name of the skill")
-	goingAwayFlag(flags, "name", "--skill-name", installGoesAwayIn)
-	if err := parse(flags, args[1:]); err != nil {
-		return err
-	}
-	if err := checkSkillName(*name); err != nil {
-		return err
-	}
-	var told core.Setup
-	err := installSkill(*name, &told)
-	return errors.Join(writeSetup(stdout, told, err == nil), err)
-}
 
 func skillNameFlag(flags *flag.FlagSet) *string {
 	return flags.String("skill-name", defaultSkillName, "the name of the skill and of its folder in both places, which its agents start with: "+skillNameRule)
