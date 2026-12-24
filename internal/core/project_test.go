@@ -48,15 +48,16 @@ func TestWithNoProjectTheRefusalSaysToCreateOneOnlyWhenNoOtherMachineMayHaveTheR
 	gittest.IsolateFromTheUser(t)
 	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
 	for name, c := range map[string]struct{ config, says string }{
-		"no remote": {"", "if another machine has the records, bring them by naming their remote, as " +
+		"no remote": {"", "if another machine has the records, bring them by naming their remote in <file>, as " +
 			"https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"},
 		"a remote that has none":          {"remote = " + strconv.Quote(remote) + "\n", "create one first"},
 		"a remote that cannot be reached": {"remote = " + strconv.Quote(remote+".away") + "\n", "create one only after what is on the remote is here"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
-			configure(t, c.config)
-			want := "there is no project in this repository, whose records would be in " + pathOf("") + "; " + c.says
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			file := configure(t, c.config)
+			want := "there is no project in this repository, whose records would be in " + pathOf("") + "; " + strings.Replace(c.says, "<file>", file, 1)
 
 			if err := errorOf(openWorkspace(t, gittest.NewCheckout(t, origin)).ReadBacklog("")); err == nil || err.Error() != want {
 				t.Errorf("ReadBacklog() error = %v, want %s", err, want)

@@ -107,7 +107,8 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 
 	_, stderr, status := runXP(t, checkout, "backlog")
 	if want := "xp backlog: there is no project in this repository, whose records would be in " + recordPath("") +
-		"; if another machine has the records, bring them by naming their remote, as https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one\n"; stderr != want || status != 1 {
+		"; if another machine has the records, bring them by naming their remote in " + filepath.Join(gittest.Home(), ".config", "xp", "config.toml") +
+		", as https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one\n"; stderr != want || status != 1 {
 		t.Errorf("xp backlog without projects: error output %q, exit status %d; want %q and 1", stderr, status, want)
 	}
 

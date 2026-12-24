@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 )
 
 type Project struct {
@@ -188,8 +189,12 @@ func (w Workspace) refuseWithoutProject(places []config.Place) error {
 	case slices.ContainsFunc(places, w.mayLackWhatIsRemote):
 		next = "create one only after what is on the remote is here"
 	case slices.ContainsFunc(places, func(place config.Place) bool { return place.Remote == "" }):
-		next = "if another machine has the records, bring them by naming their remote, as " +
-			"https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"
+		home, err := userhome.Folder()
+		if err != nil {
+			return err
+		}
+		next = "if another machine has the records, bring them by naming their remote in " + config.File(home) +
+			", as https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"
 	}
 	return noProject{fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)}
 }
