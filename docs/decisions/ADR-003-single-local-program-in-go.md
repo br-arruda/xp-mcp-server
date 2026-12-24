@@ -24,7 +24,7 @@ The question is: **what kind of program serves the assistants and the person, on
 
 xp is one binary with two ways in. The assistant starts it as an MCP server, over the standard input and output, and the person calls it at the command line. Both go through the same core, so both see the same records under the same rules.
 
-**It lives as long as what called it.** There is no service, no port, no authentication and no process that stays in the background. Whatever has to be done is done inside a command, or waits for the next one.
+**It lives as long as what called it.** There is no service, no port, no authentication and no process of xp that stays in the background. Whatever xp has to do is done inside a command, or waits for the next one.
 
 **It uses the machine as the person has it.** It keeps the records with the `git` that is installed there, and reaches the remote through it, with the configuration and the credentials that already work for the person. xp opens no connection of its own. Which programs it may start is a decision of its own, ADR-014.
 

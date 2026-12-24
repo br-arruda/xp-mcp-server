@@ -14,7 +14,7 @@ The question is: **in what language are the records written?**
 
 **One language, fixed by the method.** Nobody has to choose or to configure anything, and every project reads the same. Rejected: projects differ in their language.
 
-**The language of the program for what is code, and the one of the person for the records.** Each would write in the language in which they think. Rejected by the owner, who wanted the document of this project, its decisions, its contract and its backlog in English too. As a rule for all, it is again one language fixed by the method.
+**English for the text of the program, and Portuguese for the records,** which is how the skills wrote them. Rejected by the owner, who wanted the document of this project, its decisions, its contract and its backlog in English too.
 
 **The one that each project says.** **Chosen,** because only the project knows who reads it.
 

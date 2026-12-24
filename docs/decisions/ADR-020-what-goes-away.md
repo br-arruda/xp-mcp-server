@@ -2,11 +2,11 @@
 
 **Date:** 2026-12-20
 
-**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-23, with another model chosen ([revisions](#revisions)).
+**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-23 ([revisions](#revisions)).
 
 ## Context
 
-The commands, the flags and the tools of xp change as it is used, and some go away: `xp show text` did, and `xp install skill` gave its place to `xp setup`. Who still uses the old one may be a person by habit, a script, or an assistant with a skill of another version. While xp is at 0.x a new version promises nothing about what it keeps. Today its only user is its owner.
+The commands, the flags and the tools of xp change as it is used, and some go away: `xp show text` did, and `xp install skill` gave its place to `xp setup`. Who still uses the old one may be a person by habit, a script, or an assistant with a skill of another version. While xp is at 0.x a new version promises nothing about what it keeps. For now, its owner says, they are its only user.
 
 The question is: **what happens to who uses something that goes away?**
 

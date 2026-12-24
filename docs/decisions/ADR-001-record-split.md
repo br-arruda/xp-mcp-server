@@ -22,7 +22,7 @@ The question is: **what of the work is kept in the repository of the code, and w
 
 The line is drawn by one test: would someone with only the clone, and nothing else, break something for not having this text?
 
-**What passes the test stays beside the code,** in markdown files: the decisions, the contract with the rules, the conventions of the interface, and one document of the project, with the vision and the architecture. They are ordinary files, which the person and the assistant write directly. xp neither reads nor writes them (ADR-006).
+**What passes the test stays beside the code,** in markdown files: the decisions, the contract with the rules, the conventions of the interface, and one document of the project, with the vision and the architecture. They are ordinary files, which the person and the assistant write directly, and xp does not (ADR-006).
 
 **All the rest is in the records,** in a repository of their own (ADR-004): the iterations, the stories, the spikes and the bugs, each with what was written about it on the way, from the acceptance criteria to the result. The report of a spike and its code stay together there, since both are of the experiment and not of the product. A project that wants the code of its spikes beside its own code may say so (ADR-002), and then the record keeps the branch and the commit where it is.
 

@@ -15,6 +15,5 @@ its marks, so an answer given again changes that key and adds none.
 
 ## The checkout as an assistant keeps it
 
-What xp reads of an assistant about the checkout is found by its path
-([ADR-006](../decisions/ADR-006-finding-the-repository.md)). Claude Code keeps a project on Windows by its path with
+What xp reads of an assistant about the checkout is found by its path. Claude Code keeps a project on Windows by its path with
 forward slashes and its drive, and there a path is the same in any case of its letters (ADR-002).

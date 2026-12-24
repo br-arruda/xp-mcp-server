@@ -6,7 +6,7 @@
 
 ## Context
 
-An assistant uses xp guided by a skill, a set of texts that it reads from a folder of the person, and by two agents, one that writes code and one that reviews it. The skill tells how to use the tools of the server, so the two have to speak of the same thing. Each is in its own place on the machine, and the program is updated by itself. It was seen what happens when they part: the command line went to a new version in the middle of a session whose skill was the one of before, a command that the skill named was gone, and the assistant had to learn the new rules from the refusals, with nothing to warn of it.
+An assistant uses xp guided by a skill, a set of texts that it reads from a folder of the person, and by two agents, one that writes code and one that reviews it. The skill tells how to use the tools of the server, so the two have to speak of the same thing. Each is in its own place on the machine, and an update of the program does not touch the skill. It was seen what happens when they part: the command line went to a new version in the middle of a session whose skill was the one of before, a command that the skill named was gone, and the assistant had to learn the new rules from the refusals, with nothing to warn of it.
 
 The question is: **how does the skill reach a machine, and stay in step with the program?**
 
@@ -30,7 +30,7 @@ xp carries its skill and its agents, and `xp setup` puts them where Claude Code 
 
 ## Consequences
 
-- xp writes outside the project, in the folder of the person, but only after they ran `xp setup` once.
+- xp writes in the folders of the assistants of the person, but only after they ran `xp setup` once.
 - A correction of the skill reaches the person only with a release.
 - xp knows the folders of two assistants. Another one needs a change in the program.
 - Only an administrator, or the mode for developers, can make a link on Windows, so there the skill is copied to the folder of each assistant.

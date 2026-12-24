@@ -18,8 +18,7 @@ and a program whose path has a `%`. `cmd.exe` is the one of `SystemRoot`.
 
 ## The step that xp setup prints
 
-The step that `xp setup` prints to open a file of settings names the editor
-([ADR-014](../decisions/ADR-014-the-programs-that-xp-calls.md)). On Windows the line is for PowerShell, Windows
+The step that `xp setup` prints to open a file of settings names the editor. On Windows the line is for PowerShell, Windows
 PowerShell 5.1 and PowerShell 7, and starts with its operator of calls, `&`, when the program is quoted.
 
 ## An item

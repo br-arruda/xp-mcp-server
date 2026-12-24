@@ -54,7 +54,7 @@ stays in files inside the repository of the code.
 ## Users
 
 AI assistants running the skill that ships with the server. The people who use the methodology:
-today the author and a friend; later, anyone who wants to try it.
+today the author; later, anyone who wants to try it.
 
 ## Goals
 

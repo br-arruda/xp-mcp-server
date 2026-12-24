@@ -79,7 +79,7 @@ A lock file created exclusively was rejected, because a crash leaves the lock be
 
 ## The lock of a folder
 
-The file of the host is replaced under a lock of its folder ([ADR-002](../decisions/ADR-002-storage-configuration.md)),
+The file of the host is replaced under a lock of its folder,
 and one run at a time installs a skill, holding the folder of the skills with a lock of the system
 ([ADR-018](../decisions/ADR-018-the-skill-comes-with-the-program.md)). Windows locks no folder, so there the lock is of
 the file `.xp-lock` inside it, which stays.

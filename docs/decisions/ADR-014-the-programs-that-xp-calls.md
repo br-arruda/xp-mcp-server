@@ -6,7 +6,7 @@
 
 ## Context
 
-xp keeps the records of the work in a repository of git, and does it with the `git` that is installed on the machine (ADR-003). Where the person accepted the checks of the records it also runs `pre-commit` (ADR-012). So xp starts programs that it did not bring, with the rights of the person, many times a day, and often with nobody looking, since it is the assistant that calls it. The name `git` does not say which file runs: that depends on the `PATH`, which other programs change, and on Windows the system looks first in the folder where one is, which may be a repository that somebody else wrote.
+xp keeps the records of the work in a repository of git, and does it with the `git` that is installed on the machine (ADR-003). Where the person accepted the checks of the records it also runs `pre-commit` (ADR-012), and on Linux and macOS it runs `ps`. So xp starts programs that it did not bring, with the rights of the person, many times a day, and often with nobody looking, since it is the assistant that calls it. The name `git` does not say which file runs: that depends on the `PATH`, which other programs change, and on Windows the system looks first in the folder where one is, which may be a repository that somebody else wrote.
 
 The question is: **who chooses the programs that xp runs?**
 
@@ -14,7 +14,7 @@ The question is: **who chooses the programs that xp runs?**
 
 **The `PATH`, at each run.** It is what every program does, and there is nothing to configure. Rejected: whoever changes the `PATH`, or a folder in it, would choose in silence what xp runs.
 
-**xp, by rules on where a program may be.** It would refuse one inside the repository of the code, or in a folder that others can write. It protects also who does not read what is asked. Rejected: where the programs are is a choice of the person, and there are good reasons for each of those places.
+**xp, by rules on where a program may be.** It would refuse one inside the repository of the code, or in a folder that others can write. Rejected: where the programs are is a choice of the person.
 
 **The person, once, for each program.** xp shows what it found, with its whole path, and runs that one from then on. **Chosen,** because it is the only one where what runs is what somebody saw.
 

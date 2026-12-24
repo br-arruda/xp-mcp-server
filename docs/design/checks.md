@@ -26,8 +26,7 @@ with what it said, and the JSON of the first run of a part that failed is kept a
 
 ## The git of the parts on Windows
 
-The parts start the real git of the image, and not the launcher of Git for Windows
-([ADR-017](../decisions/ADR-017-what-a-change-passes.md)). A part takes the git beside the launcher only
+The parts start the real git of the image, and not the launcher of Git for Windows. A part takes the git beside the launcher only
 when it says the same version, so that another git of the image is never taken, and fails when it finds none, so that a
 slower run is never taken for a faster one; when no `sh` is on the `PATH`, it also puts there the folder of the one that
 the launcher gave git, which the hooks of the tests need.

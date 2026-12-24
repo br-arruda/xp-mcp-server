@@ -6,7 +6,7 @@
 
 ## Context
 
-The same records are used on several machines (ADR-011), and each has its own copy of xp, updated on its own day (ADR-003). What a record may hold grows with xp: the bugs, the blocks and the tags did not exist at first. An older xp that meets a field it does not know takes it for a mistake, or, worse, goes on writing by the old rules, as when it concluded a story with criteria that nobody had met. No machine can tell the others to update.
+The same records are used on several machines (ADR-011), and each has its own copy of xp, updated on its own day (ADR-003). What a record may hold grows with xp: the bugs, the blocks and the tags did not exist at first. An older xp that meets a field it does not know takes it for a mistake, or, worse, goes on writing by the old rules, and may conclude a story with criteria that nobody met. No machine can tell the others to update.
 
 The question is: **how do machines with different versions of xp work on the same records?**
 
@@ -24,7 +24,7 @@ The question is: **how do machines with different versions of xp work on the sam
 
 The records have a model, a number at their root that says what they may hold. It is apart from the versions of xp, and grows only when the records can hold something that they could not before. Each xp knows the last model that it can write.
 
-**The first write that uses something new raises it,** in a commit of its own, and says which release of xp did it. Until then nobody notices that the machines differ.
+**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ.
 
 **An older xp only reads.** When the records are of a later model than it knows, it refuses every write, and says which release to install. It still receives what the others wrote. Refusing all is more than needed at times, and is the only answer that does not depend on what it does not know.
 

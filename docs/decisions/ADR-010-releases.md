@@ -20,7 +20,7 @@ The question is: **when does a new version come out, and who decides it?**
 
 ## Decision
 
-Joining a pull request is what releases. When its checks pass on `master` (ADR-017), the commits since the last version are read: a `fix` raises the last number, a `feat` the middle one, and a push with neither releases nothing. While xp is at 0.x a change that breaks something also raises only the middle one. Nobody creates a tag by hand, since the release brings its own.
+Joining a pull request is what releases. When its checks pass on `master` (ADR-017), the commits since the last version are read: a `fix` raises the last number, a `feat` the middle one, and a push with neither releases nothing, unless a commit is marked as breaking something. While xp is at 0.x a change that breaks something also raises only the middle one. Nobody creates a tag by hand, since the release brings its own.
 
 **The notes tell what changed for who uses it.** They list the features and the fixes, and below them the pull requests. The whole list of commits, with its documentation and its tests, passed a hundred lines in a release of one iteration, and GitHub's own list has one line for each pull request, which may be a whole iteration.
 

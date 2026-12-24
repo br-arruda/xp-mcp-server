@@ -29,8 +29,7 @@ validate starts with `(client)` ([ADR-015](../decisions/ADR-015-the-rules-of-the
 
 ## The view of what is left
 
-What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`
-([ADR-015](../decisions/ADR-015-the-rules-of-the-method.md)). The iterations come in their order, and in each first the
+What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`. The iterations come in their order, and in each first the
 items that hold back the most open items of any iteration, directly or through others, then the priority, then the order
 of the backlog; a done item holds nothing back. Across iterations it would put the refinements of a later one before the
 work of the first.
@@ -47,7 +46,7 @@ An item that waits for something outside the backlog has two fields: `blocked`, 
 
 ## The tags
 
-An item may have `tags`, a list of words to find it by ([ADR-004](../decisions/ADR-004-records-as-files-in-git.md)).
+An item may have `tags`, a list of words to find it by.
 
 - A tag is a word of letters and digits, which may have `-`, `_`, `.` or `/` after the first letter or digit. What is
   not a list of such words is a problem, with its line, and the words that can be read stay.

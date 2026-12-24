@@ -16,14 +16,13 @@ Supports [ADR-003](../decisions/ADR-003-single-local-program-in-go.md), [ADR-009
 
 ## The sections that only chooses
 
-`--only` chooses sections of the record that `show` prints
-([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)). Several names go in one value, with commas, as in
+`--only` chooses sections of the record that `show` prints. Several names go in one value, with commas, as in
 `--sort`. A name is the heading in the file or the one that the settings give to the section (`acceptance_criteria`,
 also with a hyphen), in any case; one that is of no section is refused with the ones there are. With `--output json` or
 `yaml`, a section with no field of its own is in `other_sections`, and `--only` keeps the type, the number, the title
 and the version.
 
-The lists of items take `--only` with the same names ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)).
+The lists of items take `--only` with the same names.
 
 - In place of the table there is each item, its title as a heading, with the sections asked for. The order is the one in
   which they were done, the oldest first, then what is open, then what was discarded; these two say their state.
@@ -53,7 +52,7 @@ What a command that reads prints as text is markdown, with style at a terminal
 ## The colors of a code
 
 A code has the colors of its language only when the background is known: by `XP_STYLE`, then by `COLORFGBG`, then by the
-answer of the terminal ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)). It is asked only when the text
+answer of the terminal. It is asked only when the text
 has a code, when the input and the output are both the terminal, and never under the form of `create`, which reads the
 terminal itself; never in a pipe or by `xp mcp`. `lipgloss` asks for it together with the attributes of the device,
 which every terminal answers, and reads until that answer, so that nothing of it is left on the screen or in the input;
@@ -86,3 +85,5 @@ ms for `xp mcp` until its first answer. Of these, 11 ms are of `chroma`, which c
 and styles as the program starts, whether they are used or not; no version of it up to 2.27.0 does otherwise.
 `go-runewidth`, which cost more than that in other versions, builds its table only when it is needed since the one that
 the forms already brought, and so is not pinned.
+
+The forms of `huh` do not work with a screen reader, and its accessible mode was tried and not used: it does not show what is filled in, refuses Enter on it, opens no editor and fails with Ctrl+D. With a screen reader an item is created with the flags.

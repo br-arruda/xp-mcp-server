@@ -12,13 +12,13 @@ The question is: **what says which item comes first?**
 
 ## Alternatives considered
 
-**A position for each item.** The person puts the items in the order that they want, and that is the order. It is exact, and leaves no tie. Rejected: it does not say why one comes before another, so nobody knows what may be moved, and one new item at the top changes the position of all the others.
+**A position for each item.** The person puts the items in the order that they want, and that is the order. It is exact, and leaves no tie. Rejected: it does not say why one comes before another.
 
-**The reasons for the order, from which xp computes it.** Each item says how much it matters and what has to be done before it. **Chosen,** as the owner proposed, because the reasons go on being true when the backlog changes.
+**The reasons for the order, from which xp computes it.** Each item says how much it matters and what has to be done before it. **Chosen,** as the owner proposed, because the reasons say why one comes first.
 
 ## Decision
 
-An item has a priority (high, normal or low) and the numbers of the items that it depends on. From these xp says what is in progress, what is ready, what is blocked and what waits, and names the next one to take. Inside each group the order is by priority, and then by number.
+An item has a priority (high, normal or low) and the numbers of the items that it depends on. From these xp says what is in progress, what is ready, what is blocked and what waits, and names the next one to take. The iterations come in their order. Inside each group of an iteration the order is by priority and then by number, and what waits comes after what it needs.
 
 **A bug comes before all the rest.** A defect is solved before the work goes on, so an open bug is the next one, also over what is in progress. What it interrupts is named when it starts, and again when it ends, to be resumed.
 
@@ -30,7 +30,8 @@ An item has a priority (high, normal or low) and the numbers of the items that i
 
 ## Consequences
 
-- To have one item before another of the same priority, one has to say why, with a priority or a dependency. Else the older goes first.
+- To have one item of an iteration before another, one has to say why, with a priority or a dependency. Else the older goes first.
+- An item of high priority in a later iteration waits for the ones that are ready in the iteration before.
 - A dependency that nobody wrote down is not seen, and the item is offered as ready.
 - Three levels are few when almost everything is normal, and then the order is almost the one of creation.
 

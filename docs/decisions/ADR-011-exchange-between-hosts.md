@@ -22,22 +22,22 @@ The question is: **how does what two machines wrote apart become one backlog?**
 
 ## Decision
 
-Each machine works alone and is joined later. A write is made here, and goes to the remote when it can: it never fails because of the network, and the answer says what still waits to be sent. A reading brings what is new, now and then. No lock of the records is held meanwhile, and the network has a limit of time. There is no process in the background (ADR-003): the exchange is done inside the commands.
+Each machine works alone and is joined later. A write is made here, and then goes to the remote when it can. Only the start of an item asks the remote first, so that two machines seldom start the same one. Neither fails because of the network, and the answer says what still waits to be sent. A reading brings what is new, now and then. No lock of the records is held meanwhile, and the network has a limit of time. There is no process in the background (ADR-003): the exchange is done inside the commands.
 
-**What only one side changed is taken.** Items are paired by their type and number, and each field and each section is joined by itself. What makes sense only together goes together, as the status and its dates, so that no item says what nobody wrote.
+**What only one side changed is taken.** Items are paired by their type and number, and each field and each section is joined by itself, a section by its lines. What makes sense only together goes together, as the status and its dates, so that no item says what nobody wrote.
 
-**What both changed is for a person to solve.** Nothing arrives and nothing is sent until they ask for it. `xp sync` then opens an ordinary merge of git, with the usual marks in the files. The tags are the exception, since they are marks to find an item by: what either side added stays.
+**What both changed differently, in a field or in the same lines of a section, is for a person to solve.** Nothing arrives and nothing is sent until they ask for it. `xp sync` then opens an ordinary merge of git, with the usual marks in the files. The tags are the exception, since they are marks to find an item by: what either side added stays.
 
-**What was already sent has the right of way.** Of two records with the same number, the one on the remote keeps it and the other takes the next. Of two starts of the same item, the one on the remote stays. In both the person is told. Random names would need no renumbering, but nobody says them aloud.
+**What was already sent has the right of way.** Of two records with the same number, the one on the remote keeps it and the other takes the next. Of two starts of the same item, the one on the remote stays. An item that another machine has in progress is not started here, unless the person says to take it over. In all of these the person is told. Random names would need no renumbering, but nobody says them aloud.
 
 **Nothing is forced on the remote.** When its history was rewritten, xp neither joins nor sends, and says what the person can choose. The machines share the default branch of the remote, whatever each one had called its own, because two names would be two backlogs that never meet.
 
-**It goes by the git of the person,** with their configuration and credentials. Nobody is there to answer a question, so everything that could ask one is told not to: on Windows an ssh that asked would wait at a console that nobody sees.
+**It goes by the git of the person,** with their configuration and credentials. A credential in an address is taken out of all that xp shows. Nobody is there to answer a question, so everything that could ask one is told not to: on Windows an ssh that asked would wait at a console that nobody sees.
 
 ## Consequences
 
 - Two machines with no network may work on the same item, and know it only when they meet.
-- While a conflict waits, this machine still reads and writes, but receives and sends nothing.
+- While a conflict waits, this machine still reads and writes, but receives and sends nothing. Once `xp sync` has opened the merge, it writes nothing until the merge is concluded.
 - A number written in prose, in a commit or in the code does not follow a record whose number changed.
 - The name of the machine goes to the remote at each start of an item. `XP_HOST` gives another.
 - The join is tested with machines that write at random and are interrupted, for it is where a mistake loses the work of somebody.
@@ -46,5 +46,5 @@ Each machine works alone and is joined later. A write is made here, and goes to 
 ## Revisions
 
 - **2026-12-20:** the limit of time counts only the wait for the remote.
-- **2026-12-22 and 2026-12-23:** an ssh asks nothing on Windows; the machines share the default branch of the remote. Before 0.13.0 each sent its own, so a remote may have a second one, to be renamed or deleted by hand.
+- **2026-12-22 and 2026-12-23:** an ssh asks nothing on Windows; the machines share the default branch of the remote. Before 0.13.0 each sent its own, so a remote may have a second one, whose records have to be joined before it is deleted ([how](../../README.md#two-machines)).
 - **2026-12-23:** the text is led by the question that it answers; machines with different versions of xp went to ADR-021.

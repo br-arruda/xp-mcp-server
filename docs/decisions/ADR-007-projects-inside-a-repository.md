@@ -12,11 +12,11 @@ The question is: **what tells the projects of one repository apart?**
 
 ## Alternatives considered
 
-**A mark in each record,** with all the projects of the repository together. There is one place to look at, and moving an item between projects is changing a field. Rejected by the owner, who wanted them physically apart.
+**A mark in each record,** with all the projects of the repository together. There is one backlog, and only what is shown would be separate. Rejected by the owner, who wanted them physically apart.
 
 **The place where one works,** a subfolder or a worktree. Nobody has to say anything. Rejected: the session may enter the worktree after the server has started, which then does not see it (ADR-006), and two projects may share one worktree. It may still come as a shortcut.
 
-**A current project, kept by xp and changed by a command.** One says it once. Rejected: two assistants in two projects of the same repository would change each other's.
+**A current project, kept by xp and changed by a command.** One says it once. Rejected: two assistants in two projects of the same repository would change each other's. A list of the projects in a small file of the repository of the code had a like fault: every project would write in it.
 
 **A name, said when it is needed.** Each project has a folder of its own among the records, and its name goes in the command. **Chosen,** because it depends neither on where one is nor on what another did before.
 
@@ -30,7 +30,7 @@ A project is a folder with its own label, its own numbers and its own settings, 
 
 ## Consequences
 
-- With a second project in the repository, every command and every call needs the label.
+- With a second project in the repository, every command and every call about the records of one of them needs the label.
 - A label is the name of a folder and a word of the command line, so it cannot be a name that Windows refuses, nor a word of the commands (ADR-009).
 - The projects of one repository of records share its lock, its history and its remote. One that needs its own gets a folder apart in the file of the machine (ADR-002).
 - Closing a project, and reading one from another with an authorization, were decided with this and are not built. Until then a finished project still counts as one more.

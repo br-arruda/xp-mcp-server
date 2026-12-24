@@ -32,15 +32,15 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 
 **A person is a writer like any other.** They create, change and move records with any editor. xp judges the state that it finds, says what to correct in which line, and lets no broken file hide the others.
 
-**Who changes an item says which version they read.** The version is a short hash of what the item holds, and with an old one nothing changes and the answer has the item as it is now. A counter in a field was the other way, and would not notice a change made by hand.
+**Who changes what an item says tells which version they read.** Deleting it, bringing it back and adding to the end of its text take none. The version is a short hash of what the item holds, and with an old one nothing changes and the answer has the item as it is now. A counter in a field was the other way, and would not notice a change made by hand.
 
-**Every name can be checked out on every system.** The records made on one machine are checked out on the others, and Windows refuses some names, so xp creates none of those, on any system.
+**Every name can be checked out on every system.** The records made on one machine are checked out on the others, and Windows refuses some names, so xp creates none of those, on any system. The folders of the organization and of the repository are the exception, since their names come from the address of the repository and nobody chooses them in xp.
 
 ## Consequences
 
 - Every command reads the files of the project; there is no index to go out of date, and none to make it fast.
 - An assistant that changes an item pays for a reading before, and of two that read the same version the second is refused.
-- A person can write by hand what xp would refuse, and xp then shows it as a problem (ADR-015).
+- A person can write by hand what xp would refuse, and xp then shows as a problem what it can see in the files as they are (ADR-015).
 - A number written in prose, such as "see 66", is only text, and does not follow a record whose number changes (ADR-011).
 - Without a remote the folder is the only copy, and is for the person to back up.
 - The records of version 0.1.0 are not read, and nothing migrates them.

@@ -14,21 +14,21 @@ The question is: **who makes sure that the rules of the method are followed?**
 
 **The skill alone, and xp only keeps what it is given.** The program is simple, and changing the method is changing a text. Rejected: nothing would prevent an abandoned story from being marked as done.
 
-**xp, which refuses the write that breaks a rule.** Each rule is code, tested and released, and the skill still tells the method. **Chosen,** because a refusal reaches the assistant at the moment of the mistake, whatever it remembers.
+**xp, which refuses the write that breaks a rule.** Each rule is code, tested and released, and the skill still tells the method. **Chosen,** because the rule then holds, instead of being only told.
 
 ## Decision
 
 xp keeps the rules that a program can judge, at each write, and says in the refusal what is missing. The same rules hold for the assistant and for the person at the command line.
 
-**What is closed stays closed.** An item done or discarded does not change again, an iteration closes only when nothing in it is open, and what comes after is a new item. An abandoned item is discarded, with the reason, and never done.
+**What is closed stays closed.** The fields and the sections of an item done or discarded do not change again, and only a note may still be added to its text. An iteration closes only when nothing in it is open, and what comes after is a new item. An abandoned item is discarded, with the reason, and never done.
 
-**An item is done only with what makes it done.** It has a result, and the decisions that were taken on the way, or the word that there were none, so that nobody has to wonder whether they were forgotten. A story has every acceptance criterion met, each a box that is ticked; one that will not be met is taken out, with the reason in the decisions. A spike has its findings. A bug has its evidence from the start, and at the end its root cause, apart from the symptom.
+**An item is done only with what makes it done.** It has a result, and the decisions that were taken on the way, or the word that there were none, so that nobody has to wonder whether they were forgotten. A story has every acceptance criterion met, each a box that is ticked; one that will not be met is taken out, with the reason in the decisions. The command that concludes a story marks none, for a mark given there would be given to get past the refusal. A spike has its findings. A bug has its evidence from the start, and at the end its root cause, apart from the symptom.
 
-**What is of the person is not decided by the assistant.** A criterion that only they can validate says so, and is marked only with the day on which they did. An item that waits for something outside the backlog is blocked, with the reason, and starts only when they say that the wait is over. No tool of the server deletes a record or brings one back: only the command line does, because an assistant must not be able to take a record out of sight.
+**What is of the person is not decided by the assistant.** A criterion that only they can validate says so, and is marked only with the day on which they did. An item that waits for something outside the backlog is blocked, with the reason, and starts only when they say that the wait is over. The block is not a status, because the item would not know which one to go back to. No tool of the server deletes a record or brings one back: only the command line does, because an assistant must not be able to take a record out of sight.
 
 **xp judges the form, and not the content.** It refuses empty evidence, and cannot tell good evidence from bad. It asks for permanent links to the code in the decisions and in the result, because it can see whether a link names a commit.
 
-**What a person writes by hand is shown, and not refused.** They may leave in the files what xp would not write. xp says what contradicts what, and goes on (ADR-008).
+**What a person writes by hand is shown, and not refused.** They may leave in the files what xp would not write. xp says what contradicts what in the files as they are, and goes on (ADR-008). What it cannot see there, as a box that was ticked without the day of the validation, passes.
 
 ## Consequences
 

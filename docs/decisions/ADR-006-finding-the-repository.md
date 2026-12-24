@@ -6,7 +6,7 @@
 
 ## Context
 
-The records of a project are kept outside the repository of its code (ADR-001), so something has to tie the two. What names a repository is its `origin`, the address of its remote, which is the same in every clone and in every worktree. But xp first has to know in which checkout the person is. At the command line it is the folder where they are. As a server it is less clear, because it is the assistant that starts it, once, and the session may later enter another worktree. Two spikes saw how Claude Code and Codex do it: the process is born in the folder of the session, and neither starts it again when the session changes folder.
+The records of a project are kept outside the repository of its code (ADR-001), so something has to tie the two. What names a repository is its `origin`, the address of its remote, which is the same in every clone and in every worktree. But xp first has to know in which checkout the person is. At the command line it is the folder where they are. As a server it is less clear, because it is the assistant that starts it, once, and the session may later enter another worktree. Two spikes, experiments made to learn before deciding, saw how Claude Code and Codex do it: the process is born in the folder of the session, and neither starts it again when the session changes folder.
 
 The question is: **how does xp know which repository a session is about?**
 
@@ -24,7 +24,7 @@ The question is: **how does xp know which repository a session is about?**
 
 xp takes the folder where it started, asks git for the top of that checkout and for its `origin`, and with the `origin` finds the records. It does this once.
 
-**Seeing one checkout is enough, because xp stays out of its files.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So xp neither reads nor writes them. When an artifact lives in the repository of the code (ADR-002), it answers a path relative to its root, and the assistant, which knows where it is, resolves it there. That is why the server does not have to start again when the session changes worktree.
+**Seeing one checkout is enough, because xp stays out of its files.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So the server neither reads nor writes them, and the command line writes none: `xp setup` only reads there how the assistants and mise are configured. When an artifact lives in the repository of the code (ADR-002), it answers a path relative to its root, and the assistant, which knows where it is, resolves it there. That is why the server does not have to start again when the session changes worktree.
 
 **Without an `origin` there is no answer, and xp invents none.** It refuses, says what is missing and creates nothing. An address may have a credential in it, so it is never shown.
 
