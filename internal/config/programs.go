@@ -80,17 +80,27 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 		return fmt.Errorf("the table [%s] is not written as xp writes it, so nothing was changed; %s", asked.table, byHand)
 	}
 	look := func() error {
-		now, err := contentOf(file)
+		now, err := lookAgain(file)
 		if err == nil && !bytes.Equal(now, content) {
-			return fmt.Errorf("%s was changed while xp was writing it, and was left as it is now", file)
+			return errSavedMeanwhile
 		}
 		return err
 	}
-	if err := replace(file, asked.written, look); err != nil {
+	err = replace(file, asked.written, look)
+	if errors.Is(err, errSavedMeanwhile) {
+		return fmt.Errorf("%s %w", file, errSavedMeanwhile)
+	}
+	if err != nil {
 		return notKept(err)
 	}
 	return nil
 }
+
+// What to write by hand was made from what the file had before the save, and could undo it, so it is not said.
+var errSavedMeanwhile = errors.New("was changed while xp was writing it, so nothing was written; the same command, run again, writes in what is there now")
+
+// lookAgain is a variable so that a test can deny it for a moment, as an antivirus on Windows does.
+var lookAgain = contentOf
 
 // openLock opens what is locked for a folder.
 var openLock = lock.OpenFolder
@@ -204,9 +214,6 @@ func replace(file string, content []byte, look inuse.Look) error {
 	}
 	_, err = beside.Write(content)
 	err = errors.Join(err, beside.Chmod(mode), beside.Sync(), beside.Close())
-	if err == nil {
-		err = look()
-	}
 	if err == nil {
 		err = inuse.Replace(beside.Name(), file, look)
 	}

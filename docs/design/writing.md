@@ -58,7 +58,7 @@ Only a join that a killed command left, or that git already has, because the bra
 
 Such programs hold a file for some tenths of a second, so 2 seconds let them end without making a person wait for one that stays open, which only they can close. A write waits under the lock, so another command waits as long. Trying for as long as the lock is waited for, or for a time that the person sets, was rejected for that reason: they would wait for nothing, with every other command waiting behind the lock.
 
-A save of a record that is found during the wait has the write start again. The second time in one command, xp stops and names the file, so that a file that is saved again and again does not keep the lock taken. A save of the `config.toml` of the host has the write refused at once, with what to write in it by hand. An agent and the folder of a skill are not looked at again during the wait.
+A save of a record that is found during the wait has the write start again. The second time in one command, xp stops and names the file, so that a file that is saved again and again does not keep the lock taken. A save of the `config.toml` of the host has the write refused at once, and the same command, run again, writes in what is there. An agent and the folder of a skill are not looked at again during the wait.
 
 ## The mode of a file on Windows
 
