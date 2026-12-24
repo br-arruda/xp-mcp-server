@@ -20,7 +20,7 @@ The question is: **what proves that a change can enter `master`?**
 
 ## Decision
 
-A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. On Linux they are the same command that a person runs on their machine. They run again on `master`, before a release.
+A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. The lint and the tests on Linux are the same command that a person runs on their machine. They run again on `master`, before a release.
 
 **Three answers are required.** The first is of the lint and the tests on Linux. The second is of the tests on Windows, where no test is left out that Linux does not leave out too. The third is of the analysis of the code by SonarQube Cloud, which reads the coverage of both. The owner's own server made the analysis at first, and was replaced because its address is private and it could show no public badge.
 

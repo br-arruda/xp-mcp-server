@@ -26,7 +26,7 @@ A command is `xp <verb> [type] [flags] <number>`, and reads as a sentence: `xp s
 
 **What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show` and changed with `edit`; a bug, a mark on an acceptance criterion and a block have no verb of their own. So the person learns a few verbs once. The exceptions act on no single record: `backlog`, `sync`, `check`, `setup`.
 
-**Nothing that the person wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer. The questions are for a person at a terminal: `create` with nothing after the type opens a form, `setup` asks what to install, and a write asks about a program that nobody confirmed (ADR-014).
+**Nothing that the person wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer. The questions are for a person at a terminal, as the form of `create story` with nothing after it, or a write when the program that was confirmed is gone or the `PATH` finds another (ADR-014).
 
 **What a command reads is printed as markdown,** which is what the records are made of. It has style at a terminal, and in a pipe it is the plain text. A program asks for JSON or YAML, and for CSV or TSV where the answer is a table ([design](../design/command-line.md)).
 

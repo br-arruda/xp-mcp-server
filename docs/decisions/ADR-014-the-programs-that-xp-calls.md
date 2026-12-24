@@ -6,7 +6,7 @@
 
 ## Context
 
-xp keeps the records of the work in a repository of git, and does it with the `git` that is installed on the machine (ADR-003). Where the person accepted the checks of the records it also runs `pre-commit` (ADR-012), and on Linux and macOS it runs `ps`. So xp starts programs that it did not bring, with the rights of the person, many times a day, and often with nobody looking, since it is the assistant that calls it. The name `git` does not say which file runs: that depends on the `PATH`, which other programs change, and on Windows the system looks first in the folder where one is, which may be a repository that somebody else wrote.
+xp keeps the records of the work in a repository of git, and does it with the `git` that is installed on the machine (ADR-003). Where the person accepted the checks of the records it also runs `pre-commit` (ADR-012), and, where the system has no `/proc`, as macOS, it runs `ps`. So xp starts programs that it did not bring, with the rights of the person, many times a day, and often with nobody looking, since it is the assistant that calls it. The name `git` does not say which file runs: that depends on the `PATH`, which other programs change, and on Windows the system looks first in the folder where one is, which may be a repository that somebody else wrote.
 
 The question is: **who chooses the programs that xp runs?**
 

@@ -6,7 +6,7 @@
 
 ## Context
 
-An assistant uses xp guided by a skill, a set of texts that it reads from a folder of the person, and by two agents, one that writes code and one that reviews it. The skill tells how to use the tools of the server, so the two have to speak of the same thing. Each is in its own place on the machine, and an update of the program does not touch the skill. It was seen what happens when they part: the command line went to a new version in the middle of a session whose skill was the one of before, a command that the skill named was gone, and the assistant had to learn the new rules from the refusals, with nothing to warn of it.
+An assistant uses xp guided by a skill, a set of texts that it reads from a folder of the person, and by two agents, one that writes code and one that reviews it. The skill tells how to use the tools of the server, so the two have to speak of the same thing. Each is in its own place on the machine, and an update of the program did not touch the skill. It was seen what happens when they part: the command line went to a new version in the middle of a session whose skill was the one of before, a command that the skill named was gone, and the assistant had to learn the new rules from the refusals, with nothing to warn of it.
 
 The question is: **how does the skill reach a machine, and stay in step with the program?**
 

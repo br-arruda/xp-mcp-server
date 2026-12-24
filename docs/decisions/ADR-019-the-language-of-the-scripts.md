@@ -20,7 +20,7 @@ The question is: **in what language are the scripts written, so that each one ru
 
 ## Decision
 
-Every script of the project and every task of `mise.toml` is written in nushell. Who runs a task needs only mise and Go, and mise brings the rest. The lint runs in this way on Windows, in the checks of every pull request, because only a run there proves that the tasks start there.
+Every script of the project and every task of `mise.toml` is written in nushell. Who runs a task needs git, mise and Go, and mise brings the rest. The lint runs in this way on Windows, in the checks of every pull request, because only a run there proves that the tasks start there.
 
 The steps of the workflows of GitHub are not tasks, and stay in the shell of their machine.
 

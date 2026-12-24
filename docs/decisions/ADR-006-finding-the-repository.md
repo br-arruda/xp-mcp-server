@@ -24,7 +24,7 @@ The question is: **how does xp know which repository a session is about?**
 
 xp takes the folder where it started, asks git for the top of that checkout and for its `origin`, and with the `origin` finds the records. It does this once.
 
-**Seeing one checkout is enough, because xp stays out of its files.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So the server neither reads nor writes them, and the command line writes none: `xp setup` only reads there how the assistants and mise are configured. When an artifact lives in the repository of the code (ADR-002), it answers a path relative to its root, and the assistant, which knows where it is, resolves it there. That is why the server does not have to start again when the session changes worktree.
+**Seeing one checkout is enough, because xp stays out of its files.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So the server neither reads nor writes them, and the command line writes none: `xp setup` only reads there how the assistants and mise are configured. When an artifact lives in the repository of the code (ADR-002), the server answers a path relative to its root, and the assistant, which knows where it is, resolves it there. That is why the server does not have to start again when the session changes worktree.
 
 **Without an `origin` there is no answer, and xp invents none.** It refuses, says what is missing and creates nothing. An address may have a credential in it, so it is never shown.
 
