@@ -2,16 +2,22 @@ package gitstore_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
+	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -60,6 +66,16 @@ func (j joinOf) solve(t *testing.T, h host) {
 	t.Helper()
 	if j.conflicts {
 		byHand(t, h.root, second, titled("two from laptop"))
+	}
+}
+
+func (j joinOf) checkMergeIsTold(t *testing.T, h host) {
+	t.Helper()
+	if !j.conflicts {
+		return
+	}
+	if out := h.Sync(); out.Concluded || len(out.Conflicts) != 1 || out.Conflicts[0] != h.Path(second) {
+		t.Errorf("Sync() = %+v, want the conflict told before it is concluded", out)
 	}
 }
 
@@ -128,11 +144,13 @@ func blockInAJoin(t *testing.T, h host, file string) (free func()) {
 	}
 }
 
+// syncBlockedAt also sees that nothing of the step that failed is left beside its file.
 func syncBlockedAt(t *testing.T, h host, file string) (out gitstore.Outcome) {
 	t.Helper()
 	t.Run("blocked at "+file, func(t *testing.T) {
 		free := blockInAJoin(t, h, file)
 		out = h.Sync()
+		noFileWrittenFor(t, h.root)
 		free()
 	})
 	return out
@@ -185,6 +203,7 @@ func TestAJoinThatFailsAfterTheBranchHasItStaysAndIsFinishedByTheNextCommand(t *
 			}
 			tell(t, here, &told)
 			test.checkTold(t, told)
+			test.checkMergeIsTold(t, here)
 			test.solve(t, here)
 			test.checkSharedByBoth(t, here, there)
 		})
@@ -266,6 +285,9 @@ func TestAMergeThatAPersonSolvesBeforeTheJoinIsFinishedIsNotOpenedAgain(t *testi
 
 			checkContent(t, here.root, second, titled("two from laptop"))
 			test.checkTold(t, untold(t, here))
+			if !test.withGit {
+				test.checkMergeIsTold(t, here)
+			}
 			test.checkSharedByBoth(t, here, there)
 		})
 	}
@@ -306,4 +328,269 @@ func TestWhatAPersonTakesBackBeforeTheJoinIsFinishedIsAChangeOfTheirs(t *testing
 	there.mustSync(t)
 	checkContent(t, there.root, story, started(before, "laptop"))
 	checkContent(t, there.root, third, titled("three from desk"))
+}
+
+// syncWhileHeld has the person do something while the join waits for a file that another program has open on Windows, which
+// stays open.
+func syncWhileHeld(t *testing.T, h host, file string, meanwhile func()) (out gitstore.Outcome) {
+	t.Helper()
+	t.Run("held at "+file, func(t *testing.T) {
+		t.Cleanup(system.Pretend(true))
+		var once sync.Once
+		defer inuse.HoldWhile(filepath.Join(h.root, ".git", file), math.MaxInt, func() { once.Do(meanwhile) })()
+		out = h.Sync()
+	})
+	return out
+}
+
+func TestAJoinOnWhichAPersonCommitsWhileItWaitsForAFileStays(t *testing.T) {
+	onTop := func(t *testing.T, here host) {
+		here.git(t, "commit", "--quiet", "--allow-empty", "--message", "by hand")
+	}
+	solved := func(t *testing.T, here host) {
+		byHand(t, here.root, second, titled("two from laptop"))
+		here.git(t, "commit", "--quiet", "--all", "--message", "solved")
+	}
+	for name, test := range map[string]struct {
+		joinOf
+		file    string
+		commits func(*testing.T, host)
+	}{
+		"over a join, for the notices":                  {joinOf{renumbers: true}, "xp-notices", onTop},
+		"over a join, for what was kept of it":          {joinOf{renumbers: true}, "xp-joining", onTop},
+		"a merge that they solve":                       {joinOf{renumbers: true, conflicts: true}, "xp-notices", solved},
+		"a merge that they solve, with no branch moved": {joinOf{conflicts: true}, "xp-notices", solved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, there := test.hosts(t)
+
+			out := syncWhileHeld(t, here, test.file, func() { test.commits(t, here) })
+
+			if !strings.Contains(out.Reason, "the next command of xp finishes it") {
+				t.Errorf("Sync() = %+v, want it to say that the next command finishes the join", out)
+			}
+			test.checkRecords(t, here)
+			mustFinish(t, here)
+			test.checkTold(t, untold(t, here))
+			test.checkSharedByBoth(t, here, there)
+		})
+	}
+}
+
+func TestAMergeOfThePersonIsNotTakenForTheOneOfAJoin(t *testing.T) {
+	join := joinOf{renumbers: true, conflicts: true}
+	here, there := join.hosts(t)
+	here.git(t, "switch", "--quiet", "--create", "mine", "HEAD~1")
+	byHand(t, here.root, second, titled("two of mine"))
+	here.git(t, "commit", "--quiet", "--all", "--message", "mine")
+	here.git(t, "switch", "--quiet", "main")
+	syncBlockedAt(t, here, "MERGE_MSG")
+	here.git(t, "reset", "--quiet", "--hard")
+	gitWithConflict(t, here, "merge", "mine")
+
+	mustFinish(t, here)
+
+	if at, mine := here.git(t, "rev-parse", "MERGE_HEAD"), here.git(t, "rev-parse", "mine"); at != mine {
+		t.Errorf("the merge that is open is of %s, want the one of the person, %s", at, mine)
+	}
+	byHand(t, here.root, second, titled("two of mine"))
+	if out := here.Sync(); len(out.Conflicts) != 1 {
+		t.Errorf("Sync() = %+v, want the merge of the person concluded, and the one of the join opened", out)
+	}
+	join.checkRecords(t, here)
+	join.solve(t, here)
+	join.checkSharedByBoth(t, here, there)
+}
+
+// Such a conflict has no commit that is being merged, and may be of the very same versions.
+func TestAConflictOfAnotherCommandOfGitIsNotTakenForTheOneOfAJoin(t *testing.T) {
+	join := joinOf{renumbers: true, conflicts: true}
+	for _, picked := range []string{"mine", "origin/main"} {
+		t.Run(picked, func(t *testing.T) {
+			here, there := join.hosts(t)
+			here.git(t, "switch", "--quiet", "--create", "mine", "HEAD~1")
+			byHand(t, here.root, second, titled("two of mine"))
+			here.git(t, "commit", "--quiet", "--all", "--message", "mine")
+			here.git(t, "switch", "--quiet", "main")
+			syncBlockedAt(t, here, "MERGE_MSG")
+			here.git(t, "reset", "--quiet", "--hard")
+			gitWithConflict(t, here, "cherry-pick", picked)
+
+			mustFinish(t, here)
+
+			if here.IsMerging() {
+				t.Error("a merge is open, want only the conflict of the person")
+			}
+			byHand(t, here.root, second, titled("two of mine"))
+			here.git(t, "commit", "--quiet", "--all", "--message", "picked")
+			if out := here.Sync(); len(out.Conflicts) > 0 {
+				join.solve(t, here)
+			}
+			here.mustSync(t)
+			there.mustSync(t)
+			checkSame(t, here, there)
+			join.checkRecords(t, there)
+		})
+	}
+}
+
+func gitWithConflict(t *testing.T, h host, command, commit string) {
+	t.Helper()
+	git := exec.Command("git", "-c", "user.name=test", "-c", "user.email=test@example.com", command, commit)
+	git.Dir = h.root
+	if said, err := git.CombinedOutput(); err == nil || h.git(t, "ls-files", "--unmerged") == "" {
+		t.Fatalf("git %s %s: %v, %s, want a conflict", command, commit, err, said)
+	}
+}
+
+func TestAConflictWithNoMarksIsToldBeforeItIsConcludedWhoeverFinishesTheJoin(t *testing.T) {
+	for _, renumbers := range []bool{true, false} {
+		for _, reads := range []bool{true, false} {
+			t.Run(fmt.Sprintf("renumbers %v, read first %v", renumbers, reads), func(t *testing.T) {
+				here, there, _ := twoHosts(t)
+				there.git(t, "rm", "--quiet", "acme/repo/"+second)
+				there.git(t, "commit", "--quiet", "--message", "taken out")
+				mustWrite(t, here.Store, "change", second, titled("two from laptop"))
+				if renumbers {
+					mustWrite(t, there.Store, "create", third, titled("three from desk"))
+					mustWrite(t, here.Store, "create", third, titled("three from laptop"))
+				}
+				there.mustExchange(t)
+				// With no other notice, only this file is of a join that a command has still to finish.
+				if out := syncBlockedAt(t, here, "xp-joining"); len(out.Conflicts) != 0 || !here.IsMerging() {
+					t.Fatalf("Sync() = %+v, want the merge opened and not told", out)
+				}
+				if reads {
+					mustFinish(t, here)
+				}
+
+				out := here.Sync()
+
+				if out.Concluded || len(out.Conflicts) != 1 || out.Conflicts[0] != here.Path(second) || !strings.Contains(out.Reason, "story 2 of sample changed here and on another host") {
+					t.Errorf("Sync() = %+v, want the conflict told and the merge open", out)
+				}
+				if out := here.mustSync(t); !out.Concluded {
+					t.Errorf("Sync() = %+v, want the merge concluded", out)
+				}
+				there.mustSync(t)
+				checkSame(t, here, there)
+			})
+		}
+	}
+}
+
+func TestAConflictThatAPersonMeetsInPlaceOfAJoinThatWasKilledStaysAsItIsAndTellsNothing(t *testing.T) {
+	for name, test := range map[string]struct {
+		joinOf
+		command string
+	}{
+		"merge, for a join":                     {joinOf{renumbers: true}, "merge"},
+		"merge, for a merge to solve":           {joinOf{renumbers: true, conflicts: true}, "merge"},
+		"cherry-pick, for a merge to solve":     {joinOf{renumbers: true, conflicts: true}, "cherry-pick"},
+		"cherry-pick, for no branch that moves": {joinOf{conflicts: true}, "cherry-pick"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, there := test.hosts(t)
+			// One commit with what conflicts and what does not, so that the person gets a part of the join.
+			byHand(t, there.root, second, titled("two again from desk"))
+			byHand(t, there.root, "sample/it01/S009.md", titled("nine from desk"))
+			there.git(t, "add", "--all")
+			there.git(t, "commit", "--quiet", "--message", "both")
+			there.mustSync(t)
+			t.Run("killed", func(t *testing.T) {
+				gittest.BeforeGit(t, beforeTheBranch, standin.KillTheCaller)
+				if err := syncProcess(here, remoteOf(t, here)).Run(); err == nil {
+					t.Fatal("the command was not killed")
+				}
+			})
+			here.git(t, "reset", "--quiet", "--hard")
+			here.git(t, "clean", "-f", "-d", "--quiet")
+			gitWithConflict(t, here, test.command, "origin/main")
+			was := here.git(t, "rev-parse", "HEAD") + here.git(t, "status", "--porcelain")
+
+			mustFinish(t, here)
+
+			if told := untold(t, here); len(told.Renumbered)+len(told.Started) != 0 {
+				t.Errorf("Untold() = %+v, want nothing of a join that git does not have", told)
+			}
+			if now := here.git(t, "rev-parse", "HEAD") + here.git(t, "status", "--porcelain"); now != was {
+				t.Errorf("git is at %q, want what the person left, %q", now, was)
+			}
+		})
+	}
+}
+
+func TestAMergeThatMovesNoBranchAndThatAPersonLeavesIsToldOnlyWhenItIsOpenedAgain(t *testing.T) {
+	join := joinOf{conflicts: true}
+	here, _ := join.hosts(t)
+	syncBlockedAt(t, here, "xp-notices")
+	here.git(t, "merge", "--abort")
+	here.git(t, "commit", "--quiet", "--allow-empty", "--message", "by hand")
+
+	mustFinish(t, here)
+
+	if told := untold(t, here); len(told.Started) != 0 {
+		t.Errorf("Untold() = %+v, want nothing of a join that git does not have", told)
+	}
+	here.Sync()
+	join.checkTold(t, untold(t, here))
+}
+
+func TestAJoinStaysWhenGitCannotSayWhetherItHasIt(t *testing.T) {
+	join := joinOf{renumbers: true}
+	here, there := join.hosts(t)
+	t.Run("failed", func(t *testing.T) {
+		free := blockInAJoin(t, here, "xp-notices")
+		gittest.BeforeGit(t, "merge-base --is-ancestor", func(call *standin.Call) standin.Then {
+			if _, err := os.Stat(filepath.Join(here.root, ".git", "xp-notices", "held")); err != nil {
+				return standin.GoOn
+			}
+			return standin.Fail("out of memory\n", 128)(call)
+		})
+		here.Sync()
+		free()
+	})
+	join.checkRecords(t, here)
+
+	mustFinish(t, here)
+
+	join.checkTold(t, untold(t, here))
+	join.checkSharedByBoth(t, here, there)
+}
+
+// Git drops in time what is in no branch.
+func TestAJoinThatWasKilledAndThatGitDroppedStopsNoCommand(t *testing.T) {
+	here, there := joinOf{renumbers: true}.hosts(t)
+	t.Run("killed", func(t *testing.T) {
+		gittest.BeforeGit(t, beforeTheBranch, standin.KillTheCaller)
+		if err := syncProcess(here, remoteOf(t, here)).Run(); err == nil {
+			t.Fatal("the command was not killed")
+		}
+	})
+	here.git(t, "reset", "--quiet", "--hard")
+	here.git(t, "clean", "-f", "-d", "--quiet")
+	here.git(t, "prune", "--expire=now")
+
+	mustFinish(t, here)
+
+	joinOf{renumbers: true}.checkSharedByBoth(t, here, there)
+}
+
+func TestTheFilesOfAMergeThatAnotherProgramHasOpenForAMomentOnWindowsAreWaitedFor(t *testing.T) {
+	for _, file := range []string{"xp-joining", "MERGE_MSG"} {
+		t.Run(file, func(t *testing.T) {
+			here, _ := joinOf{conflicts: true}.hosts(t)
+			place := filepath.Join(here.root, ".git", file)
+			if file == "MERGE_MSG" {
+				saves(t, place, "of an earlier merge")()
+			}
+			t.Cleanup(system.Pretend(true))
+			waited := false
+			t.Cleanup(inuse.HoldWhile(place, 3, func() { waited = true }))
+
+			if out := here.Sync(); len(out.Conflicts) != 1 || !waited {
+				t.Errorf("Sync() = %+v and the file was waited for: %v, want the merge opened after a wait", out, waited)
+			}
+		})
+	}
 }
