@@ -52,7 +52,8 @@ An ADR is one decision, with one set of alternatives and one of consequences. A 
 - **Decision:** prose led by the idea of the model that won, from which the rest follows. A list of small decisions shows the parts and hides the whole.
 - **How the decision is met** stays out of the ADR: the steps, the cases, the measurements of the implementation, and what was weighed inside the model that won, which is no alternative here. The code and its tests already tell most of it, and it is written nowhere else.
 - **A design document** is the exception, and one more text to keep true: avoid it. Write one only when the subject took much investigation, trial and fine adjustment to come out right, so that who changes it without knowing that would go through it all again. It goes in `design/` beside the directory of decisions (`docs/design/`), unless the project has another place, and the ADR links it at the sentence that it supports.
-- **Size:** there is no limit of lines. The ADR keeps to the decision, and is understood without opening the design document.
+- **Reader:** someone who knows nothing of the project understands the ADR at the first reading, with no other document open. Say who and what you speak of, instead of leaving it to be guessed, and explain in a few words, where it first appears, what only who took part knows. Not "It is how the import worked, and they lost orders", but "It is how the import of orders worked until version 2, and the shops lost orders". This takes a few words more, not a longer text, and what any programmer knows is not explained.
+- **Size:** there is no limit of lines, but the ADR keeps to the decision.
 - **Lines:** a paragraph is one line in the file, and so is an item of a list; where it wraps is for the editor to say.
 
 Test the draft, and correct what fails:
@@ -60,6 +61,7 @@ Test the draft, and correct what fails:
 - Can the question be said in one sentence, without joining two? If not, split the decision.
 - Is each alternative an answer to that question? One that answers how to build the model that won is not.
 - For each sentence of the decision: would the decision be another if it said something else? If not, it is implementation, or a restriction, which goes to the consequences.
+- Would someone new to the project have to guess who or what a sentence speaks of? If so, name it there.
 
 ```markdown
 # ADR-NNN — <short title>
