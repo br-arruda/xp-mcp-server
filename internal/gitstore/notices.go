@@ -17,6 +17,8 @@ type Notices struct {
 	Renumbered []Renumbered
 	Started    []AlreadyStarted
 	Created    bool
+	// The last join whose notices were left here, so that they are not told again when the command that finishes it leaves them once more.
+	Join string `json:",omitempty"`
 }
 
 func (n Notices) isEmpty() bool { return len(n.Renumbered)+len(n.Started) == 0 && !n.Created }
@@ -50,20 +52,24 @@ func (s Store) Told(told Notices) error {
 		untold.Renumbered = slices.DeleteFunc(untold.Renumbered, func(one Renumbered) bool { return slices.Contains(told.Renumbered, one) })
 		untold.Started = slices.DeleteFunc(untold.Started, func(one AlreadyStarted) bool { return slices.Contains(told.Started, one) })
 		untold.Created = untold.Created && !told.Created
-		if untold.isEmpty() {
+		if _, unfinished := os.Lstat(w.git(joinFile)); untold.isEmpty() && unfinished != nil {
 			return os.RemoveAll(w.git(noticesFile))
 		}
 		return w.leave(noticesFile, untold)
 	})
 }
 
-// leaveToTell may be given the same again, by the command that finishes a join.
+// leaveToTell may be given the same again, by the command that finishes a join, also after they were told.
 func (w writer) leaveToTell(found Notices) error {
 	if found.isEmpty() {
 		return nil
 	}
 	// A file that cannot be read would stop each join from here on.
 	untold, _ := w.Untold()
+	if found.Join != "" && found.Join == untold.Join {
+		return nil
+	}
+	untold.Join = found.Join
 	untold.Created = untold.Created || found.Created
 	for _, one := range found.Renumbered {
 		if !slices.Contains(untold.Renumbered, one) {
