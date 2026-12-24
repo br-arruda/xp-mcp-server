@@ -16,7 +16,7 @@ The question is: **what happens to who uses something that goes away?**
 
 **It goes, and the notes of the release tell.** It costs nothing. Rejected as an answer in itself: nobody reads the notes before the command fails.
 
-**It goes at once.** What was removed is refused like any word that xp does not know, with the usage of the command. **Chosen** by the owner, because it keeps the program small, and because the skill, which is what an assistant follows, comes with the program (ADR-018).
+**It goes at once.** What was removed is refused, and nothing goes on working in its place. **Chosen** by the owner, because it keeps the program small, and because the skill, which is what an assistant follows, comes with the program (ADR-018).
 
 ## Decision
 
