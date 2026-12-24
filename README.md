@@ -735,19 +735,7 @@ on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, and the file of thei
 release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
 records it writes.
 
-**What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
-away still works in the release that announces it, with a warning that names what takes its place and the release that
-removes it, the next one. At the command line the warning goes to the standard error, also with `--output json`, `yaml`,
-`csv` or `tsv`, and the help of the command or the flag says it too, as in:
-
-```text
-xp: Warning: --old goes away in xp 1.4.0; use --new in its place
-```
-
-The server says it in `deprecation_notices` of each answer of that tool, as a line of each of its refusals, which are text,
-and first in its description. A field
-of the records changes only with a new model of the records ([Two machines](#two-machines)), whose numbering is apart from
-that of the releases: a change in how releases are numbered changes no model.
+**What goes away is gone at once.** A command, a flag or a tool of the server that goes away is removed with no release in between and no warning, and is then refused like any word that `xp` does not know ([ADR-020](docs/decisions/ADR-020-what-goes-away.md)). A field of the records changes only with a new model of the records ([Two machines](#two-machines)), which loses nothing that a person wrote.
 
 ## Checking the code
 
