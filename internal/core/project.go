@@ -168,16 +168,33 @@ func (w Workspace) chooseProject(label string) (string, error) {
 	}
 	switch len(labels) {
 	case 0:
-		var folders []string
-		for _, place := range places {
-			folders = append(folders, w.storeIn(place).Path())
-		}
-		return "", fmt.Errorf("there is no project in this repository, whose records would be in %s; create one first", strings.Join(folders, " or "))
+		return "", w.refuseWithoutProject(places)
 	case 1:
 		return labels[0], nil
 	default:
 		return "", fmt.Errorf("there is more than one project in this repository; give the label of one of %s", quoted(labels))
 	}
+}
+
+func (w Workspace) refuseWithoutProject(places []config.Place) error {
+	var folders []string
+	for _, place := range places {
+		folders = append(folders, w.storeIn(place).Path())
+	}
+	next := "create one first"
+	switch {
+	case slices.ContainsFunc(places, w.mayLackWhatIsRemote):
+		next = "create one only after what is on the remote is here"
+	case slices.ContainsFunc(places, func(place config.Place) bool { return place.Remote == "" }):
+		next = "if another machine has the records, bring them by naming their remote, as " +
+			"https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"
+	}
+	return fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)
+}
+
+func (w Workspace) mayLackWhatIsRemote(place config.Place) bool {
+	last := w.exchanges.last[place]
+	return last.Reason != "" && !last.ByHand
 }
 
 func quoted(labels []string) string {

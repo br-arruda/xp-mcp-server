@@ -14,9 +14,14 @@ The xp MCP server keeps the work in progress as markdown files in a git reposito
 
 ## A new project
 
-When `read_backlog` answers that there is no project, ask the user for a short label for the initiative and call `create_project`. On a new machine it first answers which programs it found: ask the user whether they are right, and give them in `programs` only with their yes. When there is more than one, the refusal lists them: ask which, and pass `project` in every call from then on. Never pick one yourself.
+When `read_backlog` answers that there is no project, another machine may have the records, and a project created here would start a second backlog beside them. With a `remote` in `~/.config/xp/config.toml`, the server has already looked there: do what its refusal says. Without one, look, with no question, for stories or a backlog named in the history of the code, merges included, and in its documents. Then ask the user, in one question that says what you found, whether they already use xp for this project elsewhere and, if so, what the address of the repository of the records is and whether you may write it in that file. Never guess an address, and list their private repositories only if they agree.
 
-Then, before any other decision, follow "Whether the project uses ADRs, and how" in [decisions.md](decisions.md): the repository may already have the answer.
+- **The records exist:** create no project. With the user's yes, write `remote = "<address>"` in that file, above any table and keeping the rest, and call `read_backlog` again, which brings them. When they have no remote yet, or do not come, follow [Two machines](https://github.com/br-arruda/xp-mcp-server#two-machines) of the README.
+- **There are none:** ask the user for a short label for the initiative and call `create_project`. On a new machine it first answers which programs it found: ask the user whether they are right, and give them in `programs` only with their yes.
+
+When there is more than one project, the refusal lists them: ask which, and pass `project` in every call from then on. Never pick one yourself.
+
+After creating a project, before any other decision, follow "Whether the project uses ADRs, and how" in [decisions.md](decisions.md): the repository may already have the answer.
 
 **`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup` prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which also prints what its hooks do and download: show that, and run `xp setup --only hooks --accept-hooks` only after a yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept for them.
 
