@@ -4,46 +4,24 @@ Supports [ADR-010](../decisions/ADR-010-releases.md).
 
 ## What the job release runs
 
-The job `release` has no clone, and runs no code of the repository and no tool that the repository names
-([ADR-010](../decisions/ADR-010-releases.md)), only `actions/download-artifact`, pinned by
-commit, and the shell, `sha256sum`, `tar` and `gh` of the image of the runner, which are trusted as GitHub's.
+The job `release` has no clone, and runs no code of the repository and no tool that the repository names ([ADR-010](../decisions/ADR-010-releases.md)), only `actions/download-artifact`, pinned by commit, and the shell, `sha256sum`, `tar` and `gh` of the image of the runner, which are trusted as GitHub's.
 
 ## What the job build takes
 
-The job `build` clones the commit that `check` tested in the same run
-([ADR-010](../decisions/ADR-010-releases.md)). It takes nothing from a cache, which another job
-saves after it ran the tests and the linter, and which would be used as it is: the modules are downloaded on every run,
-and Go compares each with `go.sum`; GoReleaser and svu are downloaded on every run, and mise compares each with
-`mise.lock`; every package is compiled again.
+The job `build` clones the commit that `check` tested in the same run ([ADR-010](../decisions/ADR-010-releases.md)). It takes nothing from a cache, which another job saves after it ran the tests and the linter, and which would be used as it is: the modules are downloaded on every run, and Go compares each with `go.sum`; GoReleaser and svu are downloaded on every run, and mise compares each with `mise.lock`; every package is compiled again.
 
 ## The files that build hands over
 
-The job `build` hands over to `release` every file that the checksums name, so that a tag from before the zip, built
-later, is published with the files that its own configuration made.
+The job `build` hands over to `release` every file that the checksums name, so that a tag from before the zip, built later, is published with the files that its own configuration made.
 
 ## The job release run again
 
-A release that fails leaves no tag ([ADR-010](../decisions/ADR-010-releases.md)). The job
-`release` run again does one of three things with each version that it was handed. With no release of that version, it
-publishes the files that it was handed. With a release of the commit that its run built, it passes over it and goes on
-to the next. With a release of another commit, which the run of another push published, it fails and says to run all the
-jobs of the run again; those compute what is left to release, a later version or nothing. It reads the commit of the tag
-on GitHub, and not the target that the release says, which is `master` for the releases made at first.
+A release that fails leaves no tag ([ADR-010](../decisions/ADR-010-releases.md)). The job `release` run again does one of three things with each version that it was handed. With no release of that version, it publishes the files that it was handed. With a release of the commit that its run built, it passes over it and goes on to the next. With a release of another commit, which the run of another push published, it fails and says to run all the jobs of the run again; those compute what is left to release, a later version or nothing. It reads the commit of the tag on GitHub, and not the target that the release says, which is `master` for the releases made at first.
 
 ## A tag left with no release
 
-A tag left with no release some other way is still published first: the next run of the job `build`, with all the jobs
-of the same run again or with a later push, builds the latest tag, when it has no release, before the new version, from
-the commit of the tag, which a later push did not test. It reads the configuration of that tag, so one that can never be
-built stops every later run until it is deleted on GitHub. A draft does not count as a release: `gh` deletes its own
-when the sending fails, a job stopped in the middle may leave one, the next run publishes a new release beside it, and
-the draft is deleted by hand.
+A tag left with no release some other way is still published first: the next run of the job `build`, with all the jobs of the same run again or with a later push, builds the latest tag, when it has no release, before the new version, from the commit of the tag, which a later push did not test. It reads the configuration of that tag, so one that can never be built stops every later run until it is deleted on GitHub. A draft does not count as a release: `gh` deletes its own when the sending fails, a job stopped in the middle may leave one, the next run publishes a new release beside it, and the draft is deleted by hand.
 
 ## The runs of the pushes to master
 
-The runs of the pushes to `master` share one group of the workflow
-([ADR-010](../decisions/ADR-010-releases.md)). None is cancelled while it waits, up to a hundred
-(`queue: max`); without it GitHub keeps one waiting and cancels it when a later one arrives. GitHub does not promise the
-order in which the runs that wait start, and nothing here depends on it: a run computes its version from the tags that
-exist when it runs, and one that starts after the run of a later commit finds its commits released, and releases
-nothing. The run of a pull request has a group of its own and waits for none.
+The runs of the pushes to `master` share one group of the workflow ([ADR-010](../decisions/ADR-010-releases.md)). None is cancelled while it waits, up to a hundred (`queue: max`); without it GitHub keeps one waiting and cancels it when a later one arrives. GitHub does not promise the order in which the runs that wait start, and nothing here depends on it: a run computes its version from the tags that exist when it runs, and one that starts after the run of a later commit finds its commits released, and releases nothing. The run of a pull request has a group of its own and waits for none.

@@ -1,28 +1,20 @@
 # xp-mcp-server
 
-This document holds the vision and the architecture of the project. The rules every agent follows
-are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
+This document holds the vision and the architecture of the project. The rules every agent follows are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
 # Vocabulary
 
 - **Repository:** the git repository of the code, identified by its `origin`.
-- **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository
-  of their own, outside the checkout.
+- **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own, outside the checkout.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
-- **Project:** an initiative with a life cycle, recorded inside a repository. A repository may
-  have several, at the same time or in sequence.
-- **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes
-  out of a planning game. The skill also keeps one for the spikes that come before any planning.
+- **Project:** an initiative with a life cycle, recorded inside a repository. A repository may have several, at the same time or in sequence.
+- **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game. The skill also keeps one for the spikes that come before any planning.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
-- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings.
-  It is an item of an iteration, next to the stories, and not a kind of story.
-- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its
-  **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others.
-- **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the
-  way, with the reason, and what came out.
+- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings. It is an item of an iteration, next to the stories, and not a kind of story.
+- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others.
+- **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the way, with the reason, and what came out.
 - **Item:** a story, a spike or a bug.
-- **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md`, 74 for
-  `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
+- **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md`, 74 for `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
 - **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
 - **Blocked:** an open item, pending or in progress, that waits for something outside the backlog, with the reason.
 
@@ -30,31 +22,20 @@ are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](dec
 
 ## Problem
 
-Assistants that follow the XP methodology through skills written for files keep every record in
-markdown files inside the repository. The backlog and the history grow without bound, the
-assistant loads the whole file to change one status, and the backlog is touched by two out of
-every three commits.
+Assistants that follow the XP methodology through skills written for files keep every record in markdown files inside the repository. The backlog and the history grow without bound, the assistant loads the whole file to change one status, and the backlog is touched by two out of every three commits.
 
 Measurements from projects that use the methodology:
 
-- In one of them, the backlog is 224 KB and was changed in 249 of the 369 commits on the main
-  branch.
-- In another, the backlog is 83 KB and was changed in 1,332 of the 5,179 commits, and the history
-  of closed iterations adds up to 1.7 MB in 133 files.
+- In one of them, the backlog is 224 KB and was changed in 249 of the 369 commits on the main branch.
+- In another, the backlog is 83 KB and was changed in 1,332 of the 5,179 commits, and the history of closed iterations adds up to 1.7 MB in 133 files.
 
 ## Solution
 
-An MCP server and a command line keep the records of the work in progress (iterations, stories,
-spikes and bugs, with status, dates, priority, dependencies and their prose) as markdown files in a git
-repository of their own, read and updated one item at a time. Each change is a commit. The person may
-write the same files with any editor. With a remote, the records follow the person to other machines,
-and work goes on with no network. What governs the code (decisions, contracts and the project document)
-stays in files inside the repository of the code.
+An MCP server and a command line keep the records of the work in progress (iterations, stories, spikes and bugs, with status, dates, priority, dependencies and their prose) as markdown files in a git repository of their own, read and updated one item at a time. Each change is a commit. The person may write the same files with any editor. With a remote, the records follow the person to other machines, and work goes on with no network. What governs the code (decisions, contracts and the project document) stays in files inside the repository of the code.
 
 ## Users
 
-AI assistants running the skill that ships with the server. The people who use the methodology:
-today the author; later, anyone who wants to try it.
+AI assistants running the skill that ships with the server. The people who use the methodology: today the author; later, anyone who wants to try it.
 
 ## Goals
 
@@ -66,10 +47,8 @@ today the author; later, anyone who wants to try it.
 
 - The records live on each machine, outside the checkout, and every command works with no network.
 - Every record can be read and corrected in the user's own editor.
-- The records are exchanged only with the remote the user gives, which may be private while the code is
-  public.
-- Only one repository of the author takes part as the pilot; the other reference projects are
-  for comparison and are not modified.
+- The records are exchanged only with the remote the user gives, which may be private while the code is public.
+- Only one repository of the author takes part as the pilot; the other reference projects are for comparison and are not modified.
 - Others: to be defined.
 
 ## Out of scope
@@ -81,72 +60,56 @@ today the author; later, anyone who wants to try it.
 
 ## System type
 
-A single local program with no network service and two modes: an MCP server over standard input
-and output, started by the assistant, and a command line. It runs the `git` of the machine. A skill
-ships with it and tells the assistant how to use the server.
+A single local program with no network service and two modes: an MCP server over standard input and output, started by the assistant, and a command line. It runs the `git` of the machine. A skill ships with it and tells the assistant how to use the server.
 
 ## Layers
 
 ### MCP server
+
 - **Technology:** Go, with the official MCP SDK.
 - **Runs on:** a process started by the assistant on the user's machine.
-- **Responsibility:** expose the core operations as typed tools, except deleting and recovering
-  a record, listing the projects of the repository or the items across iterations, checking the
-  records with one command, and writing a whole file or a folder, which only the command line
-  offers.
+- **Responsibility:** expose the core operations as typed tools, except deleting and recovering a record, listing the projects of the repository or the items across iterations, checking the records with one command, and writing a whole file or a folder, which only the command line offers.
 - **Talks to:** the assistant, over standard input and output; the core.
 
 ### Command line
+
 - **Technology:** Go, in the same binary.
 - **Runs on:** the user's terminal.
-- **Responsibility:** give the person at the terminal what the tools give the assistant, over the
-  same records and under the same rules (list, show, check, create, edit, move, change status, close
-  and sync), in text made for reading, JSON or YAML, and the lists in CSV or TSV; delete and recover a record, which the MCP
-  server does not; change the project settings; say which build it is and install the skill it
-  carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
+- **Responsibility:** give the person at the terminal what the tools give the assistant, over the same records and under the same rules (list, show, check, create, edit, move, change status, close and sync), in text made for reading, JSON or YAML, and the lists in CSV or TSV; delete and recover a record, which the MCP server does not; change the project settings; say which build it is and install the skill it carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
 - **Talks to:** the core.
 
 ### Skill
-- **Technology:** markdown, in `skills/`, carried inside the binary and installed in the
-  assistant by `xp setup`.
+
+- **Technology:** markdown, in `skills/`, carried inside the binary and installed in the assistant by `xp setup`.
 - **Runs on:** the context of the assistant, when it works in a repository that has the server.
-- **Responsibility:** carry the procedures of the methodology (vision, architecture, refinement,
-  planning game, the TDD cycle, review, decisions, contract and closing) and say where each
-  record lives and how to use the server. It stands by itself, depending on no other skill, and
-  follows the server one iteration at a time.
+- **Responsibility:** carry the procedures of the methodology (vision, architecture, refinement, planning game, the TDD cycle, review, decisions, contract and closing) and say where each record lives and how to use the server. It stands by itself, depending on no other skill, and follows the server one iteration at a time.
 - **Talks to:** the assistant, which then calls the tools of the MCP server.
 
 ### Core
+
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the repository once, at start, from the working directory and the
-  git `origin`; choose the project by its label, or the only one; enforce the methodology's
-  invariants; compute the order and what is next; say what a person has to correct in which file; and
-  resolve the places of the artifacts, relative to the repository root when they are inside it.
-- **Talks to:** the records, through the store; the `config.toml` of the host, where it writes only what the
-  person confirms.
+- **Responsibility:** identify the repository once, at start, from the working directory and the git `origin`; choose the project by its label, or the only one; enforce the methodology's invariants; compute the order and what is next; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the repository root when they are inside it.
+- **Talks to:** the records, through the store; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
+
 - **Technology:** markdown with YAML front matter, in a git repository, through the `git` program.
-- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder
-  for each project: `<organization>/<repository>/<project>/`.
-- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by
-  hand; send the records to the remote and join what other hosts wrote, item by item, with conflicts
-  left for the person.
+- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project: `<organization>/<repository>/<project>/`.
+- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records to the remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
 ### Delivery
+
 - **Technology:** GitHub Actions, the Sonar scan action, GoReleaser and `svu`.
 - **Runs on:** GitHub's runners, on every pull request and on every push to `master`.
-- **Responsibility:** run the checks a person runs and the Sonar analysis; from `master`, when
-  the commits bring a `feat` or a `fix`, compute the version, tag it and publish the release
-  with its archives, checksums and notes (ADR-010).
+- **Responsibility:** run the checks a person runs and the Sonar analysis; from `master`, when the commits bring a `feat` or a `fix`, compute the version, tag it and publish the release with its archives, checksums and notes (ADR-010).
 - **Talks to:** GitHub and SonarQube Cloud.
 
 ### Files of the code
+
 - **Technology:** markdown, in ordinary files.
-- **Runs on:** folders of the repository of the code, or of the project among the records, as its settings
-  say.
+- **Runs on:** folders of the repository of the code, or of the project among the records, as its settings say.
 - **Responsibility:** keep what governs the code: the project document, decisions and contracts.
 - **Talks to:** the core never touches them; the skills and the user read and write them directly.
 

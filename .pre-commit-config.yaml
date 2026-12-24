@@ -26,6 +26,26 @@ repos:
       # This repository is public: a secret that reaches a commit is published at the push.
       - id: gitleaks
 
+  # The rules are in `.markdownlint.yaml`, which the editor reads too.
+  - repo: https://github.com/rvben/rumdl-pre-commit
+    rev: v0.4.4
+    hooks:
+      - id: rumdl-check
+        args:
+          # The cache would be a folder in the checkout.
+          - --no-cache
+          - --fix
+          # Only what changes no more than the space between the parts of a text is corrected; of the rest the hook complains.
+          # Without MD058, a table right under a paragraph of an item of a list may be joined to it, and is lost.
+          - --fixable=MD012,MD013,MD022,MD032,MD047,MD058
+          # A paragraph in one line is asked here because the MD013 of the editor cannot ask it, and is off in the file.
+          - --config=MD013.enabled=true
+          - --config=MD013.line-length=0
+          - --config=MD013.reflow=true
+          - --config=MD013.reflow-mode="normalize"
+          # Without it, a line that holds nothing but a link stays apart from its paragraph.
+          - --config=MD013.strict=true
+
   # The lint is the mise task `mise run check` runs, so both use the version pinned in `mise.toml`.
   # It checks the whole module and always runs: a deletion or a rename passes no file to a hook yet
   # can break the build. The tests run in GitHub Actions.

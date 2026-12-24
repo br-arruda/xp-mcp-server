@@ -1,8 +1,20 @@
-# The rules of the markdown of this repository, which the editor reads too. https://github.com/DavidAnson/markdownlint
+# The rules of the markdown of this repository, which the hook before a commit and the editor both read. https://github.com/DavidAnson/markdownlint
 
-# A paragraph is one line, and so is the text of an item of a list: where a line wraps is of the editor that shows it.
+# A paragraph is one line, and so is the text of an item of a list: where a line wraps is of the editor that shows it. The rule knows only a longest length, so it is off here, and the hook turns on its own form of it, which joins the lines.
 MD013: false
 
-# The topics of a decision have the same parts under the same names, so only two headings of one parent may not be equal.
-MD024:
-  siblings_only: true
+# The vision and the architecture are parts of docs/project.md under headings of the first level, as the skill lays out.
+MD025: false
+
+# In `# xp: ` the space at the end is part of what is quoted.
+MD038: false
+
+# The text of an agent in skills/agents is an instruction, with no heading.
+MD041:
+  allow_preamble: true
+
+# How the pipes of a table are spaced is of who writes it, and shows nowhere.
+MD060: false
+
+# Only the hook has this rule. Programs read the front matter of a skill and of an agent, and what comes right after it is what the assistant is told.
+MD071: false

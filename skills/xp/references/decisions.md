@@ -1,10 +1,6 @@
 # Decisions (ADR)
 
-Record a decision when a technical choice was made and someone changing the code later needs
-to know it and why. The context, the alternatives and the reasons come from the user and from
-what was verified: **do not invent them**; ask one thing at a time, and use what was already
-confirmed. If the decision still has to be taken, rather than recorded, go back to the
-refinement or the architecture.
+Record a decision when a technical choice was made and someone changing the code later needs to know it and why. The context, the alternatives and the reasons come from the user and from what was verified: **do not invent them**; ask one thing at a time, and use what was already confirmed. If the decision still has to be taken, rather than recorded, go back to the refinement or the architecture.
 
 A choice that shapes nothing else, such as that of most libraries, needs no ADR: it goes with its reason in its layer of the architecture, or in the design document of the decision that it follows from.
 
@@ -46,8 +42,7 @@ What is outside `<` and `>` is in every ADR exactly so, its names in the languag
 2. Recover from the context why the question came up, the alternatives and the reasons, the consequences and the restrictions. Ask only what is missing for a faithful record: an alternative that nothing shows to have been weighed is asked about, and when there was only one way, the ADR says so.
 3. Write it as the next section says, with the template below, in the file `ADR-NNN-short-title.md`, with the next free number in the directory of decisions (empty: `001`), whose path is in [records.md](records.md). The title is short and says the subject (`ADR-002-token-authentication.md`).
 4. Add its line to "Recorded decisions" in the architecture or, with no architecture yet, when it is written.
-5. Ask whether the decision generates a rule every agent must follow; if so, go on to
-   [contract.md](contract.md).
+5. Ask whether the decision generates a rule every agent must follow; if so, go on to [contract.md](contract.md).
 
 ## What goes in it
 
@@ -104,7 +99,5 @@ A decision whose question is gone, or is now answered by another decision, keeps
 
 ## Rules
 
-- A decision affected by an implementation (implemented, invalidated, changed) has its status
-  and its consequences updated in the same commit or pull request.
-- A decision born from a spike carries the conclusion written in it, because the reader of the
-  repository cannot open the spike.
+- A decision affected by an implementation (implemented, invalidated, changed) has its status and its consequences updated in the same commit or pull request.
+- A decision born from a spike carries the conclusion written in it, because the reader of the repository cannot open the spike.
