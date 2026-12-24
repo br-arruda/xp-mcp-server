@@ -30,8 +30,8 @@ func writeBoth(store gitstore.Store) error {
 
 func noFileWrittenFor(t *testing.T, root string) {
 	t.Helper()
-	if _, err := os.Lstat(filepath.Join(root, ".git", "xp-new")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the file written for the record: %v, want none", err)
+	if left, err := filepath.Glob(filepath.Join(root, ".git", "xp-new*")); err != nil || len(left) > 0 {
+		t.Errorf("written for the records and left there: %v (%v), want none", left, err)
 	}
 }
 
@@ -357,4 +357,353 @@ func TestARecordThatIsSavedAgainAtEachTryWhileItIsWaitedForIsNamedAfterOneMoreWa
 		t.Errorf("the write was made %d times, want one more after the first", asked)
 	}
 	checkContent(t, root, story, saved)
+}
+
+func TestOnWindowsANewRecordWithAFolderThatAnotherProgramHoldsForAMomentIsCreated(t *testing.T) {
+	for name, created := range map[string]string{
+		"spike": "sample/it01/K002/spike.md", "iteration": "sample/it02/iteration.md", "project": "another/project.md",
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			t.Cleanup(system.Pretend(true))
+			refused := 0
+			t.Cleanup(inuse.HoldWhile(filepath.Join(root, ".git", "xp-new"), 3, func() { refused++ }))
+
+			mustWrite(t, store, "create", created, titled("new"))
+
+			if refused != 3 {
+				t.Errorf("the new folder was refused %d times, want the 3 that another program holds it", refused)
+			}
+			checkContent(t, root, created, titled("new"))
+			checkCommits(t, root, "create A "+created, "create story A "+story)
+			checkStatus(t, root, "")
+			noFileWrittenFor(t, root)
+		})
+	}
+}
+
+func TestOnWindowsANewRecordWithAFolderThatStaysHeldIsRefusedLeavesNothingAndIsCreatedOnceItIsFree(t *testing.T) {
+	const created = newSpike
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	written := filepath.Join(root, ".git", "xp-new")
+	release := inuse.Hold(written, math.MaxInt)
+
+	err := write(store, "create", created, titled("new"))
+
+	if want := written + " is in use by another program, so nothing was written; try again once it is closed"; err == nil || err.Error() != want {
+		t.Errorf("Write() error = %v, want %q", err, want)
+	}
+	if _, err := os.Lstat(filepath.Dir(store.Path(created))); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the spike: %v, want none", err)
+	}
+	checkCommits(t, root, "create story A "+story)
+	checkStatus(t, root, "")
+	noFileWrittenFor(t, root)
+
+	release()
+	mustWrite(t, store, "create", created, titled("new"))
+	checkContent(t, root, created, titled("new"))
+}
+
+const newSpike = "sample/it01/K002/spike.md"
+
+func TestAWriteOfManyFilesWhoseNewFolderStaysHeldIsUndoneWholeAndIsMadeOnceItIsFree(t *testing.T) {
+	const removed = "sample/it01/S003.md"
+	store, root := sample(t)
+	mustWrite(t, store, "create story", removed, titled("c"))
+	t.Cleanup(system.Pretend(true))
+	written := filepath.Join(root, ".git", "xp-new")
+	var letRemove func()
+	release := inuse.HoldWhile(written, math.MaxInt, func() {
+		if letRemove == nil {
+			letRemove = keepFromRemoval(t, filepath.Join(written, "spike.md"))
+		}
+	})
+	t.Cleanup(release)
+	writeAll := func() error {
+		return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+			_, _ = fs.ReadFile(tree, story)
+			_, _ = fs.ReadFile(tree, removed)
+			return gitstore.Change{Message: "all", Removed: []string{removed}, Files: []records.File{
+				{Path: story, Content: []byte(titled("changed"))}, {Path: newSpike, Content: []byte(titled("new"))},
+			}}, nil
+		}, noAnswer)
+	}
+
+	err := writeAll()
+
+	if want := written + " is in use by another program, so nothing was written; try again once it is closed"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("Write() error = %v, want it to start with %q", err, want)
+	}
+	if letRemove == nil {
+		t.Fatal("the new folder was not held")
+	}
+	checkContent(t, root, story, before)
+	checkContent(t, root, removed, titled("c"))
+	if _, err := os.Lstat(filepath.Dir(store.Path(newSpike))); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the spike: %v, want none", err)
+	}
+	checkCommits(t, root, "create story A "+removed)
+	checkStatus(t, root, "")
+
+	release()
+	letRemove()
+	if err := writeAll(); err != nil {
+		t.Fatalf("Write() once the folder is free error = %v", err)
+	}
+	checkCommits(t, root, "all A "+newSpike+" M "+story+" D "+removed, "create story A "+removed)
+	checkStatus(t, root, "")
+	noFileWrittenFor(t, root)
+}
+
+func TestANewSpikeWhoseCodeStaysHeldTwoFoldersDownLeavesNoFolder(t *testing.T) {
+	const readme, code = "sample/it01/K002/README.md", "sample/it01/K002/a/b/x.py"
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	release := func() {}
+	// The folder of the README is written at the same path, so the hold starts at the story, which comes after it.
+	t.Cleanup(inuse.HoldWhile(store.Path(story), 1, func() {
+		release = inuse.Hold(filepath.Join(root, ".git", "xp-new"), math.MaxInt)
+		t.Cleanup(release)
+	}))
+	create := func() error {
+		return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+			_, _ = fs.ReadFile(tree, story)
+			return gitstore.Change{Message: "create", Files: []records.File{
+				{Path: readme, Content: []byte(spikeText)}, {Path: story, Content: []byte(titled("changed"))}, {Path: code, Content: []byte("x\n")},
+			}}, nil
+		}, noAnswer)
+	}
+
+	err := create()
+
+	if err == nil || !strings.Contains(err.Error(), "xp-new is in use by another program, so nothing was written") {
+		t.Errorf("Write() error = %v, want one that names the new folder", err)
+	}
+	if _, err := os.Lstat(store.Path("sample/it01/K002")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the spike: %v, want none", err)
+	}
+	checkContent(t, root, story, before)
+	checkStatus(t, root, "")
+
+	release()
+	if err := create(); err != nil {
+		t.Fatalf("Write() once the folder is free error = %v", err)
+	}
+	checkContent(t, root, code, "x\n")
+}
+
+func TestWhatAnAttemptLeftAndIsStillHeldStopsNoWriteAndNoJoinAndGoesAwayOnceItIsFree(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	mustWrite(t, there.Store, "change", story, titled("from there"))
+	there.mustExchange(t)
+	left := filepath.Join(here.root, ".git", "xp-new", "spike.md")
+	gittest.WriteFile(t, left, "left")
+	letRemove := keepFromRemoval(t, left)
+
+	mustWrite(t, here.Store, "create", newSpike, titled("new"))
+	mustWrite(t, here.Store, "change", newSpike, titled("changed"))
+	here.mustSync(t)
+
+	checkContent(t, here.root, newSpike, titled("changed"))
+	checkContent(t, here.root, story, titled("from there"))
+	checkStatus(t, here.root, "")
+	if all, err := filepath.Glob(filepath.Join(here.root, ".git", "xp-new*")); err != nil || len(all) != 1 {
+		t.Errorf("written for the records and left there: %v (%v), want only what is held", all, err)
+	}
+
+	letRemove()
+	mustWrite(t, here.Store, "change", newSpike, titled("again"))
+	noFileWrittenFor(t, here.root)
+}
+
+func TestAFolderThatAPersonCreatesWhileTheNewOneIsWaitedForIsKept(t *testing.T) {
+	const created, note = "sample/it01/K002/spike.md", "sample/it01/K002/note.md"
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.HoldWhile(filepath.Join(root, ".git", "xp-new"), 1, func() { byHand(t, root, note, "mine\n") }))
+
+	mustWrite(t, store, "create", created, titled("new"))
+
+	checkContent(t, root, note, "mine\n")
+	checkContent(t, root, created, titled("new"))
+	noFileWrittenFor(t, root)
+}
+
+const newCode = "sample/it01/K002/data/b/x.py"
+
+func writeInOrder(store gitstore.Store, files ...string) error {
+	return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		change := gitstore.Change{Message: "change"}
+		for _, file := range files {
+			_, _ = fs.ReadFile(tree, file)
+			change.Files = append(change.Files, records.File{Path: file, Content: []byte(titled("by xp"))})
+		}
+		return change, nil
+	}, noAnswer)
+}
+
+func checkEmptyFolder(t *testing.T, folder string) {
+	t.Helper()
+	if inside, err := os.ReadDir(folder); err != nil || len(inside) > 0 {
+		t.Errorf("%s has %v (%v), want it there and empty", folder, inside, err)
+	}
+}
+
+func checkRefusedAsInUse(t *testing.T, err error, file string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), file+" is in use by another program, so nothing was written") {
+		t.Errorf("Write() error = %v, want one that names %s", err, file)
+	}
+}
+
+func TestAnEmptyFolderThatWasThereBeforeARefusedWriteStays(t *testing.T) {
+	for name, test := range map[string]struct {
+		held  string
+		files []string
+	}{
+		"when the new folder in it stays held":                 {".git/xp-new", []string{newCode}},
+		"when a later file stays held after one right in it":   {ofRepository + story, []string{"sample/it01/K002/data/x.py", story}},
+		"when a later file stays held after two folders in it": {ofRepository + story, []string{newCode, "sample/it01/K002/data/c/d/y.py", story}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			mustWrite(t, store, "create spike", newSpike, titled("spike"))
+			folder := store.Path("sample/it01/K002/data")
+			if err := os.Mkdir(folder, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(system.Pretend(true))
+			held := filepath.Join(root, test.held)
+			t.Cleanup(inuse.Hold(held, math.MaxInt))
+
+			err := writeInOrder(store, test.files...)
+
+			checkRefusedAsInUse(t, err, held)
+			checkEmptyFolder(t, folder)
+			checkContent(t, root, story, before)
+			checkStatus(t, root, "")
+		})
+	}
+}
+
+func TestTheEmptyFolderOfARepositoryThatWasThereBeforeARefusedFirstProjectStays(t *testing.T) {
+	store, root := newStore(t)
+	if err := os.MkdirAll(store.Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(system.Pretend(true))
+	held := filepath.Join(root, ".git", "xp-new")
+	t.Cleanup(inuse.Hold(held, math.MaxInt))
+
+	err := write(store, "create project", "sample/project.md", "---\n---\n")
+
+	checkRefusedAsInUse(t, err, held)
+	checkEmptyFolder(t, store.Path())
+}
+
+func TestAFileThatAPersonSavesWhereARefusedWriteWantsAFolderStays(t *testing.T) {
+	const data = "sample/it01/K002/data"
+	for name, test := range map[string]struct {
+		held  string
+		tries int
+	}{
+		// Only Windows says of a path below a file that nothing is there, as of one whose folder is still to be created.
+		"before the folder is created": {ofRepository + story, 1},
+		"in place of the folder":       {".git/xp-new", math.MaxInt},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			mustWrite(t, store, "create spike", newSpike, titled("spike"))
+			t.Cleanup(system.Pretend(true))
+			saved := false
+			save := func() {
+				if !saved {
+					saved = true
+					if err := os.RemoveAll(store.Path(data)); err != nil {
+						t.Error(err)
+					}
+					saves(t, store.Path(data), "mine\n")()
+				}
+			}
+			t.Cleanup(inuse.HoldWhile(filepath.Join(root, test.held), test.tries, save))
+
+			err := writeInOrder(store, story, newCode)
+
+			if err == nil || !saved {
+				t.Errorf("Write() error = %v, and the person saved = %t, want it refused after that", err, saved)
+			}
+			checkContent(t, root, data, "mine\n")
+			checkContent(t, root, story, before)
+		})
+	}
+}
+
+// refuseNewCode has a write create the folder data, and what is in it, and then be refused.
+func refuseNewCode(t *testing.T, store gitstore.Store) (release func(), err error) {
+	t.Helper()
+	mustWrite(t, store, "create spike", newSpike, titled("spike"))
+	t.Cleanup(system.Pretend(true))
+	release = inuse.Hold(store.Path(story), math.MaxInt)
+	t.Cleanup(release)
+	return release, writeInOrder(store, newCode, story)
+}
+
+func TestAFolderOfARefusedWriteThatAnotherProgramHoldsForAMomentIsRemoved(t *testing.T) {
+	store, _ := sample(t)
+	refused := 0
+	t.Cleanup(inuse.HoldWhile(store.Path("sample/it01/K002/data/b"), 3, func() { refused++ }))
+
+	_, err := refuseNewCode(t, store)
+
+	checkRefusedAsInUse(t, err, store.Path(story))
+	if refused != 3 {
+		t.Errorf("the removal of the folder was refused %d times, want the 3 that another program holds it", refused)
+	}
+	if _, err := os.Lstat(store.Path("sample/it01/K002/data")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the code: %v, want none", err)
+	}
+}
+
+func TestAFolderOfARefusedWriteThatStaysHeldIsNamedAndStopsNoLaterWrite(t *testing.T) {
+	store, root := sample(t)
+	folder := store.Path("sample/it01/K002/data/b")
+	t.Cleanup(inuse.Hold(folder, math.MaxInt))
+
+	release, err := refuseNewCode(t, store)
+
+	checkRefusedAsInUse(t, err, store.Path(story))
+	checkRefusedAsInUse(t, err, folder)
+	checkEmptyFolder(t, folder)
+	checkStatus(t, root, "")
+
+	release()
+	if err := writeInOrder(store, newCode, story); err != nil {
+		t.Fatalf("Write() once the story is closed error = %v", err)
+	}
+	checkContent(t, root, newCode, titled("by xp"))
+}
+
+func TestWhatAPersonSavesWhileTheFolderOfARefusedWriteIsWaitedForStaysAndEndsTheWait(t *testing.T) {
+	const folder = "sample/it01/K002/data/b"
+	for name, saved := range map[string]string{"in it": folder + "/mine.txt", "in its place": folder} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			t.Cleanup(inuse.HoldWhile(store.Path(folder), math.MaxInt, func() {
+				if saved == folder {
+					_ = os.Remove(store.Path(folder))
+				}
+				saves(t, store.Path(saved), "mine\n")()
+			}))
+
+			_, err := refuseNewCode(t, store)
+
+			checkRefusedAsInUse(t, err, store.Path(story))
+			if strings.Contains(err.Error(), store.Path(folder)+" ") {
+				t.Errorf("Write() error = %v, want nothing of a folder that is of the person now", err)
+			}
+			checkContent(t, root, saved, "mine\n")
+		})
+	}
 }
