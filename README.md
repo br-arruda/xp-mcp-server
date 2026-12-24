@@ -739,7 +739,7 @@ records it writes.
 
 ## Checking the code
 
-With Go and [mise](https://mise.jdx.dev) installed:
+With git, Go and [mise](https://mise.jdx.dev) installed:
 
 ```sh
 mise run check
