@@ -1,7 +1,6 @@
 # TDD cycle for infrastructure
 
-It applies to CI and deploy pipelines, container images, cluster manifests, infrastructure as
-code, environment configuration and deploy scripts.
+It applies to CI and deploy pipelines, container images, cluster manifests, infrastructure as code, environment configuration and deploy scripts.
 
 | Phase | In code | In infrastructure |
 |---|---|---|
@@ -15,13 +14,8 @@ Examples of Red:
 - "The pipeline fails at the test step because the runtime is not installed."
 - "The deploy fails because the image does not exist in the registry."
 
-The Red of infrastructure needs **observable evidence** (command output, the status of a
-resource, a log), not a reading of the manifest. Keep the output of the command that proves
-the Red and the Green when it is part of the definition of done.
+The Red of infrastructure needs **observable evidence** (command output, the status of a resource, a log), not a reading of the manifest. Keep the output of the command that proves the Red and the Green when it is part of the definition of done.
 
-Prefer validations that do not change state (a plan, a diff, a dry run, a template, a
-validate) for the Red; apply only in the Green, and only with authorization when the target
-is shared.
+Prefer validations that do not change state (a plan, a diff, a dry run, a template, a validate) for the Red; apply only in the Green, and only with authorization when the target is shared.
 
-Commit: say what was configured, following the commit convention of the project when it has
-one.
+Commit: say what was configured, following the commit convention of the project when it has one.
