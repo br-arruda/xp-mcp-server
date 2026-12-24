@@ -41,8 +41,9 @@ What is outside `<` and `>` is in every ADR exactly so, its names in the languag
 1. Find the one question that the decision answers, before you write; the context says it. A text that answers two questions is two decisions.
 2. Recover from the context why the question came up, the alternatives and the reasons, the consequences and the restrictions. Ask only what is missing for a faithful record: an alternative that nothing shows to have been weighed is asked about, and when there was only one way, the ADR says so.
 3. Write it as the next section says, with the template below, in the file `ADR-NNN-short-title.md`, with the next free number in the directory of decisions (empty: `001`), whose path is in [records.md](records.md). The title is short and says the subject (`ADR-002-token-authentication.md`).
-4. Add its line to "Recorded decisions" in the architecture or, with no architecture yet, when it is written.
-5. Ask whether the decision generates a rule every agent must follow; if so, go on to [contract.md](contract.md).
+4. Have it read before you give it as done: you already know the answers, so you do not see what is missing. Hand it to a new reviewer, `xp-reviewer`, as "Which subagent" in [navigator.md](navigator.md) says. The request asks for "The reading of an ADR" and carries only the paths of the ADR and of `references/reviewer.md` of this skill, which has that section. Where the reviewer had to guess, correct the text with what you know or the user confirms, changing nothing of what was decided, and show it to the user. One reading is enough, unless you then rewrite most of the text. Without subagents, read it yourself and say so to the user.
+5. Add its line to "Recorded decisions" in the architecture or, with no architecture yet, when it is written.
+6. Ask whether the decision generates a rule every agent must follow; if so, go on to [contract.md](contract.md).
 
 ## What goes in it
 
@@ -96,6 +97,7 @@ Revise the decision that answers the question, in place; write a new one only wh
 - Correct the text, and the design document where there is one, so that they tell the decision as it is now. When another model wins, the one that had won stays among the alternatives, with why it lost.
 - Say what changed in `## Revisions`, the last section, which the first revision adds after the consequences: `- **YYYY-MM-DD:** <what changed>`.
 - Keep the status in one line, with the date of the last revision and not what changed: `Accepted. Last revised on YYYY-MM-DD.`
+- After a change of more than a word, have it read, as step 4 of "Writing one" says.
 
 A decision whose question is gone, or is now answered by another decision, keeps its file, with the status saying so and which one replaced it.
 

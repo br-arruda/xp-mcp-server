@@ -10,7 +10,7 @@ The behaviour is not attacked again at the end of the iteration, where a defect 
 ## When
 
 - At each story or fix that changes behaviour, after the navigator's check of the acceptance and before the item is set to done.
-- A change of text only (documentation, a message, a comment) skips the reviewer: the navigator reads it.
+- A change of text only (documentation, a message, a comment) skips the reviewer: the navigator reads it. Only an ADR has a reading of its own, step 4 of "Writing one" in [decisions.md](decisions.md).
 - When the user asks for a review: the same method, over the range the user names. Without a range, from the point the branch left the default branch.
 
 ## What the reviewer attacks
