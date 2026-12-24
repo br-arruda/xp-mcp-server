@@ -44,6 +44,7 @@
 - **Do not write a comment that explains what the code does or how it does it; comment only the reason, and only when it cannot be easily derived from the code.** _Source: owner's decision 2026-12-13_
 - **Write every commit message and every pull request title as a Conventional Commit, `<type>[(scope)]: <description>`, with one of the types `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test` or `spike`. The scope is optional, and the description states the intent of the change. A merge commit keeps the message git or GitHub gives it, and a `fixup!`, `squash!` or `amend!` commit is squashed before the push.** _Source: owner's decision 2026-12-14: merges are made without squash, so every commit of a branch lands on `master` as it is_
 - **Write every script of the project, and every task of `mise.toml`, in nushell.** _Source: owner's decision 2026-12-21; ADR-019-the-language-of-the-scripts_
+- **In markdown, write a paragraph, and the text of an item of a list, in one line, with no line break inside it but one that is meant to be shown.** _Source: story 213_
 - **Write an ADR around one question, in the form that ADR-013 gives, and leave how the chosen way works to the code and its tests; only a subject that took much investigation, trial and fine adjustment has a document in `docs/design/`.** _Source: owner's decision 2026-12-23; ADR-013-recording-decisions_
 
 ## Quality
