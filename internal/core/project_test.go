@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,6 +43,29 @@ func TestCreatingTheSameProjectAgainReturnsTheSameOneAndWritesNothing(t *testing
 	}
 }
 
+func TestWithNoProjectTheRefusalSaysToCreateOneOnlyWhenNoOtherMachineMayHaveTheRecords(t *testing.T) {
+	remote := filepath.Join(t.TempDir(), "records.git")
+	gittest.IsolateFromTheUser(t)
+	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
+	for name, c := range map[string]struct{ config, says string }{
+		"no remote": {"", "if another machine has the records, bring them by naming their remote in <file>, as " +
+			"https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"},
+		"a remote that has none":          {"remote = " + strconv.Quote(remote) + "\n", "create one first"},
+		"a remote that cannot be reached": {"remote = " + strconv.Quote(remote+".away") + "\n", "create one only after what is on the remote is here"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			file := configure(t, c.config)
+			want := "there is no project in this repository, whose records would be in " + pathOf("") + "; " + strings.Replace(c.says, "<file>", file, 1)
+
+			if err := errorOf(openWorkspace(t, gittest.NewCheckout(t, origin)).ReadBacklog("")); err == nil || err.Error() != want {
+				t.Errorf("ReadBacklog() error = %v, want %s", err, want)
+			}
+		})
+	}
+}
+
 func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 	workspace := newWorkspace(t)
 	left := map[string]string{
@@ -51,7 +75,7 @@ func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 	for path, content := range left {
 		writeByHand(t, "../../"+path, content)
 	}
-	if _, err := workspace.ReadBacklog(""); err == nil || !strings.Contains(err.Error(), "create one first") {
+	if _, err := workspace.ReadBacklog(""); err == nil || !strings.Contains(err.Error(), "there is no project") {
 		t.Errorf("ReadBacklog() error = %v, want that there is no project", err)
 	}
 
