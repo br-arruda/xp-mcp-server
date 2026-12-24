@@ -14,17 +14,17 @@ The xp MCP server keeps the work in progress as markdown files in a git reposito
 
 ## A new project
 
-When `read_backlog` answers that there is no project, another machine may have the records, and a project created here would start a second backlog. If the refusal says that what is on the remote is not here yet, tell the user why, and create nothing until it is. Otherwise:
+When `read_backlog` answers that there is no project, another machine may have the records: creating one here would start a second backlog. If the refusal says that what is on the remote is not here yet, tell the user why, and create none yet. Otherwise:
 
-1. Look, with no question, for stories or a backlog named in the history of the code, merges included, and in its documents.
-2. If you found some, or the refusal names a `config.toml`, ask the user, all at once and with what you found: do they already use xp for this project elsewhere, in which repository and under which label? Is that repository for this project only, or for all of theirs, so that those of this machine, now and later, are sent there too? May you write it in the configuration? Never guess an address, and list their private repositories only if they agree.
-3. If the records exist, create no project. With the user's yes, add to the `config.toml` that the refusal names, or else to the one in `$XDG_CONFIG_HOME/xp/`, by default `~/.config/xp/`:
-   - **For all:** `remote = "<address>"` above the tables. If one is there, it is of their other projects: leave it and tell the user. Then, or if this project has an entry, do as for this one only.
-   - **For this one only:** its entry, new or changed, with a new folder and the `remote`, as [Configuration](https://github.com/br-arruda/xp-mcp-server#configuration) shows.
-4. Call `read_backlog` again, which brings them. If the project does not show, its label there may be another; if nothing came, or they have no remote yet, follow [Two machines](https://github.com/br-arruda/xp-mcp-server#two-machines).
-5. If there are none, ask for a short label for the initiative and call `create_project`. On a new machine it first answers which programs it found: give them in `programs` only once the user says that they are right.
+1. With no question, look for stories or a backlog named in the history of the code, merges included, and its documents.
+2. If you found some, or the refusal names a `config.toml`, ask the user, all at once, with what you found: do they use xp for this project elsewhere, in which repository and under which label? Is it for this project only, or for all, so that every project of each machine, now and later, is sent there? May you configure that? Never guess an address; list their private repositories only if they agree.
+3. If the records exist, create no project. With no remote yet, the user creates an empty private repository: go back to 2 with its address. With their yes, add to the `config.toml` that the refusal names, or else the one in `$XDG_CONFIG_HOME/xp/`, by default `~/.config/xp/`:
+   - **For all:** `remote = "<address>"` above the tables. If one is there for their other projects (tell the user), or this project has an entry, do only as below.
+   - **For this one only:** an entry by its label there, new or changed, with a new folder and the `remote`, as [Configuration](https://github.com/br-arruda/xp-mcp-server#configuration) shows.
+4. Call `read_backlog` again. A project that does not show may have another label there. If nothing came, the other machine sends them by [Two machines](https://github.com/br-arruda/xp-mcp-server#two-machines): first tell the user that all its projects go, unless this one has an entry there too.
+5. If there are no records elsewhere, ask for a short label and call `create_project`. A new machine first answers which programs it found: give them in `programs` once the user confirms them.
 
-With more than one project, the refusal lists them: ask which, never pick one yourself, and pass `project` in every call from then on.
+With more than one project, the refusal lists them: ask which, never pick one, and pass `project` from then on.
 
 After creating a project, before any other decision, follow "Whether the project uses ADRs, and how" in [decisions.md](decisions.md): the repository may already have the answer.
 
