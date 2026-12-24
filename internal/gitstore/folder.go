@@ -22,6 +22,7 @@ const (
 	joinFile = "xp-joining"
 	// It has the commit of each side while a merge is open, and until what git does not have of the spikes is in its place.
 	mergeFile = "xp-merging"
+	mergeHead = "MERGE_HEAD"
 )
 
 // advance takes the folder, the index and the branch from one commit to another. It is kept in a file
@@ -35,10 +36,19 @@ type advance struct {
 	// The folders of the spikes that the other host moved, from where the moves leave them, for what git does not have.
 	// In a merge to solve, they go only when it is concluded.
 	Along []records.Move
-	// The commit of the other side and the versions in conflict, when what is left is a merge to solve.
-	Merging, Stages string
-	Conflicts       []string
-	Notices         Notices
+	// The versions in conflict, when what is left is a merge to solve.
+	Stages string
+	toSolve
+	Notices Notices
+}
+
+// toSolve is a merge that a person has to solve.
+type toSolve struct {
+	// The commit of the other side.
+	Merging   string
+	Conflicts []string
+	// The places of the items that each side moved to another iteration.
+	InTwo []string `json:",omitempty"`
 }
 
 // content is what is at a path: nothing, when it has no mode.
@@ -248,9 +258,15 @@ func (w writer) advance(a advance) (err error) {
 	if err := w.keep(a); err != nil {
 		return err
 	}
+	hasLanded := false
 	var undo []func() error
 	defer func() {
 		if err == nil {
+			return
+		}
+		// To git, a folder without what the branch has is of a person who takes back what another host wrote.
+		if hasLanded {
+			err = stoppedMidway(err, "the join of what another host wrote stopped midway, and what it changed stays")
 			return
 		}
 		for _, back := range slices.Backward(undo) {
@@ -280,7 +296,8 @@ func (w writer) advance(a advance) (err error) {
 		return err
 	}
 	undo = append(undo, func() error { return w.resetIndex(a) })
-	return w.settle(a)
+	hasLanded, err = w.settle(a)
+	return err
 }
 
 // beforeTheMoves answers where a file is while no record was moved yet, or nothing when it is nowhere.
@@ -379,27 +396,35 @@ func (w writer) keep(a advance) error {
 // writeWhole leaves no half of a file of xp when the command is killed.
 func (w writer) writeWhole(file string, content []byte) error {
 	written := w.provisional()
-	return errors.Join(os.RemoveAll(written), os.WriteFile(written, content, 0o600), os.Rename(written, w.git(file)))
+	err := errors.Join(os.RemoveAll(written), os.WriteFile(written, content, 0o600))
+	if err == nil {
+		err = inuse.Replace(written, w.git(file), nil)
+	}
+	if err != nil {
+		return errors.Join(err, os.RemoveAll(written))
+	}
+	return nil
 }
 
 // settle makes git know what the folder already has. The branch goes last, except for a merge, which
-// is in course only when the rest is there.
-func (w writer) settle(a advance) error {
+// is in course only when the rest is there. It tells whether git had the join, because git asked later may answer
+// otherwise: a person may rewrite the commit meanwhile.
+func (w writer) settle(a advance) (hasLanded bool, err error) {
 	from, err := w.treeOf(a.From)
 	if err != nil {
-		return err
+		return false, err
 	}
 	conflicts, err := w.run(nil, "ls-files", "--unmerged")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if conflicts == "" {
 		if _, err := w.run(nil, "read-tree", "-i", "-m", from, a.Tree); err != nil {
-			return err
+			return false, err
 		}
 		if a.Stages != "" {
 			if _, err := w.run([]byte(a.Stages), "update-index", "-z", "--index-info"); err != nil {
-				return err
+				return false, err
 			}
 		}
 		// It fails with conflicts, and only saves git from reading again what did not change.
@@ -407,25 +432,118 @@ func (w writer) settle(a advance) error {
 	}
 	if a.Head != a.From {
 		if _, err := w.run(nil, "update-ref", "-m", "xp: join", "HEAD", a.Head, a.From); err != nil {
-			return err
+			// It may fail after it moved the branch.
+			state, unknown := w.standingOf(a)
+			return unknown != nil || state >= unopened, err
 		}
 	}
 	if a.Merging != "" {
-		message := mergeMessage + "\n\n# Conflicts:\n"
-		for _, file := range a.Conflicts {
-			message += listedConflict + file + "\n"
+		if err := w.openMerge(a); err != nil {
+			return a.Head != a.From, err
 		}
-		if err := errors.Join(w.writeWhole(mergeFile, []byte(a.Head+" "+a.Merging)), os.WriteFile(w.git("MERGE_MSG"), []byte(message), 0o600), os.WriteFile(w.git("MERGE_MODE"), nil, 0o600),
-			os.WriteFile(w.git("MERGE_HEAD"), []byte(a.Merging+"\n"), 0o600)); err != nil {
+	}
+	return true, w.forget(a)
+}
+
+// openMerge writes MERGE_HEAD last and whole, because it alone says that the merge is open, also when no branch moved.
+func (w writer) openMerge(a advance) error {
+	message := mergeMessage + "\n\n# Conflicts:\n"
+	for _, file := range a.Conflicts {
+		message += listedConflict + file + "\n"
+	}
+	for _, part := range [][2]string{{mergeFile, a.Head + " " + a.Merging}, {"MERGE_MSG", message}, {"MERGE_MODE", ""}, {mergeHead, a.Merging + "\n"}} {
+		if err := w.writeWhole(part[0], []byte(part[1])); err != nil {
 			return err
 		}
 	}
-	return w.forget(a)
+	return nil
+}
+
+// standing is what became of a join that was started, by what git has now.
+type standing int
+
+const (
+	// A person went on from before it, by a commit, a merge or a conflict of their own.
+	gone standing = iota
+	// Git is where the join found it.
+	pending
+	// Git has the join, except that its merge is still to open.
+	unopened
+	// Git has the join. The folder had all of it before, so what differs there was changed by a person since.
+	landed
+)
+
+func (w writer) standingOf(a advance) (standing, error) {
+	head, err := w.ask("rev-parse", "--verify", "--quiet", "HEAD")
+	if err != nil {
+		return gone, err
+	}
+	merging, joined := w.merging(), a.Head
+	if a.Head == a.From {
+		// Only the merge itself tells that such a join is there.
+		if merging == a.Merging {
+			return landed, nil
+		}
+		joined = a.Merging
+	}
+	isIn, err := w.isInside(joined, head)
+	if err != nil {
+		// What git dropped, for which alone it ends with 1, is in no branch.
+		_, dropped := w.run(nil, "cat-file", "-e", joined)
+		if failure, failed := errors.AsType[gitFailure](dropped); !failed || failure.code != 1 {
+			return gone, err
+		}
+	}
+	switch {
+	case !isIn && (head != a.From || merging != ""):
+		return gone, nil
+	case isIn && (a.Merging == "" || a.Head == a.From || head != a.Head || merging != ""):
+		return landed, nil
+	}
+	conflicts, isOfJoin, err := w.conflictsNow(a)
+	switch {
+	case !isIn && conflicts && !isOfJoin:
+		return gone, err
+	case !isIn:
+		return pending, err
+	case !isOfJoin:
+		return landed, err
+	}
+	return unopened, err
+}
+
+// conflictsNow answers whether there are conflicts, and whether they are the ones that the join left, with all that the
+// other host wrote beside them: a merge opened over others, or after a person left it, would conclude without that.
+func (w writer) conflictsNow(a advance) (are, isOfJoin bool, err error) {
+	conflicts, err := w.run(nil, "ls-files", "--unmerged")
+	if err != nil || conflicts == "" {
+		return false, false, err
+	}
+	changed, err := w.run(nil, "diff-index", "--cached", "--name-only", "--no-renames", "-z", a.Tree)
+	isOther := func(file string) bool { return !slices.Contains(a.Conflicts, file) }
+	return true, !slices.ContainsFunc(split(changed), isOther), err
+}
+
+// merging answers the commit that is being merged, by xp or by a person, or nothing.
+func (w writer) merging() string {
+	commit, _ := os.ReadFile(w.git(mergeHead))
+	return strings.TrimSpace(string(commit))
 }
 
 // forget takes away what was kept of a join that is done, after what it has to tell is kept apart.
 func (w writer) forget(a advance) error {
-	return errors.Join(w.leaveToTell(a.Notices), os.Remove(w.git(joinFile)))
+	a.Notices.Join = a.Head + " " + a.Merging
+	if err := w.leaveToTell(a.Notices); err != nil {
+		return err
+	}
+	return inuse.Remove(w.git(joinFile), nil)
+}
+
+func stoppedMidway(err error, join string) error {
+	if cause, when, stopped := inuse.Stopped(err); stopped {
+		return fmt.Errorf("%s, so %s; %s, the next command of xp finishes it", cause, join, when)
+	}
+	return fmt.Errorf("%w, so %s; once that is solved, the next command of xp finishes it", err, join)
 }
 
 const mergeMessage = "Join of what another host wrote, with its conflicts solved"
@@ -445,22 +563,31 @@ func (w writer) finishJoin() error {
 	if err := json.Unmarshal(kept, &a); err != nil {
 		return fmt.Errorf("%s: %w", w.git(joinFile), err)
 	}
-	head, err := w.ask("rev-parse", "--verify", "--quiet", "HEAD")
+	const again = "the join of what another host wrote, which a command left unfinished, stopped midway again"
+	if a.Merging != "" {
+		a.Notices.Merge = &a.toSolve
+	}
+	state, err := w.standingOf(a)
 	if err != nil {
 		return err
 	}
-	steps, err := w.steps(a)
-	if err != nil || head != a.From && head != a.Head {
-		// What was started is no more: a person went on from it, or git dropped its objects.
-		if isDone, _ := w.isInside(a.Head, head); isDone && a.Head != a.From {
-			return w.forget(a)
+	if state == unopened {
+		if err := w.openMerge(a); err != nil {
+			return stoppedMidway(err, again)
 		}
+	}
+	if state >= unopened {
+		if err := w.forget(a); err != nil {
+			return stoppedMidway(err, again)
+		}
+		return nil
+	}
+	steps, err := w.steps(a)
+	// What was started is no more: a person went on without it, or git dropped its objects.
+	if state == gone || err != nil {
 		return os.Remove(w.git(joinFile))
 	}
-	started := head != a.From
-	if started {
-		a.From = a.Head
-	}
+	started := false
 	for _, move := range a.Moves {
 		_, err := os.Lstat(w.Path(move.To))
 		started = started || err == nil
@@ -477,11 +604,10 @@ func (w writer) finishJoin() error {
 	}
 	err = w.finish(a, steps)
 	// What the join had already changed stays, as it is the rest of it that is still to do.
-	if cause, when, stopped := inuse.Stopped(err); stopped && !errors.Is(err, errChangedMeanwhile) {
-		return fmt.Errorf("%s, so the join of what another host wrote, which a command left unfinished, stopped midway "+
-			"again; %s, the next command of xp finishes it", cause, when)
+	if err == nil || errors.Is(err, errChangedMeanwhile) {
+		return err
 	}
-	return err
+	return stoppedMidway(err, again)
 }
 
 func (w writer) finish(a advance, steps []step) error {
@@ -509,5 +635,6 @@ func (w writer) finish(a advance, steps []step) error {
 	if _, err := w.takeAll(a.Along); err != nil {
 		return err
 	}
-	return w.settle(a)
+	_, err := w.settle(a)
+	return err
 }
