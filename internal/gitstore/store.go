@@ -109,10 +109,16 @@ func (s Store) Read(read func(fs.FS) error) error {
 // from the files as they are. Plan is asked again when a file changes or another git commits meanwhile.
 // Answer reads the files as the write left them, before another write.
 func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) error {
-	if err := os.MkdirAll(s.Path(), 0o700); err != nil {
-		return err
-	}
-	err := s.locked(func(w writer) error {
+	err := s.locked(func(w writer) (err error) {
+		created, err := w.makeFolders(s.Path())
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, removeFolders(created))
+			}
+		}()
+		if err != nil {
+			return err
+		}
 		if err := w.write(project, plan); err != nil {
 			return err
 		}
@@ -814,7 +820,9 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 				modes[file.Path] = executable
 			}
 		}
-		if err := w.replace(file, before, existed); err != nil {
+		created, err := w.replace(file, before, existed)
+		undo = append(undo, func() error { return removeFolders(created) })
+		if err != nil {
 			return err
 		}
 		undo = append(undo, func() error { return w.restore(file, before, existed, wasExecutable) })
@@ -902,8 +910,8 @@ func renameToNothing(from, to string) error {
 }
 
 // The last look at the file is right before the rename, so that what a person saved since it was
-// read is not lost.
-func (w writer) replace(file records.File, before []byte, existed bool) error {
+// read is not lost. It answers the folders that it created, also when it fails.
+func (w writer) replace(file records.File, before []byte, existed bool) (created []string, err error) {
 	target := w.Path(file.Path)
 	if _, err := os.Stat(filepath.Dir(target)); !existed && errors.Is(err, fs.ErrNotExist) {
 		return w.createWithFolder(file)
@@ -915,16 +923,16 @@ func (w writer) replace(file records.File, before []byte, existed bool) error {
 	mode = modeFor(file, mode)
 	written := w.provisional()
 	if err := errors.Join(os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
-		return err
+		return nil, err
 	}
 	look := stillHas(target, before, existed)
 	if err := look(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := inuse.Replace(written, target, look); err != nil {
-		return errors.Join(err, os.Remove(written))
+		return nil, errors.Join(err, os.Remove(written))
 	}
-	return nil
+	return nil, nil
 }
 
 // provisional answers where to write what then takes its place. On Windows another program may still hold what an
@@ -1024,46 +1032,67 @@ func modeFor(file records.File, now fs.FileMode) fs.FileMode {
 }
 
 // A folder without its file is a broken record, so a command that is killed must not leave one.
-func (w writer) createWithFolder(file records.File) error {
+func (w writer) createWithFolder(file records.File) (created []string, err error) {
 	written := w.provisional()
 	if err := os.Mkdir(written, 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	inside := filepath.Join(written, path.Base(file.Path))
 	if err := errors.Join(os.WriteFile(inside, file.Content, 0o600), os.Chmod(inside, modeFor(file, 0o600))); err != nil {
-		return err
+		return nil, err
 	}
 	folder := w.Path(path.Dir(file.Path))
-	if err := errors.Join(os.MkdirAll(filepath.Dir(folder), 0o700), renameToNothing(written, folder)); err != nil {
-		w.removeEmpty(filepath.Dir(folder))
-		return errors.Join(err, os.RemoveAll(written))
+	created, err = w.makeFolders(filepath.Dir(folder))
+	if err := errors.Join(err, renameToNothing(written, folder)); err != nil {
+		return created, errors.Join(err, os.RemoveAll(written))
 	}
-	return nil
+	return append(created, folder), nil
+}
+
+// makeFolders answers only the folders that it created itself, and not one that was there or that a person created
+// meanwhile, since the undo takes them away.
+func (w writer) makeFolders(folder string) (created []string, err error) {
+	var missing []string
+	for at := folder; at != filepath.Clean(w.root); at = filepath.Dir(at) {
+		if _, err := os.Stat(at); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		missing = append(missing, at)
+	}
+	for _, at := range slices.Backward(missing) {
+		if os.Mkdir(at, 0o700) == nil {
+			created = append(created, at)
+		}
+	}
+	return created, os.MkdirAll(folder, 0o700)
 }
 
 // What a person saved since it was written stays, also when that leaves the write half undone.
 func (w writer) restore(written records.File, before []byte, existed, wasExecutable bool) error {
 	if existed {
-		return unlessChanged(w.replace(records.File{Path: written.Path, Content: before, Executable: &wasExecutable}, written.Content, true))
+		_, err := w.replace(records.File{Path: written.Path, Content: before, Executable: &wasExecutable}, written.Content, true)
+		return unlessChanged(err)
 	}
 	target := w.Path(written.Path)
 	look := stillHas(target, written.Content, true)
 	if look() != nil {
 		return nil
 	}
-	if err := inuse.Remove(target, look); err != nil {
-		return unlessChanged(err)
-	}
-	w.removeEmpty(filepath.Dir(target))
-	return nil
+	return unlessChanged(inuse.Remove(target, look))
 }
 
-// removeEmpty takes away folder and those above it only while they are empty, as when they were created for a file. The
-// folder of the records may be a link, which goes as an empty folder does.
-func (w writer) removeEmpty(folder string) {
-	for folder != filepath.Clean(w.root) && os.Remove(folder) == nil {
-		folder = filepath.Dir(folder)
+// removeFolders takes away what makeFolders created, where a person may have put something since: in a folder, which
+// then stays, or in its place.
+func removeFolders(created []string) error {
+	for _, folder := range slices.Backward(created) {
+		if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
+			continue
+		}
+		if err := os.Remove(folder); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
 	}
+	return nil
 }
 
 func unlessChanged(err error) error {

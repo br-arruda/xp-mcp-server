@@ -107,6 +107,29 @@ func TestTheFirstProjectThatIsRefusedLeavesTheRecordsThatAreReachedByALink(t *te
 	}
 }
 
+// Below a link that leads nowhere every system says that nothing is there, as Windows also says below a file.
+func TestALinkThatAPersonPutsWhereARefusedWriteWantsAFolderStays(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "create spike", newSpike, titled("spike"))
+	link := store.Path("sample/it01/K002/data")
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.HoldWhile(store.Path(story), 1, func() {
+		if err := os.Symlink("nowhere", link); err != nil {
+			t.Error(err)
+		}
+	}))
+
+	err := writeInOrder(store, story, newCode)
+
+	if err == nil {
+		t.Error("Write() error = nil, want it refused")
+	}
+	if target, err := os.Readlink(link); err != nil || target != "nowhere" {
+		t.Errorf("the link of the person leads to %q (%v), want it as it was", target, err)
+	}
+	checkContent(t, root, story, before)
+}
+
 // keepFromRemoval has the system refuse to remove file, as Windows does while another program has it open, until the
 // function it answers is called.
 func keepFromRemoval(t *testing.T, file string) (letRemove func()) {
