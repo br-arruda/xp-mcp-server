@@ -270,6 +270,11 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		var lock *os.File
 		if lock, err = s.networkLock(now); err == nil {
 			defer func() { _ = lock.Close() }()
+			// The command that had the lock may have failed meanwhile.
+			if left := s.readState(); !asked && left.isPaused(time.Now()) {
+				at, _ := s.unlocked().position()
+				return Outcome{Waiting: at.ahead, Reason: left.Reason}
+			}
 		}
 	}
 	remote := newAllowance(limit)

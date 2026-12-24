@@ -85,7 +85,6 @@ func (w Workspace) BringNow(label string) {
 
 func (w Workspace) keep(place config.Place, out gitstore.Outcome) gitstore.Outcome {
 	w.tellOf(place)
-	out.UpToDate = out.UpToDate || w.exchanges.last[place].UpToDate
 	w.exchanges.last[place] = out
 	w.exchanges.renumbered = append(w.exchanges.renumbered, out.Renumbered...)
 	return out
@@ -140,9 +139,12 @@ func (w Workspace) placesOf(label string) []config.Place {
 	return w.config.AllOf(w.name())
 }
 
+// refresh passes over what BringNow already brought in this command, or could not.
 func (w Workspace) refresh(places []config.Place) {
 	for _, place := range places {
-		w.exchange(place)
+		if !slices.Contains(w.exchanges.brought, place) {
+			w.exchange(place)
+		}
 	}
 }
 

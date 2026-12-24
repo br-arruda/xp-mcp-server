@@ -123,7 +123,7 @@ func TestACommandThatFindsNoProjectGoesToTheRemoteOnce(t *testing.T) {
 	for name, c := range map[string]struct {
 		isAway bool
 		act    func(core.Workspace) error
-	}{"a read": {false, read}, "a start": {false, start}, "a read offline": {true, read}} {
+	}{"a read": {false, read}, "a start": {false, start}, "a read offline": {true, read}, "a start offline": {true, start}} {
 		t.Run(name, func(t *testing.T) {
 			h := newHosts(t)
 			here := h.on(t, "here")
