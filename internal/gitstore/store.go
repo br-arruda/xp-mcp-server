@@ -1085,14 +1085,29 @@ func (w writer) restore(written records.File, before []byte, existed, wasExecuta
 // then stays, or in its place.
 func removeFolders(created []string) error {
 	for _, folder := range slices.Backward(created) {
-		if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
-			continue
+		look := stillEmptyFolder(folder)
+		err := look()
+		if err == nil {
+			err = inuse.Remove(folder, look)
 		}
-		if err := os.Remove(folder); err != nil && !errors.Is(err, fs.ErrExist) {
+		if unlessChanged(err) != nil && !errors.Is(err, fs.ErrExist) {
 			return err
 		}
 	}
 	return nil
+}
+
+func stillEmptyFolder(folder string) inuse.Look {
+	return func() error {
+		if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
+			return errChangedMeanwhile
+		}
+		inside, err := os.ReadDir(folder)
+		if len(inside) > 0 {
+			return errChangedMeanwhile
+		}
+		return err
+	}
 }
 
 func unlessChanged(err error) error {

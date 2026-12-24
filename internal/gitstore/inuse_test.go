@@ -639,3 +639,71 @@ func TestAFileThatAPersonSavesWhereARefusedWriteWantsAFolderStays(t *testing.T) 
 		})
 	}
 }
+
+// refuseNewCode has a write create the folder data, and what is in it, and then be refused.
+func refuseNewCode(t *testing.T, store gitstore.Store) (release func(), err error) {
+	t.Helper()
+	mustWrite(t, store, "create spike", newSpike, titled("spike"))
+	t.Cleanup(system.Pretend(true))
+	release = inuse.Hold(store.Path(story), math.MaxInt)
+	t.Cleanup(release)
+	return release, writeInOrder(store, newCode, story)
+}
+
+func TestAFolderOfARefusedWriteThatAnotherProgramHoldsForAMomentIsRemoved(t *testing.T) {
+	store, _ := sample(t)
+	refused := 0
+	t.Cleanup(inuse.HoldWhile(store.Path("sample/it01/K002/data/b"), 3, func() { refused++ }))
+
+	_, err := refuseNewCode(t, store)
+
+	checkRefusedAsInUse(t, err, store.Path(story))
+	if refused != 3 {
+		t.Errorf("the removal of the folder was refused %d times, want the 3 that another program holds it", refused)
+	}
+	if _, err := os.Lstat(store.Path("sample/it01/K002/data")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the code: %v, want none", err)
+	}
+}
+
+func TestAFolderOfARefusedWriteThatStaysHeldIsNamedAndStopsNoLaterWrite(t *testing.T) {
+	store, root := sample(t)
+	folder := store.Path("sample/it01/K002/data/b")
+	t.Cleanup(inuse.Hold(folder, math.MaxInt))
+
+	release, err := refuseNewCode(t, store)
+
+	checkRefusedAsInUse(t, err, store.Path(story))
+	checkRefusedAsInUse(t, err, folder)
+	checkEmptyFolder(t, folder)
+	checkStatus(t, root, "")
+
+	release()
+	if err := writeInOrder(store, newCode, story); err != nil {
+		t.Fatalf("Write() once the story is closed error = %v", err)
+	}
+	checkContent(t, root, newCode, titled("by xp"))
+}
+
+func TestWhatAPersonSavesWhileTheFolderOfARefusedWriteIsWaitedForStaysAndEndsTheWait(t *testing.T) {
+	const folder = "sample/it01/K002/data/b"
+	for name, saved := range map[string]string{"in it": folder + "/mine.txt", "in its place": folder} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			t.Cleanup(inuse.HoldWhile(store.Path(folder), math.MaxInt, func() {
+				if saved == folder {
+					_ = os.Remove(store.Path(folder))
+				}
+				saves(t, store.Path(saved), "mine\n")()
+			}))
+
+			_, err := refuseNewCode(t, store)
+
+			checkRefusedAsInUse(t, err, store.Path(story))
+			if strings.Contains(err.Error(), store.Path(folder)+" ") {
+				t.Errorf("Write() error = %v, want nothing of a folder that is of the person now", err)
+			}
+			checkContent(t, root, saved, "mine\n")
+		})
+	}
+}
