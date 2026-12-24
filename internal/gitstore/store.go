@@ -145,7 +145,8 @@ func (s Store) locked(act func(writer) error) error {
 		err = act(w)
 		// Each wait for a file that another program has open holds the lock, so a second one is the last.
 		_, _, inUse := inuse.Stopped(err)
-		if !errors.Is(err, errChangedMeanwhile) && !lostRace(err) || inUse && waited {
+		_, stays := errors.AsType[folderStays](err)
+		if !errors.Is(err, errChangedMeanwhile) && !lostRace(err) || inUse && waited || stays {
 			break
 		}
 		waited = waited || inUse
@@ -1091,11 +1092,17 @@ func removeFolders(created []string) error {
 			err = inuse.Remove(folder, look)
 		}
 		if unlessChanged(err) != nil && !errors.Is(err, fs.ErrExist) {
-			return err
+			return folderStays{err}
 		}
 	}
 	return nil
 }
+
+// folderStays ends the command: another attempt would take the folder for one that was there before, and leave it
+// without a word.
+type folderStays struct{ error }
+
+func (e folderStays) Unwrap() error { return e.error }
 
 func stillEmptyFolder(folder string) inuse.Look {
 	return func() error {
