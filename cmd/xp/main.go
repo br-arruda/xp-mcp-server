@@ -106,15 +106,13 @@ func main() {
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
 	startedAs = name
-	opened, noticesAreTold, answerIsLost, toCorrect, warnings = core.Workspace{}, false, false, nil, nil
+	opened, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, false, false, nil
 	program.Use(program.Choice{})
 	core.SetRelease(version)
 	status := runCommand(name, args, stdout, stderr)
 	if updatesTheSkills(args) {
 		answerIsLost = updateTheSkills(name, stderr) != nil || answerIsLost
 	}
-	// Unlike the notices, a warning is in no answer for a program, so it is told whatever the format.
-	answerIsLost = tellWarnings(name, stderr) != nil || answerIsLost
 	if !noticesAreTold {
 		answerIsLost = tellNotices(name, stderr) != nil || answerIsLost
 	}
@@ -533,34 +531,27 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	if err != nil {
 		return misuse{err.Error()}
 	}
-	warnOfFlagsGiven(flags)
-	if repeated := givenTwice(flags, args); repeated != "" {
-		return invalidValue{repeated}
+	if name := givenTwice(flags, args); name != "" {
+		return invalidValue{"--" + name + " is given more than once; give it only once"}
 	}
 	return nil
 }
 
 var repeatableFlags = []string{"acceptance-criteria", "uncertainties", "tag", "program"}
 
-// givenTwice reads again what was already accepted, because the package flag keeps only the last value. A flag that goes
-// away is one with the flag that takes its place.
-func givenTwice(flags *flag.FlagSet, args []string) (repeated string) {
-	seen := map[string]string{}
+// givenTwice reads again what was already accepted, because the package flag keeps only the last value.
+func givenTwice(flags *flag.FlagSet, args []string) (name string) {
+	seen := map[string]bool{}
 	again := flag.NewFlagSet("", flag.ContinueOnError)
 	again.SetOutput(io.Discard)
 	flags.VisitAll(func(each *flag.Flag) {
-		one := oneFlagWith(flags, each)
 		note := func(string) error {
-			first, given := seen[one]
-			if !given || slices.Contains(repeatableFlags, each.Name) {
-				seen[one] = each.Name
-				return nil
+			if seen[each.Name] && !slices.Contains(repeatableFlags, each.Name) {
+				name = each.Name
+				return errors.New("given twice")
 			}
-			repeated = "--" + each.Name + " is given more than once; give it only once"
-			if first != each.Name {
-				repeated = "--" + first + " and --" + each.Name + " are one flag; give only one of them"
-			}
-			return errors.New("given twice")
+			seen[each.Name] = true
+			return nil
 		}
 		if yesOrNo, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && yesOrNo.IsBoolFlag() {
 			again.BoolFunc(each.Name, "", note)
@@ -569,7 +560,7 @@ func givenTwice(flags *flag.FlagSet, args []string) (repeated string) {
 		again.Func(each.Name, "", note)
 	})
 	_ = again.Parse(args)
-	return repeated
+	return name
 }
 
 func checkCount(positional, arguments []string) error {
