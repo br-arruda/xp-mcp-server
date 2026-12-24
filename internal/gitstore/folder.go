@@ -388,7 +388,7 @@ func (w writer) writeWhole(file string, content []byte) error {
 	if err := errors.Join(os.RemoveAll(written), os.WriteFile(written, content, 0o600)); err != nil {
 		return err
 	}
-	return os.Rename(written, w.git(file))
+	return inuse.Replace(written, w.git(file), nil)
 }
 
 // settle makes git know what the folder already has. The branch goes last, except for a merge, which
@@ -457,7 +457,7 @@ func (w writer) forget(a advance) error {
 	if err := w.leaveToTell(a.Notices); err != nil {
 		return err
 	}
-	return os.Remove(w.git(joinFile))
+	return inuse.Remove(w.git(joinFile), nil)
 }
 
 func stoppedMidway(err error, join string) error {

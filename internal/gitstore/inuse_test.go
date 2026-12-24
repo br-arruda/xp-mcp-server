@@ -358,3 +358,47 @@ func TestARecordThatIsSavedAgainAtEachTryWhileItIsWaitedForIsNamedAfterOneMoreWa
 	}
 	checkContent(t, root, story, saved)
 }
+
+func TestTheNoticesThatAnotherProgramOpensForAMomentOnWindowsDoNotStopTheJoin(t *testing.T) {
+	here, _ := withSomethingToTell(t)
+	t.Cleanup(system.Pretend(true))
+	t.Cleanup(inuse.Hold(filepath.Join(here.root, ".git", "xp-notices"), 3))
+
+	here.mustSync(t)
+
+	checkUntold(t, here)
+}
+
+func TestTheNoticesThatAnotherProgramKeepsOpenOnWindowsLeaveTheJoinToTheNextCommand(t *testing.T) {
+	here, _ := withSomethingToTell(t)
+	t.Cleanup(system.Pretend(true))
+	notices := filepath.Join(here.root, ".git", "xp-notices")
+	release := inuse.Hold(notices, math.MaxInt)
+
+	out := here.Sync()
+
+	want := notices + " is in use by another program, so the join of what another host wrote stopped midway, and what it changed " +
+		"stays; once it is closed, the next command of xp finishes it"
+	if out.Reason != want {
+		t.Errorf("Sync() = %+v, want %q", out, want)
+	}
+	checkContent(t, here.root, "sample/it01/S003.md", titled("from desk"))
+
+	release()
+	here.mustSync(t)
+	checkUntold(t, here)
+}
+
+func TestWhatXPKeepsOfTheExchangeAndAnotherProgramHasOpenIsNamedWithoutDenyingWhatWasSent(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	mustWrite(t, here.Store, "change", story, titled("from here"))
+	t.Cleanup(system.Pretend(true))
+	state := filepath.Join(here.root, ".git", "xp-exchange")
+	t.Cleanup(inuse.Hold(state, math.MaxInt))
+
+	out := here.Sync()
+
+	if want := state + " is in use by another program"; out.Sent != 1 || out.Reason != want {
+		t.Errorf("Sync() = %+v, want one commit sent and %q", out, want)
+	}
+}
