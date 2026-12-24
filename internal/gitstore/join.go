@@ -101,19 +101,23 @@ func (w writer) joinWith(at position, asked bool, out *Outcome) error {
 		out.Arrived += at.behind
 		return nil
 	}
-	for _, file := range joined.Conflicts {
+	return w.tellOfMerge(joined.toSolve, out)
+}
+
+func (w writer) tellOfMerge(merge toSolve, out *Outcome) error {
+	for _, file := range merge.Conflicts {
 		out.Conflicts = append(out.Conflicts, w.Path(file))
 	}
 	return stuck{fmt.Errorf("%s changed here and on another host in a way that cannot be joined, and a merge was opened; correct each file and run xp sync again, and not git add -A, "+
-		"or leave it with git merge --abort in %s", joined.inWords(), w.root)}
+		"or leave it with git merge --abort in %s", merge.inWords(), w.root)}
 }
 
 // inWords names each record once; the folder of the project is left out, as in the path of a file.
-func (j joined) inWords() string {
+func (m toSolve) inWords() string {
 	var names []string
-	for _, file := range j.Conflicts {
+	for _, file := range m.Conflicts {
 		name := records.Describe(inProject(file))
-		if slices.ContainsFunc(j.inTwo, func(place string) bool { return inPath(file, place) }) {
+		if slices.ContainsFunc(m.InTwo, func(place string) bool { return inPath(file, place) }) {
 			name += " (each moved it to another iteration, so take it out of one of the two)"
 		}
 		if !slices.Contains(names, name) {
@@ -203,8 +207,6 @@ func (w writer) commitAllByHand() error {
 
 type joined struct {
 	advance
-	// The items that each side moved to another iteration.
-	inTwo []string
 	// What did not stay of this host in this join, and not in one that arrives.
 	lost []AlreadyStarted
 }
@@ -234,8 +236,8 @@ func (w writer) computeJoin(at position) (joined, error) {
 	if err != nil {
 		return joined{}, err
 	}
-	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, Conflicts: slices.Sorted(maps.Keys(merged.stages)),
-		Notices: Notices{Renumbered: r.records, Started: append(undone, merged.started...)}}, inTwo: merged.inTwo, lost: merged.started}
+	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, toSolve: toSolve{Conflicts: slices.Sorted(maps.Keys(merged.stages)), InTwo: merged.inTwo},
+		Notices: Notices{Renumbered: r.records, Started: append(undone, merged.started...)}}, lost: merged.started}
 	if len(result.Conflicts) > 0 {
 		result.Merging, result.Stages = at.tip, merged.stages.asIndex()
 		return result, nil

@@ -428,15 +428,18 @@ func TestSetupOfTheSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUs
 	}
 }
 
-func TestInstallWithoutTheTypeSkillIsAWrongUse(t *testing.T) {
-	gittest.IsolateOnANewHost(t)
-	for _, args := range [][]string{{"install"}, {"install", "story"}, {"install", "--name", "xp-dev"}, {"install", "skill", "extra"}} {
+func TestInstallIsRefusedAsAnyWordThatXPDoesNotKnowAndWritesNothing(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	for _, args := range [][]string{{"install"}, {"install", "skill"}, {"install", "skill", "--name", "records"}, {"install", "skill", "--help"}} {
 		stdout, stderr, status := runXP(t, t.TempDir(), args...)
 
-		if stdout != "" || status != 2 || !strings.HasPrefix(stderr, "xp install: ") || !strings.Contains(stderr, "usage:") {
-			t.Errorf("xp %s: printed %q, error output %q, exit status %d; want nothing, a wrong use with the usage and 2",
+		if stdout != "" || status != 2 || !strings.HasPrefix(stderr, "xp: unknown command \"install\"\nusage: xp ") {
+			t.Errorf("xp %s: printed %q, error output %q, exit status %d; want nothing, an unknown command with the usage and 2",
 				strings.Join(args, " "), stdout, stderr, status)
 		}
+	}
+	if written := snapshot(t, home); len(written) != 1 {
+		t.Errorf("xp install wrote %v", written)
 	}
 }
 
@@ -772,51 +775,8 @@ func TestAnAgentThatCannotBeWrittenLeavesTheSkillOfBefore(t *testing.T) {
 	assertUnchanged(t, before, snapshot(t, skill))
 }
 
-func TestInstallSkillStillInstallsForOneReleaseAndWarnsThatSetupOnlySkillTakesItsPlace(t *testing.T) {
-	home := gittest.IsolateOnANewHost(t)
-
-	stdout, stderr, status := runXP(t, t.TempDir(), "install", "skill")
-
-	want := "xp: Warning: xp install skill goes away in xp 0.10.0; use xp setup --only skill in its place\n"
-	if !strings.Contains(stdout, "Installed the skill \"xp\"") || stderr != want || status != 0 {
-		t.Errorf("xp install skill: printed %q, error output %q, exit status %d; want the skill installed, %q and 0", stdout, stderr, status, want)
-	}
-	assertTheSkillIsInstalled(t, filepath.Join(home, ".agents", "skills", "xp"), "xp")
-}
-
-func TestTheNameOfInstallSkillStillNamesTheSkillForOneReleaseAndWarnsThatSkillNameTakesItsPlace(t *testing.T) {
-	home := gittest.IsolateOnANewHost(t)
-
-	_, stderr, status := runXP(t, t.TempDir(), "install", "skill", "--name", "records")
-
-	if !strings.Contains(stderr, "xp: Warning: --name goes away in xp 0.10.0; use --skill-name in its place\n") || status != 0 {
-		t.Errorf("xp install skill --name records: error output %q, exit status %d; want the warning of --name and 0", stderr, status)
-	}
-	assertTheSkillIsInstalled(t, filepath.Join(home, ".agents", "skills", "records"), "records")
-}
-
 // skillInPlace is what setup says of the skill named skill, and of its agents, when all of it is as this build installs it.
 func skillInPlace(home, skill string) string {
 	return agentLines(home, skill, "Already there:") +
 		skillLines(home, skill+"-backlog", "Already there:") + skillLines(home, skill, "Already there:")
-}
-
-func TestTheHelpOfInstallSkillSaysThatItGoesAwayAndNameAndSkillNameAreGivenOnlyOnce(t *testing.T) {
-	gittest.IsolateOnANewHost(t)
-
-	help, _, _ := runXP(t, t.TempDir(), "install", "skill", "--help")
-	_, refused, status := runXP(t, t.TempDir(), "install", "skill", "--name", "a", "--skill-name", "b")
-
-	for _, want := range []string{"xp install skill goes away in xp 0.10.0; use xp setup --only skill in its place.", "  -name string\n",
-		`use --skill-name in its place (default "xp")`} {
-		if !strings.Contains(help, want) {
-			t.Errorf("the help of xp install skill is %q, want %q in it", help, want)
-		}
-	}
-	if strings.Contains(help, "panic") {
-		t.Errorf("the help of xp install skill is %q, with a panic in it", help)
-	}
-	if want := "--name and --skill-name are one flag; give only one of them"; status != 2 || !strings.Contains(refused, want) {
-		t.Errorf("xp install skill with --name and --skill-name exited %d saying %q, want 2 and %q", status, refused, want)
-	}
 }

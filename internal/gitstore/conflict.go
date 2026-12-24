@@ -27,6 +27,11 @@ func (s Store) conclude(out *Outcome) error {
 		if err := w.open(); err != nil {
 			return err
 		}
+		if untold, err := w.untoldMerge(); err != nil {
+			return err
+		} else if untold != nil {
+			return w.tellOfMerge(*untold, out)
+		}
 		if _, err := os.Stat(w.git("MERGE_HEAD")); err != nil {
 			return nil
 		}

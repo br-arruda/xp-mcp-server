@@ -269,6 +269,7 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"serve"}, `xp: unknown command "serve"`},
 		{[]string{"mcp", "extra"}, "xp mcp: unexpected argument extra"},
 		{[]string{"backlog", "extra"}, "xp backlog: unexpected argument extra"},
+		{[]string{"setup", "--only", "skill", "extra"}, "xp setup: unexpected argument extra"},
 		{[]string{"backlog", "--verbose"}, "xp backlog: flag provided but not defined: -verbose"},
 		{[]string{"backlog", "--deleted"}, "xp backlog: flag provided but not defined: -deleted"},
 		{[]string{"show", "task", "1"}, "xp show: needs <number>"},

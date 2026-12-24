@@ -20,12 +20,12 @@
   _Source: ADR-011-exchange-between-hosts_
 - **Never mark as met an acceptance criterion that only the person can validate, one that starts with `(client)`, without
   their word that they validated it and the day on which they did.**
-  _Source: ADR-004-records-as-files-in-git_
+  _Source: ADR-015-the-rules-of-the-method_
 
 ## Infra
 - **Never create a version tag by hand: the release job creates it on `master` from the commits
   since the last one, and publishes the release.**
-  _Source: owner's decision 2026-12-15; ADR-010-checks-releases-and-installation_
+  _Source: owner's decision 2026-12-15; ADR-010-releases_
 
 ## Integrations
 - **Call a program only through `internal/program`, by the full path that the person confirmed, and never change
@@ -36,24 +36,24 @@
   that the server itself was started by, with its links kept, when the `PATH` finds this same binary by the name it was
   called by, and otherwise the binary the server really is, so that a shim does not hide a new release: the server runs it
   with `--version` once the file changes, to say that the assistant must restart; it is xp itself, and only its version is asked.**
-  _Source: ADR-003-single-local-program-in-go, ADR-002-storage-configuration; refinement 118 for the path that started the server; story 157 for the binary behind a shim_
+  _Source: ADR-014-the-programs-that-xp-calls, ADR-002-storage-configuration; refinement 118 for the path that started the server; story 157 for the binary behind a shim_
 - **xp uses the network only through `git`, and only to reach the remote that the `config.toml` of the host
   gives; it talks to no other service. The one exception is `pre-commit`, which `xp setup` calls to download the hooks,
   only with the yes of the person on that machine.**
-  _Source: ADR-003-single-local-program-in-go, ADR-011-exchange-between-hosts, ADR-008-writing-the-records_
+  _Source: ADR-003-single-local-program-in-go, ADR-011-exchange-between-hosts, ADR-012-checking-what-enters-the-records_
 - **Never accept the hooks of the records for the person: no tool of the server runs `xp setup`, and an assistant
   gives `--accept-hooks` only with their yes.**
-  _Source: ADR-008-writing-the-records_
+  _Source: ADR-012-checking-what-enters-the-records_
 - **Never run a hook with a file that the person did not accept on that host: what comes from another host, or was
   changed by hand, runs nothing until they see it.**
-  _Source: owner's decision 2026-12-17; ADR-008-writing-the-records_
+  _Source: owner's decision 2026-12-17; ADR-012-checking-what-enters-the-records_
 - **A write never fails because of the network: what could not be sent waits, and the answer says so.**
   _Source: ADR-011-exchange-between-hosts_
 - **Never use the network while holding the lock of the records.**
   _Source: ADR-008-writing-the-records, ADR-011-exchange-between-hosts_
 - **Never choose in silence between what two hosts changed differently: it is a conflict, for a person to
-  solve in the files. The one exception is the tags of an item, which keep what either host added and neither took out.**
-  _Source: ADR-011-exchange-between-hosts; ADR-004-records-as-files-in-git_
+  solve in the files. The exceptions are the tags of an item, which keep what either host added and neither took out, the dates that xp writes, and where the work stands: a conclusion stays over a start, and a start over a return to pending.**
+  _Source: ADR-011-exchange-between-hosts_
 - **Never join with, nor force a push over, a remote whose history was rewritten; refuse, and say what the
   person can choose.**
   _Source: ADR-011-exchange-between-hosts_
@@ -64,19 +64,16 @@
   _Source: ADR-004-records-as-files-in-git_
 - **xp reads the fields and the sections an item needs; it keeps every other heading and text of a record as
   it is, and gives it no meaning.**
-  _Source: ADR-001-record-split_
+  _Source: ADR-004-records-as-files-in-git_
 - **Never write records of a later model than the one this xp knows: refuse every write, by the command line and by
   the server, and every join of what waits here with them, and keep reading them with a warning. Raise the model only in
   the commit of the write that first uses what came with it, never at the install, and keep the later one in a join.**
-  _Source: owner's decision 2026-12-20 (refinement 118); ADR-011-exchange-between-hosts_
-- **A command, a flag, a field of the records or a tool of the server that goes away still works for one release, with a
-  warning that names what takes its place and the release that removes it; only the next release removes it. At the
-  command line the warning goes to the standard error, and the server puts it in `deprecation_notices` of each answer of
-  the tool; both mark it in one place, `internal/deprecation`. A field of the records changes only with a new model.**
-  _Source: owner's decision 2026-12-20 (refinement 118); ADR-010-checks-releases-and-installation_
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-021-machines-with-different-versions_
+- **Remove at once a command, a flag or a tool of the server that goes away, with no version in between and no warning. A field of the records changes only with a new model, and never loses what a person wrote.**
+  _Source: owner's decision 2026-12-23; ADR-020-what-goes-away_
 - **The version of the model of the records is apart from the numbering of the releases: a change of how the releases are
   numbered changes no model, and the model names a release only as the one that raised it.**
-  _Source: owner's decision 2026-12-20 (refinement 118); ADR-011-exchange-between-hosts_
+  _Source: owner's decision 2026-12-20 (refinement 118); ADR-021-machines-with-different-versions_
 - **Every write of the records is one commit, under the lock, with only the paths it changed.**
   _Source: ADR-008-writing-the-records_
 - **Nothing done by hand is overwritten with no commit: right before a write, ask git about the very paths it
@@ -107,12 +104,14 @@
   _Source: owner's decision 2026-12-14: merges are made without squash, so every commit of a
   branch lands on `master` as it is_
 - **Write every script of the project, and every task of `mise.toml`, in nushell.**
-  _Source: owner's decision 2026-12-21; ADR-010_
+  _Source: owner's decision 2026-12-21; ADR-019-the-language-of-the-scripts_
+- **Write an ADR around one question, in the form that ADR-013 gives, and leave how the chosen way works to the code and its tests; only a subject that took much investigation, trial and fine adjustment has a document in `docs/design/`.**
+  _Source: owner's decision 2026-12-23; ADR-013-recording-decisions_
 
 ## Quality
 - **A change reaches `master` only through a pull request whose jobs `check`, `SonarQube` and `Windows`
   passed in GitHub Actions, and by a merge commit.**
-  _Source: owner's decision 2026-12-15, and 2026-12-21 for `Windows`; ADR-010-checks-releases-and-installation_
+  _Source: owner's decision 2026-12-15, and 2026-12-21 for `Windows`; ADR-017-what-a-change-passes_
 
 ## Security
 - **Never cite the name, a link or a path of a private project in anything that goes to git or
@@ -127,20 +126,21 @@
 - **In a workflow, pin every action by the full commit of a released version, give each job only
   the permission it needs, and hand a secret to the one step that uses it. Never run the code of
   a pull request with secrets or with permission to write.**
-  _Source: ADR-010-checks-releases-and-installation: the workflows sign in to Sonar and write
+  _Source: ADR-010-releases, ADR-017-what-a-change-passes: the workflows sign in to Sonar and write
   releases, in a public repository_
 
 - **`xp setup` replaces only a real skill folder that holds its own mark; anything else at the
   destination or at the link, of the skill or of its backlog skill, is refused, and neither the skills
   nor their agents are written. The records are a part apart, still set up.**
   _Source: owner's decision 2026-12-15: it must never conflict with a skill the person already
-  has; ADR-010-checks-releases-and-installation_
+  has; ADR-018-the-skill-comes-with-the-program_
 
 - **No tool of the MCP server deletes or recovers a record, nor answers the content of a deleted
   one; only the command line does.**
   _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of
-  sight; ADR-004-records-as-files-in-git_
+  sight; ADR-015-the-rules-of-the-method_
 
 - **Never open another process to read its memory; only what the system publishes about it, such as its name, is read.**
+  _Source: owner's decision 2026-12-22; ADR-008-writing-the-records_
 
 ## Revoked

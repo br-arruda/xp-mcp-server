@@ -454,6 +454,29 @@ func TestOnWindowsAGitThatRunsIsWaitedForAndThenNamedByItsNameAndNumber(t *testi
 	}
 }
 
+func TestOnWindowsTheRefusalSaysWhoStartedEachGitThatRunsOrThatItNoLongerRuns(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	store, root := sample(t)
+	gitstore.RunningAre(t, map[uint32]string{812: "Code.exe", 4242: "git.exe", 5150: "git.exe"})
+	gitstore.StartedBy(t, map[uint32]uint32{4242: 812, 5150: 77})
+	gitstore.WaitForGitOnly(t, 0)
+	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
+
+	err := write(store, "change", story, before+"more\n")
+
+	if err == nil {
+		t.Fatal("Write() error = nil, want it refused while a git runs")
+	}
+	for _, want := range []string{
+		"git.exe (process 4242), started by Code.exe (process 812)",
+		"git.exe (process 5150), started by process 77, which no longer runs",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Write() error = %v, want it to say %q", err, want)
+		}
+	}
+}
+
 func TestOnWindowsAGitThatEndsAtTheLimitLeavesItsLockToBeTakenAwayAndNoRefusalWithoutAName(t *testing.T) {
 	t.Cleanup(system.Pretend(true))
 	store, root := sample(t)

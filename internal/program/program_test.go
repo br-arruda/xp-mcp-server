@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -66,11 +67,33 @@ func TestAProgramOfTheCurrentFolderIsRefused(t *testing.T) {
 				t.Setenv("GODEBUG", setting)
 				t.Setenv("PATH", entry+string(os.PathListSeparator)+t.TempDir())
 
-				if output, err := program.Command(t.Context(), "tool").Output(); !errors.Is(err, exec.ErrDot) || len(output) > 0 {
-					t.Errorf("Output() = %q, %v, want %v", output, err, exec.ErrDot)
+				want := exec.ErrDot
+				if entry == "" && runtime.GOOS == "windows" {
+					// An empty entry names no folder there, so the PATH does not find it at all.
+					want = exec.ErrNotFound
+				}
+				if output, err := program.Command(t.Context(), "tool").Output(); !errors.Is(err, want) || len(output) > 0 {
+					t.Errorf("Output() = %q, %v, want %v", output, err, want)
 				}
 			})
 		}
+	}
+}
+
+func TestAProgramOfTheCurrentFolderThatThePATHDoesNotNameIsNotTheOneFound(t *testing.T) {
+	for _, setting := range []string{"execerrdot=1", "execerrdot=0"} {
+		t.Run(setting, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			put(t, ".")
+			named := t.TempDir()
+			t.Setenv("GODEBUG", setting)
+			t.Setenv("PATH", named)
+
+			if found := program.Find("tool"); found.Found != "" || !errors.Is(found.Err(), exec.ErrNotFound) {
+				t.Errorf("with none in the PATH, Find() = %+v, %v; want none found", found, found.Err())
+			}
+			checkRuns(t, put(t, named))
+		})
 	}
 }
 
@@ -86,4 +109,15 @@ func TestTheNoticesSayWhatWasAddedToThemEachTimeTheyAreAskedFor(t *testing.T) {
 	if len(first) != 1 || first[0] != "first" || len(second) != 0 {
 		t.Errorf("the notices were %q and then %q, want [first] and then none", first, second)
 	}
+}
+
+func TestAProgramOfAnEntryThatEndsInASeparatorIsFoundAtThePathThatGoGivesIt(t *testing.T) {
+	folder := t.TempDir()
+	path := put(t, folder)
+	t.Setenv("PATH", folder+string(filepath.Separator)+string(os.PathListSeparator)+t.TempDir())
+
+	if found := program.Find("tool"); found.Found != path || found.Err() != nil {
+		t.Errorf("Find() = %+v, %v; want it found at %s", found, found.Err(), path)
+	}
+	checkRuns(t, path)
 }

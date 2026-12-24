@@ -25,6 +25,8 @@ and call `create_project`. On a new machine it first answers which programs it f
 are right, and give them in `programs` only with their yes. When there is more than one, the refusal lists them: ask which, and pass
 `project` in every call from then on. Never pick one yourself.
 
+Then, before any other decision, follow "Whether the project uses ADRs, and how" in [decisions.md](decisions.md): the repository may already have the answer.
+
 **`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup`
 prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which
 also prints what its hooks do and download: show that, and run `xp setup --only hooks --accept-hooks` only after a
@@ -32,9 +34,6 @@ yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept f
 
 **`model_notices`** in an answer, or a refusal that says that the records are of a later model, means that another machine
 raised them with a later `xp`, and this one only reads them. Tell the user which `xp` to install, and change nothing until then.
-
-**`deprecation_notices`** in an answer, or a warning of `xp` that something goes away, names what takes its place and the
-release that removes it. Use what it names from then on, and tell the user.
 
 **Files at the root of the records that are not the ones that the user accepted** refuse every write: one is new, changed or
 gone, by another host or by hand, and the hooks would run with it on this machine. Run `xp setup --only hooks`, which
@@ -136,6 +135,26 @@ Use headings of level 2; the server gives them no meaning.
 - A done or discarded item and a closed iteration still take text, outside the sections of the item.
 - Write through the tools, not in the files, except for code of a spike, problems and conflicts.
 
+## The sources
+
+What an item states from a source that its reader can open carries the link to it, anchored on the words that state
+it, wherever the link helps to check what is written: in the evidence and the root cause of a bug, the findings of a
+spike, the decisions and the result of any item. What has no such source needs no link.
+
+- **The nearest thing to what is stated:** the job or the step of a run of the CI, not only the run; the lines of a
+  file at a commit, not the file; the comment, not the pull request; the section of a page, not the page.
+- **A permalink:** by the full commit, of 40 characters, never by a branch; a run and a job by their numbers.
+- **Never a number alone:** the number of a run, of a pull request or of a commit is written with its link.
+  `Reviewed up to` in the text of an iteration is a mark, not a source.
+
+```markdown
+Before: The test of the lock failed on Windows in the run 4242, after the commit 1a2b3c4 shortened the wait.
+After: The test of the lock
+[failed on Windows in the run 4242](https://github.com/acme/shop/actions/runs/4242/job/9191#step:5:118), after
+[the commit 1a2b3c4](https://github.com/acme/shop/commit/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b)
+[shortened the wait](https://github.com/acme/shop/blob/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/lock.go#L40-L52).
+```
+
 ## Records on more than one machine
 
 With a remote, the server sends each write and brings what is new by itself; without network, it waits.
@@ -182,11 +201,7 @@ each one lives, in `storage`:
 | `contracts` | The folder of the project contract, `contract.md` | `docs/` |
 | `spikes` | The code of a new spike | `local`: beside its report, in the folder of the spike |
 
-Use the place the server answers, never the default by heart. With the storage `repository`, `resolved` is
-relative to the root of the checkout you are working in; with `local`, it is an absolute path among the
-records, whose files the server does not commit, except the code of a spike. The frontend conventions live
-beside the project document, as `frontend.md`. A path the project's instructions set is a reason to change the setting,
-with the user's agreement, not to ignore it.
+Use the place the server answers, never the default by heart. With the storage `repository`, `resolved` is relative to the root of the checkout you are working in; with `local`, it is an absolute path among the records, whose files the server does not commit, except the code of a spike. The frontend conventions live beside the project document, as `frontend.md`, and the design documents beside the folder of the decisions, in `design/`. A path the project's instructions set is a reason to change the setting, with the user's agreement, not to ignore it.
 
 When a repository accepts no methodology file, set `project_document`, `decisions` and `contracts` to
 `local` with `change_settings`, one call each. Ask once when it is not evident. A change moves no file:

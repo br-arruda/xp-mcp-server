@@ -24,6 +24,15 @@ func TestOnWindowsAGitThatRunsIsNamedAndOnceItEndsTheLockItLeftIsTakenAway(t *te
 		t.Errorf("Write() while a git runs error = %v and the lock %v, want it refused naming git.exe %d and the lock left",
 			refused, left, git.Process.Pid)
 	}
+	this, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	starter := fmt.Sprintf("git.exe (process %d), started by %s (process %d)", git.Process.Pid, filepath.Base(this), os.Getpid())
+	// Windows names a program in the letters of the path that started it, which may be other than those of the file.
+	if refused != nil && !strings.Contains(strings.ToLower(refused.Error()), strings.ToLower(starter)) {
+		t.Errorf("Write() while a git runs error = %v, want it to say that this test started it: %q", refused, starter)
+	}
 	end()
 	// The git of the PATH on Windows may still be ending the one that it ran.
 	gitstore.WaitForGitOnly(t, time.Minute)

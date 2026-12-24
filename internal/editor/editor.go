@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
 // Editor is a program, and the arguments that go before the path of the file.
@@ -75,13 +77,15 @@ func (e Editor) Command(ctx context.Context, file string) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, e.refusal(fmt.Sprintf("the editor %q of %s cannot be started: %v", e.Program, e.namedIn, err))
 	}
-	if !isBatch(program) {
-		return exec.CommandContext(ctx, program, append(slices.Clone(e.Args), file)...), nil
+	var cmd *exec.Cmd
+	if isBatch(program) {
+		if cmd, err = throughCmd(ctx, program, e.Args, file); err != nil {
+			return nil, fmt.Errorf("%w; change %s", err, e.namedIn)
+		}
+	} else {
+		cmd = exec.CommandContext(ctx, program, append(slices.Clone(e.Args), file)...)
 	}
-	cmd, err := throughCmd(ctx, program, e.Args, file)
-	if err != nil {
-		return nil, fmt.Errorf("%w; change %s", err, e.namedIn)
-	}
+	tree.OutliveXP(cmd)
 	return cmd, nil
 }
 

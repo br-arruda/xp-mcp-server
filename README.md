@@ -48,7 +48,7 @@ go install ./cmd/xp
 
 `xp` runs `git`, which has to be installed, and starts your editor itself, with no shell (see
 [Configuration](#configuration)). Where there is no `/proc`, as on macOS, it also runs `ps`; on Windows it runs no
-`ps` and asks Windows for the names of the programs that run. Inside tmux, when
+`ps` and asks Windows for the names of the programs that run and for which one started each. Inside tmux, when
 `COLORTERM` does not say `truecolor`, a command run at the terminal also runs `tmux info`, with the `tmux` of the
 `PATH`, to know how many colors there are; that one is not asked for.
 
@@ -116,8 +116,7 @@ that xp did not install is refused, as everywhere. It asks about the hooks of th
 line that `xp` prints to paste is written there for PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
 
 `mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
-beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a
-warning.
+beside any `xp` skill you already have.
 
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
 to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `xp setup --only hooks`,
@@ -736,23 +735,11 @@ on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, and the file of thei
 release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the
 records it writes.
 
-**What goes away warns for one release.** A command, a flag, a field of the records or a tool of the server that goes
-away still works in the release that announces it, with a warning that names what takes its place and the release that
-removes it, the next one. At the command line the warning goes to the standard error, also with `--output json`, `yaml`,
-`csv` or `tsv`, and the help of the command or the flag says it too, as in:
-
-```text
-xp: Warning: --old goes away in xp 1.4.0; use --new in its place
-```
-
-The server says it in `deprecation_notices` of each answer of that tool, as a line of each of its refusals, which are text,
-and first in its description. A field
-of the records changes only with a new model of the records ([Two machines](#two-machines)), whose numbering is apart from
-that of the releases: a change in how releases are numbered changes no model.
+**What goes away is gone at once.** A command, a flag or a tool of the server that goes away is removed with no release in between and no warning, and is then refused like any word that `xp` does not know ([ADR-020](docs/decisions/ADR-020-what-goes-away.md)). A field of the records changes only with a new model of the records ([Two machines](#two-machines)), which loses nothing that a person wrote.
 
 ## Checking the code
 
-With Go and [mise](https://mise.jdx.dev) installed:
+With git, Go and [mise](https://mise.jdx.dev) installed:
 
 ```sh
 mise run check
@@ -797,8 +784,9 @@ GitHub Actions runs the same `mise run check` on every pull request and on every
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to
 [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test
 itself. Every package is built, linted by `mise run lint` and tested on Windows too, in parts that run side by side
-behind one job, but for the tests that do not pass there yet, named in the workflow, and its coverage goes to the same
-analysis. A failing
+behind one job, which fails when the tests that were skipped there are not the ones that Linux skipped, and its
+coverage goes to the same analysis. The tests
+at a terminal get a pseudo-terminal from the system, on Linux, macOS and Windows, and need no program for it. A failing
 check, a failing job on Windows or a failing Quality Gate fails the run, and with either of the first
 two the job of the analysis fails with no analysis. GitHub gives a pull request from a fork no identity to
 sign in with, so its analysis cannot run; its check does.

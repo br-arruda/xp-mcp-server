@@ -29,27 +29,32 @@ const (
 	accessDenied     = syscall.Errno(5)
 )
 
+// A Look answers an error when a file is no longer as its caller saw it, or cannot be read. What a person saves while xp
+// waits would be lost by the next try, so the file is looked at before each one after the first; the look before the
+// first is of the caller. It is nil where nobody looks.
+type Look func() error
+
 // Replace puts written in the place of target.
-func Replace(written, target string) error {
-	return whenFree(target, "rename", func() error { return os.Rename(written, target) })
+func Replace(written, target string, look Look) error {
+	return whenFree(target, "rename", look, func() error { return os.Rename(written, target) })
 }
 
 // Move takes from, a file or a folder, to a place where nothing is.
-func Move(from, to string) error {
-	return whenFree(from, "rename", func() error { return os.Rename(from, to) })
+func Move(from, to string, look Look) error {
+	return whenFree(from, "rename", look, func() error { return os.Rename(from, to) })
 }
 
 // Remove takes file away.
-func Remove(file string) error {
-	return whenFree(file, "remove", func() error { return os.Remove(file) })
+func Remove(file string, look Look) error {
+	return whenFree(file, "remove", look, func() error { return os.Remove(file) })
 }
 
 // RemoveAll takes folder away with all that it holds.
 func RemoveAll(folder string) error {
-	return whenFree(folder, "remove", func() error { return os.RemoveAll(folder) })
+	return whenFree(folder, "remove", nil, func() error { return os.RemoveAll(folder) })
 }
 
-// Stopped answers, of a failure past the limit, why the file was not changed and when the same command can go on,
+// Stopped answers, of a failure past the limit or of a look that failed during the wait, why the file was not changed and when the same command can go on,
 // so that a caller that wrote other files before it can say what it wrote.
 func Stopped(err error) (cause, when string, stopped bool) {
 	failure, stopped := errors.AsType[notFree](err)
@@ -80,7 +85,7 @@ func (e notFree) Error() string { return e.cause() + ", so nothing was written; 
 
 func (e notFree) Unwrap() error { return e.err }
 
-func whenFree(file, operation string, change func() error) error {
+func whenFree(file, operation string, look Look, change func() error) error {
 	err := tried(file, operation, change)
 	if !system.Windows() {
 		return err
@@ -90,6 +95,14 @@ func whenFree(file, operation string, change func() error) error {
 			return notFree{file: file, err: err}
 		}
 		time.Sleep(pause)
+		if look != nil {
+			// A program that does not let the file be read either is one more reason to wait.
+			if seen := look(); isOpen(seen) {
+				continue
+			} else if seen != nil {
+				return errors.Join(notFree{file: file, err: err}, seen)
+			}
+		}
 		err = tried(file, operation, change)
 	}
 	return err
@@ -98,8 +111,9 @@ func whenFree(file, operation string, change func() error) error {
 func isOpen(err error) bool { return errors.Is(err, sharingViolation) || errors.Is(err, accessDenied) }
 
 type hold struct {
-	tries int
-	err   syscall.Errno
+	tries     int
+	err       syscall.Errno
+	meanwhile func()
 }
 
 var (
@@ -111,11 +125,12 @@ func tried(file, operation string, change func() error) error {
 	holding.Lock()
 	now := held[filepath.Clean(file)]
 	if now.tries > 0 {
-		held[filepath.Clean(file)] = hold{tries: now.tries - 1, err: now.err}
+		held[filepath.Clean(file)] = hold{tries: now.tries - 1, err: now.err, meanwhile: now.meanwhile}
 	}
 	holding.Unlock()
 	// Nobody holds open a file that is not there.
 	if _, err := os.Lstat(file); now.tries > 0 && err == nil {
+		now.meanwhile()
 		return &os.PathError{Op: operation, Path: file, Err: now.err}
 	}
 	return change()
@@ -123,16 +138,23 @@ func tried(file, operation string, change func() error) error {
 
 // Hold has the next tries to replace, move or remove file fail as on Windows while another program has it open, until
 // the function it answers is called; only tests call it.
-func Hold(file string, tries int) (release func()) { return holdWith(file, tries, sharingViolation) }
+func Hold(file string, tries int) (release func()) { return HoldWhile(file, tries, func() {}) }
+
+// HoldWhile is Hold with what a person does after each of those tries; only tests call it.
+func HoldWhile(file string, tries int, meanwhile func()) (release func()) {
+	return holdWith(file, hold{tries: tries, err: sharingViolation, meanwhile: meanwhile})
+}
 
 // Deny has the next tries to replace, move or remove file fail as on Windows for a file that cannot be changed, until
 // the function it answers is called; only tests call it.
-func Deny(file string, tries int) (release func()) { return holdWith(file, tries, accessDenied) }
+func Deny(file string, tries int) (release func()) {
+	return holdWith(file, hold{tries: tries, err: accessDenied, meanwhile: func() {}})
+}
 
-func holdWith(file string, tries int, err syscall.Errno) (release func()) {
+func holdWith(file string, as hold) (release func()) {
 	holding.Lock()
 	defer holding.Unlock()
-	held[filepath.Clean(file)] = hold{tries: tries, err: err}
+	held[filepath.Clean(file)] = as
 	return func() {
 		holding.Lock()
 		defer holding.Unlock()

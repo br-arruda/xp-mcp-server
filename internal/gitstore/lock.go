@@ -31,8 +31,8 @@ var (
 
 // process is a program that runs, as Windows lists it, and not more: xp never reads the memory of another process.
 type process struct {
-	name string
-	id   uint32
+	name       string
+	id, parent uint32
 }
 
 // processes is a variable so that a test on any system says what runs.
@@ -89,20 +89,32 @@ func (s Store) gitAtWork(locks []string) error {
 			"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
 	}
 	// The person is told which git to end or wait for, so one that ended since the last look leaves a lock of nobody.
-	gits, err := gitsOfWindows()
+	running, err := runningOnWindows()
 	if err != nil {
 		return err
 	}
+	gits := gitsAmong(running)
 	if len(gits) == 0 {
 		return removeAll(locks)
 	}
 	var named []string
 	for _, git := range gits {
-		named = append(named, fmt.Sprintf("%s (process %d)", git.name, git.id))
+		named = append(named, fmt.Sprintf("%s (process %d), started by %s", git.name, git.id, starterOf(git, running)))
 	}
 	return fmt.Errorf("another git may be at work in %s, which holds %s, so nothing was changed; xp does not look where "+
 		"a git works, and these run now: %s. If one of them works in these records, let it finish, such as a commit "+
-		"that waits in an editor, or end it, and try again", s.root, strings.Join(locks, ", "), strings.Join(named, ", "))
+		"that waits in an editor, or end it, and try again", s.root, strings.Join(locks, ", "), strings.Join(named, "; "))
+}
+
+// Who started a git tells the person which one it is: the one of an editor, of a terminal, or one left by a command
+// that was killed. Windows keeps the number of who started a process, and may give it to another process later.
+func starterOf(started process, running []process) string {
+	for _, one := range running {
+		if one.id == started.parent {
+			return fmt.Sprintf("%s (process %d)", one.name, one.id)
+		}
+	}
+	return fmt.Sprintf("process %d, which no longer runs", started.parent)
 }
 
 func (s Store) locksOfGit() ([]string, error) {
@@ -146,17 +158,27 @@ func gitRuns(root string) (bool, error) {
 	if !system.Windows() {
 		return gitRunsIn(root)
 	}
-	gits, err := gitsOfWindows()
-	return len(gits) > 0, err
+	running, err := runningOnWindows()
+	return len(gitsAmong(running)) > 0, err
 }
 
-// Windows says where a git works only to who reads its memory, which xp never does, so any git that runs counts.
-func gitsOfWindows() ([]process, error) {
+func runningOnWindows() ([]process, error) {
 	running, err := processes()
 	if err != nil {
 		return nil, fmt.Errorf("xp could not list the programs that run, to know whether a git is at work: %w", err)
 	}
-	return slices.DeleteFunc(running, func(p process) bool { return system.ProgramName(p.name) != "git" }), nil
+	return running, nil
+}
+
+// Windows says where a git works only to who reads its memory, which xp never does, so any git that runs counts.
+func gitsAmong(running []process) []process {
+	var gits []process
+	for _, one := range running {
+		if system.ProgramName(one.name) == "git" {
+			gits = append(gits, one)
+		}
+	}
+	return gits
 }
 
 // Where /proc does not say the folder a git is in, as on macOS, any git that runs counts.

@@ -36,7 +36,7 @@ func TestOnWindowsAFileThatAnotherProgramHoldsBrieflyIsReplacedOnceItIsFree(t *t
 	t.Cleanup(system.Pretend(true))
 	written, target := twoFiles(t)
 	t.Cleanup(inuse.Hold(target, 3))
-	if err := inuse.Replace(written, target); err != nil {
+	if err := inuse.Replace(written, target, nil); err != nil {
 		t.Fatalf("Replace() error = %v", err)
 	}
 	checkContent(t, target, "after")
@@ -47,7 +47,7 @@ func TestOnWindowsAFileHeldPastTheLimitIsNamedAndLeftAsItWas(t *testing.T) {
 	written, target := twoFiles(t)
 	t.Cleanup(inuse.Hold(target, math.MaxInt))
 	started := time.Now()
-	err := inuse.Replace(written, target)
+	err := inuse.Replace(written, target, nil)
 	if took := time.Since(started); took < time.Second || took > 10*time.Second {
 		t.Errorf("Replace() gave up after %v, want about 2s", took)
 	}
@@ -66,12 +66,12 @@ func TestOnWindowsAFolderHeldBrieflyIsMovedAndAFileRemovedOnceFree(t *testing.T)
 	written, target := twoFiles(t)
 	moved := filepath.Join(filepath.Dir(target), "moved.md")
 	t.Cleanup(inuse.Hold(target, 2))
-	if err := inuse.Move(target, moved); err != nil {
+	if err := inuse.Move(target, moved, nil); err != nil {
 		t.Fatalf("Move() error = %v", err)
 	}
 	checkContent(t, moved, "before")
 	t.Cleanup(inuse.Hold(written, 2))
-	if err := inuse.Remove(written); err != nil {
+	if err := inuse.Remove(written, nil); err != nil {
 		t.Fatalf("Remove() error = %v", err)
 	}
 	if _, err := os.Lstat(written); !errors.Is(err, os.ErrNotExist) {
@@ -83,7 +83,7 @@ func TestOnWindowsAnotherFailureIsNotTriedAgain(t *testing.T) {
 	t.Cleanup(system.Pretend(true))
 	_, target := twoFiles(t)
 	started := time.Now()
-	err := inuse.Replace(filepath.Join(t.TempDir(), "none"), target)
+	err := inuse.Replace(filepath.Join(t.TempDir(), "none"), target, nil)
 	if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), "in use") || time.Since(started) > time.Second {
 		t.Errorf("Replace() of nothing = %v after %v, want the error of the system at once", err, time.Since(started))
 	}
@@ -94,11 +94,11 @@ func TestOutsideWindowsNothingIsTriedAgain(t *testing.T) {
 	t.Cleanup(system.Pretend(false))
 	written, target := twoFiles(t)
 	t.Cleanup(inuse.Hold(target, 1))
-	err := inuse.Replace(written, target)
+	err := inuse.Replace(written, target, nil)
 	if !errors.Is(err, syscall.Errno(32)) || strings.Contains(err.Error(), "in use") {
 		t.Errorf("Replace() error = %v, want the error of the system as it is", err)
 	}
-	if err := inuse.Replace(written, target); err != nil {
+	if err := inuse.Replace(written, target, nil); err != nil {
 		t.Fatalf("Replace() error = %v", err)
 	}
 	checkContent(t, target, "after")
@@ -109,7 +109,7 @@ func TestOnWindowsAFileThatCannotBeChangedIsSaidWithTheReasonOfTheSystemAndNotAs
 	written, target := twoFiles(t)
 	t.Cleanup(inuse.Deny(target, math.MaxInt))
 
-	err := inuse.Replace(written, target)
+	err := inuse.Replace(written, target, nil)
 
 	want := target + " could not be changed, and the system says " + strconv.Quote(syscall.Errno(5).Error()) +
 		": another program may have it open, or it may be read only or in a folder that an antivirus protects, so nothing " +
@@ -118,4 +118,46 @@ func TestOnWindowsAFileThatCannotBeChangedIsSaidWithTheReasonOfTheSystemAndNotAs
 		t.Errorf("Replace() error = %v, want %q", err, want)
 	}
 	checkContent(t, target, "before")
+}
+
+func TestOnWindowsTheFileIsLookedAtBeforeEachNewTryAndLeftAloneOnceItChanged(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	written, target := twoFiles(t)
+	moved, changed := filepath.Join(filepath.Dir(target), "moved.md"), errors.New("changed")
+	for name, change := range map[string]func(inuse.Look) error{
+		"Replace": func(look inuse.Look) error { return inuse.Replace(written, target, look) },
+		"Move":    func(look inuse.Look) error { return inuse.Move(target, moved, look) },
+		"Remove":  func(look inuse.Look) error { return inuse.Remove(target, look) },
+	} {
+		release := inuse.Hold(target, 2)
+		looks := 0
+		err := change(func() error {
+			if looks++; looks == 2 {
+				return changed
+			}
+			return nil
+		})
+		release()
+		if _, _, stopped := inuse.Stopped(err); !stopped || !errors.Is(err, changed) || looks != 2 {
+			t.Errorf("%s() error = %v after %d looks, want what the second look said and the file named", name, err, looks)
+		}
+		checkContent(t, target, "before")
+		checkContent(t, written, "after")
+	}
+}
+
+func TestOnWindowsAFileThatCannotBeReadEitherIsWaitedForAsLong(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	written, target := twoFiles(t)
+	t.Cleanup(inuse.Hold(target, 1))
+	looks := 0
+	if err := inuse.Replace(written, target, func() error {
+		if looks++; looks < 3 {
+			return &os.PathError{Op: "open", Path: target, Err: syscall.Errno(32)}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("Replace() error = %v", err)
+	}
+	checkContent(t, target, "after")
 }

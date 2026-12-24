@@ -1,0 +1,40 @@
+# ADR-021 — Machines with different versions of xp
+
+**Date:** 2026-12-20
+
+**Status:** Accepted — extends ADR-011, where it was written until 2026-12-23. Last revised on 2026-12-23 ([revisions](#revisions)).
+
+## Context
+
+The same records are used on several machines (ADR-011), and each has its own copy of xp, updated on its own day (ADR-003). What a record may hold grows with xp: the bugs, the blocks and the tags did not exist at first. An older xp that meets a field it does not know takes it for a mistake, or, worse, goes on writing by the old rules, and may conclude a story with criteria that nobody met. No machine can tell the others to update.
+
+The question is: **how do machines with different versions of xp work on the same records?**
+
+## Alternatives considered
+
+**The older one refuses only the items that have something it does not know.** It goes on working on the rest. Rejected: it would have to know what it does not know. A new rule may change the meaning of a field that it takes for known.
+
+**The records say the lowest version of xp that may write.** It is one number, which already exists. Rejected: most releases change nothing in the records, and each one would stop the machines that were not updated yet. It would also tie the records to how the releases are numbered.
+
+**The records have a version of their own, raised when the new xp is installed.** Rejected: the first machine to be updated would stop all the others, before anything new had been written.
+
+**The records have a version of their own, raised when something new is first written.** **Chosen,** because machines of different versions go on together for as long as nothing separates them.
+
+## Decision
+
+The records have a model, a number at their root that says what they may hold. It is apart from the versions of xp, and grows only when the records can hold something that they could not before. Each xp knows the last model that it can write.
+
+**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ.
+
+**An older xp only reads.** When the records are of a later model than it knows, it refuses every write, and says which release to install. It still receives what the others wrote. Refusing all is more than needed at times, and is the only answer that does not depend on what it does not know.
+
+## Consequences
+
+- One use of something new, on one machine, stops the writes of every machine that is behind, until they are updated.
+- What an older machine wrote before it saw the new model is kept there, and is sent only after the update.
+- Each change of what a record holds needs its own number, and a way to tell whether a record uses it.
+- The versions from 0.4.0 to 0.8.0 do not know that there is a model, and go on writing.
+
+## Revisions
+
+- **2026-12-23:** a decision of its own, taken out of ADR-011.

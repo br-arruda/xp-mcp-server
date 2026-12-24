@@ -65,6 +65,18 @@ func RunningAre(t *testing.T, running map[uint32]string) {
 	})
 }
 
+// StartedBy has xp find, for each process of a number, the number of the one that started it.
+func StartedBy(t *testing.T, parents map[uint32]uint32) {
+	listed := processes
+	set(t, &processes, func() ([]process, error) {
+		running, err := listed()
+		for n := range running {
+			running[n].parent = parents[running[n].id]
+		}
+		return running, err
+	})
+}
+
 // RunningUntilAsked has xp find a git with the number among the processes the first times it asks Windows, and no
 // process after.
 func RunningUntilAsked(t *testing.T, id uint32, times int) {

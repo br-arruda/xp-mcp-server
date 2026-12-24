@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -149,4 +150,165 @@ func TestALimitReachedBeforeAProgramIsInItsJobStillEndsIt(t *testing.T) {
 	}
 
 	said.checkNothingIsLeft(t, "the limit")
+}
+
+const (
+	startsAProgram = "TREE_TEST_XP_STARTS_A_PROGRAM"
+	beforeItsJob   = "under the lock, and is killed before the program is in the job of its command"
+	byItself       = "by itself"
+	asAnEditor     = "as an editor"
+	inNoJobYet     = "started, and not yet in the job of its command"
+)
+
+// The process stands for an xp that started a program and is killed. As program.Command does to xp, it puts itself
+// in a job of its own.
+func TestXPInItsOwnJobProcess(t *testing.T) {
+	how := os.Getenv(startsAProgram)
+	if how == "" {
+		t.Skip("run only by the tests that need another process")
+	}
+	tree.EndWithXP()
+	started := chain(context.Background(), 1)
+	started.Stdout = os.Stdout
+	switch how {
+	case beforeItsJob:
+		tree.BetweenStartAndJob(t, func() {
+			fmt.Println(inNoJobYet)
+			// The test kills this process here.
+			time.Sleep(time.Minute)
+		})
+		_ = tree.Run(started, tree.NoLimit)
+	case asAnEditor:
+		tree.OutliveXP(started)
+		_ = started.Run()
+	default:
+		_ = started.Run()
+	}
+}
+
+func xpInItsOwnJob(t *testing.T, how string) (*exec.Cmd, *heard) {
+	t.Helper()
+	xp := exec.Command(os.Args[0], "-test.run=^TestXPInItsOwnJobProcess$")
+	xp.Env = append(os.Environ(), startsAProgram+"="+how)
+	said := hear(t, xp)
+	if err := xp.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return xp, said
+}
+
+func kill(t *testing.T, xp *exec.Cmd) {
+	t.Helper()
+	if err := xp.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = xp.Wait()
+}
+
+// The program was started suspended, and nobody is left to resume it: outside every job it would stay for good.
+func TestAProgramThatAKilledXPHadNotYetPutInTheJobOfItsCommandEndsWithIt(t *testing.T) {
+	xp, said := xpInItsOwnJob(t, beforeItsJob)
+	said.next(t, inNoJobYet)
+
+	kill(t, xp)
+
+	said.checkNothingIsLeft(t, "xp was killed between the start of a program and the job of its command")
+}
+
+func TestAProgramThatXPStartsWithNoJobOfACommandEndsWithItToo(t *testing.T) {
+	xp, said := xpInItsOwnJob(t, byItself)
+	said.waitUp(t, 1)
+
+	kill(t, xp)
+
+	said.checkNothingIsLeft(t, "xp was killed with a program that it had started by itself")
+}
+
+func TestAnEditorGoesOnAfterAnXPThatEnded(t *testing.T) {
+	xp, said := xpInItsOwnJob(t, asAnEditor)
+	said.waitUp(t, 1)
+
+	kill(t, xp)
+
+	if !said.isLeft(2 * time.Second) {
+		t.Error("the program that xp started as an editor ended with xp, want it to go on")
+	}
+}
+
+func ofTheJobOfThisProcess[Answer any](t *testing.T, what int32) Answer {
+	t.Helper()
+	var answer Answer
+	// With no job named, Windows answers of the one that the process that asks is in: the innermost, when a job is
+	// inside another.
+	err := windows.QueryInformationJobObject(0, what, uintptr(unsafe.Pointer(&answer)), uint32(unsafe.Sizeof(answer)), nil)
+	if err != nil {
+		t.Fatalf("Windows does not answer of the job of this process, which may be in none: %v", err)
+	}
+	return answer
+}
+
+// This test and the ones after it put the process of the tests itself in the job of xp, as program.Command does to
+// xp. That job lasts as long as the tests, so it ends nothing that another test waits to end.
+func TestXPIsInAJobThatEndsWithItAndThatAProgramMayLeave(t *testing.T) {
+	tree.EndWithXP()
+
+	limits := ofTheJobOfThisProcess[windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION](t, windows.JobObjectExtendedLimitInformation)
+	flags := limits.BasicLimitInformation.LimitFlags
+	if flags&windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE == 0 {
+		t.Errorf("the job that xp is in has the limits %#x, want it to end what is in it when xp ends", flags)
+	}
+	if flags&windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK == 0 {
+		t.Errorf("the job that xp is in has the limits %#x, want it to let a program out, as an editor is", flags)
+	}
+}
+
+// x/sys has no name for what Windows counts of a job, of which only the processes that it ever had are read here.
+type countedOfAJob struct {
+	_        [4]int64
+	_        uint32
+	everInIt uint32
+	_        [2]uint32
+}
+
+// xp asks for the job many times, and each new one would be a job inside the one before.
+func TestXPIsPutInItsJobOnlyOnce(t *testing.T) {
+	tree.EndWithXP()
+	// A program is born in the job of who starts it, so the job of xp has had this process and that one, and a job
+	// that xp were put in after it would have had this process alone.
+	if err := exec.Command(os.Args[0], "-test.run=^$").Run(); err != nil {
+		t.Fatal(err)
+	}
+	everInIt := func() uint32 {
+		return ofTheJobOfThisProcess[countedOfAJob](t, windows.JobObjectBasicAccountingInformation).everInIt
+	}
+	before := everInIt()
+	if before < 2 {
+		t.Fatalf("the job of xp has had %d processes after xp started one, want at least 2: this test cannot tell", before)
+	}
+
+	tree.EndWithXP()
+
+	if after := everInIt(); after < before {
+		t.Errorf("after EndWithXP was called again, the job that xp is in has had %d processes, and the one before had %d; want xp still in that one", after, before)
+	}
+}
+
+func TestWhatIsToOutliveXPLeavesItsJobAndIsOtherwiseStartedAsItWasToBe(t *testing.T) {
+	bare := exec.Command(os.Args[0], "-test.run=^$")
+	tree.OutliveXP(bare)
+	if bare.SysProcAttr == nil || bare.SysProcAttr.CreationFlags != windows.CREATE_BREAKAWAY_FROM_JOB {
+		t.Fatalf("a command that is to outlive xp is started with %+v, want only that it leaves the job of xp", bare.SysProcAttr)
+	}
+	// Windows refuses to start a program that asks to leave a job that does not let it.
+	if err := bare.Run(); err != nil {
+		t.Errorf("Run() of a command that is to outlive xp = %v, want it started", err)
+	}
+
+	told := exec.Command(os.Args[0])
+	told.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
+	tree.OutliveXP(told)
+	want := uint32(windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_BREAKAWAY_FROM_JOB)
+	if told.SysProcAttr.CreationFlags != want || !told.SysProcAttr.HideWindow {
+		t.Errorf("a command told how to start, and that is to outlive xp, is started with %+v, want what it was told and that it leaves the job of xp", told.SysProcAttr)
+	}
 }

@@ -1,0 +1,115 @@
+# Writing the records on one host
+
+Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md), [ADR-018](../decisions/ADR-018-the-skill-comes-with-the-program.md).
+
+## The commit of a write
+
+Each write of xp is one commit ([ADR-008](../decisions/ADR-008-writing-the-records.md)), of the paths it changed and no other, by the author `xp`. Its message says the project, the iteration, the item and what changed. xp commits with no signature, hook or conversion of line ends, whatever the git of the person is set to do; the hooks that the person accepted it calls by itself ([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)).
+
+A file in the folder that is not of a record is never committed by xp, except the ones that xp itself keeps at the root: the `.gitignore`, the two files of the hooks and `xp-model`. A command that was killed leaves the records readable, and the next one finishes or sets aside what it left.
+
+## What was changed by hand
+
+What was changed by hand is committed first, apart from the write
+([ADR-008](../decisions/ADR-008-writing-the-records.md)): by iteration, with each spike and its code in a commit of its
+own. A record with a problem waits for its correction and holds back no other.
+
+Putting the changes by hand inside the commit of the next write was rejected: the history would say that xp made them.
+
+## The code of a spike that git ignores
+
+xp never commits the code of a spike that git ignores ([ADR-008](../decisions/ADR-008-writing-the-records.md)). Git is
+asked, with the configuration of the person, so every `.gitignore` from the spike up and the rules they have for all
+their repositories count; what git already has is not ignored. Those files go along uncommitted when the spike moves or
+its number or the one of its iteration changes, here or by what another host did, go over no other file, and are not in
+what `xp edit` opens. A move or a sync after which git would no longer ignore them is refused before it changes
+anything, and the names of the files are said. When the sync opens a merge to solve, they go when `xp sync` concludes
+it, or with the next write or sync when the person did so with git. When another host took out the folder of the spike,
+they stay where they are, and a folder with no file at all is removed. One that the person took out of git with
+`git rm --cached` is committed as taken out. In a folder that was edited, the rules in place and the ones saved with it
+both count. When the person takes a rule out, what it ignored is code as any other, and the next write commits it; on
+another host, the sync that brings that stops, as above.
+
+## The default gitignore
+
+The default is a `.gitignore` at the root of the repository of the records. xp writes it before its first commit, or, where there is none,
+before the next one, in a commit of its own, so that nothing changed by hand goes in before it. A reading writes no
+default. The text of one that is there is never changed, and it is committed as it is, whoever wrote it, before anything
+else at each write and each join with the remote: one that stayed uncommitted would stop the join, and moving it away
+would let out what it kept in. An empty one turns the default off, and a deleted one comes back as the default. When two
+hosts each got one, the default gives way to the other in the join, since nobody wrote it. It has no name of a common
+folder of code, such as `bin/` or `target/`: those go in the `.gitignore` of each spike. Nor does it take the folders
+back in with `!`, which would win over the rules of the person and over `.git/info/exclude`.
+
+The default has the usual names of secrets, dependencies and caches. A record is written also when the person ignores it. An organization, a repository or a project with a name that the default has, such as `node_modules`, is ignored by it: a new record made there by hand is committed only when xp writes it, and what xp creates is committed as any other.
+
+Keeping the default in `.git/info/exclude` or in the configuration of xp was rejected: it would not reach another host, and the person would not find it where git users look.
+
+## A contradiction
+
+A contradiction is shown as a problem and refuses nothing ([ADR-008](../decisions/ADR-008-writing-the-records.md)). An
+open item in a closed iteration, a discarded one in an iteration that ended as finished and a done one with no date are
+in files that can be read whole, and the commands can correct the first: they finish or discard the item, or move it
+once it is pending.
+
+A contradiction that refuses a write, as a broken file does, was rejected: the person would be locked out of the commands that correct it, and what was changed by hand would not be committed.
+
+## Before a file is replaced
+
+Nothing done by hand is overwritten with no commit ([ADR-008](../decisions/ADR-008-writing-the-records.md)). Right
+before a write, git itself is asked about the very paths it touches, also ignored ones, and the write is refused when
+one has a change that could not be committed. The content the write was made from is compared with the file again right
+before the new one takes its place; when it is another, the write is made again from what is there.
+
+While a file is waited for on Windows ([below](#a-file-that-another-program-has-open-on-windows)), a person may save it, so it is compared again before each new try, also when it is to be removed, when a join brings it and when a write is undone. A move looks again whether something came to be at its destination. What it moves is not compared: a save goes along with it, in the commit of the move.
+
+## The lock
+
+The one lock of xp ([ADR-008](../decisions/ADR-008-writing-the-records.md)) is `flock` on `.git/xp-lock`, taken alone to
+write and shared to read. The system frees it when the last process that holds it ends, killed or not: on Linux and macOS what a write started holds it too
+([when xp is killed](processes.md#when-xp-is-killed)). No network is used while it is held
+(ADR-011). On Windows it is `LockFileEx` on one byte far past the end of the same file, freed the same way: a lock there
+refuses the bytes it covers to who reads or writes them through another handle, so it covers none that a file has. Every
+lock of xp is taken in one place, `internal/lock`. On Linux and macOS it is `flock` on the same files and folders as
+before, so that an xp of an earlier release and a later one, at work on the same machine, keep each other out. Two
+processes that write the same project wait for each other. One that waits more than 30 seconds gives up and changes
+nothing.
+
+A lock file created exclusively was rejected, because a crash leaves the lock behind.
+
+## The lock of a folder
+
+The file of the host is replaced under a lock of its folder,
+and one run at a time installs a skill, holding the folder of the skills with a lock of the system
+([ADR-018](../decisions/ADR-018-the-skill-comes-with-the-program.md)). Windows locks no folder, so there the lock is of
+the file `.xp-lock` inside it, which stays.
+
+## A file that another program has open on Windows
+
+A file that another program has open on Windows is waited for 2 seconds, and then named. There a file that a program opened without letting it be deleted, as an antivirus, an indexer or an editor does, can be neither replaced nor removed, nor can a folder with such a file be moved: Windows answers `ERROR_SHARING_VIOLATION` or `ERROR_ACCESS_DENIED`. A record, the `config.toml` of the host (ADR-002), the folder of a skill and an agent (ADR-018) are put in their place, moved or removed in one place, `internal/inuse`, which on those two errors alone tries again every 50 ms. What a join and the exchange write in `.git` goes through it too, and so does taking out `.git/xp-joining` when the join is done; nothing else that xp takes out of `.git` is waited for. Past 2 seconds the command fails, naming the file, saying that nothing was written and to try again; for `ERROR_ACCESS_DENIED`, which Windows also answers for a file that is read only or that an antivirus protects, it gives the words of the system and says that another program may have it open. The limit is the same for every file and nobody changes it. Linux and macOS replace a file that is open, so there nothing is tried again. What git writes is of git.
+
+What the write had already changed is undone as for any other failure, and the file written beside it is removed, on every system, so the file of before is whole and the same command succeeds once the file is closed. The folder of a new spike, iteration or project is written whole in `.git/xp-new` and then moved, so there it is this folder that is held and named; what the system does not let xp remove of it stays there, out of the records. The undo, and each write until it is free, use another name beside it, `.git/xp-new-`, so what is still held stops neither, and the first write after it is free removes it. The undo removes only the files that the write created and that still have what it wrote, and only the folders that it created, once they are empty; one of these that is held is waited for as a file is, and named when it stays. An undo that could not go whole ends the command, with no other attempt, which would take what stayed for what a person did.
+
+Only a join that a killed command left, or that git already has, because the branch moved or the merge to solve is open, is not undone, whatever made it fail: to git, a folder put back as it was would be of a person who takes back what the other host wrote, and the next sync would send that. There the message says that it stopped midway and that the next command finishes it, which leaves what a person changed since and tells once what the join has to tell. A merge that a command opened and did not tell is told by the next `xp sync`, and only a later one concludes it.
+
+Such programs hold a file for some tenths of a second, so 2 seconds let them end without making a person wait for one that stays open, which only they can close. A write waits under the lock, so another command waits as long. Trying for as long as the lock is waited for, or for a time that the person sets, was rejected for that reason: they would wait for nothing, with every other command waiting behind the lock.
+
+A save that is found during the wait has the write start again. The second time in one command, xp stops and names the file, so that a file that is saved again and again does not keep the lock taken. The `config.toml` of the host, an agent and the folder of a skill are not looked at again during the wait.
+
+## The mode of a file on Windows
+
+On Windows the mode of a file is in git alone. The folder there
+says of no file that it can be executed, and git, with `core.fileMode` false, takes the mode from its index;
+`git commit --only`, which xp commits with, takes it from the commit before. So on Windows xp reads whether the code of
+a spike can be executed from the index, in one `git ls-files --stage` for a folder that `xp edit` opens and for a write
+that sets a mode, and commits a mode that git would not take, of a file that is made executable or not, or of one that a
+move takes to a new path, from an index apart, `.git/xp-index`, which it then gives to the index of the person. A write
+that sets no mode and moves nothing starts git as often as before. What a join brings takes its mode from the commit
+that it joins, as on every system, and the folder is compared with git by the text alone. The copy that `xp edit` opens
+keeps no mode there either: a file in it is as executable as the one opened at its place, or in the same spike of
+another iteration, and a new one is not. Who makes a file executable on Windows does it with `git add --chmod=+x` and a
+commit of their own.
+
+## A link
+
+A record that is a link is not written over, on any system ([ADR-008](../decisions/ADR-008-writing-the-records.md)). A person put the link there, and what xp wrote would take its place as a plain file, so a write of a record that is a link is refused, and the file, the reason and what to do are said; the link is looked for where the change moves the file from. On Linux and macOS the folder says that a file is a link. Git on Windows checks a link out as a file that holds where it leads, unless Windows lets it make links, and takes the mode of such a file from the index, so what xp wrote in it would be committed as where the link leads; there xp asks the index too, only of the files that hold no line break, as a link checked out as a file does, so most writes start git no more. A link moved with its spike stays a link, and one that a join brings is written as a file that holds where it leads when Windows does not let xp make a link.

@@ -20,6 +20,9 @@ concurrency:
 # The configuration of mise installs the released `xp` for who works here; a build must not depend on a past release.
 env:
   MISE_DISABLE_TOOLS: xp
+  # The processes that other tests start are no tests, and skip on every system when nothing started them: no job counts
+  # them among the tests that were skipped. No name of a test has a space.
+  PROCESSES: TestHolderProcess TestChainProcess TestXPProcess TestLockHandleProcess TestXPInItsOwnJobProcess TestProcessOfARole TestSyncProcess TestWriterProcess
 
 jobs:
   check:
@@ -33,8 +36,37 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-      # The same command a person runs, so the workflow and a local check never disagree.
-      - run: mise run check
+      # The same command a person runs, so the workflow and a local check never disagree. go names a test that it
+      # skipped only when it says every test that ran, so it is told here to say them, which changes no other command of
+      # the check, and what the check said is kept for the step after this one.
+      - shell: bash
+        env:
+          GOFLAGS: -v
+        run: mise run check 2>&1 | tee "$RUNNER_TEMP/check.txt"
+      # Each test that was skipped, with its package, which go says after the tests of the package. The job `Windows`
+      # fails when they are not the ones that were skipped there. mise may put the name of the task before each line. A
+      # check that says no test that passed did not say each test, and no list is made of it.
+      - name: The tests that were skipped
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          sed -E 's/^\[[a-z-]+\] //' check.txt > said.txt
+          if ! grep -qE '^[ \t]*--- PASS: ' said.txt; then
+            echo "::error::The check did not say each test that ran, so the ones that it skipped are unknown"
+            exit 1
+          fi
+          awk -v processes="$PROCESSES" '
+            BEGIN { split(processes, names, " "); for (n in names) process[names[n]] = 1 }
+            /^[ \t]*--- SKIP: / && !($3 in process) { skipped[count++] = $3 }
+            /^(ok|FAIL)[ \t]/ { for (n = 0; n < count; n++) print $2 " " skipped[n]; count = 0 }
+          ' said.txt | LC_ALL=C sort > skipped.txt
+          echo "$(wc -l < skipped.txt) tests skipped:"
+          cat skipped.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skipped-linux
+          path: ${{ runner.temp }}/skipped.txt
+          if-no-files-found: error
       # Sonar runs no test: it only reads the coverage the tests wrote.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -47,9 +79,9 @@ jobs:
   # What xp asks of the system of Windows is proven only there. Every package is built and linted for it, by the task
   # that a person runs there, and its tests run there in parts, side by side, because a program takes much longer to
   # start on Windows: all of them took over two hours in one job. A part is a package and the first letters of the
-  # names of its tests, and together the parts of a package take every name. Every test passes there, but for the ones
-  # that skip and name the story that brings them there: 166, a terminal. A test of what Windows cannot have is not
-  # built there.
+  # names of its tests, and together the parts of a package take every name once. Every test runs there, also the ones
+  # at a terminal, which get a pseudo-console: each part says which tests it skipped, and the job `Windows` fails when
+  # they are not the ones that Linux skipped. A test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
@@ -62,16 +94,31 @@ jobs:
         include:
           - part: cmd-1
             packages: ./cmd/xp/
-            run: '^TestA'
+            run: '^TestA[A-L]'
           - part: cmd-2
             packages: ./cmd/xp/
-            run: '^Test[B-M]'
+            run: '^TestA[M-R]'
           - part: cmd-3
             packages: ./cmd/xp/
-            run: '^Test[N-S]'
+            run: '^TestAS'
           - part: cmd-4
             packages: ./cmd/xp/
-            run: '^Test[^A-S]'
+            run: '^TestA([^A-S]|$)'
+          - part: cmd-5
+            packages: ./cmd/xp/
+            run: '^Test[B-E]'
+          - part: cmd-6
+            packages: ./cmd/xp/
+            run: '^Test[F-M]'
+          - part: cmd-7
+            packages: ./cmd/xp/
+            run: '^Test[N-S]'
+          - part: cmd-8
+            packages: ./cmd/xp/
+            run: '^TestT'
+          - part: cmd-9
+            packages: ./cmd/xp/
+            run: '^Test[^A-T]'
           - part: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
@@ -121,7 +168,7 @@ jobs:
               # They run in the part before this one.
               - TestWhat[A-H].*
           - part: rest
-            packages: ./internal/config/ ./internal/deprecation/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/inuse/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/system/ ./internal/tree/ ./internal/userhome/ ./skills/
+            packages: ./internal/config/ ./internal/editor/ ./internal/gittest/ ./internal/handover/ ./internal/inuse/ ./internal/lock/ ./internal/program/ ./internal/records/ ./internal/samepath/ ./internal/server/ ./internal/shell/ ./internal/standin/ ./internal/system/ ./internal/tree/ ./internal/userhome/ ./skills/
             run: '^Test'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -245,15 +292,13 @@ jobs:
               }
             }
       # What each test that failed said, also one that never ended, as at the limit, a panic or an exit, and each test
-      # that was skipped, with why. A skip whose reason names no story that brings the test to Windows fails the part,
-      # as a test that fails does. The processes that other tests start are no tests, and skip when nothing started
-      # them: each is known by its package and its name.
+      # that was skipped, with why. The tests that were skipped are kept for the job `Windows`, which knows what Linux
+      # skipped. The processes that other tests start are no tests, and skip when nothing started them: each is known by
+      # its name.
       - name: What failed and what was skipped
         if: ${{ !cancelled() && hashFiles('tests.json') != '' }}
         run: |
-          $module = 'github.com/br-arruda/xp-mcp-server/internal'
-          $processes = "$module/lock TestHolderProcess", "$module/tree TestChainProcess", "$module/tree TestXPProcess",
-            "$module/tree TestLockHandleProcess", "$module/core TestProcessOfARole", "$module/gitstore TestSyncProcess", "$module/gitstore TestWriterProcess"
+          $processes = $env:PROCESSES -split ' '
           $said = @{}
           $ended = @{}
           foreach ($line in Get-Content tests.json) {
@@ -279,23 +324,16 @@ jobs:
             $said[$test]
             "::endgroup::"
           }
-          $skipped = @($ended.Keys | Where-Object { $ended[$_] -eq 'skip' -and $_ -notin $processes } | Sort-Object)
-          $unnamed = 0
+          $skipped = @($ended.Keys | Where-Object { $ended[$_] -eq 'skip' -and ($_ -split ' ')[1] -notin $processes } | Sort-Object)
+          New-Item -ItemType File -Force -Path skipped.txt | Out-Null
           foreach ($test in $skipped) {
             # The reason is what the test said last: the line of its skip, and not anything it logged before.
             $why = @($said[$test] -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(=== |--- )' } |
               ForEach-Object { $_.Trim() })[-1]
-            if ($why -match '\bstory 166\b') {
-              "$test, skipped: $why"
-            } else {
-              "::error::$test was skipped with no story that brings it to Windows: $why"
-              $unnamed++
-            }
+            "$test, skipped: $why"
+            Add-Content -Path skipped.txt -Value "$test`t$why"
           }
-          "$($skipped.Count) tests skipped, $unnamed of them with no story that brings them to Windows."
-          if ($unnamed) {
-            exit 1
-          }
+          "$($skipped.Count) tests skipped."
       # What go said whole, for a failure that the lines above do not explain.
       - if: ${{ failure() && hashFiles('tests.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -330,20 +368,25 @@ jobs:
             "::error::The coverage from the cache of go is not the one of the run"
             exit 1
           }
-      # Sonar counts the lines that only Windows compiles from this profile.
+      # Sonar counts the lines that only Windows compiles from this profile, and the job `Windows` reads the tests that
+      # were skipped.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-windows-${{ matrix.part }}
-          path: windows.out
+          path: |
+            windows.out
+            skipped.txt
           if-no-files-found: error
 
-  # The check that `master` requires: it passes only when every part did, and hands Sonar one profile for all of them.
-  # GitHub skips a job that waits for one that failed or was cancelled, and takes a skipped job for one that passed,
-  # also where `master` requires it. So this one always runs, also in a run that a person cancelled while the parts
-  # ran, and its first step fails it when the parts did not all pass: a cancelled run then holds the merge.
+  # The check that `master` requires: it passes only when every part did and the tests that were skipped on Windows are
+  # the ones that Linux skipped, and hands Sonar one profile for all the parts. It waits for `check` too, which says
+  # what Linux skipped, and fails with no list from it. GitHub skips a job that waits for one that failed or was cancelled, and
+  # takes a skipped job for one that passed, also where `master` requires it. So this one always runs, also in a run
+  # that a person cancelled while the parts ran, and its first step fails it when the parts did not all pass: a
+  # cancelled run then holds the merge.
   windows:
     name: Windows
-    needs: windows-parts
+    needs: [check, windows-parts]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -361,6 +404,36 @@ jobs:
           name: coverage-windows
           path: windows.out
           if-no-files-found: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: skipped-linux
+          path: linux
+      # A part writes each test that it skipped, with its package, and why after a tab, with the line ends of Windows.
+      # The count of each system is said, and a test that only one of the two skipped fails the job, as a part with no
+      # list does.
+      - name: Windows skipped the tests that Linux skipped, and no other
+        shell: bash
+        run: |
+          for part in parts/*/; do
+            if [ ! -f "${part}skipped.txt" ]; then
+              echo "::error::$part has no list of the tests that it skipped"
+              exit 1
+            fi
+          done
+          cat parts/*/skipped.txt | tr -d '\r' > skipped.txt
+          cut -f 1 skipped.txt | LC_ALL=C sort > windows.txt
+          echo "Windows skipped $(wc -l < windows.txt) tests, and Linux $(wc -l < linux/skipped.txt)."
+          onlyWindows="$(LC_ALL=C comm -23 windows.txt linux/skipped.txt)"
+          onlyLinux="$(LC_ALL=C comm -13 windows.txt linux/skipped.txt)"
+          while read -r test; do
+            [ -z "$test" ] || echo "::error::$test was skipped on Windows and not on Linux: $(awk -F '\t' -v test="$test" '$1 == test { print $2; exit }' skipped.txt)"
+          done <<< "$onlyWindows"
+          while read -r test; do
+            [ -z "$test" ] || echo "::error::$test was skipped on Linux and not on Windows"
+          done <<< "$onlyLinux"
+          if [ -n "$onlyWindows$onlyLinux" ]; then
+            exit 1
+          fi
 
   sonarqube:
     name: SonarQube

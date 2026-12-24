@@ -1,40 +1,40 @@
 # ADR-005 — Record language as a project setting
 
 **Date:** 2026-12-13
-**Status:** Accepted — revised in place on 2026-12-15: the server keeps and answers the setting,
-and the assistant finds the predominant language.
-Revised in place on 2026-12-16: the headings of the sections can be in that language too.
-Revised in place on 2026-12-17: the evidence of a bug and the heading of its root cause
+
+**Status:** Accepted. Last revised on 2026-12-23 ([revisions](#revisions)).
 
 ## Context
-The skills write the records of every project in Portuguese today. This repository is public and
-is written in English, and other projects have their own language. The language in which records
-are written cannot be fixed by the methodology.
 
-## Decision
-- The language of the records is a project setting, kept in its `project.md` and served by the server
-  next to the places of the artifacts (ADR-002). The skills ask the server which language to write in.
-- The setting has three modes: the predominant language of the repository being worked on, the
-  language of the user, or a fixed language named in the setting.
-- The default is the predominant language of the repository.
-- The program's own text (names, messages, tool descriptions, status values) is English whatever
-  the setting says.
-- The names of the fields in a file are English. The headings of the sections that xp reads (acceptance
-  criteria, evidence, uncertainties, findings, decisions, result), and the one of the root cause inside the findings of a
-  bug, are a setting of the project, changed only while no record has the old one.
-- For the construction of this project, the language is English.
+An assistant writes most of the records of the work: titles, acceptance criteria, reports, and also the decisions and the contract of the project. The skills that guide it wrote all of that in Portuguese, the language of who made them. This repository is public and in English, and other projects have their own language. A person speaks with the assistant in one language and may publish in another.
+
+The question is: **in what language are the records written?**
 
 ## Alternatives considered
-- Program text in English and records in Portuguese — rejected by the owner: the project
-  document, the decisions, the contract and the backlog of this project are in English too.
-- A single language fixed by the methodology — rejected because projects differ.
+
+**One language, fixed by the method.** Nobody has to choose or to configure anything, and every project reads the same. Rejected: projects differ in their language.
+
+**English for the text of the program, and Portuguese for the records,** which is how the skills wrote them. Rejected by the owner, who wanted the document of this project, its decisions, its contract and its backlog in English too.
+
+**The one that each project says.** **Chosen,** because only the project knows who reads it.
+
+## Decision
+
+The language of the records is a setting of the project, kept among its records (ADR-002), so every assistant on every machine asks the same source. It is the predominant language of the repository, unless the person names another or says that it is their own.
+
+**xp keeps the answer, and the assistant applies it.** xp detects no language, checks none and translates nothing. Finding the predominant one takes reading the instructions of the project, its documentation and its comments, which is the work of an assistant.
+
+**What xp itself says is in English,** whatever the setting: its messages, its tools, the names of the fields and the values of the status, for they are part of the program. The headings of the sections in a file are of the person who reads it, so they may be in the language of the records.
 
 ## Consequences
-- The setting governs what is written from then on; the server does not translate what already
-  exists.
-- The server only keeps and answers the setting (`read_settings`, `change_settings`): it never
-  detects a language, never checks what is written and never translates.
-- The predominant language of a repository is found by the assistant, as the skill says: the
-  one the project's instructions or its contract set; without that, the predominant one in the
-  READMEs and the documentation, then in the code comments, and English when it is unclear.
-- The content the user records (titles, acceptance criteria, texts) is stored as written.
+
+- The setting governs what is written from then on; what already exists stays as it is.
+- The headings can be changed only while no record has the old ones, since xp finds the sections by them.
+- Two assistants may read "predominant" in two ways in a repository of mixed languages. Naming the language settles it.
+- The records of this project are in English.
+
+## Revisions
+
+- **2026-12-15:** the server keeps and answers the setting, and the assistant finds the predominant language.
+- **2026-12-16:** the headings of the sections may be in that language too.
+- **2026-12-23:** the text is led by the question that it answers.

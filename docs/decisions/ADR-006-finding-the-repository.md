@@ -1,70 +1,44 @@
 # ADR-006 — Finding the repository, and staying out of its files
 
 **Date:** 2026-12-13
-**Status:** Accepted — extends ADR-002 and ADR-003. Revised in place on 2026-12-16: the file of the host
-says where the records are, and `XDG_CONFIG_HOME` is followed to find that file. Revised in place on 2026-12-17: git is asked about the commits that an item names.
-Revised in place on 2026-12-21: the folder of the user on Windows, and the project of a checkout as Claude Code keeps it
-there
+
+**Status:** Accepted — extends ADR-002 and ADR-003. Last revised on 2026-12-23 ([revisions](#revisions)).
 
 ## Context
-ADR-002 says the server identifies its target from the git `origin`, which assumes the server
-knows where the checkout is. Two spikes checked how Claude Code and Codex start a server over
-standard input and output. The server process is born in the
-working directory of the session, which may be a subdirectory or a linked worktree. Neither
-assistant restarts the server when the session later enters a worktree or changes directory, so
-the server keeps seeing the checkout it was born in. Every linked worktree reports the same
-`origin`.
 
-## Decision
-- The server identifies the repository once, at start, or else at the first call where it can: it reads
-  the process working directory,
-  resolves the top level with `git rev-parse --show-toplevel` and reads `origin`. It does not use
-  the protocol roots or the `CLAUDE_PROJECT_DIR` variable.
-- The records are in `~/.local/share/xp/<organization>/<repository>/`, unless the file of the host says another
-  folder (ADR-002). `~` is the folder of the user: `HOME`, and on Windows, where cmd and PowerShell set none,
-  `USERPROFILE` when `HOME` is not set, as for Go, git and the assistants. One function answers it for all of xp: the
-  configuration, the records, the skill and the agents, and what is read of the assistants. `XDG_DATA_HOME` is not
-  consulted. `XDG_CONFIG_HOME` is, to find that file, as a person who sets it expects.
-- What xp reads of an assistant about the checkout is found by its path, through links and with a slash at the end:
-  Claude Code keeps a project on Windows by its path with forward slashes and its drive, and there a path is the same
-  in any case of its letters (ADR-002).
-- Outside a git repository, or without an `origin`, the server refuses with an error that says
-  what is missing and creates nothing. An `origin` that cannot name the repository is refused without
-  showing its address, which may have a credential.
-- xp asks the git of the repository whether what looks like a commit, in the decisions or the result of an item, is
-  one (ADR-004). It brings nothing by the network for that.
-- The server never reads or writes files of the repository. For destinations inside the
-  repository it returns paths relative to the repository root, and the assistant resolves them
-  in the checkout it is in.
-- The program is a single binary named `xp`, with subcommands: one starts the MCP server and the
-  others are the command line.
+The records of a project are kept outside the repository of its code (ADR-001), so something has to tie the two. What names a repository is its `origin`, the address of its remote, which is the same in every clone and in every worktree. But xp first has to know in which checkout the person is. At the command line it is the folder where they are. As a server it is less clear, because it is the assistant that starts it, once, and the session may later enter another worktree. Two spikes, experiments made to learn before deciding, saw how Claude Code and Codex do it: the process is born in the folder of the session, and neither starts it again when the session changes folder.
+
+The question is: **how does xp know which repository a session is about?**
 
 ## Alternatives considered
-- Every tool receives the path of the checkout — rejected because it costs one argument on every
-  call, which the assistant can get wrong; it stays as the fallback if the relative paths fail.
-- The protocol roots — rejected because they are deprecated since protocol version 2026-07-28,
-  Codex answers an empty list, and the SDK blocks when the client stays silent.
-- The `CLAUDE_PROJECT_DIR` variable — rejected because only Claude Code sets it.
-- Honouring `XDG_DATA_HOME` — rejected because Codex forwards only seven environment variables to
-  the server, none of them `XDG_*`, so the records of one project would be in two places depending on
-  the assistant. The file of the host has the same risk for who sets `XDG_CONFIG_HOME`; the
-  `README.md` warns of it.
-- A manual mapping from folder to repository for checkouts without an `origin` — postponed until
-  a real project needs it.
-- Documenting that the session must restart the server when it changes worktree — rejected
-  because relative paths make the restart unnecessary.
-- The binary named after the repository — rejected as too long for daily use on the command
-  line.
+
+**The assistant says it, with the path of the checkout in every call.** It is always right, also when the session moves. Rejected: it costs an argument in every call, and the assistant can get it wrong. It stays as the way out if the chosen one fails.
+
+**The protocol says it.** MCP has a list of folders, the roots, that the client gives to the server. Rejected: it is deprecated in the protocol since 2026-07-28, Codex answers an empty list, and the library waits forever for a client that does not answer.
+
+**The assistant's environment says it,** in the variable `CLAUDE_PROJECT_DIR`. Rejected: only Claude Code sets it.
+
+**xp looks at where it was born.** The folder of its process is in the checkout, and git says the rest. **Chosen,** because it works the same with both assistants and at the command line, and asks nothing of anybody.
+
+## Decision
+
+xp takes the folder where it started, asks git for the top of that checkout and for its `origin`, and with the `origin` finds the records. It does this once.
+
+**Seeing one checkout is enough, because xp stays out of its files.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So the server neither reads nor writes them, and the command line writes none: `xp setup` only reads there how the assistants and mise are configured. When an artifact lives in the repository of the code (ADR-002), the server answers a path relative to its root, and the assistant, which knows where it is, resolves it there. That is why the server does not have to start again when the session changes worktree.
+
+**Without an `origin` there is no answer, and xp invents none.** It refuses, says what is missing and creates nothing. An address may have a credential in it, so it is never shown.
 
 ## Consequences
-- Whichever worktree the session is in, the repository and the folder of its records are
-  the same.
-- A repository just created, still without a remote, cannot use the server until it has an
-  `origin`.
-- The owner accepted the relative paths as a strategy to try, on the condition that it is tested
-  broadly: sessions in Claude Code native worktrees, in Codex worktrees and in plain git
-  worktrees, including a layout with one worktree per project in a folder next to the
-  repository.
-- Not checked by the spikes: Codex changing directory or worktree inside an interactive session,
-  an interactive Claude Code reconnect, a server registered through a configuration file, and
-  macOS.
+
+- In whichever worktree the session is, the repository and its records are the same.
+- A repository just created, with no remote yet, cannot use xp until it has an `origin`. A map made by hand, from folder to repository, was left for when a real project needs it.
+- The owner accepted the relative paths as a strategy to try, on the condition of testing it with the worktrees of Claude Code, of Codex and of git.
+- What the server knows is of the checkout where it was born; anything that depends on the current one is for the assistant to do.
+- `XDG_DATA_HOME` is not followed, because Codex does not hand it to the server, and the records of one project would be in two places depending on who calls.
+
+## Revisions
+
+- **2026-12-16:** the file of the machine says where the records are (ADR-002).
+- **2026-12-17:** git is asked whether what looks like a commit, in the text of an item, is one.
+- **2026-12-21:** the folder of the person on Windows is the one that git and the assistants use there.
+- **2026-12-23:** the text is led by the question that it answers.

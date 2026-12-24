@@ -83,8 +83,8 @@ another item: it comes first. A defect of a story not yet done belongs to that s
 writes the records, the findings from the report of the writer.
 
 1. **Evidence:** ask only what is missing, one question at a time: the message, where, what was
-   expected. Call `create_bug`, with no secrets, and start it. What `to_resume` names stays as it is:
-   tell the user.
+   expected. Call `create_bug`, with no secrets and with the link of each source ("The sources" in
+   [records.md](records.md)), and start it. What `to_resume` names stays as it is: tell the user.
 2. **Investigate:** state hypotheses in order of probability: "the problem is in X because Y".
    Reproduce, preferably with an automated test; ask when it does not clearly match the report. The
    `findings` say what was ruled out, and how.

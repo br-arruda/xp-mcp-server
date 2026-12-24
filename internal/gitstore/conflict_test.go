@@ -214,6 +214,9 @@ func TestAnOpenMergeKilledHalfWayIsOpenedByTheNextCommand(t *testing.T) {
 		checkSays(t, here.Exchange(), 1, "a merge of the records is open")
 
 		checkStatus(t, here.root, "UU acme/repo/"+story+"\nM  acme/repo/sample/it01/S002.md\n")
+		if out := here.Sync(); len(out.Conflicts) != 1 {
+			t.Errorf("Sync() = %+v, want the conflict that the killed command did not tell", out)
+		}
 		byHand(t, here.root, story, before)
 		here.mustSync(t)
 		there.mustSync(t)

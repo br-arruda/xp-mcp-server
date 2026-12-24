@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 )
 
 const (
@@ -208,7 +210,7 @@ func (s Store) leave(file string, value any) error {
 	}
 	_, err = written.Write(content)
 	if err = errors.Join(err, written.Close()); err == nil {
-		err = os.Rename(written.Name(), s.git(file))
+		err = inuse.Replace(written.Name(), s.git(file), nil)
 	}
 	if err != nil {
 		return errors.Join(err, os.Remove(written.Name()))
@@ -299,6 +301,10 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	}
 	if err := s.leave(stateFile, left); err != nil && out.Reason == "" {
 		out.Reason = err.Error()
+		// The whole error says that nothing was written, and the records were.
+		if cause, _, inUse := inuse.Stopped(err); inUse {
+			out.Reason = cause
+		}
 	}
 	return out
 }

@@ -54,7 +54,7 @@ stays in files inside the repository of the code.
 ## Users
 
 AI assistants running the skill that ships with the server. The people who use the methodology:
-today the author and a friend; later, anyone who wants to try it.
+today the author; later, anyone who wants to try it.
 
 ## Goals
 
@@ -197,5 +197,15 @@ flowchart LR
 | [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
 | [ADR-008](decisions/ADR-008-writing-the-records.md) | Writing the records on one host |
 | [ADR-009](decisions/ADR-009-grammar-of-the-command-line.md) | The grammar of the command line |
-| [ADR-010](decisions/ADR-010-checks-releases-and-installation.md) | Checks, releases and installation |
+| [ADR-010](decisions/ADR-010-releases.md) | Releases |
 | [ADR-011](decisions/ADR-011-exchange-between-hosts.md) | The exchange of the records between hosts |
+| [ADR-012](decisions/ADR-012-checking-what-enters-the-records.md) | Checking what enters the records |
+| [ADR-013](decisions/ADR-013-recording-decisions.md) | How the decisions of this project are recorded |
+| [ADR-014](decisions/ADR-014-the-programs-that-xp-calls.md) | The programs that xp calls |
+| [ADR-015](decisions/ADR-015-the-rules-of-the-method.md) | The rules of the method are kept by xp |
+| [ADR-016](decisions/ADR-016-the-order-of-the-work.md) | The order of the work |
+| [ADR-017](decisions/ADR-017-what-a-change-passes.md) | What a change passes before it reaches master |
+| [ADR-018](decisions/ADR-018-the-skill-comes-with-the-program.md) | The skill comes with the program |
+| [ADR-019](decisions/ADR-019-the-language-of-the-scripts.md) | The language of the scripts of the project |
+| [ADR-020](decisions/ADR-020-what-goes-away.md) | What goes away from xp |
+| [ADR-021](decisions/ADR-021-machines-with-different-versions.md) | Machines with different versions of xp |
