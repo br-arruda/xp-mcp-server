@@ -901,16 +901,12 @@ func (w writer) remove(file string, before []byte) (undo func() error, err error
 
 // A rename would take the place of a file that a person put there meanwhile.
 func renameToNothing(from, to string) error {
-	stillNothing := func() error {
+	return inuse.Move(from, to, func() error {
 		if _, err := os.Lstat(to); err == nil {
 			return errChangedMeanwhile
 		}
 		return nil
-	}
-	if err := stillNothing(); err != nil {
-		return err
-	}
-	return inuse.Move(from, to, stillNothing)
+	})
 }
 
 // The last look at the file is right before the rename, so that what a person saved since it was
@@ -929,11 +925,7 @@ func (w writer) replace(file records.File, before []byte, existed bool) (created
 	if err := errors.Join(os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
 		return nil, err
 	}
-	look := stillHas(target, before, existed)
-	if err := look(); err != nil {
-		return nil, err
-	}
-	if err := inuse.Replace(written, target, look); err != nil {
+	if err := inuse.Replace(written, target, stillHas(target, before, existed)); err != nil {
 		return nil, errors.Join(err, os.Remove(written))
 	}
 	return nil, nil
@@ -954,9 +946,12 @@ func (w writer) provisional() string {
 	return w.git(free)
 }
 
+// lookAgain is a variable so that a test can deny it for a moment, as an antivirus on Windows does.
+var lookAgain = os.ReadFile
+
 func stillHas(target string, before []byte, existed bool) inuse.Look {
 	return func() error {
-		now, err := os.ReadFile(target)
+		now, err := lookAgain(target)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -1078,22 +1073,17 @@ func (w writer) restore(written records.File, before []byte, existed, wasExecuta
 		return unlessChanged(err)
 	}
 	target := w.Path(written.Path)
-	look := stillHas(target, written.Content, true)
-	if look() != nil {
+	if info, err := os.Lstat(target); err != nil || !info.Mode().IsRegular() {
 		return nil
 	}
-	return unlessChanged(inuse.Remove(target, look))
+	return unlessChanged(inuse.Remove(target, stillHas(target, written.Content, true)))
 }
 
 // removeFolders takes away what makeFolders created, where a person may have put something since: in a folder, which
 // then stays, or in its place.
 func removeFolders(created []string) error {
 	for _, folder := range slices.Backward(created) {
-		look := stillEmptyFolder(folder)
-		err := look()
-		if err == nil {
-			err = inuse.Remove(folder, look)
-		}
+		err := inuse.Remove(folder, stillEmptyFolder(folder))
 		if unlessChanged(err) != nil && !errors.Is(err, fs.ErrExist) {
 			return err
 		}
