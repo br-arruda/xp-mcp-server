@@ -14,7 +14,7 @@ The question is: **how are the decisions of this project recorded?**
 
 **One ADR for each subject,** with every decision about it and how each one works, corrected in place whenever something changes. It was how it was done until this day. Nothing is lost, and all about a subject is in one place. Rejected: the decision that gave rise to the rest is hidden among its consequences, and each change of the implementation makes the text longer.
 
-**The same ADRs, with the detail moved to a design document for each subject.** The ADRs get shorter and the detail is still written down. It was tried on the same day, and left eleven documents more to keep true. Rejected as the usual way: most of that detail is already told by the code and its tests.
+**The same ADRs, with the detail moved to a design document for each subject.** The ADRs get shorter and the detail is still written down. It was tried on the same day, and left eleven documents more to keep true, of which four told nothing that the code and its tests did not. Rejected as the usual way for that reason.
 
 **One ADR for each question.** It tells what was asked, the models that were in dispute as an answer, the one that won and what follows from it. **Chosen,** because it is what a reader of later cannot find in the code: what was known, what else could have been done, and why it was not.
 

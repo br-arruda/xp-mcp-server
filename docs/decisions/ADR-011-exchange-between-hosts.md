@@ -30,7 +30,7 @@ Each machine works alone and is joined later. A write is made here, and then goe
 
 **What was already sent has the right of way.** Of two records with the same number, the one on the remote keeps it and the other takes the next. Of two starts of the same item, the one on the remote stays. An item that another machine has in progress is not started here, unless the person says to take it over. In all of these the person is told. Random names would need no renumbering, but nobody says them aloud.
 
-**Nothing is forced on the remote.** When its history was rewritten, xp neither joins nor sends, and says what the person can choose. The machines share the default branch of the remote, whatever each one had called its own, because two names would be two backlogs that never meet.
+**Nothing is forced on the remote.** When its history was rewritten, xp neither joins nor sends, and says what the person can choose. The machines share the default branch of the remote, whatever each one had called its own, because two names would be two backlogs that never meet. When xp cannot tell which branch of the remote holds the records, it refuses and names them, and does not choose.
 
 **It goes by the git of the person,** with their configuration and credentials. A credential in an address is taken out of all that xp shows. Nobody is there to answer a question, so everything that could ask one is told not to: on Windows an ssh that asked would wait at a console that nobody sees.
 
