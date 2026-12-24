@@ -24,7 +24,7 @@ xp carries its skill and its agents, and `xp setup` puts them where Claude Code 
 
 **xp touches only what it installed.** The folder and the files that it writes have a mark. Anything else in those places, such as a skill that the user wrote with the same name, is refused and stays as it is. A person who wants both gives another name to the one of xp.
 
-**By itself it never goes back.** The first command of a version leaves alone the skill of a later one, so two projects that use two versions of xp on one machine do not make it be rewritten in turns. In the same way, a build of development updates by itself only the skill of another such build, and a release only the one of a release. `xp setup`, which the user runs on purpose, installs the skill of its own version over any of them.
+**By itself a release never goes back.** Its first command leaves alone the skill of a later one, so two projects that use two releases of xp on one machine do not make it be rewritten in turns. In the same way, a build of development updates by itself only the skill of another such build, and a release only the one of a release. `xp setup`, which the user runs on purpose, installs the skill of its own version over any of them.
 
 **The server only tells.** It runs with nobody at a terminal, so it writes no skill: it says in its answers that the versions differ, and the command that solves it. It also says when its own binary is no longer the one on disk, and that restarting the assistant puts the new one in use.
 
