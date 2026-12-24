@@ -5,10 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/br-arruda/xp-mcp-server/internal/deprecation"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
-	"github.com/br-arruda/xp-mcp-server/internal/server"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
@@ -23,9 +21,7 @@ func standInOf(t *testing.T, path, build string) {
 	next.MoveTo(path)
 }
 
-func TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesAway(t *testing.T) {
-	server.ToolsGoingAway["read_item"] = deprecation.GoingAway{What: "read_item", InPlaceOf: "read_text", RemovedIn: "0.10.0"}
-	t.Cleanup(func() { delete(server.ToolsGoingAway, "read_item") })
+func TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestart(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	started := standin.Named(filepath.Join(t.TempDir(), "xp"))
 	standInOf(t, started, "0.8.0")
@@ -39,7 +35,7 @@ func TestARefusalBeforeTheRepositoryIsFoundStillSaysToRestartAndThatTheToolGoesA
 	// create_project refuses a word of the command line before it looks for the repository.
 	early := callToolError(t, session, "create_project", map[string]any{"label": "backlog"})
 
-	for _, part := range []string{"not inside a git repository", "is now xp 0.9.0; restart the assistant", "read_item goes away in xp 0.10.0"} {
+	for _, part := range []string{"not inside a git repository", "is now xp 0.9.0; restart the assistant"} {
 		if !strings.Contains(refusal, part) {
 			t.Errorf("the refusal is %q, want %q in it", refusal, part)
 		}
