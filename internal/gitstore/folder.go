@@ -258,13 +258,14 @@ func (w writer) advance(a advance) (err error) {
 	if err := w.keep(a); err != nil {
 		return err
 	}
+	hasLanded := false
 	var undo []func() error
 	defer func() {
 		if err == nil {
 			return
 		}
 		// To git, a folder without what the branch has is of a person who takes back what another host wrote.
-		if state, unknown := w.standingOf(a); unknown != nil || state >= unopened {
+		if hasLanded {
 			err = stoppedMidway(err, "the join of what another host wrote stopped midway, and what it changed stays")
 			return
 		}
@@ -295,7 +296,8 @@ func (w writer) advance(a advance) (err error) {
 		return err
 	}
 	undo = append(undo, func() error { return w.resetIndex(a) })
-	return w.settle(a)
+	hasLanded, err = w.settle(a)
+	return err
 }
 
 // beforeTheMoves answers where a file is while no record was moved yet, or nothing when it is nowhere.
@@ -405,23 +407,24 @@ func (w writer) writeWhole(file string, content []byte) error {
 }
 
 // settle makes git know what the folder already has. The branch goes last, except for a merge, which
-// is in course only when the rest is there.
-func (w writer) settle(a advance) error {
+// is in course only when the rest is there. It tells whether git had the join, because git asked later may answer
+// otherwise: a person may rewrite the commit meanwhile.
+func (w writer) settle(a advance) (hasLanded bool, err error) {
 	from, err := w.treeOf(a.From)
 	if err != nil {
-		return err
+		return false, err
 	}
 	conflicts, err := w.run(nil, "ls-files", "--unmerged")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if conflicts == "" {
 		if _, err := w.run(nil, "read-tree", "-i", "-m", from, a.Tree); err != nil {
-			return err
+			return false, err
 		}
 		if a.Stages != "" {
 			if _, err := w.run([]byte(a.Stages), "update-index", "-z", "--index-info"); err != nil {
-				return err
+				return false, err
 			}
 		}
 		// It fails with conflicts, and only saves git from reading again what did not change.
@@ -429,15 +432,17 @@ func (w writer) settle(a advance) error {
 	}
 	if a.Head != a.From {
 		if _, err := w.run(nil, "update-ref", "-m", "xp: join", "HEAD", a.Head, a.From); err != nil {
-			return err
+			// It may fail after it moved the branch.
+			state, unknown := w.standingOf(a)
+			return unknown != nil || state >= unopened, err
 		}
 	}
 	if a.Merging != "" {
 		if err := w.openMerge(a); err != nil {
-			return err
+			return a.Head != a.From, err
 		}
 	}
-	return w.forget(a)
+	return true, w.forget(a)
 }
 
 // openMerge writes MERGE_HEAD last and whole, because it alone says that the merge is open, also when no branch moved.
@@ -483,8 +488,9 @@ func (w writer) standingOf(a advance) (standing, error) {
 	}
 	isIn, err := w.isInside(joined, head)
 	if err != nil {
-		// What git dropped is in no branch.
-		if _, dropped := w.run(nil, "cat-file", "-e", joined); dropped == nil {
+		// What git dropped, for which alone it ends with 1, is in no branch.
+		_, dropped := w.run(nil, "cat-file", "-e", joined)
+		if failure, failed := errors.AsType[gitFailure](dropped); !failed || failure.code != 1 {
 			return gone, err
 		}
 	}
@@ -629,5 +635,6 @@ func (w writer) finish(a advance, steps []step) error {
 	if _, err := w.takeAll(a.Along); err != nil {
 		return err
 	}
-	return w.settle(a)
+	_, err := w.settle(a)
+	return err
 }

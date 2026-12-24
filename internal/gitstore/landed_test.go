@@ -536,26 +536,88 @@ func TestAMergeThatMovesNoBranchAndThatAPersonLeavesIsToldOnlyWhenItIsOpenedAgai
 	join.checkTold(t, untold(t, here))
 }
 
-func TestAJoinStaysWhenGitCannotSayWhetherItHasIt(t *testing.T) {
-	join := joinOf{renumbers: true}
-	here, there := join.hosts(t)
-	t.Run("failed", func(t *testing.T) {
-		free := blockInAJoin(t, here, "xp-notices")
-		gittest.BeforeGit(t, "merge-base --is-ancestor", func(call *standin.Call) standin.Then {
-			if _, err := os.Stat(filepath.Join(here.root, ".git", "xp-notices", "held")); err != nil {
-				return standin.GoOn
+func TestAJoinWhoseCommitAPersonRewritesWhileItWaitsForAFileStays(t *testing.T) {
+	for name, rewrite := range map[string][]string{
+		"amended":            {"commit", "--quiet", "--amend", "--no-edit"},
+		"rebased":            {"rebase", "--quiet", "origin/main"},
+		"left for the other": {"reset", "--quiet", "--hard", "origin/main"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, there, _ := twoHosts(t)
+			mustWrite(t, there.Store, "change", story, titled("from desk"))
+			mustWrite(t, there.Store, "create", third, titled("three from desk"))
+			there.mustExchange(t)
+			mustWrite(t, here.Store, "change", second, titled("two from laptop"))
+
+			out := syncWhileHeld(t, here, "xp-joining", func() { here.git(t, rewrite...) })
+
+			if !strings.Contains(out.Reason, "the next command of xp finishes it") {
+				t.Errorf("Sync() = %+v, want it to say that the next command finishes the join", out)
 			}
-			return standin.Fail("out of memory\n", 128)(call)
+			checkStatus(t, here.root, "")
+			mustFinish(t, here)
+			here.mustSync(t)
+			there.mustSync(t)
+			checkSame(t, here, there)
+			for _, h := range []host{here, there} {
+				checkContent(t, h.root, story, titled("from desk"))
+				checkContent(t, h.root, third, titled("three from desk"))
+			}
 		})
-		here.Sync()
-		free()
-	})
-	join.checkRecords(t, here)
+	}
+}
 
-	mustFinish(t, here)
+// Git fails to say that it moved the branch, and then whether the join is in it.
+func TestAJoinStaysWhenGitCannotSayWhetherItHasIt(t *testing.T) {
+	for name, breaks := range map[string]func(t *testing.T, git string){
+		"it cannot look for the commit in the branch": func(*testing.T, string) {},
+		"it cannot look for the commit at all": func(t *testing.T, _ string) {
+			gittest.BeforeGit(t, "cat-file -e", standin.Fail("out of memory\n", 128))
+		},
+		"it does not start": func(t *testing.T, git string) {
+			if err := os.Rename(git, git+"-away"); err != nil {
+				t.Error(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			join := joinOf{renumbers: true}
+			here, there := join.hosts(t)
+			t.Run("failed", func(t *testing.T) {
+				git, standIn, moved := gittest.RealGit(t), "", false
+				gittest.BeforeGit(t, "merge-base --is-ancestor", func(call *standin.Call) standin.Then {
+					if !moved {
+						return standin.GoOn
+					}
+					if standIn == "" {
+						standIn = call.Program
+						breaks(t, standIn)
+					}
+					return standin.Fail("out of memory\n", 128)(call)
+				})
+				gittest.BeforeGit(t, "update-ref -m xp: join HEAD", func(call *standin.Call) standin.Then {
+					if said, err := call.Run(git, call.Args...); err != nil {
+						t.Errorf("%v: %s", err, said)
+					}
+					moved = true
+					return standin.Fail("refused\n", 1)(call)
+				})
+				here.Sync()
+				if err := os.Rename(standIn+"-away", standIn); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					t.Fatal(err)
+				}
+				if err := here.Read(func(fs.FS) error { return nil }); err == nil {
+					t.Error("Read() error = nil, want the failure of git")
+				}
+			})
+			join.checkRecords(t, here)
 
-	join.checkTold(t, untold(t, here))
-	join.checkSharedByBoth(t, here, there)
+			mustFinish(t, here)
+
+			join.checkTold(t, untold(t, here))
+			join.checkSharedByBoth(t, here, there)
+		})
+	}
 }
 
 // Git drops in time what is in no branch.
