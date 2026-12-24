@@ -6,7 +6,7 @@
 
 ## Context
 
-The same records are used on several machines (ADR-011), and each has its own copy of xp, updated on its own day (ADR-003). What a record may hold grows with xp: the bugs, the blocks and the tags did not exist at first. An older xp that meets a field it does not know takes it for a mistake, or, worse, goes on writing by the old rules, and may conclude a story with criteria that nobody met. No machine can tell the others to update.
+The same records are used on several machines (ADR-011), and each has its own copy of xp, updated on its own day (ADR-003). What a record may hold grows with xp: the bugs, the tags and the mark of an item that is blocked did not exist at first. An older xp that meets a field it does not know takes it for a mistake, or, worse, goes on writing by the old rules, and may conclude a story with criteria that nobody met. No machine can tell the others to update.
 
 The question is: **how do machines with different versions of xp work on the same records?**
 
@@ -31,9 +31,9 @@ The records have a model, a number at their root that says what they may hold. I
 ## Consequences
 
 - One use of something new, on one machine, stops the writes of every machine that is behind, until they are updated.
-- What an older machine wrote before it saw the new model is kept there, and is sent only after the update.
+- What an older machine wrote before it saw the new model is kept there, and goes to the remote that the machines share only after the update.
 - Each change of what a record holds needs its own number, and a way to tell whether a record uses it.
-- The versions from 0.4.0 to 0.8.0 do not know that there is a model, and go on writing.
+- The versions before 0.9.0, the first that knows the model, do not see it, and go on writing.
 
 ## Revisions
 

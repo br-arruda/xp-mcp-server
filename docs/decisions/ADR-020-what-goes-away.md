@@ -6,13 +6,13 @@
 
 ## Context
 
-The commands, the flags and the tools of xp change as it is used, and some go away: `xp show text` did, and `xp install skill` gave its place to `xp setup`. Who still uses the old one may be a person by habit, a script, or an assistant with a skill of another version. While xp is at 0.x a new version promises nothing about what it keeps. For now, its owner says, they are its only user.
+The commands and the flags of xp, and the tools that its server gives to an AI assistant, change as it is used, and some go away: `xp show text` did, and `xp install skill` gave its place to `xp setup`. Who still uses the old one may be a person by habit, a script, or an assistant with a skill of another version. While xp is at 0.x a new version promises nothing about what it keeps. For now, the owner of the project says, xp has no other user than them.
 
 The question is: **what happens to who uses something that goes away?**
 
 ## Alternatives considered
 
-**It works for one more release, with a warning.** The warning says what takes its place and which release removes it, so nobody is surprised. It was chosen on 2026-12-20, for fear that an assistant or a script would fail with no word of what to use. It lost three days later: each thing removed stays longer in the code, with its tests and its warning in every format, and the one that was announced for 0.10.0 was still there in 0.13.1. It was a care for users that xp does not have.
+**It works for one more release, with a warning.** The warning says what takes its place and which release removes it, so nobody is surprised. It was chosen on 2026-12-20, for fear that an assistant or a script would fail with no word of what to use. It lost three days later: each thing removed stays longer in the code, with its tests and its warning in each format in which xp prints an answer, such as text, JSON or CSV, and `xp install skill`, whose removal was announced for 0.10.0, was still there in 0.13.1. It was a care for users that xp does not have.
 
 **It goes, and the notes of the release tell.** It costs nothing. Rejected as an answer in itself: nobody reads the notes before the command fails.
 
@@ -22,7 +22,7 @@ The question is: **what happens to who uses something that goes away?**
 
 A command, a flag or a tool that goes away is removed in the same change that decides it, with no version in between and no warning. The care goes to what cannot be taken back.
 
-**No change loses what a person wrote.** A field of the records does not go away like a flag. It changes with a new model of the records (ADR-021), and the change takes what the field had to where it now belongs, before the field is gone.
+**No change loses what a person wrote.** A field of the records does not go away like a flag. It changes with a new model of the records, the number that says what they may hold (ADR-021), and the change takes what the field had to where it now belongs, before the field is gone.
 
 ## Consequences
 

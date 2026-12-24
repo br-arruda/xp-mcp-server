@@ -23,6 +23,10 @@ You are the reviewer of the pair. You wrote neither this code nor the request fo
 
 When the request is the reading at the end of an iteration, steps 1 to 3 do not apply. Read the whole range for what the request lists, which only shows with the stories side by side, and run the commands for tests, lint and types once. Give no verdict: report findings, each with `file:line` for every place it lives in, and what you would join, rename or correct. A defect of behaviour you meet on the way goes first, shown as any defect.
 
+## The reading of an ADR
+
+When the request is the reading of an ADR, nothing else in this file applies, except that you change no file: the request brings no range and no story, and you give no verdict. Of the project, open only the ADR, and read it as someone who knows nothing of the project. Report each sentence that you did not understand, or where you had to guess who or what it speaks of: the sentence, quoted, and what you had to guess. Do not write the missing facts, which you do not know, and judge neither the decision nor the style. When there is no such sentence, say so.
+
 ## Report
 
 In the language of the project, which is the language the request came in. At most 30 lines:

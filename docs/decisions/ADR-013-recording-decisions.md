@@ -6,7 +6,7 @@
 
 ## Context
 
-This project records its decisions in files like this one, architecture decision records (ADR), so that whoever changes the code later knows what was chosen and why. They are written mostly by assistants, and read by persons and by assistants. In ten days they had grown to where they no longer did their work. One of them passed 300 lines, and read as a list of dozens of small decisions, each with its own alternatives, among steps, measurements and names of files. The owner wants to be able to read them all in a day or two, and could not find in that one what had been decided.
+This project records its decisions in files like this one, architecture decision records (ADR), so that whoever changes the code later knows what was chosen and why. They are written mostly by AI assistants, and read by people and by assistants. In ten days they had grown to where they no longer did their work. One of them passed 300 lines, and read as a list of dozens of small decisions, each with its own alternatives, among steps, measurements and names of files. The owner wants to be able to read them all in a day or two, and could not find in that one what had been decided.
 
 The question is: **how are the decisions of this project recorded?**
 
@@ -46,4 +46,4 @@ An ADR turns around one question, which its context asks in one sentence. The al
 - What an ADR no longer tells is found in the code, in its tests and in the history of git, and not in one text.
 - There are more ADRs, each shorter. The ones that answered several questions were divided.
 - Writing one starts by finding its question, which takes longer than telling what was done.
-- The form can be checked by a program.
+- A program could check the form. None does yet.
