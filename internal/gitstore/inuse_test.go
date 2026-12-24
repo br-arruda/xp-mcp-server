@@ -751,3 +751,65 @@ func TestWhatXPKeepsOfTheExchangeAndAnotherProgramHasOpenIsNamedWithoutDenyingWh
 		t.Errorf("Sync() = %+v, want one commit sent and %q", out, want)
 	}
 }
+
+func TestOnWindowsARecordThatCannotBeReadForAMomentBeforeTheFirstTryIsWrittenOnceItCan(t *testing.T) {
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	denied := gitstore.DenyTheNextLook(t, store.Path(story))
+
+	if err := writeBoth(store); err != nil || !denied() {
+		t.Fatalf("Write() error = %v, and the look was denied: %t; want none, and true", err, denied())
+	}
+
+	checkContent(t, root, story, before+"\nchanged\n")
+	checkStatus(t, root, "")
+	noFileWrittenFor(t, root)
+}
+
+func TestOnWindowsTheUndoOfANewRecordThatCannotBeReadForAMomentRemovesItOnceItCan(t *testing.T) {
+	const created = "sample/it01/S002.md"
+	store, root := sample(t)
+	t.Cleanup(system.Pretend(true))
+	denied := func() bool { return false }
+	beforeTheCommitOfXP(t, func(*standin.Call) standin.Then {
+		denied = gitstore.DenyTheNextLook(t, store.Path(created))
+		return standin.Exit(1)
+	})
+
+	if err := write(store, "create", created, titled("new")); err == nil || !denied() {
+		t.Fatalf("Write() error = %v, and the look was denied: %t; want the failure of git, and true", err, denied())
+	}
+
+	if _, err := os.Lstat(store.Path(created)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the new record: %v, want none", err)
+	}
+	checkStatus(t, root, "")
+}
+
+func TestWhatAPersonPutsInThePlaceOfANewRecordIsNotSaidAsAFailureOfItsUndo(t *testing.T) {
+	for name, place := range map[string]string{"a folder": newSpike, "a file where its folder was": filepath.Dir(newSpike)} {
+		t.Run(name, func(t *testing.T) {
+			store, _ := sample(t)
+			mine := store.Path(place)
+			beforeTheCommitOfXP(t, func(*standin.Call) standin.Then {
+				put := func() error { return os.WriteFile(mine, []byte("mine\n"), 0o600) }
+				if place == newSpike {
+					put = func() error { return os.Mkdir(mine, 0o700) }
+				}
+				if err := errors.Join(os.RemoveAll(mine), put()); err != nil {
+					t.Error(err)
+				}
+				return standin.Exit(1)
+			})
+
+			err := write(store, "create", newSpike, titled("new"))
+
+			if err == nil || strings.Contains(err.Error(), store.Path(newSpike)) {
+				t.Errorf("Write() error = %v, want the failure of git, and nothing of the record", err)
+			}
+			if _, err := os.Lstat(mine); err != nil {
+				t.Errorf("what the person put there: %v, want it as it was", err)
+			}
+		})
+	}
+}

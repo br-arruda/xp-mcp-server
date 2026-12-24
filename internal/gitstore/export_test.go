@@ -1,9 +1,11 @@
 package gitstore
 
 import (
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -90,4 +92,18 @@ func RunningUntilAsked(t *testing.T, id uint32, times int) {
 		}
 		return []process{{name: "git.exe", id: id}}, nil
 	})
+}
+
+// DenyTheNextLook has the next look at a file, before xp replaces or removes it, fail as on Windows while another
+// program does not let it be read, and tells whether it did.
+func DenyTheNextLook(t *testing.T, file string) (denied func() bool) {
+	isDenied, usual := false, lookAgain
+	set(t, &lookAgain, func(name string) ([]byte, error) {
+		if name == file && !isDenied {
+			isDenied = true
+			return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.Errno(32)}
+		}
+		return usual(name)
+	})
+	return func() bool { return isDenied }
 }
