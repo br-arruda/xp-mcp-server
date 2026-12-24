@@ -15,3 +15,16 @@ func LockThatCannotBeOpened(t *testing.T) {
 	}
 	t.Cleanup(func() { openLock = usual })
 }
+
+// BeforeEachLook has a test act, or deny the reading, before each time that the file is compared again.
+func BeforeEachLook(t *testing.T, act func(look int) error) {
+	usual, looks := lookAgain, 0
+	lookAgain = func(file string) ([]byte, error) {
+		looks++
+		if err := act(looks); err != nil {
+			return nil, err
+		}
+		return usual(file)
+	}
+	t.Cleanup(func() { lookAgain = usual })
+}

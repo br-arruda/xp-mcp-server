@@ -30,8 +30,7 @@ const (
 )
 
 // A Look answers an error when a file is no longer as its caller saw it, or cannot be read. What a person saves while xp
-// waits would be lost by the next try, so the file is looked at before each one after the first; the look before the
-// first is of the caller. It is nil where nobody looks.
+// waits would be lost by the next try, so the file is looked at before each one. It is nil where nobody looks.
 type Look func() error
 
 // Replace puts written in the place of target.
@@ -86,7 +85,13 @@ func (e notFree) Error() string { return e.cause() + ", so nothing was written; 
 func (e notFree) Unwrap() error { return e.err }
 
 func whenFree(file, operation string, look Look, change func() error) error {
-	err := tried(file, operation, change)
+	var err error
+	if look != nil {
+		err = look()
+	}
+	if err == nil {
+		err = tried(file, operation, change)
+	}
 	if !system.Windows() {
 		return err
 	}
