@@ -1,11 +1,11 @@
 # The checks of the project
 
-Supports [ADR-010](../decisions/ADR-010-checks-releases-and-installation.md).
+Supports [ADR-017](../decisions/ADR-017-what-a-change-passes.md), [ADR-019](../decisions/ADR-019-the-language-of-the-scripts.md).
 
 ## The tests that skip
 
 The tests that skip on Windows are the ones that Linux skips, each known by its package and its name
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)): each part lists every test that it skipped with
+([ADR-017](../decisions/ADR-017-what-a-change-passes.md)): each part lists every test that it skipped with
 its reason and says how many, `check` says the ones that Linux skipped, and the job `Windows` says both counts and fails
 on a test that only one of the two skipped, or on a part with no list, as on a test that fails. go says why a test was
 skipped only in its JSON, so the parts run the tests with it, and names a skipped test otherwise only when it says every
@@ -17,7 +17,7 @@ its name.
 ## The tests at a terminal
 
 The tests at a terminal get a pseudo-terminal on Linux and on macOS, and a pseudo-console on Windows
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). On Windows the console keeps a screen of its own
+([ADR-017](../decisions/ADR-017-what-a-change-passes.md)). On Windows the console keeps a screen of its own
 and paints again what xp wrote, so a test reads there what the screen shows, as a person does, and not the bytes that xp
 wrote: a text is compared without the spaces that end a line and with a tab as its spaces, and a style or a link is
 found on the screen written in one way. The terminal of these tests is wider and taller than any text of theirs, so that
@@ -27,7 +27,7 @@ with what it said, and the JSON of the first run of a part that failed is kept a
 ## The git of the parts on Windows
 
 The parts start the real git of the image, and not the launcher of Git for Windows
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). A part takes the git beside the launcher only
+([ADR-017](../decisions/ADR-017-what-a-change-passes.md)). A part takes the git beside the launcher only
 when it says the same version, so that another git of the image is never taken, and fails when it finds none, so that a
 slower run is never taken for a faster one; when no `sh` is on the `PATH`, it also puts there the folder of the one that
 the launcher gave git, which the hooks of the tests need.
@@ -43,7 +43,7 @@ git.
 ## The jobs that are never skipped
 
 Neither `Windows` nor the job of the analysis is ever skipped
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). The job of the analysis fails with no analysis
+([ADR-017](../decisions/ADR-017-what-a-change-passes.md)). The job of the analysis fails with no analysis
 when `check` or `Windows` did not pass, cancelled or not; in a run cancelled after both passed it analyses, and its
 result is the one of the analysis. And `Windows` is required by itself and fails when the parts did not all pass,
 cancelled or not, for the run that is cancelled after `check` passed and while the parts still ran. The jobs that build
@@ -52,6 +52,6 @@ in either case.
 
 ## The tasks in nushell
 
-A task is written in the syntax of nushell ([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)): each
+A task is written in the syntax of nushell ([ADR-019](../decisions/ADR-019-the-language-of-the-scripts.md)): each
 entry of a list is a nushell of its own, and a bare word with `...` that does not start with `./` is read as `../..`, so
 `-coverpkg=./...` goes in quotes.

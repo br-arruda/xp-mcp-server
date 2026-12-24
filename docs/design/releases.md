@@ -1,17 +1,17 @@
 # The releases
 
-Supports [ADR-010](../decisions/ADR-010-checks-releases-and-installation.md).
+Supports [ADR-010](../decisions/ADR-010-releases.md).
 
 ## What the job release runs
 
 The job `release` has no clone, and runs no code of the repository and no tool that the repository names
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)), only `actions/download-artifact`, pinned by
+([ADR-010](../decisions/ADR-010-releases.md)), only `actions/download-artifact`, pinned by
 commit, and the shell, `sha256sum`, `tar` and `gh` of the image of the runner, which are trusted as GitHub's.
 
 ## What the job build takes
 
 The job `build` clones the commit that `check` tested in the same run
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). It takes nothing from a cache, which another job
+([ADR-010](../decisions/ADR-010-releases.md)). It takes nothing from a cache, which another job
 saves after it ran the tests and the linter, and which would be used as it is: the modules are downloaded on every run,
 and Go compares each with `go.sum`; GoReleaser and svu are downloaded on every run, and mise compares each with
 `mise.lock`; every package is compiled again.
@@ -23,7 +23,7 @@ later, is published with the files that its own configuration made.
 
 ## The job release run again
 
-A release that fails leaves no tag ([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). The job
+A release that fails leaves no tag ([ADR-010](../decisions/ADR-010-releases.md)). The job
 `release` run again does one of three things with each version that it was handed. With no release of that version, it
 publishes the files that it was handed. With a release of the commit that its run built, it passes over it and goes on
 to the next. With a release of another commit, which the run of another push published, it fails and says to run all the
@@ -42,7 +42,7 @@ the draft is deleted by hand.
 ## The runs of the pushes to master
 
 The runs of the pushes to `master` share one group of the workflow
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). None is cancelled while it waits, up to a hundred
+([ADR-010](../decisions/ADR-010-releases.md)). None is cancelled while it waits, up to a hundred
 (`queue: max`); without it GitHub keeps one waiting and cancels it when a later one arrives. GitHub does not promise the
 order in which the runs that wait start, and nothing here depends on it: a run computes its version from the tags that
 exist when it runs, and one that starts after the run of a later commit finds its commits released, and releases

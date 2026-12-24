@@ -1,11 +1,11 @@
 # The records: what xp reads in an item
 
-Supports [ADR-004](../decisions/ADR-004-records-as-files-in-git.md), [ADR-007](../decisions/ADR-007-projects-inside-a-repository.md).
+Supports [ADR-004](../decisions/ADR-004-records-as-files-in-git.md), [ADR-015](../decisions/ADR-015-the-rules-of-the-method.md), [ADR-007](../decisions/ADR-007-projects-inside-a-repository.md).
 
 ## The evidence of the decisions and of the result
 
 An item has the sections `Decisions` and `Result`, or the field `decisions: none` in place of the first, and the
-evidence in both is permalinks ([ADR-004](../decisions/ADR-004-records-as-files-in-git.md)). Other links are free. A
+evidence in both is permalinks ([ADR-015](../decisions/ADR-015-the-rules-of-the-method.md)). Other links are free. A
 commit of the repository of the code that is named with no link is refused too, with the link to put there, when git
 knows it and the repository has a web address: an assistant wrote the bare numbers. The field and the section together
 are a problem to correct by hand, also after two hosts are joined. What was there before a write is not judged, and what
@@ -14,7 +14,7 @@ is done without these sections is no problem: an item that is done never changes
 ## The acceptance criteria
 
 A criterion is a task of markdown, `- [ ]` or `- [x]`, that xp marks by its place, and one that only the person can
-validate starts with `(client)` ([ADR-004](../decisions/ADR-004-records-as-files-in-git.md)).
+validate starts with `(client)` ([ADR-015](../decisions/ADR-015-the-rules-of-the-method.md)).
 
 - A criterion is an item of a list at the first level of the section, also of one with numbers, and the places follow
   the order of the section. What is nested in it, boxes too, is its detail. Prose around a list is no criterion, and a
@@ -30,7 +30,7 @@ validate starts with `(client)` ([ADR-004](../decisions/ADR-004-records-as-files
 ## The view of what is left
 
 What is left is in one view, `xp list criteria` and `read_backlog` with `criteria`
-([ADR-004](../decisions/ADR-004-records-as-files-in-git.md)). The iterations come in their order, and in each first the
+([ADR-015](../decisions/ADR-015-the-rules-of-the-method.md)). The iterations come in their order, and in each first the
 items that hold back the most open items of any iteration, directly or through others, then the priority, then the order
 of the backlog; a done item holds nothing back. Across iterations it would put the refinements of a later one before the
 work of the first.
@@ -38,7 +38,7 @@ work of the first.
 ## The block
 
 An item that waits for something outside the backlog has two fields: `blocked`, the reason, and `blocked_at`, the date
-([ADR-004](../decisions/ADR-004-records-as-files-in-git.md)).
+([ADR-015](../decisions/ADR-015-the-rules-of-the-method.md)).
 
 - A reason is needed: an empty value takes both fields away, a blank one is refused, and so is the field left empty in a
   file. Another reason keeps the date of the first.

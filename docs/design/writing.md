@@ -1,6 +1,6 @@
 # Writing the records on one host
 
-Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md), [ADR-010](../decisions/ADR-010-checks-releases-and-installation.md).
+Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../decisions/ADR-008-writing-the-records.md), [ADR-018](../decisions/ADR-018-the-skill-comes-with-the-program.md).
 
 ## The commit of a write
 
@@ -81,7 +81,7 @@ A lock file created exclusively was rejected, because a crash leaves the lock be
 
 The file of the host is replaced under a lock of its folder ([ADR-002](../decisions/ADR-002-storage-configuration.md)),
 and one run at a time installs a skill, holding the folder of the skills with a lock of the system
-([ADR-010](../decisions/ADR-010-checks-releases-and-installation.md)). Windows locks no folder, so there the lock is of
+([ADR-018](../decisions/ADR-018-the-skill-comes-with-the-program.md)). Windows locks no folder, so there the lock is of
 the file `.xp-lock` inside it, which stays.
 
 ## A file that another program has open on Windows
@@ -89,7 +89,7 @@ the file `.xp-lock` inside it, which stays.
 A file that another program has open on Windows is waited for 2 seconds, and then named. There a file that a program opened without letting it be
 deleted, as an antivirus, an indexer or an editor does, can be neither replaced nor removed, nor can a folder with such
 a file be moved: Windows answers `ERROR_SHARING_VIOLATION` or `ERROR_ACCESS_DENIED`. A record, the `config.toml` of the
-host (ADR-002), the folder of a skill and an agent (ADR-010) are put in their place, moved or removed in one place,
+host (ADR-002), the folder of a skill and an agent (ADR-018) are put in their place, moved or removed in one place,
 `internal/inuse`, which on those two errors alone tries again every 50 ms. Past 2 seconds the command fails, naming the
 file, saying that nothing was written and to try again; for `ERROR_ACCESS_DENIED`, which Windows also answers for a file
 that is read only or that an antivirus protects, it gives the words of the system and says that another program may have
