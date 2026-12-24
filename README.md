@@ -116,8 +116,7 @@ that xp did not install is refused, as everywhere. It asks about the hooks of th
 line that `xp` prints to paste is written there for PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
 
 `mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`,
-beside any `xp` skill you already have. `xp install skill`, and its `--name`, still work until xp 0.10.0, with a
-warning.
+beside any `xp` skill you already have.
 
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own
 to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `xp setup --only hooks`,

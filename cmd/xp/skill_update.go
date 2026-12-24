@@ -71,8 +71,8 @@ func skillsOfAnotherBuild(home string) []skillOfAnotherBuild {
 	return found
 }
 
-// updateCommands are the commands that this program writes, and wrote before xp setup took the place of
-// xp install skill, to install the skill named name again.
+// updateCommands are the commands that this program writes, and wrote until xp setup took the place of xp install skill,
+// in the skill named name to say what updates it. A skill of then is still known by that command, which is gone.
 func updateCommands(name string) []string {
 	before := startedAs + " install skill"
 	if name != defaultSkillName {

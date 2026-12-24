@@ -96,9 +96,9 @@ func TestALabelThatCannotNameAProjectCreatesNothing(t *testing.T) {
 	checkSameFiles(t, map[string]string{})
 }
 
-func TestALabelNearAWordOfTheCommandLineIsAnOrdinaryLabel(t *testing.T) {
+func TestALabelNearAWordOfTheCommandLineOrThatIsNoLongerOneIsAnOrdinaryLabel(t *testing.T) {
 	workspace := newWorkspace(t)
-	for _, label := range []string{"Settings", "settings-2", "itens"} {
+	for _, label := range []string{"Settings", "settings-2", "itens", "install", "skill"} {
 		createProject(t, workspace, label)
 	}
 }
