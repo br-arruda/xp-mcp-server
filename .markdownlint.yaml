@@ -3,10 +3,6 @@
 # A paragraph is one line, and so is the text of an item of a list: where a line wraps is of the editor that shows it. The rule knows only a longest length, so it is off here, and the hook turns on its own form of it, which joins the lines.
 MD013: false
 
-# The topics of a decision have the same parts under the same names, so only two headings of one parent may not be equal.
-MD024:
-  siblings_only: true
-
 # The vision and the architecture are parts of docs/project.md under headings of the first level, as the skill lays out.
 MD025: false
 
