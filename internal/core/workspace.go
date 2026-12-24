@@ -92,8 +92,17 @@ func (w Workspace) WithoutHooks() Workspace {
 func (w Workspace) chooseHere(label string) (string, error) {
 	chosen, err := w.chooseProject(label)
 	if err != nil {
-		w.refresh(w.placesOf(label))
-		chosen, err = w.chooseProject(label)
+		return w.chooseRefreshed(label)
+	}
+	return chosen, nil
+}
+
+func (w Workspace) chooseRefreshed(label string) (string, error) {
+	places := w.placesOf(label)
+	w.refresh(places)
+	chosen, err := w.chooseProject(label)
+	if _, none := errors.AsType[noProject](err); none && w.lookAgain(places) {
+		return w.chooseProject(label)
 	}
 	return chosen, err
 }
@@ -102,10 +111,9 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	if w.repository == (Repository{}) {
 		return errNotOpened
 	}
-	choose := w.chooseHere
-	if !w.asItIsHere {
-		w.refresh(w.placesOf(label))
-		choose = w.chooseProject
+	choose := w.chooseRefreshed
+	if w.asItIsHere {
+		choose = w.chooseHere
 	}
 	chosen, err := choose(label)
 	if err != nil {

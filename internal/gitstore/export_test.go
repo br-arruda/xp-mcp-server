@@ -36,6 +36,8 @@ func set[T any](t *testing.T, variable *T, value T) {
 // FetchAlways makes every fetch an old one.
 func FetchAlways(t *testing.T) { set(t, &recent, 0) }
 
+func WaitForALockOnly(t *testing.T, limit time.Duration) { set(t, &lockLimit, limit) }
+
 func NetworkTakesOnly(t *testing.T, limit time.Duration) {
 	set(t, &networkLimit, limit)
 	set(t, &syncLimit, limit)

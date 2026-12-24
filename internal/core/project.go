@@ -176,6 +176,8 @@ func (w Workspace) chooseProject(label string) (string, error) {
 	}
 }
 
+type noProject struct{ error }
+
 func (w Workspace) refuseWithoutProject(places []config.Place) error {
 	var folders []string
 	for _, place := range places {
@@ -189,12 +191,7 @@ func (w Workspace) refuseWithoutProject(places []config.Place) error {
 		next = "if another machine has the records, bring them by naming their remote, as " +
 			"https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"
 	}
-	return fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)
-}
-
-func (w Workspace) mayLackWhatIsRemote(place config.Place) bool {
-	last := w.exchanges.last[place]
-	return last.Reason != "" && !last.ByHand
+	return noProject{fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)}
 }
 
 func quoted(labels []string) string {

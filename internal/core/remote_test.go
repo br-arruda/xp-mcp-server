@@ -5,10 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // Each host is a home of its own, with the same remote.
@@ -74,6 +78,71 @@ func TestTheRecordsOfOneHostArriveInAnotherThatHasNone(t *testing.T) {
 		t.Errorf("ReadBacklog() = %+v, want what the other host wrote", backlog)
 	}
 	checkNotices(t, there)
+}
+
+func TestAProjectThatReachedTheRemoteRightAfterTheLastLookIsFound(t *testing.T) {
+	h := newHosts(t)
+	checkRefused(t, "ReadBacklog() with an empty remote", errorOf(h.on(t, "here").ReadBacklog("")), "create one first")
+	createProject(t, h.on(t, "there"), "sample")
+
+	if backlog := readBacklog(t, h.on(t, "here")); backlog.Project != "sample" {
+		t.Errorf("ReadBacklog() = %+v, want the project of the other host", backlog)
+	}
+}
+
+func TestAProjectThatAnotherCommandIsBringingIsFound(t *testing.T) {
+	h := newHosts(t)
+	createProject(t, h.on(t, "there"), "sample")
+	first, second := h.on(t, "here"), h.on(t, "here")
+	fetching := make(chan struct{})
+	var once sync.Once
+	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+		once.Do(func() {
+			close(fetching)
+			call.Sleep(time.Second)
+		})
+		return standin.GoOn
+	})
+	done := make(chan error, 1)
+	go func() { done <- errorOf(first.ReadBacklog("")) }()
+	<-fetching
+
+	if backlog := readBacklog(t, second); backlog.Project != "sample" {
+		t.Errorf("ReadBacklog() = %+v, want the project that the other command brought", backlog)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("ReadBacklog() of the command that fetched first: %v", err)
+	}
+}
+
+func TestACommandThatFindsNoProjectGoesToTheRemoteOnce(t *testing.T) {
+	read := func(w core.Workspace) error { return errorOf(w.ReadBacklog("")) }
+	start := func(w core.Workspace) error {
+		return errorOf(w.ChangeItemStatus(core.StatusChange{Number: "1", Status: "in_progress"}))
+	}
+	for name, c := range map[string]struct {
+		isAway bool
+		act    func(core.Workspace) error
+	}{"a read": {false, read}, "a start": {false, start}, "a read offline": {true, read}} {
+		t.Run(name, func(t *testing.T) {
+			h := newHosts(t)
+			here := h.on(t, "here")
+			if c.isAway {
+				h.away(t)
+			}
+			var looks atomic.Int32
+			gittest.BeforeGit(t, "ls-remote", func(*standin.Call) standin.Then {
+				looks.Add(1)
+				return standin.GoOn
+			})
+
+			checkRefused(t, name, c.act(here), "there is no project")
+
+			if looks.Load() != 1 {
+				t.Errorf("it asked the remote %d times, want 1", looks.Load())
+			}
+		})
+	}
 }
 
 func TestAWriteIsTheFirstCommandOfAHost(t *testing.T) {
