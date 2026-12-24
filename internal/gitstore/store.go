@@ -113,7 +113,9 @@ func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer fu
 		created, err := w.makeFolders(s.Path())
 		defer func() {
 			if err != nil {
-				err = errors.Join(err, removeFolders(created))
+				if failed := removeFolders(created); failed != nil {
+					err = errors.Join(err, halfUndone{failed})
+				}
 			}
 		}()
 		if err != nil {
@@ -145,8 +147,7 @@ func (s Store) locked(act func(writer) error) error {
 		err = act(w)
 		// Each wait for a file that another program has open holds the lock, so a second one is the last.
 		_, _, inUse := inuse.Stopped(err)
-		_, stays := errors.AsType[folderStays](err)
-		if !errors.Is(err, errChangedMeanwhile) && !lostRace(err) || inUse && waited || stays {
+		if _, half := errors.AsType[halfUndone](err); half || !errors.Is(err, errChangedMeanwhile) && !lostRace(err) || inUse && waited {
 			break
 		}
 		waited = waited || inUse
@@ -776,7 +777,9 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 			return
 		}
 		for _, step := range slices.Backward(undo) {
-			err = errors.Join(err, step())
+			if failed := step(); failed != nil {
+				err = errors.Join(err, halfUndone{failed})
+			}
 		}
 		// With no path, git would take everything out of the index.
 		if len(paths) > 0 {
@@ -1092,17 +1095,14 @@ func removeFolders(created []string) error {
 			err = inuse.Remove(folder, look)
 		}
 		if unlessChanged(err) != nil && !errors.Is(err, fs.ErrExist) {
-			return folderStays{err}
+			return err
 		}
 	}
 	return nil
 }
 
-// folderStays ends the command: another attempt would take the folder for one that was there before, and leave it
-// without a word.
-type folderStays struct{ error }
-
-func (e folderStays) Unwrap() error { return e.error }
+// halfUndone ends the command: another attempt would take what stays of this one for what a person did.
+type halfUndone struct{ error }
 
 func stillEmptyFolder(folder string) inuse.Look {
 	return func() error {
