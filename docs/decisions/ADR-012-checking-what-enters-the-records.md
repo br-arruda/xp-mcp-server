@@ -16,7 +16,7 @@ The question is: **who decides that something checks the records on a machine, a
 
 **The check comes with the records.** The first write, or a tool of the server, installs the hooks, and each host runs what the files that arrive say. Every host would be guarded with nobody having to remember it. Rejected: it would download programs and make each write slower with no question, and it trusts the remote, so whoever writes in the records could run programs on every machine.
 
-**The check is offered to the user, on each machine.** xp says that it exists, the user says yes or no there, and the yes is for the files that they saw. A host where nobody said yes has no check. **Chosen,** because what is run on a machine is for its person to decide.
+**The check is offered to the user, on each machine.** xp says that it exists, the user says yes or no there, and the yes is for the files that they saw. A host where nobody said yes has no check. **Chosen,** because what is run on a machine is for its user to decide.
 
 ## Decision
 

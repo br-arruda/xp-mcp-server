@@ -20,11 +20,11 @@ The question is: **how does the skill reach a machine, and stay in step with the
 
 ## Decision
 
-xp carries its skill and its agents, and `xp setup` puts them where Claude Code and Codex look for them: the skill is written in the folder of one, and the folder of the other has a link to it. From then on they follow the program: the first command after an update installs them again, and says so in one line.
+xp carries its skill and its agents, and `xp setup` puts them where Claude Code and Codex look for them: the skill is written in the folder of one, and the folder of the other has a link to it, or a copy on Windows. From then on they follow the program: the first command after an update installs them again, and says so in one line.
 
 **xp touches only what it installed.** The folder and the files that it writes have a mark. Anything else in those places, such as a skill that the user wrote with the same name, is refused and stays as it is. A person who wants both gives another name to the one of xp.
 
-**It never goes back.** A version does not replace the skill of a later one, so two projects that use two versions of xp on one machine do not make it be rewritten in turns. A skill installed by a build of development is updated only by such a build, and one installed by a release only by a release.
+**By itself it never goes back.** The first command of a version leaves alone the skill of a later one, so two projects that use two versions of xp on one machine do not make it be rewritten in turns. In the same way, a build of development updates by itself only the skill of another such build, and a release only the one of a release. `xp setup`, which the user runs on purpose, installs the skill of its own version over any of them.
 
 **The server only tells.** It runs with nobody at a terminal, so it writes no skill: it says in its answers that the versions differ, and the command that solves it. It also says when its own binary is no longer the one on disk, and that restarting the assistant puts the new one in use.
 
@@ -33,7 +33,7 @@ xp carries its skill and its agents, and `xp setup` puts them where Claude Code 
 - xp writes in the folders of the assistants of the user, but only after they ran `xp setup` once.
 - A correction of the skill reaches the user only with a release.
 - xp knows the folders of two assistants. Another one needs a change in the program.
-- Only an administrator, or the mode for developers, can make a link on Windows, so there the skill is copied to the folder of each assistant.
+- Only an administrator, or the mode for developers, can make a link on Windows, so there the folder of each assistant has a copy of the skill.
 - A session that is open goes on with the skill that it has already read.
 
 ## Revisions

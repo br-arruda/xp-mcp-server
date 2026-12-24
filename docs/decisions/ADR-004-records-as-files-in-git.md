@@ -32,7 +32,7 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 
 **A person is a writer like any other.** They create, change and move records with any editor. xp judges the state that it finds, says what to correct in which line, and lets no broken file hide the others.
 
-**Who asks xp to change what an item says tells it which version they read,** so that a change made meanwhile by another is not lost. The version is a short hash of what the item holds. With an old one xp changes nothing, and answers the item as it is now. Deleting an item, bringing it back and adding to the end of its text need no version. A counter in a field was the other way, and would not notice a change made by hand.
+**An assistant that changes what an item says tells xp which version it read,** so that it does not write over a change made meanwhile by another. The version is a short hash of what the item holds. With an old one xp changes nothing, and answers the item as it is now. Adding to the end of the text needs no version, and neither does the command line, where `xp edit` with a flag changes the item as it is at that moment, and in the editor compares it with what was opened. A counter in a field was the other way, and would not notice a change made by hand.
 
 **Every name can be checked out on every system.** The records made on one machine are checked out on the others, and Windows refuses some names, so xp creates none of those, on any system. The folders of the organization and of the repository are the exception, since their names come from the address of the repository and nobody chooses them in xp.
 

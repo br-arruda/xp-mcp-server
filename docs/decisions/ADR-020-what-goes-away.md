@@ -12,7 +12,7 @@ The question is: **what happens to who uses something that goes away?**
 
 ## Alternatives considered
 
-**It works for one more release, with a warning.** The warning says what takes its place and which release removes it, so nobody is surprised. It was chosen on 2026-12-20, for fear that an assistant or a script would fail with no word of what to use. It lost three days later: each thing removed stays longer in the code, with its tests and its warning in each format of output (text, JSON and YAML), and `xp install skill`, whose removal was announced for 0.10.0, was still there in 0.13.1. It was a care for users that xp does not have.
+**It works for one more release, with a warning.** The warning says what takes its place and which release removes it, so nobody is surprised. It was chosen on 2026-12-20, for fear that an assistant or a script would fail with no word of what to use. It lost three days later: each thing removed stays longer in the code, with its tests and its warning in each format in which xp prints an answer, such as text, JSON or CSV, and `xp install skill`, whose removal was announced for 0.10.0, was still there in 0.13.1. It was a care for users that xp does not have.
 
 **It goes, and the notes of the release tell.** It costs nothing. Rejected as an answer in itself: nobody reads the notes before the command fails.
 

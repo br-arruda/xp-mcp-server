@@ -12,7 +12,7 @@ The question is: **whose folder is it, while all of them write in it?** The answ
 
 ## Alternatives considered
 
-**xp owns the folder.** Only xp writes in it, and the user asks xp for each change. It is the model of the database in which version 0.1.0 of xp kept the records, and the easiest one to make safe: one writer, one lock, a library of git inside the program, and no other git to deal with. Rejected: it takes away the editing by hand, for which the files took the place of the database.
+**xp owns the folder.** Only xp writes in it, and the user asks xp for each change. It is the model of version 0.1.0 of xp, which kept the structure of the records in a database, and the easiest one to make safe: one writer, one lock, a library of git inside the program, and no other git to deal with. Rejected: it takes away the editing by hand, for which the files took the place of the database.
 
 **xp is the gatekeeper.** The user may write in the folder, and xp refuses to write while something there is not committed, or contradicts itself. The history is exact, and xp never has to judge what it finds. Rejected: the user would have to commit before each command, and would be locked out of the very commands that correct a contradiction.
 

@@ -34,7 +34,7 @@ There are two configurations, told apart by whom the answer belongs to.
 
 - A new machine needs its own file when its records are not in the usual place, or have a remote.
 - Changing a place moves no file: what is in the old one is no longer seen until the user moves it. xp says so when it is a place of the project, and not when it is the folder of the records in the file of the machine.
-- The variable `XDG_CONFIG_HOME` moves the folder where the file of the machine is looked for. Codex does not hand it to the server of xp, the process that an AI assistant starts to call it (ADR-003), so there the server and the command line read different files.
+- The variable `XDG_CONFIG_HOME` moves the folder where the file of the machine is looked for. Codex does not hand it to the server of xp, the process that an AI assistant starts to call it (ADR-003), so where that variable is set the server and the command line may read different files.
 - Of the artifacts kept `local`, xp commits only the code of the spikes, together with the records. The others are for the user to commit.
 
 ## Revisions
