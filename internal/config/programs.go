@@ -79,7 +79,14 @@ func keep(home string, plan func(before Config, content []byte) (change, bool)) 
 	if err != nil || !asked.isDone(after) {
 		return fmt.Errorf("the table [%s] is not written as xp writes it, so nothing was changed; %s", asked.table, byHand)
 	}
-	if err := replace(file, asked.written); err != nil {
+	look := func() error {
+		now, err := contentOf(file)
+		if err == nil && !bytes.Equal(now, content) {
+			return fmt.Errorf("%s was changed while xp was writing it, and was left as it is now", file)
+		}
+		return err
+	}
+	if err := replace(file, asked.written, look); err != nil {
 		return notKept(err)
 	}
 	return nil
@@ -181,7 +188,7 @@ func quoted(text string) string {
 
 // replace goes by a file beside the one that is replaced, so that nobody ever reads a half of it. Of a link, it
 // is the file it leads to.
-func replace(file string, content []byte) error {
+func replace(file string, content []byte, look inuse.Look) error {
 	mode := fs.FileMode(0o600)
 	if real, err := filepath.EvalSymlinks(file); err == nil {
 		file = real
@@ -198,7 +205,10 @@ func replace(file string, content []byte) error {
 	_, err = beside.Write(content)
 	err = errors.Join(err, beside.Chmod(mode), beside.Sync(), beside.Close())
 	if err == nil {
-		err = inuse.Replace(beside.Name(), file, nil)
+		err = look()
+	}
+	if err == nil {
+		err = inuse.Replace(beside.Name(), file, look)
 	}
 	if err != nil {
 		return errors.Join(err, os.Remove(beside.Name()))
