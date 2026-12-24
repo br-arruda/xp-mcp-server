@@ -35,8 +35,9 @@ repos:
           # The cache would be a folder in the checkout.
           - --no-cache
           - --fix
-          # Only what changes neither what a text says nor how it is shown is corrected; of the rest the hook complains.
-          - --fixable=MD012,MD013,MD022,MD032,MD047
+          # Only what changes no more than the space between the parts of a text is corrected; of the rest the hook complains.
+          # Without MD058, a table right under a paragraph of an item of a list may be joined to it, and is lost.
+          - --fixable=MD012,MD013,MD022,MD032,MD047,MD058
           # A paragraph in one line is asked here because the MD013 of the editor cannot ask it, and is off in the file.
           - --config=MD013.enabled=true
           - --config=MD013.line-length=0
