@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -12,31 +12,33 @@ The question is: **what proves that a change can enter `master`?**
 
 ## Alternatives considered
 
-**The checks on the machine of whoever pushes.** The answer comes at once, and costs nobody a wait. Rejected: it proves only that one machine, with one system, and only when the hooks are installed there. Nobody else sees the result.
+**The checks on the machine of whoever pushes.** The answer comes at once, and costs nobody a wait. Rejected: it proves only that one machine, with one system, and only when the hooks of git that run the checks are installed there. Nobody else sees the result.
 
-**The checks on a server, on one system,** with the code for the others compiled but not run. It was so for the first releases, and is the fastest. Rejected when xp came to Windows: what a program asks of a system is proven only by running there.
+**The checks on a server, on one system,** with the code for the others compiled but not run. It is the fastest, and was so for the first releases, and for macOS until 2026-12-25. Rejected: what a program asks of a system is proven only by running there.
 
-**The checks on a server, on each system where the tests pass.** Today these are Linux and Windows. For macOS the code is only compiled: the tests ran there once, on 2026-12-21, slowly, and some failed for what they took for granted of Linux. **Chosen,** because it is the only one that proves what is published by running it, though it is slow where the system is slow.
+**The checks on a server, on each system that xp is released for:** Linux, macOS and Windows. **Chosen,** because it is the only one that proves by running it what xp does on each system, though it is slow where the system is slow.
 
 ## Decision
 
-A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. The lint and the tests on Linux are the same command that a person runs on their machine. All the checks run again on `master`, before a release.
+A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. The lint and the tests on Linux are the same command that a person runs on their machine. All the checks run again on `master`, before a release, because two changes that passed apart may not pass together.
 
-**Three answers are required.** The first is of the lint and the tests on Linux. The second is of the tests on Windows, where no test may be skipped that Linux does not skip; the few tests of what Windows cannot have are not built there. The third is of the analysis of the code by SonarQube Cloud, which reads the coverage of both. The owner's own server made the analysis at first, and was replaced because its address is private and it could show no public badge.
+**Four answers are required.** The first is of the lint and the tests on Linux. The second is of the tests on Windows, and the third of the tests on macOS, on the two processors that it is released for. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are left out there. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
 
 **An answer that did not come is a no.** GitHub takes a job that was skipped for one that passed, so the jobs that are required always run, and fail when what they waited for did not pass ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 
-**The checks cannot be used against the project.** The repository is public. Every action is pinned by its commit, each job has only the permission that it needs, and no token of the analysis is stored: at each run GitHub gives the job an identity, with which it signs in to SonarQube Cloud.
+**The checks cannot be used against the project.** The repository is public, so anybody can propose a change, and the checks run its code. Every action is pinned by its commit, each job has only the permission that it needs, and no token of the analysis is stored: at each run GitHub gives the job an identity, with which it signs in to SonarQube Cloud.
 
 ## Consequences
 
-- Windows takes much longer to start a program, and the tests start git thousands of times. So they run there in parts, side by side, with what did not change taken from a cache ([design](../design/checks.md)). It is still the longest wait of a pull request.
+- The tests start git thousands of times, and are much slower on Windows and on macOS than on Linux. So on those two they run in parts, side by side, and on Windows what did not change is taken from a cache ([design](../design/checks.md)). They are still the longest wait of a pull request, some 20 to 30 minutes.
+- GitHub runs only five machines of macOS at a time for the whole account, and one pull request takes the five. With two at once, the second waits for the first.
 - The hooks before a commit stay, as a quick answer, and prove nothing to others.
-- GitHub gives no such identity to a pull request from a fork, so the analysis cannot run, its job fails, and the owner has to decide what to do with that pull request.
-- What is particular to macOS is proven by no test, until a job runs them there.
+- GitHub gives no such identity to a pull request from a fork, so the analysis cannot run, its job fails, and that pull request cannot be joined as it is.
+- xp is also released for Linux on arm64, where no test runs.
 
 ## Revisions
 
-- **2026-12-15:** the analysis went to SonarQube Cloud, and the hook before the push is gone.
-- **2026-12-21 and 2026-12-22:** Windows, first compiled, then with all the tests, and required.
+- **2026-12-15:** the analysis went from a server of the owner, whose address is private, to SonarQube Cloud; the hook before the push is gone, since the server runs the same checks.
+- **2026-12-21 and 2026-12-22:** Windows, first compiled, then with the tests, but for the ones at a terminal, and required.
 - **2026-12-23:** the tests at a terminal run on Windows too; a decision of its own, taken out of ADR-010.
+- **2026-12-25:** the tests run on macOS too, and are required. Until then its code was only compiled.

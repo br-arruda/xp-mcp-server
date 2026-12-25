@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -22,9 +22,9 @@ The question is: **when does a new version come out, and who decides it?**
 
 Joining a pull request is what releases. When its checks pass on `master` (ADR-017), the commits since the last version are read: a `fix` raises the last number, a `feat` the middle one, and a push with neither releases nothing, unless a commit is marked as breaking something. While xp is at 0.x a change that breaks something also raises only the middle one. Nobody creates a tag by hand, since the release brings its own.
 
-**The notes tell what changed for who uses it.** They list the features and the fixes, and below them the pull requests. Two other lists were rejected. The one of every commit, with those of the documentation and of the tests, passed a hundred lines in a release of one iteration. The one that GitHub makes by itself has one line for each pull request, which may be a whole iteration.
+**Each version comes with notes, which tell what changed for who uses it.** They list the features and the fixes, and below them the pull requests. Two other lists were rejected. The one of every commit, with those of the documentation and of the tests, passed a hundred lines in one release. The one that GitHub makes by itself has one line for each pull request, which may hold the work of days.
 
-**Who builds does not publish.** The repository is public, and a program that took part in the build could change what everybody installs. So the job that compiles, with the tools and the configuration of the repository, cannot write in it, and the job that can write runs no code of the repository: it publishes the files that it was handed, after comparing their checksum ([design](../design/releases.md)).
+**Who builds does not publish.** The build runs tools and libraries written by others, and one of them that was tampered with could change the repository, and so every version after it. So the job that compiles, with the tools and the configuration of the repository, cannot write in it, and the job that can write runs no code of the repository: it publishes the files that it was handed, after checking that they are the ones that the first job said it made ([design](../design/releases.md)).
 
 **A release holds one binary for each system where xp is used:** Linux and macOS, on amd64 and arm64, and Windows on amd64. mise, a program that installs tools, takes it from there, and it can also be downloaded by hand. The binary says its version, its commit and its date.
 
@@ -34,11 +34,13 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 - The type of a commit is no longer only a word: a wrong one releases too much, or nothing.
 - A release that fails leaves no tag, and its commits go out in the next one.
 - Each push to `master` may publish a version, so they are handled one at a time, and each waits for the one before.
-- The jobs that build and publish run only on `master`, so a pull request proves the configuration and the build, and not the publishing.
-- The binaries of macOS are built on Linux, and the project never ran them. For Windows on arm64, where xp was never tested either, the owner chose to release none.
+- What publishes runs only on `master`. The checks of a pull request build the binaries of every system, and prove nothing of the publishing.
+- The binaries of macOS are built on Linux. The tests run on macOS (ADR-017), but the project never ran there the binaries that it releases.
+- Who has Windows on arm64 finds no binary: the owner chose to release none, since xp was never tested there.
 
 ## Revisions
 
 - **2026-12-21:** the job that builds and the one that publishes are apart.
 - **2026-12-22:** a file for Windows.
-- **2026-12-23:** another title and file name. It was also about the checks of a change, the skill, the language of the scripts and the commands that go away, which are now ADR-017 to ADR-020; the text is led by the question that it answers.
+- **2026-12-23:** another title and file name. What it also decided is now in ADR-017 to ADR-020; the text is led by the question that it answers.
+- **2026-12-25:** the tests run on macOS.

@@ -49,7 +49,7 @@
 
 ## Quality
 
-- **A change reaches `master` only through a pull request whose jobs `check`, `SonarQube` and `Windows` passed in GitHub Actions, and by a merge commit.** _Source: owner's decision 2026-12-15, and 2026-12-21 for `Windows`; ADR-017-what-a-change-passes_
+- **A change reaches `master` only through a pull request whose jobs `check`, `SonarQube`, `Windows` and `macOS` passed in GitHub Actions, and by a merge commit.** _Source: owner's decision 2026-12-15, 2026-12-21 for `Windows` and `macOS`; ADR-017-what-a-change-passes_
 
 ## Security
 
