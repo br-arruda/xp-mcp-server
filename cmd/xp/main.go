@@ -183,12 +183,13 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongValue.reason)
 		return 2
 	}
-	var refused core.ArgumentError
-	if errors.As(err, &refused) {
-		err = errors.New(refused.Before + "--" + strings.ReplaceAll(refused.Argument, "_", "-") + refused.After)
-	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s %s: %v\n", name, args[0], err)
+		text := err.Error()
+		var refused core.ArgumentError
+		if errors.As(err, &refused) {
+			text = strings.Replace(text, refused.Error(), refused.Before+"--"+strings.ReplaceAll(refused.Argument, "_", "-")+refused.After, 1)
+		}
+		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], text)
 		if errors.Is(err, errGaveUp) {
 			return statusGivenUp
 		}

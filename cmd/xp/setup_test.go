@@ -866,3 +866,17 @@ func TestSetupThatFindsASkillXPDidNotInstallLeavesItAndItsAgentsAndStillSetsUpTh
 		t.Errorf("xp setup wrote agents or a link beside a skill it did not install (%v)", err)
 	}
 }
+
+func TestSetupTellsOfTheSkillThatItDidNotWriteAlsoWhenTheRecordsAreUnderAnotherHost(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	mustRun(t, checkout, "create", "project", "feature-a")
+	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), "[projects.\"acme/sample/apart\"]\nfolder = "+strconv.Quote(filepath.Join(home, "apart"))+"\n"+gittest.Programs(t))
+	foreign := filepath.Join(home, ".agents", "skills", "xp")
+	mustWrite(t, filepath.Join(foreign, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/sample.git")
+
+	_, stderr, status := runXP(t, checkout, "setup")
+
+	checkSeen(t, stderr, status, 1, foreign+" is a folder that xp did not install", "create a project with --separate and another label")
+}
