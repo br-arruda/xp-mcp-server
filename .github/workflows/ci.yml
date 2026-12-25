@@ -43,9 +43,9 @@ jobs:
         env:
           GOFLAGS: -v
         run: mise run check 2>&1 | tee "$RUNNER_TEMP/check.txt"
-      # Each test that was skipped, with its package, which go says after the tests of the package. The job `Windows`
-      # fails when they are not the ones that were skipped there. mise may put the name of the task before each line. A
-      # check that says no test that passed did not say each test, and no list is made of it.
+      # Each test that was skipped, with its package, which go says after the tests of the package. The jobs `Windows`
+      # and `macOS` fail when they are not the ones that were skipped there. mise may put the name of the task before each
+      # line. A check that says no test that passed did not say each test, and no list is made of it.
       - name: The tests that were skipped
         shell: bash
         working-directory: ${{ runner.temp }}
@@ -86,6 +86,7 @@ jobs:
     name: Windows, ${{ matrix.part }}
     runs-on: windows-latest
     env:
+      SYSTEM: Windows
       # What the part tests, the same when it runs again. No pattern and no package has a space.
       TESTS: -run ${{ matrix.run }} -skip ^(${{ join(matrix.skip, '|') }})$ ${{ matrix.packages }}
     strategy:
@@ -276,9 +277,10 @@ jobs:
       # gives a package when none is said, with no test that hung. The limit and the profile are given with no `=`:
       # PowerShell breaks in two, at its first dot, an argument that starts with a dash. go says why a test was skipped
       # only in its JSON, which is kept whole for the step after this one; what it says of each package is printed.
-      - name: The tests
+      - &the-tests
+        name: The tests
         run: |
-          go test -json -timeout 30m -coverprofile windows.out @($env:TESTS -split ' ') |
+          go test -json -timeout 30m -coverprofile part.out @($env:TESTS -split ' ') |
             Tee-Object -FilePath tests.json |
             ForEach-Object {
               $line = $_
@@ -292,10 +294,11 @@ jobs:
               }
             }
       # What each test that failed said, also one that never ended, as at the limit, a panic or an exit, and each test
-      # that was skipped, with why. The tests that were skipped are kept for the job `Windows`, which knows what Linux
-      # skipped. The processes that other tests start are no tests, and skip when nothing started them: each is known by
-      # its name.
-      - name: What failed and what was skipped
+      # that was skipped, with why. The tests that were skipped are kept for the last job of the system, which knows
+      # what Linux skipped. The processes that other tests start are no tests, and skip when nothing started them: each is
+      # known by its name.
+      - &what-failed-and-what-was-skipped
+        name: What failed and what was skipped
         if: ${{ !cancelled() && hashFiles('tests.json') != '' }}
         run: |
           $processes = $env:PROCESSES -split ' '
@@ -335,10 +338,11 @@ jobs:
           }
           "$($skipped.Count) tests skipped."
       # What go said whole, for a failure that the lines above do not explain.
-      - if: ${{ failure() && hashFiles('tests.json') != '' }}
+      - &what-go-said
+        if: ${{ failure() && hashFiles('tests.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tests-windows-${{ matrix.part }}
+          name: tests-${{ env.SYSTEM }}-${{ matrix.part }}
           path: tests.json
       # Run again in the same job, a part whose packages did not change takes its results and its coverage from the
       # cache of go, which costs only the build of the tests. A part that runs its tests again fails, so that a cache
@@ -364,19 +368,66 @@ jobs:
             "::error::go ran these tests again: $($ran -join '; ')"
             exit 1
           }
-          if (Compare-Object (Get-Content windows.out | Sort-Object) (Get-Content again.out | Sort-Object)) {
+          if (Compare-Object (Get-Content part.out | Sort-Object) (Get-Content again.out | Sort-Object)) {
             "::error::The coverage from the cache of go is not the one of the run"
             exit 1
           }
-      # Sonar counts the lines that only Windows compiles from this profile, and the job `Windows` reads the tests that
-      # were skipped.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # Sonar counts the lines that only this system runs from this profile, and the last job of the system reads the tests
+      # that were skipped.
+      - &what-the-part-hands-over
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-windows-${{ matrix.part }}
+          name: coverage-${{ env.SYSTEM }}-${{ matrix.part }}
           path: |
-            windows.out
+            part.out
             skipped.txt
           if-no-files-found: error
+
+  # What xp asks of the system of macOS is proven only there, on each of the two processors that a release is built for. A
+  # part is the first letters of the names of the tests of every package: go runs the packages side by side, so a part
+  # keeps every processor of its machine at work. GitHub runs only five jobs of macOS at a time for the whole account, so
+  # one more part would only wait for another to end. The steps are the ones of Windows, in the PowerShell that the
+  # image has.
+  macos-parts:
+    name: macOS, ${{ matrix.part }}
+    runs-on: ${{ matrix.machine }}
+    env:
+      SYSTEM: macOS
+      TESTS: -run ${{ matrix.run }} ./...
+      # The cache of the action may have the results of the tests of a part of an earlier run, with another git. No test
+      # takes its result from there, so to run a part again proves it again.
+      GOFLAGS: -count=1
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: arm64-1
+            machine: macos-latest
+            run: '^TestA'
+          - part: arm64-2
+            machine: macos-latest
+            run: '^Test[^A]'
+          - part: intel-1
+            machine: macos-26-intel
+            run: '^TestA[A-R]'
+          - part: intel-2
+            machine: macos-26-intel
+            run: '^Test(A[^A-R]|A$|[B-S])'
+          - part: intel-3
+            machine: macos-26-intel
+            run: '^Test[^A-S]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - *the-tests
+      - *what-failed-and-what-was-skipped
+      - *what-go-said
+      - *what-the-part-hands-over
 
   # The check that `master` requires: it passes only when every part did and the tests that were skipped on Windows are
   # the ones that Linux skipped, and hands Sonar one profile for all the parts. It waits for `check` too, which says
@@ -389,29 +440,32 @@ jobs:
     needs: [check, windows-parts]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    steps:
+    env:
+      SYSTEM: Windows
+      PARTS: ${{ needs.windows-parts.result }}
+    steps: &the-answer-of-a-system
       - name: Fail when a part did not pass
-        if: ${{ always() && needs.windows-parts.result != 'success' }}
+        if: ${{ always() && env.PARTS != 'success' }}
         run: exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: coverage-windows-*
+          pattern: coverage-${{ env.SYSTEM }}-*
           path: parts
       - run: |
-          { echo 'mode: set'; cat parts/*/windows.out | grep -v '^mode: '; } > windows.out
+          { echo 'mode: set'; cat parts/*/part.out | grep -v '^mode: '; } > "$SYSTEM.out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-windows
-          path: windows.out
+          name: coverage-${{ env.SYSTEM }}
+          path: ${{ env.SYSTEM }}.out
           if-no-files-found: error
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: skipped-linux
           path: linux
-      # A part writes each test that it skipped, with its package, and why after a tab, with the line ends of Windows.
+      # A part writes each test that it skipped, with its package, and why after a tab, with the line ends of its system.
       # The count of each system is said, and a test that only one of the two skipped fails the job, as a part with no
-      # list does.
-      - name: Windows skipped the tests that Linux skipped, and no other
+      # list does. A test that both machines of macOS skipped is one.
+      - name: The system skipped the tests that Linux skipped, and no other
         shell: bash
         run: |
           for part in parts/*/; do
@@ -421,27 +475,38 @@ jobs:
             fi
           done
           cat parts/*/skipped.txt | tr -d '\r' > skipped.txt
-          cut -f 1 skipped.txt | LC_ALL=C sort > windows.txt
-          echo "Windows skipped $(wc -l < windows.txt) tests, and Linux $(wc -l < linux/skipped.txt)."
-          onlyWindows="$(LC_ALL=C comm -23 windows.txt linux/skipped.txt)"
-          onlyLinux="$(LC_ALL=C comm -13 windows.txt linux/skipped.txt)"
+          cut -f 1 skipped.txt | LC_ALL=C sort -u > here.txt
+          echo "$SYSTEM skipped $(wc -l < here.txt) tests, and Linux $(wc -l < linux/skipped.txt)."
+          onlyHere="$(LC_ALL=C comm -23 here.txt linux/skipped.txt)"
+          onlyLinux="$(LC_ALL=C comm -13 here.txt linux/skipped.txt)"
           while read -r test; do
-            [ -z "$test" ] || echo "::error::$test was skipped on Windows and not on Linux: $(awk -F '\t' -v test="$test" '$1 == test { print $2; exit }' skipped.txt)"
-          done <<< "$onlyWindows"
+            [ -z "$test" ] || echo "::error::$test was skipped on $SYSTEM and not on Linux: $(awk -F '\t' -v test="$test" '$1 == test { print $2; exit }' skipped.txt)"
+          done <<< "$onlyHere"
           while read -r test; do
-            [ -z "$test" ] || echo "::error::$test was skipped on Linux and not on Windows"
+            [ -z "$test" ] || echo "::error::$test was skipped on Linux and not on $SYSTEM"
           done <<< "$onlyLinux"
-          if [ -n "$onlyWindows$onlyLinux" ]; then
+          if [ -n "$onlyHere$onlyLinux" ]; then
             exit 1
           fi
 
+  # The check that `master` requires for macOS, on both processors: what it asks is what the job `Windows` asks.
+  macos:
+    name: macOS
+    needs: [check, macos-parts]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    env:
+      SYSTEM: macOS
+      PARTS: ${{ needs.macos-parts.result }}
+    steps: *the-answer-of-a-system
+
   sonarqube:
     name: SonarQube
-    needs: [check, windows]
+    needs: [check, windows, macos]
     # GitHub skips a job that waits for one that failed or was cancelled, and takes a skipped job for one that
     # passed, also where `master` requires it. So this one always runs, also in a run that a person cancelled, and
     # its first step fails it, with no analysis, when a job that it waits for did not pass, cancelled or not. A run
-    # cancelled after both passed is analysed, and the result is the one of the analysis. What builds and publishes
+    # cancelled after all passed is analysed, and the result is the one of the analysis. What builds and publishes
     # a release has no such condition, and so runs only when all that it waits for passed.
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -449,8 +514,8 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Fail when check or Windows did not pass
-        if: ${{ always() && (needs.check.result != 'success' || needs.windows.result != 'success') }}
+      - name: Fail when the tests of a system did not pass
+        if: ${{ always() && (needs.check.result != 'success' || needs.windows.result != 'success' || needs.macos.result != 'success') }}
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -467,7 +532,11 @@ jobs:
           path: coverage
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: coverage-windows
+          name: coverage-Windows
+          path: coverage
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-macOS
           path: coverage
       - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
         id: auth
