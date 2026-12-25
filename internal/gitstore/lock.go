@@ -39,6 +39,14 @@ type process struct {
 // processes is a variable so that a test on any system says what runs.
 var processes = runningProcesses
 
+// GiveUpOnTheLockAfter has a write wait no longer than the limit for the lock of the records, until the function it
+// answers is called; only tests call it, and never two at once.
+func GiveUpOnTheLockAfter(limit time.Duration) (restore func()) {
+	usual := lockLimit
+	lockLimit = limit
+	return func() { lockLimit = usual }
+}
+
 // The system frees the lock when the last process that holds the file ends, killed or not.
 func (s Store) takeLock(flags int, mode lock.Mode) (*os.File, error) {
 	file, err := os.OpenFile(s.git(lockFile), flags, 0o600)
