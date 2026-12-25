@@ -2,7 +2,6 @@ package core_test
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -41,13 +40,7 @@ func (h hosts) on(t *testing.T, name string) core.Workspace {
 
 func (h hosts) away(t *testing.T) (back func()) {
 	t.Helper()
-	move := func(from, to string) {
-		if err := os.Rename(from, to); err != nil {
-			t.Fatal(err)
-		}
-	}
-	move(h.remote, h.remote+".away")
-	return func() { move(h.remote+".away", h.remote) }
+	return gittest.TakeAway(t, h.remote)
 }
 
 func checkNotices(t *testing.T, workspace core.Workspace, says ...string) {
