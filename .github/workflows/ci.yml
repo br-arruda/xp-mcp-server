@@ -424,7 +424,55 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # Nobody knows why git takes so long on macOS. This step and the one after the tests say it, and go once it is known.
+      - name: What the start of a program and a commit cost
+        continue-on-error: true
+        shell: bash
+        run: |
+          TIMEFORMAT='  %R s, of them %U s and %S s of processor'
+          sw_vers
+          sysctl -n machdep.cpu.brand_string hw.ncpu
+          echo "The temporary folder: $TMPDIR, which is $(cd "$TMPDIR" && pwd -P)"
+          folder="$(mktemp -d)"
+          starts() { for _ in {1..100}; do "$@" > /dev/null; done; }
+          while read -r git; do
+            echo "100 starts of $git ($(realpath "$git")), $("$git" --version)"
+            time starts "$git" --version
+          done < <(which -a git; xcrun --find git)
+          echo "100 starts of /usr/bin/true"
+          time starts /usr/bin/true
+          for n in {1..100}; do mkdir "$folder/$n"; cp "$(realpath "$(command -v git)")" "$folder/$n/git"; done
+          each() { for n in {1..100}; do "$folder/$n/git" --version > /dev/null; done; }
+          echo "The first start of each of 100 new copies of git"
+          time each
+          echo "The second start of each"
+          time each
+          git init --quiet "$folder/records"
+          commits() { for _ in {1..50}; do git -C "$folder/records" -c user.name=a -c user.email=a@example.com "$@" commit --quiet --allow-empty --message one; done; }
+          echo "50 commits"
+          time commits
+          echo "50 commits that wait for no disk"
+          time commits -c core.fsync=none
+          rm -rf "$folder"
       - *the-tests
+      - name: Where the time went
+        continue-on-error: true
+        if: ${{ !cancelled() && hashFiles('tests.json') != '' }}
+        run: |
+          'The programs that took the most of the processor since the machine started:'
+          ps -A -o time= -o comm= | sort -t : -k '1,1nr' -k '2,2nr' | head -n 20
+          $took = foreach ($line in Get-Content tests.json) {
+            try { $entry = $line | ConvertFrom-Json } catch { continue }
+            if ($entry.Test -and $entry.Test -notmatch '/' -and $entry.Action -in 'pass', 'fail') {
+              [pscustomobject]@{ Package = $entry.Package -replace '^.*xp-mcp-server/'; Letters = $entry.Test.Substring(0, [Math]::Min(6, $entry.Test.Length)); Test = $entry.Test; Seconds = $entry.Elapsed }
+            }
+          }
+          'Seconds by package and first letters:'
+          $took | Group-Object Package, Letters | ForEach-Object {
+            '{0,8:n1}  {1} ({2} tests)' -f ($_.Group | Measure-Object Seconds -Sum).Sum, $_.Name, $_.Count
+          } | Sort-Object -Descending
+          'The slowest tests:'
+          $took | Sort-Object Seconds -Descending -Top 25 | ForEach-Object { '{0,8:n1}  {1} {2}' -f $_.Seconds, $_.Package, $_.Test }
       - *what-failed-and-what-was-skipped
       - *what-go-said
       - *what-the-part-hands-over
