@@ -145,7 +145,7 @@ func TestAFileWithWindowsLineEndsIsReadAsTheSameText(t *testing.T) {
 
 	got := readWithoutProblems(t, tree)
 
-	if want := readWithoutProblems(t, sampleTree()); !reflect.DeepEqual(got, want) {
+	if want := readWithoutProblems(t, sampleTree()); !reflect.DeepEqual(got.Iterations, want.Iterations) || !reflect.DeepEqual(got.Settings, want.Settings) {
 		t.Errorf("Read() = %+v, want %+v", got, want)
 	}
 }

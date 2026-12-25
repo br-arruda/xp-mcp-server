@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -187,7 +186,7 @@ func (w Workspace) writtenText(project records.Project, recordType string, numbe
 	if err != nil {
 		return Text{}, err
 	}
-	content, err := os.ReadFile(w.pathOf(record.path))
+	content, err := project.Content(record.path)
 	if err != nil {
 		return Text{}, err
 	}

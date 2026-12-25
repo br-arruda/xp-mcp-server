@@ -26,6 +26,7 @@ const (
 
 var (
 	lockLimit = 30 * time.Second
+	readLimit = 2 * time.Second
 	gitLimit  = 10 * time.Second
 )
 
@@ -39,21 +40,30 @@ type process struct {
 var processes = runningProcesses
 
 // The system frees the lock when the last process that holds the file ends, killed or not.
-func takeLock(path string, flags int, mode lock.Mode) (*os.File, error) {
-	file, err := os.OpenFile(path, flags, 0o600)
+func (s Store) takeLock(flags int, mode lock.Mode) (*os.File, error) {
+	file, err := os.OpenFile(s.git(lockFile), flags, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	for deadline := time.Now().Add(lockLimit); ; time.Sleep(retryTime) {
+	limit := s.met.limit(s.root)
+	for deadline := time.Now().Add(limit); ; time.Sleep(retryTime) {
+		isLast := !time.Now().Before(deadline)
+		var held Held
+		// Before the last try, so that nobody is told of one that ended and let the lock go.
+		if isLast {
+			held = s.heldAfter(limit)
+		}
 		err := lock.Try(file, mode)
 		if err == nil {
+			s.met.forget(s.root)
 			return file, nil
 		}
 		if !errors.Is(err, lock.ErrHeld) {
 			return nil, errors.Join(err, file.Close())
 		}
-		if time.Now().After(deadline) {
-			return nil, errors.Join(fmt.Errorf("another xp has held %s for more than %v, and nothing was done; try again", path, lockLimit), file.Close())
+		if isLast {
+			s.met.keep(held)
+			return nil, errors.Join(held, file.Close())
 		}
 	}
 }

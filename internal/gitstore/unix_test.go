@@ -7,14 +7,19 @@ package gitstore_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -138,4 +143,84 @@ func keepFromRemoval(t *testing.T, file string) (letRemove func()) {
 	letRemove = func() { _ = os.Chmod(filepath.Dir(file), 0o700) }
 	t.Cleanup(letRemove)
 	return letRemove
+}
+
+func TestAWriteThatWaitsForTheGitOfAKilledXPIsToldThatTheProcessEnded(t *testing.T) {
+	store, root := twoStories(t)
+	gitstore.WaitForALockOnly(t, 50*time.Millisecond)
+	writer, _ := stopAtTheCommit(t, root)
+	if err := writer.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the process that was killed is no more", func() bool { return syscall.Kill(writer.Process.Pid, 0) != nil })
+
+	err := write(store, "another", story, titled("b"))
+
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample), which took the lock", writer.Process.Pid), "ended, and what holds it now is something that it started")
+}
+
+func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFree(t *testing.T) {
+	store, root := sample(t)
+	outside := filepath.Join(t.TempDir(), "outside.md")
+	links := map[string]string{
+		"sample/it01/S002.md": "notes/two.md",
+		"sample/it01/S003.md": "S002.md",
+		"sample/it01/S004.md": "../../../../acme/repo/sample/it01/S001.md",
+		"sample/it01/S005.md": outside,
+		"sample/it01/S006.md": "nowhere.md",
+		"other":               "sample",
+	}
+	byHand(t, root, "sample/it01/notes/two.md", titled("two"))
+	if err := os.WriteFile(outside, []byte(titled("outside")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range links {
+		if err := os.Symlink(target, store.Path(link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	here := host{store, root}
+	here.git(t, "add", ".")
+	here.git(t, "commit", "--quiet", "--message", "the links")
+	delete(links, "other")
+	files := append(slices.Collect(maps.Keys(links)), "other/it01/S001.md", "other/it01/S002.md")
+	want := readFiles(t, store, files...)
+	if len(want) != 6 {
+		t.Fatalf("with the lock free the files read are %q, want all but the one that leads nowhere", want)
+	}
+	defer hold(t, here, "xp-lock")()
+	gitstore.ReadAfter(t, 50*time.Millisecond)
+
+	read := readFiles(t, store.Briefly(&gitstore.Met{}), files...)
+
+	if !maps.Equal(read, want) {
+		t.Errorf("the files read are %q, want them as with the lock free, %q", read, want)
+	}
+}
+
+func TestALinkThatLeadsToItselfIsNoFileToWhatOnlyReadsWhileAnotherHoldsTheLock(t *testing.T) {
+	store, root := sample(t)
+	for _, link := range []string{"sample/it01/S002.md", "other"} {
+		if err := os.Symlink(filepath.Base(link), store.Path(link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	here := host{store, root}
+	here.git(t, "add", ".")
+	here.git(t, "commit", "--quiet", "--message", "the links")
+	defer hold(t, here, "xp-lock")()
+	gitstore.ReadAfter(t, 50*time.Millisecond)
+
+	err := store.Briefly(&gitstore.Met{}).Read(func(tree fs.FS) error {
+		for _, file := range []string{"sample/it01/S002.md", "other/project.md"} {
+			if _, err := fs.Stat(tree, file); !errors.Is(err, syscall.ELOOP) {
+				t.Errorf("Stat(%s) error = %v, want %v, as with the lock free", file, err, syscall.ELOOP)
+			}
+		}
+		return nil
+	})
+
+	if err != nil {
+		t.Error(err)
+	}
 }

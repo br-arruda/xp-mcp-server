@@ -32,6 +32,8 @@ After creating a project, before any other decision, follow "Whether the project
 
 **`model_notices`** in an answer, or a refusal that says that the records are of a later model, means that another machine raised them with a later `xp`, and this one only reads them. Tell the user which `xp` to install, and change nothing until then.
 
+**`reading_notices`** in an answer says that another `xp` was writing, and which process it is, so the answer is what was last committed. Go on with it, and read again before you change what it says. A write that is refused because another holds the lock is tried again later. Tell the user which process it is when it lasts; the lock goes away by itself, and there is no file to remove.
+
 **Files at the root of the records that are not the ones that the user accepted** refuse every write: one is new, changed or gone, by another host or by hand, and the hooks would run with it on this machine. Run `xp setup --only hooks`, which leaves the skill as it is, show the user what it says that changed, and ask. Run `xp setup --only hooks --accept-hooks` only with their yes to that, or `xp setup --only hooks --decline-hooks` with their no, which leaves `xp` writing with no hooks.
 
 **A refusal of the hooks** names the file, the line and the rule. Take the secret out of what you were writing, tell the user, and never work around it, as by splitting or encoding it. Only when the user says that it is no secret, write `gitleaks:allow` in that line.

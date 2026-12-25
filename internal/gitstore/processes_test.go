@@ -31,7 +31,7 @@ func TestWriterProcess(t *testing.T) {
 	if root == "" {
 		t.Skip("run only by the tests that need another process")
 	}
-	store := gitstore.New(root, "acme/repo", "")
+	store := gitstore.New(root, "acme/repo", "").Doing("xp edit")
 	name, _, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	_, count, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	writes, err := strconv.Atoi(count)

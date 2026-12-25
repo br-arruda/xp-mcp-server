@@ -113,7 +113,7 @@ func (w Workspace) ReadProjects() (Projects, error) {
 func (w Workspace) projectsIn(places []config.Place) ([]records.Project, error) {
 	var projects []records.Project
 	for _, place := range places {
-		err := w.storeIn(place).Read(func(tree fs.FS) error {
+		err := w.toRead(place).Read(func(tree fs.FS) error {
 			found, err := listProjects(tree)
 			projects = append(projects, slices.DeleteFunc(found, func(project records.Project) bool {
 				return w.config.Of(w.name(), project.Label) != place

@@ -40,9 +40,17 @@ While a file is waited for on Windows ([below](#a-file-that-another-program-has-
 
 ## The lock
 
-The one lock of xp ([ADR-008](../decisions/ADR-008-writing-the-records.md)) is `flock` on `.git/xp-lock`, taken alone to write and shared to read. The system frees it when the last process that holds it ends, killed or not: on Linux and macOS what a write started holds it too ([when xp is killed](processes.md#when-xp-is-killed)). No network is used while it is held (ADR-011). On Windows it is `LockFileEx` on one byte far past the end of the same file, freed the same way: a lock there refuses the bytes it covers to who reads or writes them through another handle, so it covers none that a file has. Every lock of xp is taken in one place, `internal/lock`. On Linux and macOS it is `flock` on the same files and folders as before, so that an xp of an earlier release and a later one, at work on the same machine, keep each other out. Two processes that write the same project wait for each other. One that waits more than 30 seconds gives up and changes nothing.
+The one lock of xp ([ADR-008](../decisions/ADR-008-writing-the-records.md)) is `flock` on `.git/xp-lock`, taken alone to write and shared to read. The system frees it when the last process that holds it ends, killed or not: on Linux and macOS what a write started holds it too ([when xp is killed](processes.md#when-xp-is-killed)). No network is used while it is held (ADR-011). On Windows it is `LockFileEx` on one byte far past the end of the same file, freed the same way: a lock there refuses the bytes it covers to who reads or writes them through another handle, so it covers none that a file has. Every lock of xp is taken in one place, `internal/lock`. On Linux and macOS it is `flock` on the same files and folders as before, so that an xp of an earlier release and a later one, at work on the same machine, keep each other out. Two processes that write wait for each other, also when each is in another project, since the lock is one for all the records of the folder. One that waits more than 30 seconds gives up and changes nothing. A write has no limit of its own: a slow one keeps waiting only other writes, and to end a git in the middle of a commit costs more than to wait for it.
+
+Who writes leaves in `.git/xp-lock` its process, the time, the project and the command, or the tool of the server, and empties the file before it gives the lock back. So one that gives up says who holds the lock and since when, and that the lock goes away by itself. When that process is no more, what holds the lock is something that it started, or an xp of an earlier release, and that is what is said. What is in the file counts only while the lock is held. An xp of an earlier release writes nothing there, nor takes out what a killed one left; when nothing is there, nobody is named.
 
 A lock file created exclusively was rejected, because a crash leaves the lock behind.
+
+## A reading while another writes
+
+What only reads waits for the lock for 2 seconds, once in a command. Then it reads what was last committed, from the commit of `HEAD`, which git changes in one step, so it never shows half of a write. What is being written and what was changed by hand since are not there, and a notice says so and who writes. The exchange with the remote that comes before a reading is passed over, as when another command is at the remote. What is read to be written waits as a write does: made from the last commit, the write would be refused for a change that the other was making.
+
+Waiting as long as a write does was how it worked, and was left: on a slow machine, one long write of any project kept every reading from being answered.
 
 ## The lock of a folder
 
