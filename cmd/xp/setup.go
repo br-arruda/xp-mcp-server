@@ -162,10 +162,12 @@ func (a hooksAnswer) settle(setup *core.Setup) error {
 		return fmt.Errorf("%s\nThe hooks were not accepted, because the person did not see this yet. Only with their yes to it: %s", about, command)
 	}
 	if !a.accept && !canAsk() {
+		about += "\n"
 		if found.Kept == "" {
+			about += foundThrough(found)
 			command = shell.Both(howToConfirm(found), command)
 		}
-		setup.Left = append(setup.Left, about+"\nThe hooks were not installed, because there is no terminal to ask at. To install them, only with the yes of the person: "+command)
+		setup.Left = append(setup.Left, about+"The hooks were not installed, because there is no terminal to ask at. To install them, only with the yes of the person: "+command)
 		return nil
 	}
 	if !a.accept {
@@ -231,8 +233,7 @@ func confirmPreCommit(found program.Finding) error {
 		return fmt.Errorf("%s was not confirmed on this host yet, so the hooks were not installed; the PATH finds it at %s; "+
 			"with the yes of the person, confirm it with: %s; and try again", found.Name, found.Found, howToConfirm(found))
 	}
-	path, err := ask(found.Name, fmt.Sprintf("Enter confirms the path that was found, or give another.\n%s [%s]: ", found.Name, found.Found),
-		map[string]string{"": found.Found})
+	path, err := ask(found.Name, "Enter confirms the path that was found, or give another.\n"+pathQuestion(found), map[string]string{"": found.Found})
 	if err != nil {
 		return err
 	}

@@ -95,6 +95,65 @@ func TestAProgramOfARelativeEntryRunsOnceItIsConfirmed(t *testing.T) {
 	checkRuns(t, path)
 }
 
+// throughAnEntry is what is told of a program that came from an entry of the PATH that is not a whole path.
+func throughAnEntry(entry, folder string) string {
+	named := `the entry "` + entry + `" of the PATH`
+	if entry == "" {
+		named = `an empty entry of the PATH, a ":" with nothing before or after it`
+	}
+	return "(through " + named + ", which is not a whole path: here it means " + folder + ", and in another folder it may find another program)"
+}
+
+func TestAnEntryThatIsNotAWholePathIsToldWithTheFolderThatItMeant(t *testing.T) {
+	kept, gone := put(t, t.TempDir()), filepath.Join(t.TempDir(), "tool")
+	for _, entry := range []string{".", "bin", "./bin/", "~/bin", ""} {
+		if entry == "" && runtime.GOOS == "windows" {
+			// It names no folder there, so nothing comes through it.
+			continue
+		}
+		t.Run(entry, func(t *testing.T) {
+			here := t.TempDir()
+			t.Chdir(here)
+			folder := filepath.Join(here, entry)
+			if err := os.MkdirAll(folder, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := put(t, folder)
+			t.Setenv("PATH", entry+string(os.PathListSeparator)+t.TempDir())
+			want := []string{path + " " + throughAnEntry(entry, folder), program.Flag("tool", path)}
+
+			use(t, program.Choice{})
+			checkHolds(t, program.Find("tool").Err(), want)
+			use(t, program.Choice{Kept: map[string]string{"tool": gone}})
+			checkHolds(t, program.Find("tool").Err(), want)
+			use(t, program.Choice{Kept: map[string]string{"tool": kept}})
+			program.Find("tool")
+			checkHolds(t, errors.New(strings.Join(program.Notices(), "\n")), want)
+
+			for name, answered := range map[string]program.Choice{
+				"confirmed": {Kept: map[string]string{"tool": path}},
+				"declined":  {Kept: map[string]string{"tool": kept}, Declined: []string{path}},
+			} {
+				use(t, answered)
+				if found := program.Find("tool"); found.State != program.InUse || len(program.Notices()) > 0 {
+					t.Errorf("once it is %s, Find() = %+v and Notices() = %q, want nothing to ask", name, found, program.Notices())
+				}
+			}
+		})
+	}
+}
+
+func TestOfAnEntryThatIsAWholePathNothingIsAdded(t *testing.T) {
+	folder := t.TempDir()
+	t.Chdir(folder)
+	path := put(t, folder)
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+".")
+
+	if found := program.Find("tool"); found.Where() != path || found.Through != "" || found.Err() != nil {
+		t.Errorf("Find() = %+v, %v, told as %q; want only %s", found, found.Err(), found.Where(), path)
+	}
+}
+
 func TestAPathIsValidWhereverItIsIfItCanBeExecuted(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

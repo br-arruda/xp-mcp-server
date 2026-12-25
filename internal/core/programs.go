@@ -132,7 +132,7 @@ func SayFound(all []program.Finding) string {
 			found = append(found, one.Name+" nowhere")
 			continue
 		}
-		found = append(found, one.Name+" at "+one.Found)
+		found = append(found, one.Name+" at "+one.Where())
 	}
 	return "the programs that xp calls were not confirmed on this host yet, so nothing was created; the PATH finds " + strings.Join(found, ", ")
 }

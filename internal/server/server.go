@@ -27,7 +27,7 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
 	`"reading_notices" says that another xp was writing, and which process it is, so the answer is what was last committed: tell the person, and read again before a change. ` +
-	`"program_notices" says that another git was found: tell the person, and choose only with their yes; or that the binary of this server is now another version: ` +
+	`"program_notices" says that another git was found: tell the person, with the entry of the PATH that it names, if any, and choose only with their yes; or that the binary of this server is now another version: ` +
 	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
 	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +

@@ -49,7 +49,7 @@ After creating a project, before any other decision, follow "Whether the project
 
 Anyone may change a record at any time: read it again before relying on it.
 
-**`program_notices`** in an answer, or a refusal that names a program that is gone, has either the command that confirms the path, to run only with the user's yes, or the two versions of the server, to tell the user before restarting the assistant.
+**`program_notices`** in an answer, or a refusal that names a program that is gone, has either the command that confirms the path, to run only with the user's yes, or the two versions of the server, to tell the user before restarting the assistant. When it, or the first answer of a new machine, says that a program was found through an entry of the `PATH` that is not a whole path, tell the user the entry and the folder that it means before you ask for their yes: a folder may have brought a program that is not the one they use.
 
 **`problems`** in an answer names a file, a line and what to correct: somebody edited it by hand. Tell the user. These files you correct with your own file tools, when what was meant is clear or the user says it; until then a file that cannot be read whole waits, and the others work as usual. An open item in a closed iteration can also be corrected with the tools, as its problem says. `xp check` lists them all.
 
