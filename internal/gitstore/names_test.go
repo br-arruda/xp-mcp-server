@@ -1,11 +1,14 @@
 package gitstore_test
 
 import (
+	"maps"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
@@ -170,4 +173,27 @@ func TestASecretAlreadyCommittedInAFileWithAnAccentRefusesNoOtherChangeByHand(t 
 
 	checkCommits(t, root, "other A sample/it01/S003.md")
 	checkStatus(t, root, "")
+}
+
+func TestWhatOnlyReadsHasTheSameFilesWithANameThatGitQuotesWhileAnotherHoldsTheLock(t *testing.T) {
+	gitstore.ReadAfter(t, 50*time.Millisecond)
+	withNamesThatGitQuotes(t, func(t *testing.T, here, _ host, name string) {
+		here.makeProject(t, name)
+		byHand(t, here.root, name+"/it01/K002/README.md", spikeText)
+		byHand(t, here.root, name+"/it01/K002/"+name+".py", "the code")
+		here.git(t, "add", ".")
+		here.git(t, "commit", "--quiet", "--message", "the project")
+		files := []string{name + "/project.md", name + "/it01/S001.md", name + "/it01/K002/README.md", name + "/it01/K002/" + name + ".py"}
+		want := readFiles(t, here.Store, files...)
+		if len(want) != len(files) {
+			t.Fatalf("with the lock free the files read are %q, want %q", want, files)
+		}
+		defer hold(t, here, "xp-lock")()
+
+		read := readFiles(t, here.Briefly(&gitstore.Met{}), files...)
+
+		if !maps.Equal(read, want) {
+			t.Errorf("the files read are %q, want them as with the lock free, %q", read, want)
+		}
+	})
 }
