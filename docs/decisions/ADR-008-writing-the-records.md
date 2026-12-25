@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-14
 
-**Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -26,7 +26,7 @@ xp writes the records as a guest in a repository that is of the user. The rest f
 
 **It does not throw away what it finds.** Right before a file is replaced, git is asked about it, and the write is refused when it has a change made by hand that could not be committed before, as in a file that git ignores ([design](../design/writing.md#before-a-file-is-replaced)). A record that is a link was put there by someone, and is not written over ([design](../design/writing.md#a-link)). The code of a spike, an experiment kept beside its record, may have a file that git ignores: it may have a secret, and is not committed ([design](../design/writing.md#the-code-of-a-spike-that-git-ignores)). What the editor of `xp edit` opens is a draft apart, so that nobody reads or commits what is half done ([design](../design/editing.md#drafts)).
 
-**It waits for its turn.** Among themselves, the processes of xp share one lock, kept by the system, which frees it when the last process that holds it ends, so that a crash does not leave it behind ([design](../design/writing.md#the-lock)). No network is used while it is held (ADR-011). An editor and the git of the user take no part in that lock, so xp waits for a git that is at work, and takes away only a lock of git that no living git holds. It learns which git is at work from what the system publishes about the processes that run, and opens no other process to read its memory, on any system: a program that keeps records has no reason to look into the other programs of the user ([design](../design/processes.md#a-git-at-work-in-the-repository)).
+**It waits for its turn.** Among themselves, the processes of xp share one lock, kept by the system, which frees it when the last process that holds it ends, so that a crash does not leave it behind ([design](../design/writing.md#the-lock)). The lock is one for the records of all the projects in the folder, and only a write needs it: a command that only reads waits a moment for the write in course, and then answers with what was last committed, and says so ([design](../design/writing.md#a-reading-while-another-writes)). A write that waited in vain says which process holds the lock. No network is used while it is held (ADR-011). An editor and the git of the user take no part in that lock, so xp waits for a git that is at work, and takes away only a lock of git that no living git holds. It learns which git is at work from what the system publishes about the processes that run, and opens no other process to read its memory, on any system: a program that keeps records has no reason to look into the other programs of the user ([design](../design/processes.md#a-git-at-work-in-the-repository)).
 
 **It cleans up after itself.** A write that could not be finished is undone, or finished by the next command. A program that xp started and that reaches its limit is ended with all that it had started ([design](../design/processes.md#what-is-started-as-a-tree)).
 
@@ -38,7 +38,7 @@ What is checked before it enters the records is a decision of its own, ADR-012.
 - xp depends on the git of the host and on what each system offers: how a program is ended, whether a file that is open can be replaced, whether a folder keeps the mode of a file or a link. The rules above are the same on every system. How they are met is not, and the design documents say it for each one.
 - A git of the user makes xp wait, and may make it refuse. On Linux that is a git at work in the records. On macOS and on Windows xp does not know where a git works, so when a lock of git was left behind, any git that runs counts ([design](../design/processes.md#a-git-at-work-in-the-repository)).
 - Between the last look at a file and its replacement there is an instant in which a save of an editor is lost. No lock closes it, since editors take none.
-- When xp is killed, what it had started does not end the same way everywhere. On Windows it ends with xp, except the editor and where Windows refuses xp the means for it. On Linux and macOS it goes on with no limit of time. What a write had started holds the lock along with xp, so a hook that hangs makes each next command wait and give up, until a person ends it ([design](../design/processes.md#when-xp-is-killed)).
+- When xp is killed, what it had started does not end the same way everywhere. On Windows it ends with xp, except the editor and where Windows refuses xp the means for it. On Linux and macOS it goes on with no limit of time. What a write had started holds the lock along with xp, so a hook that hangs makes each next write wait and give up, until a person ends it ([design](../design/processes.md#when-xp-is-killed)).
 
 ## Revisions
 
@@ -46,3 +46,4 @@ What is checked before it enters the records is a decision of its own, ADR-012.
 - **2026-12-17:** what xp writes goes through the hooks that the user accepted.
 - **2026-12-21 and 2026-12-22:** how the decision is met on Windows; xp reads the memory of no other process.
 - **2026-12-23:** a record that is a link is not written over on any system. The text is led by the question that it answers; how the decision is met went to `docs/design/`, and the hooks to ADR-012.
+- **2026-12-25:** a reading no longer waits for a slow write, which on a loaded machine kept every project from being read.
