@@ -22,7 +22,7 @@ The question is: **how does what two machines wrote apart become one backlog?**
 
 ## Decision
 
-Each machine works alone and is joined later. A write is made here, and then goes to the remote when it can. The start of an item is the one change that asks the remote first, so that two machines seldom start the same one. With no network both are done all the same, and the answer says what still waits to be sent. A reading also brings what is new on the remote, when the last time was more than a minute ago and no other xp is writing in the records. No lock of the records is held while the network is used, which has a limit of time; the join of what arrived takes the lock, as a write does (ADR-008). There is no process in the background (ADR-003): the exchange is done inside the commands.
+Each machine works alone and is joined later. A write is made here, and then goes to the remote when it can. Two changes ask the remote first: the start of an item, so that two machines seldom start the same one, and the creation of a project, so that a repository does not get a second backlog. With no network every change is made all the same, and the answer says what still waits to be sent. Only a project is not created when another xp of the same machine keeps the remote from being asked: that one ends soon, and two backlogs would have to be joined by hand. A reading also brings what is new on the remote, when the last time was more than a minute ago and no other xp is writing in the records. No lock of the records is held while the network is used, which has a limit of time; the join of what arrived takes the lock, as a write does (ADR-008). There is no process in the background (ADR-003): the exchange is done inside the commands.
 
 **What only one side changed is taken.** Items are paired by their type and number, and each field and each section is joined by itself, a section by its lines. What makes sense only together goes together, as the status and its dates, so that no item says what nobody wrote.
 
@@ -48,4 +48,4 @@ Each machine works alone and is joined later. A write is made here, and then goe
 - **2026-12-20:** the limit of time counts only the wait for the remote.
 - **2026-12-22 and 2026-12-23:** an ssh asks nothing on Windows; the machines share the default branch of the remote. Before 0.13.0 each sent its own, so a remote may have a second one, whose records have to be joined before it is deleted ([how](../../README.md#two-machines)).
 - **2026-12-23:** the text is led by the question that it answers; machines with different versions of xp went to ADR-021.
-- **2026-12-25:** a reading leaves the remote for the next command while another xp writes in the records (ADR-008).
+- **2026-12-25:** a reading leaves the remote for the next command while another xp writes in the records (ADR-008); the creation of a project asks the remote first.
