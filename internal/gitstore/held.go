@@ -74,8 +74,8 @@ func (h Held) Error() string {
 // Met is what one command met of the writes of other processes of xp, by the root of the records.
 type Met struct {
 	held map[string]Held
-	// What was read, by its commit, so that a write in between is seen.
-	read map[string]fs.FS
+	// What was read, by the root of the records and its commit, so that a write in between is seen.
+	read map[[2]string]fs.FS
 }
 
 // Notices say of each repository of records that was read as of its last commit, because another was writing in it.
@@ -140,7 +140,8 @@ func (s Store) lastCommitted() (fs.FS, error) {
 	if err != nil || commit == "" {
 		return nothing, err
 	}
-	if read, isRead := s.met.read[commit]; isRead {
+	key := [2]string{s.root, commit}
+	if read, isRead := s.met.read[key]; isRead {
 		return read, nil
 	}
 	entries, err := w.entriesOf(commit)
@@ -169,9 +170,9 @@ func (s Store) lastCommitted() (fs.FS, error) {
 		return nil, err
 	}
 	if s.met.read == nil {
-		s.met.read = map[string]fs.FS{}
+		s.met.read = map[[2]string]fs.FS{}
 	}
-	s.met.read[commit] = read
+	s.met.read[key] = read
 	return read, nil
 }
 
@@ -197,8 +198,8 @@ func (c committed) Open(name string) (fs.File, error) {
 	return opened, err
 }
 
-// follow answers where the links of a path lead, and nothing for one that leads out by the root of the system or to
-// itself, which the map would follow for ever.
+// follow answers where the links of a path lead, and nothing for one that leads out by the root of the system, into a
+// file as if it were a folder, or to itself, which the map would follow for ever.
 func (c committed) follow(name string) string {
 	for range 40 {
 		link := c.linkIn(name)
@@ -206,7 +207,7 @@ func (c committed) follow(name string) string {
 			return name
 		}
 		target := string(c.files[link].Data)
-		if path.IsAbs(target) {
+		if path.IsAbs(target) || strings.HasSuffix(target, "/") && c.files[path.Join(path.Dir(link), target)] != nil {
 			return ""
 		}
 		name = path.Join(path.Dir(link), target, strings.TrimPrefix(name, link))

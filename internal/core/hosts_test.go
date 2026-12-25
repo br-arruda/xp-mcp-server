@@ -20,6 +20,9 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
+// Git writes both between quotes where it is not asked for them raw.
+const projectAtRandom, codeAtRandom = "ação", "código.go"
+
 // manyHosts is several hosts at work on one project, each now with network and now without. What an item
 // says alike in all, so only the mark in its title tells which one each word was written to.
 type manyHosts struct {
@@ -53,7 +56,7 @@ func TestWhatThreeHostsWriteAtRandomEndsInTheItemItWasWrittenTo(t *testing.T) {
 	m.homes["elsewhere"] = t.TempDir()
 	names := slices.Sorted(maps.Keys(m.homes))
 	first := m.on(t, names[0])
-	createProject(t, first, "sample")
+	createProject(t, first, projectAtRandom)
 	for n := range 3 {
 		createIteration(t, first, fmt.Sprint("Iteration ", n))
 	}
@@ -163,7 +166,7 @@ var fieldOfStart = regexp.MustCompile(`/([SK]\d+)(?:\.md|/README\.md):started_(o
 
 func (m *manyHosts) startsIn(name, commit string) map[string]startOf {
 	m.Helper()
-	command := exec.Command("git", "grep", "-e", "^started_on: ", "-e", "^started_at: ", commit, "--", "*.md")
+	command := exec.Command("git", "-c", "core.quotePath=false", "grep", "-e", "^started_on: ", "-e", "^started_at: ", commit, "--", "*.md")
 	command.Dir = m.root(name)
 	// It fails when there is none.
 	output, _ := command.Output()
@@ -251,7 +254,7 @@ func (m *manyHosts) act(name string) {
 			word = ""
 			break
 		}
-		m.append(filepath.Join(filepath.Dir(item.Path), "main.go"), "// "+word+"\n")
+		m.append(filepath.Join(filepath.Dir(item.Path), codeAtRandom), "// "+word+"\n")
 	case 11, 12:
 		err = m.editFromAFile(name, number, mark, word)
 	default:
@@ -348,7 +351,7 @@ func (m *manyHosts) create(name string, backlog core.Backlog, isStory bool) {
 		var spike core.Item
 		spike, err = workspace.CreateSpike(core.NewItem{Iteration: iteration, Title: mark, DependsOn: dependsOn, Uncertainties: "- Does it?", TimeBox: "2h"})
 		if err == nil {
-			m.append(filepath.Join(filepath.Dir(spike.Path), "main.go"), "package main\n\nfunc main() {}\n")
+			m.append(filepath.Join(filepath.Dir(spike.Path), codeAtRandom), "package main\n\nfunc main() {}\n")
 		}
 	}
 	if err != nil {
@@ -434,12 +437,12 @@ func (m *manyHosts) solve(file string) {
 
 func (m *manyHosts) leaveInOnePlace(file string) {
 	m.Helper()
-	parts := strings.Split(file, "/sample/")
+	parts := strings.Split(file, "/"+projectAtRandom+"/")
 	inside := strings.Split(parts[len(parts)-1], "/")
 	if len(inside) < 2 || inside[1] == "iteration.md" {
 		return
 	}
-	places, err := filepath.Glob(filepath.Join(parts[0], "sample/it*", inside[1]))
+	places, err := filepath.Glob(filepath.Join(parts[0], projectAtRandom, "it*", inside[1]))
 	if err != nil || len(places) < 2 {
 		return
 	}
@@ -494,7 +497,7 @@ func (m *manyHosts) checkNeeds(name string) {
 
 func (m *manyHosts) checkWords(name string) {
 	m.Helper()
-	places, err := filepath.Glob(filepath.Join(m.root(name), "*/*/sample/it*/[SK]*"))
+	places, err := filepath.Glob(filepath.Join(m.root(name), "*/*", projectAtRandom, "it*/[SK]*"))
 	if err != nil {
 		m.Fatal(err)
 	}
