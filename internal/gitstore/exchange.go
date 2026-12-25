@@ -267,7 +267,8 @@ func (s Store) exchangeInTime(now bool) Outcome {
 		if err != nil {
 			return Outcome{Reason: s.said(err)}
 		}
-		if left.isPaused(time.Now()) && left.Unreached == "" || !now && !left.asksForTheNetwork(at, time.Now()) {
+		// The pause is of the network alone, so what is here is looked at again.
+		if !now && !left.isPaused(time.Now()) && !left.asksForTheNetwork(at, time.Now()) {
 			return Outcome{Waiting: at.ahead, Reason: left.Reason, ByHand: left.ByHand}
 		}
 	}
@@ -314,7 +315,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	if err = errors.Join(err, lost); err != nil {
 		out.Reason = s.whyNot(err, limit)
 	}
-	left := state{Fetched: time.Now(), PausedUntil: paused.PausedUntil, Reason: out.Reason, ByHand: out.ByHand}
+	left := state{Fetched: time.Now(), Reason: out.Reason, ByHand: out.ByHand}
 	cut, failed := errors.AsType[cutOff](err)
 	if failed {
 		left.Unreached = s.whyNot(cut.unreached, limit)
@@ -326,7 +327,9 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	} else if err != nil {
 		left.Fetched, failed = time.Time{}, true
 	}
-	if failed && remote.spent() >= slow {
+	if remote.denied != nil {
+		left.Fetched, left.PausedUntil, left.Unreached = paused.Fetched, paused.PausedUntil, remote.denied.Error()
+	} else if failed && remote.spent() >= slow {
 		left.PausedUntil = time.Now().Add(pause)
 	}
 	if err := s.leave(stateFile, left); err != nil && out.Reason == "" {

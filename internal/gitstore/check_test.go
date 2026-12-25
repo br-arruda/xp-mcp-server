@@ -1,13 +1,16 @@
 package gitstore_test
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -389,16 +392,28 @@ func onlyGit(t *testing.T) string {
 	return filepath.Dir(gittest.GitOfItsOwn(t, t.TempDir()))
 }
 
-func TestWhileAHookHoldsWhatWasChangedByHandOnlyOneCommandWaitsForARemoteThatHangs(t *testing.T) {
-	here, _, _ := twoHosts(t)
+func withHooksAndARemoteThatHangs(t *testing.T) (here host, fetches *atomic.Int32) {
+	t.Helper()
+	here, _, _ = twoHosts(t)
 	prepare(t, here.Store, hooksFile, markdownFile)
 	here.Store = here.WithHooks(true)
 	gittest.AcceptHooksAsTheyAre(t, here.root)
 	here.mustSync(t)
+	gitstore.FetchRecently(t)
 	gittest.FalsePreCommit(t)
-	byHand(t, here.root, story, before+"\n"+gittest.Secret+"\n")
 	gitstore.NetworkTakesOnly(t, 2*time.Second)
-	fetches := countFetches(t, hang)
+	return here, countFetches(t, hang)
+}
+
+// changeByHandWhatTheHooksRefuse leaves in the story what no hook lets into a commit.
+func changeByHandWhatTheHooksRefuse(t *testing.T, h host) {
+	t.Helper()
+	byHand(t, h.root, story, before+"\n"+gittest.Secret+"\n")
+}
+
+func TestWhileAHookHoldsWhatWasChangedByHandOnlyOneCommandWaitsForARemoteThatHangs(t *testing.T) {
+	here, fetches := withHooksAndARemoteThatHangs(t)
+	changeByHandWhatTheHooksRefuse(t, here)
 
 	for range 2 {
 		checkSays(t, here.ExchangeNow(), 0, "false-rule")
@@ -410,15 +425,8 @@ func TestWhileAHookHoldsWhatWasChangedByHandOnlyOneCommandWaitsForARemoteThatHan
 }
 
 func TestInAPauseWhatTheHooksHeldIsToldOfNoMoreOnceItIsCorrected(t *testing.T) {
-	here, _, _ := twoHosts(t)
-	prepare(t, here.Store, hooksFile, markdownFile)
-	here.Store = here.WithHooks(true)
-	gittest.AcceptHooksAsTheyAre(t, here.root)
-	here.mustSync(t)
-	gittest.FalsePreCommit(t)
-	byHand(t, here.root, story, before+"\n"+gittest.Secret+"\n")
-	gitstore.NetworkTakesOnly(t, 2*time.Second)
-	fetches := countFetches(t, hang)
+	here, fetches := withHooksAndARemoteThatHangs(t)
+	changeByHandWhatTheHooksRefuse(t, here)
 	checkSays(t, here.ExchangeNow(), 0, "false-rule")
 
 	byHand(t, here.root, story, before)
@@ -428,6 +436,70 @@ func TestInAPauseWhatTheHooksHeldIsToldOfNoMoreOnceItIsCorrected(t *testing.T) {
 	if fetches.Load() != 1 {
 		t.Errorf("they went to the remote %d times, want 1", fetches.Load())
 	}
+}
+
+func TestInAPauseARefusalOfTheHooksIsToldOfAsSoonAsItIsThereAndNoLongerThanThat(t *testing.T) {
+	for name, says := range map[string]string{
+		"that began with nothing refused": "the remote did not answer in 2s",
+		"that began with a refusal":       "false-rule",
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, fetches := withHooksAndARemoteThatHangs(t)
+			if says == "false-rule" {
+				changeByHandWhatTheHooksRefuse(t, here)
+			}
+			checkSays(t, here.ExchangeNow(), 0, says)
+
+			for _, exchange := range []func() gitstore.Outcome{here.Exchange, here.ExchangeNow} {
+				byHand(t, here.root, story, before)
+				checkSays(t, exchange(), 0, "the remote did not answer in 2s")
+				changeByHandWhatTheHooksRefuse(t, here)
+				checkSays(t, exchange(), 0, "false-rule")
+			}
+
+			if fetches.Load() != 1 {
+				t.Errorf("they went to the remote %d times, want 1", fetches.Load())
+			}
+		})
+	}
+}
+
+func TestAfterAPauseTheRemoteIsTriedAgainAndARefusalOfTheHooksThatWasCorrectedIsToldOfNoMore(t *testing.T) {
+	here, fetches := withHooksAndARemoteThatHangs(t)
+	changeByHandWhatTheHooksRefuse(t, here)
+	checkSays(t, here.ExchangeNow(), 0, "false-rule")
+	passes(t, here, 30*time.Second)
+	checkSays(t, here.ExchangeNow(), 0, "false-rule")
+	passes(t, here, 31*time.Second)
+	byHand(t, here.root, story, before)
+
+	checkSays(t, here.Exchange(), 0, "the remote did not answer in 2s")
+
+	if fetches.Load() != 2 {
+		t.Errorf("they went to the remote %d times, want 2", fetches.Load())
+	}
+}
+
+// passes has the last command at the remote be of so long before.
+func passes(t *testing.T, h host, long time.Duration) {
+	t.Helper()
+	file := filepath.Join(h.root, ".git", "xp-exchange")
+	var left map[string]any
+	if err := json.Unmarshal([]byte(contentOf(t, file)), &left); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Fetched", "PausedUntil"} {
+		at, err := time.Parse(time.RFC3339Nano, fmt.Sprint(left[name]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		left[name] = at.Add(-long)
+	}
+	content, err := json.Marshal(left)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gittest.WriteFile(t, file, string(content))
 }
 
 func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll(t *testing.T) {
