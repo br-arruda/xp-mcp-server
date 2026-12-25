@@ -1,7 +1,6 @@
 package core
 
 import (
-	"io/fs"
 	"path"
 	"path/filepath"
 
@@ -21,18 +20,17 @@ type SpikeCode struct {
 }
 
 // codeOf answers nothing for a spike with no code.
-func (w Workspace) codeOf(held records.Item) *SpikeCode {
+func (w Workspace) codeOf(project records.Project, held records.Item) *SpikeCode {
 	if held.Type != spikeType {
 		return nil
 	}
 	if code, isCode := records.ParseCode(held.Code); isCode {
 		return &SpikeCode{Folder: code.Folder, Branch: code.Branch, Commit: code.Commit, Open: openCommit(code)}
 	}
-	report := w.pathOf(held.Path)
-	folder := filepath.Dir(report)
-	if !hasFileBeside(folder, report) {
+	if !project.HasFileBeside(held.Path) {
 		return nil
 	}
+	folder := filepath.Dir(w.pathOf(held.Path))
 	return &SpikeCode{Folder: folder, Open: shell.Line("cd", folder)}
 }
 
@@ -63,16 +61,4 @@ func editOfCode(project records.Project, held records.Item, given string) record
 	}
 	code.Folder = path.Join(set.Path, path.Base(path.Dir(held.Path)))
 	return records.SetField("code", code.String())
-}
-
-func hasFileBeside(folder, report string) bool {
-	found := false
-	_ = filepath.WalkDir(folder, func(file string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || file == report {
-			return err
-		}
-		found = true
-		return filepath.SkipAll
-	})
-	return found
 }

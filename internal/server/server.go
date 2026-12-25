@@ -26,6 +26,7 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
+	`"reading_notices" says that another xp was writing, and which process it is, so the answer is what was last committed: tell the person, and read again before a change. ` +
 	`"program_notices" says that another git was found: tell the person, and choose only with their yes; or that the binary of this server is now another version: ` +
 	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
 	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
@@ -216,6 +217,7 @@ func addToolAfter[In, Out any](server *Server, found *foundRepository, name stri
 		if err != nil {
 			return nil, nothing, refused(err)
 		}
+		workspace = workspace.Doing(name + " of xp mcp")
 		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
 		if err != nil {
@@ -233,7 +235,7 @@ func withNotices(refusal error, workspace core.Workspace) error {
 	if remote := workspace.Remote(); remote != nil {
 		texts = append(texts, remote.Notices...)
 	}
-	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices()), "\n"))
+	return errors.New(strings.Join(slices.Concat(texts, workspace.ReadingNotices(), program.Notices(), workspace.SetupNotices()), "\n"))
 }
 
 // refused is a refusal from before there is a workspace, which still says what does not depend on one.
@@ -274,6 +276,7 @@ func answerSchema[Out any]() *jsonschema.Schema {
 		delete(schema.Properties, "status_before_deletion")
 		delete(schema.Properties, "deleted_at")
 	}
+	schema.Properties["reading_notices"] = schemaOf[[]string](nil)
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
 	schema.Properties["setup_notices"] = schemaOf[[]string](nil)
 	schema.Properties["model_notices"] = schemaOf[[]string](nil)

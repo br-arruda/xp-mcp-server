@@ -63,6 +63,7 @@ type exchanges struct {
 	lost       []gitstore.AlreadyStarted
 	// What the answer has to tell, also of a command that was interrupted before it did.
 	given map[config.Place]gitstore.Notices
+	met   gitstore.Met
 }
 
 func (w Workspace) exchange(place config.Place) gitstore.Outcome {
@@ -104,7 +105,7 @@ func (w Workspace) Told() error {
 	}
 	var failed []error
 	for place, given := range w.exchanges.given {
-		failed = append(failed, w.storeIn(place).Told(given))
+		failed = append(failed, w.storeIn(place).Briefly(&w.exchanges.met).Told(given))
 	}
 	clear(w.exchanges.given)
 	return errors.Join(failed...)
@@ -143,7 +144,7 @@ func (w Workspace) placesOf(label string) []config.Place {
 func (w Workspace) refresh(places []config.Place) {
 	for _, place := range places {
 		if !slices.Contains(w.exchanges.brought, place) {
-			w.exchange(place)
+			w.keep(place, w.toRead(place).Exchange())
 		}
 	}
 }
@@ -157,7 +158,7 @@ func (w Workspace) mayLackWhatIsRemote(place config.Place) bool {
 func (w Workspace) lookAgain(places []config.Place) (looked bool) {
 	for _, place := range places {
 		if w.mayLackWhatIsRemote(place) && w.exchanges.last[place].Reason == "" {
-			w.keep(place, w.storeIn(place).ExchangeNow())
+			w.keep(place, w.toRead(place).ExchangeNow())
 			looked = true
 		}
 	}
@@ -279,7 +280,7 @@ func (w Workspace) sendAnd(label string, answer func(records.Project, newNumbers
 			numbers = append(numbers, record)
 		}
 	}
-	err := w.storeIn(place).Read(func(tree fs.FS) error {
+	err := w.storeIn(place).Briefly(&w.exchanges.met).Read(func(tree fs.FS) error {
 		project, err := records.Read(tree, label)
 		if err != nil {
 			return err
@@ -369,7 +370,7 @@ func counted(commits int) string {
 }
 
 // WithNotices answers a record in JSON with what there is to say besides it: already_started, which comes first
-// because it says that what was asked may not have been done, remote, program_notices, setup_notices and model_notices.
+// because it says that what was asked may not have been done, remote, reading_notices, program_notices, setup_notices and model_notices.
 func (w Workspace) WithNotices(record any) ([]byte, error) {
 	var fields [][]byte
 	for _, part := range []any{
@@ -380,6 +381,9 @@ func (w Workspace) WithNotices(record any) ([]byte, error) {
 		struct {
 			Remote *Remote `json:"remote,omitempty"`
 		}{w.Remote()},
+		struct {
+			Notices []string `json:"reading_notices,omitempty"`
+		}{w.ReadingNotices()},
 		struct {
 			Notices []string `json:"program_notices,omitempty"`
 		}{program.Notices()},

@@ -1,7 +1,6 @@
 package core
 
 import (
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,8 +87,8 @@ func ChooseSections(sections []Section, names []string) ChosenSections {
 }
 
 // Why a file could not be read is among the problems of its record.
-func (w Workspace) sectionsOf(project records.Project, path string) (sections []Section, isUnreadable bool) {
-	content, err := os.ReadFile(w.pathOf(path))
+func sectionsOf(project records.Project, path string) (sections []Section, isUnreadable bool) {
+	content, err := project.Content(path)
 	if err != nil {
 		return nil, true
 	}
@@ -112,8 +111,8 @@ func sectionTexts(item records.Item) map[string]string {
 	}
 }
 
-func (w Workspace) sectionsOfItem(project records.Project, held records.Item) (sections []Section, isUnreadable bool) {
-	sections, isUnreadable = w.sectionsOf(project, held.Path)
+func sectionsOfItem(project records.Project, held records.Item) (sections []Section, isUnreadable bool) {
+	sections, isUnreadable = sectionsOf(project, held.Path)
 	fields := sectionTexts(held)
 	for n, section := range sections {
 		sections[n].HasField = section.Text != "" && section.Text == fields[section.Name]
