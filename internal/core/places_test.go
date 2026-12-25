@@ -47,7 +47,7 @@ func TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOth
 	workspace := openWorkspace(t, checkout)
 	team := filepath.Join(home, "team")
 
-	project, err := workspace.CreateProject("moves")
+	project, err := workspace.CreateProject(core.NewProject{Label: "moves"})
 	if want := filepath.Join(team, "acme/repo/moves"); err != nil || project.Path != want {
 		t.Errorf("CreateProject() = %+v, %v, want it in %s", project, err, want)
 	}
@@ -105,7 +105,7 @@ func TestTheFolderForEveryProjectTakesThePlaceOfTheUsualOne(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	configure(t, "folder = \"~/records\"\n")
 
-	project, err := openWorkspace(t, checkout).CreateProject("sample")
+	project, err := openWorkspace(t, checkout).CreateProject(core.NewProject{Label: "sample"})
 
 	if want := filepath.Join(home, "records/acme/repo/sample"); err != nil || project.Path != want {
 		t.Errorf("CreateProject() = %+v, %v, want it in %s", project, err, want)

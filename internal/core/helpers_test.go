@@ -43,7 +43,7 @@ func newProject(t *testing.T) core.Workspace {
 
 func createProject(t *testing.T, workspace core.Workspace, label string) {
 	t.Helper()
-	if _, err := workspace.CreateProject(label); err != nil {
+	if _, err := workspace.CreateProject(core.NewProject{Label: label}); err != nil {
 		t.Fatal(err)
 	}
 }

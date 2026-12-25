@@ -304,6 +304,7 @@ type createProjectArguments struct {
 	Label string `json:"label" jsonschema:"label of the project, used as the name of its folder"`
 	// The paths go whole, so that what is kept is what the person was shown.
 	Programs map[string]string `json:"programs,omitempty" jsonschema:"the path of each program that xp calls, by its name, as the refusal gives them or as the person corrected them; only when the person said yes to these paths"`
+	Separate bool              `json:"separate,omitempty" jsonschema:"create it also beside the records of a repository of the same name under another host; only when the person said that it is not this one"`
 }
 
 func confirmProgramsIn(workingDir string) func(createProjectArguments) error {
@@ -338,7 +339,7 @@ func confirmPrograms(in createProjectArguments) error {
 }
 
 func createProject(workspace core.Workspace, in createProjectArguments) (core.Project, error) {
-	return workspace.CreateProject(in.Label)
+	return workspace.CreateProject(core.NewProject{Label: in.Label, Separate: in.Separate})
 }
 
 type projectArgument struct {

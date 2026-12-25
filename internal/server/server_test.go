@@ -35,6 +35,24 @@ func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
 	}
 }
 
+func TestCreateProjectBesideRecordsUnderAnotherHostNeedsSeparate(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	callTool(t, connect(t, checkout), "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/sample.git")
+	session := connect(t, checkout)
+
+	refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-b"})
+	if want := `create a project with the argument "separate" and another label`; !strings.Contains(refused, want) {
+		t.Errorf("create_project error = %q, want one containing %q", refused, want)
+	}
+	var created core.Project
+	callTool(t, session, "create_project", map[string]any{"label": "feature-b", "separate": true}, &created)
+	if created.Label != "feature-b" {
+		t.Errorf("create_project returned %+v, want feature-b", created)
+	}
+}
+
 func TestCreateIterationCreatesAnOpenIterationInTheOnlyProjectOrInTheOneGivenByItsLabel(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, origin))

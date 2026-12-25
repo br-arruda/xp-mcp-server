@@ -84,7 +84,7 @@ func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.CreateProject("feature-a"); err != nil {
+	if _, err := workspace.CreateProject(core.NewProject{Label: "feature-a"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.CreateIteration(core.NewIteration{Title: "First"}); err != nil {
@@ -129,6 +129,24 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 	if !strings.Contains(stdout, "Iteration 2: Only in b") || stderr != "" || status != 0 {
 		t.Errorf("xp backlog --project feature-b: printed %q, error output %q, exit status %d; want its iteration 2",
 			stdout, stderr, status)
+	}
+}
+
+func TestWithRecordsUnderAnotherHostTheRefusalsNameTheFlagThatCreatesAProjectBesideThem(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	mustRun(t, checkout, "create", "project", "feature-a")
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/sample.git")
+
+	for _, args := range [][]string{{"backlog"}, {"create", "project", "feature-b"}} {
+		stdout, stderr, status := runXP(t, checkout, args...)
+
+		if stdout != "" || !strings.HasSuffix(stderr, "If they are not, create a project with --separate and another label\n") || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, the flag at the end and 1", args, stdout, stderr, status)
+		}
+	}
+	if stdout := mustRun(t, checkout, "create", "project", "--separate", "feature-b"); stdout != "Project \"feature-b\" created.\n" {
+		t.Errorf("xp create project --separate printed %q", stdout)
 	}
 }
 
@@ -575,7 +593,7 @@ func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.CreateProject(project); err != nil {
+	if _, err := workspace.CreateProject(core.NewProject{Label: project}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.CreateIteration(core.NewIteration{Project: project, Title: "First"}); err != nil {

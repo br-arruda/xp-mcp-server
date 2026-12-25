@@ -40,6 +40,7 @@ func byType(types map[string]subcommand, names string) subcommand {
 
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
+	separate := flags.Bool("separate", false, "create it also beside the records of a repository of the same name under another host, which is not this one")
 	output := outputFlag(flags)
 	err := parse(flags, args, "<label>")
 	var asked help
@@ -57,7 +58,7 @@ func createProject(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	project, err := workspace.CreateProject(flags.Arg(0))
+	project, err := workspace.CreateProject(core.NewProject{Label: flags.Arg(0), Separate: *separate})
 	if err != nil {
 		return err
 	}
