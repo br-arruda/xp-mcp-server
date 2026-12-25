@@ -21,10 +21,13 @@ func (w writer) entriesOf(commit string) (entries, error) {
 	if commit == "" {
 		return found, nil
 	}
-	answer, err := w.run(nil, "ls-tree", "-r", "-z", "--full-tree", "--format=%(objectmode) %(objectname)%x09%(path)", commit)
-	for line := range strings.SplitSeq(strings.TrimSuffix(answer, "\x00"), "\x00") {
-		if object, file, isEntry := strings.Cut(line, "\t"); isEntry {
-			found[file] = object
+	// With --format git quotes the paths, also with -z.
+	answer, err := w.run(nil, "ls-tree", "-r", "-z", "--full-tree", commit)
+	for line := range strings.SplitSeq(answer, "\x00") {
+		if about, file, isEntry := strings.Cut(line, "\t"); isEntry {
+			if fields := strings.Fields(about); len(fields) == 3 {
+				found[file] = fields[0] + " " + fields[2]
+			}
 		}
 	}
 	return found, err
