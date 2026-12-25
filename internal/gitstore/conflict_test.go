@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -89,6 +90,44 @@ func TestAPauseGoesOnAfterACommandThatThePersonKeptFromLookingAtWhatIsHere(t *te
 
 	if now := pauseEnds(t, here); fetches.Load() != 1 || now != ends {
 		t.Errorf("they went to the remote %d times, and the pause ends at %s, want once and %s", fetches.Load(), now, ends)
+	}
+}
+
+func TestASyncThatIsRefusedBeforeItAsksTheRemoteLeavesThePauseAsItIs(t *testing.T) {
+	for name, test := range map[string]struct {
+		openAMerge   func(t *testing.T, here host)
+		onceItIsLeft string
+	}{
+		"that began with a conflict": {func(t *testing.T, here host) {
+			checkSays(t, here.Sync(), 1, "a merge was opened")
+		}, "story 1 of sample"},
+		"that began with nothing to correct": {func(t *testing.T, here host) {
+			checkSays(t, here.ExchangeNow(), 1, "the remote did not answer in 2s")
+			if err := exec.Command("git", "-C", here.root, "-c", "user.name=test", "-c", "user.email=test@example.com", "merge", "from-there").Run(); err == nil {
+				t.Fatal("the merge of the person has no conflict")
+			}
+		}, "the remote did not answer in 2s"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, there := inConflict(t)
+			here.git(t, "fetch", there.root, "HEAD:from-there")
+			if test.onceItIsLeft == "story 1 of sample" {
+				here.Exchange()
+			}
+			gitstore.NetworkTakesOnly(t, 2*time.Second)
+			fetches := countFetches(t, hang)
+			test.openAMerge(t, here)
+			ends := pauseEnds(t, here)
+
+			checkSays(t, here.Sync(), 1, "S001.md")
+			checkSays(t, here.ExchangeNow(), 1, "a merge of the records is open")
+			here.git(t, "merge", "--abort")
+			checkSays(t, here.ExchangeNow(), 1, test.onceItIsLeft)
+
+			if now := pauseEnds(t, here); fetches.Load() != 1 || now != ends {
+				t.Errorf("they went to the remote %d times, and the pause ends at %s, want once and %s", fetches.Load(), now, ends)
+			}
+		})
 	}
 }
 

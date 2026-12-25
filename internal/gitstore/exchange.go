@@ -279,15 +279,15 @@ func (s Store) exchangeInTime(now bool) Outcome {
 func (s Store) Sync() Outcome { return s.exchange(syncLimit, true, true) }
 
 func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
-	remote, paused := newAllowance(limit), state{}
-	var lock *os.File
+	remote := newAllowance(limit)
 	err := s.locked(writer.open)
 	if err == nil {
+		var lock *os.File
 		lock, err = s.networkLock(now && (asked || !s.readState().isPaused(time.Now())))
 		defer func() { _ = lock.Close() }()
 		// The command that had the lock may have failed meanwhile.
 		if left := s.readState(); !asked && left.isPaused(time.Now()) {
-			paused, remote.denied = left, errors.New(cmp.Or(left.Unreached, left.Reason))
+			remote.denied = errors.New(cmp.Or(left.Unreached, left.Reason))
 			if left.Unreached == "" || errors.Is(err, errBusy) {
 				at, _ := s.unlocked().position()
 				return Outcome{Waiting: at.ahead, Reason: remote.denied.Error()}
@@ -317,10 +317,6 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	if err = errors.Join(err, lost); err != nil {
 		out.Reason = s.whyNot(err, limit)
 	}
-	// Nothing was learnt of the remote.
-	if lock == nil {
-		return out
-	}
 	left := state{Fetched: time.Now(), Reason: out.Reason, ByHand: out.ByHand}
 	cut, failed := errors.AsType[cutOff](err)
 	if failed {
@@ -330,14 +326,15 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		left.Stuck = at.mark()
 	} else if _, isHeld := errors.AsType[held](err); isHeld {
 		left.Stuck = at.mark() + at.head
-	} else if failed && remote.denied != nil {
+	} else if err != nil && !remote.used && !errors.Is(err, remote.denied) {
 		// It passes by itself, so it is not for the next command to tell.
 		return out
 	} else if err != nil {
 		left.Fetched, failed = time.Time{}, true
 	}
-	if remote.denied != nil {
-		left.Fetched, left.PausedUntil, left.Unreached = paused.Fetched, paused.PausedUntil, paused.Unreached
+	if !remote.used {
+		was := s.readState()
+		left.Fetched, left.PausedUntil, left.Unreached = was.Fetched, was.PausedUntil, cmp.Or(was.Unreached, was.Reason)
 	} else if failed && remote.spent() >= slow {
 		left.PausedUntil = time.Now().Add(pause)
 	}
