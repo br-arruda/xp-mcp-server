@@ -237,15 +237,17 @@ func (w Workspace) isUnderAnotherHost(project records.Project) bool {
 
 func (w Workspace) refuseUnderAnotherHost(projects []records.Project) error {
 	var found []string
+	var host string
 	for _, project := range projects {
 		if w.isUnderAnotherHost(project) {
+			host, _, _ = strings.Cut(project.Settings.Repository, "/")
 			found = append(found, fmt.Sprintf("project %q, in %s, belongs to %s", project.Label, w.pathOf(project.Path), project.Settings.Repository))
 		}
 	}
 	return OfAnotherRepository{ArgumentError{
 		Before: strings.Join(found, "; ") + ", and the origin of this repository is " + w.identity() +
 			". Ask the person whether they are one repository, as when a host is an SSH alias. If they are, change origin to the address of the project, " +
-			"with git remote set-url, or keep it and take the line repository out of that project.md, so that any host finds it. " +
+			"as in git remote set-url origin git@" + host + ":" + w.name() + ".git, or keep it and take the line repository out of that project.md, so that any host finds it. " +
 			"If they are not, create a project with ",
 		Argument: "separate", After: " and another label",
 	}}

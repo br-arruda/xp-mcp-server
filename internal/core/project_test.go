@@ -166,7 +166,7 @@ func underAnotherHost(t *testing.T, host string) (checkout string) {
 
 func refusedUnder(host string) string {
 	return `project "feature-a", in ` + pathOf("feature-a/project.md") + `, belongs to example.com/acme/repo, and the origin of this repository is ` + host + `/acme/repo. ` +
-		`Ask the person whether they are one repository, as when a host is an SSH alias. If they are, change origin to the address of the project, with git remote set-url, ` +
+		`Ask the person whether they are one repository, as when a host is an SSH alias. If they are, change origin to the address of the project, as in git remote set-url origin git@example.com:acme/repo.git, ` +
 		`or keep it and take the line repository out of that project.md, so that any host finds it. If they are not, create a project with the argument "separate" and another label`
 }
 
