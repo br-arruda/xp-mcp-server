@@ -184,3 +184,18 @@ func TestAHostIsolatedAfterAPlayStartsTheGitOfTheMachine(t *testing.T) {
 		t.Errorf("isolated again, the test starts %s, and xp %s (state %d), want %s, in use", pathOfGit(t), found.Kept, found.State, ofTheMachine)
 	}
 }
+
+// Windows looks for a program by its name first in the folder where the test runs, and an entry "." of the PATH makes the
+// other systems do the same.
+func TestAGitOfItsOwnStandsBeforeTheGitOfTheMachineAlsoWhereItIsPutInTheFolderWhereTheTestRuns(t *testing.T) {
+	IsolateOnANewHost(t)
+	want, folder := Git(t, "", "--version"), t.TempDir()
+	t.Chdir(folder)
+	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	path := GitOfItsOwn(t, folder)
+
+	if said, err := exec.Command(path, "--version").CombinedOutput(); err != nil || string(said) != want {
+		t.Errorf("%s --version said %q (%v), want %q", path, said, err, want)
+	}
+}
