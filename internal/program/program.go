@@ -47,7 +47,7 @@ const (
 	Another
 	// Gone was confirmed and is no longer there, while the PATH finds another.
 	Gone
-	// Waiting was found through a relative entry of the PATH, so it depends on the folder where xp runs.
+	// Waiting was found through an entry of the PATH that is not a whole path, so it depends on the folder where xp runs.
 	Waiting
 	Missing
 )
@@ -58,6 +58,8 @@ type Finding struct {
 	State State
 	// Kept is the path that was confirmed, and Found the one that the PATH finds; either may be empty.
 	Kept, Found string
+	// Through says by which entry of the PATH it was found, when that entry is not a whole path, and is empty otherwise.
+	Through string
 }
 
 // What was found holds only for the choice and the PATH it was found with.
@@ -124,7 +126,7 @@ func Notices() []string {
 		if finding := value.(Finding); finding.State == Another {
 			notices = append(notices, fmt.Sprintf("the PATH finds %s at %s, and xp goes on with %s, which was confirmed; "+
 				"with the yes of the person, use the other with: %s; or keep this one, with no more notices, with: %s",
-				finding.Name, finding.Found, finding.Kept, howToConfirm(finding.Name, finding.Found), howToConfirm(finding.Name, finding.Kept)))
+				finding.Name, finding.Where(), finding.Kept, howToConfirm(finding.Name, finding.Found), howToConfirm(finding.Name, finding.Kept)))
 		}
 		return true
 	})
@@ -132,13 +134,14 @@ func Notices() []string {
 	return notices
 }
 
-// inPath answers the first file that a folder named in the PATH has for the program. By its name alone, Windows looks
-// first in the folder where a program runs, which the PATH does not name, and go answers that file as it answers one
-// of a relative entry: xp would offer the person, as their git, one that a repository carries. So each folder of the
-// PATH is asked with the program in it, which is how go looks in no other place, and the path is joined as go joins
-// it, so that it is the one that is kept and compared.
-func inPath(name string) string {
-	for _, folder := range filepath.SplitList(os.Getenv("PATH")) {
+// inPath answers the first file that a folder named in the PATH has for the program, and the entry that names it. By
+// its name alone, Windows looks first in the folder where a program runs, which the PATH does not name, and go
+// answers that file as it answers one of a relative entry: xp would offer the person, as their git, one that a
+// repository carries. So each folder of the PATH is asked with the program in it, which is how go looks in no other
+// place, and the path is joined as go joins it, so that it is the one that is kept and compared.
+func inPath(name string) (found, entry string) {
+	for _, entry := range filepath.SplitList(os.Getenv("PATH")) {
+		folder := entry
 		if folder == "" {
 			// An empty entry names no folder on Windows, and the one where xp runs on the other systems.
 			if runtime.GOOS == "windows" {
@@ -152,25 +155,42 @@ func inPath(name string) string {
 			path = "." + string(filepath.Separator) + path
 		}
 		if found, err := exec.LookPath(path); err == nil {
-			return found
+			return found, entry
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// through is for a person who may not know that what such an entry finds depends on the folder where xp runs.
+func through(entry, folder string) string {
+	named := `the entry "` + entry + `" of the PATH`
+	if entry == "" {
+		named = `an empty entry of the PATH, a ":" with nothing before or after it`
+	}
+	return "through " + named + ", which is not a whole path: here it means " + folder + ", and in another folder it may find another program"
+}
+
+// Where is what the person is shown of the program that the PATH finds, before they confirm it.
+func (f Finding) Where() string {
+	if f.Through == "" {
+		return f.Found
+	}
+	return f.Found + " (" + f.Through + ")"
 }
 
 func (c Choice) look(name string) Finding {
 	finding := Finding{Name: name, Kept: c.Kept[name]}
-	found := inPath(name)
-	relative := found != "" && !filepath.IsAbs(found)
-	if relative {
+	found, entry := inPath(name)
+	if found != "" && !filepath.IsAbs(found) {
 		found, _ = filepath.Abs(found)
+		finding.Through = through(entry, filepath.Dir(found))
 	}
 	finding.Found = found
 	_, keptErr := exec.LookPath(finding.Kept)
 	switch {
 	case found == "" && (finding.Kept == "" || keptErr != nil):
 		finding.State = Missing
-	case finding.Kept == "" && relative:
+	case finding.Kept == "" && finding.Through != "":
 		finding.State = Waiting
 	case finding.Kept == "":
 		finding.State = InUse
@@ -212,10 +232,10 @@ func (f Finding) Err() error {
 	switch {
 	case f.State == Gone:
 		return Unusable{fmt.Sprintf("%s, and the PATH finds %s; with the yes of the person, use it with: %s",
-			f.lost(), f.Found, howToConfirm(f.Name, f.Found)), exec.ErrNotFound}
+			f.lost(), f.Where(), howToConfirm(f.Name, f.Found)), exec.ErrNotFound}
 	case f.State == Waiting:
-		return Unusable{fmt.Sprintf("%s was found at %s through a relative entry of the PATH, so it waits for a confirmation; "+
-			"with the yes of the person, use it with: %s", f.Name, f.Found, howToConfirm(f.Name, f.Found)), exec.ErrDot}
+		return Unusable{fmt.Sprintf("%s was found at %s, so it waits for a confirmation; "+
+			"with the yes of the person, use it with: %s", f.Name, f.Where(), howToConfirm(f.Name, f.Found)), exec.ErrDot}
 	case f.State == Missing && f.Kept != "":
 		return Unusable{fmt.Sprintf("%s, and the PATH finds no other; install it again, or, with the yes of the person, give another with: xp edit settings --program %s=<path>",
 			f.lost(), f.Name), exec.ErrNotFound}

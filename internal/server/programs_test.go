@@ -107,3 +107,41 @@ func TestAServerThatStartedWithNoGitItCouldUseFindsTheRepositoryOnceItIsConfirme
 
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": git}}, &struct{}{})
 }
+
+func TestTheAssistantIsToldOfTheFolderThatAnEntryOfThePATHMeantBeforeItAsksThePerson(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout := gittest.NewCheckout(t, origin)
+	t.Chdir(checkout)
+	other := gittest.GitOfItsOwn(t, checkout)
+	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
+	want := "git at " + other + ` (through the entry "." of the PATH, which is not a whole path: here it means ` + checkout + ", and in another folder it may find another program)"
+	session := connect(t, checkout)
+	if told := session.InitializeResult().Instructions; !strings.Contains(told, "another git was found: tell the person, with the entry of the PATH that it names, if any, and choose only with their yes;") {
+		t.Errorf("the instructions are %q, want the entry of the PATH told before the yes", told)
+	}
+	if refused := callToolError(t, session, "create_project", map[string]any{"label": "feature-a"}); !strings.Contains(refused, want) {
+		t.Errorf("create_project error = %q, want %q in it", refused, want)
+	}
+	var answered struct {
+		ProgramNotices []string `json:"program_notices"`
+	}
+
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": git}}, &struct{}{})
+	callTool(t, session, "read_backlog", map[string]any{}, &answered)
+	if len(answered.ProgramNotices) > 0 {
+		t.Errorf("read_backlog after the answer gives the notices %q, want none", answered.ProgramNotices)
+	}
+	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp", "config.toml")
+	if err := os.WriteFile(config, []byte("[programs]\ngit = "+strconv.Quote(git)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	callTool(t, session, "read_backlog", map[string]any{}, &answered)
+	if len(answered.ProgramNotices) != 1 || !strings.Contains(answered.ProgramNotices[0], want) {
+		t.Errorf("read_backlog answers the notices %q, want %q in one", answered.ProgramNotices, want)
+	}
+}

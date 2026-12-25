@@ -314,18 +314,69 @@ func TestAGitThatIsGoneIsConfirmedAgainBeforeAnythingIsDone(t *testing.T) {
 	checkGit(t, checkout, other)
 }
 
-func TestAGitOfARelativeEntryIsConfirmedAtTheTerminal(t *testing.T) {
+// throughAnEntry is what is told of a program that came from an entry of the PATH that is not a whole path.
+func throughAnEntry(entry, folder string) string {
+	return `through the entry "` + entry + `" of the PATH, which is not a whole path: here it means ` + folder + ", and in another folder it may find another program"
+}
+
+func beforeInThePATH(t *testing.T, entry string) {
+	t.Helper()
+	t.Setenv("PATH", entry+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestAGitOfAnEntryThatIsNotAWholePathIsConfirmedAtTheTerminalWithTheFolderThatTheEntryMeant(t *testing.T) {
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
-	mine := gittest.GitOfItsOwn(t, checkout)
-	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
+	bin := filepath.Join(checkout, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mine := gittest.GitOfItsOwn(t, bin)
+	beforeInThePATH(t, "bin")
+	through := throughAnEntry("bin", bin)
 	_, stderr, status := runXP(t, checkout, "list", "projects")
-	checkSeen(t, stderr, status, 1, mine+" through a relative entry of the PATH", program.Flag("git", mine))
+	checkSeen(t, stderr, status, 1, mine+" ("+through+")", program.Flag("git", mine))
+	_, stderr, status = runXP(t, checkout, "create", "project", "feature-a")
+	checkSeen(t, stderr, status, 1, "the PATH finds git at "+mine+" ("+through+")", program.Flag("git", mine))
+	question := "git was found " + through + ".\ngit [" + mine + "]: "
 
-	seen, status := atATerminal(t, checkout, "\n\n\n", "create project feature-a")
+	seen, status := atATerminal(t, checkout, "", "create iteration First")
+	checkSeen(t, seen, status, 1, "Enter confirms the path that was found, or give another.\n"+question)
+	seen, status = atATerminal(t, checkout, "\n\n\n", "create project feature-a")
 
-	checkSeen(t, seen, status, 0, "git ["+mine+"]: ", "created")
+	checkSeen(t, seen, status, 0, question, "created")
+	if strings.Count(ansi.Strip(seen), "was found through") != 1 {
+		t.Errorf("what was seen is\n%s\nwant nothing added about what came through a whole path", seen)
+	}
 	checkGit(t, checkout, mine)
+	if seen, status := atATerminal(t, checkout, "", "create iteration First"); strings.Contains(seen, "PATH") || status != 0 {
+		t.Errorf("once it is confirmed: %q with exit status %d, want no more of it", seen, status)
+	}
+
+	gone := filepath.Join(t.TempDir(), "git")
+	mustWrite(t, configFile(), "[programs]\ngit = "+strconv.Quote(gone)+"\n")
+	seen, status = atATerminal(t, checkout, "", "create iteration Second")
+	checkSeen(t, seen, status, 1, "git was confirmed at "+gone, "or give another path.\n"+question)
+}
+
+func TestAnotherGitOfAnEntryThatIsNotAWholePathIsToldWithTheFolderThatTheEntryMeant(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	mustRun(t, checkout, "create", "project", "feature-a")
+	other := gittest.GitOfItsOwn(t, checkout)
+	beforeInThePATH(t, ".")
+	where := other + " (" + throughAnEntry(".", checkout) + ")"
+	var answered struct {
+		ProgramNotices []string `json:"program_notices"`
+	}
+	stdout, _, _ := runXP(t, checkout, "show", "settings", "--output", "json")
+	if err := json.Unmarshal([]byte(stdout), &answered); err != nil || len(answered.ProgramNotices) != 1 || !strings.Contains(answered.ProgramNotices[0], where) {
+		t.Errorf("as JSON: %v (%v), want %q in the notice", answered, err, where)
+	}
+
+	seen, status := atATerminal(t, checkout, "n\n", "create iteration First")
+
+	checkSeen(t, seen, status, 0, "The PATH finds git at "+where+", and xp uses ", "Iteration 1 created.")
 }
 
 func TestAShellThatAnOlderXPConfirmedIsNeitherAskedAboutNorShownNorUsedToOpenTheEditor(t *testing.T) {
