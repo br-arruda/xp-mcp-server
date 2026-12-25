@@ -12,9 +12,9 @@ The tests at a terminal get a pseudo-terminal on Linux and on macOS, and a pseud
 
 ## The parts on macOS
 
-The tests run on arm64 and on Intel, with the steps of the parts of Windows, in the PowerShell that the image has. A part takes the first letters of the names of the tests, in every package, so that go runs the packages side by side; the tests of `internal/gitstore`, one after another, take the longest, and the letters share them in equal times. There are two parts on arm64 and three on Intel, which is slower, because GitHub runs only five machines of macOS at a time for the account. On 2026-12-25 [the longest part took 20 minutes](https://github.com/br-arruda/xp-mcp-server/actions/runs/51774406880), and the longest package 17 and a half, of the 30 that a package may take. The parts take no result from a cache, so to run them all again proves them again.
+The tests run on arm64 and on Intel, with the steps of the parts of Windows, in the PowerShell that the image has. A part takes the first letters of the names of the tests, in every package, so that go runs the packages side by side; the tests of `internal/gitstore`, one after another, take the longest, and the letters share them in equal times. There are two parts on arm64 and three on Intel, which is slower, because GitHub runs only five machines of macOS at a time for the account. On 2026-12-25 [the longest part took 22 minutes](https://github.com/br-arruda/xp-mcp-server/actions/runs/51778179864), and the longest package 20, of the 30 that a package may take. The parts take no result from a cache, so to run them all again proves them again.
 
-A git by itself is not slow there: in the same run 50 commits, one after another, took from 0.6 to 3 seconds. The indexer of macOS, Spotlight, takes much of the processor, but the tests took about as long with it stopped.
+A git by itself is not slow there: [in the run before](https://github.com/br-arruda/xp-mcp-server/actions/runs/51774406880) 50 commits, one after another, took from half a second to 4 seconds. The indexer of macOS, Spotlight, takes much of the processor, but the tests took about as long with it stopped.
 
 ## The git of the parts on Windows
 
