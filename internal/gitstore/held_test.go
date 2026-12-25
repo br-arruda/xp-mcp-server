@@ -4,10 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -146,6 +149,72 @@ func TestWhatOnlyReadsIsAnsweredWhateverIsInTheFolderWhileAnotherHoldsTheLock(t 
 				t.Errorf("the notices are %q, want one", met.Notices())
 			}
 		})
+	}
+}
+
+// readFiles answers each file as it is read, and nothing for one that is not there.
+func readFiles(t *testing.T, store gitstore.Store, files ...string) map[string]string {
+	t.Helper()
+	read := map[string]string{}
+	if err := store.Read(func(tree fs.FS) error {
+		for _, file := range files {
+			content, err := fs.ReadFile(tree, file)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			if err == nil {
+				read[file] = string(content)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return read
+}
+
+func TestWhatOnlyReadsHasEachFileAsItWasCommittedWhateverTheAttributesOfASpikeSayWhileAnotherHoldsTheLock(t *testing.T) {
+	store, root := sample(t)
+	want := map[string]string{
+		"sample/it01/K002/README.md":      spikeText,
+		"sample/it01/K002/.gitattributes": "README.md export-ignore\nversion.txt export-subst\nrun.cmd eol=crlf\n",
+		"sample/it01/K002/version.txt":    "$Format:%H$\n",
+		"sample/it01/K002/run.cmd":        "echo\n",
+		"sample/it01/K002/empty.txt":      "",
+	}
+	for file, content := range want {
+		byHand(t, root, file, content)
+	}
+	mustWrite(t, store, "commits them", story, titled("b"))
+	defer hold(t, host{store, root}, "xp-lock")()
+	gitstore.ReadAfter(t, 50*time.Millisecond)
+
+	read := readFiles(t, store.Briefly(&gitstore.Met{}), slices.Collect(maps.Keys(want))...)
+
+	if !maps.Equal(read, want) {
+		t.Errorf("the files read are %q, want %q", read, want)
+	}
+}
+
+func TestOneCommandAsksGitForTheLastCommitOnceWhileAnotherHoldsTheLock(t *testing.T) {
+	store, root := sample(t)
+	defer hold(t, host{store, root}, "xp-lock")()
+	gitstore.ReadAfter(t, 50*time.Millisecond)
+	var asked atomic.Int32
+	gittest.BeforeGit(t, "ls-tree", func(*standin.Call) standin.Then {
+		asked.Add(1)
+		return standin.GoOn
+	})
+	var met gitstore.Met
+
+	for range 2 {
+		if content, err := readStory(store.Briefly(&met)); err != nil || content != before {
+			t.Errorf("the story read is %q (%v), want it as it was last committed", content, err)
+		}
+	}
+
+	if asked.Load() != 1 {
+		t.Errorf("git was asked for the files of the commit %d times, want once", asked.Load())
 	}
 }
 

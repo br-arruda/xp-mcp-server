@@ -48,7 +48,7 @@ A lock file created exclusively was rejected, because a crash leaves the lock be
 
 ## A reading while another writes
 
-What only reads waits for the lock for 2 seconds, once in a command. Then it reads what was last committed, from one `git archive` of `HEAD`, which git changes in one step, so it never shows half of a write. What is being written and what was changed by hand since are not there, and a notice says so and who writes. The exchange with the remote that comes before a reading is passed over, as when another command is at the remote. What is read to be written waits as a write does: made from the last commit, the write would be refused for a change that the other was making.
+What only reads waits for the lock for 2 seconds, once in a command. Then it reads what was last committed, from the commit of `HEAD`, which git changes in one step, so it never shows half of a write. What is being written and what was changed by hand since are not there, and a notice says so and who writes. The exchange with the remote that comes before a reading is passed over, as when another command is at the remote. What is read to be written waits as a write does: made from the last commit, the write would be refused for a change that the other was making.
 
 Waiting as long as a write does was how it worked, and was left: on a slow machine, one long write of any project kept every reading from being answered.
 

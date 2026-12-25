@@ -1,7 +1,6 @@
 package gitstore
 
 import (
-	"archive/zip"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -11,7 +10,10 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"testing/fstest"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 // holder is what a write leaves about itself in the file of the lock, for who waits for it.
@@ -70,7 +72,11 @@ func (h Held) Error() string {
 }
 
 // Met is what one command met of the writes of other processes of xp, by the root of the records.
-type Met struct{ held map[string]Held }
+type Met struct {
+	held map[string]Held
+	// What was read, by its commit, so that a write in between is seen.
+	read map[string]fs.FS
+}
 
 // Notices say of each repository of records that was read as of its last commit, because another was writing in it.
 func (m *Met) Notices() []string {
@@ -116,20 +122,103 @@ func (s Store) Briefly(met *Met) Store {
 	return s
 }
 
-// lastCommitted asks git for all the records at once, from a commit, which is whole whatever is in the folder.
+// committed has the files of a commit as git holds them, whatever their attributes say. The text of the records and
+// where the links lead are there from the start, and git is asked for another file when it is opened.
+type committed struct {
+	writer
+	entries entries
+	files   fstest.MapFS
+}
+
 func (s Store) lastCommitted() (fs.FS, error) {
-	nothing := &zip.Reader{}
+	nothing := fstest.MapFS{}
 	if !s.Exists() {
 		return nothing, nil
 	}
 	w := s.unlocked()
-	tree, err := w.ask("rev-parse", "--verify", "--quiet", "HEAD:"+s.folder)
-	if err != nil || tree == "" {
+	commit, err := w.ask("rev-parse", "--verify", "--quiet", "HEAD")
+	if err != nil || commit == "" {
 		return nothing, err
 	}
-	files, err := w.run(nil, "archive", "--format=zip", "-0", tree)
+	if read, isRead := s.met.read[commit]; isRead {
+		return read, nil
+	}
+	entries, err := w.entriesOf(commit)
 	if err != nil {
 		return nil, err
 	}
-	return zip.NewReader(strings.NewReader(files), int64(len(files)))
+	c := committed{w, entries, fstest.MapFS{}}
+	var first, objects []string
+	for file, entry := range entries {
+		mode, object, _ := strings.Cut(entry, " ")
+		c.files[file] = &fstest.MapFile{Mode: modes[mode]}
+		record, isHere := strings.CutPrefix(file, s.folder+"/")
+		if mode == link || isHere && records.RecordOf(record) != "" && !records.IsCode(record) {
+			first, objects = append(first, file), append(objects, object)
+		}
+	}
+	texts, err := w.contents(objects)
+	if err != nil {
+		return nil, err
+	}
+	for n, file := range first {
+		c.files[file].Data = texts[n]
+	}
+	read, err := fs.Sub(c, s.folder)
+	if err != nil {
+		return nil, err
+	}
+	if s.met.read == nil {
+		s.met.read = map[string]fs.FS{}
+	}
+	s.met.read[commit] = read
+	return read, nil
+}
+
+var modes = map[string]fs.FileMode{link: fs.ModeSymlink, submodule: fs.ModeDir}
+
+// Open follows a link inside the commit. What leads out of it, or nowhere, answers as it does in the folder, since no
+// write of xp changes what is there.
+func (c committed) Open(name string) (fs.File, error) {
+	place := c.follow(name)
+	file, isFile := c.files[place]
+	if isFile && file.Mode.IsRegular() && file.Data == nil {
+		_, object, _ := strings.Cut(c.entries[place], " ")
+		texts, err := c.contents([]string{object})
+		if err != nil {
+			return nil, err
+		}
+		return fstest.MapFS{place: {Data: texts[0]}}.Open(place)
+	}
+	opened, err := c.files.Open(place)
+	if err != nil && place != name {
+		return os.DirFS(c.root).Open(name)
+	}
+	return opened, err
+}
+
+// follow answers where the links of a path lead, and nothing for one that leads out by the root of the system or to
+// itself, which the map would follow for ever.
+func (c committed) follow(name string) string {
+	for range 40 {
+		link := c.linkIn(name)
+		if link == "" {
+			return name
+		}
+		target := string(c.files[link].Data)
+		if path.IsAbs(target) {
+			return ""
+		}
+		name = path.Join(path.Dir(link), target, strings.TrimPrefix(name, link))
+	}
+	return ""
+}
+
+func (c committed) linkIn(name string) string {
+	for n, letter := range name + "/" {
+		if file := c.files[name[:n]]; letter == '/' && file != nil && file.Mode == fs.ModeSymlink {
+			return name[:n]
+		}
+	}
+	return ""
 }
