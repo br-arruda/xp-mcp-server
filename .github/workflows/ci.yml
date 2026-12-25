@@ -195,7 +195,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          # Its cache is saved once for each go.sum, by whichever part ends first: the results of the tests of the
+          # Its cache is saved once for each go.mod, by whichever part ends first: the results of the tests of the
           # others would never be kept. Each part keeps its own below.
           cache: false
       # The git on the PATH of the image is a launcher that starts the real one, and the tests start git thousands of
@@ -387,7 +387,8 @@ jobs:
   # part is the first letters of the names of the tests of every package: go runs the packages side by side, so a part
   # keeps more than one processor of its machine at work. The tests of gitstore, one after another, take the longest, so
   # the parts share them in equal times. GitHub runs only five jobs of macOS at a time for the whole account, so one more
-  # part would only wait for another to end. The steps are the ones of Windows, in the PowerShell that the image has.
+  # part would only wait for another to end. The steps are the ones of Windows, in the PowerShell that the image has. The
+  # machine with Intel names its version of macOS because GitHub has no label for the latest one there.
   macos-parts:
     name: macOS, ${{ matrix.part }}
     runs-on: ${{ matrix.machine }}
@@ -424,85 +425,16 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # Nobody knows where the time of the tests goes on macOS. This step and the one after the tests say it, and go once it
-      # is known.
-      - name: What git costs, with Spotlight and without it
-        continue-on-error: true
-        shell: bash
-        run: |
-          TIMEFORMAT='  %R s, of them %U s and %S s of processor'
-          sysctl -n machdep.cpu.brand_string hw.ncpu
-          folder="$(mktemp -d)"
-          export GIT_CONFIG_GLOBAL="$folder/gitconfig"
-          git config --global user.name a
-          git config --global user.email a@example.com
-          git config --global maintenance.auto false
-          commits() { for n in {1..50}; do echo "$n" > "$records/file"; git -C "$records" "$@" commit --quiet --all --message one; done; }
-          pushes() { for n in {1..20}; do git -C "$records" commit --quiet --allow-empty --message one; git -C "$records" push --quiet origin HEAD; done; }
-          measure() {
-            records="$folder/$1"
-            git init --quiet --bare "$records.git"
-            git init --quiet "$records"
-            touch "$records/file"
-            git -C "$records" add file
-            git -C "$records" remote add origin "$records.git"
-            echo "50 commits"
-            time commits
-            echo "50 commits that wait for the disk as the ones of xp do"
-            time commits -c core.fsync=committed,reference
-            echo "The same, told not to wait"
-            GIT_TEST_FSYNC=false
-            export GIT_TEST_FSYNC
-            time commits -c core.fsync=committed,reference
-            unset GIT_TEST_FSYNC
-            echo "20 commits, each with a push"
-            time pushes
-          }
-          echo "== With Spotlight"
-          measure with
-          sudo mdutil -a -i off
-          echo "== Without Spotlight"
-          measure without
-          rm -rf "$folder"
-      # Spotlight reads every file that the tests write, and took more of the processor than any other program.
-      - name: Stop Spotlight
-        continue-on-error: true
-        run: sudo mdutil -a -i off
       - *the-tests
-      - name: Where the time went
-        continue-on-error: true
-        if: ${{ !cancelled() && hashFiles('tests.json') != '' }}
-        run: |
-          'The programs that took the most of the processor since the machine started:'
-          ps -A -o time= -o comm= | sort -t : -k '1,1nr' -k '2,2nr' | head -n 20
-          'The programs that crashed, and how:'
-          $reports = Get-ChildItem ~/Library/Logs/DiagnosticReports, /Library/Logs/DiagnosticReports -Filter *.ips -Recurse -ErrorAction SilentlyContinue
-          $reports | Group-Object { $_.Name -replace '-\d{4}-.*$' } | ForEach-Object {
-            $last = $_.Group | Sort-Object LastWriteTime | Select-Object -Last 1
-            "$($_.Count) of $($_.Name), the last at $($last.LastWriteTime):"
-            Select-String -Path $last.FullName -Pattern '"(parentProc|exception|termination)"' | ForEach-Object { "  $($_.Line.Trim())" }
-          }
-          $took = foreach ($line in Get-Content tests.json) {
-            try { $entry = $line | ConvertFrom-Json } catch { continue }
-            if ($entry.Test -and $entry.Test -notmatch '/' -and $entry.Action -in 'pass', 'fail') {
-              [pscustomobject]@{ Package = $entry.Package -replace '^.*xp-mcp-server/'; Letters = $entry.Test.Substring(0, [Math]::Min(6, $entry.Test.Length)); Test = $entry.Test; Seconds = $entry.Elapsed }
-            }
-          }
-          'Seconds by package and first letters:'
-          $took | Group-Object Package, Letters | ForEach-Object {
-            '{0,8:n1}  {1} ({2} tests)' -f ($_.Group | Measure-Object Seconds -Sum).Sum, $_.Name, $_.Count
-          } | Sort-Object -Descending
-          'The slowest tests:'
-          $took | Sort-Object Seconds -Descending -Top 25 | ForEach-Object { '{0,8:n1}  {1} {2}' -f $_.Seconds, $_.Package, $_.Test }
       - *what-failed-and-what-was-skipped
       - *what-go-said
       - *what-the-part-hands-over
 
-  # The check that `master` requires: it passes only when every part did and the tests that were skipped on Windows are
-  # the ones that Linux skipped, and hands Sonar one profile for all the parts. It waits for `check` too, which says
-  # what Linux skipped, and fails with no list from it. GitHub skips a job that waits for one that failed or was cancelled, and
-  # takes a skipped job for one that passed, also where `master` requires it. So this one always runs, also in a run
-  # that a person cancelled while the parts ran, and its first step fails it when the parts did not all pass: a
+  # The check that `master` requires for Windows: it passes only when every part did and the tests that were skipped there
+  # are the ones that Linux skipped, and hands Sonar one profile for all the parts. It waits for `check` too, which says
+  # what Linux skipped, and fails with no list from it. GitHub skips a job that waits for one that failed or was
+  # cancelled, and takes a skipped job for one that passed, also where `master` requires it. So this one always runs, also
+  # in a run that a person cancelled while the parts ran, and its first step fails it when the parts did not all pass: a
   # cancelled run then holds the merge.
   windows:
     name: Windows
@@ -558,7 +490,8 @@ jobs:
             exit 1
           fi
 
-  # The check that `master` requires for macOS, on both processors: what it asks is what the job `Windows` asks.
+  # The check that `master` requires for macOS, one for both processors. It asks what the job `Windows` asks, and always
+  # runs for the same reason.
   macos:
     name: macOS
     needs: [check, macos-parts]
@@ -583,7 +516,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Fail when the tests of a system did not pass
+      - name: Fail when a job that it waits for did not pass
         if: ${{ always() && (needs.check.result != 'success' || needs.windows.result != 'success' || needs.macos.result != 'success') }}
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
