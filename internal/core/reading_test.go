@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 )
 
@@ -88,4 +89,41 @@ func TestAProjectAndTheCodeOfASpikeWithAnAccentAreReadTheSameWhileAnotherHoldsTh
 	if len(again.ReadingNotices()) != 1 {
 		t.Errorf("the notices are %q, want one", again.ReadingNotices())
 	}
+}
+
+func TestAProjectIsCreatedOnlyAfterTheWriteInCourseIsLookedAtForTheRecordsOfAnotherHost(t *testing.T) {
+	const record = "feature-a/project.md"
+	checkout := underAnotherHost(t, "other.example")
+	text := files(t)["acme/repo/"+record]
+	git := func(args ...string) {
+		gittest.Git(t, repository(), append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...)
+	}
+	git("rm", "--quiet", "acme/repo/"+record)
+	git("commit", "--quiet", "--message", "none yet")
+	letGo := holdTheLock(t)
+	writeByHand(t, record, text)
+	// What only reads waits for 2 seconds.
+	time.AfterFunc(3*time.Second, func() {
+		git("add", ".")
+		git("commit", "--quiet", "--message", "the project of the other host")
+		letGo()
+	})
+
+	_, err := openWorkspace(t, checkout).CreateProject(core.NewProject{Label: "feature-b"})
+
+	checkRefused(t, "CreateProject(feature-b)", err, refusedUnder("other.example"))
+}
+
+func TestAProjectIsCreatedOnlyAfterTheRemoteIsLookedAtAlsoWithAWriteInCourse(t *testing.T) {
+	h := newHosts(t)
+	createProject(t, h.on(t, "there"), "feature-a")
+	gittest.Git(t, h.checkout, "remote", "set-url", "origin", "git@other.example:acme/repo.git")
+	here := h.on(t, "here")
+	gittest.Git(t, "", "init", "--quiet", repository())
+	gittest.WriteFile(t, filepath.Join(repository(), ".git", "xp-lock"), "")
+	time.AfterFunc(3*time.Second, holdTheLock(t))
+
+	_, err := here.CreateProject(core.NewProject{Label: "feature-b"})
+
+	checkRefused(t, "CreateProject(feature-b)", err, refusedUnder("other.example"))
 }

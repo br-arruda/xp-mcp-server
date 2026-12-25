@@ -59,7 +59,9 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		return Project{}, errNotOpened
 	}
 	place := w.config.Of(w.name(), label)
-	// Another host may have created it, with settings that a new one would not have, or another project of this repository.
+	// Another host may have created it, with settings that a new one would not have, or another project of this repository;
+	// and so may the write in course, which is waited for.
+	w = w.AsItIsHere()
 	w.refresh(w.placesOf(""))
 	if !request.Separate {
 		if err := w.refuseSecondBacklog(); err != nil {
