@@ -14,7 +14,7 @@ The xp MCP server keeps the work in progress as markdown files in a git reposito
 
 ## A new project
 
-When `read_backlog` answers that there is no project, another machine may have the records: creating one here would start a second backlog. If the refusal says that what is on the remote is not here yet, tell the user why, and create none yet. Otherwise:
+When `read_backlog` answers that there is no project, another machine may have the records: creating one here would start a second backlog. If the refusal says that what is on the remote is not here yet, tell the user why, and create none until it is. Otherwise:
 
 1. With no question, look for stories or a backlog named in the history of the code, merges included, and its documents.
 2. If you found some, or the refusal names a `config.toml`, ask the user, all at once, with what you found: do they use xp for this project elsewhere, in which repository and under which label? Is it for this project only, or for all, so that every project of each machine, now and later, is sent there? May you configure that? Never guess an address; list their private repositories only if they agree.
