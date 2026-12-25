@@ -38,7 +38,7 @@ func set[T any](t *testing.T, variable *T, value T) {
 // FetchAlways makes every fetch an old one.
 func FetchAlways(t *testing.T) { set(t, &recent, 0) }
 
-func WaitForALockOnly(t *testing.T, limit time.Duration) { set(t, &lockLimit, limit) }
+func WaitForALockOnly(t *testing.T, limit time.Duration) { t.Cleanup(GiveUpOnTheLockAfter(limit)) }
 
 // ReadAfter is how long what only reads waits for the lock.
 func ReadAfter(t *testing.T, limit time.Duration) { set(t, &readLimit, limit) }

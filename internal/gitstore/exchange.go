@@ -42,6 +42,9 @@ type Outcome struct {
 	// This step asked the remote, and all that is new there is here.
 	UpToDate bool
 
+	// The refusal of a write that waited for the lock in vain, when this step ended for the same reason.
+	Held error
+
 	Arrived, Sent int
 	Concluded     bool
 	// The files that a person has to correct, when a merge was opened.
@@ -286,7 +289,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	out.Renumbered = s.WithCommits(out.Renumbered)
 	// What was not asked for goes with the next command.
 	if _, isHeld := errors.AsType[Held](err); isHeld && !asked {
-		err = errWriting
+		out.Held, err = err, errWriting
 	}
 	if errors.Is(err, errBusy) || errors.Is(err, errWriting) {
 		if out.Waiting > 0 || now {

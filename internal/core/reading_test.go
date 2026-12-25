@@ -1,15 +1,19 @@
 package core_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func holdTheLock(t *testing.T) (letGo func()) {
@@ -126,4 +130,75 @@ func TestAProjectIsCreatedOnlyAfterTheRemoteIsLookedAtAlsoWithAWriteInCourse(t *
 	_, err := here.CreateProject(core.NewProject{Label: "feature-b"})
 
 	checkRefused(t, "CreateProject(feature-b)", err, refusedUnder("other.example"))
+}
+
+// holdTheLockFrom has another xp hold the lock from the next git of the command until the wait for it that follows gives up.
+func holdTheLockFrom(t *testing.T, command string) {
+	t.Helper()
+	t.Cleanup(gitstore.GiveUpOnTheLockAfter(50 * time.Millisecond))
+	held := make(chan func(), 1)
+	var once sync.Once
+	gittest.BeforeGit(t, command, func(*standin.Call) standin.Then {
+		once.Do(func() { held <- holdTheLock(t) })
+		return standin.GoOn
+	})
+	// After a wait in vain, xp asks where the records are. Of the plays of one git, the last one told comes first.
+	gittest.BeforeGit(t, "for-each-ref", func(*standin.Call) standin.Then {
+		select {
+		case letGo := <-held:
+			letGo()
+		default:
+		}
+		return standin.GoOn
+	})
+}
+
+func TestAProjectIsNotCreatedWhenTheLockKeptTheRemoteFromBeingLookedAt(t *testing.T) {
+	for when, command := range map[string]string{"before the remote is asked": "for-each-ref", "while the remote is asked": "fetch"} {
+		for _, request := range []core.NewProject{{Label: "feature-b"}, {Label: "feature-b", Separate: true}} {
+			t.Run(fmt.Sprintf("%s, separate %v", when, request.Separate), func(t *testing.T) {
+				h := newHosts(t)
+				createProject(t, h.on(t, "there"), "feature-a")
+				gittest.Git(t, h.checkout, "remote", "set-url", "origin", "git@other.example:acme/repo.git")
+				here := h.on(t, "here")
+				gittest.Git(t, "", "init", "--quiet", repository())
+				gittest.WriteFile(t, filepath.Join(repository(), ".git", "xp-lock"), "")
+				holdTheLockFrom(t, command)
+
+				_, err := here.CreateProject(request)
+
+				checkRefused(t, "CreateProject(feature-b)", err, "holds the lock of the records in "+repository(), "nothing was done after a wait of 50ms", "try again then")
+				checkSameFiles(t, map[string]string{})
+				_, err = h.on(t, "here").CreateProject(core.NewProject{Label: "feature-b"})
+				checkRefused(t, "CreateProject(feature-b) once the lock is free", err, refusedUnder("other.example"))
+			})
+		}
+	}
+}
+
+func TestAProjectThatTheLockKeptFromBeingCreatedIsCreatedOnceItIsFreeAndTheRemoteHasNone(t *testing.T) {
+	h := newHosts(t)
+	here := h.on(t, "here")
+	gittest.Git(t, "", "init", "--quiet", repository())
+	gittest.WriteFile(t, filepath.Join(repository(), ".git", "xp-lock"), "")
+	holdTheLockFrom(t, "for-each-ref")
+	checkRefused(t, "CreateProject(sample)", errorOf(here.CreateProject(core.NewProject{Label: "sample"})), "holds the lock of the records")
+
+	createProject(t, h.on(t, "here"), "sample")
+
+	if backlog := readBacklog(t, h.on(t, "there")); backlog.Project != "sample" {
+		t.Errorf("ReadBacklog() on the other host = %+v, want the project created", backlog)
+	}
+}
+
+func TestAProjectIsCreatedWhenTheRemoteCannotBeReached(t *testing.T) {
+	h := newHosts(t)
+	h.away(t)
+	for _, label := range []string{"sample", "another"} {
+		here := h.on(t, "here")
+
+		createProject(t, here, label)
+
+		checkNotices(t, here, "here to go to the remote: ", "does not appear to be a git repository")
+	}
 }
