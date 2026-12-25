@@ -284,9 +284,13 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	at, lost := s.unlocked().position()
 	out.Waiting = at.ahead
 	out.Renumbered = s.WithCommits(out.Renumbered)
-	if errors.Is(err, errBusy) {
+	// What was not asked for goes with the next command.
+	if _, isHeld := errors.AsType[Held](err); isHeld && !asked {
+		err = errWriting
+	}
+	if errors.Is(err, errBusy) || errors.Is(err, errWriting) {
 		if out.Waiting > 0 || now {
-			out.Reason = errBusy.Error()
+			out.Reason = err.Error()
 		}
 		return out
 	}

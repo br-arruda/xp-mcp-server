@@ -7,14 +7,17 @@ package gitstore_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -138,4 +141,18 @@ func keepFromRemoval(t *testing.T, file string) (letRemove func()) {
 	letRemove = func() { _ = os.Chmod(filepath.Dir(file), 0o700) }
 	t.Cleanup(letRemove)
 	return letRemove
+}
+
+func TestAWriteThatWaitsForTheGitOfAKilledXPIsToldThatTheProcessEnded(t *testing.T) {
+	store, root := twoStories(t)
+	gitstore.WaitForALockOnly(t, 50*time.Millisecond)
+	writer, _ := stopAtTheCommit(t, root)
+	if err := writer.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the process that was killed is no more", func() bool { return syscall.Kill(writer.Process.Pid, 0) != nil })
+
+	err := write(store, "another", story, titled("b"))
+
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample), which took the lock", writer.Process.Pid), "ended, and something that it started")
 }
