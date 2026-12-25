@@ -113,6 +113,23 @@ func TestAFalsePreCommitThatWasKilledWhileItAskedGitGoesNoFurther(t *testing.T) 
 	}
 }
 
+// The remote is served by a git of its own, which takes nothing of what the one that pushes was given in its arguments.
+func TestNoGitOfATestCleansItsRepositoryNorTheRemote(t *testing.T) {
+	IsolateOnANewHost(t)
+	checkout, remote := NewCheckout(t, ""), filepath.Join(t.TempDir(), "remote.git")
+	Git(t, "", "init", "--quiet", "--bare", remote)
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+
+	Git(t, checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "--message", "one")
+	Git(t, checkout, "push", "--quiet", remote, "HEAD:refs/heads/main")
+
+	content, err := os.ReadFile(trace)
+	if ran := string(content); err != nil || !strings.Contains(ran, "receive-pack") || strings.Contains(ran, "maintenance") || strings.Contains(ran, "gc --auto") {
+		t.Errorf("git ran\n%s\n(%v), want the commit and the push with no cleaning after them", ran, err)
+	}
+}
+
 // A stand-in in front of git is one more process at each start, which the tests pay thousands of times.
 func TestWithNoPlayTheTestAndXPStartTheGitOfTheMachineAndNoStandIn(t *testing.T) {
 	ofTheMachine := pathOfGit(t)
