@@ -152,10 +152,15 @@ func isProject(tree fs.FS, label string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
+// OfAnotherRepository refuses by the origin, which who keeps the workspace has to ask for again: the way on may be to change it.
+type OfAnotherRepository struct{ error }
+
+func (o OfAnotherRepository) Unwrap() error { return o.error }
+
 // A project whose file does not say its repository, as one written by hand, belongs where it is.
 func (w Workspace) checkBelongs(project records.Project) error {
 	if recorded := project.Settings.Repository; recorded != "" && recorded != w.identity() {
-		return fmt.Errorf("project %q belongs to the repository %s, not to %s", project.Label, recorded, w.identity())
+		return OfAnotherRepository{fmt.Errorf("project %q belongs to the repository %s, not to %s", project.Label, recorded, w.identity())}
 	}
 	return nil
 }
@@ -237,13 +242,13 @@ func (w Workspace) refuseUnderAnotherHost(projects []records.Project) error {
 			found = append(found, fmt.Sprintf("project %q, in %s, belongs to %s", project.Label, w.pathOf(project.Path), project.Settings.Repository))
 		}
 	}
-	return ArgumentError{
+	return OfAnotherRepository{ArgumentError{
 		Before: strings.Join(found, "; ") + ", and the origin of this repository is " + w.identity() +
 			". Ask the person whether they are one repository, as when a host is an SSH alias. If they are, change origin to the address of the project, " +
 			"with git remote set-url, or keep it and take the line repository out of that project.md, so that any host finds it. " +
 			"If they are not, create a project with ",
 		Argument: "separate", After: " and another label",
-	}
+	}}
 }
 
 func quoted(labels []string) string {

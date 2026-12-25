@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 
-**Status:** Accepted — extends ADR-002 and ADR-003. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-002 and ADR-003. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -22,7 +22,7 @@ The question is: **how does xp know which repository a session is about?**
 
 ## Decision
 
-xp takes the folder where it started, asks git for the top of that checkout and for its `origin`, and with the `origin` finds the records, whose folder has the names of the organization and of the repository that are in that address (ADR-007). It does this once.
+xp takes the folder where it started, asks git for the top of that checkout and for its `origin`, and with the `origin` finds the records, whose folder has the names of the organization and of the repository that are in that address (ADR-007). It does this once, and again only after it refused a project because it belongs to another repository than the `origin` says, since the way on may be to correct the `origin`.
 
 **Seeing one checkout is enough, because xp stays out of its files.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So the server neither reads nor writes them, and the command line writes none: `xp setup` only reads there how the assistants are configured, and mise, a program that installs tools, to tell the user what is missing for them to find xp. When an artifact, such as the decisions or the contract, lives in the repository of the code (ADR-002), the server answers a path relative to its root, and the assistant, which knows where it is, resolves it there. That is why the server does not have to start again when the session changes worktree.
 
@@ -42,3 +42,4 @@ xp takes the folder where it started, asks git for the top of that checkout and 
 - **2026-12-17:** the git of the checkout is also asked whether what looks like a commit, in the text of an item, is one.
 - **2026-12-21:** the folder of the user on Windows is the one that git and the assistants use there.
 - **2026-12-23:** the text is led by the question that it answers.
+- **2026-12-25:** the server asks for the `origin` again after a refusal that comes from it.

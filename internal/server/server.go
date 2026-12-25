@@ -174,7 +174,7 @@ var (
 	writesEachTime = effect{&mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closed}}
 )
 
-// foundRepository is looked for until it is found, and then it is the same while the server runs.
+// foundRepository is looked for until it is found, and then again only after its origin was the reason of a refusal.
 type foundRepository struct {
 	workingDir string
 	finding    sync.Mutex
@@ -193,6 +193,12 @@ func (f *foundRepository) open() (core.Workspace, error) {
 		f.workspace = &workspace
 	}
 	return workspace, err
+}
+
+func (f *foundRepository) forget() {
+	f.finding.Lock()
+	defer f.finding.Unlock()
+	f.workspace = nil
 }
 
 func addTool[In, Out any](server *Server, found *foundRepository, name string, does effect,
@@ -218,6 +224,9 @@ func addToolAfter[In, Out any](server *Server, found *foundRepository, name stri
 		}
 		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
+		if _, other := errors.AsType[core.OfAnotherRepository](err); other {
+			found.forget()
+		}
 		if err != nil {
 			return nil, nothing, withNotices(err, workspace)
 		}

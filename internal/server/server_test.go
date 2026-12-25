@@ -53,6 +53,25 @@ func TestCreateProjectBesideRecordsUnderAnotherHostNeedsSeparate(t *testing.T) {
 	}
 }
 
+func TestAnOriginCorrectedAfterARefusalForItsHostIsFollowedInTheSameSession(t *testing.T) {
+	for name, arguments := range map[string]map[string]any{"with no label": {}, "with its label": {"project": "feature-a"}} {
+		t.Run(name, func(t *testing.T) {
+			_, checkout := newSessionIn(t)
+			gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/sample.git")
+			session := connect(t, checkout)
+			callToolError(t, session, "read_backlog", arguments)
+
+			gittest.Git(t, checkout, "remote", "set-url", "origin", "git@example.com:acme/sample.git")
+
+			var backlog core.Backlog
+			callTool(t, session, "read_backlog", arguments, &backlog)
+			if backlog.Project != "feature-a" {
+				t.Errorf("read_backlog returned %+v, want the one of feature-a", backlog)
+			}
+		})
+	}
+}
+
 func TestCreateIterationCreatesAnOpenIterationInTheOnlyProjectOrInTheOneGivenByItsLabel(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, origin))
