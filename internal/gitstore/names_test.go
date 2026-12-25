@@ -72,7 +72,7 @@ func TestWhatHasANameThatGitQuotesStaysInItsPlaceWhenBothHostsHaveSomethingToJoi
 	})
 }
 
-func TestARecordThatTakesAnotherNumberKeepsItsNameThatGitQuotes(t *testing.T) {
+func TestARecordThatTakesAnotherNumberKeepsItsNameThatGitQuotesAndSaysWhoHasTheNumber(t *testing.T) {
 	withNamesThatGitQuotes(t, func(t *testing.T, here, there host, name string) {
 		here.makeProject(t, name)
 		here.mustSync(t)
@@ -88,6 +88,9 @@ func TestARecordThatTakesAnotherNumberKeepsItsNameThatGitQuotes(t *testing.T) {
 
 		if len(out.Renumbered) != 1 || out.Renumbered[0].Project != "acme/repo/"+name || out.Renumbered[0].From != 2 || out.Renumbered[0].To != 4 {
 			t.Fatalf("renumbered = %+v, want the spike 2 as 4", out.Renumbered)
+		}
+		if created := there.git(t, "rev-parse", "--short", "HEAD"); out.Renumbered[0].Created.SHA != created {
+			t.Errorf("the number was created by %q, want %q", out.Renumbered[0].Created.SHA, created)
 		}
 		there.mustSync(t)
 		checkSame(t, here, there)

@@ -258,15 +258,16 @@ func (r *renumbering) findCreators(project, base, tip string, renumbered []Renum
 	if base != "" {
 		span = append(span, "^"+base)
 	}
-	log, err := r.run(nil, slices.Concat([]string{"-c", "core.quotePath=false", "log", "--no-renames", "--diff-filter=A", "--name-only", "--format=%x01%H"},
+	log, err := r.run(nil, slices.Concat([]string{"log", "-z", "--no-renames", "--diff-filter=A", "--name-only", "--format=%x01%H"},
 		span, []string{"--", project})...)
 	if err != nil {
 		return err
 	}
-	for commit := range strings.SplitSeq(strings.TrimPrefix(log, "\x01"), "\x01") {
-		lines := strings.Split(strings.TrimSpace(commit), "\n")
+	// The name of a file may have the mark of a commit, but none starts with it, as all are inside the project.
+	for commit := range strings.SplitSeq(strings.TrimPrefix(log, "\x01"), "\x00\x01") {
+		sha, files, _ := strings.Cut(commit, "\x00\n")
 		added := entries{}
-		for _, file := range lines[1:] {
+		for _, file := range split(files) {
 			added[file] = file
 		}
 		iterations, items := added.numbersOf(project)
@@ -276,7 +277,7 @@ func (r *renumbering) findCreators(project, base, tip string, renumbered []Renum
 				of = iterations
 			}
 			if of[renumbered[n].From] != "" {
-				renumbered[n].Created.SHA = lines[0]
+				renumbered[n].Created.SHA = sha
 			}
 		}
 	}
