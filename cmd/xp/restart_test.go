@@ -16,12 +16,18 @@ import (
 )
 
 // aFolderThatJSONEscapes has in its path a character that an answer in JSON writes otherwise: \ on Windows, " here.
+// No link is in its path, as one is in the path of the temporary folder of macOS: Linux tells a program where it is with
+// the links followed, and macOS by the path that it was called by.
 func aFolderThatJSONEscapes(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		return t.TempDir()
 	}
-	folder := filepath.Join(t.TempDir(), `the "xp"`)
+	temporary, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(temporary, `the "xp"`)
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
