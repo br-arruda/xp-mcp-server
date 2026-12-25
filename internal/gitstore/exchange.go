@@ -42,7 +42,7 @@ type Outcome struct {
 	// This step asked the remote, and all that is new there is here.
 	UpToDate bool
 
-	// The refusal of a write that waited for the lock in vain, when this step ended for the same reason.
+	// The refusal of who goes on only by what is on the remote, when this step waited in vain for another xp.
 	Held error
 
 	Arrived, Sent int
@@ -290,6 +290,10 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	// What was not asked for goes with the next command.
 	if _, isHeld := errors.AsType[Held](err); isHeld && !asked {
 		out.Held, err = err, errWriting
+	}
+	if errors.Is(err, errBusy) && now && !asked {
+		out.Held = fmt.Errorf("another command of xp is at work with the remote of the records in %s, so nothing was done after a wait of %v; "+
+			"it ends by itself; try again then", s.root, lockLimit)
 	}
 	if errors.Is(err, errBusy) || errors.Is(err, errWriting) {
 		if out.Waiting > 0 || now {

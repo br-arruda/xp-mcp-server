@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,7 +19,12 @@ import (
 
 func holdTheLock(t *testing.T) (letGo func()) {
 	t.Helper()
-	held, err := os.OpenFile(filepath.Join(repository(), ".git", "xp-lock"), os.O_RDWR, 0o600)
+	return holdFile(t, "xp-lock")
+}
+
+func holdFile(t *testing.T, name string) (letGo func()) {
+	t.Helper()
+	held, err := os.OpenFile(filepath.Join(repository(), ".git", name), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,13 +124,18 @@ func TestAProjectIsCreatedOnlyAfterTheWriteInCourseIsLookedAtForTheRecordsOfAnot
 	checkRefused(t, "CreateProject(feature-b)", err, refusedUnder("other.example"))
 }
 
-func TestAProjectIsCreatedOnlyAfterTheRemoteIsLookedAtAlsoWithAWriteInCourse(t *testing.T) {
-	h := newHosts(t)
+// sendUnderAnotherHost has the project feature-a sent by another machine, and the checkout named by an alias of its host.
+func sendUnderAnotherHost(t *testing.T, h hosts) {
+	t.Helper()
 	createProject(t, h.on(t, "there"), "feature-a")
 	gittest.Git(t, h.checkout, "remote", "set-url", "origin", "git@other.example:acme/repo.git")
+}
+
+func TestAProjectIsCreatedOnlyAfterTheRemoteIsLookedAtAlsoWithAWriteInCourse(t *testing.T) {
+	h := newHosts(t)
+	sendUnderAnotherHost(t, h)
 	here := h.on(t, "here")
 	gittest.Git(t, "", "init", "--quiet", repository())
-	gittest.WriteFile(t, filepath.Join(repository(), ".git", "xp-lock"), "")
 	time.AfterFunc(3*time.Second, holdTheLock(t))
 
 	_, err := here.CreateProject(core.NewProject{Label: "feature-b"})
@@ -158,11 +169,9 @@ func TestAProjectIsNotCreatedWhenTheLockKeptTheRemoteFromBeingLookedAt(t *testin
 		for _, request := range []core.NewProject{{Label: "feature-b"}, {Label: "feature-b", Separate: true}} {
 			t.Run(fmt.Sprintf("%s, separate %v", when, request.Separate), func(t *testing.T) {
 				h := newHosts(t)
-				createProject(t, h.on(t, "there"), "feature-a")
-				gittest.Git(t, h.checkout, "remote", "set-url", "origin", "git@other.example:acme/repo.git")
+				sendUnderAnotherHost(t, h)
 				here := h.on(t, "here")
 				gittest.Git(t, "", "init", "--quiet", repository())
-				gittest.WriteFile(t, filepath.Join(repository(), ".git", "xp-lock"), "")
 				holdTheLockFrom(t, command)
 
 				_, err := here.CreateProject(request)
@@ -180,7 +189,6 @@ func TestAProjectThatTheLockKeptFromBeingCreatedIsCreatedOnceItIsFreeAndTheRemot
 	h := newHosts(t)
 	here := h.on(t, "here")
 	gittest.Git(t, "", "init", "--quiet", repository())
-	gittest.WriteFile(t, filepath.Join(repository(), ".git", "xp-lock"), "")
 	holdTheLockFrom(t, "for-each-ref")
 	checkRefused(t, "CreateProject(sample)", errorOf(here.CreateProject(core.NewProject{Label: "sample"})), "holds the lock of the records")
 
@@ -191,6 +199,61 @@ func TestAProjectThatTheLockKeptFromBeingCreatedIsCreatedOnceItIsFreeAndTheRemot
 	}
 }
 
+func TestAProjectIsNotCreatedBesideOneThatReachedTheRemoteRightAfterTheLastLook(t *testing.T) {
+	h := newHosts(t)
+	checkRefused(t, "ReadBacklog() with an empty remote", errorOf(h.on(t, "here").ReadBacklog("")), "create one first")
+	sendUnderAnotherHost(t, h)
+
+	_, err := h.on(t, "here").CreateProject(core.NewProject{Label: "feature-b"})
+
+	checkRefused(t, "CreateProject(feature-b)", err, refusedUnder("other.example"))
+}
+
+func TestAProjectIsNotCreatedBesideOneThatAnotherCommandIsBringing(t *testing.T) {
+	h := newHosts(t)
+	sendUnderAnotherHost(t, h)
+	first, second := h.on(t, "here"), h.on(t, "here")
+	fetching := make(chan struct{})
+	var once sync.Once
+	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+		once.Do(func() {
+			close(fetching)
+			call.Sleep(time.Second)
+		})
+		return standin.GoOn
+	})
+	done := make(chan error, 1)
+	go func() { done <- errorOf(first.ReadProjects()) }()
+	<-fetching
+
+	_, err := second.CreateProject(core.NewProject{Label: "feature-b"})
+
+	checkRefused(t, "CreateProject(feature-b)", err, refusedUnder("other.example"))
+	if err := <-done; err != nil {
+		t.Errorf("ReadProjects() of the command that fetched first: %v", err)
+	}
+}
+
+func TestAProjectIsNotCreatedWhileAnotherCommandIsStillAtTheRemote(t *testing.T) {
+	h := newHosts(t)
+	sendUnderAnotherHost(t, h)
+	here := h.on(t, "here")
+	gittest.Git(t, "", "init", "--quiet", repository())
+	restore := gitstore.GiveUpOnTheLockAfter(50 * time.Millisecond)
+	letGo := holdFile(t, "xp-network")
+
+	_, err := here.CreateProject(core.NewProject{Label: "feature-b"})
+
+	letGo()
+	restore()
+	checkRefused(t, "CreateProject(feature-b)", err, "another command of xp is at work with the remote of the records in "+repository(),
+		"nothing was done after a wait of 50ms", "try again then")
+	checkNotices(t, here)
+	checkSameFiles(t, map[string]string{})
+	_, err = h.on(t, "here").CreateProject(core.NewProject{Label: "feature-b"})
+	checkRefused(t, "CreateProject(feature-b) once the other ended", err, refusedUnder("other.example"))
+}
+
 func TestAProjectIsCreatedWhenTheRemoteCannotBeReached(t *testing.T) {
 	h := newHosts(t)
 	h.away(t)
@@ -199,6 +262,35 @@ func TestAProjectIsCreatedWhenTheRemoteCannotBeReached(t *testing.T) {
 
 		createProject(t, here, label)
 
-		checkNotices(t, here, "here to go to the remote: ", "does not appear to be a git repository")
+		checkOneNotice(t, here, "does not appear to be a git repository")
+	}
+}
+
+func TestAProjectIsCreatedWithNoOtherWaitInThePauseAfterTheRemoteWasSlowToFail(t *testing.T) {
+	h := newHosts(t)
+	here := h.on(t, "here")
+	var looks atomic.Int32
+	gittest.BeforeGit(t, "ls-remote", func(call *standin.Call) standin.Then {
+		looks.Add(1)
+		// The pause comes after a wait of 1 second.
+		call.Sleep(1100 * time.Millisecond)
+		return standin.Fail("fatal: the remote hung up\n", 128)(call)
+	})
+	checkRefused(t, "ReadBacklog()", errorOf(here.ReadBacklog("")), "there is no project")
+	here = h.on(t, "here")
+
+	createProject(t, here, "sample")
+
+	checkOneNotice(t, here, "the remote hung up")
+	if looks.Load() != 1 {
+		t.Errorf("the remote was asked %d times, want only the one before the pause", looks.Load())
+	}
+}
+
+func checkOneNotice(t *testing.T, workspace core.Workspace, says string) {
+	t.Helper()
+	checkNotices(t, workspace, says)
+	if remote := workspace.Remote(); remote != nil && len(remote.Notices) != 1 {
+		t.Errorf("the notices are %q, want one", remote.Notices)
 	}
 }

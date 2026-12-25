@@ -59,13 +59,16 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		return Project{}, errNotOpened
 	}
 	place := w.config.Of(w.name(), label)
-	// Another host may have created it, with settings that a new one would not have, or another project of this repository;
-	// and so may the write in course, which is waited for.
+	// Another host may have created it, with settings that a new one would not have, or another project of this repository,
+	// also since the last look at the remote; and so may the write in course, and the command that is at the remote, which
+	// are waited for.
 	w = w.AsItIsHere()
 	for _, looked := range w.placesOf("") {
-		if held := w.exchange(looked).Held; held != nil {
-			return Project{}, held
+		out := w.storeIn(looked).ExchangeNow()
+		if out.Held != nil {
+			return Project{}, out.Held
 		}
+		w.keep(looked, out)
 	}
 	if !request.Separate {
 		if err := w.refuseSecondBacklog(); err != nil {
