@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -109,6 +110,26 @@ func TestASyncBringsTheHooksOfAnotherHostAndWhatIsNewAndSendsNothingThatWasNotCh
 	here.mustSync(t)
 	there.mustSync(t)
 	checkContent(t, there.root, story, titled("by hand"))
+}
+
+func TestInAPauseTheHooksThatThePersonAcceptedAreAskedForNoMore(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.Store = here.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	here.mustSync(t)
+	gittest.FalsePreCommit(t)
+	gittest.WriteFile(t, filepath.Join(here.root, hooksFile), otherHooks)
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	fetches := countFetches(t, hang)
+	checkSays(t, here.ExchangeNow(), 0, asksForSetup(here.root)...)
+
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+
+	checkSays(t, here.ExchangeNow(), 1, "the remote did not answer in 2s")
+	if fetches.Load() != 1 {
+		t.Errorf("they went to the remote %d times, want 1", fetches.Load())
+	}
 }
 
 func TestAMergeThatBringsOtherHooksIsConcludedOnlyWithThemAccepted(t *testing.T) {
