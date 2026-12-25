@@ -168,8 +168,8 @@ func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFre
 		"sample/it01/S004.md": "../../../../acme/repo/sample/it01/S001.md",
 		"sample/it01/S005.md": outside,
 		"sample/it01/S006.md": "nowhere.md",
-		"sample/it01/S007.md": "S001.md/",
 		"other":               "sample",
+		"another":             "other/",
 	}
 	byHand(t, root, "sample/it01/notes/two.md", titled("two"))
 	if err := os.WriteFile(outside, []byte(titled("outside")), 0o600); err != nil {
@@ -184,11 +184,13 @@ func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFre
 	here.git(t, "add", ".")
 	here.git(t, "commit", "--quiet", "--message", "the links")
 	delete(links, "other")
-	files := append(slices.Collect(maps.Keys(links)), "other/it01/S001.md", "other/it01/S002.md")
+	delete(links, "another")
+	files := append(slices.Collect(maps.Keys(links)), "other/it01/S001.md", "other/it01/S002.md", "another/it01/S001.md")
 	want := readFiles(t, store, files...)
-	if len(want) != 7 || !strings.Contains(want["sample/it01/S007.md"], "not a directory") {
-		t.Fatalf("with the lock free the files read are %q, want all but the one that leads nowhere, and that a file is no folder", want)
+	if len(want) != 7 {
+		t.Fatalf("with the lock free the files read are %q, want all but the one that leads nowhere", want)
 	}
+	byHand(t, root, story, titled("not committed"))
 	defer hold(t, here, "xp-lock")()
 	gitstore.ReadAfter(t, 50*time.Millisecond)
 

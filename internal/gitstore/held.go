@@ -198,8 +198,8 @@ func (c committed) Open(name string) (fs.File, error) {
 	return opened, err
 }
 
-// follow answers where the links of a path lead, and nothing for one that leads out by the root of the system, into a
-// file as if it were a folder, or to itself, which the map would follow for ever.
+// follow answers where the links of a path lead, and nothing for one that leads out by the root of the system or to
+// itself, which the map would follow for ever.
 func (c committed) follow(name string) string {
 	for range 40 {
 		link := c.linkIn(name)
@@ -207,7 +207,7 @@ func (c committed) follow(name string) string {
 			return name
 		}
 		target := string(c.files[link].Data)
-		if path.IsAbs(target) || strings.HasSuffix(target, "/") && c.files[path.Join(path.Dir(link), target)] != nil {
+		if path.IsAbs(target) {
 			return ""
 		}
 		name = path.Join(path.Dir(link), target, strings.TrimPrefix(name, link))
