@@ -166,7 +166,7 @@ func underAnotherHost(t *testing.T, host string) (checkout string) {
 
 func refusedUnder(host string) string {
 	return `project "feature-a", in ` + pathOf("feature-a/project.md") + `, belongs to example.com/acme/repo, and the origin of this repository is ` + host + `/acme/repo. ` +
-		`Ask the person whether they are one repository, as when a host is an SSH alias. If they are, change origin to the address of the project, as in git remote set-url origin git@example.com:acme/repo.git, ` +
+		`Ask the person whether they are one repository, as when a host is an SSH alias. If they are, give origin, with git remote set-url, an address with the host of the project, ` +
 		`or keep it and take the line repository out of that project.md, so that any host finds it. If they are not, create a project with the argument "separate" and another label`
 }
 
@@ -217,6 +217,27 @@ func TestAProjectBesideRecordsUnderAnotherHostIsCreatedOnlyAsOneOfASeparateRepos
 	if backlog := readBacklog(t, openWorkspace(t, checkout)); backlog.Project != "feature-a" {
 		t.Errorf("ReadBacklog() from the first repository = %+v, want the one of feature-a", backlog)
 	}
+}
+
+func TestAProjectUnderAnotherHostThatIsOnlyOnTheRemoteOfItsOwnPlaceRefusesTheCreationToo(t *testing.T) {
+	remote := filepath.Join(t.TempDir(), "apart.git")
+	gittest.IsolateFromTheUser(t)
+	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
+	checkout := gittest.NewCheckout(t, origin)
+	onAHost := func() core.Workspace {
+		home := t.TempDir()
+		gittest.UseHome(t, home)
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+		configure(t, "[projects.\"acme/repo/apart\"]\nfolder = \"~/apart\"\nremote = "+strconv.Quote(remote)+"\n")
+		return openWorkspace(t, checkout)
+	}
+	createProject(t, onAHost(), "apart")
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/repo.git")
+
+	_, err := onAHost().CreateProject(core.NewProject{Label: "feature-b"})
+
+	checkRefused(t, "CreateProject(feature-b)", err, `project "apart"`, "belongs to example.com/acme/repo")
+	checkSameFiles(t, map[string]string{})
 }
 
 func TestWhatIsOnARemoteThatWasNotLookedAtComesBeforeTheRecordsUnderAnotherHost(t *testing.T) {
