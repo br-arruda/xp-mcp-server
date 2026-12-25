@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -41,18 +42,6 @@ func hosts(t *testing.T) (checkout, remote string, on func(name string)) {
 	return checkout, remote, on
 }
 
-func away(t *testing.T, remote string) (back func()) {
-	t.Helper()
-	if err := os.Rename(remote, remote+".away"); err != nil {
-		t.Fatal(err)
-	}
-	return func() {
-		if err := os.Rename(remote+".away", remote); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func createStory(t *testing.T, checkout, title string, more ...string) (stdout, stderr string) {
 	t.Helper()
 	stdout, stderr, status := runBuiltXP(t, checkout, append(append([]string{"create", "story"}, more...), "--iteration", "1", "--acceptance-criteria", "- [x] It works.", title)...)
@@ -71,7 +60,16 @@ func TestTwoHostsThatWriteOfflineEndWithTheSameRecords(t *testing.T) {
 	if backlog := mustRun(t, checkout, "backlog"); !strings.Contains(backlog, "Iteration 1: First") {
 		t.Errorf("xp backlog on a host with no records printed %q, want what the other has", backlog)
 	}
-	back := away(t, remote)
+	// As on a loaded machine, where the try that fails makes somebody wait, and xp then leaves the remote alone.
+	for _, try := range []string{"fetch", "push"} {
+		gittest.BeforeGit(t, try, func(call *standin.Call) standin.Then {
+			if _, err := os.Stat(remote); err != nil {
+				call.Sleep(time.Second)
+			}
+			return standin.GoOn
+		})
+	}
+	back := gittest.TakeAway(t, remote)
 	for n, name := range []string{"here", "there"} {
 		on(name)
 		stdout, stderr := createStory(t, checkout, "From "+name)
@@ -144,7 +142,7 @@ func TestTheAnswerForAProgramHoldsTheCommitsAndTheErrorOutputStaysEmpty(t *testi
 	mustRun(t, checkout, "backlog")
 	createStory(t, checkout, "From there")
 	on("here")
-	back := away(t, remote)
+	back := gittest.TakeAway(t, remote)
 	stdout, stderr := createStory(t, checkout, "From here", "--output", "json")
 	var offline struct {
 		Number int
@@ -181,7 +179,7 @@ func TestInATerminalTheCommitIsALinkBehindItsShortName(t *testing.T) {
 	mustRun(t, checkout, "backlog")
 	createStory(t, checkout, "From there")
 	on("here")
-	back := away(t, remote)
+	back := gittest.TakeAway(t, remote)
 	createStory(t, checkout, "From here")
 	back()
 
@@ -201,7 +199,7 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 	createStory(t, checkout, "One")
 	on("there")
 	mustRun(t, checkout, "backlog")
-	back := away(t, remote)
+	back := gittest.TakeAway(t, remote)
 	for _, name := range []string{"there", "here"} {
 		on(name)
 		if _, stderr, status := runBuiltXP(t, checkout, "edit", "--title", name, "1"); status != 0 {
@@ -378,7 +376,7 @@ func TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne(t *tes
 			mustRun(t, checkout, "create", "iteration", "First")
 			on("desk")
 			mustRun(t, checkout, "backlog")
-			back := away(t, remote)
+			back := gittest.TakeAway(t, remote)
 			createStory(t, checkout, "From desk")
 			back()
 			on("laptop")

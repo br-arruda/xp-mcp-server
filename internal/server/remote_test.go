@@ -41,11 +41,6 @@ func hosts(t *testing.T) (session *mcp.ClientSession, remote, folder string, on 
 
 func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConflict(t *testing.T) {
 	session, remote, _, on := hosts(t)
-	rename := func(from, to string) {
-		if err := os.Rename(from, to); err != nil {
-			t.Fatal(err)
-		}
-	}
 	story := func(title string) (out answered) {
 		callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": title, "acceptance_criteria": "- [x] It works."}, &out)
 		return out
@@ -64,7 +59,7 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 	}
 	on("there")
 	callTool(t, session, "read_backlog", map[string]any{}, &struct{}{})
-	rename(remote, remote+".away")
+	back := gittest.TakeAway(t, remote)
 	on("here")
 	story("from here")
 	on("there")
@@ -77,7 +72,7 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 	if refused := callToolError(t, session, "sync_records", map[string]any{}); !strings.Contains(refused, "1 commit waits here") {
 		t.Errorf("sync_records offline = %q, want why", refused)
 	}
-	rename(remote+".away", remote)
+	back()
 	on("here")
 	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
 	on("there")
@@ -92,12 +87,12 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
 	on("there")
 	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
-	rename(remote, remote+".away")
+	back = gittest.TakeAway(t, remote)
 	on("here")
 	edit("here")
 	on("there")
 	edit("there")
-	rename(remote+".away", remote)
+	back()
 	on("here")
 	callTool(t, session, "sync_records", map[string]any{}, &struct{}{})
 	on("there")

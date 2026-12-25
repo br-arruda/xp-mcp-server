@@ -57,6 +57,7 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 // HOME is not set, as in cmd and PowerShell.
 func UseHome(t *testing.T, home string) {
 	t.Helper()
+	homes[home] = true
 	if runtime.GOOS != "windows" {
 		t.Setenv("HOME", home)
 		return
