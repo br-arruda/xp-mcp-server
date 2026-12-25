@@ -152,18 +152,17 @@ func TestWhatOnlyReadsIsAnsweredWhateverIsInTheFolderWhileAnotherHoldsTheLock(t 
 	}
 }
 
-// readFiles answers each file as it is read, and nothing for one that is not there.
+// readFiles answers each file as it is read, why it cannot be, and nothing for one that is not there.
 func readFiles(t *testing.T, store gitstore.Store, files ...string) map[string]string {
 	t.Helper()
 	read := map[string]string{}
 	if err := store.Read(func(tree fs.FS) error {
 		for _, file := range files {
 			content, err := fs.ReadFile(tree, file)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
 			if err == nil {
 				read[file] = string(content)
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				read[file] = err.Error()
 			}
 		}
 		return nil

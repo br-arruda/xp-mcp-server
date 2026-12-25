@@ -168,6 +168,7 @@ func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFre
 		"sample/it01/S004.md": "../../../../acme/repo/sample/it01/S001.md",
 		"sample/it01/S005.md": outside,
 		"sample/it01/S006.md": "nowhere.md",
+		"sample/it01/S007.md": "S001.md/",
 		"other":               "sample",
 	}
 	byHand(t, root, "sample/it01/notes/two.md", titled("two"))
@@ -185,8 +186,8 @@ func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFre
 	delete(links, "other")
 	files := append(slices.Collect(maps.Keys(links)), "other/it01/S001.md", "other/it01/S002.md")
 	want := readFiles(t, store, files...)
-	if len(want) != 6 {
-		t.Fatalf("with the lock free the files read are %q, want all but the one that leads nowhere", want)
+	if len(want) != 7 || !strings.Contains(want["sample/it01/S007.md"], "not a directory") {
+		t.Fatalf("with the lock free the files read are %q, want all but the one that leads nowhere, and that a file is no folder", want)
 	}
 	defer hold(t, here, "xp-lock")()
 	gitstore.ReadAfter(t, 50*time.Millisecond)
@@ -222,5 +223,33 @@ func TestALinkThatLeadsToItselfIsNoFileToWhatOnlyReadsWhileAnotherHoldsTheLock(t
 
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+func TestALinkThatLeadsOutOfTheRecordsIsReadFromEachFolderAlsoWhenTwoHaveTheSameCommit(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	if err := os.Symlink("../../../../../outside.md", here.Path("sample/it01/S003.md")); err != nil {
+		t.Fatal(err)
+	}
+	here.git(t, "add", ".")
+	here.git(t, "commit", "--quiet", "--message", "the link")
+	here.mustSync(t)
+	there.mustSync(t)
+	if one, other := here.git(t, "rev-parse", "HEAD"), there.git(t, "rev-parse", "HEAD"); one != other {
+		t.Fatalf("the commits are %s and %s, want the same", one, other)
+	}
+	gitstore.ReadAfter(t, 50*time.Millisecond)
+	var met gitstore.Met
+	for side, h := range map[string]host{"here": here, "there": there} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(h.root), "outside.md"), []byte(side), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		defer hold(t, h, "xp-lock")()
+
+		read := readFiles(t, h.Briefly(&met), "sample/it01/S003.md")
+
+		if read["sample/it01/S003.md"] != side {
+			t.Errorf("%s the link is read as %q, want %q", side, read, side)
+		}
 	}
 }
