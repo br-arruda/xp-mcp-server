@@ -74,14 +74,16 @@ func TestWhileAConflictWaitsOnlyOneCommandWaitsForARemoteThatHangsAndEachTellsOf
 func TestAPauseGoesOnAfterACommandThatThePersonKeptFromLookingAtWhatIsHere(t *testing.T) {
 	here, _ := inConflict(t)
 	here.Exchange()
+	_, end := aGitAtWorkIn(t, here.root)
 	gitstore.NetworkTakesOnly(t, 2*time.Second)
 	fetches := countFetches(t, hang)
 	checkSays(t, here.ExchangeNow(), 1, "story 1 of sample")
 	ends := pauseEnds(t, here)
 	gitstore.WaitForGitOnly(t, 100*time.Millisecond)
 	ofTheirCommit := filepath.Join(here.root, ".git", "index.lock")
-	gittest.WriteFile(t, ofTheirCommit, "")
+	leaveLock(t, ofTheirCommit, time.Minute)
 	checkSays(t, here.ExchangeNow(), 1, "index.lock")
+	end()
 	if err := os.Remove(ofTheirCommit); err != nil {
 		t.Fatal(err)
 	}
