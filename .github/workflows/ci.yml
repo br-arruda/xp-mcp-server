@@ -385,9 +385,9 @@ jobs:
 
   # What xp asks of the system of macOS is proven only there, on each of the two processors that a release is built for. A
   # part is the first letters of the names of the tests of every package: go runs the packages side by side, so a part
-  # keeps every processor of its machine at work. GitHub runs only five jobs of macOS at a time for the whole account, so
-  # one more part would only wait for another to end. The steps are the ones of Windows, in the PowerShell that the
-  # image has.
+  # keeps more than one processor of its machine at work. The tests of gitstore, one after another, take the longest, so
+  # the parts share them in equal times. GitHub runs only five jobs of macOS at a time for the whole account, so one more
+  # part would only wait for another to end. The steps are the ones of Windows, in the PowerShell that the image has.
   macos-parts:
     name: macOS, ${{ matrix.part }}
     runs-on: ${{ matrix.machine }}
@@ -412,48 +412,62 @@ jobs:
             run: '^Test[^A]'
           - part: intel-1
             machine: macos-26-intel
-            run: '^TestA[A-R]'
+            run: '^TestA[A-Q]'
           - part: intel-2
             machine: macos-26-intel
-            run: '^Test(A[^A-R]|A$|[B-S])'
+            run: '^Test(A[^A-Q]|A$|[B-R])'
           - part: intel-3
             machine: macos-26-intel
-            run: '^Test[^A-S]'
+            run: '^Test[^A-R]'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # Nobody knows why git takes so long on macOS. This step and the one after the tests say it, and go once it is known.
-      - name: What the start of a program and a commit cost
+      # Nobody knows where the time of the tests goes on macOS. This step and the one after the tests say it, and go once it
+      # is known.
+      - name: What git costs, with Spotlight and without it
         continue-on-error: true
         shell: bash
         run: |
           TIMEFORMAT='  %R s, of them %U s and %S s of processor'
-          sw_vers
           sysctl -n machdep.cpu.brand_string hw.ncpu
-          echo "The temporary folder: $TMPDIR, which is $(cd "$TMPDIR" && pwd -P)"
           folder="$(mktemp -d)"
-          starts() { for _ in {1..100}; do "$@" > /dev/null; done; }
-          while read -r git; do
-            echo "100 starts of $git ($(realpath "$git")), $("$git" --version)"
-            time starts "$git" --version
-          done < <(which -a git; xcrun --find git)
-          echo "100 starts of /usr/bin/true"
-          time starts /usr/bin/true
-          for n in {1..100}; do mkdir "$folder/$n"; cp "$(realpath "$(command -v git)")" "$folder/$n/git"; done
-          each() { for n in {1..100}; do "$folder/$n/git" --version > /dev/null; done; }
-          echo "The first start of each of 100 new copies of git"
-          time each
-          echo "The second start of each"
-          time each
-          git init --quiet "$folder/records"
-          commits() { for _ in {1..50}; do git -C "$folder/records" -c user.name=a -c user.email=a@example.com "$@" commit --quiet --allow-empty --message one; done; }
-          echo "50 commits"
-          time commits
-          echo "50 commits that wait for no disk"
-          time commits -c core.fsync=none
+          export GIT_CONFIG_GLOBAL="$folder/gitconfig"
+          git config --global user.name a
+          git config --global user.email a@example.com
+          git config --global maintenance.auto false
+          commits() { for n in {1..50}; do echo "$n" > "$records/file"; git -C "$records" "$@" commit --quiet --all --message one; done; }
+          pushes() { for n in {1..20}; do git -C "$records" commit --quiet --allow-empty --message one; git -C "$records" push --quiet origin HEAD; done; }
+          measure() {
+            records="$folder/$1"
+            git init --quiet --bare "$records.git"
+            git init --quiet "$records"
+            touch "$records/file"
+            git -C "$records" add file
+            git -C "$records" remote add origin "$records.git"
+            echo "50 commits"
+            time commits
+            echo "50 commits that wait for the disk as the ones of xp do"
+            time commits -c core.fsync=committed,reference
+            echo "The same, told not to wait"
+            GIT_TEST_FSYNC=false
+            export GIT_TEST_FSYNC
+            time commits -c core.fsync=committed,reference
+            unset GIT_TEST_FSYNC
+            echo "20 commits, each with a push"
+            time pushes
+          }
+          echo "== With Spotlight"
+          measure with
+          sudo mdutil -a -i off
+          echo "== Without Spotlight"
+          measure without
           rm -rf "$folder"
+      # Spotlight reads every file that the tests write, and took more of the processor than any other program.
+      - name: Stop Spotlight
+        continue-on-error: true
+        run: sudo mdutil -a -i off
       - *the-tests
       - name: Where the time went
         continue-on-error: true
@@ -461,6 +475,13 @@ jobs:
         run: |
           'The programs that took the most of the processor since the machine started:'
           ps -A -o time= -o comm= | sort -t : -k '1,1nr' -k '2,2nr' | head -n 20
+          'The programs that crashed, and how:'
+          $reports = Get-ChildItem ~/Library/Logs/DiagnosticReports, /Library/Logs/DiagnosticReports -Filter *.ips -Recurse -ErrorAction SilentlyContinue
+          $reports | Group-Object { $_.Name -replace '-\d{4}-.*$' } | ForEach-Object {
+            $last = $_.Group | Sort-Object LastWriteTime | Select-Object -Last 1
+            "$($_.Count) of $($_.Name), the last at $($last.LastWriteTime):"
+            Select-String -Path $last.FullName -Pattern '"(parentProc|exception|termination)"' | ForEach-Object { "  $($_.Line.Trim())" }
+          }
           $took = foreach ($line in Get-Content tests.json) {
             try { $entry = $line | ConvertFrom-Json } catch { continue }
             if ($entry.Test -and $entry.Test -notmatch '/' -and $entry.Action -in 'pass', 'fail') {
