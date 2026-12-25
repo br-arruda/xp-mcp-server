@@ -389,6 +389,47 @@ func onlyGit(t *testing.T) string {
 	return filepath.Dir(gittest.GitOfItsOwn(t, t.TempDir()))
 }
 
+func TestWhileAHookHoldsWhatWasChangedByHandOnlyOneCommandWaitsForARemoteThatHangs(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.Store = here.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	here.mustSync(t)
+	gittest.FalsePreCommit(t)
+	byHand(t, here.root, story, before+"\n"+gittest.Secret+"\n")
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	fetches := countFetches(t, hang)
+
+	for range 2 {
+		checkSays(t, here.ExchangeNow(), 0, "false-rule")
+	}
+
+	if fetches.Load() != 1 {
+		t.Errorf("they went to the remote %d times, want 1", fetches.Load())
+	}
+}
+
+func TestInAPauseWhatTheHooksHeldIsToldOfNoMoreOnceItIsCorrected(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	prepare(t, here.Store, hooksFile, markdownFile)
+	here.Store = here.WithHooks(true)
+	gittest.AcceptHooksAsTheyAre(t, here.root)
+	here.mustSync(t)
+	gittest.FalsePreCommit(t)
+	byHand(t, here.root, story, before+"\n"+gittest.Secret+"\n")
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	fetches := countFetches(t, hang)
+	checkSays(t, here.ExchangeNow(), 0, "false-rule")
+
+	byHand(t, here.root, story, before)
+	mustWrite(t, here.Store, "more", story, titled("more"))
+
+	checkSays(t, here.Exchange(), 1, "the remote did not answer in 2s")
+	if fetches.Load() != 1 {
+		t.Errorf("they went to the remote %d times, want 1", fetches.Load())
+	}
+}
+
 func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSendsAll(t *testing.T) {
 	here, _, remote := twoHosts(t)
 	prepare(t, here.Store, hooksFile, markdownFile)

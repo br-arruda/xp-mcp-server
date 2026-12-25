@@ -1,6 +1,7 @@
 package gitstore
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,6 +89,14 @@ func (s stuck) Unwrap() error { return s.error }
 type held struct{ error }
 
 func (h held) Unwrap() error { return h.error }
+
+// cutOff is what stopped the join when the remote was not reached either, which would be lost behind it.
+type cutOff struct {
+	error
+	unreached error
+}
+
+func (c cutOff) Unwrap() error { return c.error }
 
 func heldByHooks(err error) error {
 	_, refused := errors.AsType[Refused](err)
@@ -190,6 +199,8 @@ type state struct {
 	ByHand               bool
 	// Where things were when only a person could go on, or nothing.
 	Stuck string
+	// Why the remote was not reached, when Reason is of what is here, which a person may change in the pause.
+	Unreached string
 }
 
 func (s Store) readState() state {
@@ -253,7 +264,7 @@ func (s Store) exchangeInTime(now bool) Outcome {
 		if err != nil {
 			return Outcome{Reason: s.said(err)}
 		}
-		if left.isPaused(time.Now()) || !now && !left.asksForTheNetwork(at, time.Now()) {
+		if left.isPaused(time.Now()) && left.Unreached == "" || !now && !left.asksForTheNetwork(at, time.Now()) {
 			return Outcome{Waiting: at.ahead, Reason: left.Reason, ByHand: left.ByHand}
 		}
 	}
@@ -265,6 +276,7 @@ func (s Store) exchangeInTime(now bool) Outcome {
 func (s Store) Sync() Outcome { return s.exchange(syncLimit, true, true) }
 
 func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
+	remote, paused := newAllowance(limit), state{}
 	err := s.locked(writer.open)
 	if err == nil {
 		var lock *os.File
@@ -272,12 +284,10 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 			defer func() { _ = lock.Close() }()
 			// The command that had the lock may have failed meanwhile.
 			if left := s.readState(); !asked && left.isPaused(time.Now()) {
-				at, _ := s.unlocked().position()
-				return Outcome{Waiting: at.ahead, Reason: left.Reason}
+				paused, remote.denied = left, errors.New(cmp.Or(left.Unreached, left.Reason))
 			}
 		}
 	}
-	remote := newAllowance(limit)
 	if err == nil {
 		err = s.meet(remote, now, asked, &out)
 	}
@@ -295,21 +305,22 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		return out
 	}
 	if err = errors.Join(err, lost); err != nil {
-		out.Reason = s.said(err)
+		out.Reason = s.whyNot(err, limit)
 	}
-	if errors.Is(err, errNoAnswer) {
-		out.Reason = fmt.Sprintf("the remote did not answer in %v", limit)
+	left := state{Fetched: time.Now(), PausedUntil: paused.PausedUntil, Reason: out.Reason, ByHand: out.ByHand}
+	cut, failed := errors.AsType[cutOff](err)
+	if failed {
+		left.Unreached = s.whyNot(cut.unreached, limit)
 	}
-	left := state{Fetched: time.Now(), Reason: out.Reason, ByHand: out.ByHand}
 	if _, isStuck := errors.AsType[stuck](err); isStuck {
 		left.Stuck = at.mark()
 	} else if _, isHeld := errors.AsType[held](err); isHeld {
 		left.Stuck = at.mark() + at.head
 	} else if err != nil {
-		left.Fetched = time.Time{}
-		if remote.spent() >= slow {
-			left.PausedUntil = time.Now().Add(pause)
-		}
+		left.Fetched, failed = time.Time{}, true
+	}
+	if failed && remote.spent() >= slow {
+		left.PausedUntil = time.Now().Add(pause)
 	}
 	if err := s.leave(stateFile, left); err != nil && out.Reason == "" {
 		out.Reason = err.Error()
@@ -319,6 +330,13 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		}
 	}
 	return out
+}
+
+func (s Store) whyNot(err error, limit time.Duration) string {
+	if errors.Is(err, errNoAnswer) {
+		return fmt.Sprintf("the remote did not answer in %v", limit)
+	}
+	return s.said(err)
 }
 
 // meet goes on until both sides have the same, or says why they cannot. The network is used with no
@@ -333,7 +351,7 @@ func (s Store) meet(remote *allowance, now, asked bool, out *Outcome) error {
 	if err != nil {
 		return stuck{err}
 	}
-	fetches := now || at.tip == "" || s.readState().isOld(time.Now())
+	fetches := now || remote.denied != nil || at.tip == "" || s.readState().isOld(time.Now())
 	for range 10 {
 		if err := s.receive(remote, at, fetches, asked, out); err != nil {
 			return err
@@ -375,10 +393,13 @@ func (s Store) receive(remote *allowance, at position, fetches, asked bool, out 
 	if fetches {
 		out.UpToDate = unreached == nil && (err == nil || out.ByHand)
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		return unreached
 	}
-	return unreached
+	if unreached != nil {
+		return cutOff{err, unreached}
+	}
+	return err
 }
 
 func (s Store) remember(branch, sha string) error {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -48,6 +49,76 @@ func TestAConflictIsNotLookedForOnTheNetworkByEachCommand(t *testing.T) {
 
 	if _, err := os.Stat(called); err == nil {
 		t.Error("the command went to the network for a conflict that only a person solves")
+	}
+}
+
+func TestWhileAConflictWaitsOnlyOneCommandWaitsForARemoteThatHangsAndEachTellsOfTheConflict(t *testing.T) {
+	here, _ := inConflict(t)
+	here.Exchange()
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	fetches := countFetches(t, hang)
+
+	for range 3 {
+		checkSays(t, here.ExchangeNow(), 1, "story 1 of sample changed here and on another host", "run xp sync to solve it")
+	}
+
+	if fetches.Load() != 1 {
+		t.Errorf("they went to the remote %d times, want 1", fetches.Load())
+	}
+	if out := here.Sync(); fetches.Load() != 2 || len(out.Conflicts) != 1 {
+		t.Errorf("Sync() = %+v after %d fetches in all, want it to go to the remote at once and open the merge", out, fetches.Load())
+	}
+}
+
+func TestInAPauseAMergeThatThePersonEndedByHandIsToldOfNoMore(t *testing.T) {
+	for name, ended := range map[string]struct {
+		by   func(t *testing.T, here host)
+		says string
+	}{
+		"left": {func(t *testing.T, here host) { here.git(t, "merge", "--abort") }, "so nothing arrives and nothing is sent; run xp sync to solve it"},
+		"committed": {func(t *testing.T, here host) {
+			byHand(t, here.root, story, dated("both", "pending", "2026-01-02", "a"))
+			here.git(t, "commit", "--quiet", "--all", "--message", "both")
+		}, "the remote did not answer in 2s"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, _ := inConflict(t)
+			here.Exchange()
+			gitstore.NetworkTakesOnly(t, 2*time.Second)
+			fetches := countFetches(t, hang)
+			checkSays(t, here.Sync(), 1, "a merge was opened")
+
+			ended.by(t, here)
+
+			for _, out := range []gitstore.Outcome{here.Exchange(), here.ExchangeNow()} {
+				checkSays(t, out, here.ahead(t), ended.says)
+			}
+			if fetches.Load() != 1 {
+				t.Errorf("they went to the remote %d times, want 1", fetches.Load())
+			}
+		})
+	}
+}
+
+func TestAConflictPausesNothingWhenTheRemoteAnsweredOrMadeNobodyWait(t *testing.T) {
+	for name, play := range map[string]standin.Play{
+		"a fetch that was slow and arrived": standin.Take(2 * time.Second),
+		"a remote that fails at once":       standin.Fail("fatal: no route to the remote", 128),
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, _ := inConflict(t)
+			here.Exchange()
+			gitstore.SlowAfter(t, 2*time.Second)
+			fetches := countFetches(t, play)
+
+			for range 2 {
+				checkSays(t, here.ExchangeNow(), 1, "story 1 of sample", "run xp sync to solve it")
+			}
+
+			if fetches.Load() != 2 {
+				t.Errorf("they went to the remote %d times, want 2", fetches.Load())
+			}
+		})
 	}
 }
 

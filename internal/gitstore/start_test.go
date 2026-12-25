@@ -1,9 +1,12 @@
 package gitstore_test
 
 import (
+	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 )
@@ -63,4 +66,37 @@ func TestAStartThatWasLostIsToldAlsoWhenSomethingElseCannotBeJoined(t *testing.T
 		}
 	}
 	checkContent(t, here.root, story, started(before, "desk"))
+}
+
+func TestAStartThatWasLostIsToldAlsoInAPauseWhichEndsWhenItWould(t *testing.T) {
+	here, there := inConflict(t)
+	const second = "sample/it01/S002.md"
+	mustWrite(t, there.Store, "start", second, started(titled("two from there"), "desk"))
+	there.mustExchange(t)
+	mustWrite(t, here.Store, "start", second, started(titled("b"), "laptop"))
+	here.Exchange()
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	fetches := countFetches(t, hang)
+	here.ExchangeNow()
+	ends := pauseEnds(t, here)
+
+	for range 2 {
+		out := here.ExchangeNow()
+		if want := []gitstore.AlreadyStarted{onDesk("story", 2)}; !reflect.DeepEqual(out.Started, want) || !strings.Contains(out.Reason, "story 1 of sample") {
+			t.Errorf("ExchangeNow() = %+v, want the start of the other host and the conflict", out)
+		}
+	}
+
+	if now := pauseEnds(t, here); fetches.Load() != 1 || now != ends {
+		t.Errorf("they went to the remote %d times, and the pause ends at %s, want once and %s", fetches.Load(), now, ends)
+	}
+}
+
+func pauseEnds(t *testing.T, h host) string {
+	t.Helper()
+	var left struct{ PausedUntil string }
+	if err := json.Unmarshal([]byte(contentOf(t, filepath.Join(h.root, ".git", "xp-exchange"))), &left); err != nil {
+		t.Fatal(err)
+	}
+	return left.PausedUntil
 }

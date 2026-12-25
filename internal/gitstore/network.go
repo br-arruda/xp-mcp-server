@@ -43,6 +43,9 @@ func (s Store) overNetwork(remote *allowance, args ...string) error {
 // askOverNetwork runs git with the configuration of the person, where the credentials and the way to the
 // remote are, and with nobody to answer a question.
 func (s Store) askOverNetwork(remote *allowance, args ...string) (string, error) {
+	if remote.denied != nil {
+		return "", remote.denied
+	}
 	variables := append(ofThePerson(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
 		"SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never", "GIT_DIR="+s.git(), "GIT_WORK_TREE="+s.root)
 	if ssh := s.sshWithoutQuestions(variables); ssh != "" {
