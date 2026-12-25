@@ -93,7 +93,12 @@ func startedThere(t *testing.T) (h hosts, here core.Workspace) {
 	createProject(t, here, "sample")
 	createIteration(t, here, "First")
 	createStory(t, here, "1", "a")
-	readBacklog(t, h.on(t, "there"))
+	// On a slow machine, what a command sends or brings by itself may not be done in its 10 seconds.
+	for _, name := range []string{"here", "there"} {
+		if _, err := h.on(t, name).Sync(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	there := h.on(t, "there")
 	startedAtNight(t, "sample/it01/S001.md", changeStatus(t, there, core.StatusChange{Number: "1", Status: "in_progress", By: "ana"}).StartedAt)
 	if _, err := there.Sync(); err != nil {
