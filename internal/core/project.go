@@ -59,8 +59,8 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		return Project{}, errNotOpened
 	}
 	place := w.config.Of(w.name(), label)
-	// Another host may have created it, with settings that a new one would not have.
-	w.exchange(place)
+	// Another host may have created it, with settings that a new one would not have, or another project of this repository.
+	w.refresh(w.placesOf(""))
 	if !request.Separate {
 		if err := w.refuseSecondBacklog(); err != nil {
 			return Project{}, err
@@ -237,17 +237,15 @@ func (w Workspace) isUnderAnotherHost(project records.Project) bool {
 
 func (w Workspace) refuseUnderAnotherHost(projects []records.Project) error {
 	var found []string
-	var host string
 	for _, project := range projects {
 		if w.isUnderAnotherHost(project) {
-			host, _, _ = strings.Cut(project.Settings.Repository, "/")
 			found = append(found, fmt.Sprintf("project %q, in %s, belongs to %s", project.Label, w.pathOf(project.Path), project.Settings.Repository))
 		}
 	}
 	return OfAnotherRepository{ArgumentError{
 		Before: strings.Join(found, "; ") + ", and the origin of this repository is " + w.identity() +
-			". Ask the person whether they are one repository, as when a host is an SSH alias. If they are, change origin to the address of the project, " +
-			"as in git remote set-url origin git@" + host + ":" + w.name() + ".git, or keep it and take the line repository out of that project.md, so that any host finds it. " +
+			". Ask the person whether they are one repository, as when a host is an SSH alias. If they are, give origin, with git remote set-url, " +
+			"an address with the host of the project, or keep it and take the line repository out of that project.md, so that any host finds it. " +
 			"If they are not, create a project with ",
 		Argument: "separate", After: " and another label",
 	}}
