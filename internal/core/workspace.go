@@ -20,6 +20,8 @@ type Workspace struct {
 	asItIsHere bool
 	// The person is turning the hooks off.
 	withoutHooks bool
+	// The command, or the tool of the server, that who waits for its write is told of.
+	command string
 }
 
 var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
@@ -48,7 +50,7 @@ func (w Workspace) Again() (Workspace, error) {
 		return Workspace{}, gitstore.Explain(err)
 	}
 	return Workspace{
-		repository: w.repository, workingDir: w.workingDir, config: read,
+		repository: w.repository, workingDir: w.workingDir, config: read, command: w.command,
 		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
 	}, nil
 }
@@ -57,7 +59,16 @@ func (w Workspace) name() string { return w.repository.Organization + "/" + w.re
 
 func (w Workspace) storeIn(place config.Place) gitstore.Store {
 	accepted, _ := w.config.AnswerAbout(place.Folder)
-	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(accepted && !w.withoutHooks)
+	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(accepted && !w.withoutHooks).Doing(w.command)
+}
+
+// toRead answers the store of a place for a command that only reads, which another that writes does not keep waiting.
+// Who reads to write waits as a write does, so that it does not write from what the other is changing.
+func (w Workspace) toRead(place config.Place) gitstore.Store {
+	if w.asItIsHere {
+		return w.storeIn(place)
+	}
+	return w.storeIn(place).Briefly(&w.exchanges.met)
 }
 
 func (w Workspace) storeOf(label string) gitstore.Store {
@@ -82,6 +93,12 @@ func (w Workspace) AsItIsHere() Workspace {
 	return w
 }
 
+// Doing answers the workspace for the command, or the tool of the server, of that name.
+func (w Workspace) Doing(command string) Workspace {
+	w.command = command
+	return w
+}
+
 // WithoutHooks answers the workspace for who turns the hooks off, which has to work also when they cannot run.
 func (w Workspace) WithoutHooks() Workspace {
 	w.withoutHooks = true
@@ -91,10 +108,10 @@ func (w Workspace) WithoutHooks() Workspace {
 // chooseHere does not wait for the network, except when the project is not here, as in the first use.
 func (w Workspace) chooseHere(label string) (string, error) {
 	chosen, err := w.chooseProject(label)
-	if err != nil {
+	if _, isHeld := errors.AsType[gitstore.Held](err); err != nil && !isHeld {
 		return w.chooseRefreshed(label)
 	}
-	return chosen, nil
+	return chosen, err
 }
 
 func (w Workspace) chooseRefreshed(label string) (string, error) {
@@ -119,8 +136,9 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	if err != nil {
 		return err
 	}
-	w.tellOf(w.config.Of(w.name(), chosen))
-	return w.storeOf(chosen).Read(func(tree fs.FS) error {
+	place := w.config.Of(w.name(), chosen)
+	w.tellOf(place)
+	return w.toRead(place).Read(func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)
 		if err != nil {
 			return err
@@ -133,7 +151,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 	if w.repository == (Repository{}) {
 		return errNotOpened
 	}
-	chosen, err := w.chooseHere(label)
+	chosen, err := w.AsItIsHere().chooseHere(label)
 	if err != nil {
 		return err
 	}
@@ -198,4 +216,12 @@ func (w Workspace) withWholePaths(err error) error {
 		whole = append(whole, w.withWholePath(problem))
 	}
 	return whole
+}
+
+// ReadingNotices say that what was read is what was last committed, because another xp was writing.
+func (w Workspace) ReadingNotices() []string {
+	if w.exchanges == nil {
+		return nil
+	}
+	return w.exchanges.met.Notices()
 }

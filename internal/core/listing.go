@@ -353,7 +353,7 @@ func (w Workspace) ReadIteration(project, given, only string) (WholeIteration, e
 		}
 		whole.IsUnjudged = len(project.Problems) > 0
 		whole.IsBrokenElsewhere = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) < len(project.Problems)
-		whole.Sections, whole.IsUnreadable = w.sectionsOf(project, held.Path)
+		whole.Sections, whole.IsUnreadable = sectionsOf(project, held.Path)
 		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
 		return nil
 	})
@@ -451,7 +451,7 @@ func (w Workspace) addSections(project records.Project, items []records.Item, li
 	var all []Section
 	ofItem := make([][]Section, len(items))
 	for n, item := range items {
-		sections, isUnreadable := w.sectionsOfItem(project, item)
+		sections, isUnreadable := sectionsOfItem(project, item)
 		// A heading with nothing below it says nothing.
 		ofItem[n] = slices.DeleteFunc(sections, func(section Section) bool { return section.Text == "" })
 		listed[n].IsUnreadable = isUnreadable

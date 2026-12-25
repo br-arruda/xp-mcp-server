@@ -91,7 +91,7 @@ func (p *falsePreCommit) run() (status int) {
 		return 1
 	}
 	p.configuration = string(configuration)
-	p.staged = p.git("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=d")
+	p.staged = p.filesInDiff("--diff-filter=d")
 	// The play goes on after its program was killed, which would have noted no call and done nothing more.
 	if p.Gone() {
 		return 1
@@ -147,13 +147,13 @@ func (p *falsePreCommit) unless(err error) (status int) {
 
 func (p *falsePreCommit) in(file string) string { return filepath.Join(p.Dir, file) }
 
-// git answers the words of what git says where pre-commit runs, with its environment: the index is the one of xp.
-func (p *falsePreCommit) git(args ...string) []string {
-	said, err := p.Run("git", args...)
+// filesInDiff asks git where pre-commit runs, with its environment: the index is the one of xp.
+func (p *falsePreCommit) filesInDiff(filter string) []string {
+	said, err := p.Run("git", "diff", "--cached", "--name-only", "--no-renames", "-z", filter)
 	if err != nil {
-		p.Complain("the false pre-commit: git " + strings.Join(args, " ") + ": " + err.Error() + "\n")
+		p.Complain("the false pre-commit: git diff " + filter + ": " + err.Error() + "\n")
 	}
-	return strings.Fields(said)
+	return strings.FieldsFunc(said, func(r rune) bool { return r == 0 })
 }
 
 // hook runs one hook as pre-commit shows it, and says whether all ends there.
@@ -236,7 +236,7 @@ func (p *falsePreCommit) gitleaks() (found string) {
 }
 
 func (p *falsePreCommit) large() (found string) {
-	for _, file := range p.git("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A") {
+	for _, file := range p.filesInDiff("--diff-filter=A") {
 		if info, err := os.Stat(p.in(file)); err == nil && info.Size()/1024 > 500 {
 			found = fmt.Sprintf("%s (%d KB) exceeds 500 KB.", file, info.Size()/1024)
 		}

@@ -65,7 +65,7 @@ func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.CreateProject("feature-a"); err != nil {
+	if _, err := workspace.CreateProject(core.NewProject{Label: "feature-a"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.CreateIteration(core.NewIteration{Title: "First"}); err != nil {
@@ -92,7 +92,7 @@ func TestASettingsChangeFromAStaleReadIsRefusedShowingTheSettingsAsTheyAreNow(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.CreateProject("feature-a"); err != nil {
+	if _, err := workspace.CreateProject(core.NewProject{Label: "feature-a"}); err != nil {
 		t.Fatal(err)
 	}
 	read, err := workspace.ReadSettings("")

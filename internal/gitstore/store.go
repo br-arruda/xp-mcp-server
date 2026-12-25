@@ -25,12 +25,22 @@ import (
 type Store struct {
 	root, folder, remote string
 	checks               bool
+	// What is told to who waits for the lock.
+	command, project string
+	// It is there only for what reads briefly.
+	met *Met
 }
 
 // New takes the root of the repository, the folder in it where the paths of the records start, and the
 // address that its origin must have; with an empty one, the remotes are left alone.
 func New(root, folder, remote string) Store {
 	return Store{root: root, folder: folder, remote: remote}
+}
+
+// Doing names the command, or the tool of the server, that the store is for.
+func (s Store) Doing(command string) Store {
+	s.command = command
+	return s
 }
 
 // WithHooks answers the store whose commits go through the hooks of the records, or not.
@@ -90,25 +100,38 @@ func (s Store) git(parts ...string) string {
 
 // Read waits for the write in course, so that no read sees half of one.
 func (s Store) Read(read func(fs.FS) error) error {
-	if _, err := os.Stat(s.git(joinFile)); err == nil {
-		if err := s.locked(writer.open); err != nil {
+	free, err := s.lockToRead()
+	if _, isHeld := errors.AsType[Held](err); isHeld && s.met != nil {
+		committed, err := s.lastCommitted()
+		if err != nil {
 			return err
 		}
-	}
-	held, err := takeLock(s.git(lockFile), os.O_RDONLY, lock.Shared)
-	if errors.Is(err, fs.ErrNotExist) {
-		return read(os.DirFS(s.Path()))
+		return read(committed)
 	}
 	if err != nil {
 		return err
 	}
-	return errors.Join(read(os.DirFS(s.Path())), held.Close())
+	return errors.Join(read(os.DirFS(s.Path())), free())
+}
+
+func (s Store) lockToRead() (free func() error, err error) {
+	if _, err := os.Stat(s.git(joinFile)); err == nil {
+		if err := s.locked(writer.open); err != nil {
+			return nil, err
+		}
+	}
+	held, err := s.takeLock(os.O_RDONLY, lock.Shared)
+	if errors.Is(err, fs.ErrNotExist) {
+		return func() error { return nil }, nil
+	}
+	return held.Close, err
 }
 
 // Write commits apart what is not committed in the records of the project, and then what plan answers
 // from the files as they are. Plan is asked again when a file changes or another git commits meanwhile.
 // Answer reads the files as the write left them, before another write.
 func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) error {
+	s.project = project
 	err := s.locked(func(w writer) (err error) {
 		created, err := w.makeFolders(s.Path())
 		defer func() {
@@ -137,10 +160,11 @@ func (s Store) locked(act func(writer) error) error {
 	if err := os.MkdirAll(s.git(), 0o700); err != nil {
 		return err
 	}
-	held, err := takeLock(s.git(lockFile), os.O_RDWR|os.O_CREATE, lock.Alone)
+	held, err := s.takeLock(os.O_RDWR|os.O_CREATE, lock.Alone)
 	if err != nil {
 		return err
 	}
+	s.sign(held)
 	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
 	waited := false
 	for range 10 {
@@ -152,6 +176,7 @@ func (s Store) locked(act func(writer) error) error {
 		}
 		waited = waited || inUse
 	}
+	_ = held.Truncate(0)
 	return errors.Join(err, held.Close())
 }
 

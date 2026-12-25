@@ -1,7 +1,11 @@
 // Package records reads and writes the records of a project as markdown files with YAML on top.
 package records
 
-import "fmt"
+import (
+	"fmt"
+	"io/fs"
+	"path"
+)
 
 type Project struct {
 	Label      string
@@ -16,6 +20,24 @@ type Project struct {
 	// The numbers of the items, also of the names that are almost right, whose numbers would come back when corrected.
 	taken  []int
 	untold *Problem
+	// Where it was read from, which may not be the folder.
+	tree fs.FS
+}
+
+// Content answers a file as it was where the project was read.
+func (p Project) Content(file string) ([]byte, error) { return fs.ReadFile(p.tree, file) }
+
+// HasFileBeside looks in the whole folder of the file, where the project was read.
+func (p Project) HasFileBeside(file string) bool {
+	found := false
+	_ = fs.WalkDir(p.tree, path.Dir(file), func(other string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || other == file {
+			return err
+		}
+		found = true
+		return fs.SkipAll
+	})
+	return found
 }
 
 type Settings struct {

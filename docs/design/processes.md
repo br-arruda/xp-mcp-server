@@ -12,7 +12,7 @@ A library of git in place of the program was not adopted: the person uses the sa
 
 ## A limit on Linux and macOS
 
-On Linux and macOS a program that runs under a limit, and only such a one, has a group of processes of its own, with no terminal. At the limit of the hooks the group is killed. At the one of the network it is asked to end, and what is left a second later is killed. The lock of xp goes along with every git of a write and with `pre-commit run`, under a limit or not, so what outlives an xp that was killed still keeps the next command waiting.
+On Linux and macOS a program that runs under a limit, and only such a one, has a group of processes of its own, with no terminal. At the limit of the hooks the group is killed. At the one of the network it is asked to end, and what is left a second later is killed. The lock of xp goes along with every git of a write and with `pre-commit run`, under a limit or not, so what outlives an xp that was killed still keeps the next write waiting.
 
 ## The jobs on Windows
 
@@ -49,7 +49,7 @@ Other ways to know which git holds a lock on Windows were rejected:
 
 ## When xp is killed
 
-On Linux and macOS nothing ends with xp. What a write starts takes the lock of xp along, so what outlives an xp that was killed still keeps the next command waiting, and the records are safe. Its limit is gone with xp: a hook that hangs keeps the lock, so each next command waits for it and gives up, until a person ends the hook. The git of the network takes no lock along, and goes on by itself. No run showed either.
+On Linux and macOS nothing ends with xp. What a write starts takes the lock of xp along, so what outlives an xp that was killed still keeps the next write waiting, and the records are safe. Its limit is gone with xp: a hook that hangs keeps the lock, so each next write waits for it and gives up, saying that the process that started it ended, until a person ends the hook; a reading [is still answered](writing.md#a-reading-while-another-writes). The git of the network takes no lock along, and goes on by itself. No run showed either.
 
 On Windows what xp started ends with it, except the editor ([the jobs](#the-jobs-on-windows)), and except where Windows refused xp its own job ([a program left suspended](#a-program-left-suspended)). Having the same on Linux and macOS was not tried: Linux has a signal for the death of who started a program, which reaches that program alone and not the tree, and macOS has none, so it would take a process that watches.
 

@@ -44,7 +44,14 @@ func RefuseNewProject(workingDir, label string) error {
 	return err
 }
 
-func (w Workspace) CreateProject(label string) (Project, error) {
+type NewProject struct {
+	Label string
+	// The repository is not the one of the same name whose records are here under another host.
+	Separate bool
+}
+
+func (w Workspace) CreateProject(request NewProject) (Project, error) {
+	label := request.Label
 	if err := refuseLabel(label); err != nil {
 		return Project{}, err
 	}
@@ -52,8 +59,22 @@ func (w Workspace) CreateProject(label string) (Project, error) {
 		return Project{}, errNotOpened
 	}
 	place := w.config.Of(w.name(), label)
-	// Another host may have created it, with settings that a new one would not have.
-	w.exchange(place)
+	// Another host may have created it, with settings that a new one would not have, or another project of this repository,
+	// also since the last look at the remote; and so may the write in course, and the command that is at the remote, which
+	// are waited for.
+	w = w.AsItIsHere()
+	for _, looked := range w.placesOf("") {
+		out := w.storeIn(looked).ExchangeNow()
+		if out.Held != nil {
+			return Project{}, out.Held
+		}
+		w.keep(looked, out)
+	}
+	if !request.Separate {
+		if err := w.refuseSecondBacklog(); err != nil {
+			return Project{}, err
+		}
+	}
 	err := w.storeOf(label).Write(label, func(tree fs.FS) (gitstore.Change, error) {
 		if isProject(tree, label) {
 			return gitstore.Change{}, w.checkBelongs(records.ReadProject(tree, label))
@@ -101,7 +122,7 @@ func (w Workspace) ReadProjects() (Projects, error) {
 func (w Workspace) projectsIn(places []config.Place) ([]records.Project, error) {
 	var projects []records.Project
 	for _, place := range places {
-		err := w.storeIn(place).Read(func(tree fs.FS) error {
+		err := w.toRead(place).Read(func(tree fs.FS) error {
 			found, err := listProjects(tree)
 			projects = append(projects, slices.DeleteFunc(found, func(project records.Project) bool {
 				return w.config.Of(w.name(), project.Label) != place
@@ -140,10 +161,15 @@ func isProject(tree fs.FS, label string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
+// OfAnotherRepository refuses by the origin, which who keeps the workspace has to ask for again: the way on may be to change it.
+type OfAnotherRepository struct{ error }
+
+func (o OfAnotherRepository) Unwrap() error { return o.error }
+
 // A project whose file does not say its repository, as one written by hand, belongs where it is.
 func (w Workspace) checkBelongs(project records.Project) error {
 	if recorded := project.Settings.Repository; recorded != "" && recorded != w.identity() {
-		return fmt.Errorf("project %q belongs to the repository %s, not to %s", project.Label, recorded, w.identity())
+		return OfAnotherRepository{fmt.Errorf("project %q belongs to the repository %s, not to %s", project.Label, recorded, w.identity())}
 	}
 	return nil
 }
@@ -169,7 +195,7 @@ func (w Workspace) chooseProject(label string) (string, error) {
 	}
 	switch len(labels) {
 	case 0:
-		return "", w.refuseWithoutProject(places)
+		return "", w.refuseWithoutProject(places, projects)
 	case 1:
 		return labels[0], nil
 	default:
@@ -179,7 +205,7 @@ func (w Workspace) chooseProject(label string) (string, error) {
 
 type noProject struct{ error }
 
-func (w Workspace) refuseWithoutProject(places []config.Place) error {
+func (w Workspace) refuseWithoutProject(places []config.Place, others []records.Project) error {
 	var folders []string
 	for _, place := range places {
 		folders = append(folders, w.storeIn(place).Path())
@@ -188,6 +214,8 @@ func (w Workspace) refuseWithoutProject(places []config.Place) error {
 	switch {
 	case slices.ContainsFunc(places, w.mayLackWhatIsRemote):
 		next = "create one only after what is on the remote is here"
+	case slices.ContainsFunc(others, w.isUnderAnotherHost):
+		return w.refuseUnderAnotherHost(others)
 	case slices.ContainsFunc(places, func(place config.Place) bool { return place.Remote == "" }):
 		home, err := userhome.Folder()
 		if err != nil {
@@ -197,6 +225,39 @@ func (w Workspace) refuseWithoutProject(places []config.Place) error {
 			", as https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"
 	}
 	return noProject{fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)}
+}
+
+func (w Workspace) refuseSecondBacklog() error {
+	projects, err := w.projectsIn(w.placesOf(""))
+	if err != nil {
+		return err
+	}
+	belongs := func(project records.Project) bool { return w.checkBelongs(project) == nil }
+	if slices.ContainsFunc(projects, belongs) || !slices.ContainsFunc(projects, w.isUnderAnotherHost) {
+		return nil
+	}
+	return w.refuseUnderAnotherHost(projects)
+}
+
+func (w Workspace) isUnderAnotherHost(project records.Project) bool {
+	host, name, _ := strings.Cut(project.Settings.Repository, "/")
+	return host != w.repository.Host && name == w.name()
+}
+
+func (w Workspace) refuseUnderAnotherHost(projects []records.Project) error {
+	var found []string
+	for _, project := range projects {
+		if w.isUnderAnotherHost(project) {
+			found = append(found, fmt.Sprintf("project %q, in %s, belongs to %s", project.Label, w.pathOf(project.Path), project.Settings.Repository))
+		}
+	}
+	return OfAnotherRepository{ArgumentError{
+		Before: strings.Join(found, "; ") + ", and the origin of this repository is " + w.identity() +
+			". Ask the person whether they are one repository, as when a host is an SSH alias. If they are, give origin, with git remote set-url, " +
+			"an address with the host of the project, or keep it and take the line repository out of that project.md, so that any host finds it. " +
+			"If they are not, create a project with ",
+		Argument: "separate", After: " and another label",
+	}}
 }
 
 func quoted(labels []string) string {

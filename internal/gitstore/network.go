@@ -382,6 +382,9 @@ func (s Store) networkLock(wait bool) (*os.File, error) {
 	}
 }
 
-var errBusy = errors.New("another command of xp is at work with the remote now")
+var (
+	errBusy    = errors.New("another command of xp is at work with the remote now")
+	errWriting = errors.New("another command of xp is writing in the records now")
+)
 
 func isBinary(content []byte) bool { return bytes.IndexByte(content, 0) >= 0 }

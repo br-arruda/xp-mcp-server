@@ -2,6 +2,7 @@ package gitstore
 
 import (
 	"errors"
+	"slices"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -25,4 +26,10 @@ func runningProcesses() ([]process, error) {
 		return nil, err
 	}
 	return running, nil
+}
+
+// What cannot be listed is taken for alive, so that nobody is told that it ended.
+func lives(id int) bool {
+	running, err := processes()
+	return err != nil || slices.ContainsFunc(running, func(one process) bool { return int(one.id) == id })
 }

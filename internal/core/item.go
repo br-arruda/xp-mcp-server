@@ -100,10 +100,10 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Evidence: held.Evidence, Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,
 		StatusBeforeDeletion: held.StatusBeforeDeletion, DeletedAt: held.DeletedAt,
-		Needs: planOf(project).needs(held), Code: w.codeOf(held),
+		Needs: planOf(project).needs(held), Code: w.codeOf(project, held),
 		Path: w.pathOf(held.Path), Problems: w.problems(concerning(project.ToCorrect(), ofNumber(project, held.Number))),
 	}
-	item.Sections, item.IsUnreadable = w.sectionsOfItem(project, held)
+	item.Sections, item.IsUnreadable = sectionsOfItem(project, held)
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {
 		item.StartedOn = held.StartedOn

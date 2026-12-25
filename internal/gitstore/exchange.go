@@ -42,6 +42,9 @@ type Outcome struct {
 	// This step asked the remote, and all that is new there is here.
 	UpToDate bool
 
+	// The refusal of who goes on only by what is on the remote, when this step waited in vain for another xp.
+	Held error
+
 	Arrived, Sent int
 	Concluded     bool
 	// The files that a person has to correct, when a merge was opened.
@@ -284,9 +287,17 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	at, lost := s.unlocked().position()
 	out.Waiting = at.ahead
 	out.Renumbered = s.WithCommits(out.Renumbered)
-	if errors.Is(err, errBusy) {
+	// What was not asked for goes with the next command.
+	if _, isHeld := errors.AsType[Held](err); isHeld && !asked {
+		out.Held, err = err, errWriting
+	}
+	if errors.Is(err, errBusy) && now && !asked {
+		out.Held = fmt.Errorf("another command of xp is at work with the remote of the records in %s, so nothing was done after a wait of %v; "+
+			"it ends by itself; try again then", s.root, lockLimit)
+	}
+	if errors.Is(err, errBusy) || errors.Is(err, errWriting) {
 		if out.Waiting > 0 || now {
-			out.Reason = errBusy.Error()
+			out.Reason = err.Error()
 		}
 		return out
 	}

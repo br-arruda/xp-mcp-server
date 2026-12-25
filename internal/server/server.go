@@ -26,6 +26,7 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
 	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
+	`"reading_notices" says that another xp was writing, and which process it is, so the answer is what was last committed: tell the person, and read again before a change. ` +
 	`"program_notices" says that another git was found: tell the person, and choose only with their yes; or that the binary of this server is now another version: ` +
 	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
 	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
@@ -174,7 +175,7 @@ var (
 	writesEachTime = effect{&mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closed}}
 )
 
-// foundRepository is looked for until it is found, and then it is the same while the server runs.
+// foundRepository is looked for until it is found, and then again only after its origin was the reason of a refusal.
 type foundRepository struct {
 	workingDir string
 	finding    sync.Mutex
@@ -193,6 +194,12 @@ func (f *foundRepository) open() (core.Workspace, error) {
 		f.workspace = &workspace
 	}
 	return workspace, err
+}
+
+func (f *foundRepository) forget() {
+	f.finding.Lock()
+	defer f.finding.Unlock()
+	f.workspace = nil
 }
 
 func addTool[In, Out any](server *Server, found *foundRepository, name string, does effect,
@@ -216,8 +223,12 @@ func addToolAfter[In, Out any](server *Server, found *foundRepository, name stri
 		if err != nil {
 			return nil, nothing, refused(err)
 		}
+		workspace = workspace.Doing(name + " of xp mcp")
 		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
+		if _, other := errors.AsType[core.OfAnotherRepository](err); other {
+			found.forget()
+		}
 		if err != nil {
 			return nil, nothing, withNotices(err, workspace)
 		}
@@ -233,7 +244,7 @@ func withNotices(refusal error, workspace core.Workspace) error {
 	if remote := workspace.Remote(); remote != nil {
 		texts = append(texts, remote.Notices...)
 	}
-	return errors.New(strings.Join(slices.Concat(texts, program.Notices(), workspace.SetupNotices()), "\n"))
+	return errors.New(strings.Join(slices.Concat(texts, workspace.ReadingNotices(), program.Notices(), workspace.SetupNotices()), "\n"))
 }
 
 // refused is a refusal from before there is a workspace, which still says what does not depend on one.
@@ -274,6 +285,7 @@ func answerSchema[Out any]() *jsonschema.Schema {
 		delete(schema.Properties, "status_before_deletion")
 		delete(schema.Properties, "deleted_at")
 	}
+	schema.Properties["reading_notices"] = schemaOf[[]string](nil)
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
 	schema.Properties["setup_notices"] = schemaOf[[]string](nil)
 	schema.Properties["model_notices"] = schemaOf[[]string](nil)
@@ -304,6 +316,7 @@ type createProjectArguments struct {
 	Label string `json:"label" jsonschema:"label of the project, used as the name of its folder"`
 	// The paths go whole, so that what is kept is what the person was shown.
 	Programs map[string]string `json:"programs,omitempty" jsonschema:"the path of each program that xp calls, by its name, as the refusal gives them or as the person corrected them; only when the person said yes to these paths"`
+	Separate bool              `json:"separate,omitempty" jsonschema:"create it also beside the records of a repository of the same name under another host; only when the person said that it is not this one"`
 }
 
 func confirmProgramsIn(workingDir string) func(createProjectArguments) error {
@@ -338,7 +351,7 @@ func confirmPrograms(in createProjectArguments) error {
 }
 
 func createProject(workspace core.Workspace, in createProjectArguments) (core.Project, error) {
-	return workspace.CreateProject(in.Label)
+	return workspace.CreateProject(core.NewProject{Label: in.Label, Separate: in.Separate})
 }
 
 type projectArgument struct {

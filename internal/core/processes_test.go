@@ -23,7 +23,9 @@ const (
 
 // Each answers what a process wrote, or the error of what was refused to it.
 var roles = map[string]func(core.Workspace, string) error{
-	"create project": func(w core.Workspace, _ string) error { return errorOf(w.CreateProject("sample")) },
+	"create project": func(w core.Workspace, _ string) error {
+		return errorOf(w.CreateProject(core.NewProject{Label: "sample"}))
+	},
 	"create stories": func(w core.Workspace, _ string) error {
 		for range 15 {
 			if _, err := w.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "a"}); err != nil {

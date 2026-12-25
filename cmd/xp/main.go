@@ -105,7 +105,7 @@ func main() {
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
-	startedAs = name
+	startedAs, doing = name, strings.Join(append([]string{name}, args[:min(1, len(args))]...), " ")
 	opened, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, false, false, nil
 	program.Use(program.Choice{})
 	core.SetRelease(version)
@@ -140,7 +140,7 @@ func tellNotices(name string, stderr io.Writer) error {
 			failed = append(failed, err)
 		}
 	}
-	for _, notice := range slices.Concat(program.Notices(), opened.SetupNotices(), opened.ModelNotices()) {
+	for _, notice := range slices.Concat(opened.ReadingNotices(), program.Notices(), opened.SetupNotices(), opened.ModelNotices()) {
 		_, err := fmt.Fprintf(stderr, "%s: %s\n", name, notice)
 		failed = append(failed, err)
 	}
@@ -183,12 +183,13 @@ func runCommand(name string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], wrongValue.reason)
 		return 2
 	}
-	var refused core.ArgumentError
-	if errors.As(err, &refused) {
-		err = errors.New(refused.Before + "--" + strings.ReplaceAll(refused.Argument, "_", "-") + refused.After)
-	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s %s: %v\n", name, args[0], err)
+		text := err.Error()
+		var refused core.ArgumentError
+		if errors.As(err, &refused) {
+			text = strings.Replace(text, refused.Error(), refused.Before+"--"+strings.ReplaceAll(refused.Argument, "_", "-")+refused.After, 1)
+		}
+		_, _ = fmt.Fprintf(stderr, "%s %s: %s\n", name, args[0], text)
 		if errors.Is(err, errGaveUp) {
 			return statusGivenUp
 		}
@@ -608,7 +609,11 @@ func typed(flags *flag.FlagSet, args, typeWords, arguments []string) (recordType
 	return "", positional, nil
 }
 
-var startedAs string
+var (
+	startedAs string
+	// The command that who waits for its write is told of, without what it was given, which may be a text of the person.
+	doing string
+)
 
 // What the command has to say besides its answer is told by run after it, also when the command failed.
 var (
@@ -624,6 +629,7 @@ func openWorkspace() (core.Workspace, error) {
 		return core.Workspace{}, err
 	}
 	opened, err = core.OpenWorkspace(workingDir)
+	opened = opened.Doing(doing)
 	return opened, err
 }
 
