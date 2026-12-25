@@ -303,7 +303,7 @@ Every machine that shares the records runs the same version of `xp`: an older on
    remote = "git@example.com:acme/records.git"
    ```
 
-   It gets every project of that machine, those to come included. To send one project alone, write instead, before the first `xp sync`, an entry with a new folder and this `remote`, as [Configuration](#configuration) shows; where the records are, also move the folder `<organization>/<repository>/<project>` to the same path in the new one, and commit its removal in the old one, or a `remote` given to the old one later would bring this copy back. The earlier commits of the project stay there.
+   It gets every project of that machine, those to come included. A project to be kept apart takes an entry with a folder and a `remote` of its own, as [Configuration](#configuration) shows, before it is created: `xp` moves no records from one folder to another.
 
 3. On the machine that has the records, run `xp sync`. They go to the remote.
 
