@@ -1,13 +1,12 @@
 package gittest
 
 import (
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
-	"time"
 )
 
 // homes are the folders that a test made the one of the user, each of a host that may share a remote with the others.
@@ -19,41 +18,35 @@ var homes = map[string]bool{}
 func TakeAway(t *testing.T, remote string) (back func()) {
 	t.Helper()
 	away := remote + ".away"
-	if err := os.Rename(remote, away); err != nil {
-		t.Fatal(err)
-	}
+	move(t, remote, away)
 	return func() {
 		t.Helper()
-		if err := os.Rename(away, remote); err != nil {
-			t.Fatal(err)
-		}
+		move(t, away, remote)
 		for home := range homes {
 			endThePause(t, filepath.Join(home, ".local", "share", "xp", ".git", "xp-exchange"))
 		}
 	}
 }
 
+func move(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+var pausedUntil = regexp.MustCompile(`"PausedUntil":"[^"]*"`)
+
 // endThePause changes nothing else of what the last command left, so that the next one does what it does after a try
 // that failed at once.
 func endThePause(t *testing.T, state string) {
 	t.Helper()
-	const pause = "PausedUntil"
 	content, err := os.ReadFile(state)
 	if errors.Is(err, fs.ErrNotExist) {
 		return
 	}
-	var left map[string]any
-	if err = errors.Join(err, json.Unmarshal(content, &left)); err != nil {
-		t.Fatal(err)
+	if !pausedUntil.Match(content) {
+		t.Fatalf("%s has no pause for the test to end: %q (%v)", state, content, err)
 	}
-	if _, found := left[pause]; !found {
-		t.Fatalf("%s has no %s, which is what the test has to end: %s", state, pause, content)
-	}
-	left[pause] = time.Time{}
-	if content, err = json.Marshal(left); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(state, content, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	WriteFile(t, state, pausedUntil.ReplaceAllString(string(content), `"PausedUntil":"0001-01-01T00:00:00Z"`))
 }
