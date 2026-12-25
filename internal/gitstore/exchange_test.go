@@ -234,15 +234,25 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 	}
 }
 
+func hang(call *standin.Call) standin.Then {
+	call.UntilItIsGone()
+	return standin.Exit(1)
+}
+
+func countFetches(t *testing.T, play standin.Play) *atomic.Int32 {
+	t.Helper()
+	var fetches atomic.Int32
+	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+		fetches.Add(1)
+		return play(call)
+	})
+	return &fetches
+}
+
 func TestOfCallsAtOnceOnARemoteThatHangsOnlyOneGoesToItAndTheOthersAnswerWithIt(t *testing.T) {
 	here, _, _ := twoHosts(t)
 	gitstore.NetworkTakesOnly(t, 2*time.Second)
-	var connections atomic.Int32
-	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
-		connections.Add(1)
-		call.UntilItIsGone()
-		return standin.Exit(1)
-	})
+	connections := countFetches(t, hang)
 
 	outcomes := make(chan gitstore.Outcome)
 	for range 3 {

@@ -89,6 +89,11 @@ type held struct{ error }
 
 func (h held) Unwrap() error { return h.error }
 
+// cutOff is what stopped the join when the remote was not reached either, which would be lost behind it.
+type cutOff struct{ error }
+
+func (c cutOff) Unwrap() error { return c.error }
+
 func heldByHooks(err error) error {
 	_, refused := errors.AsType[Refused](err)
 	_, unable := errors.AsType[Unable](err)
@@ -301,15 +306,16 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		out.Reason = fmt.Sprintf("the remote did not answer in %v", limit)
 	}
 	left := state{Fetched: time.Now(), Reason: out.Reason, ByHand: out.ByHand}
+	_, failed := errors.AsType[cutOff](err)
 	if _, isStuck := errors.AsType[stuck](err); isStuck {
 		left.Stuck = at.mark()
 	} else if _, isHeld := errors.AsType[held](err); isHeld {
 		left.Stuck = at.mark() + at.head
 	} else if err != nil {
-		left.Fetched = time.Time{}
-		if remote.spent() >= slow {
-			left.PausedUntil = time.Now().Add(pause)
-		}
+		left.Fetched, failed = time.Time{}, true
+	}
+	if failed && remote.spent() >= slow {
+		left.PausedUntil = time.Now().Add(pause)
 	}
 	if err := s.leave(stateFile, left); err != nil && out.Reason == "" {
 		out.Reason = err.Error()
@@ -375,10 +381,13 @@ func (s Store) receive(remote *allowance, at position, fetches, asked bool, out 
 	if fetches {
 		out.UpToDate = unreached == nil && (err == nil || out.ByHand)
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		return unreached
 	}
-	return unreached
+	if unreached != nil {
+		return cutOff{err}
+	}
+	return err
 }
 
 func (s Store) remember(branch, sha string) error {
