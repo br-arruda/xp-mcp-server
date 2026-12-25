@@ -57,13 +57,9 @@ func TestARefusalAlsoSaysWhichStartWasLost(t *testing.T) {
 	callTool(t, session, "create_story", map[string]any{"iteration": 1, "title": "one", "acceptance_criteria": "- [x] It works."}, &struct{}{})
 	on("desk")
 	callTool(t, session, "read_backlog", map[string]any{}, &struct{}{})
-	if err := os.Rename(remote, remote+".away"); err != nil {
-		t.Fatal(err)
-	}
+	back := gittest.TakeAway(t, remote)
 	changeStatus(t, session, 1, map[string]any{"status": "in_progress"})
-	if err := os.Rename(remote+".away", remote); err != nil {
-		t.Fatal(err)
-	}
+	back()
 	on("laptop")
 	changeStatus(t, session, 1, map[string]any{"status": "in_progress"})
 	on("desk")

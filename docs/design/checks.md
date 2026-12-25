@@ -4,11 +4,17 @@ Supports [ADR-017](../decisions/ADR-017-what-a-change-passes.md), [ADR-019](../d
 
 ## The tests that skip
 
-The tests that skip on Windows are the ones that Linux skips, each known by its package and its name ([ADR-017](../decisions/ADR-017-what-a-change-passes.md)): each part lists every test that it skipped with its reason and says how many, `check` says the ones that Linux skipped, and the job `Windows` says both counts and fails on a test that only one of the two skipped, or on a part with no list, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it, and names a skipped test otherwise only when it says every test that ran, so `check` runs `mise run check` with go told, by `GOFLAGS`, to say each one. A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is built only for the other systems, and the processes that other tests start are no tests: their skip is passed over on both systems, each known by its name.
+The tests that skip on Windows and on macOS are the ones that Linux skips, each known by its package and its name ([ADR-017](../decisions/ADR-017-what-a-change-passes.md)): each part lists every test that it skipped with its reason and says how many, `check` says the ones that Linux skipped, and the last job of each system, `Windows` or `macOS`, says both counts and fails on a test that only its system or only Linux skipped, or on a part with no list, as on a test that fails. go says why a test was skipped only in its JSON, so the parts run the tests with it, and names a skipped test otherwise only when it says every test that ran, so `check` runs `mise run check` with go told, by `GOFLAGS`, to say each one. A test of what Windows cannot have, a name that it refuses, a mode of a file or a git that outlives its command, is built only for the other systems, and the processes that other tests start are no tests: their skip is passed over on every system, each known by its name.
 
 ## The tests at a terminal
 
 The tests at a terminal get a pseudo-terminal on Linux and on macOS, and a pseudo-console on Windows ([ADR-017](../decisions/ADR-017-what-a-change-passes.md)). On Windows the console keeps a screen of its own and paints again what xp wrote, so a test reads there what the screen shows, as a person does, and not the bytes that xp wrote: a text is compared without the spaces that end a line and with a tab as its spaces, and a style or a link is found on the screen written in one way. The terminal of these tests is wider and taller than any text of theirs, so that no console breaks a line or rolls one away. A test that never ended, at the limit, in a panic or at an exit, is printed with what it said, and the JSON of the first run of a part that failed is kept as an artifact.
+
+## The parts on macOS
+
+The tests run on arm64 and on Intel, with the steps of the parts of Windows, in the PowerShell that the image has. A part takes the first letters of the names of the tests, in every package, so that go runs the packages side by side; the tests of `internal/gitstore`, one after another, take the longest, and the letters share them in equal times. There are two parts on arm64 and three on Intel, which is slower, because GitHub runs only five machines of macOS at a time for the account. On 2026-12-25 [the longest part took 22 minutes](https://github.com/br-arruda/xp-mcp-server/actions/runs/51778179864), and the longest package 20, of the 30 that a package may take. The parts take no result from a cache, so to run them all again proves them again.
+
+A git by itself is not slow there: [in the run before](https://github.com/br-arruda/xp-mcp-server/actions/runs/51774406880) 50 commits, one after another, took from half a second to 4 seconds. The indexer of macOS, Spotlight, takes much of the processor, but the tests took about as long with it stopped.
 
 ## The git of the parts on Windows
 
@@ -20,7 +26,7 @@ Each part keeps the results and the coverage of its tests in a cache of go of it
 
 ## The jobs that are never skipped
 
-Neither `Windows` nor the job of the analysis is ever skipped ([ADR-017](../decisions/ADR-017-what-a-change-passes.md)). The job of the analysis fails with no analysis when `check` or `Windows` did not pass, cancelled or not; in a run cancelled after both passed it analyses, and its result is the one of the analysis. And `Windows` is required by itself and fails when the parts did not all pass, cancelled or not, for the run that is cancelled after `check` passed and while the parts still ran. The jobs that build and publish a release have no such condition: they run only when all that they wait for passed, so no release is built in either case.
+None of `Windows`, `macOS` and the job of the analysis is ever skipped ([ADR-017](../decisions/ADR-017-what-a-change-passes.md)). The job of the analysis fails with no analysis when `check`, `Windows` or `macOS` did not pass, cancelled or not; in a run cancelled after the three passed it analyses, and its result is the one of the analysis. And `Windows` and `macOS` are each required by itself and fail when their parts did not all pass, cancelled or not, for the run that is cancelled after `check` passed and while the parts still ran. The jobs that build and publish a release have no such condition: they run only when all that they wait for passed, so no release is built in either case.
 
 ## The tasks in nushell
 

@@ -41,7 +41,13 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	t.Setenv("XP_HOST", "laptop")
 	// Codex reads its agents under CODEX_HOME when it is set, which would leave the home of the test.
 	t.Setenv("CODEX_HOME", "")
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	// Since 2.54 git cleans a small repository too, after a commit or a push, and goes on after its command ended: it
+	// would still write in the folder of a test that is taken away. The configuration of the system is the one that no
+	// test sets and that also the git of a remote reads, which before 2.47 obeys only receive.autogc after a push.
+	withNoCleaning := filepath.Join(t.TempDir(), "gitconfig")
+	WriteFile(t, withNoCleaning, "[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n")
+	t.Setenv("GIT_CONFIG_SYSTEM", withNoCleaning)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "0")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	// No test leaves this host: what is not a folder or a server of the test itself is refused by git.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:http")
@@ -57,6 +63,7 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 // HOME is not set, as in cmd and PowerShell.
 func UseHome(t *testing.T, home string) {
 	t.Helper()
+	homes[home] = true
 	if runtime.GOOS != "windows" {
 		t.Setenv("HOME", home)
 		return
@@ -301,5 +308,7 @@ func HereAndOnWindows(t *testing.T, test func(t *testing.T)) {
 // GitOfItsOwn puts in the folder a git that is a file of its own and stands before the git of the machine.
 func GitOfItsOwn(t *testing.T, folder string) string {
 	t.Helper()
-	return standin.Put(t, filepath.Join(folder, "git")).Before(RealGit(t)).Path()
+	// Once the stand-in is in the folder where the test runs, Windows finds it there before the git of the machine.
+	real := RealGit(t)
+	return standin.Put(t, filepath.Join(folder, "git")).Before(real).Path()
 }

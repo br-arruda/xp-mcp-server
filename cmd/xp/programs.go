@@ -32,14 +32,13 @@ func settle(name string) error {
 	switch found.State {
 	case program.Another:
 		question = fmt.Sprintf("The PATH finds %s at %s, and xp uses %s, which you confirmed.\n"+
-			"Use the other from now on? [y/N, or another path] ", name, found.Found, found.Kept)
+			"Use the other from now on? [y/N, or another path] ", name, found.Where(), found.Kept)
 		here = map[string]string{"y": found.Found, "yes": found.Found, "": found.Kept, "n": found.Kept, "no": found.Kept}
 	case program.Gone:
 		question = fmt.Sprintf("%s was confirmed at %s, which is gone or cannot be executed. Enter confirms the one that the PATH finds, "+
-			"or give another path.\n%[1]s [%[3]s]: ", name, found.Kept, found.Found)
+			"or give another path.\n%s", name, found.Kept, pathQuestion(found))
 	case program.Waiting:
-		question = fmt.Sprintf("%s was found through a relative entry of the PATH. Enter confirms its path, or give another.\n%[1]s [%s]: ",
-			name, found.Found)
+		question = "Enter confirms the path that was found, or give another.\n" + pathQuestion(found)
 	default:
 		return nil
 	}
@@ -48,6 +47,24 @@ func settle(name string) error {
 		return err
 	}
 	return core.ConfirmPrograms(map[string]string{name: path})
+}
+
+// pathQuestion is what is asked about a program that Enter confirms.
+func pathQuestion(found program.Finding) string {
+	shown := found.Found
+	if shown == "" {
+		shown = "not found; Enter goes on without it"
+	}
+	return fmt.Sprintf("%s%s [%s]: ", foundThrough(found), found.Name, shown)
+}
+
+// foundThrough is a line of its own, because the path is shown where the answer goes, and is empty when the entry of the
+// PATH is a whole path.
+func foundThrough(found program.Finding) string {
+	if found.Through == "" {
+		return ""
+	}
+	return found.Name + " was found " + found.Through + ".\n"
 }
 
 // setUp has the programs confirmed before the first project of a host.
@@ -77,11 +94,7 @@ func setUp(label string) error {
 	}
 	chosen := map[string]string{}
 	for _, one := range found {
-		shown := one.Found
-		if shown == "" {
-			shown = "not found; Enter goes on without it"
-		}
-		path, err := ask(one.Name, fmt.Sprintf("%s [%s]: ", one.Name, shown), map[string]string{"": one.Found})
+		path, err := ask(one.Name, pathQuestion(one), map[string]string{"": one.Found})
 		if err != nil {
 			return err
 		}

@@ -113,6 +113,23 @@ func TestAFalsePreCommitThatWasKilledWhileItAskedGitGoesNoFurther(t *testing.T) 
 	}
 }
 
+// The remote is served by a git of its own, which takes nothing of what the one that pushes was given in its arguments.
+func TestNoGitOfATestCleansItsRepositoryNorTheRemote(t *testing.T) {
+	IsolateOnANewHost(t)
+	checkout, remote := NewCheckout(t, ""), filepath.Join(t.TempDir(), "remote.git")
+	Git(t, "", "init", "--quiet", "--bare", remote)
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+
+	Git(t, checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "--message", "one")
+	Git(t, checkout, "push", "--quiet", remote, "HEAD:refs/heads/main")
+
+	content, err := os.ReadFile(trace)
+	if ran := string(content); err != nil || !strings.Contains(ran, "receive-pack") || strings.Contains(ran, "maintenance") || strings.Contains(ran, "gc --auto") {
+		t.Errorf("git ran\n%s\n(%v), want the commit and the push with no cleaning after them", ran, err)
+	}
+}
+
 // A stand-in in front of git is one more process at each start, which the tests pay thousands of times.
 func TestWithNoPlayTheTestAndXPStartTheGitOfTheMachineAndNoStandIn(t *testing.T) {
 	ofTheMachine := pathOfGit(t)
@@ -165,5 +182,20 @@ func TestAHostIsolatedAfterAPlayStartsTheGitOfTheMachine(t *testing.T) {
 
 	if found := gitThatXPStarts(t, home); !program.Same(pathOfGit(t), ofTheMachine) || !program.Same(found.Kept, ofTheMachine) || found.State != program.InUse {
 		t.Errorf("isolated again, the test starts %s, and xp %s (state %d), want %s, in use", pathOfGit(t), found.Kept, found.State, ofTheMachine)
+	}
+}
+
+// Windows looks for a program by its name first in the folder where the test runs, and an entry "." of the PATH makes the
+// other systems do the same.
+func TestAGitOfItsOwnStandsBeforeTheGitOfTheMachineAlsoWhereItIsPutInTheFolderWhereTheTestRuns(t *testing.T) {
+	IsolateOnANewHost(t)
+	want, folder := Git(t, "", "--version"), t.TempDir()
+	t.Chdir(folder)
+	t.Setenv("PATH", "."+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	path := GitOfItsOwn(t, folder)
+
+	if said, err := exec.Command(path, "--version").CombinedOutput(); err != nil || string(said) != want {
+		t.Errorf("%s --version said %q (%v), want %q", path, said, err, want)
 	}
 }

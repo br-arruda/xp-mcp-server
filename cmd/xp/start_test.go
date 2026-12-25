@@ -66,7 +66,7 @@ func TestSyncWarnsOfAStartThatWasLost(t *testing.T) {
 	createStory(t, checkout, "One")
 	on("desk")
 	mustRun(t, checkout, "backlog")
-	back := away(t, remote)
+	back := gittest.TakeAway(t, remote)
 	if stdout, _, status := runBuiltXP(t, checkout, "status", "1", "in_progress"); status != 0 || stdout != "Story 1 of iteration 1 is now in_progress.\n" {
 		t.Errorf("a start offline printed %q with exit status %d", stdout, status)
 	}
@@ -94,7 +94,7 @@ func startedOffline(t *testing.T) (checkout string) {
 	createStory(t, checkout, "One")
 	on("desk")
 	mustRun(t, checkout, "backlog")
-	back := away(t, remote)
+	back := gittest.TakeAway(t, remote)
 	if _, stderr, status := runBuiltXP(t, checkout, "status", "1", "in_progress"); status != 0 {
 		t.Fatal(stderr)
 	}

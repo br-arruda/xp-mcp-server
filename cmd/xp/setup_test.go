@@ -179,7 +179,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 	if system.Windows() {
 		then = confirm + "; if ($?) { xp setup --only hooks --accept-hooks }\n"
 	}
-	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "only with the yes of the person", then)
+	checkSeen(t, printed, 0, 0, "Wrote .pre-commit-config.yaml\n", "gitleaks", "a second longer", "corrected.\nThe hooks were not installed", "only with the yes of the person", then)
 	checkHooksAnswer(t, root, "")
 	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
 	checkSeen(t, stderr, status, 1, "pre-commit was not confirmed", confirm)
@@ -211,6 +211,28 @@ func TestWithoutPreCommitSetupSaysHowToInstallItAndDoesTheRest(t *testing.T) {
 	checkHooksAnswer(t, root, "")
 	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
 	checkSeen(t, stderr, status, 1, "there is no pre-commit on this machine")
+}
+
+func TestAPreCommitOfAnEntryThatIsNotAWholePathIsOfferedWithTheFolderThatTheEntryMeant(t *testing.T) {
+	checkout, root, calls := onANewHostWith(t, goesWell)
+	path := preCommitOf(t)
+	// The git of the host is confirmed there, and the entry names the same folder.
+	entry, err := filepath.Rel(checkout, filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", entry+inWindowsTheFolderOfSh())
+	through := throughAnEntry(entry, filepath.Dir(path))
+
+	printed := mustRun(t, checkout, "setup")
+	_, stderr, status := runXP(t, checkout, "setup", "--accept-hooks")
+
+	checkSeen(t, printed, 0, 0, "pre-commit was found "+through+".\n", program.Flag("pre-commit", path))
+	checkSeen(t, stderr, status, 1, path+" ("+through+")", program.Flag("pre-commit", path))
+	checkCalls(t, calls)
+	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
+	checkSeen(t, seen, status, 0, "pre-commit was found "+through+".\npre-commit ["+path+"]: ", "Installed the hooks on this machine\n")
+	checkHooksAnswer(t, root, "true")
 }
 
 func TestOnWindowsSetupOffersTheHooksAsElsewhereWithALineToPasteThatPowerShellTakes(t *testing.T) {

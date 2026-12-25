@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
 
@@ -40,13 +39,20 @@ func interruptTheCaller(*testing.T) standin.Play {
 }
 
 // runToAFullOutput runs the built xp with its error output, and its output too when both, where every write fails.
+// Only Linux has a device that is full; a file that is open only to be read refuses each write on every system.
 func runToAFullOutput(t *testing.T, checkout string, both bool, args ...string) {
 	t.Helper()
-	redirected := " 2>/dev/full"
-	if both {
-		redirected = " >/dev/full 2>&1"
+	readOnly, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
 	}
-	command := exec.Command("sh", "-c", binary+" "+strings.Join(args, " ")+redirected)
-	command.Dir = checkout
-	_ = command.Run()
+	defer func() { _ = readOnly.Close() }()
+	command := exec.Command(binary, args...)
+	command.Dir, command.Stderr = checkout, readOnly
+	if both {
+		command.Stdout = readOnly
+	}
+	if err := command.Run(); command.ProcessState == nil {
+		t.Fatal(err)
+	}
 }
