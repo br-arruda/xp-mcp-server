@@ -39,6 +39,9 @@ type Outcome struct {
 	// What was changed by hand waits too, and all that is new on the remote is here.
 	ByHand bool
 
+	// This step asked the remote, and all that is new there is here.
+	UpToDate bool
+
 	Arrived, Sent int
 	Concluded     bool
 	// The files that a person has to correct, when a merge was opened.
@@ -267,6 +270,11 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		var lock *os.File
 		if lock, err = s.networkLock(now); err == nil {
 			defer func() { _ = lock.Close() }()
+			// The command that had the lock may have failed meanwhile.
+			if left := s.readState(); !asked && left.isPaused(time.Now()) {
+				at, _ := s.unlocked().position()
+				return Outcome{Waiting: at.ahead, Reason: left.Reason}
+			}
 		}
 	}
 	remote := newAllowance(limit)
@@ -277,7 +285,7 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	out.Waiting = at.ahead
 	out.Renumbered = s.WithCommits(out.Renumbered)
 	if errors.Is(err, errBusy) {
-		if out.Waiting > 0 || asked {
+		if out.Waiting > 0 || now {
 			out.Reason = errBusy.Error()
 		}
 		return out
@@ -358,8 +366,12 @@ func (s Store) receive(remote *allowance, at position, fetches, asked bool, out 
 		return unreached
 	}
 	// What arrived before is joined also when the remote cannot be reached now.
-	if err := s.join(asked, out); err != nil {
-		out.ByHand = out.ByHand && unreached == nil
+	err := s.join(asked, out)
+	out.ByHand = out.ByHand && unreached == nil
+	if fetches {
+		out.UpToDate = unreached == nil && (err == nil || out.ByHand)
+	}
+	if err != nil {
 		return err
 	}
 	return unreached

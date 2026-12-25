@@ -139,10 +139,29 @@ func (w Workspace) placesOf(label string) []config.Place {
 	return w.config.AllOf(w.name())
 }
 
+// refresh passes over what BringNow already brought in this command, or could not.
 func (w Workspace) refresh(places []config.Place) {
 	for _, place := range places {
-		w.exchange(place)
+		if !slices.Contains(w.exchanges.brought, place) {
+			w.exchange(place)
+		}
 	}
+}
+
+func (w Workspace) mayLackWhatIsRemote(place config.Place) bool {
+	return place.Remote != "" && !w.exchanges.last[place].UpToDate
+}
+
+// lookAgain asks each remote that the last step passed over with nothing to say, because another look was recent or
+// another command was at it. It answers whether there was one.
+func (w Workspace) lookAgain(places []config.Place) (looked bool) {
+	for _, place := range places {
+		if w.mayLackWhatIsRemote(place) && w.exchanges.last[place].Reason == "" {
+			w.keep(place, w.storeIn(place).ExchangeNow())
+			looked = true
+		}
+	}
+	return looked
 }
 
 // Remote answers nothing when all is sent and what is here is what the remote has, or when there is none.

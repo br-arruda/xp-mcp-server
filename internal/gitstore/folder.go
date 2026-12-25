@@ -184,9 +184,6 @@ func (w writer) put(file string, seen, wanted content) error {
 			return err
 		}
 	}
-	if now, err := w.look(file); err != nil || !now.is(seen) {
-		return errors.Join(err, errChangedMeanwhile)
-	}
 	look := func() error {
 		now, err := w.look(file)
 		if err == nil && !now.is(seen) {

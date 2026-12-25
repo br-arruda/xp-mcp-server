@@ -14,7 +14,7 @@ This skill is complete by itself. It does not depend on any other XP skill, and 
 ## Starting or resuming
 
 1. Read the project's instructions (`AGENTS.md` or `CLAUDE.md`).
-2. Call `read_backlog`. If the server answers that there is no project, the repository is new to it: see "A new project" in [references/records.md](references/records.md). Tell the user what `problems`, `already_started` and `remote` say, as that file explains. With `waiting_validations`, read them with `criteria: client` and ask the user about each, as "What needs the client" says. Ask too whether each item under `blocked` still is.
+2. Call `read_backlog`. If the server answers that there is no project, the records may still exist elsewhere: follow "A new project" in [references/records.md](references/records.md) before creating one. Tell the user what `problems`, `already_started` and `remote` say, as that file explains. With `waiting_validations`, read them with `criteria: client` and ask the user about each, as "What needs the client" says. Ask too whether each item under `blocked` still is.
 3. Read only what the next activity needs. The project document, the contract, the decisions and the code come in when the table below or the chosen activity asks for them.
 4. Find the work in progress, the last point reached, the authorizations already given and the open decisions that affect the next step. A file that exists is not a file that is complete: tell apart a proposal, a decision, an implementation and a verified result.
 5. Say briefly what you found, what you recommend next and why. Then load the procedure and go on inside what the user authorized.

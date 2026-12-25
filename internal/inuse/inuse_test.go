@@ -161,3 +161,19 @@ func TestOnWindowsAFileThatCannotBeReadEitherIsWaitedForAsLong(t *testing.T) {
 	}
 	checkContent(t, target, "after")
 }
+
+func TestAFileIsNotReplacedBeforeALookThatPassed(t *testing.T) {
+	t.Cleanup(system.Pretend(true))
+	written, target := twoFiles(t)
+	changed, looks := errors.New("changed"), 0
+	err := inuse.Replace(written, target, func() error {
+		if looks++; looks == 1 {
+			return &os.PathError{Op: "open", Path: target, Err: syscall.Errno(32)}
+		}
+		return changed
+	})
+	if !errors.Is(err, changed) || looks != 2 {
+		t.Errorf("Replace() error = %v after %d looks, want what the second look said", err, looks)
+	}
+	checkContent(t, target, "before")
+}

@@ -234,8 +234,31 @@ func TestAConnectionThatHangsIsLeftAfterTheLimitAndTheNextCommandsDoNotWaitForIt
 	}
 }
 
-// holdFor takes a lock of xp in the folder of git, as another command at work, and frees it after a while.
-func holdFor(t *testing.T, h host, file string, hold time.Duration) {
+func TestOfCallsAtOnceOnARemoteThatHangsOnlyOneGoesToItAndTheOthersAnswerWithIt(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	var connections atomic.Int32
+	gittest.BeforeGit(t, "fetch", func(call *standin.Call) standin.Then {
+		connections.Add(1)
+		call.UntilItIsGone()
+		return standin.Exit(1)
+	})
+
+	outcomes := make(chan gitstore.Outcome)
+	for range 3 {
+		go func() { outcomes <- here.ExchangeNow() }()
+	}
+
+	for range 3 {
+		checkSays(t, <-outcomes, 0, "the remote did not answer in 2s")
+	}
+	if connections.Load() != 1 {
+		t.Errorf("they went to the remote %d times, want 1", connections.Load())
+	}
+}
+
+// hold takes a lock of xp in the folder of git, as another command at work.
+func hold(t *testing.T, h host, file string) (free func()) {
 	t.Helper()
 	held, err := os.OpenFile(filepath.Join(h.root, ".git", file), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
@@ -244,10 +267,12 @@ func holdFor(t *testing.T, h host, file string, hold time.Duration) {
 	if err := lock.Take(held, lock.Alone); err != nil {
 		t.Fatal(err)
 	}
-	go func() {
-		time.Sleep(hold)
-		_ = held.Close()
-	}()
+	return func() { _ = held.Close() }
+}
+
+func holdFor(t *testing.T, h host, file string, long time.Duration) {
+	t.Helper()
+	time.AfterFunc(long, hold(t, h, file))
 }
 
 func TestTheLimitOfTheRemoteCountsNeitherTheWorkHereNorTheWaitForALock(t *testing.T) {
@@ -268,6 +293,19 @@ func TestTheLimitOfTheRemoteCountsNeitherTheWorkHereNorTheWaitForALock(t *testin
 	// Each count of commits here takes as long as a loaded machine may.
 	gittest.BeforeGit(t, "rev-list", standin.Take(time.Second))
 	here.mustExchange(t)
+}
+
+func TestWhoWaitedInVainForAnotherCommandAtTheRemoteIsToldSoAlsoWithNothingToSend(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	gitstore.WaitForALockOnly(t, 2*time.Second)
+	defer hold(t, here, "xp-network")()
+
+	out := here.ExchangeNow()
+
+	checkSays(t, out, 0, "another command of xp is at work with the remote now")
+	if out.UpToDate {
+		t.Errorf("ExchangeNow() = %+v, want it not to be taken for a look at the remote", out)
+	}
 }
 
 func TestAFailureOfTheRemoteThatMadeNobodyWaitPausesNothingOnALoadedMachine(t *testing.T) {

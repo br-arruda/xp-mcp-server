@@ -303,6 +303,8 @@ Every machine that shares the records runs the same version of `xp`: an older on
    remote = "git@example.com:acme/records.git"
    ```
 
+   It gets every project of that machine, those to come included. A project to be kept apart takes an entry with a folder and a `remote` of its own, as [Configuration](#configuration) shows, before it is created: `xp` moves no records from one folder to another.
+
 3. On the machine that has the records, run `xp sync`. They go to the remote.
 
 4. On the other, clone the repository of your code and run `xp backlog` in it. The records arrive, and the project is there: do not create it again.
