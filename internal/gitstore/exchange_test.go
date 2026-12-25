@@ -249,6 +249,18 @@ func countFetches(t *testing.T, play standin.Play) *atomic.Int32 {
 	return &fetches
 }
 
+func TestInAPauseThatBeganWithNothingToCorrectAReadingLeavesWhatThePersonIsChanging(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	countFetches(t, hang)
+	checkSays(t, here.Exchange(), 0, "the remote did not answer in 2s")
+	byHand(t, here.root, story, titled("half wri"))
+
+	checkSays(t, here.Exchange(), 0, "the remote did not answer in 2s")
+
+	checkStatus(t, here.root, " M acme/repo/"+story+"\n")
+}
+
 func TestOfCallsAtOnceOnARemoteThatHangsOnlyOneGoesToItAndTheOthersAnswerWithIt(t *testing.T) {
 	here, _, _ := twoHosts(t)
 	gitstore.NetworkTakesOnly(t, 2*time.Second)

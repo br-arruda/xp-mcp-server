@@ -267,8 +267,7 @@ func (s Store) exchangeInTime(now bool) Outcome {
 		if err != nil {
 			return Outcome{Reason: s.said(err)}
 		}
-		// The pause is of the network alone, so what is here is looked at again.
-		if !now && !left.isPaused(time.Now()) && !left.asksForTheNetwork(at, time.Now()) {
+		if left.isPaused(time.Now()) && left.Unreached == "" || !now && !left.asksForTheNetwork(at, time.Now()) {
 			return Outcome{Waiting: at.ahead, Reason: left.Reason, ByHand: left.ByHand}
 		}
 	}
@@ -281,14 +280,17 @@ func (s Store) Sync() Outcome { return s.exchange(syncLimit, true, true) }
 
 func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	remote, paused := newAllowance(limit), state{}
+	var lock *os.File
 	err := s.locked(writer.open)
 	if err == nil {
-		var lock *os.File
-		if lock, err = s.networkLock(now); err == nil {
-			defer func() { _ = lock.Close() }()
-			// The command that had the lock may have failed meanwhile.
-			if left := s.readState(); !asked && left.isPaused(time.Now()) {
-				paused, remote.denied = left, errors.New(cmp.Or(left.Unreached, left.Reason))
+		lock, err = s.networkLock(now && (asked || !s.readState().isPaused(time.Now())))
+		defer func() { _ = lock.Close() }()
+		// The command that had the lock may have failed meanwhile.
+		if left := s.readState(); !asked && left.isPaused(time.Now()) {
+			paused, remote.denied = left, errors.New(cmp.Or(left.Unreached, left.Reason))
+			if left.Unreached == "" || errors.Is(err, errBusy) {
+				at, _ := s.unlocked().position()
+				return Outcome{Waiting: at.ahead, Reason: remote.denied.Error()}
 			}
 		}
 	}
@@ -315,6 +317,10 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	if err = errors.Join(err, lost); err != nil {
 		out.Reason = s.whyNot(err, limit)
 	}
+	// Nothing was learnt of the remote.
+	if lock == nil {
+		return out
+	}
 	left := state{Fetched: time.Now(), Reason: out.Reason, ByHand: out.ByHand}
 	cut, failed := errors.AsType[cutOff](err)
 	if failed {
@@ -324,11 +330,14 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 		left.Stuck = at.mark()
 	} else if _, isHeld := errors.AsType[held](err); isHeld {
 		left.Stuck = at.mark() + at.head
+	} else if failed && remote.denied != nil {
+		// It passes by itself, so it is not for the next command to tell.
+		return out
 	} else if err != nil {
 		left.Fetched, failed = time.Time{}, true
 	}
 	if remote.denied != nil {
-		left.Fetched, left.PausedUntil, left.Unreached = paused.Fetched, paused.PausedUntil, remote.denied.Error()
+		left.Fetched, left.PausedUntil, left.Unreached = paused.Fetched, paused.PausedUntil, paused.Unreached
 	} else if failed && remote.spent() >= slow {
 		left.PausedUntil = time.Now().Add(pause)
 	}

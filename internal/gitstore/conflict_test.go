@@ -70,6 +70,51 @@ func TestWhileAConflictWaitsOnlyOneCommandWaitsForARemoteThatHangsAndEachTellsOf
 	}
 }
 
+func TestAPauseGoesOnAfterACommandThatThePersonKeptFromLookingAtWhatIsHere(t *testing.T) {
+	here, _ := inConflict(t)
+	here.Exchange()
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	fetches := countFetches(t, hang)
+	checkSays(t, here.ExchangeNow(), 1, "story 1 of sample")
+	ends := pauseEnds(t, here)
+	gitstore.WaitForGitOnly(t, 100*time.Millisecond)
+	ofTheirCommit := filepath.Join(here.root, ".git", "index.lock")
+	gittest.WriteFile(t, ofTheirCommit, "")
+	checkSays(t, here.ExchangeNow(), 1, "index.lock")
+	if err := os.Remove(ofTheirCommit); err != nil {
+		t.Fatal(err)
+	}
+
+	checkSays(t, here.ExchangeNow(), 1, "story 1 of sample", "run xp sync to solve it")
+
+	if now := pauseEnds(t, here); fetches.Load() != 1 || now != ends {
+		t.Errorf("they went to the remote %d times, and the pause ends at %s, want once and %s", fetches.Load(), now, ends)
+	}
+}
+
+func TestInAPauseACommandThatFindsAnotherAtItsPlaceTellsAtOnceWhyTheRemoteIsLeftAlone(t *testing.T) {
+	here, _ := inConflict(t)
+	here.Exchange()
+	gitstore.NetworkTakesOnly(t, 2*time.Second)
+	countFetches(t, hang)
+	checkSays(t, here.ExchangeNow(), 1, "story 1 of sample")
+	const limit = 20 * time.Second
+	gitstore.WaitForALockOnly(t, limit)
+	defer hold(t, here, "xp-network")()
+	started := time.Now()
+
+	for _, out := range []gitstore.Outcome{here.Exchange(), here.ExchangeNow()} {
+		checkSays(t, out, 1, "the remote did not answer in 2s")
+		if out.Held != nil {
+			t.Errorf("a change that needs the remote is refused with %v, want it to go on without it", out.Held)
+		}
+	}
+
+	if took := time.Since(started); took >= limit {
+		t.Errorf("they took %v, want no wait for the other command", took)
+	}
+}
+
 func TestInAPauseAMergeThatThePersonEndedByHandIsToldOfNoMore(t *testing.T) {
 	for name, ended := range map[string]struct {
 		by   func(t *testing.T, here host)

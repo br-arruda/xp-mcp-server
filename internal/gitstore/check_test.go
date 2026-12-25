@@ -438,30 +438,36 @@ func TestInAPauseWhatTheHooksHeldIsToldOfNoMoreOnceItIsCorrected(t *testing.T) {
 	}
 }
 
-func TestInAPauseARefusalOfTheHooksIsToldOfAsSoonAsItIsThereAndNoLongerThanThat(t *testing.T) {
-	for name, says := range map[string]string{
-		"that began with nothing refused": "the remote did not answer in 2s",
-		"that began with a refusal":       "false-rule",
-	} {
-		t.Run(name, func(t *testing.T) {
-			here, fetches := withHooksAndARemoteThatHangs(t)
-			if says == "false-rule" {
-				changeByHandWhatTheHooksRefuse(t, here)
-			}
-			checkSays(t, here.ExchangeNow(), 0, says)
+func TestInAPauseThatBeganWithARefusalOfTheHooksANewOneIsToldOfAfterTheFirstIsCorrected(t *testing.T) {
+	here, fetches := withHooksAndARemoteThatHangs(t)
+	changeByHandWhatTheHooksRefuse(t, here)
+	checkSays(t, here.ExchangeNow(), 0, "false-rule")
+	byHand(t, here.root, story, before)
+	checkSays(t, here.ExchangeNow(), 0, "the remote did not answer in 2s")
+	changeByHandWhatTheHooksRefuse(t, here)
 
-			for _, exchange := range []func() gitstore.Outcome{here.Exchange, here.ExchangeNow} {
-				byHand(t, here.root, story, before)
-				checkSays(t, exchange(), 0, "the remote did not answer in 2s")
-				changeByHandWhatTheHooksRefuse(t, here)
-				checkSays(t, exchange(), 0, "false-rule")
-			}
+	checkSays(t, here.ExchangeNow(), 0, "false-rule")
 
-			if fetches.Load() != 1 {
-				t.Errorf("they went to the remote %d times, want 1", fetches.Load())
-			}
-		})
+	if fetches.Load() != 1 {
+		t.Errorf("they went to the remote %d times, want 1", fetches.Load())
 	}
+}
+
+func TestInAPauseAFailureHereThatPassedIsToldOfNoMore(t *testing.T) {
+	here, _ := withHooksAndARemoteThatHangs(t)
+	changeByHandWhatTheHooksRefuse(t, here)
+	checkSays(t, here.ExchangeNow(), 0, "false-rule")
+	var passed atomic.Bool
+	gittest.BeforeGit(t, "status", func(call *standin.Call) standin.Then {
+		if passed.Load() {
+			return standin.GoOn
+		}
+		return standin.Fail("it failed once\n", 1)(call)
+	})
+	checkSays(t, here.ExchangeNow(), 0, "it failed once")
+	passed.Store(true)
+
+	checkSays(t, here.Exchange(), 0, "false-rule")
 }
 
 func TestAfterAPauseTheRemoteIsTriedAgainAndARefusalOfTheHooksThatWasCorrectedIsToldOfNoMore(t *testing.T) {
