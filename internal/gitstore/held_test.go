@@ -182,6 +182,25 @@ func TestAWriteThatIsRefusedSaysWhichProcessHoldsTheLockSinceWhenAndWhatItDoes(t
 	}
 }
 
+func TestAWriteThatIsRefusedDoesNotSayThatAProcessThatEndedStartedWhatHoldsTheLock(t *testing.T) {
+	store, root := sample(t)
+	gitstore.WaitForALockOnly(t, 50*time.Millisecond)
+	ended := exec.Command(os.Args[0], "-test.run=^$")
+	if err := ended.Run(); err != nil {
+		t.Fatal(err)
+	}
+	defer hold(t, host{store, root}, "xp-lock")()
+	signature := fmt.Sprintf(`{"Process":%d,"Since":"2026-12-01T10:00:00Z","Command":"xp edit","Project":"acme/repo/sample"}`, ended.Process.Pid)
+	if err := os.WriteFile(filepath.Join(root, ".git", "xp-lock"), []byte(signature), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := write(store, "another", story, titled("b"))
+
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample), which took the lock", ended.Process.Pid),
+		"ended, and what holds it now is something that it started, such as a git or a hook, or an xp of an earlier release")
+}
+
 func TestTheExchangeOfWhatOnlyReadsIsPassedOverWhileAnotherHoldsTheLockAndTheReadingWaitsNoMore(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	mustWrite(t, there.Store, "change", story, titled("there"))

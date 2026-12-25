@@ -58,8 +58,8 @@ func (h Held) who() string {
 	}
 	since := h.by.Since.Local().Format("2006-01-02 15:04")
 	if h.byEnded {
-		return fmt.Sprintf("%v, which took the lock of the records in %s at %s, ended, and something that it started, "+
-			"such as a git or a hook, still works and holds it", h.by, h.root, since)
+		return fmt.Sprintf("%v, which took the lock of the records in %s at %s, ended, and what holds it now is "+
+			"something that it started, such as a git or a hook, or an xp of an earlier release", h.by, h.root, since)
 	}
 	return fmt.Sprintf("%v has held the lock of the records in %s since %s", h.by, h.root, since)
 }
