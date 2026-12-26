@@ -23,7 +23,7 @@ A rule that contradicts an active one is not one of these options: show the two 
 
 ## Writing
 
-Write only what the person chose or wrote; without an answer, nothing. A rule that they wrote in the answer is first compared with the active ones, as the others were. Each goes in its section, in the style of the rules already there, with its source: the decision of the person and its day, or the ADR that holds it. An active rule that was replaced or left out is revoked, never erased.
+Write only what the person chose or wrote; without an answer, nothing. A rule that they wrote in the answer is first compared with the active ones, as the others were. Each goes in its section, in the style of the rules already there, with its source. An active rule that was replaced or left out is revoked.
 
 Make one commit of it all, in the way the project commits: its branch, its hooks, the form of its messages. Only the contract goes in it, whatever else changed in the tree; when the contract already had changes that were not committed, ask before you include them. A contract that the settings keep outside the repository of the code has no commit.
 

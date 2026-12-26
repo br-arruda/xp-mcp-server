@@ -161,6 +161,7 @@ func assertTheSkillIsInstalled(t *testing.T, installed, name string) {
 		if name != "xp" && strings.HasSuffix(path, ".md") {
 			want = bytes.ReplaceAll(want, []byte("`xp-writer`"), []byte("`"+name+"-writer`"))
 			want = bytes.ReplaceAll(want, []byte("`xp-reviewer`"), []byte("`"+name+"-reviewer`"))
+			want = bytes.ReplaceAll(want, []byte("`xp-contract`"), []byte("`"+name+"-contract`"))
 		}
 		if got, err := os.ReadFile(filepath.Join(installed, path)); err != nil || !bytes.Equal(got, want) {
 			t.Errorf("the installed %s differs from the skill the binary carries (%v)", path, err)

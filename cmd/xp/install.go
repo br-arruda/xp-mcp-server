@@ -377,7 +377,7 @@ func writeSkill(installed, name string) error {
 	if err := copySkill(installed, carried); err != nil {
 		return err
 	}
-	if err := nameTheAgents(installed, name); err != nil {
+	if err := nameWhatTheSkillCalls(installed, name); err != nil {
 		return err
 	}
 	skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md"))
@@ -416,13 +416,14 @@ func writeSmallSkill(installed, skill, suffix string) error {
 	return os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644)
 }
 
-// nameTheAgents gives the agents the skill names the names installAgents writes them under, which start
-// with the name of the skill.
-func nameTheAgents(installed, name string) error {
+// nameWhatTheSkillCalls gives the agents and the small skill that the skill names the names they are installed under,
+// which start with the name of the skill.
+func nameWhatTheSkillCalls(installed, name string) error {
 	if name == defaultSkillName {
 		return nil
 	}
-	named := strings.NewReplacer("`xp-writer`", "`"+name+"-writer`", "`xp-reviewer`", "`"+name+"-reviewer`")
+	named := strings.NewReplacer("`xp-writer`", "`"+name+"-writer`", "`xp-reviewer`", "`"+name+"-reviewer`",
+		"`xp"+contractSuffix+"`", "`"+name+contractSuffix+"`")
 	return filepath.WalkDir(installed, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".md" {
 			return err

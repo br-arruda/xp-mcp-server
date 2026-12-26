@@ -92,6 +92,17 @@ func TestEachSmallSkillIsNamedAsItsFolderAndDescribed(t *testing.T) {
 	}
 }
 
+func TestTheSkillCallsTheOneOfTheContractAtTheSecondCorrectionOfTheSameBehaviour(t *testing.T) {
+	for file, paragraph := range paragraphs(t, skillFolder) {
+		for line := range strings.SplitSeq(paragraph, "\n") {
+			if file == "SKILL.md" && strings.Contains(line, "`xp-contract`") && strings.Contains(line, "the same behaviour a second time") {
+				return
+			}
+		}
+	}
+	t.Error("SKILL.md does not say to use `xp-contract` when the user corrects the same behaviour a second time")
+}
+
 func TestEachSmallSkillCitesOnlyToolsOfTheServerAndTheOnesThatItNeeds(t *testing.T) {
 	registered := registeredTools(t)
 
