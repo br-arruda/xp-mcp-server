@@ -67,3 +67,24 @@ func TestTheBacklogIsSortedAcrossTheIterationsByTheColumnsInTheOrderGiven(t *tes
 		}
 	}
 }
+
+func TestTheListsOfItemsAreSortedByTheSameColumnsAsTheBacklog(t *testing.T) {
+	checkout := projectWithTwoIterations(t)
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--priority", "insane", "Five")
+	mustRun(t, checkout, "status", "--reason", "Not wanted", "5", "discarded")
+
+	for given, want := range map[string]string{
+		"priority": "2 5 4 1 3", "iteration,priority": "5 1 3 2 4", "status,iteration,priority": "4 1 3 2 5", "created": "1 2 3 4 5", "title": "5 4 1 3 2",
+	} {
+		for format, pattern := range map[string]string{"text": `(?m)^\| (\d) `, "csv": `(?m)^(\d),`, "tsv": `(?m)^(\d)\t`, "json": `"number": (\d)`, "yaml": `number: (\d)`} {
+			printed := mustRun(t, checkout, "list", "items", "--sort", given, "--output", format)
+
+			if got := numbersFoundIn(printed, pattern); got != want {
+				t.Errorf("xp list items --sort %s --output %s printed %s, want the order %s", given, format, printed, want)
+			}
+		}
+	}
+	if printed := mustRun(t, checkout, "list", "stories", "--sort", "priority", "--only", "acceptance_criteria"); numbersFoundIn(printed, `(?m)^# Story (\d)`) != "2 5 4 1 3" {
+		t.Errorf("xp list stories --sort priority --only acceptance_criteria printed %s, want the order 2 5 4 1 3", printed)
+	}
+}

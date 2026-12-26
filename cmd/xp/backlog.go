@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -108,6 +109,10 @@ func (o *sortOrder) Set(value string) error {
 	return nil
 }
 
+func sortFlag(flags *flag.FlagSet, order *sortOrder, inWhat string) {
+	flags.Var(order, "sort", "`columns` to sort by, such as status,iteration,priority, "+inWhat+": "+columnNames())
+}
+
 func columnNames() string {
 	names := make([]string, len(columns))
 	for n, c := range columns {
@@ -118,17 +123,28 @@ func columnNames() string {
 }
 
 func (o sortOrder) sort(items []core.BacklogItem) {
+	if len(o) > 0 {
+		slices.SortStableFunc(items, o.compare)
+	}
+}
+
+func (o sortOrder) sortListed(items []core.ListedItem) {
 	if len(o) == 0 {
 		return
 	}
-	slices.SortStableFunc(items, func(a, b core.BacklogItem) int {
-		for _, column := range o {
-			if order := column.compare(a, b); order != 0 {
-				return order
-			}
+	inBacklog := func(item core.ListedItem) core.BacklogItem {
+		return core.BacklogItem{ItemLine: item.ItemLine, Type: item.Type, Priority: item.Priority, CreatedAt: item.CreatedAt, Iteration: item.Iteration}
+	}
+	slices.SortStableFunc(items, func(a, b core.ListedItem) int { return o.compare(inBacklog(a), inBacklog(b)) })
+}
+
+func (o sortOrder) compare(a, b core.BacklogItem) int {
+	for _, column := range o {
+		if order := column.compare(a, b); order != 0 {
+			return order
 		}
-		return byNumber(a, b)
-	})
+	}
+	return byNumber(a, b)
 }
 
 // typeFilter is the type of the only items to show; with none, every type is shown.

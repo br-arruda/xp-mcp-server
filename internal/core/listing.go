@@ -390,6 +390,8 @@ type ListedItem struct {
 	Priority  string `json:"priority"`
 	Iteration int    `json:"iteration"`
 	Status    string `json:"status"`
+	// Only a sorted list looks at it.
+	CreatedAt string `json:"-"`
 	// Only of a search: where one of the words was found.
 	Line string `json:"line,omitempty"`
 	ChosenSections
@@ -460,7 +462,7 @@ func (w Workspace) list(project records.Project, items []records.Item, only stri
 	listed := make([]ListedItem, len(items))
 	for n, item := range items {
 		listed[n] = ListedItem{
-			ItemLine: plan.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status,
+			ItemLine: plan.line(item), Type: item.Type, Priority: priorityOf(item), Iteration: item.Iteration, Status: item.Status, CreatedAt: item.CreatedAt,
 		}
 	}
 	if only == "" {
