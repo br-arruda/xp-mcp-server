@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 
@@ -265,7 +264,7 @@ func commandOfThisProgram() string {
 	if err != nil {
 		return startedAs
 	}
-	if found, err := exec.LookPath(startedAs); err == nil && isSameFile(found, called) {
+	if found, err := program.LookPath(startedAs); err == nil && isSameFile(found, called) {
 		return startedAs
 	}
 	return called
@@ -280,8 +279,8 @@ func isSameFile(one, other string) bool {
 	return err == nil && os.SameFile(first, second)
 }
 
-func inPath(program string) bool {
-	_, err := exec.LookPath(program)
+func inPath(name string) bool {
+	_, err := program.LookPath(name)
 	return err == nil
 }
 
