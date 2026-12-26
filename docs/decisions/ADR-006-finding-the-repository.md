@@ -1,4 +1,4 @@
-# ADR-006 — Finding the repository, and staying out of its files
+# ADR-006 — Finding the repository, and writing nothing in it
 
 **Date:** 2026-12-13
 
@@ -24,7 +24,7 @@ The question is: **how does xp know which repository a session is about?**
 
 xp takes the folder where it started, asks git for the top of that checkout and for its `origin`, and with the `origin` finds the records, whose folder has the names of the organization and of the repository that are in that address (ADR-007). A server does this until it finds a repository, and then keeps it while it runs. It asks again only after it refused a project whose record names another repository than the `origin` does, since the way on may be to correct the `origin`.
 
-**Seeing one checkout is enough, because xp writes nothing in it.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So neither the server nor the command line writes them. The server reads only the ones that govern the code, when they live there (ADR-002): the document of the project, the decisions and the contract, the rules that every agent follows. Since they may say something else in another worktree, its answer says from which folder and branch they were read. The command line reads those of the checkout where the user is, and `xp setup` reads there also how the assistants and mise, a program that installs tools, are configured, to tell the user what is missing for them to find xp. Of each of these documents the server answers a path relative to the root of the repository, and the assistant, which knows where it is, resolves it there, to change the file or to read the one of its own worktree. That is why the server does not have to start again when the session changes worktree.
+**Seeing one checkout is enough, because xp writes nothing in it.** The session may be in another worktree than the one where the server was born, and a server that wrote in the files of the code would write in the wrong one. So neither the server nor the command line writes them. The server reads only the ones that govern the code, when they live there (ADR-002): the document of the project, the decisions and the contract, the rules that every agent follows. Since they may say something else in another worktree, its answer says from which folder and branch they were read. The command line reads those of the checkout where the user is, also to check the form of the decisions (ADR-013), and `xp setup` reads there also how the assistants and mise, a program that installs tools, are configured, to tell the user what is missing for them to find xp. Of each of these documents the server answers a path relative to the root of the repository, and the assistant, which knows where it is, resolves it there, to change the file or to read the one of its own worktree. That is why the server does not have to start again when the session changes worktree.
 
 **Without an `origin` there is no answer, and xp invents none.** It refuses, says what is missing and creates nothing. An `origin` that cannot name a repository is refused too, without being shown, because an address may have a credential in it.
 
@@ -42,4 +42,4 @@ xp takes the folder where it started, asks git for the top of that checkout and 
 - **2026-12-17:** the git of the checkout is also asked whether what looks like a commit, in the text of an item of the backlog, is one.
 - **2026-12-21:** the folder of the user on Windows is the one that git and the assistants use there.
 - **2026-12-23:** the text is led by the question that it answers.
-- **2026-12-25:** the server asks for the `origin` again after it refused a project of another repository; it reads the documents that govern the code, which before it did not, and says from where.
+- **2026-12-25:** the server asks for the `origin` again after it refused a project of another repository; it reads the documents that govern the code, which before it did not, and says from where; another title.

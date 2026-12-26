@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — extends ADR-003. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-003. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -24,7 +24,7 @@ A command is `xp <verb> [type] [flags] <number>`, and reads as a sentence: `xp s
 
 **The type is said when the number alone would not tell.** That is when there is no number yet, in `create` and `list`, and for an iteration, whose numbers are apart. For the other records it may be left out, and when it is given it is checked.
 
-**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show` and changed with `edit`; a bug is one more type of `create`, and flags of `edit` mark an acceptance criterion as met, or an item as blocked by something outside the backlog. So the user learns a few verbs once. The exceptions act on no single record: `backlog`, `sync`, `check`, `setup`.
+**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show` and changed with `edit`; a bug is one more type of `create`, and flags of `edit` mark an acceptance criterion as met, or an item as blocked by something outside the backlog. So the user learns a few verbs once. The exceptions act on no single record: `backlog`, `search`, `sync`, `check`, `setup`.
 
 **Nothing that the user wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer that a script or an assistant would not give. xp asks only a person at a terminal, and in few cases. `create story` with nothing after it opens a form. A command that writes asks which `git` to use when the one that the user had confirmed is gone, or when the `PATH` now finds another (ADR-014).
 
@@ -42,3 +42,4 @@ A command is `xp <verb> [type] [flags] <number>`, and reads as a sentence: `xp s
 - **2026-12-16:** records are named by their number; before, by a label that the user chose.
 - **2026-12-17:** `show` prints a record whole, and `show text`, so alike that a person had to guess between the two, is gone; what is read is markdown.
 - **2026-12-23:** the text is led by the question that it answers; what each command takes is in its help, and how the text is shown in `docs/design/`.
+- **2026-12-25:** `search`, which finds the items by their words, is one more verb that acts on no single record.

@@ -36,7 +36,7 @@
 - **Nothing done by hand is overwritten with no commit: right before a write, ask git about the very paths it touches, and refuse when one has a change that was not committed.** _Source: ADR-008-writing-the-records_
 - **A file that cannot be read whole hides no other: show what could be read, and say the file, the line and what to correct.** _Source: ADR-004-records-as-files-in-git_
 - **What contradicts in files that can be read is shown as a problem too, but refuses no write and holds back no commit: the write may be what corrects it.** _Source: ADR-008-writing-the-records_
-- **The server never reads or writes files of the repository of the code; for a destination inside it, it returns a path relative to its root.** _Source: ADR-006-finding-the-repository_
+- **The server never writes files of the repository of the code, and reads there only the project document, the decisions and the contract, saying from which folder and branch; for a destination inside it, it returns a path relative to its root.** _Source: ADR-006-finding-the-repository_
 
 ## Convention
 
