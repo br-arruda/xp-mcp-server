@@ -82,7 +82,7 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
-	err = w.storeOf(label).Write(label, func(tree fs.FS) (gitstore.Change, error) {
+	err = w.storeOf(label).Create(label, func(tree fs.FS) (gitstore.Change, error) {
 		if isProject(tree, label) {
 			return gitstore.Change{}, w.checkBelongs(records.ReadProject(tree, label))
 		}

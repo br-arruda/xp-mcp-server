@@ -135,6 +135,12 @@ func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testi
 		{Iteration: 1, Status: "done", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 2, Title: "Done", State: "done"}},
 		{Iteration: 2, Status: "pending", Type: "story", Priority: "normal", ItemLine: core.ItemLine{Number: 1, Title: "Later", State: "ready"}},
 	}}
+	for n := range min(len(all.Items), len(want.Items)) {
+		if all.Items[n].CreatedAt == "" {
+			t.Errorf("the item %d of the list has no date of creation", all.Items[n].Number)
+		}
+		want.Items[n].CreatedAt = all.Items[n].CreatedAt
+	}
 	if err != nil || !reflect.DeepEqual(all, want) {
 		t.Errorf("ReadItems() = %+v, %v, want %+v", all, err, want)
 	}

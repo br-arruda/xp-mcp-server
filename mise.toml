@@ -1,5 +1,7 @@
 # CI installs these only as `mise.lock` names them, by address and checksum, so a version changed here goes
 # with `mise lock golangci-lint goreleaser nu svu`. A bare `mise lock` would also write a lock for `xp`.
+# The jobs that install no other tool take nushell without mise, at the version that `NUSHELL` says in
+# `.github/workflows/ci.yml`: a test fails when it is not the one here.
 [tools]
 golangci-lint = "2.16.0"
 goreleaser = "2.20.6"

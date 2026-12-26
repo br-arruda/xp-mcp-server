@@ -6,18 +6,26 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
-// readOnly has the system refuse to change what is in the folder, until the end of the test or the function it answers.
-func readOnly(t *testing.T, folder string) (writable func()) {
+func notAsRoot(t *testing.T) {
 	t.Helper()
 	if os.Geteuid() == 0 {
 		t.Skip("root writes anywhere")
 	}
+}
+
+// readOnly has the system refuse to change what is in the folder, until the end of the test or the function it answers.
+func readOnly(t *testing.T, folder string) (writable func()) {
+	t.Helper()
+	notAsRoot(t)
 	chmod(t, folder, 0o500)
 	writable = func() { _ = os.Chmod(folder, 0o700) }
 	t.Cleanup(writable)
@@ -140,4 +148,43 @@ func TestALockOfGitThatTheSystemDoesNotLetXPTakeAwayIsNamed(t *testing.T) {
 	err := write(store, "change", story, before+"more\n")
 
 	checkRefusedBySystem(t, err, lock+" could not be changed")
+}
+
+func TestWhatTheSystemRefusesInTheFolderOfTheCommitIsNamed(t *testing.T) {
+	for name, when := range map[string]int32{
+		// A person took the right to write away while the hooks ran.
+		"when the texts are laid": 2,
+		// A killed command left there what cannot be removed.
+		"when what is left there is taken away": 0,
+	} {
+		t.Run(name, func(t *testing.T) {
+			// A test is skipped only from its own goroutine, and not from the one of the stand-in.
+			notAsRoot(t)
+			store, root, _ := withHooks(t)
+			byHand(t, root, story, before+"by hand\n")
+			folder := filepath.Join(root, ".git", "xp-commit")
+			writable := func() {}
+			if when == 0 {
+				gittest.WriteFile(t, filepath.Join(folder, "acme", "a.md"), "a")
+				writable = readOnly(t, filepath.Join(folder, "acme"))
+			}
+			var asked atomic.Int32
+			// It is asked what the commit has right before the texts are laid, in the turn before the hooks and in the one after.
+			gittest.BeforeGit(t, "ls-tree -r", func(*standin.Call) standin.Then {
+				if asked.Add(1) == when {
+					writable = readOnly(t, filepath.Dir(folder))
+				}
+				return standin.GoOn
+			})
+
+			err := write(store, "other", secondStory, before)
+
+			checkRefusedBySystem(t, err, folder+" could not be changed")
+			checkContent(t, root, story, before+"by hand\n")
+			writable()
+			mustWrite(t, store, "other", secondStory, before)
+			checkCommits(t, root, "other A "+secondStory, "sample it01: S001 changed by hand M "+story)
+			checkStatus(t, root, "")
+		})
+	}
 }

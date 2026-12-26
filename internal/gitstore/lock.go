@@ -54,19 +54,44 @@ func GiveUpOnTheLockAfter(limit time.Duration) (restore func()) {
 	return func() { lockLimit = usual }
 }
 
-// The system frees the lock when the last process that holds the file ends, killed or not.
-func (s Store) takeLock(flags int, mode lock.Mode) (*os.File, error) {
-	file, err := os.OpenFile(s.git(lockFile), flags, 0o600)
+// takeAlone signs the lock, for who waits for it.
+func (s Store) takeAlone(file string) (*os.File, error) {
+	if err := os.MkdirAll(s.git(), 0o700); err != nil {
+		return nil, inuse.Refused(s.git(), err)
+	}
+	held, err := s.takeLock(file, os.O_RDWR|os.O_CREATE, lock.Alone)
+	if err != nil {
+		return nil, inuse.Refused(s.git(file), err)
+	}
+	s.sign(held)
+	return held, nil
+}
+
+func letGo(held *os.File) error {
+	_ = held.Truncate(0)
+	return held.Close()
+}
+
+// The locks are taken in one order, so that no two commands wait for each other: the one of the network, the one of a
+// project and the one of the records. The system frees a lock when the last process that holds the file ends, killed or
+// not.
+func (s Store) takeLock(name string, flags int, mode lock.Mode) (*os.File, error) {
+	file, err := os.OpenFile(s.git(name), flags, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	limit := s.met.limit(s.root)
-	for deadline := time.Now().Add(limit); ; time.Sleep(retryTime) {
-		isLast := !time.Now().Before(deadline)
+	turn := s.turn
+	if turn == nil {
+		turn = newAllowance(s.met.limit(s.root))
+	}
+	left, stop := turn.spend()
+	defer stop()
+	for ; ; time.Sleep(retryTime) {
+		isLast := left.Err() != nil
 		var held Held
 		// Before the last try, so that nobody is told of one that ended and let the lock go.
 		if isLast {
-			held = s.heldAfter(limit)
+			held = s.heldAfter(name, turn.limit)
 		}
 		err := lock.Try(file, mode)
 		if err == nil {
@@ -218,7 +243,10 @@ func worksIn(git process, root string) bool {
 	at := filepath.Join("/proc", fmt.Sprint(git.id))
 	folder, _ := os.Readlink(filepath.Join(at, "cwd"))
 	arguments, _ := os.ReadFile(filepath.Join(at, "cmdline"))
-	return folder == root || strings.HasPrefix(folder, root+"/") || names(arguments, root)
+	// The hooks of another project, which run meanwhile, look at a repository apart that is inside this one.
+	checks := filepath.Join(root, ".git", checkFolder)
+	isInside := folder == root || strings.HasPrefix(folder, root+"/") && !strings.HasPrefix(folder, checks)
+	return isInside || names(bytes.ReplaceAll(arguments, []byte(checks), nil), root)
 }
 
 // names tells whether the text has the path of the folder, and not only as a part of the path of another. Any letter that

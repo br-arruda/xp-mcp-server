@@ -17,6 +17,14 @@ import (
 var mainWithAHome = regexp.MustCompile(`(?s)\nfunc TestMain\(.*standin\.(Main|During)\(`)
 
 func TestEveryPackageWhoseTestsCanStartAProgramRunsThemInAHomeMadeUp(t *testing.T) {
+	// go keeps the result until a folder that the test itself read changes, and what go list reads does not count.
+	readFolder := func(folder string) {
+		if _, err := os.ReadDir(folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readFolder("..")
+	readFolder(filepath.Join("..", "..", "cmd"))
 	for _, system := range []string{"linux", "darwin", "windows"} {
 		// From the root of the repository go would run this test again whenever a file is created there, as the CI does.
 		list := standin.Go("list", "-test", "-json=ForTest,Dir,GoFiles,Deps", "github.com/br-arruda/xp-mcp-server/...")
@@ -38,6 +46,7 @@ func TestEveryPackageWhoseTestsCanStartAProgramRunsThemInAHomeMadeUp(t *testing.
 			} else if err != nil {
 				t.Fatal(err)
 			}
+			readFolder(tested.Dir)
 			if tested.ForTest == "" || !slices.Contains(tested.Deps, "os/exec") {
 				continue
 			}

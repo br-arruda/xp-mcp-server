@@ -35,8 +35,7 @@ What is outside `<` and `>` is in every ADR exactly so, its names in the languag
 **No ADRs** is a rule under "Convention" in the [contract](contract.md), with the day, and the reason if the user gives one. No ADR is created to say it, and an architecture without "Recorded decisions" gets none. Where there are ADRs, they and that index stay, and the status of the one about ADRs, if any, says that they were given up, and names the contract.
 
 ```markdown
-- **Write no ADR and propose none.**
-  _Source: owner's decision YYYY-MM-DD: <reason>_
+- **Write no ADR and propose none.** _Source: owner's decision YYYY-MM-DD: <reason>_
 ```
 
 ## Writing one

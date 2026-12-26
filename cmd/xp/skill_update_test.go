@@ -79,11 +79,17 @@ func TestTheFirstCommandOfAnotherBuildInstallsAgainTheSkillAndItsAgentsWithTheir
 		t.Run(earlier.update, func(t *testing.T) {
 			home := gittest.IsolateOnANewHost(t)
 			installedByAnEarlierBuild(t, home, earlier.name, earlierBuild, earlier.update)
+			// The builds before the contract skill installed none.
+			for _, folder := range []string{".agents", ".claude"} {
+				if err := os.RemoveAll(filepath.Join(home, folder, "skills", earlier.name+"-contract")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			asTheNextRelease(t)
 
 			_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-			line := "xp: Updated the skill \"" + earlier.name + "\", its backlog skill \"" + earlier.name + "-backlog\" and its agents, which were of xp " + earlierBuild + ", to xp " + thisBuild + "\n"
+			line := "xp: Updated the skill \"" + earlier.name + "\", the small skills \"" + earlier.name + "-backlog\" and \"" + earlier.name + "-contract\" and its agents, which were of xp " + earlierBuild + ", to xp " + thisBuild + "\n"
 			if strings.Count(stderr, line) != 1 {
 				t.Errorf("xp list projects after an update: error output %q, want the line %q once", stderr, line)
 			}
@@ -98,11 +104,13 @@ func TestTheFirstCommandOfAnotherBuildInstallsAgainTheSkillAndItsAgentsWithTheir
 				t.Errorf("the marker of the skill holds %q (%v), want %s", marker, err, thisBuild)
 			}
 			assertTheAgentsAreOf(t, home, earlier.name, thisBuild)
-			if marker, err := os.ReadFile(filepath.Join(installed+"-backlog", ".installed-by-xp")); err != nil || string(marker) != thisBuild+"\n" {
-				t.Errorf("the marker of the backlog skill holds %q (%v), want %s", marker, err, thisBuild)
-			}
-			if backlog, err := os.ReadFile(filepath.Join(installed+"-backlog", "SKILL.md")); err != nil || string(backlog) != backlogSkillOf(t, "xp", earlier.name) {
-				t.Errorf("the backlog skill installed again (%v) is\n%s\nwant it named after the skill, with the server named xp", err, backlog)
+			for _, ending := range smallSkills {
+				if marker, err := os.ReadFile(filepath.Join(installed+ending, ".installed-by-xp")); err != nil || string(marker) != thisBuild+"\n" {
+					t.Errorf("the marker of the skill %s holds %q (%v), want %s", earlier.name+ending, marker, err, thisBuild)
+				}
+				if small, err := os.ReadFile(filepath.Join(installed+ending, "SKILL.md")); err != nil || string(small) != smallSkillOf(t, "xp", earlier.name, ending) {
+					t.Errorf("the skill %s installed again (%v) is\n%s\nwant it named after the skill, with the server named xp", earlier.name+ending, err, small)
+				}
 			}
 			if _, again, _ := runXP(t, t.TempDir(), "list", "projects"); strings.Contains(again, "Updated the skill") {
 				t.Errorf("the next command said again %q", again)
@@ -196,7 +204,7 @@ func TestASkillOfAnotherBuildWhoseLinkXPDidNotMakeIsLeftWithItsAgentsAndTheLineS
 
 	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-	line := "xp: the skill \"xp\", its backlog skill \"xp-backlog\" and its agents are of xp " + earlierBuild + ", and were not installed again: " + link + " is a folder that xp did not install"
+	line := "xp: the skill \"xp\", the small skills \"xp-backlog\" and \"xp-contract\" and its agents are of xp " + earlierBuild + ", and were not installed again: " + link + " is a folder that xp did not install"
 	if !strings.Contains(stderr, line) || !strings.Contains(stderr, "--skill-name <name> installs the skill under another name\n") {
 		t.Errorf("xp list projects: error output %q, want %q and how to install it under another name", stderr, line)
 	}
@@ -246,8 +254,8 @@ func TestCommandsRunAtOnceAfterAnUpdateInstallTheSkillAgainOnceAndLeaveItWhole(t
 		if marker, err := os.ReadFile(filepath.Join(installed, "xp", ".installed-by-xp")); err != nil || !strings.HasPrefix(string(marker), "0.9.0 ") {
 			t.Errorf("trial %d: the marker of the skill holds %q (%v), want xp 0.9.0", trial, marker, err)
 		}
-		if folders := foldersIn(t, installed); !slices.Equal(folders, []string{"xp", "xp-backlog"}) {
-			t.Errorf("trial %d: the folder of the skills holds the folders %v, want only the skill xp and its backlog skill", trial, folders)
+		if folders := foldersIn(t, installed); !slices.Equal(folders, foldersOfTheSkill("xp")) {
+			t.Errorf("trial %d: the folder of the skills holds the folders %v, want only the skill xp and its small skills", trial, folders)
 		}
 	}
 }
@@ -273,7 +281,7 @@ func TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextC
 
 	_, stderr, _ := runBuiltXPAt(t, newer, "backlog")
 
-	line := "xp: Updated the skill \"xp\", its backlog skill \"xp-backlog\" and its agents, which were of xp 0.8.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), " +
+	line := "xp: Updated the skill \"xp\", the small skills \"xp-backlog\" and \"xp-contract\" and its agents, which were of xp 0.8.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), " +
 		"to xp 0.9.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)\n"
 	if !strings.Contains(stderr, line) {
 		t.Errorf("xp 0.9.0 backlog: error output %q, want %q", stderr, line)
@@ -306,18 +314,20 @@ func TestOnWindowsTheNextCommandReplacesACopyOfTheSkillThatIsBehindTheOneOfTheAg
 	t.Cleanup(system.Pretend(true))
 	installed, copied := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
 	mustInstall(t, "setup", "--only", "skill")
-	for _, place := range []string{copied, copied + "-backlog"} {
+	for _, place := range []string{copied, copied + "-backlog", copied + "-contract"} {
 		mustWrite(t, filepath.Join(place, ".installed-by-xp"), earlierBuild+"\n")
 	}
 	mustWrite(t, filepath.Join(copied, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
 
 	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-	if !strings.Contains(stderr, "xp: Updated the skill \"xp\", its backlog skill \"xp-backlog\" and its agents, which were of xp "+earlierBuild) {
+	if !strings.Contains(stderr, "xp: Updated the skill \"xp\", the small skills \"xp-backlog\" and \"xp-contract\" and its agents, which were of xp "+earlierBuild) {
 		t.Errorf("xp list projects: error output %q, want the copy of the skill updated", stderr)
 	}
 	assertTheSkillIsAlsoAt(t, installed, copied)
-	assertTheSkillIsAlsoAt(t, installed+"-backlog", copied+"-backlog")
+	for _, ending := range smallSkills {
+		assertTheSkillIsAlsoAt(t, installed+ending, copied+ending)
+	}
 	if _, stderr, _ := runXP(t, t.TempDir(), "list", "projects"); strings.Contains(stderr, "Updated") {
 		t.Errorf("the next command again says %q, want nothing", stderr)
 	}

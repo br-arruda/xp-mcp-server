@@ -135,8 +135,8 @@ func TestOnWindowsANewSkillThatAnotherProgramHoldsForAMomentStillTakesItsPlace(t
 	if skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md")); err != nil || !strings.HasPrefix(string(skill), "---\nname: xp-backlog\n") {
 		t.Errorf("the backlog skill holds %.40q (%v), want the one of this build", skill, err)
 	}
-	if folders := foldersIn(t, filepath.Dir(installed)); !slices.Equal(folders, []string{"xp", "xp-backlog"}) {
-		t.Errorf("the folder of the skills holds the folders %v, want only the skill and its backlog skill", folders)
+	if folders := foldersIn(t, filepath.Dir(installed)); !slices.Equal(folders, foldersOfTheSkill("xp")) {
+		t.Errorf("the folder of the skills holds the folders %v, want only the skill and its small skills", folders)
 	}
 }
 
@@ -254,7 +254,7 @@ func TestOnWindowsTheUpdateOfTheNextCommandStoppedByAnOpenSkillSaysWhatItUpdated
 	asTheNextRelease(t)
 	copied := filepath.Join(home, ".claude", "skills", "xp")
 	// The copies are of the earlier build too, as it wrote them.
-	for _, place := range []string{copied, copied + "-backlog"} {
+	for _, place := range []string{copied, copied + "-backlog", copied + "-contract"} {
 		mustWrite(t, filepath.Join(place, ".installed-by-xp"), earlierBuild+"\n")
 	}
 	release := inuse.Hold(copied, math.MaxInt)

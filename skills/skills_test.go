@@ -15,8 +15,14 @@ func TestTheBinaryCarriesEveryFileOfTheSkillAsItIsInTheCheckout(t *testing.T) {
 	assertCarried(t, "xp", skills.XP)
 }
 
-func TestTheBinaryCarriesTheBacklogSkillAsItIsInTheCheckout(t *testing.T) {
-	assertCarried(t, "xp-backlog", skills.Backlog)
+func TestTheBinaryCarriesEverySmallSkillAsItIsInTheCheckout(t *testing.T) {
+	small, err := fs.Glob(os.DirFS("."), "xp-*")
+	if err != nil || len(small) == 0 {
+		t.Fatalf("the small skills of the checkout are %v (%v), want some", small, err)
+	}
+	for _, folder := range small {
+		assertCarried(t, folder, skills.Small)
+	}
 }
 
 func assertCarried(t *testing.T, folder string, carriedSkill fs.FS) {
@@ -64,8 +70,8 @@ func TestTheNavigatorTrustsAnAgentByTheOpeningOfTheDescriptionTheBinaryCarries(t
 // A checkout on Windows may give every file CRLF, and xp reads by LF what it carries: the front matter of an agent
 // that ends in CRLF is none.
 func TestNoFileThatTheBinaryCarriesHasCRLF(t *testing.T) {
-	for name, carried := range map[string]fs.FS{"xp": skills.XP, "agents": skills.Agents, "xp-backlog": skills.Backlog} {
-		err := fs.WalkDir(carried, name, func(path string, entry fs.DirEntry, err error) error {
+	for _, carried := range []fs.FS{skills.XP, skills.Agents, skills.Small} {
+		err := fs.WalkDir(carried, ".", func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
 			}

@@ -377,6 +377,22 @@ func TestAnotherCommandWritesWhileTheNetworkHangsAndWhatItWroteGoesWithTheOther(
 	checkContent(t, there.root, story, titled("meanwhile"))
 }
 
+func TestAfterItsOwnWriteACommandThatFindsAnotherAtTheRemoteWaitsForNoTurnInTheRecords(t *testing.T) {
+	here, _, _ := twoHosts(t)
+	mustWrite(t, here.Store, "change 1", story, titled("one"))
+	gitstore.WaitForALockOnly(t, 50*time.Millisecond)
+	letGoOfTheRemote := hold(t, here, "xp-network")
+	letGoOfTheRecords := hold(t, here, "xp-lock")
+
+	checkSays(t, here.Exchange(), 1, "another command of xp is at work with the remote now")
+
+	letGoOfTheRemote()
+	letGoOfTheRecords()
+	if out := here.mustExchange(t); out.Sent != 1 {
+		t.Errorf("the next command = %+v, want it to send what waited", out)
+	}
+}
+
 func dated(title, status, updated, criteria string) string {
 	return "---\ntitle: " + title + "\nstatus: " + status + "\npriority: high\ncreated_at: 2026-01-01\nupdated_at: " + updated +
 		"\n---\n\n## Acceptance criteria\n\n" + criteria + "\n"

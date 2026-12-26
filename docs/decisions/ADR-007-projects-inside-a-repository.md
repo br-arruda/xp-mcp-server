@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 
-**Status:** Accepted — extends ADR-004 and ADR-006. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004 and ADR-006. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -32,7 +32,7 @@ A project is a folder with its own label, its own numbers and its own settings, 
 
 - With a second project in the repository, every command and every call about the records of one of them needs the label.
 - A label is the name of a folder and a word of the command line, so it cannot be a name that Windows refuses, nor a word that the commands already use, such as `show`, which would then mean two things (ADR-009).
-- The records are in a git repository of their own, which may hold the projects of many repositories of code. All of them share its lock, its history and its remote. A project that needs its own gets another folder for its records, named in the configuration file of the machine (ADR-002).
+- The records are in a git repository of their own, which may hold the projects of many repositories of code. All of them share its history, its remote and its lock, beside which each project has one of its own (ADR-008). A project that needs its own gets another folder for its records, named in the configuration file of the machine (ADR-002).
 - Two things were decided with this and are not built: closing a project, and letting one project read the records of another, where the user has authorized it. Until then a finished project still counts as one more.
 
 ## Revisions
@@ -40,3 +40,4 @@ A project is a folder with its own label, its own numbers and its own settings, 
 - **2026-12-16:** a project is a folder with a `project.md`; before, it was a file of a database.
 - **2026-12-22:** a label is a name that Windows can have.
 - **2026-12-23:** the text is led by the question that it answers.
+- **2026-12-25:** each project has a lock of its own, beside the one that all share.

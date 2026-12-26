@@ -29,6 +29,8 @@ type Store struct {
 	command, project string
 	// It goes in the file of the model when a change by hand raises it.
 	release string
+	// What is left of the time that a write waits, at all the locks that it takes.
+	turn *allowance
 	// It is there only for what reads briefly.
 	met *Met
 }
@@ -128,52 +130,46 @@ func (s Store) lockToRead() (free func() error, err error) {
 			return nil, err
 		}
 	}
-	held, err := s.takeLock(os.O_RDONLY, lock.Shared)
+	held, err := s.takeLock(lockFile, os.O_RDONLY, lock.Shared)
 	if errors.Is(err, fs.ErrNotExist) {
 		return func() error { return nil }, nil
 	}
 	return held.Close, err
 }
 
-// Write commits apart what is not committed in the records of the project, and then what plan answers
-// from the files as they are. Plan is asked again when a file changes or another git commits meanwhile.
-// Answer reads the files as the write left them, before another write.
-func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) error {
-	s.project = project
-	err := s.locked(func(w writer) (err error) {
-		created, err := w.makeFolders(s.Path())
-		defer func() {
-			if err != nil {
-				if failed := removeFolders(created); failed != nil {
-					err = errors.Join(err, halfUndone{failed})
-				}
-			}
-		}()
+// writeAndAnswer makes the folder of the records before the write, and takes it out again when nothing is written.
+func (w writer) writeAndAnswer(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) (err error) {
+	created, err := w.makeFolders(w.Path())
+	defer func() {
 		if err != nil {
-			return err
+			if failed := removeFolders(created); failed != nil {
+				err = errors.Join(err, halfUndone{failed})
+			}
 		}
-		if err := w.write(project, plan); err != nil {
-			return err
-		}
-		return answer(os.DirFS(s.Path()))
-	})
-	if err == nil {
-		s.clean()
+	}()
+	if err != nil {
+		return err
 	}
-	return err
+	if err := w.write(project, plan); err != nil {
+		return err
+	}
+	return answer(os.DirFS(w.Path()))
 }
 
-// locked does it again when a file changes or another git commits meanwhile.
-func (s Store) locked(act func(writer) error) error {
-	if err := os.MkdirAll(s.git(), 0o700); err != nil {
-		return inuse.Refused(s.git(), err)
-	}
-	held, err := s.takeLock(os.O_RDWR|os.O_CREATE, lock.Alone)
+// locked is for what is not of one project alone. It keeps every write out.
+func (s Store) locked(act func(writer) error) error { return s.writer().underTheLock(act) }
+
+func (s Store) writer() writer {
+	return writer{Store: s, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
+}
+
+// underTheLock does it again when a file changes or another git commits meanwhile.
+func (w writer) underTheLock(act func(writer) error) error {
+	held, err := w.takeAlone(lockFile)
 	if err != nil {
-		return inuse.Refused(s.git(lockFile), err)
+		return err
 	}
-	s.sign(held)
-	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
+	w.lock = held
 	waited := false
 	for range 10 {
 		err = act(w)
@@ -184,8 +180,7 @@ func (s Store) locked(act func(writer) error) error {
 		}
 		waited = waited || inUse
 	}
-	_ = held.Truncate(0)
-	return errors.Join(err, held.Close())
+	return errors.Join(err, letGo(held))
 }
 
 type writer struct {
@@ -196,6 +191,12 @@ type writer struct {
 	// The records that the person ignores and that the write changes; the others stay ignored.
 	ignored map[string]bool
 	sight   *sight
+	// Nothing in this repository outlasts the command.
+	isThrownAway bool
+	// Where git takes what goes in a commit from, when it is not the folder of the records.
+	takesFrom string
+	// Without it, the hooks run under the lock of the records.
+	apart *apart
 }
 
 // sight is what one git status said of the whole repository. Until xp changes something in it, it answers for each
@@ -273,8 +274,7 @@ func (w writer) open() error {
 	if err := w.waitForGit(); err != nil {
 		return err
 	}
-	// What a killed xp was checking may have what the hooks refuse.
-	if err := os.RemoveAll(w.git(checkFolder)); err != nil {
+	if err := w.removeLeftChecks(); err != nil {
 		return err
 	}
 	created, err := w.initialize()
@@ -322,11 +322,11 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err != nil {
 		return err
 	}
-	seen := remembered{FS: os.DirFS(w.Path()), contents: map[string][]byte{}}
-	change, err := plan(seen)
+	planned, seen, err := w.planFrom(plan)
 	if err != nil {
 		return err
 	}
+	change := planned
 	inIndex, err := w.modesOf(change, seen.contents)
 	if err != nil {
 		return err
@@ -335,7 +335,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err != nil {
 		return err
 	}
-	change.Files = slices.DeleteFunc(change.Files, func(file records.File) bool {
+	change.Files = slices.DeleteFunc(slices.Clone(change.Files), func(file records.File) bool {
 		before, existed := seen.contents[file.Path]
 		return existed && bytes.Equal(before, file.Content) && (file.Executable == nil || *file.Executable == can[file.Path])
 	})
@@ -361,7 +361,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseOver(waiting, change); err != nil {
 		return err
 	}
-	if err := w.checkChange(change, seen.contents); err != nil {
+	if err := w.checkPlanned(change, planned, seen); err != nil {
 		return err
 	}
 	return w.apply(change, seen.contents, inIndex, can)
@@ -600,10 +600,16 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	if len(paths) == 0 {
 		return waiting, nil
 	}
-	if err := w.checkByHand(paths, "HEAD"); err != nil {
+	seen, err := w.checkByHand(paths, "HEAD")
+	if err != nil {
 		return nil, err
 	}
-	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
+	taker, done, err := w.taking(seen)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	if err := taker.runOn(paths, "add", "--force", "--all"); err != nil {
 		return nil, err
 	}
 	hadTheme, err := w.themesInHead(read, paths)
@@ -615,7 +621,7 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 		iteration, _, _ := strings.Cut(key, "/")
 		about := strings.TrimSpace(project + " " + iteration)
 		message := about + ": " + strings.Join(groups[key].names, ", ") + " changed by hand"
-		if err := w.commitWithModel(modelOf(read, groups[key].paths, hadTheme), groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
+		if err := taker.commitWithModel(modelOf(read, groups[key].paths, hadTheme), groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
 			return nil, err
 		}
 	}
@@ -735,12 +741,45 @@ func (w writer) commit(paths []string, message string) error {
 	if refused == nil {
 		return nil
 	}
+	left, err := w.leftOf(paths)
 	// A person may have committed the change first, with everything else that was there.
-	left, err := w.status()
-	if err == nil && !slices.ContainsFunc(left, func(entry uncommitted) bool { return slices.Contains(paths, entry.file) }) {
+	if err == nil && len(left) == 0 {
 		return nil
 	}
-	return refused
+	return unlessNothingIsThere(refused, left)
+}
+
+func (w writer) leftOf(paths []string) (left []string, err error) {
+	entries, err := w.status()
+	for _, entry := range entries {
+		if slices.Contains(paths, entry.file) {
+			left = append(left, w.Path(entry.file))
+		}
+	}
+	return left, err
+}
+
+// nothingToCommit has the write look again, since a person may have saved a file back as it was. It is what is said when
+// that does not end, as with what is not committed in the folder of another repository.
+type nothingToCommit struct{ left []string }
+
+func (n nothingToCommit) Error() string {
+	return "git found nothing to commit, so nothing was changed, and it goes on showing as changed: " + strings.Join(n.left, ", ") +
+		"; when it is the folder of another repository, commit or undo there what changed in it, and try again"
+}
+
+func (nothingToCommit) Is(target error) bool { return target == errChangedMeanwhile }
+
+// Only when it found nothing to commit git complains on its output, with a list that is of the folder where it looked.
+func unlessNothingIsThere(err error, left []string) error {
+	failure, failed := errors.AsType[gitFailure](err)
+	if !failed || failure.output == "" || failure.message != strings.TrimSpace(failure.output) {
+		return err
+	}
+	if len(left) == 0 {
+		return errChangedMeanwhile
+	}
+	return nothingToCommit{left}
 }
 
 // modesGitWouldNotTake are those of the modes that differ from what git commit takes: the mode in the index for a file
@@ -795,7 +834,8 @@ func (w writer) commitWith(paths []string, modes map[string]string, message stri
 		return err
 	}
 	if _, err := w.runWith(apart, nil, "commit", "--quiet", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text()); err != nil {
-		return err
+		left, failed := w.leftOf(paths)
+		return errors.Join(unlessNothingIsThere(err, left), failed)
 	}
 	landed = true
 	_ = w.runOn(paths, "reset", "--quiet")
@@ -809,6 +849,7 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 	var paths, added []string
 	var hidden []records.Move
 	modes := map[string]string{}
+	moving := map[string]content{}
 	defer func() {
 		if err == nil {
 			return
@@ -829,7 +870,7 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 			return err
 		}
 		hidden = append(hidden, along...)
-		moved, undoMove, err := w.move(move, seen, modes)
+		moved, undoMove, err := w.move(move, seen, modes, moving)
 		if err != nil {
 			return err
 		}
@@ -875,31 +916,75 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 	if err := w.refuseNoLongerIgnored(hidden, nil, "try again"); err != nil {
 		return err
 	}
-	raised, undoRaise, err := w.raiseModel(change.Model)
+	raised, model, undoRaise, err := w.raiseModel(change.Model)
 	if err != nil {
 		return err
 	}
 	if raised != "" {
 		undo, paths, added = append(undo, undoRaise), append(paths, raised), append(added, raised)
 	}
+	texts, err := w.textsOfChange(change, moving, model, paths)
+	if err != nil {
+		return err
+	}
+	taker, done, err := w.taking(texts)
+	if err != nil {
+		return err
+	}
+	defer done()
 	// A record that the person ignores is in no commit yet, whether it is new or not.
-	if err := w.runOn(added, "add", "--force"); err != nil {
+	if err := taker.runOn(added, "add", "--force"); err != nil {
 		return err
 	}
 	// Git takes a file out by itself when what is in a folder of the same name goes in, and refuses the name of one
 	// that is a folder now.
-	return w.commitWith(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
+	return taker.commitWith(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
 		return slices.ContainsFunc(added, func(other string) bool { return other != file && inPath(other, file) })
 	}), modesGitWouldNotTake(modes, inIndex), change.Message)
+}
+
+// textsOfChange answers, by the name from the root, what the commit of the change is to have in its paths.
+func (w writer) textsOfChange(change Change, moving map[string]content, model content, paths []string) (map[string]content, error) {
+	if !w.checks {
+		return nil, nil
+	}
+	files := map[string]content{}
+	for _, file := range paths {
+		files[w.fromRoot(file)] = content{}
+	}
+	for file, text := range moving {
+		if slices.Contains(paths, file) {
+			files[w.fromRoot(file)] = text
+		}
+	}
+	for _, file := range change.Files {
+		there, err := w.look(file.Path)
+		if err != nil {
+			return nil, err
+		}
+		mode := "100644"
+		if there.mode == executable {
+			mode = executable
+		}
+		files[w.fromRoot(file.Path)] = content{mode: mode, text: file.Content}
+	}
+	if model.isFile() {
+		files[records.ModelFile] = model
+	}
+	return files, nil
 }
 
 // It answers where each committed file was and where it is now; what the person ignores goes along
 // and is still ignored.
 // On Windows modes gets the mode that the index has of each file that was moved, by where it is now: git takes no
-// executable file and no link from the folder there.
-func (w writer) move(asked records.Move, seen map[string][]byte, modes map[string]string) (paths []string, undo func() error, err error) {
+// executable file and no link from the folder there. Moving gets what is in each, also by where it is now.
+func (w writer) move(asked records.Move, seen map[string][]byte, modes map[string]string, moving map[string]content) (paths []string, undo func() error, err error) {
 	from, to := w.Path(asked.From), w.Path(asked.To)
 	tracked, err := w.run(nil, "ls-files", "--stage", "-z", "--", asked.From)
+	if err != nil {
+		return nil, nil, err
+	}
+	texts, err := w.textsAsCommitted(split(tracked))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -918,6 +1003,7 @@ func (w writer) move(asked records.Move, seen map[string][]byte, modes map[strin
 			continue
 		}
 		paths = append(paths, file, now)
+		moving[now] = texts[file]
 		if mode, _, _ := strings.Cut(about, " "); system.Windows() {
 			modes[now] = mode
 		}
@@ -1158,6 +1244,8 @@ func unlessChanged(err error) error {
 type remembered struct {
 	fs.FS
 	contents map[string][]byte
+	// What else was asked, and what was first answered: the names in a folder, whether a file is there.
+	others map[string]string
 }
 
 func (r remembered) ReadFile(name string) ([]byte, error) {
@@ -1167,6 +1255,57 @@ func (r remembered) ReadFile(name string) ([]byte, error) {
 	content, err := fs.ReadFile(r.FS, name)
 	if err == nil {
 		r.contents[name] = bytes.Clone(content)
+	} else {
+		r.remember("read "+name, "", err)
 	}
 	return content, err
+}
+
+func (r remembered) ReadDir(name string) ([]fs.DirEntry, error) {
+	entries, err := fs.ReadDir(r.FS, name)
+	r.remember("list "+name, inOneText(entries), err)
+	return entries, err
+}
+
+func (r remembered) Stat(name string) (fs.FileInfo, error) {
+	info, err := fs.Stat(r.FS, name)
+	kind := ""
+	if err == nil {
+		kind = info.Mode().Type().String()
+	}
+	r.remember("find "+name, kind, err)
+	return info, err
+}
+
+func (r remembered) remember(asked, answer string, err error) {
+	if _, isKnown := r.others[asked]; !isKnown {
+		r.others[asked] = fmt.Sprint(answer, err)
+	}
+}
+
+func inOneText(entries []fs.DirEntry) string {
+	var text strings.Builder
+	for _, entry := range entries {
+		text.WriteString(entry.Name() + "/" + entry.Type().String() + "/")
+	}
+	return text.String()
+}
+
+// isStillThere answers whether who reads all of it again now is answered the same.
+func (r remembered) isStillThere() bool {
+	now := remembered{FS: r.FS, contents: map[string][]byte{}, others: map[string]string{}}
+	for name := range r.contents {
+		_, _ = now.ReadFile(name)
+	}
+	for asked := range r.others {
+		switch what, name, _ := strings.Cut(asked, " "); what {
+		case "read":
+			_, _ = now.ReadFile(name)
+		case "list":
+			_, _ = now.ReadDir(name)
+		case "find":
+			_, _ = now.Stat(name)
+		}
+	}
+	return maps.EqualFunc(r.contents, now.contents, bytes.Equal) && maps.Equal(r.others, now.others)
 }

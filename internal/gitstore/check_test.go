@@ -332,17 +332,6 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 				t.Fatal(err)
 			}
 		}, "no configuration"},
-		"it takes too long": {func(t *testing.T, _, preCommit string) {
-			gitstore.HooksTakeOnly(t, 100)
-			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { call.Sleep(20 * time.Second) })
-		}, "did not end in the 100ms that a write has for all of it; try again first, since the first run after a download is slower"},
-		"each time is short but not all": {func(t *testing.T, root, preCommit string) {
-			gitstore.HooksTakeOnly(t, 1500)
-			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) {
-				addByHand(t, filepath.Join(call.Dir, ofRepository, story), "x \n")
-				call.Sleep(500 * time.Millisecond)
-			})
-		}, "did not end in"},
 		"they never agree": {func(t *testing.T, _, preCommit string) {
 			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { addByHand(t, filepath.Join(call.Dir, ofRepository, story), "x \n") })
 		}, "go on changing the files, each time that they run; correct them in .pre-commit-config.yaml, and run xp setup --only hooks,"},
@@ -360,6 +349,46 @@ func TestHooksThatCannotRunRefuseTheWriteWithTheReasonAndTheWayOut(t *testing.T)
 	}
 }
 
+func TestHooksThatTakeTooLongRefuseTheWriteAndTheAdviceIsToTryAgain(t *testing.T) {
+	for name, test := range map[string]struct {
+		limit int
+		play  func(t *testing.T, call *standin.Call, run int32)
+		says  string
+	}{
+		"the first run": {100, func(_ *testing.T, call *standin.Call, _ int32) { call.Sleep(20 * time.Second) }, "100ms"},
+		"each time is short but not all": {1500, func(t *testing.T, call *standin.Call, _ int32) {
+			addByHand(t, filepath.Join(call.Dir, ofRepository, story), "x \n")
+			call.Sleep(500 * time.Millisecond)
+		}, "1.5s"},
+		"after one that ended and what was changed meanwhile": {1500, func(t *testing.T, call *standin.Call, run int32) {
+			if run > 1 {
+				call.Sleep(20 * time.Second)
+			}
+		}, "1.5s"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, preCommit := withHooks(t)
+			gitstore.HooksTakeOnly(t, test.limit)
+			var runs atomic.Int32
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) {
+				run := runs.Add(1)
+				if run == 1 && strings.HasPrefix(name, "after") {
+					byHand(t, root, secondStory, before)
+				}
+				test.play(t, call, run)
+			})
+
+			err := write(store, "more", story, before+"more\n")
+
+			checkHooksRefuse(t, root, err, "the hooks did not end in the "+test.says+" that they have, so nothing was written; the machine may be busy, so try again")
+			if strings.Contains(err.Error(), "xp setup") || strings.Contains(err.Error(), "download") {
+				t.Errorf("the refusal is %q, want no other advice", err)
+			}
+			checkContent(t, root, story, before)
+		})
+	}
+}
+
 func TestTheLimitOfTheHooksCountsOnlyTheTimeThatTheyRun(t *testing.T) {
 	store, root, _ := withHooks(t)
 	gitstore.HooksTakeOnly(t, 2000)
@@ -371,19 +400,39 @@ func TestTheLimitOfTheHooksCountsOnlyTheTimeThatTheyRun(t *testing.T) {
 	checkContent(t, root, story, before+"more\n")
 }
 
-func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderOneLock(t *testing.T) {
-	store, root, preCommit := withHooks(t)
-	byHand(t, root, story, before+"by hand\n")
-	other := "sample/it01/S002.md"
-	gitstore.HooksTakeOnly(t, 3500)
-	gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { call.Sleep(2 * time.Second) })
+func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderTheLockOfTheRecordsAndNoLonger(t *testing.T) {
+	const other = "sample/it01/S002.md"
+	change := func(fs.FS) (gitstore.Change, error) {
+		return gitstore.Change{Message: "other", Files: []records.File{{Path: other, Content: []byte(before)}}}, nil
+	}
+	for name, test := range map[string]struct {
+		write func(gitstore.Store) error
+		check func(t *testing.T, root string, err error)
+	}{
+		"under it": {func(s gitstore.Store) error { return s.Create("sample", change, noAnswer) }, func(t *testing.T, root string, err error) {
+			checkHooksRefuse(t, root, err, "the hooks did not end in the 3.5s that they have, so nothing was written")
+			// What was changed by hand was checked in time, and left too little for the write.
+			checkCommits(t, root, "sample it01: S001 changed by hand M "+story)
+		}},
+		"outside it": {func(s gitstore.Store) error { return s.Write("sample", change, noAnswer) }, func(t *testing.T, root string, err error) {
+			if err != nil {
+				t.Errorf("Write() error = %v, want each run to have the whole limit", err)
+			}
+			checkCommits(t, root, "other A "+other, "sample it01: S001 changed by hand M "+story)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, preCommit := withHooks(t)
+			byHand(t, root, story, before+"by hand\n")
+			gitstore.HooksTakeOnly(t, 3500)
+			gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) { call.Sleep(2 * time.Second) })
 
-	err := write(store, "other", other, before)
+			err := test.write(store)
 
-	checkHooksRefuse(t, root, err, "did not end in the 3.5s that a write has for all of it")
-	// What was changed by hand was checked in time, and left too little for the write.
-	checkHookCalls(t, preCommit, "run "+ofRepository+story, "run "+ofRepository+other)
-	checkCommits(t, root, "sample it01: S001 changed by hand M "+story)
+			test.check(t, root, err)
+			checkHookCalls(t, preCommit, "run "+ofRepository+story, "run "+ofRepository+other)
+		})
+	}
 }
 
 func onlyGit(t *testing.T) string {
