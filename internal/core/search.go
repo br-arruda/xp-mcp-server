@@ -22,6 +22,8 @@ func (w Workspace) SearchItems(words string, filter ItemFilter) (Items, error) {
 	if !slices.Contains(searchedStatuses, filter.Status) {
 		return Items{}, unknownStatus("item", filter.Status, searchedStatuses)
 	}
+	// Who looks in what is closed looks more often for something recent, and the server answers only the first ones.
+	mayBeClosed := slices.Contains([]string{"all", statusDone, statusDiscarded}, filter.Status)
 	if filter.Status == "all" {
 		filter.Status = ""
 	}
@@ -32,7 +34,11 @@ func (w Workspace) SearchItems(words string, filter ItemFilter) (Items, error) {
 	if len(folded) == 0 {
 		return Items{}, errors.New("give at least one word to search for")
 	}
-	return w.readItems(filter, folded)
+	items, err := w.readItems(filter, folded)
+	if mayBeClosed {
+		slices.SortStableFunc(items.Items, func(a, b ListedItem) int { return cmp.Compare(b.Iteration, a.Iteration) })
+	}
+	return items, err
 }
 
 // lineWith answers the first line of the item that has one of the words, or nothing when a word is nowhere in it.
@@ -42,7 +48,7 @@ func lineWith(words []string, project records.Project, item records.Item) string
 	if err != nil {
 		text = string(content)
 	}
-	fields := []string{item.Title, strings.Join(item.Tags, " "), item.Origin, item.Blocked, item.DiscardReason, text}
+	fields := []string{item.Title, strings.Join(item.Tags, " "), item.Origin, item.Code, item.Blocked, item.DiscardReason, text}
 	var first string
 	missing := slices.Clone(words)
 	for line := range strings.Lines(strings.Join(fields, "\n")) {

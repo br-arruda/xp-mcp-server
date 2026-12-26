@@ -101,6 +101,7 @@ func New(workingDir, build string) *Server {
 	addTool(server, found, "search_items", readsOnly, searchItems,
 		"Find the items "+projectFound+" that have every word given, each in any field or in any part of the text, also inside another word, whatever the case and the accents. "+
 			"It answers only the open ones unless status says otherwise, each with its number, type, iteration, status, priority and title, and line, the first where a word was found. "+
+			"With all, done or discarded, the newest iteration comes first; otherwise they are in the order in which they are to be done. "+
 			"cut says when there were more, and how to narrow them. Use it to find an item, rather than read the whole backlog. Changes nothing.")
 	addTool(server, found, "read_text", readsOnly, readText,
 		"Read the text of one item or iteration "+projectFound+": all that is below the fields in its file, with the "+

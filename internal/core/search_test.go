@@ -68,7 +68,7 @@ func TestASearchIsOfWhatIsOpenUnlessAnotherStatusIsAskedForAndIsNarrowedByTypeAn
 		{core.ItemFilter{}, []int{3}},
 		{core.ItemFilter{Status: "open"}, []int{3}},
 		{core.ItemFilter{Status: "discarded"}, []int{2}},
-		{core.ItemFilter{Status: "all"}, []int{2, 3}},
+		{core.ItemFilter{Status: "all"}, []int{3, 2}},
 		{core.ItemFilter{Status: "all", Type: "spike"}, []int{3}},
 		{core.ItemFilter{Status: "all", Tags: []string{"Mail"}}, []int{2}},
 	} {
@@ -110,5 +110,45 @@ func TestASearchReadsAlsoAFileWhoseFieldsAreBroken(t *testing.T) {
 
 	if found := search(t, workspace, "works", core.ItemFilter{}); found[1] != "- [x] It works." {
 		t.Errorf("SearchItems() = %v, want the story, whose text can be read", found)
+	}
+}
+
+func TestASearchLooksAlsoWhereTheCodeOfASpikeIs(t *testing.T) {
+	workspace := newProject(t)
+	createSpike(t, workspace, "1", "Library")
+	const code = "spike/sending@1a2b3c4:lab"
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done", Findings: "It does.", Code: code})
+
+	if found := search(t, workspace, "sending", core.ItemFilter{Status: "all"}); found[1] != code {
+		t.Errorf("SearchItems() = %v, want the spike by its code %s", found, code)
+	}
+}
+
+func TestASearchOfWhatMayBeClosedHasTheNewestIterationFirst(t *testing.T) {
+	workspace := newProject(t)
+	for _, iteration := range []string{"1", "2", "1", "2"} {
+		createStory(t, workspace, iteration, "Needle")
+	}
+	numbersIn := func(status string) (numbers []int) {
+		items, err := workspace.SearchItems("needle", core.ItemFilter{Status: status})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range items.Items {
+			numbers = append(numbers, item.Number)
+		}
+		return numbers
+	}
+	if open, all := numbersIn("open"), numbersIn("all"); !reflect.DeepEqual(open, []int{1, 3, 2, 4}) || !reflect.DeepEqual(all, []int{2, 4, 1, 3}) {
+		t.Errorf("found %v open and %v of all, want 1 3 2 4 and 2 4 1 3", open, all)
+	}
+	for _, number := range []string{"1", "2"} {
+		changeStatus(t, workspace, core.StatusChange{Number: number, Status: "done"})
+	}
+	for _, number := range []string{"3", "4"} {
+		changeStatus(t, workspace, core.StatusChange{Number: number, Status: "discarded", Reason: "Not wanted"})
+	}
+	if done, discarded := numbersIn("done"), numbersIn("discarded"); !reflect.DeepEqual(done, []int{2, 1}) || !reflect.DeepEqual(discarded, []int{4, 3}) {
+		t.Errorf("found %v done and %v discarded, want 2 1 and 4 3", done, discarded)
 	}
 }
