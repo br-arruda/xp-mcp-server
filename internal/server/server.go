@@ -114,7 +114,7 @@ func New(workingDir, build string) *Server {
 		"Change the status of one item "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
-			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
+			"saying on which host, by whom, since when and, when it was given, with which agent, worktree and branch: tell the person, and give take_over only with their yes; taken_from "+
 			"then says who had it. The start of a blocked item is refused, with the reason. An item may start before "+
 			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", writesOnce, changeItem,
@@ -511,6 +511,9 @@ type changeItemStatusArguments struct {
 	Result    string `json:"result,omitempty" jsonschema:"for done, required unless the item has it, and then refused: what came out, in a few lines, without repeating the findings; evidence as in decisions"`
 	Code      string `json:"code,omitempty" jsonschema:"where a spike that is concluded has its code in the repository of the code, after it was pushed: <branch>@<commit>, as spike/probe@1a2b3c4; the server adds the folder of the setting, and :<folder> after it names another. Code beside the report needs none"`
 	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
+	Agent     string `json:"agent,omitempty" jsonschema:"only for in_progress: the agent that gets the item, such as the name of a subagent; it is shown while the item is in progress"`
+	Worktree  string `json:"worktree,omitempty" jsonschema:"only for in_progress: the worktree where the work is done, by its name or its path relative to the main checkout, never an absolute path"`
+	Branch    string `json:"branch,omitempty" jsonschema:"only for in_progress: the branch where the work is done"`
 	TakeOver  bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
 }
 
@@ -518,6 +521,7 @@ func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (c
 	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Number: string(in.Number), Version: in.Version, Status: in.Status, Reason: in.Reason,
 		Findings: in.Findings, Decisions: in.Decisions, Result: in.Result, Code: in.Code, By: in.By, TakeOver: in.TakeOver,
+		Holder: records.Holder{Agent: in.Agent, Worktree: in.Worktree, Branch: in.Branch},
 	})
 }
 

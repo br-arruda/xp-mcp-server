@@ -73,7 +73,9 @@ var modelChanges = []modelChange{
 	{version: 2, isUsedBy: func(item Item) bool {
 		return item.Type == bug || item.Blocked != "" || item.hasTagsOfItsOwn()
 	}},
-	{version: 3, isUsedBy: func(item Item) bool { return item.Priority == insane || item.Priority == lowest }},
+	{version: 3, isUsedBy: func(item Item) bool {
+		return item.Priority == insane || item.Priority == lowest || item.Holder != Holder{}
+	}},
 }
 
 // ModelOf answers the last version of the model whose news one of the items uses.

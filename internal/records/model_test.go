@@ -16,6 +16,9 @@ func TestTheModelOfTheRecordsIsTheLastOneWhoseNewsTheyUse(t *testing.T) {
 		"an item with tags":        {"sample/it06/S066.md": storyWith("tags: [cli]\n")},
 		"an empty list of tags":    {"sample/it06/S066.md": storyWith("tags: []\n")},
 		"a lowest item":            {"sample/it06/S066.md": storyWith("priority: lowest\n")},
+		"an agent":                 {"sample/it06/S066.md": storyWith("agent: a\n")},
+		"a worktree":               {"sample/it06/S066.md": storyWith("worktree: a\n")},
+		"a branch":                 {"sample/it06/S066.md": storyWith("branch: a\n")},
 		"an insane item":           {"sample/it06/S066.md": storyWith("priority: insane\n")},
 	} {
 		tree := sampleTree()
@@ -26,7 +29,7 @@ func TestTheModelOfTheRecordsIsTheLastOneWhoseNewsTheyUse(t *testing.T) {
 		switch name {
 		case "stories and spikes alone", "an empty list of tags":
 			want = 1
-		case "an insane item", "a lowest item":
+		case "an insane item", "a lowest item", "an agent", "a worktree", "a branch":
 			want = 3
 		}
 

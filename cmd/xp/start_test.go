@@ -27,6 +27,28 @@ func startedOnDesk(t *testing.T) (checkout string, on func(string)) {
 
 const startedOnDeskWarning = `story 1 (project feature-a) was already started on desk, by "ana", at `
 
+func TestStatusTakesWhoHasTheItemAndTheListsShowIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+
+	mustRun(t, checkout, "status", "--agent", "writer", "--worktree", "feature-a", "--branch", "feat/a", "1", "in_progress")
+
+	const who = `on laptop, agent "writer", worktree "feature-a", branch "feat/a", since `
+	for _, args := range [][]string{{"show", "1"}, {"backlog"}, {"show", "iteration", "1"}} {
+		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, who) {
+			t.Errorf("xp %v printed\n%s\nwant %q in it", args, printed, who)
+		}
+	}
+	if _, rows := readSheet(t, "csv", mustRun(t, checkout, "backlog", "--output", "csv")); rows[0]["agent"] != "writer" || rows[0]["worktree"] != "feature-a" || rows[0]["branch"] != "feat/a" {
+		t.Errorf("the row of the story is %v, want who has it", rows[0])
+	}
+	_, stderr, status := runXP(t, checkout, "status", "--take-over", "--worktree", "/work/feature-a", "1", "in_progress")
+	if want := `xp status: --worktree is "/work/feature-a", a path of this machine alone`; !strings.HasPrefix(stderr, want) || status != 1 {
+		t.Errorf("xp status --worktree /work/feature-a: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+}
+
 func TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine(t *testing.T) {
 	checkout, _ := startedOnDesk(t)
 

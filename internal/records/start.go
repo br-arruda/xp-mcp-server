@@ -21,7 +21,8 @@ const reasonField = "field discard_reason"
 // other is what nobody wrote, as an item that is pending and started.
 var (
 	startFields = []string{"field started_at", "field started_on", "field started_by"}
-	workFields  = append([]string{"field status", "field closed_at", reasonField, "field status_before_deletion", "field deleted_at"}, startFields...)
+	workFields  = append([]string{"field status", "field closed_at", reasonField, "field status_before_deletion", "field deleted_at",
+		"field agent", "field worktree", "field branch"}, startFields...)
 )
 
 // work is what one version of a record says of the work on it.

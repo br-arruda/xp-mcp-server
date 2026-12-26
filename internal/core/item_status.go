@@ -24,6 +24,8 @@ type StatusChange struct {
 	// Where a concluded spike has its code in the repository of the code, as records.ParseCode reads it.
 	Code string
 	By   string
+	// Only of a start.
+	records.Holder
 	// Starts also what somebody has in progress.
 	TakeOver bool
 }
@@ -34,6 +36,9 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		if strings.TrimSpace(*given) == "" {
 			*given = ""
 		}
+	}
+	for _, given := range []*string{&change.Agent, &change.Worktree, &change.Branch} {
+		*given = strings.TrimSpace(*given)
 	}
 	if change.Status == statusInProgress {
 		w.BringNow(change.Project)
@@ -100,7 +105,8 @@ func resumptionAround(project records.Project, changed records.Item, status stri
 }
 
 func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
-	edits := []records.Edit{records.SetField("status", change.Status), records.SetField("updated_at", at)}
+	edits := []records.Edit{records.SetField("status", change.Status), records.SetField("updated_at", at),
+		records.RemoveField("agent"), records.RemoveField("worktree"), records.RemoveField("branch")}
 	switch change.Status {
 	case statusPending:
 		edits = append(edits, records.RemoveField("started_at"), records.RemoveField("started_on"), records.RemoveField("started_by"))
@@ -112,6 +118,15 @@ func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {
 		edits = append(edits, records.SetField("started_at", at), records.SetField("started_on", host), records.RemoveField("started_by"))
 		if change.By != "" {
 			edits = append(edits, records.SetField("started_by", change.By))
+		}
+		if change.Agent != "" {
+			edits = append(edits, records.SetField("agent", change.Agent))
+		}
+		if change.Worktree != "" {
+			edits = append(edits, records.SetField("worktree", change.Worktree))
+		}
+		if change.Branch != "" {
+			edits = append(edits, records.SetField("branch", change.Branch))
 		}
 	case statusDiscarded:
 		edits = append(edits, records.RemoveField(blockedField), records.RemoveField(blockedAtField), records.SetField("closed_at", at), records.SetField("discard_reason", change.Reason))
@@ -163,6 +178,9 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 	if change.TakeOver && change.Status != statusInProgress {
 		return ArgumentError{Argument: "take_over", After: " applies only to the change to in_progress"}
 	}
+	if err := checkHolder(change); err != nil {
+		return err
+	}
 	discards := change.Status == statusDiscarded
 	if discards && change.Reason == "" {
 		return ArgumentError{Before: "discarding a " + item.Type + " needs ", Argument: "reason"}
@@ -177,6 +195,26 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 		return err
 	}
 	return checkOutcome(item, change)
+}
+
+func checkHolder(change StatusChange) error {
+	if change.Status != statusInProgress {
+		for name, given := range map[string]string{"agent": change.Agent, "worktree": change.Worktree, "branch": change.Branch} {
+			if given != "" {
+				return ArgumentError{Argument: name, After: " applies only to the change to in_progress"}
+			}
+		}
+	}
+	if isOfThisMachine(change.Worktree) {
+		return ArgumentError{Argument: "worktree", After: fmt.Sprintf(" is %q, a path of this machine alone, and the records go to others; "+
+			"give its name, or its path relative to the main checkout, such as ../repo.worktrees/feature-a", change.Worktree)}
+	}
+	return nil
+}
+
+// A path of Windows may come from a program that runs on another system, as in WSL, so each is told on any.
+func isOfThisMachine(path string) bool {
+	return path != "" && strings.ContainsRune(`/\~`, rune(path[0])) || len(path) > 1 && path[1] == ':'
 }
 
 // BlockInWords answers, in one line, the reason of a block and, unless a person wrote it with no date, since when it is.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
@@ -417,6 +418,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 	result := flags.String("result", "", "what came out, in a few lines, and a commit named by its link; needed for done, and only when the item does not have it")
 	code := flags.String("code", "", codeUsage+"; only to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
+	agent := flags.String("agent", "", "the agent that gets the item; only for in_progress, and shown while the item is so")
+	worktree := flags.String("worktree", "", "the worktree where the work is done: its name, or its path relative to the main checkout; only for in_progress")
+	branch := flags.String("branch", "", "the branch where the work is done; only for in_progress")
 	takeOver := flags.Bool("take-over", false, "start also what is already in progress, after you agreed with who has it")
 	itemType, positional, err := parseItem(flags, args, numberArgument, "<status>")
 	if err != nil {
@@ -436,6 +440,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
 		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings,
 		Decisions: *decisions, Result: *result, Code: *code, By: *by, TakeOver: *takeOver,
+		Holder: records.Holder{Agent: *agent, Worktree: *worktree, Branch: *branch},
 	})
 	if err != nil {
 		return err
