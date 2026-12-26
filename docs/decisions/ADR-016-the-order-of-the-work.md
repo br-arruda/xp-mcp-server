@@ -18,9 +18,11 @@ The question is: **what says which item comes first?**
 
 ## Decision
 
-An item has a priority (insane, high, normal, low or lowest) and the numbers of the items that it depends on. The iterations come by their numbers, and a priority orders only the items inside one. There xp puts first what is in progress, then what is ready, then what is blocked, which is to wait for something outside the backlog, such as a person or a service, and last what waits for another item. Inside each of these groups the order is by priority and then by number, and what waits comes after what it needs. The next item to take is one that is already in progress, in any iteration, or else the first that is ready.
+An item has a priority (insane, high, normal, low or lowest) and the numbers of the items that it depends on. The iterations come by their numbers, and a priority, other than insane, orders only the items inside one. There xp puts first what is in progress, then what is ready, then what is blocked, which is to wait for something outside the backlog, such as a person or a service, and last what waits for another item. Inside each of these groups the order is by priority and then by number, and what waits comes after what it needs. The next item to take is one that is already in progress, in any iteration, or else the first that is ready.
 
-**A bug comes before all the rest.** A defect is solved before the work goes on, so an open bug that can be taken, in any iteration, is the next one, also over what is in progress. Between two bugs the order is the same as between other items. What it interrupts is named when it starts, and again when it ends, to be resumed.
+**An insane item comes before everything.** Insane is what the user wants before everything else, and to wait for an iteration would deny that. So an insane item that can be taken, in any iteration, is always the next one, before the bugs that are not insane and over what is in progress. Among the insane items a bug comes first.
+
+**Then come the bugs.** A defect is solved before the work goes on, so an open bug that can be taken, in any iteration, is the next one after them, also over what is in progress. Between two bugs, and between two insane items of one kind, the order is the same as between other items. What a bug or an insane item interrupts is named when it starts, and again when it ends, to be resumed.
 
 **What cannot be taken is never the next,** a bug or not: an item that waits, one that is blocked, or one that was started on another machine.
 
@@ -31,7 +33,8 @@ An item has a priority (insane, high, normal, low or lowest) and the numbers of 
 ## Consequences
 
 - To have one item of an iteration before another, one has to say why, with a priority or a dependency. Else the one with the lower number, which is the older, goes first.
-- An item of a later iteration, even an insane one, comes after the ones that are ready in the iteration before.
+- An item of a later iteration that is neither insane nor a bug comes after the ones that are ready in the iteration before.
+- When much is insane, the iterations and the other priorities say little of what comes next.
 - A dependency that nobody wrote down is not seen, and the item is offered as ready.
 - The levels are few when almost everything is normal, and then the order is almost the one of creation.
 
@@ -39,4 +42,4 @@ An item has a priority (insane, high, normal, low or lowest) and the numbers of 
 
 - **2026-12-17:** the bugs come first, and a blocked item is never the next.
 - **2026-12-23:** a decision of its own, taken out of ADR-004.
-- **2026-12-25:** insane comes above high, for what the user wants before everything else in its iteration, and lowest below low, for what can wait for all the rest of it.
+- **2026-12-25:** insane comes above high, for what the user wants before everything else, whatever its iteration, and lowest below low, for what can wait for all the rest of it.

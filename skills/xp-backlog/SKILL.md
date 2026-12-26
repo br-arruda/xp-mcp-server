@@ -9,7 +9,7 @@ What follows the call is the idea, in the words of the person. Write it down and
 
 ## Priority
 
-The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says. A priority orders only the items inside one iteration, after the bugs: `insane` comes before `high` there, and `lowest` after `low`, and what is ready in an earlier iteration comes before an `insane` of a later one.
+The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says. `insane` is the next one always, before the bugs and whatever its iteration; the others order only the items inside one iteration, after the bugs, with `lowest` after `low`.
 
 ## Before writing
 

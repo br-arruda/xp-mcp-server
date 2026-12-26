@@ -129,7 +129,7 @@ A link, a path and the lines of a code are never broken by `xp`, so they are cop
 
 The type is the letter that starts the name of the file: `S` is a story, `K` a spike and `B` a bug.
 
-`xp` gives the numbers, one sequence for stories, spikes and bugs. The priorities are `insane`, `high`, `normal`, `low` and `lowest`. The order is computed from what is in progress, the priority and what each item depends on, with the open bugs before all the rest.
+`xp` gives the numbers, one sequence for stories, spikes and bugs. The priorities are `insane`, `high`, `normal`, `low` and `lowest`. The order is computed from what is in progress, the priority and what each item depends on, with what is `insane` before everything else, whatever its iteration, and then the open bugs. The other priorities order only the items inside one iteration.
 
 ## Where the records are
 
@@ -462,7 +462,7 @@ At a terminal, `xp create story`, `xp create spike` and `xp create bug` with not
 
 Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them met. A bug may have none. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions. `xp list criteria` prints the criteria not met of the open stories and bugs, with how many of each are met, by iteration and in each first those that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which `xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one item.
 
-A bug is created with its `--evidence`: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected. While it is open it comes before the rest of the backlog, and its start says what it interrupts. Its findings, which `xp edit --findings` writes on the way, say what was ruled out and how, and, under `### Root cause`, what made it happen, apart from the symptom; without that it is not done. When the cause is outside the project there is no commit, and the result says so.
+A bug is created with its `--evidence`: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected. While it is open it comes before all that is not `insane`, and its start says what it interrupts. Its findings, which `xp edit --findings` writes on the way, say what was ruled out and how, and, under `### Root cause`, what made it happen, apart from the symptom; without that it is not done. When the cause is outside the project there is no commit, and the result says so.
 
 An item that waits for something outside the backlog, such as a person, another machine or a service, is blocked with `xp edit --blocked <reason>`, or with `blocked: <reason>` among its fields in the editor; what waits for another item has `--depends-on`. It keeps its status, pending or in progress, and `xp` adds since when. The backlog and the lists show it as `blocked`, with the reason below the table, and it is not started until `xp edit --blocked ""` takes the block away. It is still open, so its iteration does not close and what depends on it waits. Its end takes the block away too.
 

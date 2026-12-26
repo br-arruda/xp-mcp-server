@@ -157,7 +157,7 @@ func movesBetween(item, needed records.Item) string {
 }
 
 // What is in progress stays, because an item changes iteration only before it is started, and so does a bug, because it
-// comes before all the rest.
+// comes before all that is not insane.
 func (j *judgement) judgeStay(item records.Item) {
 	isNeeded := slices.ContainsFunc(j.open, func(other int) bool { return j.waits[other][item.Number] })
 	if item.Type != bugType && slices.Contains([]string{lowPriority, lowestPriority}, priorityOf(item)) && item.Status == statusPending && !isNeeded {

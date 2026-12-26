@@ -37,7 +37,7 @@ Infrastructure has its own shape of the cycle: [infra.md](infra.md).
 
 ## Bug cycle
 
-A reported defect is a bug in the records, in the iteration being worked on, also in the middle of another item: it comes first. A defect of a story not yet done belongs to that story. The navigator writes the records, the findings from the report of the writer.
+A reported defect is a bug in the records, in the iteration being worked on, also in the middle of another item: it comes first, after only what is `insane`. A defect of a story not yet done belongs to that story. The navigator writes the records, the findings from the report of the writer.
 
 1. **Evidence:** ask only what is missing, one question at a time: the message, where, what was expected. Call `create_bug`, with no secrets and with the link of each source ("The sources" in [records.md](records.md)), and start it. What `to_resume` names stays as it is: tell the user.
 2. **Investigate:** state hypotheses in order of probability: "the problem is in X because Y". Reproduce, preferably with an automated test; ask when it does not clearly match the report. The `findings` say what was ruled out, and how.
