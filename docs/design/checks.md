@@ -42,15 +42,15 @@ The tests of `internal/workflow` take from the workflow the script that runs the
 
 ## The score of OpenSSF Scorecard
 
-[OpenSSF Scorecard](https://github.com/ossf/scorecard) measures from outside how the project cares for its security. The workflow [`scorecard.yml`](../../.github/workflows/scorecard.yml) runs it at each push to `master` and once a week, since a vulnerability may be found with no change here, and publishes the result, which the badge of the README shows. It is apart from `ci.yml` because the API that publishes refuses a workflow with an `env` of its own, and no change waits for it. These are the checks with a low score, and why:
+[OpenSSF Scorecard](https://github.com/ossf/scorecard) measures from outside how the project cares for its security. The workflow [`scorecard.yml`](../../.github/workflows/scorecard.yml) runs it at each push to `master` and once a week, since a vulnerability may be found with no change here, and publishes the result, which the badge of the README shows. It is apart from `ci.yml` because the API that publishes refuses a workflow with an `env` of its own, and no change waits for it. These are the checks with a low score or with none, and why:
 
-| Check | Why it is low |
+| Check | Why |
 | --- | --- |
-| Branch-Protection | `master` refuses a forced push and its own deletion, and requires the four checks of the CI. No approval is required, because the project has one person and nobody else could give it. The rules do not bind the administrator, who is that same person. |
+| Branch-Protection | The published result has no score here, but an internal error: `master` has the classic protection of GitHub and no ruleset, and the token of the workflow cannot read that protection, which asks for one of an administrator. What it has: a forced push and the deletion of `master` are refused, and the four checks of the CI are required. What it has not: a pull request is not required, nor a branch up to date with `master`, nor an approval, which nobody else could give in a project of one person, and the rules do not bind the administrator, who is that same person. |
 | Code-Review | One person writes and merges, and no other person reviews. The changes are written mostly by AI assistants and reviewed by others of them, which Scorecard does not count as a review, and rightly: no second person knows the code. |
 | Contributors | It counts the organizations of who contributes, and the project has one person. |
 | Maintained | It is 0 for every repository younger than 90 days, and this one is from December 2026. |
 | Fuzzing | There is no fuzzing: the tests give the parsers only examples that somebody wrote. |
 | CII-Best-Practices | Nobody asked for the OpenSSF Best Practices badge, which is a questionnaire that the project answers about itself. |
-| Packaging | xp is in no registry of packages: it is published as files of a release of GitHub, which mise installs. Scorecard only looks for a workflow that publishes to a registry, and leaves this check out of the score. |
+| Packaging | xp is in no registry of packages: it is published as files of a release of GitHub, which mise installs. Scorecard looks for the actions and commands that it knows to publish a package, finds none of them here, and leaves this check out of the score. |
 | Signed-Releases | It looks at the last five releases for a file with the provenance, which they have only from the first one after 0.20.0 ([design](releases.md#the-attestation-of-the-files)). |
