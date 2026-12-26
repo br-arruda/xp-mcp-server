@@ -54,6 +54,7 @@ func showDocument(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	toCorrect = found.Problems
 	return writeRecord(stdout, *output, found, inMarkdown(stdout, func(w io.Writer) error {
 		out := printer{w: w}
 		for _, document := range found.Documents {

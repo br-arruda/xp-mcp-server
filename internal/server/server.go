@@ -270,7 +270,7 @@ type answer[Out any] struct {
 
 func (a answer[Out]) MarshalJSON() ([]byte, error) { return a.workspace.WithNotices(a.record) }
 
-// number is how a call names an item or an iteration: 66, "66" or "S066".
+// number is how a call names an item or an iteration: 66, "66" or "S066"; or a document, which may be a decision.
 type number string
 
 func (n *number) UnmarshalJSON(given []byte) error {
@@ -650,11 +650,11 @@ func readSettings(workspace core.Workspace, in projectArgument) (core.Settings, 
 
 type readDocumentsArguments struct {
 	projectArgument
-	Name string `json:"name,omitempty" jsonschema:"the name of a document, as the list has it, or the number of a decision, such as 6 or ADR-006"`
+	Name number `json:"name,omitempty" jsonschema:"the name of a document, as the list has it, or the number of a decision, such as 6 or ADR-006"`
 }
 
 func readDocuments(workspace core.Workspace, in readDocumentsArguments) (core.Documents, error) {
-	return workspace.ReadDocuments(in.Project, in.Name)
+	return workspace.ReadDocuments(in.Project, string(in.Name))
 }
 
 // The artifact, the storage, the language mode and the section are free text rather than enumerations,

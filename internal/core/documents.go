@@ -49,7 +49,7 @@ type Document struct {
 // ReadDocuments answers the documents of the project without their texts, or, with a name or the number of a decision,
 // what has it, whole.
 func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
-	var found Documents
+	found := Documents{Documents: []Document{}}
 	var places []Destination
 	err := w.read(label, func(project records.Project, _ fs.FS) error {
 		found.Project, places = project.Label, destinationsOf(project)
@@ -168,9 +168,10 @@ func documentOf(place Destination, folder, file, text string) Document {
 var onlyNumber = regexp.MustCompile(`(?i)^(?:adr-?)?(\d+)$`)
 
 func (d Document) isNamed(name string) bool {
-	if number := onlyNumber.FindStringSubmatch(name); number != nil && d.Number > 0 {
-		given, err := strconv.Atoi(number[1])
-		return err == nil && given == d.Number
+	given, own := onlyNumber.FindStringSubmatch(name), decisionNumber.FindStringSubmatch(d.Name)
+	if given != nil && own != nil && d.Artifact == decisionsArtifact {
+		number, err := strconv.Atoi(given[1])
+		return err == nil && number == d.Number
 	}
 	return strings.EqualFold(strings.TrimSuffix(strings.ToLower(name), ".md"), d.Name) ||
 		d.Artifact != decisionsArtifact && strings.EqualFold(name, d.Artifact)
@@ -185,5 +186,5 @@ func (d Documents) hasNo(name string, all []Document) error {
 	if len(names) > 0 {
 		there = "there are " + strings.Join(names, ", ")
 	}
-	return errors.New(strings.Join(append([]string{fmt.Sprintf("there is no document %q in %s, on the branch %s; %s", name, d.Folder, d.Branch, there)}, d.Missing...), "\n"))
+	return errors.New(strings.Join(append([]string{fmt.Sprintf("there is no document %q in %s, on the branch %s; %s", name, d.Folder, d.Branch, there)}, slices.Concat(d.Missing, d.Problems)...), "\n"))
 }

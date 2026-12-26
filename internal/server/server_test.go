@@ -138,7 +138,7 @@ func TestEveryArgumentIsDescribedAndANumberIsTakenAsANumberOrAsText(t *testing.T
 			if argument.Description == "" {
 				t.Errorf("%s does not describe the argument %q", tool.Name, name)
 			}
-			isNumber := slices.Contains([]string{"number", "iteration"}, name)
+			isNumber := slices.Contains([]string{"number", "iteration"}, name) || tool.Name == "read_documents" && name == "name"
 			if isNumber != reflect.DeepEqual(argument.Type, []any{"integer", "string"}) {
 				t.Errorf("%s takes %q as %v", tool.Name, name, argument.Type)
 			}

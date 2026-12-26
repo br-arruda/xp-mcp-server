@@ -164,3 +164,20 @@ func TestAPlaceThatTheSettingsDoNotSayWellIsToldBesideTheUsualOneThatIsRead(t *t
 		t.Errorf("ReadDocuments() = %+v, want the documents of the usual places and what to correct in the settings", listed)
 	}
 }
+
+func TestTheDecisionZeroIsReadByItsNumber(t *testing.T) {
+	workspace, checkout := projectWithDocuments(t)
+	writeIn(t, checkout, "docs/decisions/0000-how-to-decide.md", "# How\n")
+
+	for _, name := range []string{"0", "0000", "ADR-000"} {
+		if read := readDocuments(t, workspace, name); len(read.Documents) != 1 || read.Documents[0].Title != "How" {
+			t.Errorf("ReadDocuments(%q) = %+v, want the decision 0 alone", name, read)
+		}
+	}
+}
+
+func TestWithNoDocumentTheAnswerHasAnEmptyListAndNotNothing(t *testing.T) {
+	if listed := readDocuments(t, newProject(t), ""); listed.Documents == nil || len(listed.Documents) > 0 || len(listed.Missing) != 3 {
+		t.Errorf("ReadDocuments() = %+v, want an empty list and the three places", listed)
+	}
+}

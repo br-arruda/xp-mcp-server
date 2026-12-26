@@ -40,3 +40,26 @@ func TestTheDocumentsOfTheCheckoutAreListedAndOneIsPrintedWhole(t *testing.T) {
 		t.Errorf("xp show document 7: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
 	}
 }
+
+func TestShowDocumentSaysOnTheErrorOutputWhatIsWrongInTheSettingsThatSayWhereItIs(t *testing.T) {
+	for name, settings := range map[string]string{
+		"a place that is none": "---\nstorage:\n  contracts:\n    storage: locale\n    path: rules/\n---\n",
+		"broken YAML":          "---\nstorage: \"local\n---\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			checkout := gittest.NewCheckout(t, origin)
+			projectWithAStory(t, checkout, "feature-a")
+			gittest.WriteFile(t, filepath.Join(checkout, "docs", "contract.md"), "# Contract\n")
+			gittest.WriteFile(t, recordPath("feature-a/project.md"), settings)
+
+			stdout, stderr, status := runXP(t, checkout, "show", "document", "contract")
+			if stdout != "# Contract\n" || !strings.Contains(stderr, "xp: To correct by hand: ") || !strings.Contains(stderr, "project.md") || status != 0 {
+				t.Errorf("xp show document contract: printed %q, error output %q, exit status %d; want the text, what to correct and 0", stdout, stderr, status)
+			}
+			if _, stderr, _ := runXP(t, checkout, "show", "document", "decision"); !strings.Contains(stderr, "project.md") {
+				t.Errorf("xp show document decision: error output %q, want also what to correct", stderr)
+			}
+		})
+	}
+}
