@@ -66,7 +66,7 @@ jobs:
           # git shows no change for a merge unless it is asked, and the resolution of a conflict may bring a secret.
           go run "github.com/zricethezav/gitleaks/v8@$GITLEAKS" git --no-banner --redact --verbose \
             --log-opts="--diff-merges=remerge $BASE..$HEAD"
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       # The same command a person runs, so the workflow and a local check never disagree. go names a test that it
       # skipped only when it says every test that ran, so it is told here to say them, which changes no other command of
       # the check, and what the check said is kept for the step after this one.
@@ -283,7 +283,7 @@ jobs:
       # read, and nothing else: not the git that the tests start, nor the stand-in that they build from a package that
       # none of them imports. So both are in the key, and a cache made with another one is never restored. The commit
       # ends the key so that every run keeps the results of its own commit.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.gocache.outputs.path }}
           key: >-
@@ -299,7 +299,7 @@ jobs:
       # has just compiled. The action installs all that `mise.toml` names, nushell too, with `--locked`, as in
       # `check`, because the repository has a `mise.lock`: a tool with no entry there for Windows fails the part.
       - if: matrix.part == 'rest'
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - if: matrix.part == 'rest'
         run: mise run lint
       # Vet reads the tests and links none.
@@ -569,7 +569,7 @@ jobs:
         with:
           fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
       - name: Cache SonarQube packages
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
@@ -591,7 +591,7 @@ jobs:
         with:
           sonar-region: us
       - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         with:
           args: >
             -Dsonar.organization=${{ steps.auth.outputs.organization }}
@@ -616,7 +616,7 @@ jobs:
           # The cache is the modules and the compiled packages that `check` saved after it ran the tests and
           # the linter, and Go would build from them as they are; a module it downloads is compared with `go.sum`.
           cache: false
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           # A cache would be used as it is; a download is compared with the checksum of `mise.lock`.
           cache: false
