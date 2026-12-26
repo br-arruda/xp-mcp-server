@@ -20,9 +20,10 @@ var listings = map[string]subcommand{
 	"spikes":     itemList("spikes", "spike", "spike"),
 	"bugs":       itemList("bugs", "bug", "bug"),
 	"criteria":   listCriteria,
+	"documents":  listDocuments,
 }
 
-var list = byType(listings, "projects, iterations, items, stories, spikes, bugs or criteria")
+var list = byType(listings, "projects, iterations, items, stories, spikes, bugs, criteria or documents")
 
 func listProjects(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)

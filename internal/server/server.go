@@ -149,6 +149,11 @@ func New(workingDir, build string) *Server {
 			"the programs that xp calls on this host and whether the person confirmed them; the editor that xp would open "+
 			"on this host, where the person named it, and why it cannot be started when it cannot; and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
+	addTool(server, found, "read_documents", readsOnly, readDocuments,
+		"Read the documents "+projectFound+" that govern the code: the project document (vision and architecture), the decisions and the contract, in the places that read_settings answers. "+
+			"Without name it lists them, with their titles and paths; with name it answers the text of one, whole. missing says what the settings give and could not be read. "+
+			"In the repository of the code it reads the checkout where this server started, whose folder and branch it answers: when you work in another one, read the file there, at its path. "+
+			"They are changed as files, in commits of the code. Changes nothing.")
 	addTool(server, found, "change_settings", writesOnce, changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
 			"records are written; or the heading of one section of the records, "+
@@ -640,6 +645,15 @@ func changeIteration(workspace core.Workspace, in changeIterationArguments) (cor
 
 func readSettings(workspace core.Workspace, in projectArgument) (core.Settings, error) {
 	return workspace.ReadSettings(in.Project)
+}
+
+type readDocumentsArguments struct {
+	projectArgument
+	Name string `json:"name,omitempty" jsonschema:"the name of a document, as the list has it, or the number of a decision, such as 6 or ADR-006"`
+}
+
+func readDocuments(workspace core.Workspace, in readDocumentsArguments) (core.Documents, error) {
+	return workspace.ReadDocuments(in.Project, in.Name)
 }
 
 // The artifact, the storage, the language mode and the section are free text rather than enumerations,

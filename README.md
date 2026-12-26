@@ -289,7 +289,7 @@ When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, an
 xp edit settings --program git=/usr/bin/git --program ps=/usr/bin/ps
 ```
 
-The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. The server never reads or writes files of your repository: the assistant does.
+The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. `xp list documents` lists the project document, the decisions and the contract that are in those places, and `xp show document` prints one, by its name, or a decision by its number; they are read from the checkout where you are. The server reads them from the one where it started, and says its folder and branch. Neither writes them: you and the assistant do.
 
 ### Two machines
 
@@ -398,6 +398,9 @@ xp list criteria --iteration 1 3
 xp show 1
 xp show iteration 1
 xp show --output json 1
+xp list documents
+xp show document contract
+xp show document 6
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
 xp edit --depends-on 1,2 3

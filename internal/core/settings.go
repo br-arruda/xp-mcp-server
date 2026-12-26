@@ -74,8 +74,8 @@ const (
 
 var defaultStorage = []Destination{
 	{Artifact: "project_document", Storage: storageRepository, Path: "docs/project.md"},
-	{Artifact: "decisions", Storage: storageRepository, Path: "docs/decisions/"},
-	{Artifact: "contracts", Storage: storageRepository, Path: "docs/"},
+	{Artifact: decisionsArtifact, Storage: storageRepository, Path: "docs/decisions/"},
+	{Artifact: contractsArtifact, Storage: storageRepository, Path: "docs/"},
 	{Artifact: spikesArtifact, Storage: storageLocal},
 }
 
@@ -104,15 +104,7 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	if settings.Language.Mode == "" {
 		settings.Language.Mode = languageRepository
 	}
-	for _, destination := range defaultStorage {
-		if set := held.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" || isBesideItsReport(destination.Artifact, set.Storage) {
-			destination.Storage, destination.Path = set.Storage, set.Path
-		}
-		if isBesideItsReport(destination.Artifact, destination.Storage) {
-			destination.Path = ""
-		}
-		settings.Storage = append(settings.Storage, destination)
-	}
+	settings.Storage = destinationsOf(project)
 	content, err := json.Marshal(settings)
 	settings.Version = versionOf(content)
 	// Below is what is of this host, which makes no other version.
@@ -122,8 +114,26 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	settings.Records = w.pathOf(project.Label)
 	settings.Programs = programsNow()
 	settings.Editor = editorNow(w.config)
-	settings.Problems = w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
+	settings.Problems = w.problemsOfSettings(project)
 	return settings, err
+}
+
+func (w Workspace) problemsOfSettings(project records.Project) []string {
+	return w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
+}
+
+func destinationsOf(project records.Project) []Destination {
+	destinations := slices.Clone(defaultStorage)
+	for n, destination := range destinations {
+		if set := project.Settings.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" || isBesideItsReport(destination.Artifact, set.Storage) {
+			destination.Storage, destination.Path = set.Storage, set.Path
+		}
+		if isBesideItsReport(destination.Artifact, destination.Storage) {
+			destination.Path = ""
+		}
+		destinations[n] = destination
+	}
+	return destinations
 }
 
 func (w Workspace) resolve(label string, destination Destination) string {
@@ -249,7 +259,7 @@ func (change SettingsChange) refuseUnaccepted() error {
 	}
 }
 
-// Whether the file or the folder exists is not checked, because xp never reads or writes them.
+// Whether the file or the folder exists is not checked, because it may be made after the change.
 func (change SettingsChange) refuseUnacceptedStorage() error {
 	var artifacts []string
 	for _, destination := range defaultStorage {

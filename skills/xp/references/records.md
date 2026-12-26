@@ -127,7 +127,7 @@ Never recreate a refused record, nor edit its file, to get past a rule.
 
 ## What stays in files of the code
 
-You write these yourself, because someone with only the clone needs them. `read_settings` answers where each one lives, in `storage`:
+You write these yourself, because someone with only the clone needs them. `read_documents` lists the project document, the decisions and the contract, and reads one by its `name` or, a decision, by its number. It answers the `folder` and the `branch` that it read: when you work in another checkout, read the file there. `read_settings` answers where each one lives, in `storage`:
 
 | Artifact | What it is | Default |
 |---|---|---|

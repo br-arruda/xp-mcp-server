@@ -36,9 +36,11 @@ projects, iterations and items, and a search, with csv or tsv.
   list iterations                        list the iterations of the project, open and closed
   list items|stories|spikes|bugs         list the stories, spikes and bugs of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
   list criteria                          list the acceptance criteria not met of the open stories and bugs, by iteration, and in each first those that hold back the most open items
+  list documents                         list the documents of the project that govern the code, which are its document, its decisions and its contract, with their titles and paths, and from which folder and branch they were read
   search                                 list the open stories, spikes and bugs that have all the words given, in any field or text, whatever the case and the accents, with the line where one was found
   show [story|spike|bug]                 print a story, a spike or a bug whole, or only the sections that --only names
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
+  show document                          print one of those documents whole, by its name, or a decision by its number
   show settings                          print where the records and each artifact of the project live, the language of the records, their sections, the programs that xp calls and the editor that it opens
   create project                         create a project in this repository
   create iteration                       create an open iteration in the project
@@ -316,6 +318,9 @@ func showItem(args []string, stdout io.Writer) error {
 	if _, named := withoutType(args, textType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return invalidValue{`there is no "show text": "xp show [story|spike|bug|iteration] <number>" prints all the text, and --only the sections that it names`}
 	}
+	if rest, named := withoutType(args, documentType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
+		return showDocument(rest, stdout)
+	}
 	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
 		return showSettings(rest, stdout)
 	}
@@ -325,7 +330,7 @@ func showItem(args []string, stdout io.Writer) error {
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = `An iteration is shown with "xp show iteration <number>", ` +
-			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings".`
+			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings"; a document of the project with "xp show document <name>".`
 		return asked
 	}
 	if err != nil {
@@ -366,7 +371,7 @@ const (
 	settingsType  = "settings"
 )
 
-// The words "iteration", "project", "text" and "settings" are the type of what is shown or edited, so like any type
+// The words "iteration", "project", "text", "document" and "settings" are the type of what is shown or edited, so like any type
 // they may come before or after the flags.
 func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
