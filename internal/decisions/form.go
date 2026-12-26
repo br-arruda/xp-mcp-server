@@ -46,7 +46,8 @@ type row struct {
 	when    condition
 	// The row of the line that has to have the word.
 	sayer int
-	word  string
+	said  string
+	word  *regexp.Regexp
 }
 
 // Form is what every decision of a folder has, by the table in one of them.
@@ -118,6 +119,11 @@ func cellsOf(line ast.Node, source []byte) []string {
 	return cells
 }
 
+// wholeWord does not use \b, which knows only the letters of ASCII.
+func wholeWord(word string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(?:^|[^\pL\pM\pN])` + regexp.QuoteMeta(word) + `(?:$|[^\pL\pM\pN])`)
+}
+
 // rowsOf refuses with the line of what cannot be followed first, as in "3: this row ...".
 func rowsOf(table ast.Node, source []byte) ([]row, error) {
 	var rows []row
@@ -140,7 +146,7 @@ func rowsOf(table ast.Node, source []byte) ([]row, error) {
 		said := whenSay.FindStringSubmatch(cells[1])
 		switch {
 		case said != nil:
-			one.when, one.word = whenSaid, said[2]
+			one.when, one.said, one.word = whenSaid, said[2], wholeWord(said[2])
 			sayers[len(rows)] = said[1]
 		case cells[1] == "optional":
 			one.when = optional

@@ -125,17 +125,17 @@ func (c *check) placeInSections(text document) {
 func (c *check) tellMissing() {
 	for n, r := range c.form.rows {
 		sayer, isSaid := c.found[r.sayer]
-		says := r.when == whenSaid && isSaid && strings.Contains(sayer.text, r.word)
+		says := r.when == whenSaid && isSaid && r.word.MatchString(sayer.text)
 		switch one, isThere := c.found[n]; {
 		case isThere && r.when == whenSaid && isSaid && !says:
-			c.tell(one.line, "`%s` is there, and `%s` does not say `%s`; say it there, or take this out", r.text, c.form.rows[r.sayer].text, r.word)
+			c.tell(one.line, "`%s` is there, and `%s` does not say `%s`; say it there, or take this out", r.text, c.form.rows[r.sayer].text, r.said)
 		case isThere || r.when != always && !says:
 		case r.place == inASection:
 			if section, isThere := c.found[r.section]; isThere {
 				c.tell(section.line, "there is no `%s` in this section; write it, in a line of its own", r.text)
 			}
 		case says:
-			c.tell(sayer.line, "this line says `%s`, and there is no `%s`; write it %s, or correct this line", r.word, r.text, c.placeOf(n))
+			c.tell(sayer.line, "this line says `%s`, and there is no `%s`; write it %s, or correct this line", r.said, r.text, c.placeOf(n))
 		default:
 			c.tell(c.lineBefore(n), "there is no `%s`; write it %s", r.text, c.placeOf(n))
 		}

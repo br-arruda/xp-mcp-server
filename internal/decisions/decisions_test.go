@@ -78,10 +78,11 @@ func formOf(t *testing.T, text string) decisions.Form {
 func TestADecisionInTheFormOfTheTableHasNothingToCorrect(t *testing.T) {
 	form := formOf(t, model)
 	for name, text := range map[string]string{
-		"sound":                     sound,
-		"with an optional line":     strings.Replace(sound, "Accepted\n", "Accepted\n\n**Owner:** the team\n", 1),
-		"revised":                   strings.Replace(sound, "**Status:** Accepted", revised, 1) + revisions,
-		"with the lines of Windows": strings.ReplaceAll(sound, "\n", "\r\n"),
+		"sound":                 sound,
+		"with an optional line": strings.Replace(sound, "Accepted\n", "Accepted\n\n**Owner:** the team\n", 1),
+		"revised":               strings.Replace(sound, "**Status:** Accepted", revised, 1) + revisions,
+		"with a word that has the one of the revision in it": strings.Replace(sound, "Accepted", "Accepted, unrevised", 1),
+		"with the lines of Windows":                          strings.ReplaceAll(sound, "\n", "\r\n"),
 		"with code that looks like sections and lines": strings.Replace(sound, "### Free",
 			"```markdown\n## Notes\nThe question is: **another?**\n```\n\n<!--\n## Hidden\n-->", 1),
 	} {
@@ -130,6 +131,8 @@ func TestEachDepartureFromTheTableIsToldWithItsLineAndWhatToDo(t *testing.T) {
 		"sections out of order": {"## Decision\n\nIt is done.\n\n## Consequences", "## Consequences\n\n## Decision",
 			[]string{"21: `## Decision` comes after `## Consequences`; put it before"}},
 		"revised with no revisions": {"**Status:** Accepted", revised,
+			[]string{"5: this line says `revised`, and there is no `## Revisions`; write it below `## Consequences`, or correct this line"}},
+		"revised, with a capital, and no revisions": {"**Status:** Accepted", "**Status:** Revised on 2026-12-14",
 			[]string{"5: this line says `revised`, and there is no `## Revisions`; write it below `## Consequences`, or correct this line"}},
 		"revisions and not revised": {"- It is done.\n", "- It is done.\n" + revisions,
 			[]string{"27: `## Revisions` is there, and `**Status:** <text>` does not say `revised`; say it there, or take this out"}},

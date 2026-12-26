@@ -74,6 +74,26 @@ func TestTheFormIsLookedForWhereTheSettingsOfTheProjectSayThatTheDecisionsAre(t 
 	}
 }
 
+func TestAProjectWhoseDecisionsAreInsideTheFolderOfAnotherHasItsOwnForm(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "app")
+	mustRun(t, checkout, "create", "project", "web")
+	mustRun(t, checkout, "edit", "settings", "--project", "web", "--storage", "repository", "--path", "docs/decisions/web/", "decisions")
+	inWeb := filepath.Join("docs", "decisions", "web")
+	decision(t, filepath.Join(checkout, "docs", "decisions", "ADR-001-form.md"), formOfDecisions)
+	decision(t, filepath.Join(checkout, inWeb, "ADR-001-form.md"), strings.ReplaceAll(formOfDecisions, "## Decision", "## Choice"))
+	for _, file := range []string{filepath.Join(inWeb, "ADR-002-a.md"), filepath.Join(inWeb, "older", "ADR-002-a.md")} {
+		decision(t, filepath.Join(checkout, file), "# ADR-002 — A title\n\n## Choice\n")
+
+		stdout, stderr, status := runXP(t, checkout, "check", "decisions", file)
+
+		if !strings.Contains(stdout, filepath.Join(inWeb, "ADR-001-form.md")+". There is nothing to correct") || stderr != "" || status != 0 {
+			t.Errorf("%s: printed\n%s\nerror output %q, exit status %d; want nothing to correct by the table of web", file, stdout, stderr, status)
+		}
+	}
+}
+
 func TestATableOfTheFormThatCannotBeFollowedIsAnError(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	folder := t.TempDir()

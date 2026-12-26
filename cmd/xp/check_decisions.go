@@ -98,16 +98,25 @@ func foldersOfDecisions(workingDir string) []string {
 	return folders
 }
 
-// folderOfDecisions answers the folder as the file names it when it is the one of the file.
+// folderOfDecisions answers the folder of the file, as the file names it, unless it is only inside settled ones: then it
+// is the deepest of them, because the decisions of a project may be inside the folder of another.
 func folderOfDecisions(file string, settled []string) string {
 	own := filepath.Dir(file)
-	for _, folder := range settled {
-		inside, err := filepath.Rel(realPath(folder), realPath(own))
-		if err == nil && inside != "." && filepath.IsLocal(inside) {
-			return folder
+	folder, deepest := own, ""
+	for _, one := range settled {
+		real := realPath(one)
+		inside, err := filepath.Rel(real, realPath(own))
+		if err != nil || !filepath.IsLocal(inside) {
+			continue
+		}
+		if inside == "." {
+			return own
+		}
+		if len(real) > len(deepest) {
+			folder, deepest = one, real
 		}
 	}
-	return own
+	return folder
 }
 
 func realPath(path string) string {

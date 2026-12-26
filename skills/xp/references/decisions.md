@@ -28,7 +28,7 @@ When a project starts, and before you write or propose an ADR, look in the contr
 | `## Revisions` | when `**Status:**` says `revised` |
 ```
 
-What is outside `<` and `>` is in every ADR exactly so, its names in the language of the records. The last row says that the section is there when the line that starts with `**Status:**` has the word `revised`, and only then. Never translate the header of the table, `always`, `optional`, `when`, `says`, `<NNN>` (the number in the name of the file), `<YYYY-MM-DD>` (a day) and `<text>` (any text).
+What is outside `<` and `>` is in every ADR exactly so, its names in the language of the records. The last row says that the section is there when the line that starts with `**Status:**` has the word `revised`, in capitals or not, and only then. Never translate the header of the table, `always`, `optional`, `when`, `says`, `<NNN>` (the number in the name of the file), `<YYYY-MM-DD>` (a day) and `<text>` (any text).
 
 **The check of the form** is in "Checking the form", below: propose it with this ADR.
 
