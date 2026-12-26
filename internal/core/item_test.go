@@ -15,7 +15,7 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 	workspace := newProject(t)
 
 	story, storyErr := workspace.CreateStory(core.NewItem{
-		Iteration: "1", Title: "Retry: an upload", AcceptanceCriteria: "- One\n- Two", Points: 3, Theme: "uploads", Origin: "a person",
+		Iteration: "1", Title: "Retry: an upload", AcceptanceCriteria: "- One\n- Two", Points: 3, Tags: []string{"uploads"}, Origin: "a person",
 	})
 	spike, spikeErr := workspace.CreateSpike(core.NewItem{Iteration: "it01", Title: "Is it fast?", Uncertainties: "It may not be.", TimeBox: "2h"})
 
@@ -23,7 +23,7 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 		t.Fatalf("errors = %v and %v", storyErr, spikeErr)
 	}
 	wantStory := core.Item{
-		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Points: 3, Theme: "uploads",
+		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Points: 3, Tags: []string{"uploads"},
 		Origin: "a person", AcceptanceCriteria: "- [ ] One\n- [ ] Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
 		Project: "sample", Path: pathOf("sample/it01/S001.md"), Version: story.Version,
 	}
@@ -110,17 +110,17 @@ func TestAnItemIsNamedByANumberAndByTheTypeItHas(t *testing.T) {
 
 func TestAChangeTouchesOnlyWhatIsGivenAndAnEmptyFieldIsTakenAway(t *testing.T) {
 	workspace := newProject(t)
-	created, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "One", Points: 3, Theme: "uploads"})
+	created, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "One", Points: 3, Tags: []string{"uploads"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	changed, err := workspace.ChangeItem(core.ItemChange{Number: "1", Version: created.Version, Fields: map[string]any{
-		"title": "b", "acceptance_criteria": "Two\n\n### More\n", "points": float64(5), "theme": nil, "origin": "a person",
+		"title": "b", "acceptance_criteria": "Two\n\n### More\n", "points": float64(5), "tags": nil, "origin": "a person",
 	}})
 
 	want := fieldsOf(created)
-	want.Title, want.AcceptanceCriteria, want.Points, want.Theme, want.Origin = "b", "- [ ] Two\n\n  ### More", 5, "", "a person"
+	want.Title, want.AcceptanceCriteria, want.Points, want.Tags, want.Origin = "b", "- [ ] Two\n\n  ### More", 5, nil, "a person"
 	want.UpdatedAt, want.Version = changed.UpdatedAt, changed.Version
 	if err != nil || !reflect.DeepEqual(fieldsOf(changed), want) || changed.Version == created.Version {
 		t.Errorf("ChangeItem() = %+v, %v, want %+v with another version", changed, err, want)
@@ -128,7 +128,7 @@ func TestAChangeTouchesOnlyWhatIsGivenAndAnEmptyFieldIsTakenAway(t *testing.T) {
 	if read := readItem(t, workspace, "1"); !reflect.DeepEqual(read, changed) {
 		t.Errorf("ReadItem() = %+v, want %+v", read, changed)
 	}
-	if log := lastCommits(t, "1"); log != "sample it01: S001 acceptance criteria, origin, points, theme, title changed\n" {
+	if log := lastCommits(t, "1"); log != "sample it01: S001 acceptance criteria, origin, points, tags, title changed\n" {
 		t.Errorf("log = %q", log)
 	}
 }
@@ -151,7 +151,7 @@ func TestAChangeThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 		{story, "acceptance_criteria", "", `"## Acceptance criteria" is empty`},
 		{story, "acceptance_criteria", []any{"a"}, `"acceptance_criteria" must be one text or number`},
 		{story, "time_box", "2h", `the field "time_box" of a story is not changed here`},
-		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, blocked, theme, tags, origin, decisions, result"},
+		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, blocked, tags, origin, decisions, result"},
 		{story, "type", "spike", `the field "type" of a story is not changed here`},
 		{story, "started_by", "me", `the field "started_by" of a story is not changed here`},
 		{spike, "time_box", "", `"time_box" is missing`},

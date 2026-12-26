@@ -32,6 +32,12 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 	core.SetRelease("0.9.0")
 	t.Cleanup(func() { core.SetRelease("") })
 	for name, use := range map[string]func(t *testing.T, workspace core.Workspace){
+		"insane": func(t *testing.T, workspace core.Workspace) {
+			_, _ = changeFields(workspace, t, "1", map[string]any{"priority": "insane"})
+		},
+		"lowest": func(t *testing.T, workspace core.Workspace) {
+			_, _ = changeFields(workspace, t, "1", map[string]any{"priority": "lowest"})
+		},
 		"a bug": func(t *testing.T, workspace core.Workspace) { createBug(t, workspace, core.NewItem{Iteration: "1"}) },
 		"a tag": func(t *testing.T, workspace core.Workspace) {
 			_, _ = changeFields(workspace, t, "1", map[string]any{"tags": []string{"cli"}})
@@ -47,8 +53,12 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 
 			use(t, workspace)
 
-			if got := modelHere(t); got != "2\nxp 0.9.0\n" || !lastCommitHas(t, records.ModelFile) {
-				t.Errorf("the model = %q, in the last commit: %v; want model 2 of 0.9.0 in it", got, lastCommitHas(t, records.ModelFile))
+			want := "2\nxp 0.9.0\n"
+			if name == "insane" || name == "lowest" {
+				want = "3\nxp 0.9.0\n"
+			}
+			if got := modelHere(t); got != want || !lastCommitHas(t, records.ModelFile) {
+				t.Errorf("the model = %q, in the last commit: %v; want %q in it", got, lastCommitHas(t, records.ModelFile), want)
 			}
 		})
 	}
@@ -70,11 +80,11 @@ func TestRecordsThatAlreadyUseWhatCameAfterAreRaisedByTheFirstWriteOfThisXP(t *t
 func TestRecordsOfALaterModelAreReadWithAWarningOnceAndNeverWritten(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
-	gittest.WriteFile(t, filepath.Join(repository(), records.ModelFile), "3\nxp 0.10.0\n")
+	gittest.WriteFile(t, filepath.Join(repository(), records.ModelFile), "4\nxp 0.10.0\n")
 	gittest.Git(t, repository(), "add", records.ModelFile)
 	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")
 	before := files(t)
-	later := []string{"the records in " + repository() + " are of model 3", "writes only up to model 2", "install xp 0.10.0 or a later release"}
+	later := []string{"the records in " + repository() + " are of model 4", "writes only up to model 3", "install xp 0.10.0 or a later release"}
 
 	readBacklog(t, workspace)
 	notices := workspace.ModelNotices()

@@ -282,6 +282,8 @@ func styleOf(column, cell string) lipgloss.Style {
 		return style.Faint(true)
 	case typeHeader, priorityHeader, statusHeader:
 		switch escapes.Strip(cell) {
+		case "insane":
+			return style.Foreground(lipgloss.Red).Bold(true)
 		case "B", "bug", "high":
 			return style.Foreground(lipgloss.Red)
 		case "in progress":
@@ -292,6 +294,8 @@ func styleOf(column, cell string) lipgloss.Style {
 			return style.Foreground(lipgloss.Yellow)
 		case "low", "done", "discarded":
 			return style.Faint(true)
+		case "lowest":
+			return style.Faint(true).Italic(true)
 		}
 	}
 	return style

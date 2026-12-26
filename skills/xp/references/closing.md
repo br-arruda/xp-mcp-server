@@ -21,7 +21,7 @@ Only when **no** item is still pending or in progress: all are done or discarded
 
 ## Unit
 
-The iteration is the unit. Do not close a part of it (a wave, a theme) while another part is pending.
+The iteration is the unit. Do not close a part of it (a wave, a tag) while another part is pending.
 
 ## After the end
 

@@ -54,15 +54,15 @@ func TestChangeItemChangesOnlyWhatIsGivenAndAnswersTheItemWithItsNewVersion(t *t
 	session := newSession(t)
 	var created, changed core.Item
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": 1, "title": "Before", "acceptance_criteria": "- [x] It works.", "points": 3, "theme": "Storage",
+		"iteration": 1, "title": "Before", "acceptance_criteria": "- [x] It works.", "points": 3, "tags": []string{"storage"},
 	}, &created)
 
 	callTool(t, session, "change_item", map[string]any{
-		"number": 2, "version": created.Version, "title": "After", "points": 5, "origin": "Review", "theme": "",
+		"number": 2, "version": created.Version, "title": "After", "points": 5, "origin": "Review", "tags": []string{},
 	}, &changed)
 
 	want := created
-	want.Title, want.Points, want.Origin, want.Theme = "After", 5, "Review", ""
+	want.Title, want.Points, want.Origin, want.Tags = "After", 5, "Review", nil
 	want.UpdatedAt, want.Version = changed.UpdatedAt, changed.Version
 	if changed.Version == created.Version || !reflect.DeepEqual(changed, want) || !reflect.DeepEqual(readItem(t, session, 2), changed) {
 		t.Errorf("change_item returned %+v, want %+v with a new version", changed, want)

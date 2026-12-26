@@ -49,10 +49,19 @@ func refusedForModel(err error) error {
 // modelOf answers the model that the project uses once the change is written.
 func modelOf(project records.Project, change gitstore.Change) records.ModelMark {
 	var items []records.Item
+	version := project.Model()
+	hadTheme := map[int]bool{}
+	for _, held := range allItems(project) {
+		hadTheme[held.Number] = held.Theme != ""
+	}
 	for _, file := range change.Files {
 		if itemType, number, isItem := records.ItemOf(file.Path); isItem {
-			items = append(items, project.ItemWith(records.Item{Path: file.Path, Type: itemType, Number: number}, file.Content))
+			written := project.ItemWith(records.Item{Path: file.Path, Type: itemType, Number: number}, file.Content)
+			items = append(items, written)
+			if hadTheme[number] && written.Theme == "" {
+				version = max(version, records.ModelWithoutThemes)
+			}
 		}
 	}
-	return records.ModelMark{Version: max(project.Model(), records.ModelOf(items...)), Release: release}
+	return records.ModelMark{Version: max(version, records.ModelOf(items...)), Release: release}
 }

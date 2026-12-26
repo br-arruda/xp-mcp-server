@@ -1,6 +1,6 @@
 ---
 name: xp-backlog
-description: Sends one idea to the backlog kept by the MCP server `xp`, without stopping the work in progress. Use when the person calls it with an idea, which may start with high or low.
+description: Sends one idea to the backlog kept by the MCP server `xp`, without stopping the work in progress. Use when the person calls it with an idea, which may start with insane, high, low or lowest.
 ---
 
 # Sending an idea to the backlog
@@ -9,7 +9,7 @@ What follows the call is the idea, in the words of the person. Write it down and
 
 ## Priority
 
-The first word is the priority only when it is exactly `high` or `low`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `high` is only what the person says.
+The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says: `insane` comes before everything else, and `lowest` after everything.
 
 ## Before writing
 

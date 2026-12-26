@@ -1,8 +1,10 @@
 package gitstore
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -108,8 +110,18 @@ func (w writer) raiseModel(wanted records.ModelMark) (path string, undo func() e
 			return "", nil, err
 		}
 	}
+	// Git takes every path from the folder of the records, and the model is above it.
+	fromFolder, err := filepath.Rel(w.Path(), w.modelPath())
+	if err != nil {
+		return "", nil, err
+	}
+	path = filepath.ToSlash(fromFolder)
 	if wanted.Version <= now.Version {
-		return "", nil, nil
+		needed, err := w.needsModelByHand(wanted)
+		if err != nil || !needed {
+			return "", nil, err
+		}
+		return path, func() error { return nil }, nil
 	}
 	changed, err := whole.status("--", records.ModelFile)
 	if err != nil {
@@ -122,9 +134,90 @@ func (w writer) raiseModel(wanted records.ModelMark) (path string, undo func() e
 	if err := whole.put(records.ModelFile, there, raised); err != nil {
 		return "", nil, err
 	}
-	// Git takes every path from the folder of the records, and the model is above it.
-	fromFolder, err := filepath.Rel(w.Path(), w.modelPath())
-	return filepath.ToSlash(fromFolder), func() error { return unlessChanged(whole.put(records.ModelFile, raised, there)) }, err
+	return path, func() error { return unlessChanged(whole.put(records.ModelFile, raised, there)) }, nil
+}
+
+// needsModelByHand answers whether the person wrote the file of the model that the change needs, and did not commit it.
+// What was seen as the write began tells it, with no more starts of git.
+func (w writer) needsModelByHand(wanted records.ModelMark) (bool, error) {
+	if !slices.ContainsFunc(w.sight.entries, func(entry uncommitted) bool { return entry.file == records.ModelFile }) {
+		return false, nil
+	}
+	committed, err := w.modelAt("HEAD")
+	return committed.Version < wanted.Version, err
+}
+
+// modelOf answers the model that the files of items among the paths use, of which the numbers given had a theme.
+func modelOf(read records.Project, paths []string, hadTheme map[int]bool) int {
+	var items []records.Item
+	version := records.FirstModel.Version
+	for _, iteration := range read.Iterations {
+		for _, item := range iteration.Items {
+			if !slices.Contains(paths, item.Path) {
+				continue
+			}
+			items = append(items, item)
+			if hadTheme[item.Number] && item.Theme == "" {
+				version = records.ModelWithoutThemes
+			}
+		}
+	}
+	return max(version, records.ModelOf(items...))
+}
+
+// themesInHead answers the numbers of the items that have a theme in the last commit, of those that the paths name there.
+func (w writer) themesInHead(read records.Project, paths []string) (map[int]bool, error) {
+	paths = slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
+		_, _, isItem := records.ItemOf(file)
+		return !isItem
+	})
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	head, err := w.ask("rev-parse", "--verify", "--quiet", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	held, err := w.entriesOf(head)
+	if err != nil {
+		return nil, err
+	}
+	versions := make([]string, len(paths))
+	for n, file := range paths {
+		versions[n] = held[w.fromRoot(file)]
+	}
+	texts, err := w.textsOf(versions...)
+	if err != nil {
+		return nil, err
+	}
+	had := map[int]bool{}
+	for n, file := range paths {
+		itemType, number, _ := records.ItemOf(file)
+		if read.ItemWith(records.Item{Path: file, Type: itemType, Number: number}, texts[n]).Theme != "" {
+			had[number] = true
+		}
+	}
+	return had, nil
+}
+
+// commitWithModel commits what was changed by hand, with the model that it uses when it is later than the one of the
+// records.
+func (w writer) commitWithModel(version int, paths []string, message string) error {
+	raised, undo, err := w.raiseModel(records.ModelMark{Version: version, Release: w.release})
+	if err != nil {
+		return err
+	}
+	if raised == "" {
+		return w.commit(paths, message)
+	}
+	err = w.runOn([]string{raised}, "add", "--force")
+	if err == nil {
+		err = w.commit(append(slices.Clone(paths), raised), message)
+	}
+	if err != nil {
+		return errors.Join(err, undo(), w.runOn([]string{raised}, "reset", "--quiet"))
+	}
+	return nil
 }
 
 // joinModels keeps the later model of the two sides, which the records of both use.

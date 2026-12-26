@@ -25,11 +25,11 @@ func TestABugIsAnItemWithTheNextNumberItsEvidenceAndTheFieldsOfAStoryButThePoint
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 
-	bug := createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "high", DependsOn: []string{"1"}, Theme: "Server", Origin: "Another project"})
+	bug := createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "high", DependsOn: []string{"1"}, Origin: "Another project"})
 
 	want := core.Item{
 		Project: "sample", Type: "bug", Number: 2, Iteration: 1, Title: "It does not connect", Status: "pending", Priority: "high", DependsOn: []int{1}, Needs: []int{1},
-		Theme: "Server", Origin: "Another project", Evidence: seen, CreatedAt: bug.CreatedAt, UpdatedAt: bug.CreatedAt, Version: bug.Version, Path: pathOf("sample/it01/B002.md"),
+		Origin: "Another project", Evidence: seen, CreatedAt: bug.CreatedAt, UpdatedAt: bug.CreatedAt, Version: bug.Version, Path: pathOf("sample/it01/B002.md"),
 	}
 	if got := fieldsOf(bug); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(fieldsOf(readItem(t, workspace, "B002")), want) {
 		t.Errorf("CreateBug() = %+v, want %+v", got, want)

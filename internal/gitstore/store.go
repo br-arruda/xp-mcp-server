@@ -27,6 +27,8 @@ type Store struct {
 	checks               bool
 	// What is told to who waits for the lock.
 	command, project string
+	// It goes in the file of the model when a change by hand raises it.
+	release string
 	// It is there only for what reads briefly.
 	met *Met
 }
@@ -40,6 +42,12 @@ func New(root, folder, remote string) Store {
 // Doing names the command, or the tool of the server, that the store is for.
 func (s Store) Doing(command string) Store {
 	s.command = command
+	return s
+}
+
+// OfRelease names the release of this xp, which a development build does not have.
+func (s Store) OfRelease(release string) Store {
+	s.release = release
 	return s
 }
 
@@ -598,12 +606,16 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
 		return nil, err
 	}
+	hadTheme, err := w.themesInHead(read, paths)
+	if err != nil {
+		return nil, err
+	}
 	groups := inGroups(read, paths)
 	for _, key := range slices.Sorted(maps.Keys(groups)) {
 		iteration, _, _ := strings.Cut(key, "/")
 		about := strings.TrimSpace(project + " " + iteration)
 		message := about + ": " + strings.Join(groups[key].names, ", ") + " changed by hand"
-		if err := w.commit(groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
+		if err := w.commitWithModel(modelOf(read, groups[key].paths, hadTheme), groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
 			return nil, err
 		}
 	}

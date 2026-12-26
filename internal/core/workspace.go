@@ -59,7 +59,7 @@ func (w Workspace) name() string { return w.repository.Organization + "/" + w.re
 
 func (w Workspace) storeIn(place config.Place) gitstore.Store {
 	accepted, _ := w.config.AnswerAbout(place.Folder)
-	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(accepted && !w.withoutHooks).Doing(w.command)
+	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(accepted && !w.withoutHooks).Doing(w.command).OfRelease(release)
 }
 
 // toRead answers the store of a place for a command that only reads, which another that writes does not keep waiting.
@@ -173,6 +173,9 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		}
 		if err := d.refuseBrokenPlaces(); err != nil {
 			return gitstore.Change{}, w.withWholePaths(err)
+		}
+		if err := d.themesToTags(); err != nil {
+			return gitstore.Change{}, err
 		}
 		d.change.Model = modelOf(project, d.change)
 		return d.change, nil

@@ -22,6 +22,9 @@ const (
 	dependsOn     = "depends_on"
 	tagsField     = "tags"
 	blocked       = "blocked"
+
+	insane = "insane"
+	lowest = "lowest"
 )
 
 var englishSections = map[string]string{
@@ -82,7 +85,7 @@ func (n need) holds(values map[string]string, prefix string) bool {
 var itemFields = []field{
 	{name: "title", needed: always},
 	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded", "deleted")},
-	{name: "priority", correct: oneOf("high", "normal", "low")},
+	{name: "priority", correct: oneOf(insane, "high", "normal", "low", lowest)},
 	{name: dependsOn, numbers: true},
 	{name: "created_at", correct: aDate},
 	{name: "updated_at", correct: aDate},
@@ -96,7 +99,7 @@ var itemFields = []field{
 	{name: "status_before_deletion", needed: when("status", "deleted"), correct: oneOf("pending", "in_progress", "done", "discarded")},
 	{name: "deleted_at", needed: when("status", "deleted"), correct: aDate},
 	{name: "origin"},
-	{name: "theme"},
+	{name: themeField},
 	{name: tagsField, words: true},
 	{name: decisions, correct: noDecisions},
 }
@@ -189,9 +192,11 @@ func fieldNamed(fields []field, name string) (field, bool) {
 }
 
 func namesOf(fields []field) string {
-	names := make([]string, len(fields))
-	for n, f := range fields {
-		names[n] = f.name
+	var names []string
+	for _, f := range fields {
+		if f.name != themeField {
+			names = append(names, f.name)
+		}
 	}
 	return strings.Join(names, ", ")
 }
