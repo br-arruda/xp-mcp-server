@@ -280,11 +280,12 @@ func (s Store) Sync() Outcome { return s.exchange(syncLimit, true, true) }
 
 func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	remote := newAllowance(limit)
-	err := s.locked(writer.open)
+	lock, err := s.networkLock(now && (asked || !s.readState().isPaused(time.Now())))
+	defer func() { _ = lock.Close() }()
 	if err == nil {
-		var lock *os.File
-		lock, err = s.networkLock(now && (asked || !s.readState().isPaused(time.Now())))
-		defer func() { _ = lock.Close() }()
+		err = s.locked(writer.open)
+	}
+	if err == nil || errors.Is(err, errBusy) {
 		// The command that had the lock may have failed meanwhile.
 		if left := s.readState(); !asked && left.isPaused(time.Now()) {
 			remote.denied = errors.New(cmp.Or(left.Unreached, left.Reason))
