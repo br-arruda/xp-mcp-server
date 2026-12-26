@@ -90,7 +90,7 @@ A single local program with no network service and two modes: an MCP server over
 - **Technology:** Go.
 - **Runs on:** inside the binary.
 - **Responsibility:** identify the repository once, at start, from the working directory and the git `origin`; choose the project by its label, or the only one; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the repository root when they are inside it.
-- **Talks to:** the records, through the store; the `config.toml` of the host, where it writes only what the person confirms.
+- **Talks to:** the records, through the store; the files that govern the code, which it only reads; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
 
