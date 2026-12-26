@@ -42,6 +42,10 @@ func main() {}
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Go answers a test from its cache unless a file that the test itself looked at changed, and only nu opens this one.
+	if _, err := os.Stat(script); err != nil {
+		t.Fatal(err)
+	}
 	command := exec.Command("nu", script, "out")
 	command.Dir = folder
 	said, failed := command.CombinedOutput()

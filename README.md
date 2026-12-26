@@ -538,4 +538,4 @@ On a pull request the job `check` also fails when a dependency that it brings ha
 
 xp is under the GNU General Public License, version 3 only (`GPL-3.0-only`): see [LICENSE](LICENSE). The releases up to 0.16.1 keep the version 2, with which they went out.
 
-The licences and the notices of the libraries inside `xp`, and of Go, are in the folder `licences` of each file of a release, beside the binary: one folder for each library, named by its path and its version, such as `licences/go.yaml.in/yaml/v4@v4.0.0`. An `xp` that mise installed has them where `mise where xp` says.
+The licences and the notices of the libraries inside `xp`, and of Go, are in the folder `licences` of each file of a release, beside the binary: one folder for each library, named by its path and its version, such as `licences/go.yaml.in/yaml/v4@v4.0.0`. For an `xp` that mise installed, `mise which xp` says where the binary is.
