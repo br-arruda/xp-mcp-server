@@ -47,7 +47,7 @@ When the environment does not let the writer commit (in the sandbox `workspace-w
 
 The report of the writer is a statement of the writer about its own work. Before talking to the client, check the acceptance yourself:
 
-1. Run the whole suite, the lint and the types yourself, and read the result.
+1. Run the whole suite, the lint and the types yourself, and read the result. Of one group among several, run only the narrow tests: who joins them runs the rest.
 2. Read the change (`git diff <noted commit>..HEAD`, plus what is not committed) and check:
    - each acceptance criterion has a test that would fail without the implementation: what the writer marked in the item without one, take back with `not_met`, and mark what you verified;
    - a test that only runs the code, without asserting behaviour, counts as a defect;
@@ -57,7 +57,7 @@ The report of the writer is a statement of the writer about its own work. Before
 4. A defect found: hand the same writer the list of defects, with file and line, and check again. After three rounds without approval, stop and take the impasse to the client.
 5. A writer stopped by a gap: solve the gap (a question to the client, a decision or a spike) and delegate again from the point of resumption.
 6. Acceptance met: hand the change to the reviewer, `xp-reviewer`, who attacks it ([review.md](review.md)). A change of text only skips this step.
-7. Approved by the reviewer: ask the client about the criteria of `(client)`, check that the item has the decisions of the writer that are worth one, and that every source cited in the item, and in what you conclude it with, has its link ("The sources" in [records.md](records.md)), set it to `done` with its result, write what was learned in the text of the iteration, and notify the client as below. If it was the last item open in the iteration, go on to "The end of the iteration" in [review.md](review.md) and then to [closing.md](closing.md).
+7. Approved by the reviewer, and with several groups only by the one of the whole: ask the client about the criteria of `(client)`, check that the item has the decisions of the writer that are worth one, and that every source cited in the item, and in what you conclude it with, has its link ("The sources" in [records.md](records.md)), set it to `done` with its result, write what was learned in the text of the iteration, and notify the client as below. If it was the last item open in the iteration, go on to "The end of the iteration" in [review.md](review.md) and then to [closing.md](closing.md).
 
 ## Several writers at once
 
@@ -65,9 +65,9 @@ Not where `read_settings` answers `worktrees: none`: there one writer works at a
 
 1. **Divide** the open items into groups by the files that each will touch: two items that change the same file go in one group. Take first the groups that free the most work (`tracks` of `read_iteration`). An item that depends on one of another group waits until that one is joined.
 2. **A worktree for each group,** 3 at a time unless the client says another number. You make it, in `<repo>.worktrees/` beside the checkout, with the number of the item, or of the first of the group, in its name and in its branch: `git worktree add ../shop.worktrees/66-sign-in -b feat/66-sign-in`.
-3. **A new writer for each group,** an `xp-writer`, with its items in full and in order, and its worktree as the only place where it writes. It runs only the narrow tests of what it changes: several whole suites at once stop the machine.
-4. **A new reviewer for each group,** an `xp-reviewer`, after your check of the acceptance ([review.md](review.md)). What fails goes back to the writer of the group.
-5. **A new `xp-writer` joins** the approved branches in a worktree of its own, solves the conflicts and runs the whole suite, the lint and the types, once. **A new `xp-reviewer` judges the whole.** Then set the items to `done`, and open one pull request. The groups that waited start from the joined branch.
+3. **A writer for each group,** with its items in full and in order, and its worktree as the only place where it writes. Until the groups are joined, writer, reviewer and you run only the narrow tests of what changed: several whole suites at once stop the machine.
+4. **A reviewer for each group,** after your check of the acceptance ([review.md](review.md)). What fails goes back to the writer of the group.
+5. **Another `xp-writer` joins** the approved branches in a worktree of its own, solves the conflicts and runs the whole suite, the lint and the types, once. Its request carries the branches and the items of all the groups. **Another `xp-reviewer` judges the whole.** Then set the items to `done`, and open one pull request. The groups that waited start from the joined branch.
 6. **Remove** each worktree and its branch once they are merged: `git worktree remove`, `git branch -d`.
 
 While they work:
