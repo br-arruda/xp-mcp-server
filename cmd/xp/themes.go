@@ -32,7 +32,8 @@ func editThemes(args []string, stdout io.Writer) error {
 		return err
 	}
 	for _, themes := range all {
-		if *toTags && len(themes.Themes) > 0 {
+		// Also with no theme left, for a conversion that was interrupted left its files to commit.
+		if *toTags {
 			if themes, err = workspace.ConvertThemes(themes.Project); err != nil {
 				return err
 			}

@@ -147,17 +147,57 @@ func (w writer) needsModelByHand(wanted records.ModelMark) (bool, error) {
 	return committed.Version < wanted.Version, err
 }
 
-// modelOf answers the model that the files of items among the paths use.
-func modelOf(read records.Project, paths []string) int {
+// modelOf answers the model that the files of items among the paths use, of which the numbers given had a theme.
+func modelOf(read records.Project, paths []string, hadTheme map[int]bool) int {
 	var items []records.Item
+	version := records.FirstModel.Version
 	for _, iteration := range read.Iterations {
 		for _, item := range iteration.Items {
-			if slices.Contains(paths, item.Path) {
-				items = append(items, item)
+			if !slices.Contains(paths, item.Path) {
+				continue
+			}
+			items = append(items, item)
+			if hadTheme[item.Number] && item.Theme == "" {
+				version = records.ModelWithoutThemes
 			}
 		}
 	}
-	return records.ModelOf(items...)
+	return max(version, records.ModelOf(items...))
+}
+
+// themesInHead answers the numbers of the items that have a theme in the last commit, of those that the paths name there.
+func (w writer) themesInHead(read records.Project, paths []string) (map[int]bool, error) {
+	paths = slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
+		_, _, isItem := records.ItemOf(file)
+		return !isItem
+	})
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	head, err := w.ask("rev-parse", "--verify", "--quiet", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	held, err := w.entriesOf(head)
+	if err != nil {
+		return nil, err
+	}
+	versions := make([]string, len(paths))
+	for n, file := range paths {
+		versions[n] = held[w.fromRoot(file)]
+	}
+	texts, err := w.textsOf(versions...)
+	if err != nil {
+		return nil, err
+	}
+	had := map[int]bool{}
+	for n, file := range paths {
+		itemType, number, _ := records.ItemOf(file)
+		if read.ItemWith(records.Item{Path: file, Type: itemType, Number: number}, texts[n]).Theme != "" {
+			had[number] = true
+		}
+	}
+	return had, nil
 }
 
 // commitWithModel commits what was changed by hand, with the model that it uses when it is later than the one of the

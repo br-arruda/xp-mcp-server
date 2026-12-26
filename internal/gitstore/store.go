@@ -606,12 +606,16 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
 		return nil, err
 	}
+	hadTheme, err := w.themesInHead(read, paths)
+	if err != nil {
+		return nil, err
+	}
 	groups := inGroups(read, paths)
 	for _, key := range slices.Sorted(maps.Keys(groups)) {
 		iteration, _, _ := strings.Cut(key, "/")
 		about := strings.TrimSpace(project + " " + iteration)
 		message := about + ": " + strings.Join(groups[key].names, ", ") + " changed by hand"
-		if err := w.commitWithModel(modelOf(read, groups[key].paths), groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
+		if err := w.commitWithModel(modelOf(read, groups[key].paths, hadTheme), groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
 			return nil, err
 		}
 	}

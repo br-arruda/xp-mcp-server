@@ -277,6 +277,45 @@ func TestAChangeByHandThatUsesALaterModelRaisesTheRecordsToItInItsCommit(t *test
 	checkStatus(t, root, "")
 }
 
+func TestAThemeThatBecameATagByHandRaisesTheRecordsInItsCommit(t *testing.T) {
+	const second = "sample/it02/S001.md"
+	themed := strings.Replace(before, "\ntitle: ", "\ntheme: CLI\ntitle: ", 1)
+	tagged := strings.Replace(before, "\ntitle: ", "\ntags: [cli]\ntitle: ", 1)
+	for name, change := range map[string]func(t *testing.T, root string){
+		"where it was": func(t *testing.T, root string) { byHand(t, root, story, tagged) },
+		"in another iteration": func(t *testing.T, root string) {
+			byHand(t, root, second, tagged)
+			if err := os.Remove(filepath.Join(root, "acme/repo", story)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		// As a conversion leaves them that was killed before its commit.
+		"with the model raised": func(t *testing.T, root string) {
+			commitModelByHand(t, root, "2\n")
+			byHand(t, root, story, tagged)
+			gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "3\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := sample(t)
+			byHand(t, root, story, themed)
+			mustWrite(t, store, "another", "sample/it01/S002.md", before)
+			if model, err := store.Model(); err != nil || model != records.FirstModel {
+				t.Fatalf("Model() = %+v, %v, want the first with a theme that is still one", model, err)
+			}
+			change(t, root)
+
+			mustWrite(t, store, "one more", "sample/it01/S003.md", before)
+
+			checkModel(t, root, "3\n")
+			checkStatus(t, root, "")
+			if got := gittest.Git(t, root, "log", "-1", "--format=%s", "--", records.ModelFile); !strings.HasSuffix(got, " changed by hand\n") {
+				t.Errorf("the model was raised by %q, want the commit of the change by hand", got)
+			}
+		})
+	}
+}
+
 func TestAChangeByHandThatUsesNothingNewLeavesTheModelAsItIs(t *testing.T) {
 	store, root := sample(t)
 	byHand(t, root, story, titled("by hand"))
