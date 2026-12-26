@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted. Last revised on 2026-12-25 ([revisions](#revisions)).
+**Status:** Accepted. Last revised on 2026-12-26 ([revisions](#revisions)).
 
 ## Context
 
@@ -28,6 +28,8 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 
 **A release holds one binary for each system where xp is used:** Linux and macOS, on amd64 and arm64, and Windows on amd64. mise, a program that installs tools, takes it from there, and it can also be downloaded by hand. The binary says its version, its commit and its date.
 
+**Each binary comes with the licences of the libraries inside it.** Almost all of them ask that their text goes with every copy, and the binary holds the code of about fifty. The build takes the texts from the very code that it compiles, for each system, and nothing of it is kept in the repository, where a list would grow old with each update of a library ([design](../design/releases.md#the-licences-of-the-libraries)).
+
 ## Consequences
 
 - Whoever can join a pull request can publish, and there is no moment to look at a version before it goes out: what is on `master` is taken as ready.
@@ -36,6 +38,7 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 - Each push to `master` may publish a version, so they are handled one at a time, and each waits for the one before.
 - What publishes runs only on `master`. The checks of a pull request build the binaries of every system, and prove nothing of the publishing.
 - The binaries of macOS are built on Linux. The tests run on macOS (ADR-017), but the project never ran there the binaries that it releases.
+- A library with no text of a licence stops the release, and before that the checks of the pull request that brings it. Whether a licence may enter is not judged here, only that its text goes along.
 - Who has Windows on arm64 finds no binary: the owner chose to release none, since xp was never tested there.
 
 ## Revisions
@@ -44,3 +47,4 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 - **2026-12-22:** a file for Windows.
 - **2026-12-23:** another title and file name. What it also decided is now in ADR-017 to ADR-020; the text is led by the question that it answers.
 - **2026-12-25:** the tests run on macOS.
+- **2026-12-26:** each binary comes with the licences of the libraries inside it. Until then a release held only the one of xp.
