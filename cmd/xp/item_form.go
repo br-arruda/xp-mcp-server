@@ -247,6 +247,7 @@ func (f *itemForm) field(name string) huh.Field {
 	}
 	items := newSearchField("Depends on", "Type a number or words of a title to search", f.items, &f.asked.DependsOn)
 	items.making = f.numbersIn
+	items.fullFirst = true
 	items.offer = func(typed string) string {
 		if numbers, err := f.numbersIn(typed); err == nil && strings.Contains(typed, ",") {
 			return "all of: " + strings.Join(numbers, ", ")

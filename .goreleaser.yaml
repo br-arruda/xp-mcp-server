@@ -11,9 +11,21 @@ builds:
     ignore:
       - goos: windows
         goarch: arm64
+    hooks:
+      post:
+        - cmd: nu scripts/licences.nu "dist/licences/{{ .Os }}_{{ .Arch }}"
+          env:
+            - GOOS={{ .Os }}
+            - GOARCH={{ .Arch }}
 
 archives:
   - formats: [tar.gz]
+    files:
+      - src: LICENSE
+      - src: README.md
+      # The libraries that are inside differ by system.
+      - src: "dist/licences/{{ .Os }}_{{ .Arch }}/**/*"
+        dst: licences
     # What Windows opens with no other program.
     format_overrides:
       - goos: windows

@@ -25,7 +25,9 @@ type searchField struct {
 	offer func(string) string
 	// It answers the values of that option.
 	making func(string) ([]string, error)
-	typed  string
+	// What is typed in full comes before the others found, and not in its place among them.
+	fullFirst bool
+	typed     string
 	// The option that Enter chooses, by its place among those found, or -1, where Enter goes on.
 	at      int
 	refused error
@@ -44,22 +46,28 @@ func newSearchField(title, description string, options []huh.Option[string], cho
 
 func (s *searchField) isSearching() bool { return strings.TrimSpace(s.typed) != "" }
 
+// inFull answers the value that an option has when what was typed is the whole of it.
+func (s *searchField) inFull() string {
+	return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s.typed)), "#")
+}
+
 func (s *searchField) found() []huh.Option[string] {
 	typed := strings.TrimSpace(s.typed)
 	words := strings.Fields(plain(typed))
 	for n := range words {
 		words[n] = strings.TrimPrefix(words[n], "#")
 	}
-	exact := strings.TrimPrefix(strings.ToLower(typed), "#")
+	inFull := s.inFull()
 	var found []huh.Option[string]
 	isThere := false
 	for _, option := range s.options {
 		shown := plain(option.Key)
 		switch {
-		case option.Value == exact:
+		case option.Value == inFull && s.fullFirst:
 			isThere = true
 			found = slices.Insert(found, 0, option)
 		case !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(shown, word) }):
+			isThere = isThere || option.Value == inFull
 			found = append(found, option)
 		}
 	}
@@ -90,7 +98,11 @@ func (s *searchField) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
 			s.search("")
 			return s, nil
 		case name == "up":
-			s.at = max(s.at-1, s.first())
+			top := -1
+			if s.isSearching() {
+				top = min(s.at, 0)
+			}
+			s.at = max(s.at-1, top)
 			return s, nil
 		case name == "down":
 			s.at = min(s.at+1, len(s.found())-1)
@@ -111,12 +123,15 @@ func (s *searchField) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
 	return s, cmd
 }
 
-// first is where the search starts: at an option only when something was typed, and there is one.
+// first is where the search starts: at an option only when something was typed, and there is one. It is the one typed
+// in full, wherever it is, so that Enter does not choose another that only has it inside.
 func (s *searchField) first() int {
-	if s.isSearching() && len(s.found()) > 0 {
-		return 0
+	found := s.found()
+	if !s.isSearching() || len(found) == 0 {
+		return -1
 	}
-	return -1
+	inFull := s.inFull()
+	return max(slices.IndexFunc(found, func(one huh.Option[string]) bool { return inFull != "" && one.Value == inFull }), 0)
 }
 
 func (s *searchField) search(text string) {

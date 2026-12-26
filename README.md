@@ -22,7 +22,7 @@ bin = "xp"
 
 mise hides a release for its first 24 hours; `minimum_release_age_excludes` lifts that for `xp` alone.
 
-**On Windows,** each release has `xp` for amd64, and none for arm64: `xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, the license and this README. Install it in one of two ways:
+**On Windows,** each release has `xp` for amd64, and none for arm64: `xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, its licence, the ones of the libraries inside it and this README. Install it in one of two ways:
 
 - With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip on Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
 - By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest), take `xp.exe` out of it and put it in a folder that is on your `PATH`.
@@ -454,7 +454,7 @@ xp setup
 xp create story  # at a terminal, it asks for each field
 ```
 
-At a terminal, `xp create story`, `xp create spike` and `xp create bug` with nothing after them ask for each field: first what is needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in: `xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and Ctrl+E opens your editor. In the tags, which suggest the ones that the project already has, and in the items that it depends on, typing searches and Enter chooses, or takes back what was chosen; a tag that there is not yet is offered as a new one. The item is shown before it is created, to create it, change something or give up. Ctrl+C, Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
+At a terminal, `xp create story`, `xp create spike` and `xp create bug` with nothing after them ask for each field: first what is needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in: `xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and Ctrl+E opens your editor. In the tags, which suggest the ones that the project already has, in alphabetical order, and in the items that it depends on, typing searches and Enter chooses, or takes back what was chosen; a tag that there is not yet is offered as a new one. The item is shown before it is created, to create it, change something or give up. Ctrl+C, Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
 
 `xp backlog` has a table for each open iteration, in the order in which the items are to be done. With `--sort` it is one table of all of them, with the iteration in a column, sorted by the columns that you name, in the order given: `--sort priority` has first what is `insane`, whatever its iteration. JSON and YAML stay by iteration and state, and are sorted inside each. The lists of items take `--sort` with the same columns, in every `--output`.
 
@@ -518,7 +518,7 @@ The scripts of the project are [nushell](https://www.nushell.sh): every task of 
 mise run release-check
 ```
 
-It validates the GoReleaser configuration and builds the release of the five platforms into `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull request and every push to `master`, so a broken release configuration shows before the merge.
+It validates the GoReleaser configuration and builds the release of the five platforms into `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull request and every push to `master`, so a broken release configuration, or a library with no licence, shows before the merge.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types listed in the Convention section of [`docs/contract.md`](docs/contract.md). With [pre-commit](https://pre-commit.com) installed, install the hooks once in each clone so that git refuses a message that breaks the rule:
 
@@ -537,3 +537,5 @@ On a pull request the job `check` also fails when a dependency that it brings ha
 ## License
 
 xp is under the GNU General Public License, version 3 only (`GPL-3.0-only`): see [LICENSE](LICENSE). The releases up to 0.16.1 keep the version 2, with which they went out.
+
+The licences and the notices of the libraries inside `xp`, and of Go, are in the folder `licences` of each archive of a release, from the first one after 0.19.0, beside the binary: one folder for each library, named by its path and its version, such as `licences/go.yaml.in/yaml/v4@v4.0.0`. For an `xp` that mise installed, `mise which xp` says where the binary is.

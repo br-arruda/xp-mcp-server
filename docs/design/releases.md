@@ -10,6 +10,12 @@ The job `release` has no clone, and runs no code of the repository and no tool t
 
 The job `build` clones the commit that `check` tested in the same run ([ADR-010](../decisions/ADR-010-releases.md)). It takes nothing from a cache, which another job saves after it ran the tests and the linter, and which would be used as it is: the modules are downloaded on every run, and Go compares each with `go.sum`; GoReleaser, svu and nushell are downloaded on every run, and mise compares each with `mise.lock`; every package is compiled again.
 
+## The licences of the libraries
+
+After GoReleaser builds the binary of a system, it runs `scripts/licences.nu`, which asks `go list -deps` for the packages that go into that binary and leaves in `dist/` the licences and the notices of each library and of Go; the archive of that system takes them as its folder `licences` ([ADR-010](../decisions/ADR-010-releases.md)). They differ by system. A text is looked for by the name of its file in the folder of each package and in the ones above it, up to the one of the library: a part of a library may have a licence of its own, and one of a part that is not compiled, such as the data of a test, is left out. A licence that is only in the comments of a source file is not seen.
+
+A package with no file of a licence, its own or of its library, stops the build; a notice alone is not enough. The job `check` builds the release of every system on each pull request, so it stops there first. GoReleaser says nothing when a pattern of an archive finds no file, so a test compares the folder that the script writes with the one that the archives take. `go-licenses`, of Google, was left out: it would bring its own libraries to the job that builds, and it also judges which licence each text is, which the review of the dependencies already does.
+
 ## The files that build hands over
 
 The job `build` hands over to `release` every file that the checksums name, so that a tag from before the zip, built later, is published with the files that its own configuration made.
