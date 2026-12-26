@@ -54,15 +54,15 @@ func TestChangeItemChangesOnlyWhatIsGivenAndAnswersTheItemWithItsNewVersion(t *t
 	session := newSession(t)
 	var created, changed core.Item
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": 1, "title": "Before", "acceptance_criteria": "- [x] It works.", "points": 3, "theme": "Storage",
+		"iteration": 1, "title": "Before", "acceptance_criteria": "- [x] It works.", "points": 3, "tags": []string{"storage"},
 	}, &created)
 
 	callTool(t, session, "change_item", map[string]any{
-		"number": 2, "version": created.Version, "title": "After", "points": 5, "origin": "Review", "theme": "",
+		"number": 2, "version": created.Version, "title": "After", "points": 5, "origin": "Review", "tags": []string{},
 	}, &changed)
 
 	want := created
-	want.Title, want.Points, want.Origin, want.Theme = "After", 5, "Review", ""
+	want.Title, want.Points, want.Origin, want.Tags = "After", 5, "Review", nil
 	want.UpdatedAt, want.Version = changed.UpdatedAt, changed.Version
 	if changed.Version == created.Version || !reflect.DeepEqual(changed, want) || !reflect.DeepEqual(readItem(t, session, 2), changed) {
 		t.Errorf("change_item returned %+v, want %+v with a new version", changed, want)
@@ -114,6 +114,29 @@ func changeStatus(t *testing.T, session *mcp.ClientSession, number int, argument
 	var changed core.Item
 	callTool(t, session, "change_item_status", arguments, &changed)
 	return changed
+}
+
+func TestTheAgentTheWorktreeAndTheBranchAreGivenToTheStartAndAnswered(t *testing.T) {
+	session := newSession(t)
+	given := map[string]any{"agent": "writer", "worktree": "feature-a", "branch": "feat/a"}
+	arguments := map[string]any{"status": "in_progress"}
+	maps.Copy(arguments, given)
+
+	changeStatus(t, session, 1, arguments)
+
+	var item map[string]any
+	var backlog struct {
+		Iterations []struct {
+			InProgress []map[string]any `json:"in_progress"`
+		}
+	}
+	callTool(t, session, "read_item", map[string]any{"number": 1}, &item)
+	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
+	for name, want := range given {
+		if item[name] != want || backlog.Iterations[0].InProgress[0][name] != want {
+			t.Errorf("read_item answered %v and read_backlog %+v, want the %s %q in both", item, backlog, name, want)
+		}
+	}
 }
 
 func TestChangeItemStatusReturnsTheItemAsItIsAndWhoStartedItIsShown(t *testing.T) {

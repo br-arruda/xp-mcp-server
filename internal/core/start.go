@@ -15,20 +15,31 @@ type AlreadyInProgress struct{ text string }
 func (a AlreadyInProgress) Error() string { return a.text }
 
 func whoHas(item records.Item) string {
-	return StartInWords(item.StartedOn, item.StartedBy, item.StartedAt)
+	return StartInWords(item.StartedOn, item.StartedBy, item.Holder, item.StartedAt)
 }
 
 // StartInWords answers where, by whom and since when an item is in progress, in the local time of the
 // person, or nothing when nobody is known.
-func StartInWords(host, by, at string) string { return startInWords(host, by, "since", at) }
+func StartInWords(host, by string, holder records.Holder, at string) string {
+	return startInWords(host, by, holder, "since", at)
+}
 
-func startInWords(host, by, when, at string) string {
+func startInWords(host, by string, holder records.Holder, when, at string) string {
 	var known []string
 	if host != "" {
 		known = append(known, "on "+host)
 	}
 	if by != "" {
 		known = append(known, fmt.Sprintf("by %q", by))
+	}
+	if holder.Agent != "" {
+		known = append(known, fmt.Sprintf("agent %q", holder.Agent))
+	}
+	if holder.Worktree != "" {
+		known = append(known, fmt.Sprintf("worktree %q", holder.Worktree))
+	}
+	if holder.Branch != "" {
+		known = append(known, fmt.Sprintf("branch %q", holder.Branch))
 	}
 	if at != "" {
 		known = append(known, when+" "+LocalTime(at))
@@ -57,7 +68,7 @@ func (w Workspace) say(one gitstore.AlreadyStarted) AlreadyStarted {
 			one.Type, one.Number, one.Project, did, one.Became)}
 	}
 	what := "changed on another host when it was started here"
-	if who := startInWords(one.On, one.By, "at", one.At); who != "" {
+	if who := startInWords(one.On, one.By, one.Holder, "at", one.At); who != "" {
 		what = "started " + who
 	}
 	return AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was already %s; %s", one.Type, one.Number, one.Project, what, whatToDo(one))}

@@ -27,7 +27,7 @@ func TestTheRulesOfANewItemCheckOneFieldWithTheRefusalsOfItsCreation(t *testing.
 			"heading of level 2":                                   func(i *core.NewItem) { i.AcceptanceCriteria = "a\n## b" },
 			"only the person can validate":                         func(i *core.NewItem) { i.AcceptanceCriteria = "- [x] (client) a" },
 			"write 1, 2, 3, 5, 8, 13 or 21":                        func(i *core.NewItem) { i.Points = 4 },
-			"write high, normal or low":                            func(i *core.NewItem) { i.Priority = "urgent" },
+			"write insane, high, normal, low or lowest":            func(i *core.NewItem) { i.Priority = "urgent" },
 			"goes only to an open iteration":                       func(i *core.NewItem) { i.Iteration = "1" },
 			`the story is missing the field "iteration"`:           func(i *core.NewItem) { i.Iteration = "" },
 			`"x" is not the number of a story`:                     func(i *core.NewItem) { i.DependsOn = []string{"x"} },
@@ -48,6 +48,22 @@ func TestTheRulesOfANewItemCheckOneFieldWithTheRefusalsOfItsCreation(t *testing.
 	checked, err := rulesOf(t, workspace, "story").Check(func(i *core.NewItem) { i.Iteration, i.DependsOn = "it02", []string{"S007", "012"} })
 	if err != nil || checked.Iteration != 2 || !slices.Equal(checked.DependsOn, []int{7, 12}) {
 		t.Errorf("Check() = %+v, %v, want the numbers that were named in another way", checked, err)
+	}
+}
+
+func TestTheTagsToSuggestAreThoseOfTheItemsOpenAndClosedTheMostUsedFirst(t *testing.T) {
+	workspace := newProject(t)
+	for _, tags := range [][]string{{"ux", "docs"}, {"api", "cli", "docs"}, {"cli", "docs"}, {"gone"}} {
+		if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "- [x] a", Tags: tags}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "discarded", Reason: "a"})
+	deleteItem(t, workspace, "4")
+
+	if got, want := rulesOf(t, workspace, "bug").UsedTags(), []string{"docs", "cli", "api", "ux"}; !slices.Equal(got, want) {
+		t.Errorf("UsedTags() = %q, want %q", got, want)
 	}
 }
 

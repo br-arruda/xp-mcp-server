@@ -94,6 +94,12 @@ func (p Project) ItemWith(item Item, content []byte) Item {
 	return held.item(item.Path, item.Type, item.Number, item.Iteration)
 }
 
+// SettingsWith answers the settings as they would be read if the file of the project had this content.
+func (p Project) SettingsWith(content []byte) Settings {
+	held, _ := inspect(p.Path, content, p.Settings.Sections)
+	return settingsIn(held.fields)
+}
+
 // ProblemsWith answers what would be wrong in a file if it had this content.
 func (p Project) ProblemsWith(file string, content []byte) []Problem {
 	_, problems := inspect(file, content, p.Settings.Sections)
@@ -108,9 +114,10 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		Priority: held.fields["priority"], DependsOn: held.dependsOn,
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
 		StartedAt: held.fields["started_at"], StartedOn: held.fields["started_on"], StartedBy: held.fields["started_by"],
+		Holder:  Holder{Agent: held.fields["agent"], Worktree: held.fields["worktree"], Branch: held.fields["branch"]},
 		Blocked: held.fields[blocked], BlockedAt: held.fields["blocked_at"], ClosedAt: held.fields["closed_at"],
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
-		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields["theme"], Tags: held.tags,
+		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields[themeField], Tags: held.tagsWithTheme(),
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Evidence: held.sections[evidence], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings], Decisions: cmp.Or(held.sections[decisions], held.fields[decisions]), Result: held.sections[result],
 		closedAtIsWrong: held.wrong["closed_at"], repeated: held.repeated,

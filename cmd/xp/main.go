@@ -14,6 +14,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/server"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
@@ -27,28 +28,33 @@ A flag is given only once, except --acceptance-criteria, --uncertainties, --tag 
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
 it is the markdown itself. XP_STYLE=dark, light or none gives the background for the colors of a code.
 With --output json or yaml it is for a program, and so are the backlog and the lists of
-projects, iterations and items with csv or tsv.
+projects, iterations and items, and a search, with csv or tsv.
 
   mcp                                    start the MCP server over standard input and output
   backlog                                print the open backlog of the project
   check                                  list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
+  check decisions                        check the form of the files of decisions (ADRs) given, by the table of the decision of the project that says it, with exit status 1 when one departs from it
   list projects                          list the projects of this repository
   list iterations                        list the iterations of the project, open and closed
   list items|stories|spikes|bugs         list the stories, spikes and bugs of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
   list criteria                          list the acceptance criteria not met of the open stories and bugs, by iteration, and in each first those that hold back the most open items
+  list documents                         list the documents of the project that govern the code, which are its document, its decisions and its contract, with their titles and paths, and from which folder and branch they were read
+  search                                 list the open stories, spikes and bugs that have all the words given, in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, whatever the case and the accents, with the line where one was found
   show [story|spike|bug]                 print a story, a spike or a bug whole, or only the sections that --only names
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
-  show settings                          print where the records and each artifact of the project live, the language of the records, their sections, the programs that xp calls and the editor that it opens
+  show document                          print one of those documents whole, by its name, or a decision by its number
+  show settings                          print where the records and each artifact of the project live, the language of the records, whether the work uses worktrees, their sections, the programs that xp calls and the editor that it opens
   create project                         create a project in this repository
   create iteration                       create an open iteration in the project
   create story                           create a pending story in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
   create spike                           create a pending spike in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
-  create bug                             create a pending bug in an iteration, which comes before every story and spike, asking in the same way
+  create bug                             create a pending bug in an iteration, which comes before every story and spike that is not insane, asking in the same way
   edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in your editor
   edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in your editor, or write it from a file
   edit iteration                         open in your editor the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
   edit project                           open in your editor the folder of the project, with all its iterations; a file moved to another one is the item moved
-  edit settings                          change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
+  edit settings                          change where one artifact of the project lives, moving no file, the language of the records, whether the work uses worktrees or a heading; or confirm the programs that xp calls
+  edit themes                            say which tag each theme that an earlier xp gave to the items becomes, in every project of this repository, and write nothing; with --to-tags, write the tags in place of the themes
   move [story|spike|bug]                 move a pending story, spike or bug to another open iteration
   status [story|spike|bug]               change the status of a story, a spike or a bug
   close iteration                        close an iteration whose stories, spikes and bugs are all done or discarded
@@ -88,6 +94,7 @@ var subcommands = map[string]subcommand{
 	"backlog": printBacklog,
 	"check":   checkRecords,
 	"list":    list,
+	"search":  search,
 	"show":    showItem,
 	"create":  create,
 	"edit":    editItem,
@@ -314,6 +321,9 @@ func showItem(args []string, stdout io.Writer) error {
 	if _, named := withoutType(args, textType, func(flags *flag.FlagSet) { showFlags(flags) }); named {
 		return invalidValue{`there is no "show text": "xp show [story|spike|bug|iteration] <number>" prints all the text, and --only the sections that it names`}
 	}
+	if rest, named := withoutType(args, documentType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
+		return showDocument(rest, stdout)
+	}
 	if rest, named := withoutType(args, settingsType, func(flags *flag.FlagSet) { settingsFlags(flags) }); named {
 		return showSettings(rest, stdout)
 	}
@@ -323,7 +333,7 @@ func showItem(args []string, stdout io.Writer) error {
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = `An iteration is shown with "xp show iteration <number>", ` +
-			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings".`
+			`and where the records and each artifact of the project live, the language of the records and their sections with "xp show settings"; a document of the project with "xp show document <name>".`
 		return asked
 	}
 	if err != nil {
@@ -362,10 +372,11 @@ const (
 	projectType   = "project"
 	textType      = "text"
 	settingsType  = "settings"
+	themesType    = "themes"
 )
 
-// The words "iteration", "project", "text" and "settings" are the type of what is shown or edited, so like any type
-// they may come before or after the flags.
+// The words "iteration", "project", "text", "document", "settings" and "themes" are the type of what is shown or edited,
+// so like any type they may come before or after the flags.
 func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
 	define(flags)
@@ -415,6 +426,9 @@ func changeStatus(args []string, stdout io.Writer) error {
 	result := flags.String("result", "", "what came out, in a few lines, and a commit named by its link; needed for done, and only when the item does not have it")
 	code := flags.String("code", "", codeUsage+"; only to conclude a spike")
 	by := flags.String("by", "", "who makes the change")
+	agent := flags.String("agent", "", "the agent that gets the item; only for in_progress, and shown while the item is so")
+	worktree := flags.String("worktree", "", "the worktree where the work is done: its name, or its path relative to the main checkout; only for in_progress")
+	branch := flags.String("branch", "", "the branch where the work is done; only for in_progress")
 	takeOver := flags.Bool("take-over", false, "start also what is already in progress, after you agreed with who has it")
 	itemType, positional, err := parseItem(flags, args, numberArgument, "<status>")
 	if err != nil {
@@ -434,6 +448,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
 		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings,
 		Decisions: *decisions, Result: *result, Code: *code, By: *by, TakeOver: *takeOver,
+		Holder: records.Holder{Agent: *agent, Worktree: *worktree, Branch: *branch},
 	})
 	if err != nil {
 		return err

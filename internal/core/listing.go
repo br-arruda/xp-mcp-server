@@ -15,7 +15,7 @@ import (
 type Backlog struct {
 	Project string `json:"project"`
 	// The number of the item to take: the first in progress that no other host has, or else the first that
-	// is ready, of the bugs and only then of the others, and of those whose files have no problem.
+	// is ready, of what is insane, then of the bugs and only then of the others, and of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
 	// The acceptance criteria that only the person can validate and that are not met, of the open items.
@@ -48,7 +48,7 @@ func (i BacklogIteration) Items() []BacklogItem {
 	for _, group := range i.Groups() {
 		items = append(items, *group...)
 	}
-	return bugsFirst(items, BacklogItem.isOpenBug)
+	return byUrgency(items, BacklogItem.urgency)
 }
 
 // Groups answers the items of each state apart, for who narrows or sorts them in their place.
@@ -84,6 +84,7 @@ type ItemLine struct {
 	// Where and when only for an item in progress, for they say who has it now.
 	StartedOn string `json:"started_on,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
+	records.Holder
 	StartedAt string `json:"started_at,omitempty"`
 	// Only of an open item: what it waits for outside the backlog, and since when.
 	Blocked   string `json:"blocked,omitempty"`
@@ -102,7 +103,7 @@ func (p plan) line(item records.Item) ItemLine {
 		ToCorrect: p.toCorrect[item.Number],
 	}
 	if item.Status == statusInProgress {
-		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt
+		line.StartedOn, line.StartedAt, line.Holder = item.StartedOn, item.StartedAt, item.Holder
 	}
 	if item.IsBlocked() {
 		line.Blocked, line.BlockedAt = item.Blocked, item.BlockedAt
@@ -133,7 +134,7 @@ type BacklogItem struct {
 	CreatedAt string `json:"-"`
 }
 
-func (i BacklogItem) isOpenBug() bool { return i.Type == bugType && i.State != "" }
+func (i BacklogItem) urgency() int { return urgencyOf(i.Type, i.Priority, i.State != "") }
 
 func (p plan) backlogItem(item records.Item) BacklogItem {
 	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt}
@@ -195,10 +196,10 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 	for _, iteration := range iterations {
 		items = append(items, iteration.Items()...)
 	}
-	for _, isBug := range []bool{true, false} {
+	for urgency := urgentInsaneBug; urgency <= notUrgent; urgency++ {
 		for _, state := range []string{statusInProgress, stateReady} {
 			n := slices.IndexFunc(items, func(item BacklogItem) bool {
-				return item.isOpenBug() == isBug && item.State == state && !isElsewhere(item.StartedOn, here) &&
+				return item.urgency() == urgency && item.State == state && !isElsewhere(item.StartedOn, here) &&
 					len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
@@ -387,6 +388,8 @@ type ListedItem struct {
 	Priority  string `json:"priority"`
 	Iteration int    `json:"iteration"`
 	Status    string `json:"status"`
+	// Only of a search: where one of the words was found.
+	Line string `json:"line,omitempty"`
 	ChosenSections
 	// Those asked for that it does not have, by the names that were given.
 	MissingSections []string `json:"missing_sections,omitempty"`
@@ -398,6 +401,10 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 	if filter.Status != "" && !slices.Contains(listedStatuses, filter.Status) {
 		return Items{}, unknownStatus("item", filter.Status, listedStatuses)
 	}
+	return w.readItems(filter, nil)
+}
+
+func (w Workspace) readItems(filter ItemFilter, words []string) (Items, error) {
 	var items Items
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
 		items.Project, items.Problems = project.Label, w.problems(project.ToCorrect())
@@ -418,8 +425,21 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 		for _, iteration := range iterations {
 			chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), filter.leavesOut)...)
 		}
+		var found []string
+		if len(words) > 0 {
+			chosen = slices.DeleteFunc(chosen, func(item records.Item) bool {
+				line := lineWith(words, project, item)
+				if line != "" {
+					found = append(found, line)
+				}
+				return line == ""
+			})
+		}
 		var err error
 		items.Items, err = w.list(project, chosen, filter.Only)
+		for n, line := range found {
+			items.Items[n].Line = line
+		}
 		return err
 	})
 	return items, err

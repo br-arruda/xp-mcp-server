@@ -10,7 +10,7 @@ The writing is delegated, so that commands, test output and attempts do not fill
 - **You received the request from a navigator: you are the writer.** Do the sections below yourself, as [writer.md](writer.md) says. Do not delegate.
 - **The environment offers no subagents, or refuses them:** only then do both roles in the main conversation. Tell the client so before you start, and give the same notice per story of [navigator.md](navigator.md).
 
-A mechanical adjustment dictated by the user that asks for no new test (a text, a configuration value) may be done directly by the navigator. The records and the files of [records.md](records.md) are also written in the main conversation, with no writer.
+A mechanical adjustment dictated by the user that asks for no new test (a text, a configuration value) may be done directly by the navigator. The files of [records.md](records.md), and the records but for the item that a writer or a reviewer works on, are also written in the main conversation.
 
 Neither of the two is a passive assistant: point out design problems and name the smells ("Long Method", "Feature Envy"). The navigator tells the user what will be delegated and why; the writer reports the design decisions it took. A requirement doubt never becomes an assumption: the navigator asks the user; the writer stops and hands back the gap.
 
@@ -37,7 +37,7 @@ Infrastructure has its own shape of the cycle: [infra.md](infra.md).
 
 ## Bug cycle
 
-A reported defect is a bug in the records, in the iteration being worked on, also in the middle of another item: it comes first. A defect of a story not yet done belongs to that story. The navigator writes the records, the findings from the report of the writer.
+A reported defect is a bug in the records, in the iteration being worked on, also in the middle of another item: it comes first, after only what is `insane`. A defect of a story not yet done belongs to that story. The navigator creates, starts and concludes it; the writer writes its findings.
 
 1. **Evidence:** ask only what is missing, one question at a time: the message, where, what was expected. Call `create_bug`, with no secrets and with the link of each source ("The sources" in [records.md](records.md)), and start it. What `to_resume` names stays as it is: tell the user.
 2. **Investigate:** state hypotheses in order of probability: "the problem is in X because Y". Reproduce, preferably with an automated test; ask when it does not clearly match the report. The `findings` say what was ruled out, and how.

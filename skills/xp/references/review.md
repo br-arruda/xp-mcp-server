@@ -1,11 +1,11 @@
 # Review — one method, at every story
 
-There is one review, and it happens at each story, before the story is set to done. It has two parts, read by two different readers:
+There is one review, and it happens at each story, before the story is set to done; with several writers at once, at each group of items, and then over the joined groups. It has two parts, read by two different readers:
 
 - **The acceptance,** by the navigator: does the change do what was asked? ([navigator.md](navigator.md), "On the way back".)
 - **The attack,** by a reviewer with a clean context: what did nobody think of? Whoever wrote the request checks what it imagined and shares the blind spots of the request; the reviewer did not write it.
 
-The behaviour is not attacked again at the end of the iteration, where a defect costs a second pass over everything. What the end keeps is one reading of the set, for what no single story shows ("The end of the iteration", below).
+But for groups that were joined, the behaviour is not attacked again at the end of the iteration, where a defect costs a second pass over everything. What the end keeps is one reading of the set, for what no single story shows ("The end of the iteration", below).
 
 ## When
 
@@ -34,7 +34,7 @@ Anything else is a note: an input nobody gives, something that would be better, 
 
 ## Who reviews
 
-Delegate the attack to the reviewer subagent, the agent `xp-reviewer` when the environment offers it, otherwise one that cannot write, as "Which subagent" in [navigator.md](navigator.md) says for Claude Code and for Codex, with a clean context. The request carries: the repository; the commit noted before the story and `HEAD`; the story with its acceptance criteria; the stories already done in the iteration, one line each with what they guarantee; the paths of the contract and of the pertinent decisions; the commands for tests, lint and types; and the absolute path of `references/reviewer.md` of this skill, with the instruction to read it first. The range is of commits: a change the writer left in the working tree is reviewed only after the client commits it or allows the commit, and the item is done only when the reviewed commit holds it ([navigator.md](navigator.md)). Write the request in the language of the project and ask for the report in it, each source with its link. Label the delegation with the iteration and the story, as [navigator.md](navigator.md) says for the writer.
+Delegate the attack to the reviewer subagent, the agent `xp-reviewer` when the environment offers it, otherwise one that cannot edit files, as "Which subagent" in [navigator.md](navigator.md) says for Claude Code and for Codex, with a clean context. The request carries: the repository; the commit noted before the story and `HEAD`; the story with its number and its acceptance criteria; the stories already done in the iteration, one line each with what they guarantee; the paths of the contract and of the pertinent decisions; the commands for tests, lint and types; the file of what is never done ([navigator.md](navigator.md)); and the absolute path of `references/reviewer.md` of this skill, with the instruction to read it first. The range is of commits: a change the writer left in the working tree is reviewed only after the client commits it or allows the commit, and the item is done only when the reviewed commit holds it ([navigator.md](navigator.md)). Write the request in the language of the project and ask for the report in it, each source with its link. Label the delegation with the iteration and the story, as [navigator.md](navigator.md) says for the writer.
 
 Without subagents to run `xp-reviewer`, do the attack yourself, after the acceptance, and tell the client that one reader did both.
 
@@ -45,7 +45,11 @@ Delegating the review to `xp-reviewer` is the rule, like delegating the writing 
 1. Check each defect before it counts: repeat the run, or open the line. The report is only a statement.
 2. **Failed:** the defects that stand go to the same writer (`xp-writer`), each with what it breaks and how to reproduce it. Then the reviewer reads again only what changed.
 3. **Failed a second time:** stop, and take it to the client: what the problem is, the reasoning of the reviewer, your own reading of it, and the alternatives (one more correction, accepting it as a note or as a debt, changing the acceptance, discarding the story). Do not start a third round on your own.
-4. **Approved:** add the point reviewed to the text of the iteration (`Reviewed up to <short hash> on YYYY-MM-DD`), set the item to `done` and notify the client ([navigator.md](navigator.md)).
+4. **Approved,** and with several groups only once the whole is: add the point reviewed to the text of the iteration (`Reviewed up to <short hash> on YYYY-MM-DD`), set the item to `done` and notify the client ([navigator.md](navigator.md)).
+
+## The joined groups
+
+When the groups of several writers are joined ([navigator.md](navigator.md)), another `xp-reviewer` judges the whole, with the range of all of them. It attacks what no group could see: each new operation of a group against what another changed or guarantees, and how the conflicts were solved. Its verdict counts as the one of a story, and the same request asks for the reading of the set below, which is then not delegated again.
 
 ## The end of the iteration
 

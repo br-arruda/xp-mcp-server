@@ -258,7 +258,7 @@ func (m *manyHosts) act(name string) {
 	case 11, 12:
 		err = m.editFromAFile(name, number, mark, word)
 	default:
-		_, err = workspace.ChangeItem(core.ItemChange{Number: number, Version: item.Version, Fields: map[string]any{"points": 5, "theme": "acme"}})
+		_, err = workspace.ChangeItem(core.ItemChange{Number: number, Version: item.Version, Fields: map[string]any{"points": 5, "tags": []string{"acme"}}})
 		word = ""
 	}
 	if err == nil && word != "" {

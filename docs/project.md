@@ -11,7 +11,7 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game. The skill also keeps one for the spikes that come before any planning.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings. It is an item of an iteration, next to the stories, and not a kind of story.
-- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others.
+- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others that are not insane.
 - **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the way, with the reason, and what came out.
 - **Item:** a story, a spike or a bug.
 - **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md`, 74 for `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
@@ -68,14 +68,14 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go, with the official MCP SDK.
 - **Runs on:** a process started by the assistant on the user's machine.
-- **Responsibility:** expose the core operations as typed tools, except deleting and recovering a record, listing the projects of the repository or the items across iterations, checking the records with one command, and writing a whole file or a folder, which only the command line offers.
+- **Responsibility:** expose the core operations as typed tools, except deleting and recovering a record, listing the projects of the repository or the items across iterations, checking with one command the records or the form of the decisions, and writing a whole file or a folder, which only the command line offers.
 - **Talks to:** the assistant, over standard input and output; the core.
 
 ### Command line
 
 - **Technology:** Go, in the same binary.
 - **Runs on:** the user's terminal.
-- **Responsibility:** give the person at the terminal what the tools give the assistant, over the same records and under the same rules (list, show, check, create, edit, move, change status, close and sync), in text made for reading, JSON or YAML, and the lists in CSV or TSV; delete and recover a record, which the MCP server does not; change the project settings; say which build it is and install the skill it carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
+- **Responsibility:** give the person at the terminal what the tools give the assistant, over the same records and under the same rules (list, search, show, check, create, edit, move, change status, close and sync), in text made for reading, JSON or YAML, and the lists in CSV or TSV; delete and recover a record, which the MCP server does not; change the project settings; say which build it is and install the skill it carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
 - **Talks to:** the core.
 
 ### Skill
@@ -89,8 +89,8 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the repository once, at start, from the working directory and the git `origin`; choose the project by its label, or the only one; enforce the methodology's invariants; compute the order and what is next; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the repository root when they are inside it.
-- **Talks to:** the records, through the store; the `config.toml` of the host, where it writes only what the person confirms.
+- **Responsibility:** identify the repository once, at start, from the working directory and the git `origin`; choose the project by its label, or the only one; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the repository root when they are inside it.
+- **Talks to:** the records, through the store; the files that govern the code, which it only reads; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
 
@@ -111,7 +111,7 @@ A single local program with no network service and two modes: an MCP server over
 - **Technology:** markdown, in ordinary files.
 - **Runs on:** folders of the repository of the code, or of the project among the records, as its settings say.
 - **Responsibility:** keep what governs the code: the project document, decisions and contracts.
-- **Talks to:** the core never touches them; the skills and the user read and write them directly.
+- **Talks to:** the core and `xp check decisions`, which only read them; the skills and the user, who read and write them directly.
 
 ## External integrations
 
@@ -141,6 +141,7 @@ flowchart LR
     mcp --> core
     cli --> core
     core --> records
+    core -- "reads" --> repo
     records <-- "git, when there is network" --> remote
     assistant -- "reads and writes" --> repo
     user -- "editor" --> records
@@ -156,7 +157,7 @@ flowchart LR
 | [ADR-003](decisions/ADR-003-single-local-program-in-go.md) | Single local program in Go |
 | [ADR-004](decisions/ADR-004-records-as-files-in-git.md) | The records are markdown files in a git repository |
 | [ADR-005](decisions/ADR-005-record-language-setting.md) | Record language as a project setting |
-| [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, and staying out of its files |
+| [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, and writing nothing in it |
 | [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
 | [ADR-008](decisions/ADR-008-writing-the-records.md) | Writing the records on one host |
 | [ADR-009](decisions/ADR-009-grammar-of-the-command-line.md) | The grammar of the command line |

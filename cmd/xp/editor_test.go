@@ -176,11 +176,11 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 	checkout := gittest.NewCheckout(t, origin)
 	runXP(t, checkout, "create", "project", "feature-a")
 	runXP(t, checkout, "create", "iteration", "First")
-	runXP(t, checkout, "create", "story", "--iteration", "1", "--theme", "CLI", "--points", "2",
+	runXP(t, checkout, "create", "story", "--iteration", "1", "--tags", "cli", "--points", "2",
 		"--acceptance-criteria", "- [x] It works.\n- [ ] It is fast.", "Story one")
 	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
 	seen := filepath.Join(t.TempDir(), "seen.md")
-	standInEditor(t, copiesTo(t, "", seen), replaces(t, "", "Story one", "Edited", "It works.", "It is edited.", "theme: CLI", "origin: review"), adds(t, "", "\n## Notes\n"))
+	standInEditor(t, copiesTo(t, "", seen), replaces(t, "", "Story one", "Edited", "It works.", "It is edited.", "tags: [cli]", "origin: review"), adds(t, "", "\n## Notes\n"))
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
@@ -197,7 +197,7 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 		t.Errorf("the file is\n%s\nwant the notes at its end", written)
 	}
 	log := gittest.Git(t, filepath.Dir(recordPath("feature-a")), "log", "-1", "--format=%s")
-	if want := "feature-a it01: S001 origin, theme, title, text changed\n"; log != want {
+	if want := "feature-a it01: S001 origin, tags, title, text changed\n"; log != want {
 		t.Errorf("the commit says %q, want %q", log, want)
 	}
 }

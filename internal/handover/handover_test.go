@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -329,7 +330,17 @@ func TestAServerOfCodexThatIsTurnedOffIsToldTheLineThatTurnsItOn(t *testing.T) {
 const serverOfCodex = "[mcp_servers.xp]\ncommand = \"xp\"\nargs = [\"mcp\"]\n"
 
 // trusted is what the configuration of Codex of the person has of a repository that the person trusts.
-func trusted(repository string) string {
+func trusted(t *testing.T, repository string) string {
+	t.Helper()
+	// Codex writes the path with no link in it, and the temporary folder of macOS is under one.
+	real, err := filepath.EvalSymlinks(repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trustedAsWritten(real)
+}
+
+func trustedAsWritten(repository string) string {
 	return "\n[projects." + strconv.Quote(repository) + "]\ntrust_level = \"trusted\"\n"
 }
 
@@ -339,27 +350,27 @@ func keyOf(repository string) string { return filepath.ToSlash(repository) }
 
 func TestTheConfigurationOfCodexOfAProjectThatThePersonTrustsIsReadOverTheirs(t *testing.T) {
 	registered := aMachine(t, "codex")
-	write(t, filepath.Join(registered.Home, ".codex", "config.toml"), trusted(registered.Repository))
+	write(t, filepath.Join(registered.Home, ".codex", "config.toml"), trusted(t, registered.Repository))
 	write(t, filepath.Join(registered.Repository, ".codex", "config.toml"), serverOfCodex)
 	checkSteps(t, registered)
 
 	turnedOff := aMachine(t, "codex")
 	ofTheProject := filepath.Join(turnedOff.Repository, ".codex", "config.toml")
-	write(t, filepath.Join(turnedOff.Home, ".codex", "config.toml"), serverOfCodex+trusted(turnedOff.Repository))
+	write(t, filepath.Join(turnedOff.Home, ".codex", "config.toml"), serverOfCodex+trusted(t, turnedOff.Repository))
 	write(t, ofTheProject, serverOfCodex+"enabled = false\n")
 	checkSteps(t, turnedOff, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofTheProject + " in place of enabled = false",
 		State: handover.Disabled, Command: "enabled = true"})
 
 	onlyTurnedOff := aMachine(t, "codex")
 	ofTheProject = filepath.Join(onlyTurnedOff.Repository, ".codex", "config.toml")
-	write(t, filepath.Join(onlyTurnedOff.Home, ".codex", "config.toml"), serverOfCodex+trusted(onlyTurnedOff.Repository))
+	write(t, filepath.Join(onlyTurnedOff.Home, ".codex", "config.toml"), serverOfCodex+trusted(t, onlyTurnedOff.Repository))
 	write(t, ofTheProject, "[mcp_servers.xp]\nenabled = false\n")
 	checkSteps(t, onlyTurnedOff, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofTheProject + " in place of enabled = false",
 		State: handover.Disabled, Command: "enabled = true"})
 
 	turnedOn := aMachine(t, "codex")
 	ofThePerson := filepath.Join(turnedOn.Home, ".codex", "config.toml")
-	write(t, ofThePerson, serverOfCodex+"enabled = false\n"+trusted(turnedOn.Repository))
+	write(t, ofThePerson, serverOfCodex+"enabled = false\n"+trusted(t, turnedOn.Repository))
 	write(t, filepath.Join(turnedOn.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\ncommand = \"/opt/bin/xp\"\n")
 	checkSteps(t, turnedOn, handover.Step{What: "turn on xp in Codex, in [mcp_servers.xp] of " + ofThePerson + " in place of enabled = false",
 		State: handover.Disabled, Command: "enabled = true"})
@@ -367,7 +378,7 @@ func TestTheConfigurationOfCodexOfAProjectThatThePersonTrustsIsReadOverTheirs(t 
 	checkSteps(t, turnedOn)
 
 	ofAnother := aMachine(t, "codex")
-	write(t, filepath.Join(ofAnother.Home, ".codex", "config.toml"), serverOfCodex+trusted(ofAnother.Repository))
+	write(t, filepath.Join(ofAnother.Home, ".codex", "config.toml"), serverOfCodex+trusted(t, ofAnother.Repository))
 	write(t, filepath.Join(ofAnother.Repository, ".codex", "config.toml"), "[mcp_servers.xp]\ncommand = \"other\"\n")
 	checkSteps(t, ofAnother, missing("register xp in Codex", codexCommand))
 }
@@ -389,23 +400,113 @@ func TestTheConfigurationOfCodexOfAProjectThatThePersonDoesNotTrustIsNotRead(t *
 	}
 }
 
-func TestTheTrustOfCodexInAProjectIsFoundThroughALinkAndWithASlashAtTheEnd(t *testing.T) {
-	machine := aMachine(t, "codex")
+func linkTo(t *testing.T, folder string) string {
+	t.Helper()
 	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(machine.Repository, link); err != nil {
+	if err := os.Symlink(folder, link); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), trusted(machine.Repository+"/"))
-	write(t, filepath.Join(machine.Repository, ".codex", "config.toml"), serverOfCodex)
-	machine.Repository = link
+	return link
+}
 
-	checkSteps(t, machine)
+func TestTheTrustOfCodexIsOfThePathWithNoLinkAsCodexComparesIt(t *testing.T) {
+	throughALink := aMachine(t, "codex")
+	write(t, filepath.Join(throughALink.Home, ".codex", "config.toml"), trusted(t, throughALink.Repository))
+	write(t, filepath.Join(throughALink.Repository, ".codex", "config.toml"), serverOfCodex)
+	throughALink.Repository = linkTo(t, throughALink.Repository)
+	checkSteps(t, throughALink)
+
+	for name, keyFor := range map[string]func(repository string) string{
+		"a link":              func(repository string) string { return linkTo(t, repository) },
+		"a slash at the end":  func(repository string) string { return repository + "/" },
+		"the folder above it": filepath.Dir,
+	} {
+		t.Run(name, func(t *testing.T) {
+			machine := aMachine(t, "codex")
+			write(t, filepath.Join(machine.Home, ".codex", "config.toml"), trustedAsWritten(keyFor(machine.Repository)))
+			write(t, filepath.Join(machine.Repository, ".codex", "config.toml"), serverOfCodex)
+
+			checkSteps(t, machine, missing("register xp in Codex", codexCommand))
+		})
+	}
+}
+
+func TestTheTrustOfCodexInTheMainCheckoutIsOfItsWorktreesTooUnlessTheyHaveTheirOwn(t *testing.T) {
+	for name, made := range map[string]func(t *testing.T) (main, worktree string){
+		"as git makes it": aWorktree,
+		"with a relative path": func(t *testing.T) (main, worktree string) {
+			main, worktree = aWorktree(t)
+			write(t, filepath.Join(worktree, ".git"), "gitdir: "+filepath.ToSlash(relative(t, worktree, filepath.Join(main, ".git", "worktrees", "tree")))+"\n")
+			return main, worktree
+		},
+		"of a bare repository inside the main folder": func(t *testing.T) (main, worktree string) {
+			main = t.TempDir()
+			gittest.Git(t, "", "clone", "--quiet", "--bare", gittest.NewCheckout(t, ""), filepath.Join(main, ".bare"))
+			write(t, filepath.Join(main, ".git"), "gitdir: ./.bare\n")
+			worktree = filepath.Join(main, "tree")
+			gittest.Git(t, main, "worktree", "add", "--quiet", "-b", "tree", worktree)
+			return main, worktree
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
+			machine := aMachine(t, "codex")
+			main, worktree := made(t)
+			machine.Repository = worktree
+			ofThePerson := filepath.Join(machine.Home, ".codex", "config.toml")
+			write(t, filepath.Join(worktree, ".codex", "config.toml"), serverOfCodex)
+
+			write(t, ofThePerson, trusted(t, main))
+			checkSteps(t, machine)
+
+			write(t, ofThePerson, trusted(t, main)+strings.Replace(trusted(t, worktree), `"trusted"`, `"untrusted"`, 1))
+			checkSteps(t, machine, missing("register xp in Codex", codexCommand))
+		})
+	}
+}
+
+func TestTheTrustOfCodexInTheMainCheckoutIsNotOfAWorktreeThatWasMovedByHand(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	machine := aMachine(t, "codex")
+	main, worktree := aWorktree(t)
+	machine.Repository = worktree + "-moved"
+	if err := os.Rename(worktree, machine.Repository); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), trusted(t, main))
+	write(t, filepath.Join(machine.Repository, ".codex", "config.toml"), serverOfCodex)
+
+	checkSteps(t, machine, missing("register xp in Codex", codexCommand))
+}
+
+func aWorktree(t *testing.T) (main, worktree string) {
+	t.Helper()
+	main, worktree = gittest.NewCheckout(t, ""), filepath.Join(t.TempDir(), "tree")
+	gittest.Git(t, main, "worktree", "add", "--quiet", worktree)
+	return main, worktree
+}
+
+func relative(t *testing.T, from, to string) string {
+	t.Helper()
+	var ends [2]string
+	for n, path := range []string{from, to} {
+		real, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ends[n] = real
+	}
+	path, err := filepath.Rel(ends[0], ends[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestAConfigurationOfCodexOfTheProjectThatCannotBeReadMakesItsServerUnknown(t *testing.T) {
 	machine := aMachine(t, "codex")
 	file := filepath.Join(machine.Repository, ".codex", "config.toml")
-	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), serverOfCodex+trusted(machine.Repository))
+	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), serverOfCodex+trusted(t, machine.Repository))
 	write(t, file, "[mcp_servers.xp\n")
 
 	steps := machine.Steps()

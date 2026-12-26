@@ -2,11 +2,11 @@
 
 **Date:** 2026-12-16
 
-**Status:** Accepted — extends ADR-004, where it was written until 2026-12-23. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004, where it was written until 2026-12-23. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
-The backlog of a project has stories, spikes and bugs, in iterations. An AI assistant that arrives asks what to do next, and the user wants to see what comes first and what can be done at the same time. The records are files that several machines write, with no network between them at times (ADR-011), so the order too may be changed on two of them at once, and has to be joined.
+xp keeps the backlog of a project, its stories, spikes and bugs, in iterations. An AI assistant that arrives asks what to do next, and the user wants to see what comes first and what can be done at the same time. Several machines may work on the same backlog (ADR-011), so an item may be in progress on another one.
 
 The question is: **what says which item comes first?**
 
@@ -18,24 +18,28 @@ The question is: **what says which item comes first?**
 
 ## Decision
 
-An item has a priority (high, normal or low) and the numbers of the items that it depends on. From these xp says what is in progress, what is ready, what is blocked and what waits, and names the next one to take. The iterations come in their order. Inside each group of an iteration the order is by priority and then by number, and what waits comes after what it needs.
+An item has a priority (insane, high, normal, low or lowest) and the numbers of the items that it depends on. The iterations come by their numbers, and a priority, other than insane, orders only the items inside one. There xp puts first what is in progress, then what is ready, then what is blocked, which is to wait for something outside the backlog, such as a person or a service, and last what waits for another item. Inside each of these groups the order is by priority and then by number, and what waits comes after what it needs. The next item to take is one that is already in progress, in any iteration, or else the first that is ready.
 
-**A bug comes before all the rest.** A defect is solved before the work goes on, so an open bug of any iteration is the next one, also over what is in progress. What it interrupts is named when it starts, and again when it ends, to be resumed.
+**An insane item comes before everything.** Insane is what the user wants before everything else, and to wait for an iteration would deny that. So an insane item that can be taken, in any iteration, is always the next one, before the bugs that are not insane and over what is in progress. Among the insane items a bug comes first.
 
-**What cannot be taken is never the next:** an item that waits for another of the backlog, one that is blocked, which is to wait for something outside the backlog, such as a person or a service, or one that was started on another machine.
+**Then come the bugs.** A defect is solved before the work goes on, so an open bug that can be taken, in any iteration, is the next one after them, also over what is in progress. Between two bugs, and between two insane items of one kind, the order is the same as between other items. What a bug or an insane item interrupts is named when it starts, and again when it ends, to be resumed.
 
-**What can go in parallel is seen.** An iteration shows its tracks, the items that go one after the other, and so the ones that do not wait for each other.
+**What cannot be taken is never the next,** a bug or not: an item that waits, one that is blocked, or one that was started on another machine.
+
+**What can go in parallel is seen.** An iteration shows which items have to go one after the other, because one needs the other, and which can go at the same time.
 
 **xp proposes, and the user decides.** It points at what looks wrong in the priorities and in the dependencies, as an item that matters less than one that waits for it, a circle, or a dependency in a later iteration. It changes nothing for that, and refuses nothing. A priority changes only with the yes of the user.
 
 ## Consequences
 
-- To have one item of an iteration before another, one has to say why, with a priority or a dependency. Else the older goes first.
-- An item of high priority in a later iteration waits for the ones that are ready in the iteration before.
+- To have one item of an iteration before another, one has to say why, with a priority or a dependency. Else the one with the lower number, which is the older, goes first.
+- An item of a later iteration that is neither insane nor a bug comes after the ones that are ready in the iteration before.
+- When much is insane, the iterations and the other priorities say little of what comes next.
 - A dependency that nobody wrote down is not seen, and the item is offered as ready.
-- Three levels are few when almost everything is normal, and then the order is almost the one of creation.
+- The levels are few when almost everything is normal, and then the order is almost the one of creation.
 
 ## Revisions
 
 - **2026-12-17:** the bugs come first, and a blocked item is never the next.
 - **2026-12-23:** a decision of its own, taken out of ADR-004.
+- **2026-12-25:** insane comes above high, for what the user wants before everything else, whatever its iteration, and lowest below low, for what can wait for all the rest of it.
