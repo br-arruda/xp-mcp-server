@@ -432,6 +432,39 @@ func TestTypingNarrowsWhatTheItemDependsOnByNumberAndByWordsOfTheTitle(t *testin
 	}
 }
 
+func TestTheTagsStayInAlphabeticalOrderWhileTypingNarrowsThemAndEnterChoosesTheOneTypedInFull(t *testing.T) {
+	checkout := projectToAskIn(t)
+	for _, tags := range []string{"docs,cli", "docs,api-cli"} {
+		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", tags, "Tagged")
+	}
+	for typed, want := range map[string][]string{
+		"": {"  [ ] api-cli", "  [ ] cli", "  [ ] docs"}, "cl": {"> [ ] api-cli", "  [ ] cli", "  [ ] new: cl"}, "CLI": {"  [ ] api-cli", "> [ ] cli"},
+	} {
+		person := answeredWith(t, toTheOptional+"<enter>"+typed+"<ctrl+c><ctrl+c>")
+
+		runXP(t, checkout, "create", "story")
+
+		_, tags, _ := strings.Cut(person.before("Give up?"), "┃ Tags")
+		if got := regexp.MustCompile(`[> ] \[.\] .+`).FindAllString(tags, -1); !slices.Equal(got, want) {
+			t.Errorf("with %q typed the tags are %q, want %q; what was seen is\n%s", typed, got, want, person.before("Give up?"))
+		}
+	}
+}
+
+func TestUpGoesFromTheTagTypedInFullToTheFirstOneFoundAndNoFurther(t *testing.T) {
+	checkout := projectToAskIn(t)
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "a-cli,b-cli,cli", "Tagged")
+	for keys, want := range map[string]string{"<up>": "> [ ] b-cli", "<up><up><up>": "> [ ] a-cli", "<up><up><up><down>": "> [ ] b-cli"} {
+		person := answeredWith(t, toTheOptional+"<enter>cli"+keys+"<ctrl+c><ctrl+c>")
+
+		runXP(t, checkout, "create", "story")
+
+		if last := person.before("Give up?"); !strings.Contains(last, want) {
+			t.Errorf("after %s want %q in\n%s", keys, want, last)
+		}
+	}
+}
+
 func TestWhatWasChosenStaysAndIsSeenWhileTheSearchChangesAndIsTakenBackInTheSameWay(t *testing.T) {
 	checkout := projectToAskIn(t)
 	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "cli,docs,ux", "Third")
