@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -24,29 +25,33 @@ const (
 
 	defaultSkillName = "xp"
 
-	// The backlog skill is installed beside the skill, under its name with this ending.
-	backlogSuffix = "-backlog"
+	// The small skills are installed beside the skill, each under its name with one of these endings.
+	backlogSuffix  = "-backlog"
+	contractSuffix = "-contract"
 
-	skillNameRule = "up to 56 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in " + backlogSuffix
+	skillNameRule = "up to 55 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in " +
+		backlogSuffix + " or " + contractSuffix
 )
 
-// What the assistants accept as the name of a skill, which has at most 64 characters, less the ending of the
-// backlog skill, whose name has to be one too.
-var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,55}$`)
+var smallSuffixes = []string{backlogSuffix, contractSuffix}
+
+// What the assistants accept as the name of a skill, which has at most 64 characters, less the longest ending of the
+// small skills, whose names have to be one too.
+var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,54}$`)
 
 func skillNameFlag(flags *flag.FlagSet) *string {
 	return flags.String("skill-name", defaultSkillName, "the name of the skill and of its folder in both places, which its agents start with: "+skillNameRule)
 }
 
 func checkSkillName(name string) error {
-	// A name ending as a backlog skill would take the place of the backlog skill of another.
-	if !skillName.MatchString(name) || strings.HasSuffix(name, backlogSuffix) {
+	// A name ending as a small skill would take the place of the small skill of another.
+	if !skillName.MatchString(name) || slices.ContainsFunc(smallSuffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) }) {
 		return invalidValue{fmt.Sprintf("--skill-name %q is not the name of a skill: %s", name, skillNameRule)}
 	}
 	return nil
 }
 
-// installSkill installs or updates the skill named name, its agents and its backlog skill, and tells in told what it did and what was
+// installSkill installs or updates the skill named name, its agents and its small skills, and tells in told what it did and what was
 // already as this build installs it.
 func installSkill(name string, told *core.Setup) error {
 	home, err := userhome.Folder()
@@ -76,9 +81,18 @@ func skillPlaces(home, name string) (installed, link string) {
 	return filepath.Join(skillsFolder(home), name), filepath.Join(home, ".claude", "skills", name)
 }
 
-// refuseWhatXPDidNotInstallOf checks the places of the skill named name and of its backlog skill.
+// skillAndSmallOnes are the names of the skill named name and of its small skills.
+func skillAndSmallOnes(name string) []string {
+	names := []string{name}
+	for _, suffix := range smallSuffixes {
+		names = append(names, name+suffix)
+	}
+	return names
+}
+
+// refuseWhatXPDidNotInstallOf checks the places of the skill named name and of its small skills.
 func refuseWhatXPDidNotInstallOf(home, name string) error {
-	for _, skill := range []string{name, name + backlogSuffix} {
+	for _, skill := range skillAndSmallOnes(name) {
 		if err := refuseWhatXPDidNotInstall(skillPlaces(home, skill)); err != nil {
 			return err
 		}
@@ -176,20 +190,22 @@ func (n notPlaced) outcome() string {
 	}
 }
 
-// stoppedMidway is a failure after which some of the skill, its backlog skill and its agents were written.
+// stoppedMidway is a failure after which some of the skill, its small skills and its agents were written.
 type stoppedMidway struct{ message string }
 
 func (s stoppedMidway) Error() string { return s.message }
 
 func installSkillParts(home, name string, told *core.Setup) error {
 	installed, _ := skillPlaces(home, name)
-	// The agents and the backlog skill go first: the skill of before does not depend on them, and its version is
+	// The agents and the small skills go first: the skill of before does not depend on them, and its version is
 	// what tells that the next build has to install all of them again, so a failure leaves it whole.
 	if err := installAgents(home, name, installed, updateCommand(name), told); err != nil {
 		return err
 	}
-	if err := placeSkill(home, name+backlogSuffix, func(written string) error { return writeBacklogSkill(written, name) }, told); err != nil {
-		return err
+	for _, suffix := range smallSuffixes {
+		if err := placeSkill(home, name+suffix, func(written string) error { return writeSmallSkill(written, name, suffix) }, told); err != nil {
+			return err
+		}
 	}
 	return placeSkill(home, name, func(written string) error { return writeSkill(written, name) }, told)
 }
@@ -361,7 +377,7 @@ func writeSkill(installed, name string) error {
 	if err := copySkill(installed, carried); err != nil {
 		return err
 	}
-	if err := nameTheAgents(installed, name); err != nil {
+	if err := nameWhatTheSkillCalls(installed, name); err != nil {
 		return err
 	}
 	skill, err := os.ReadFile(filepath.Join(installed, "SKILL.md"))
@@ -381,16 +397,16 @@ func markSkill(installed string) error {
 	return os.WriteFile(filepath.Join(installed, skillMarker), []byte(buildDescription()+"\n"), 0o644)
 }
 
-// writeBacklogSkill writes the backlog skill of the skill named skill, named after it and pointing to the
-// references of the skill beside it. Its server it names as this program was started, which is the name that
+// writeSmallSkill writes the small skill of the skill named skill that ends in suffix, named after it and pointing to
+// the references of the skill beside it. Its server it names as this program was started, which is the name that
 // setup tells the person to register it under, whatever the name of the skill.
-func writeBacklogSkill(installed, skill string) error {
-	carried, err := fs.ReadFile(skills.Backlog, "xp-backlog/SKILL.md")
+func writeSmallSkill(installed, skill, suffix string) error {
+	carried, err := fs.ReadFile(skills.Small, "xp"+suffix+"/SKILL.md")
 	if err != nil {
 		return err
 	}
 	adapted := strings.NewReplacer(
-		"---\nname: xp-backlog\n", "---\nname: "+skill+backlogSuffix+"\n",
+		"---\nname: xp"+suffix+"\n", "---\nname: "+skill+suffix+"\n",
 		"the MCP server `xp`", "the MCP server `"+startedAs+"`",
 		"](../xp/", "](../"+skill+"/",
 	).Replace(string(carried))
@@ -400,13 +416,14 @@ func writeBacklogSkill(installed, skill string) error {
 	return os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644)
 }
 
-// nameTheAgents gives the agents the skill names the names installAgents writes them under, which start
-// with the name of the skill.
-func nameTheAgents(installed, name string) error {
+// nameWhatTheSkillCalls gives the agents and the small skill that the skill names the names they are installed under,
+// which start with the name of the skill.
+func nameWhatTheSkillCalls(installed, name string) error {
 	if name == defaultSkillName {
 		return nil
 	}
-	named := strings.NewReplacer("`xp-writer`", "`"+name+"-writer`", "`xp-reviewer`", "`"+name+"-reviewer`")
+	named := strings.NewReplacer("`xp-writer`", "`"+name+"-writer`", "`xp-reviewer`", "`"+name+"-reviewer`",
+		"`xp"+contractSuffix+"`", "`"+name+contractSuffix+"`")
 	return filepath.WalkDir(installed, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".md" {
 			return err

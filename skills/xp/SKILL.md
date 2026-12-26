@@ -62,6 +62,7 @@ A sentence inside a report saying that something still waits for the client does
 - Nothing closed is reopened. What comes after it is a new item, or a new iteration that says it extends the earlier one.
 - Work for another project is an item in the backlog of that project, done by an agent opened there. No agent writes in the repository of another project.
 - Do not invent stories, decisions, context, alternatives or evidence.
+- When the user corrects the same behaviour a second time, use the skill `xp-contract`, which proposes the rule of the contract that would have prevented it.
 - A project may use no ADRs, by a rule of its contract. Then none is written or proposed, and [references/decisions.md](references/decisions.md) says where a decision goes, for every procedure that asks to record one.
 
 Where each record lives, and how to use the server, is in [references/records.md](references/records.md). Read it before the first write of a session.

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,6 +133,9 @@ func TestOnLinuxTheVariablesOfAGitAreNotReadToKnowWhereItWorks(t *testing.T) {
 func TestOnLinuxAGitThatTheHooksOfAnotherProjectStartedKeepsNoLockOfTheRecords(t *testing.T) {
 	store, root, preCommit := twoProjects(t)
 	inTheHooks, done := make(chan string), make(chan struct{})
+	goOn := sync.OnceFunc(func() { close(done) })
+	// A test that fails before its end would wait for the hooks for ever.
+	t.Cleanup(goOn)
 	inTheFirstHooks(t, preCommit, func(call *standin.Call) {
 		inTheHooks <- call.Dir
 		<-done
@@ -153,7 +157,7 @@ func TestOnLinuxAGitThatTheHooksOfAnotherProjectStartedKeepsNoLockOfTheRecords(t
 	if err != nil {
 		t.Errorf("Write() error = %v, want the lock that a killed git left taken away", err)
 	}
-	close(done)
+	goOn()
 	if err := <-ofOther; err != nil {
 		t.Errorf("the write whose hooks ran: %v", err)
 	}
