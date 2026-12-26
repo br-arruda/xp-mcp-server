@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -29,6 +30,8 @@ type itemForm struct {
 	iterations, items []huh.Option[string]
 	// Why a value that was given is not among the ones to choose.
 	refused map[string]string
+	// The fields of the form that is shown whose search may have a text that was not chosen yet.
+	searches []*searchField
 	// Why the item was not created, although the person confirmed it.
 	failed error
 }
@@ -177,6 +180,7 @@ func numbered(number int, title string) huh.Option[string] {
 
 // whole has what is needed in its first page, and in the second what can be left as it is.
 func (f *itemForm) whole() *huh.Form {
+	f.searches = nil
 	needed := core.NewItem{}.Missing(f.itemType)
 	optional := []string{"priority", "points", "depends_on", "acceptance_criteria", "tags", "origin"}
 	optional = slices.DeleteFunc(optional, func(name string) bool {
@@ -209,10 +213,12 @@ func (f *itemForm) field(name string) huh.Field {
 	case "tags":
 		used := withChosen(huh.NewOptions(f.rules.UsedTags()...), f.asked.Tags)
 		tags := newSearchField("Tags", "Words to find it by; type to search, or to add a new one", used, &f.asked.Tags)
+		tags.offer = func(typed string) string { return "new: " + typed }
 		tags.making = func(typed string) ([]string, error) {
 			item, err := f.rules.Check(func(n *core.NewItem) { n.Tags = tagsIn(typed) })
 			return item.Tags, err
 		}
+		f.searches = append(f.searches, tags)
 		return tags
 	case "origin":
 		return f.line("Origin", "Where it came from", func(n *core.NewItem) *string { return &n.Origin })
@@ -239,7 +245,36 @@ func (f *itemForm) field(name string) huh.Field {
 		}
 		return huh.NewSelect[int]().Title("Points").Options(scale...).Inline(true).Value(&f.asked.Points)
 	}
-	return newSearchField("Depends on", "Type a number or words of a title to search", f.items, &f.asked.DependsOn)
+	items := newSearchField("Depends on", "Type a number or words of a title to search", f.items, &f.asked.DependsOn)
+	items.making = f.numbersIn
+	items.offer = func(typed string) string {
+		if numbers, err := f.numbersIn(typed); err == nil && strings.Contains(typed, ",") {
+			return "all of: " + strings.Join(numbers, ", ")
+		}
+		return ""
+	}
+	f.searches = append(f.searches, items)
+	return items
+}
+
+// numbersIn answers the numbers of a list, such as 2, #4, when each is of an item to choose.
+func (f *itemForm) numbersIn(typed string) ([]string, error) {
+	item, err := f.rules.Check(func(n *core.NewItem) { n.DependsOn = wordsIn(strings.ReplaceAll(typed, "#", "")) })
+	if err != nil {
+		return nil, err
+	}
+	var numbers []string
+	for _, number := range item.DependsOn {
+		value := strconv.Itoa(number)
+		if !slices.ContainsFunc(f.items, func(one huh.Option[string]) bool { return one.Value == value }) {
+			return nil, fmt.Errorf("no open item matches %q", value)
+		}
+		numbers = append(numbers, value)
+	}
+	if numbers == nil {
+		return nil, errors.New("there is no number")
+	}
+	return numbers, nil
 }
 
 // heightOf has a line for the title, and for the options the ones they take in a narrow terminal, up to some.
@@ -256,7 +291,7 @@ func (f *itemForm) hasChanged() bool {
 	asked, opened := *f.asked, f.opened
 	haveTheSame := slices.Equal(slices.Sorted(slices.Values(asked.DependsOn)), slices.Sorted(slices.Values(opened.DependsOn)))
 	asked.DependsOn, opened.DependsOn = nil, nil
-	return !haveTheSame || !reflect.DeepEqual(asked, opened)
+	return !haveTheSame || slices.ContainsFunc(f.searches, (*searchField).isSearching) || !reflect.DeepEqual(asked, opened)
 }
 
 type fieldOf func(*core.NewItem) *string

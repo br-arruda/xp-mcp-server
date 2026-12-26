@@ -401,7 +401,7 @@ func TestEscLeavesTheFilterAndOneThatFindsNothingBreaksNothing(t *testing.T) {
 	if got := readItem(t, checkout, "3"); stdout != "Story 3 created in iteration 2.\n" || status != 0 || !reflect.DeepEqual(got.DependsOn, []int{2}) {
 		t.Errorf("printed %q, exit status %d, created %+v; what was seen ends with\n%s", stdout, status, got, person.end())
 	}
-	person.checkSeen(`no item matches "zzz"`)
+	person.checkSeen(`no open item matches "zzz"`)
 }
 
 // toTheOptional answers the first page of a story and goes to what it depends on.
@@ -446,6 +446,58 @@ func TestWhatWasChosenStaysAndIsSeenWhileTheSearchChangesAndIsTakenBackInTheSame
 	}
 	if got := readItem(t, checkout, "4"); stdout != "Story 4 created in iteration 2.\n" || !slices.Equal(got.DependsOn, []int{1, 2}) || !slices.Equal(got.Tags, []string{"cli", "docs"}) {
 		t.Errorf("printed %q, created %+v; what was seen ends with\n%s", stdout, got, person.end())
+	}
+}
+
+func TestWhatEnterActsOnIsSeenHoweverMuchWasChosenInAFieldOfTheSameHeight(t *testing.T) {
+	checkout := projectToAskIn(t)
+	many := []string{"frontend", "infrastructure", "observability", "accessibility", "documentation", "internationalization", "authentication", "authorization"}
+	for _, columns := range []int{80, 40} {
+		for typed, want := range map[string]string{"perf": "> [ ] new: perf", "<down>": "> [•] authorization"} {
+			person := answeredWith(t, toTheOptional+"<enter>"+strings.Join(many, "<enter>")+"<enter>"+typed+"<ctrl+c><ctrl+c>")
+			person.size = tea.WindowSizeMsg{Width: columns, Height: 24}
+
+			runXP(t, checkout, "create", "story")
+
+			last := person.before("Give up?")
+			if !strings.Contains(last, want) || !strings.Contains(last, "authorization") {
+				t.Errorf("at %d columns, with %s, want %q and the last one chosen in\n%s", columns, typed, want, last)
+			}
+			for _, form := range person.forms {
+				if strings.Contains(form, "┃ Tags") && (strings.Count(form, "\n") != strings.Count(last, "\n") || !strings.HasPrefix(form, "New story: optional")) {
+					t.Fatalf("at %d columns the page changed its height, from\n%s\nto\n%s", columns, form, last)
+				}
+			}
+		}
+	}
+}
+
+func TestGivingUpWithATextTypedInASearchAsksFirst(t *testing.T) {
+	checkout := projectToAskIn(t)
+	const untouched = "<enter><tab><enter><enter><enter>"
+	for keys, asks := range map[string]bool{untouched + "story<ctrl+c><ctrl+c>": true, untouched + "<enter>api<ctrl+c><ctrl+c>": true, untouched + "<enter>api<esc><ctrl+c>": false} {
+		person := answeredWith(t, keys)
+
+		runXP(t, checkout, "create", "story", "--interactive", "--iteration", "1", "--acceptance-criteria", "a", "Sign in")
+
+		if strings.Contains(person.seen.String(), "Give up? What you wrote is lost") != asks || len(person.left) > 0 {
+			t.Errorf("giving up with %s: asked is not %t, or %d keys are left; what was seen ends with\n%s", keys, asks, len(person.left), person.end())
+		}
+	}
+}
+
+func TestTheItemsAreAlsoNamedAsAListOfNumbersAndFoundWithoutTheirAccents(t *testing.T) {
+	checkout := projectToAskIn(t)
+	for _, title := range []string{"Número da porta", "Fourth"} {
+		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "ação", title)
+	}
+	person := answeredWith(t, toTheOptional+"2, 99<enter><esc>2, #4<enter>#1<enter>numero<enter><enter>"+"acao<enter><enter><enter>"+"<enter>")
+
+	runXP(t, checkout, "create", "story")
+
+	person.checkSeen(`no open item matches "2, 99"`, "> [ ] all of: 2, 4")
+	if got := readItem(t, checkout, "5"); !slices.Equal(got.DependsOn, []int{2, 4, 1, 3}) || !slices.Equal(got.Tags, []string{"ação"}) {
+		t.Errorf("created %+v; what was seen ends with\n%s", got, person.end())
 	}
 }
 

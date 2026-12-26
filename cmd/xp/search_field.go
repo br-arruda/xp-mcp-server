@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/text/unicode/norm"
 )
 
 // searchField chooses some of many options. The one of huh needs a key before the search, chooses nothing during it, and
@@ -19,7 +21,9 @@ type searchField struct {
 	*huh.Input
 	options []huh.Option[string]
 	chosen  *[]string
-	// It answers the options that a text which is none of them makes, for a field that takes new ones.
+	// It answers what to call the option that a text makes besides those found, or nothing when it makes none.
+	offer func(string) string
+	// It answers the values of that option.
 	making func(string) ([]string, error)
 	typed  string
 	// The option that Enter chooses, by its place among those found, or -1, where Enter goes on.
@@ -32,8 +36,8 @@ type searchField struct {
 }
 
 func newSearchField(title, description string, options []huh.Option[string], chosen *[]string) *searchField {
-	const most = 5
-	s := &searchField{options: options, chosen: chosen, at: -1, lines: 2 + min(len(options), most)}
+	const least, most = 2, 5
+	s := &searchField{options: options, chosen: chosen, at: -1, lines: 2 + min(max(len(options), least), most)}
 	s.Input = huh.NewInput().Title(title).Description(description).Value(&s.typed)
 	return s
 }
@@ -41,23 +45,40 @@ func newSearchField(title, description string, options []huh.Option[string], cho
 func (s *searchField) isSearching() bool { return strings.TrimSpace(s.typed) != "" }
 
 func (s *searchField) found() []huh.Option[string] {
-	typed := strings.ToLower(strings.TrimSpace(s.typed))
+	typed := strings.TrimSpace(s.typed)
+	words := strings.Fields(plain(typed))
+	for n := range words {
+		words[n] = strings.TrimPrefix(words[n], "#")
+	}
+	exact := strings.TrimPrefix(strings.ToLower(typed), "#")
 	var found []huh.Option[string]
 	isThere := false
 	for _, option := range s.options {
-		shown := strings.ToLower(option.Key)
+		shown := plain(option.Key)
 		switch {
-		case option.Value == typed:
+		case option.Value == exact:
 			isThere = true
 			found = slices.Insert(found, 0, option)
-		case !slices.ContainsFunc(strings.Fields(typed), func(word string) bool { return !strings.Contains(shown, word) }):
+		case !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(shown, word) }):
 			found = append(found, option)
 		}
 	}
-	if s.making != nil && typed != "" && !isThere {
-		found = append(found, huh.NewOption("new: "+strings.TrimSpace(s.typed), ""))
+	if typed != "" && !isThere {
+		if offered := s.offer(typed); offered != "" {
+			found = append(found, huh.NewOption(offered, ""))
+		}
 	}
 	return found
+}
+
+// plain answers a text with no capitals and no accents, which are often left out in a search.
+func plain(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, norm.NFD.String(text))
 }
 
 func (s *searchField) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
@@ -106,7 +127,7 @@ func (s *searchField) search(text string) {
 
 func (s *searchField) choose() {
 	if s.at < 0 {
-		s.refused = fmt.Errorf("no item matches %q", strings.TrimSpace(s.typed))
+		s.refused = fmt.Errorf("no open item matches %q", strings.TrimSpace(s.typed))
 		return
 	}
 	if value := s.found()[s.at].Value; value != "" {
@@ -200,12 +221,9 @@ func (s *searchField) View() string {
 		styles = plainTheme(false).Focused
 	}
 	width := max(s.width-styles.Base.GetHorizontalFrameSize(), 1)
-	var lines []string
-	if len(*s.chosen) > 0 {
-		lines = strings.Split(ansi.Wrap("Chosen: "+strings.Join(*s.chosen, ", "), width, ""), "\n")
-	}
+	lines := s.linesOfChosen(width)
 	found := s.found()
-	room := max(s.lines-len(lines), 1)
+	room := s.lines - len(lines)
 	for n := max(s.at-room+1, 0); n < len(found) && len(lines) < s.lines; n++ {
 		lines = append(lines, ansi.Truncate(s.line(styles, found[n], n == s.at), width, "…"))
 	}
@@ -213,6 +231,24 @@ func (s *searchField) View() string {
 		lines = append(lines, "")
 	}
 	return s.Input.View() + "\n" + styles.Base.Width(s.width).Render(strings.Join(lines, "\n"))
+}
+
+// linesOfChosen leaves out the ones chosen first when they do not fit, because an option has to be seen below them.
+func (s *searchField) linesOfChosen(width int) []string {
+	if len(*s.chosen) == 0 {
+		return nil
+	}
+	room := max(s.lines-2, 1)
+	for out := 0; ; out++ {
+		shown := slices.Clone((*s.chosen)[out:])
+		if out > 0 {
+			shown = slices.Insert(shown, 0, fmt.Sprintf("%d more", out))
+		}
+		lines := strings.Split(ansi.Wrap("Chosen: "+strings.Join(shown, ", "), width, ""), "\n")
+		if len(lines) <= room || out == len(*s.chosen)-1 {
+			return lines[:min(len(lines), room)]
+		}
+	}
 }
 
 func (s *searchField) line(styles huh.FieldStyles, option huh.Option[string], isAt bool) string {
