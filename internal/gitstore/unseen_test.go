@@ -3,6 +3,7 @@ package gitstore_test
 import (
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -134,6 +135,7 @@ func TestAMoveKeepsWhatGitHasOfAFileWhateverItsAttributes(t *testing.T) {
 		isLater bool
 	}{
 		"of another encoding":                {"*.ps1 text working-tree-encoding=UTF-16LE eol=lf\n", "a.ps1", "h\x00i\x00!\x00\n\x00", false},
+		"of one with an odd length in git":   {"*.ps1 text working-tree-encoding=UTF-16LE eol=lf\n", "a.ps1", "h\x00i\x00!\x00", false},
 		"of one that begins with a mark":     {"*.ps1 text working-tree-encoding=UTF-16\n", "a.ps1", "\xff\xfeh\x00i\x00\n\x00", false},
 		"of letters of one byte":             {"*.ps1 text working-tree-encoding=ISO-8859-1\n", "a.ps1", "caf\xe9\n", false},
 		"of text with the ends of Windows":   {"*.md text\n", "notes.md", crlf, false},
@@ -251,4 +253,59 @@ func TestAFileSavedBackAsItWasCommittedAndThenAgainStopsNothing(t *testing.T) {
 			checkStatus(t, root, "")
 		})
 	}
+}
+
+func TestAMoveKeepsTheLinksInTheCodeOfASpikeWhereverTheyLead(t *testing.T) {
+	const from, to = "sample/it01/K002", "sample/it02/K002"
+	store, root := twoIterationsWithASpike(t)
+	links := map[string]string{
+		"folder": "old", "file": "old/main.go", "nothing": "gone", "out": "../S001.md", "whole": filepath.ToSlash(store.Path(story)),
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, store.Path(from, name)); err != nil && system.Windows() {
+			t.Skip("this Windows lets no link be made")
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite(t, store, "other", story, titled("b"))
+	prepare(t, store, hooksFile, markdownFile)
+	gittest.AcceptHooksAsTheyAre(t, root)
+	preCommit := gittest.FalsePreCommit(t)
+	was := gittest.Git(t, root, "ls-tree", "-r", "HEAD:"+ofRepository+from)
+	if strings.Count(was, "120000 ") != len(links) {
+		t.Fatalf("git has\n%s\nwant the %d links", was, len(links))
+	}
+
+	err := store.WithHooks(true).Write("sample", func(fs.FS) (gitstore.Change, error) {
+		return gitstore.Change{Message: "move", Moves: []records.Move{{From: from, To: to}}}, nil
+	}, noAnswer)
+
+	if err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+	if got := gittest.Git(t, root, "ls-tree", "-r", "HEAD:"+ofRepository+to); got != was {
+		t.Errorf("git has\n%s\nwant what it had\n%s", got, was)
+	}
+	checkStatus(t, root, "")
+	checkHookCalls(t, preCommit)
+}
+
+func TestWhatGitShowsAsChangedAndCannotCommitIsNamed(t *testing.T) {
+	store, root := twoIterationsWithASpike(t)
+	const inside = "sample/it01/K002/lib"
+	byHand(t, root, inside+"/a.txt", "a")
+	another := store.Path(inside)
+	gittest.Git(t, another, "init", "--quiet")
+	gittest.Git(t, another, "add", "a.txt")
+	gittest.Git(t, another, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a")
+	commitByPerson(t, root, ofRepository+inside)
+	byHand(t, root, inside+"/a.txt", "b")
+
+	err := write(store, "other", story, titled("b"))
+
+	if err == nil || !strings.Contains(err.Error(), "nothing to commit") || !strings.Contains(err.Error(), another) || strings.Contains(err.Error(), "kept changing") {
+		t.Errorf("Write() error = %v, want it to name %s, which git cannot commit", err, another)
+	}
+	checkContent(t, root, story, before)
 }

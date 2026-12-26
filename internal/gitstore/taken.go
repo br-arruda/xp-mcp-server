@@ -17,7 +17,7 @@ func (w writer) textsAsCommitted(tracked []string) (map[string]content, error) {
 		return nil, nil
 	}
 	texts, files := map[string]content{}, map[string]content{}
-	var names, objects []string
+	var names, objects, others, held []string
 	for _, entry := range tracked {
 		about, file, _ := strings.Cut(entry, "\t")
 		fields := strings.Fields(about)
@@ -32,11 +32,44 @@ func (w writer) textsAsCommitted(tracked []string) (map[string]content, error) {
 		if !there.isFile() {
 			return nil, errChangedMeanwhile
 		}
-		texts[file], files[w.fromRoot(file)] = there, there
+		texts[file] = there
+		if there.mode == link {
+			// Git would follow it, and converts nothing of where it leads.
+			others, held = append(others, file), append(held, fields[1])
+			continue
+		}
+		files[w.fromRoot(file)] = there
 		names, objects = append(names, file), append(objects, fields[1])
 	}
-	if len(names) == 0 {
+	now, err := w.objectsOf(names, files)
+	if err != nil {
+		return nil, err
+	}
+	for n, object := range now {
+		if object != objects[n] {
+			others, held = append(others, names[n]), append(held, objects[n])
+		}
+	}
+	if len(others) == 0 {
 		return texts, nil
+	}
+	// Git leaves alone what was committed before the attributes that would convert it.
+	asHeld, err := w.contents(held)
+	if err != nil {
+		return nil, err
+	}
+	for n, file := range others {
+		if !bytes.Equal(texts[file].text, asHeld[n]) {
+			return nil, errChangedMeanwhile
+		}
+	}
+	return texts, nil
+}
+
+// objectsOf answers what git would hold of each file with these texts, where it is.
+func (w writer) objectsOf(names []string, files map[string]content) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
 	}
 	taker, done, err := w.taking(files)
 	if err != nil {
@@ -48,29 +81,7 @@ func (w writer) textsAsCommitted(tracked []string) (map[string]content, error) {
 		asked.WriteString(`"` + quoted.Replace(w.fromRoot(file)) + "\"\n")
 	}
 	answer, err := taker.whole().run([]byte(asked.String()), "hash-object", "--stdin-paths")
-	if err != nil {
-		return nil, err
-	}
-	var others, held []string
-	for n, object := range strings.Fields(answer) {
-		if object != objects[n] {
-			others, held = append(others, names[n]), append(held, objects[n])
-		}
-	}
-	if len(others) == 0 {
-		return texts, nil
-	}
-	// Git follows a link here, and it leaves alone what was committed before the attributes that would convert it.
-	asHeld, err := w.contents(held)
-	if err != nil {
-		return nil, err
-	}
-	for n, file := range others {
-		if !bytes.Equal(texts[file].text, asHeld[n]) {
-			return nil, errChangedMeanwhile
-		}
-	}
-	return texts, nil
+	return strings.Fields(answer), err
 }
 
 // A name in quotes may have any letter.
