@@ -124,6 +124,16 @@ func TestASearchLooksAlsoWhereTheCodeOfASpikeIs(t *testing.T) {
 	}
 }
 
+func TestASearchFindsAnItemByItsThemeAsTheTagThatItIsReadAs(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	giveTheme(t, "sample/it01/S001.md", "Access Control")
+
+	if found := search(t, workspace, "access-control", core.ItemFilter{}); found[1] != "access-control" {
+		t.Errorf("SearchItems() = %v, want the story by the tag of its theme", found)
+	}
+}
+
 func TestASearchOfWhatMayBeClosedHasTheNewestIterationFirst(t *testing.T) {
 	workspace := newProject(t)
 	for _, iteration := range []string{"1", "2", "1", "2"} {
