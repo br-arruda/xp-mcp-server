@@ -738,25 +738,48 @@ func (w writer) status(args ...string) ([]uncommitted, error) {
 // the one of another for its own.
 func (w writer) commit(paths []string, message string) error {
 	refused := w.runOn(paths, "commit", "--quiet", "--only", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text())
-	refused = unlessNothingIsThere(refused)
 	if refused == nil {
 		return nil
 	}
+	left, err := w.leftOf(paths)
 	// A person may have committed the change first, with everything else that was there.
-	left, err := w.status()
-	if err == nil && !slices.ContainsFunc(left, func(entry uncommitted) bool { return slices.Contains(paths, entry.file) }) {
+	if err == nil && len(left) == 0 {
 		return nil
 	}
-	return refused
+	return unlessNothingIsThere(refused, left)
 }
 
-// unlessNothingIsThere has the write look again when git found nothing to commit, as when a person saved a file back as
-// it was. Only then git complains on its output, with a list that is of the folder where it looked.
-func unlessNothingIsThere(err error) error {
-	if failure, failed := errors.AsType[gitFailure](err); failed && failure.output != "" && failure.message == strings.TrimSpace(failure.output) {
+func (w writer) leftOf(paths []string) (left []string, err error) {
+	entries, err := w.status()
+	for _, entry := range entries {
+		if slices.Contains(paths, entry.file) {
+			left = append(left, w.Path(entry.file))
+		}
+	}
+	return left, err
+}
+
+// nothingToCommit has the write look again, since a person may have saved a file back as it was. It is what is said when
+// that does not end, as with what is not committed in the folder of another repository.
+type nothingToCommit struct{ left []string }
+
+func (n nothingToCommit) Error() string {
+	return "git found nothing to commit, so nothing was changed, and it goes on showing as changed: " + strings.Join(n.left, ", ") +
+		"; when it is the folder of another repository, commit or undo there what changed in it, and try again"
+}
+
+func (nothingToCommit) Is(target error) bool { return target == errChangedMeanwhile }
+
+// Only when it found nothing to commit git complains on its output, with a list that is of the folder where it looked.
+func unlessNothingIsThere(err error, left []string) error {
+	failure, failed := errors.AsType[gitFailure](err)
+	if !failed || failure.output == "" || failure.message != strings.TrimSpace(failure.output) {
+		return err
+	}
+	if len(left) == 0 {
 		return errChangedMeanwhile
 	}
-	return err
+	return nothingToCommit{left}
 }
 
 // modesGitWouldNotTake are those of the modes that differ from what git commit takes: the mode in the index for a file
@@ -811,7 +834,8 @@ func (w writer) commitWith(paths []string, modes map[string]string, message stri
 		return err
 	}
 	if _, err := w.runWith(apart, nil, "commit", "--quiet", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text()); err != nil {
-		return unlessNothingIsThere(err)
+		left, failed := w.leftOf(paths)
+		return errors.Join(unlessNothingIsThere(err, left), failed)
 	}
 	landed = true
 	_ = w.runOn(paths, "reset", "--quiet")
