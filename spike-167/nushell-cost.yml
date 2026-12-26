@@ -1,0 +1,42 @@
+# Copied to .github/workflows/ on this branch, and only for the measure: how long nushell takes to be installed, with
+# the cache of the action and without it. The second run of all jobs is the one that finds the cache.
+name: nushell-cost
+on:
+  push:
+    branches: [spike/167-nushell]
+permissions:
+  contents: read
+env:
+  MISE_DISABLE_TOOLS: xp
+jobs:
+  install:
+    name: ${{ matrix.machine }}, cache ${{ matrix.cache }}
+    runs-on: ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-latest, windows-latest, macos-latest, macos-26-intel]
+        cache: [true, false]
+    defaults:
+      run:
+        shell: nu {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install nushell
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          install_args: --locked nu
+          cache: ${{ matrix.cache }}
+          cache_key_prefix: nushell-cost
+      - name: A step in nushell
+        run: |
+          print $"nushell (version | get version) on ($nu.os-info.name)"
+          "said=yes\n" | save --append $env.GITHUB_OUTPUT
+      - name: A program that fails in a pipe fails the step
+        id: fails
+        continue-on-error: true
+        run: |
+          git no-such-command | lines | each {|line| print $line }
+      - name: It did
+        run: |
+          if '${{ steps.fails.outcome }}' != 'failure' { exit 1 }
