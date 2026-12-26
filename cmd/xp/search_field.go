@@ -131,7 +131,7 @@ func (s *searchField) first() int {
 		return -1
 	}
 	inFull := s.inFull()
-	return max(slices.IndexFunc(found, func(one huh.Option[string]) bool { return one.Value == inFull }), 0)
+	return max(slices.IndexFunc(found, func(one huh.Option[string]) bool { return inFull != "" && one.Value == inFull }), 0)
 }
 
 func (s *searchField) search(text string) {

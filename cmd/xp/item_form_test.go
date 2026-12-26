@@ -439,6 +439,7 @@ func TestTheTagsStayInAlphabeticalOrderWhileTypingNarrowsThemAndEnterChoosesTheO
 	}
 	for typed, want := range map[string][]string{
 		"": {"  [ ] api-cli", "  [ ] cli", "  [ ] docs"}, "cl": {"> [ ] api-cli", "  [ ] cli", "  [ ] new: cl"}, "CLI": {"  [ ] api-cli", "> [ ] cli"},
+		"#": {"> [ ] api-cli", "  [ ] cli", "  [ ] docs", "  [ ] new: #"},
 	} {
 		person := answeredWith(t, toTheOptional+"<enter>"+typed+"<ctrl+c><ctrl+c>")
 
@@ -448,6 +449,14 @@ func TestTheTagsStayInAlphabeticalOrderWhileTypingNarrowsThemAndEnterChoosesTheO
 		if got := regexp.MustCompile(`[> ] \[.\] .+`).FindAllString(tags, -1); !slices.Equal(got, want) {
 			t.Errorf("with %q typed the tags are %q, want %q; what was seen is\n%s", typed, got, want, person.before("Give up?"))
 		}
+	}
+
+	person := answeredWith(t, toTheOptional+"<enter>CLI<enter><tab><enter>"+"<enter>")
+
+	runXP(t, checkout, "create", "story")
+
+	if got := readItem(t, checkout, "5"); !slices.Equal(got.Tags, []string{"cli"}) {
+		t.Errorf("created %+v; what was seen ends with\n%s", got, person.end())
 	}
 }
 

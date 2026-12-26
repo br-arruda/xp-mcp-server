@@ -22,7 +22,7 @@ bin = "xp"
 
 mise hides a release for its first 24 hours; `minimum_release_age_excludes` lifts that for `xp` alone.
 
-**On Windows,** each release has `xp` for amd64, and none for arm64: `xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, its license, the ones of the libraries inside it and this README. Install it in one of two ways:
+**On Windows,** each release has `xp` for amd64, and none for arm64: `xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, its licence, the ones of the libraries inside it and this README. Install it in one of two ways:
 
 - With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip on Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
 - By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest), take `xp.exe` out of it and put it in a folder that is on your `PATH`.
@@ -538,4 +538,4 @@ On a pull request the job `check` also fails when a dependency that it brings ha
 
 xp is under the GNU General Public License, version 3 only (`GPL-3.0-only`): see [LICENSE](LICENSE). The releases up to 0.16.1 keep the version 2, with which they went out.
 
-The licences and the notices of the libraries inside `xp`, and of Go, are in the folder `licences` of each file of a release, beside the binary: one folder for each library, named by its path and its version, such as `licences/go.yaml.in/yaml/v4@v4.0.0`. For an `xp` that mise installed, `mise which xp` says where the binary is.
+The licences and the notices of the libraries inside `xp`, and of Go, are in the folder `licences` of each archive of a release, from the first one after 0.19.0, beside the binary: one folder for each library, named by its path and its version, such as `licences/go.yaml.in/yaml/v4@v4.0.0`. For an `xp` that mise installed, `mise which xp` says where the binary is.
