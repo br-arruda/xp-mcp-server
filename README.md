@@ -505,7 +505,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 pre-commit install
 ```
 
-The same hooks refuse a commit that adds a conflict mark or a secret, or that leaves the Go code failing formatting, `go vet` or the linter.
+The same hooks refuse a commit that adds a conflict mark or a secret, or that leaves the Go code failing formatting, `go vet` or the linter, or an ADR out of the form of [ADR-013](docs/decisions/ADR-013-recording-decisions.md).
 
 One of them, [rumdl](https://rumdl.dev), joins the lines of each paragraph in the markdown of the commit, and refuses what breaks the rules of [`.markdownlint.yaml`](.markdownlint.yaml), which an editor with markdownlint reads too, and a few things more that the editor does not show. When it corrected a file, add it and commit again.
 
