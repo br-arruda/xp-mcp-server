@@ -472,6 +472,12 @@ func (w writer) checkByHand(files []string, commits ...string) (map[string]conte
 	for n, file := range files {
 		all[n].file = w.fromRoot(file)
 		versions[n] = held[all[n].file]
+		// Git holds only the commit of that repository, and what the hooks did not see goes in no commit.
+		if strings.HasPrefix(versions[n], submodule) {
+			return nil, fmt.Errorf("%s is a git repository inside the records, and it changed or is gone; the hooks cannot look into it, "+
+				"so nothing was written; commit what changed inside it, and then the folder itself with git in %s, or restore it as it was, and try again",
+				root.Path(all[n].file), w.root)
+		}
 		after, err := root.look(all[n].file)
 		if err != nil {
 			return nil, err

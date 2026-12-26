@@ -309,3 +309,77 @@ func TestWhatGitShowsAsChangedAndCannotCommitIsNamed(t *testing.T) {
 	}
 	checkContent(t, root, story, before)
 }
+
+func TestWithTheHooksAChangedRepositoryInTheCodeOfASpikeIsNamedUntilThePersonCommitsIt(t *testing.T) {
+	const from, to = "sample/it01/K002", "sample/it02/K002"
+	commitInside := func(t *testing.T, another string) {
+		gittest.Git(t, another, "add", "a.txt")
+		gittest.Git(t, another, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a")
+	}
+	for name, test := range map[string]struct {
+		change func(t *testing.T, another string)
+		// What the person does inside, before they commit the folder in the records.
+		solve  func(t *testing.T, another string)
+		isGone bool
+	}{
+		"a file inside": {func(t *testing.T, another string) { gittest.WriteFile(t, filepath.Join(another, "a.txt"), "b") }, commitInside, false},
+		"a commit inside": {func(t *testing.T, another string) {
+			gittest.WriteFile(t, filepath.Join(another, "a.txt"), "b")
+			commitInside(t, another)
+		}, nil, false},
+		"the folder gone": {func(t *testing.T, another string) {
+			if err := os.RemoveAll(another); err != nil {
+				t.Fatal(err)
+			}
+		}, nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root := twoIterationsWithASpike(t)
+			another := store.Path(from, "lib")
+			gittest.WriteFile(t, filepath.Join(another, "a.txt"), "a")
+			gittest.Git(t, another, "init", "--quiet")
+			commitInside(t, another)
+			commitByPerson(t, root, ofRepository+from+"/lib")
+			prepare(t, store, hooksFile, markdownFile)
+			gittest.AcceptHooksAsTheyAre(t, root)
+			gittest.FalsePreCommit(t)
+			store = store.WithHooks(true)
+			test.change(t, another)
+			was := commits(t, root)
+			move := func() error {
+				return store.Write("sample", func(fs.FS) (gitstore.Change, error) {
+					return gitstore.Change{Message: "move", Moves: []records.Move{{From: from, To: to}}}, nil
+				}, noAnswer)
+			}
+
+			for _, err := range []error{write(store, "other", story, titled("b")), move()} {
+				if err == nil {
+					t.Fatal("the write was not refused")
+				}
+				for _, want := range []string{another, "so nothing was written", "with git in " + root, "try again"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("Write() error = %v, want %q in it", err, want)
+					}
+				}
+			}
+
+			checkContent(t, root, story, before)
+			if now := commits(t, root); !slices.Equal(now, was) {
+				t.Errorf("commits = %q, want none more than %q", now, was)
+			}
+			if test.solve != nil {
+				test.solve(t, another)
+			}
+			commitByPerson(t, root, ofRepository+from+"/lib")
+			mustWrite(t, store, "other", story, titled("b"))
+			if err := move(); err != nil {
+				t.Errorf("the move after the person committed the folder: %v", err)
+			}
+			held := gittest.Git(t, root, "ls-tree", "-r", "HEAD:"+ofRepository+to)
+			if strings.Contains(held, "160000 commit") == test.isGone {
+				t.Errorf("git has\n%s\nwant the other repository there: %v", held, !test.isGone)
+			}
+			checkStatus(t, root, "")
+		})
+	}
+}
