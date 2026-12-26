@@ -1,5 +1,7 @@
 # xp-mcp-server
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/br-arruda/xp-mcp-server/badge)](https://scorecard.dev/viewer/?uri=github.com/br-arruda/xp-mcp-server)
+
 A local MCP server, and a command line, that keep the records of XP work in progress (iterations, stories, spikes and bugs) as markdown files in a git repository of their own, so that an assistant reads and updates one backlog item at a time, a person edits the same files in any editor, and both work with no network.
 
 This version does not read the SQLite records of 0.1.0, and leaves those files untouched, where they are.
