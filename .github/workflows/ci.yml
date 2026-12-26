@@ -30,11 +30,41 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # GoReleaser reads the tags.
+          # GoReleaser reads the tags, and Gitleaks the commits of the pull request.
           fetch-depth: 0
+      # A step of this job, and not a job of its own, because `master` already requires this one. A licence that is not in
+      # the list fails, so that a person judges whether it goes with GPL-2.0 before it enters. The Apache License 2.0 is not
+      # in it because it goes only with a later version of the GPL.
+      - name: The dependencies that the pull request brings
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          allow-licenses: >-
+            0BSD, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0,
+            LicenseRef-scancode-google-patent-license-golang
+          # The first two were here before the check, with the Apache License 2.0. The others only run in the CI, and are no
+          # part of what is released.
+          allow-dependencies-licenses: >-
+            pkg:golang/github.com/modelcontextprotocol/go-sdk,
+            pkg:golang/go.yaml.in/yaml/v4,
+            pkg:githubactions/SonarSource/sonarqube-auth-action,
+            pkg:githubactions/SonarSource/sonarqube-scan-action
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: The secrets in the commits of the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          # v8.30.1, the version of `.pre-commit-config.yaml`.
+          GITLEAKS: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e
+        run: |
+          # Gitleaks passes when git cannot read the commits.
+          git rev-list "$BASE..$HEAD" > /dev/null
+          go run "github.com/zricethezav/gitleaks/v8@$GITLEAKS" git --no-banner --redact --verbose --log-opts="$BASE..$HEAD"
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       # The same command a person runs, so the workflow and a local check never disagree. go names a test that it
       # skipped only when it says every test that ran, so it is told here to say them, which changes no other command of
