@@ -124,11 +124,10 @@ func TestTheDiskConfirmsWhatIsRecordedAndNothingOfTheFolderWhereTheHooksLook(t *
 
 func TestOnMacOSWhatIsTakenFromTheFolderOfTheCommitIsWaitedForOnTheDiskToo(t *testing.T) {
 	gitstore.OnMacOS(t, true)
-	store, root, _ := withHooks(t)
-	byHand(t, root, secondStory, before)
+	store, _, _ := withHooks(t)
 	told := map[string]bool{}
 	gittest.BeforeGit(t, "*", func(call *standin.Call) standin.Then {
-		if strings.HasPrefix(filepath.ToSlash(call.Dir), filepath.ToSlash(filepath.Join(root, ".git", "xp-commit"))) {
+		if strings.Contains(call.Dir, "xp-commit") {
 			settings, command, _ := strings.Cut(strings.Join(call.Args, " "), " core.fsyncMethod=fsync ")
 			told[strings.Fields(command + " none")[0]] = strings.Contains(settings, "core.fsync=committed,reference")
 		}
