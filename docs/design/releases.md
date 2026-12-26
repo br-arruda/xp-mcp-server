@@ -8,7 +8,7 @@ The job `release` has no clone, and runs no code of the repository and no tool t
 
 ## What the job build takes
 
-The job `build` clones the commit that `check` tested in the same run ([ADR-010](../decisions/ADR-010-releases.md)). It takes nothing from a cache, which another job saves after it ran the tests and the linter, and which would be used as it is: the modules are downloaded on every run, and Go compares each with `go.sum`; GoReleaser and svu are downloaded on every run, and mise compares each with `mise.lock`; every package is compiled again.
+The job `build` clones the commit that `check` tested in the same run ([ADR-010](../decisions/ADR-010-releases.md)). It takes nothing from a cache, which another job saves after it ran the tests and the linter, and which would be used as it is: the modules are downloaded on every run, and Go compares each with `go.sum`; GoReleaser, svu and nushell are downloaded on every run, and mise compares each with `mise.lock`; every package is compiled again.
 
 ## The files that build hands over
 
