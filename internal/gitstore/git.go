@@ -147,7 +147,7 @@ func (w writer) runWith(variables []string, stdin []byte, args ...string) (strin
 	}
 	cmd := program.Command(context.Background(), "git", slices.Concat(withoutCleaning, disk, args)...)
 	root := w.root
-	if w.takesFrom != "" && (args[0] == "add" || args[0] == "commit") {
+	if w.takesFrom != "" && slices.Contains([]string{"add", "commit", "hash-object"}, args[0]) {
 		root = w.takesFrom
 	}
 	cmd.Dir = filepath.Join(root, w.folder)

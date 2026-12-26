@@ -7,12 +7,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // The secret is what a person saves after the hooks looked, and before git takes the file.
@@ -120,6 +122,133 @@ func TestTheLineEndingsAreRecordedAsTheAttributesOfThePersonSayAlsoWithTheHooks(
 			if got := gittest.Git(t, root, "show", "HEAD:"+ofRepository+secondStory); got != before {
 				t.Errorf("git has %q, want the line endings that the attributes ask for", got)
 			}
+		})
+	}
+}
+
+func TestAMoveKeepsWhatGitHasOfAFileWhateverItsAttributes(t *testing.T) {
+	const crlf = "---\r\ntitle: a\r\nstatus: pending\r\n---\r\n"
+	for name, test := range map[string]struct {
+		attributes, file, content string
+		// Added after the file was committed, so that git has the file as it is in the folder.
+		isLater bool
+	}{
+		"of another encoding":                {"*.ps1 text working-tree-encoding=UTF-16LE eol=lf\n", "a.ps1", "h\x00i\x00!\x00\n\x00", false},
+		"of one that begins with a mark":     {"*.ps1 text working-tree-encoding=UTF-16\n", "a.ps1", "\xff\xfeh\x00i\x00\n\x00", false},
+		"of letters of one byte":             {"*.ps1 text working-tree-encoding=ISO-8859-1\n", "a.ps1", "caf\xe9\n", false},
+		"of text with the ends of Windows":   {"*.md text\n", "notes.md", crlf, false},
+		"of text that was there before them": {"*.md text\n", "notes.md", crlf, true},
+		"of text that git tells by itself":   {"* text=auto\n", "notes.md", crlf, true},
+		"of a name that git quotes":          {"*.md text\n", "\"a\\é.md", crlf, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if system.Windows() && strings.ContainsAny(test.file, `"\`) {
+				t.Skip("Windows has no such name")
+			}
+			store, root := twoIterationsWithASpike(t)
+			prepare(t, store, hooksFile, markdownFile)
+			gittest.AcceptHooksAsTheyAre(t, root)
+			preCommit := gittest.FalsePreCommit(t)
+			from, to := "sample/it01/K002/", "sample/it02/K002/"
+			attributes := func() { byHand(t, root, from+".gitattributes", test.attributes) }
+			if !test.isLater {
+				attributes()
+			}
+			byHand(t, root, from+test.file, test.content)
+			mustWrite(t, store, "other", story, titled("b"))
+			if test.isLater {
+				attributes()
+				mustWrite(t, store, "another", story, titled("c"))
+			}
+			object := func(folder string) string {
+				return gittest.Git(t, root, "rev-parse", "HEAD:"+ofRepository+folder+test.file)
+			}
+			was := object(from)
+
+			err := store.WithHooks(true).Write("sample", func(fs.FS) (gitstore.Change, error) {
+				return gitstore.Change{Message: "move", Moves: []records.Move{{From: strings.TrimSuffix(from, "/"), To: strings.TrimSuffix(to, "/")}}}, nil
+			}, noAnswer)
+
+			if err != nil {
+				t.Fatalf("Write() error = %v", err)
+			}
+			if !test.isLater && object(to) != was {
+				t.Errorf("git has %q of the file that moved, want what it had", gittest.Git(t, root, "show", "HEAD:"+ofRepository+to+test.file))
+			}
+			checkContent(t, root, to+test.file, test.content)
+			checkStatus(t, root, "")
+			checkHookCalls(t, preCommit)
+		})
+	}
+}
+
+func TestWhatIsSavedInTheMomentOfTheConclusionOfAMergeIsNotRecordedUnseen(t *testing.T) {
+	for _, moment := range []string{"add --force", "commit --quiet --no-verify"} {
+		t.Run(moment, func(t *testing.T) {
+			here, _ := inConflict(t)
+			prepare(t, here.Store, hooksFile, markdownFile)
+			gittest.AcceptHooksAsTheyAre(t, here.root)
+			gittest.FalsePreCommit(t)
+			here.Store = here.WithHooks(true)
+			if out := here.Sync(); len(out.Conflicts) != 1 {
+				t.Fatalf("Sync() = %+v, want a merge with one conflict", out)
+			}
+			solved := dated("both", "pending", "2026-01-02", "a")
+			byHand(t, here.root, story, solved)
+			var once sync.Once
+			gittest.BeforeGit(t, moment, func(call *standin.Call) standin.Then {
+				if !strings.Contains(call.Dir, "xp-check") {
+					once.Do(func() { byHand(t, here.root, story, gittest.Secret+"\n") })
+				}
+				return standin.GoOn
+			})
+
+			if out := here.Sync(); !out.Concluded {
+				t.Fatalf("Sync() = %+v, want the merge concluded", out)
+			}
+
+			checkContent(t, here.root, story, gittest.Secret+"\n")
+			if got := here.git(t, "show", "HEAD:"+ofRepository+story); strings.TrimSpace(got) != strings.TrimSpace(solved) {
+				t.Errorf("git has %q, want what the hooks saw", got)
+			}
+			checkNowhere(t, here.root, gittest.Secret, "")
+		})
+	}
+}
+
+func TestAFileSavedBackAsItWasCommittedAndThenAgainStopsNothing(t *testing.T) {
+	// It is after git told of the change, and before the file is read for the commit.
+	for name, test := range map[string]struct {
+		hooks bool
+		read  string
+	}{"with the hooks": {true, "ls-tree -r"}, "without them": {false, "add --force"}} {
+		t.Run(name, func(t *testing.T) {
+			store, root, _ := withHooks(t)
+			byHand(t, root, story, before+"by hand\n")
+			var back, again sync.Once
+			var isCommitting atomic.Bool
+			gittest.BeforeGit(t, test.read, func(*standin.Call) standin.Then {
+				back.Do(func() { byHand(t, root, story, before) })
+				return standin.GoOn
+			})
+			gittest.BeforeGit(t, "commit --quiet --only", func(*standin.Call) standin.Then {
+				isCommitting.Store(true)
+				return standin.GoOn
+			})
+			gittest.BeforeGit(t, "status", func(*standin.Call) standin.Then {
+				if isCommitting.Load() {
+					again.Do(func() { byHand(t, root, story, before+"again\n") })
+				}
+				return standin.GoOn
+			})
+
+			if err := write(store.WithHooks(test.hooks), "other", secondStory, before); err != nil {
+				t.Errorf("Write() error = %v", err)
+			}
+
+			checkContent(t, root, story, before+"again\n")
+			checkCommits(t, root, "other A "+secondStory, "sample it01: S001 changed by hand M "+story)
+			checkStatus(t, root, "")
 		})
 	}
 }

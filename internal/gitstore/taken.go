@@ -1,12 +1,80 @@
 package gitstore
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path"
 	"strings"
 	"time"
 )
+
+// textsAsCommitted answers what is in the folder of the files, given as git ls-files --stage tells of them, and only
+// while it is what git has: a save of a moment ago would go along with a move, and no hook saw it. What is in the
+// folder may not be what git holds, as with the ends of the lines or another encoding, so git compares them.
+func (w writer) textsAsCommitted(tracked []string) (map[string]content, error) {
+	if !w.checks {
+		return nil, nil
+	}
+	texts, files := map[string]content{}, map[string]content{}
+	var names, objects []string
+	for _, entry := range tracked {
+		about, file, _ := strings.Cut(entry, "\t")
+		fields := strings.Fields(about)
+		if fields[0] == submodule {
+			texts[file] = content{mode: submodule}
+			continue
+		}
+		there, err := w.look(file)
+		if err != nil {
+			return nil, err
+		}
+		if !there.isFile() {
+			return nil, errChangedMeanwhile
+		}
+		texts[file], files[w.fromRoot(file)] = there, there
+		names, objects = append(names, file), append(objects, fields[1])
+	}
+	if len(names) == 0 {
+		return texts, nil
+	}
+	taker, done, err := w.taking(files)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	var asked strings.Builder
+	for _, file := range names {
+		asked.WriteString(`"` + quoted.Replace(w.fromRoot(file)) + "\"\n")
+	}
+	answer, err := taker.whole().run([]byte(asked.String()), "hash-object", "--stdin-paths")
+	if err != nil {
+		return nil, err
+	}
+	var others, held []string
+	for n, object := range strings.Fields(answer) {
+		if object != objects[n] {
+			others, held = append(others, names[n]), append(held, objects[n])
+		}
+	}
+	if len(others) == 0 {
+		return texts, nil
+	}
+	// Git follows a link here, and it leaves alone what was committed before the attributes that would convert it.
+	asHeld, err := w.contents(held)
+	if err != nil {
+		return nil, err
+	}
+	for n, file := range others {
+		if !bytes.Equal(texts[file].text, asHeld[n]) {
+			return nil, errChangedMeanwhile
+		}
+	}
+	return texts, nil
+}
+
+// A name in quotes may have any letter.
+var quoted = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
 const commitFolder = "xp-commit"
 

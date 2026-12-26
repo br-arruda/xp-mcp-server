@@ -510,13 +510,6 @@ func (w writer) correct(files []checked, corrected map[string][]byte) (map[strin
 	seen := map[string]content{}
 	for _, c := range files {
 		seen[c.file] = c.after
-		if c.after.mode == folder {
-			// The file is gone, unless the folder is the one of another repository.
-			seen[c.file] = content{}
-			if c.before.mode == submodule {
-				seen[c.file] = c.before
-			}
-		}
 		if text, isCorrected := corrected[c.file]; isCorrected {
 			seen[c.file] = content{mode: c.after.mode, text: text}
 			if err := unlessChanged(w.put(c.file, c.after, seen[c.file])); err != nil {

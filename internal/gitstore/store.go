@@ -726,6 +726,7 @@ func (w writer) status(args ...string) ([]uncommitted, error) {
 // the one of another for its own.
 func (w writer) commit(paths []string, message string) error {
 	refused := w.runOn(paths, "commit", "--quiet", "--only", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text())
+	refused = unlessNothingIsThere(refused)
 	if refused == nil {
 		return nil
 	}
@@ -735,6 +736,15 @@ func (w writer) commit(paths []string, message string) error {
 		return nil
 	}
 	return refused
+}
+
+// unlessNothingIsThere has the write look again when git found nothing to commit, as when a person saved a file back as
+// it was. Only then git complains on its output, with a list that is of the folder where it looked.
+func unlessNothingIsThere(err error) error {
+	if failure, failed := errors.AsType[gitFailure](err); failed && failure.output != "" && failure.message == strings.TrimSpace(failure.output) {
+		return errChangedMeanwhile
+	}
+	return err
 }
 
 // modesGitWouldNotTake are those of the modes that differ from what git commit takes: the mode in the index for a file
@@ -789,7 +799,7 @@ func (w writer) commitWith(paths []string, modes map[string]string, message stri
 		return err
 	}
 	if _, err := w.runWith(apart, nil, "commit", "--quiet", "--cleanup=verbatim", "--message", message+"\n\nXp-Write: "+rand.Text()); err != nil {
-		return err
+		return unlessNothingIsThere(err)
 	}
 	landed = true
 	_ = w.runOn(paths, "reset", "--quiet")
@@ -803,7 +813,7 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 	var paths, added []string
 	var hidden []records.Move
 	modes := map[string]string{}
-	moving := entries{}
+	moving := map[string]content{}
 	defer func() {
 		if err == nil {
 			return
@@ -897,9 +907,8 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 	}), modesGitWouldNotTake(modes, inIndex), change.Message)
 }
 
-// textsOfChange answers, by the name from the root, what the commit of the change is to have in its paths: of what
-// moves, what git has, since a save of a moment ago went along with it.
-func (w writer) textsOfChange(change Change, moving entries, paths []string) (map[string]content, error) {
+// textsOfChange answers, by the name from the root, what the commit of the change is to have in its paths.
+func (w writer) textsOfChange(change Change, moving map[string]content, paths []string) (map[string]content, error) {
 	if !w.checks {
 		return nil, nil
 	}
@@ -907,23 +916,9 @@ func (w writer) textsOfChange(change Change, moving entries, paths []string) (ma
 	for _, file := range paths {
 		files[w.fromRoot(file)] = content{}
 	}
-	var moved, versions []string
-	for file, entry := range moving {
-		mode, _, _ := strings.Cut(entry, " ")
+	for file, text := range moving {
 		if slices.Contains(paths, file) {
-			files[w.fromRoot(file)] = content{mode: mode}
-		}
-		if slices.Contains(paths, file) && mode != submodule {
-			moved, versions = append(moved, file), append(versions, entry)
-		}
-	}
-	if len(moved) > 0 {
-		texts, err := w.textsOf(versions...)
-		if err != nil {
-			return nil, err
-		}
-		for n, file := range moved {
-			files[w.fromRoot(file)] = content{mode: files[w.fromRoot(file)].mode, text: texts[n]}
+			files[w.fromRoot(file)] = text
 		}
 	}
 	for _, file := range change.Files {
@@ -948,10 +943,14 @@ func (w writer) textsOfChange(change Change, moving entries, paths []string) (ma
 // It answers where each committed file was and where it is now; what the person ignores goes along
 // and is still ignored.
 // On Windows modes gets the mode that the index has of each file that was moved, by where it is now: git takes no
-// executable file and no link from the folder there. Moving gets what git has of each, also by where it is now.
-func (w writer) move(asked records.Move, seen map[string][]byte, modes map[string]string, moving entries) (paths []string, undo func() error, err error) {
+// executable file and no link from the folder there. Moving gets what is in each, also by where it is now.
+func (w writer) move(asked records.Move, seen map[string][]byte, modes map[string]string, moving map[string]content) (paths []string, undo func() error, err error) {
 	from, to := w.Path(asked.From), w.Path(asked.To)
 	tracked, err := w.run(nil, "ls-files", "--stage", "-z", "--", asked.From)
+	if err != nil {
+		return nil, nil, err
+	}
+	texts, err := w.textsAsCommitted(split(tracked))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -970,10 +969,8 @@ func (w writer) move(asked records.Move, seen map[string][]byte, modes map[strin
 			continue
 		}
 		paths = append(paths, file, now)
-		mode, object, _ := strings.Cut(about, " ")
-		object, _, _ = strings.Cut(object, " ")
-		moving[now] = mode + " " + object
-		if system.Windows() {
+		moving[now] = texts[file]
+		if mode, _, _ := strings.Cut(about, " "); system.Windows() {
 			modes[now] = mode
 		}
 	}

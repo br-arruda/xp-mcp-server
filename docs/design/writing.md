@@ -16,11 +16,11 @@ When xp says that a change was recorded, it is on the disk, so that a power cut 
 
 ## What goes in a commit
 
-With the hooks accepted, a commit of xp has the very text that they saw. Git reads a file by itself, at `git add` and again at `git commit --only`, and an editor may save right before each. So xp puts those texts in a folder apart, `.git/xp-commit`, and has git take them from there, with that folder as its `GIT_WORK_TREE` for these two commands alone. Of what a write moves, git gets the text that it already had. A file that was saved meanwhile stays as the person left it, and goes through the hooks in the next write. The rest is as from the folder of the records: the same number of starts of git, except one more for a move, the modes, and the attributes, whose files are laid there too. The files there have an old time, so that git never takes a later save for what it has in the index.
+With the hooks accepted, a commit of xp has the very text that they saw. Git reads a file by itself, at `git add` and again at `git commit --only`, and an editor may save right before each. So xp puts those texts in a folder apart, `.git/xp-commit`, and has git take them from there, with that folder as its `GIT_WORK_TREE` for these two commands alone. What a write moves was committed right before, so git compares the file with what it has, by `git hash-object` with the attributes of its place, and the write is made again when a save came in between. The file then goes as it is in the folder, so no encoding and no end of line is converted twice. A file that was saved meanwhile stays as the person left it, and goes through the hooks in the next write. The rest is as from the folder of the records: the same number of starts of git, except one more for a move, the modes, and the attributes, whose files are laid there too. The files there have an old time, so that git never takes a later save for what it has in the index.
 
 Two other ways were rejected. An index made from the objects of the texts takes several starts of git more in each write, which are slow on Windows. To look at the commit after it was made leaves the secret in the objects of git, and in the history when xp is killed in between.
 
-Without the hooks git reads the folder of the records. So it does in a commit that has the folder of another repository, of which git records only the commit.
+Without the hooks git reads the folder of the records. So it does in a commit that has the folder of another repository, of which git records only the commit. A filter of git that the person set up in the configuration of the records with a relative path is not found from `.git/xp-commit`: give it a whole path.
 
 ## What was changed by hand
 

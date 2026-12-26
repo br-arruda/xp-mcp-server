@@ -154,8 +154,8 @@ func (w writer) checkPlanned(change Change, whole Change, seen remembered) error
 // removeLeftChecks takes out what a killed xp was checking, which may have what the hooks refuse. Of a check in course,
 // the lock of its project is held.
 func (w writer) removeLeftChecks() error {
-	// The one of who has the lock of the records, which is this one now.
-	if err := os.RemoveAll(w.git(checkFolder)); err != nil {
+	// Those of who has the lock of the records, which is this one now.
+	if err := errors.Join(os.RemoveAll(w.git(checkFolder)), os.RemoveAll(w.git(commitFolder))); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(w.git())
