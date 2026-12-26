@@ -32,9 +32,10 @@ jobs:
         with:
           # GoReleaser reads the tags, and Gitleaks the commits of the pull request.
           fetch-depth: 0
-      # A step of this job, and not a job of its own, because `master` already requires this one. A licence that is not in
-      # the list fails, so that a person judges whether it goes with GPL-2.0 before it enters. The Apache License 2.0 is not
-      # in it because it goes only with a later version of the GPL.
+      # A step of this job, and not a job of its own, because `master` already requires this one. A licence that is
+      # known and is not in the list fails, so that a person judges whether it goes with GPL-2.0 before it enters. One that
+      # GitHub cannot tell passes, with only a line in the log: the action has no way to refuse it. The Apache License 2.0
+      # is not in the list because it goes only with a later version of the GPL.
       - name: The dependencies that the pull request brings
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
@@ -64,7 +65,9 @@ jobs:
         run: |
           # Gitleaks passes when git cannot read the commits.
           git rev-list "$BASE..$HEAD" > /dev/null
-          go run "github.com/zricethezav/gitleaks/v8@$GITLEAKS" git --no-banner --redact --verbose --log-opts="$BASE..$HEAD"
+          # git shows no change for a merge unless it is asked, and the resolution of a conflict may bring a secret.
+          go run "github.com/zricethezav/gitleaks/v8@$GITLEAKS" git --no-banner --redact --verbose \
+            --log-opts="--diff-merges=remerge $BASE..$HEAD"
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       # The same command a person runs, so the workflow and a local check never disagree. go names a test that it
       # skipped only when it says every test that ran, so it is told here to say them, which changes no other command of
