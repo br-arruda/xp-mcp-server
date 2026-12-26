@@ -11,7 +11,7 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game. The skill also keeps one for the spikes that come before any planning.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings. It is an item of an iteration, next to the stories, and not a kind of story.
-- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others.
+- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others that are not insane.
 - **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the way, with the reason, and what came out.
 - **Item:** a story, a spike or a bug.
 - **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md`, 74 for `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.

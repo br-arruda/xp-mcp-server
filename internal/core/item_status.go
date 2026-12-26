@@ -75,11 +75,11 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 	return item, err
 }
 
-// resumptionAround answers what else is in progress on this host when a bug starts, or is closed after it started, for the person to come
+// resumptionAround answers what else is in progress on this host when a bug or an insane item starts, or is closed after it started, for the person to come
 // back to it, or nothing.
 func resumptionAround(project records.Project, changed records.Item, status string) string {
 	interrupts := status == statusInProgress || changed.Status == statusInProgress && status != statusPending
-	if changed.Type != bugType || !interrupts {
+	if urgencyOf(changed.Type, changed.Priority, true) == notUrgent || !interrupts {
 		return ""
 	}
 	here, _ := hostName()
@@ -92,11 +92,11 @@ func resumptionAround(project records.Project, changed records.Item, status stri
 	if len(others) == 0 {
 		return ""
 	}
-	when := "To be resumed, now that bug %d is closed: %s"
+	when := "To be resumed, now that %s %d is closed: %s"
 	if status == statusInProgress {
-		when = "Interrupted, and to be resumed when bug %d is closed: %s"
+		when = "Interrupted, and to be resumed when %s %d is closed: %s"
 	}
-	return fmt.Sprintf(when, changed.Number, strings.Join(others, "; "))
+	return fmt.Sprintf(when, changed.Type, changed.Number, strings.Join(others, "; "))
 }
 
 func editsOfStatus(change StatusChange, at string) ([]records.Edit, error) {

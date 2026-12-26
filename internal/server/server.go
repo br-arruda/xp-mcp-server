@@ -73,12 +73,12 @@ func New(workingDir, build string) *Server {
 			"with findings, given when it is concluded.")
 	addTool(server, found, "create_bug", writesEachTime, createBug,
 		"Create a bug, pending, in an iteration "+projectFound+", and return it with the number it was given. A bug is a defect with its evidence. "+
-			"It comes before every story and spike, and ends with its root cause in its findings.")
+			"It comes before every story and spike that is not insane, and ends with its root cause in its findings.")
 	addTool(server, found, "read_backlog", readsOnly, readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
-			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the bugs and only then of the rest, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
+			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
-			"ready, blocked (with the reason, and its status when in progress) or waiting, the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
+			"ready, blocked (with the reason, and its status when in progress) or waiting, the insane ones and then the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
@@ -89,7 +89,7 @@ func New(workingDir, build string) *Server {
 			"pending, in progress, done and discarded, how many of the open ones are blocked, and "+iterationPoints+". Changes nothing.")
 	addTool(server, found, "read_iteration", readsOnly, readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, "+iterationPoints+", and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
+			"closed, the path of its file, "+iterationPoints+", and all its items, done and discarded included, in the order in which they are to be done: the open insane items, the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
@@ -122,7 +122,7 @@ func New(workingDir, build string) *Server {
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
 			"then says who had it. The start of a blocked item is refused, with the reason. An item may start before "+
-			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
+			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug or an insane item starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", writesOnce, changeItem,
 		"Change the title, the fields or the sections of one item "+projectFound+", and return it as it is after the "+
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+

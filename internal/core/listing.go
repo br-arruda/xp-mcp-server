@@ -15,7 +15,7 @@ import (
 type Backlog struct {
 	Project string `json:"project"`
 	// The number of the item to take: the first in progress that no other host has, or else the first that
-	// is ready, of the bugs and only then of the others, and of those whose files have no problem.
+	// is ready, of what is insane, then of the bugs and only then of the others, and of those whose files have no problem.
 	Next       int                `json:"next,omitempty"`
 	Iterations []BacklogIteration `json:"iterations,omitempty"`
 	// The acceptance criteria that only the person can validate and that are not met, of the open items.
@@ -48,7 +48,7 @@ func (i BacklogIteration) Items() []BacklogItem {
 	for _, group := range i.Groups() {
 		items = append(items, *group...)
 	}
-	return bugsFirst(items, BacklogItem.isOpenBug)
+	return byUrgency(items, BacklogItem.urgency)
 }
 
 // Groups answers the items of each state apart, for who narrows or sorts them in their place.
@@ -133,7 +133,7 @@ type BacklogItem struct {
 	CreatedAt string `json:"-"`
 }
 
-func (i BacklogItem) isOpenBug() bool { return i.Type == bugType && i.State != "" }
+func (i BacklogItem) urgency() int { return urgencyOf(i.Type, i.Priority, i.State != "") }
 
 func (p plan) backlogItem(item records.Item) BacklogItem {
 	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt}
@@ -195,10 +195,10 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 	for _, iteration := range iterations {
 		items = append(items, iteration.Items()...)
 	}
-	for _, isBug := range []bool{true, false} {
+	for urgency := urgentInsaneBug; urgency <= notUrgent; urgency++ {
 		for _, state := range []string{statusInProgress, stateReady} {
 			n := slices.IndexFunc(items, func(item BacklogItem) bool {
-				return item.isOpenBug() == isBug && item.State == state && !isElsewhere(item.StartedOn, here) &&
+				return item.urgency() == urgency && item.State == state && !isElsewhere(item.StartedOn, here) &&
 					len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {

@@ -317,6 +317,23 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 	}
 }
 
+func TestWhatAnInsaneItemInterruptsIsToldAsForABug(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Ours")
+	createStories(t, workspace, "2", "insane")
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+
+	started := changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "discarded", Reason: "Not now"})
+
+	if want := `Interrupted, and to be resumed when story 2 is closed: story 1, "Ours"`; started.ToResume != want {
+		t.Errorf("the start says %q, want %q", started.ToResume, want)
+	}
+	if want := `To be resumed, now that story 2 is closed: story 1, "Ours"`; discarded.ToResume != want {
+		t.Errorf("the end says %q, want %q", discarded.ToResume, want)
+	}
+}
+
 func TestALowBugIsNotProposedToLeaveItsIterationBecauseItComesFirst(t *testing.T) {
 	workspace := newProject(t)
 	createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "low"})
