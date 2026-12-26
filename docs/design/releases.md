@@ -4,7 +4,7 @@ Supports [ADR-010](../decisions/ADR-010-releases.md).
 
 ## What the job release runs
 
-The job `release` has no clone, and runs no code of the repository and no tool that the repository names ([ADR-010](../decisions/ADR-010-releases.md)), only `actions/download-artifact`, pinned by commit, and the shell, `sha256sum`, `tar` and `gh` of the image of the runner, which are trusted as GitHub's.
+The job `release` has no clone, and runs no code of the repository and no tool that the repository names ([ADR-010](../decisions/ADR-010-releases.md)), only `actions/download-artifact` and `actions/attest`, pinned by commit, and the shell, `sha256sum`, `tar` and `gh` of the image of the runner, which are trusted as GitHub's.
 
 ## What the job build takes
 
@@ -13,6 +13,10 @@ The job `build` clones the commit that `check` tested in the same run ([ADR-010]
 ## The files that build hands over
 
 The job `build` hands over to `release` every file that the checksums name, so that a tag from before the zip, built later, is published with the files that its own configuration made.
+
+## The attestation of the files
+
+The job `release` attests every file that it was handed, the one of the checksums too, before it creates the release, so that nobody downloads a file that has no attestation yet. It signs, and not `build`, because the tools that `build` runs could otherwise sign a file of their own as one of the project. The attestation says the commit of the run: for a tag left with no release and built by a later run, that is the later commit, and `xp --version` says the one that the binary was built from. The job run again attests the same files once more, which changes nothing for who checks them.
 
 ## The job release run again
 

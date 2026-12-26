@@ -30,11 +30,44 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # GoReleaser reads the tags.
+          # GoReleaser reads the tags, and Gitleaks the commits of the pull request.
           fetch-depth: 0
+      # A step of this job, and not a job of its own, because `master` already requires this one. A licence that is
+      # known and is not in the list fails, so that a person judges whether it goes with GPL-2.0 before it enters. One that
+      # GitHub cannot tell passes, with only a line in the log: the action has no way to refuse it. The Apache License 2.0
+      # is not in the list because it goes only with a later version of the GPL.
+      - name: The dependencies that the pull request brings
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          allow-licenses: >-
+            0BSD, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0,
+            LicenseRef-scancode-google-patent-license-golang
+          # The first two were here before the check, with the Apache License 2.0. The others only run in the CI, and are no
+          # part of what is released.
+          allow-dependencies-licenses: >-
+            pkg:golang/github.com/modelcontextprotocol/go-sdk,
+            pkg:golang/go.yaml.in/yaml/v4,
+            pkg:githubactions/SonarSource/sonarqube-auth-action,
+            pkg:githubactions/SonarSource/sonarqube-scan-action
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: The secrets in the commits of the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          # v8.30.1, the version of `.pre-commit-config.yaml`.
+          GITLEAKS: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e
+        run: |
+          # Gitleaks passes when git cannot read the commits.
+          git rev-list "$BASE..$HEAD" > /dev/null
+          # git shows no change for a merge unless it is asked, and the resolution of a conflict may bring a secret.
+          go run "github.com/zricethezav/gitleaks/v8@$GITLEAKS" git --no-banner --redact --verbose \
+            --log-opts="--diff-merges=remerge $BASE..$HEAD"
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       # The same command a person runs, so the workflow and a local check never disagree. go names a test that it
       # skipped only when it says every test that ran, so it is told here to say them, which changes no other command of
@@ -653,20 +686,30 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # The attestation is signed with the identity of the run, and kept by GitHub. The job `build` has neither, so no tool
+      # that it runs can sign.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
       - env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # There is no clone to tell `gh` the repository.
-          GH_REPO: ${{ github.repository }}
-          TAGS: ${{ needs.build.outputs.tags }}
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           # Any job of the run can replace an artifact; only the build job can say this digest.
           echo "$DIGEST  release.tar" | sha256sum --check
           tar --extract --file release.tar
+      # Before the release, so that nobody can download a file that has no attestation yet.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: '*/assets/*'
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # There is no clone to tell `gh` the repository.
+          GH_REPO: ${{ github.repository }}
+          TAGS: ${{ needs.build.outputs.tags }}
+        run: |
           for tag in $TAGS; do
             # The list, because asking for one release fails the same way when it is missing and when GitHub is in error.
             released="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \

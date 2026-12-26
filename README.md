@@ -29,6 +29,12 @@ mise hides a release for its first 24 hours; `minimum_release_age_excludes` lift
 
 `xp setup` offers the hooks of the records on Windows as everywhere, and they need [pre-commit](https://pre-commit.com/#install) there too, as with `pip install pre-commit`.
 
+Each file of a release, from the first one after 0.16.1, has an [attestation of GitHub](https://docs.github.com/en/actions/concepts/security/artifact-attestations), which says the commit and the workflow that built it. mise checks it by itself when it installs. For a file downloaded by hand, [`gh`](https://cli.github.com) checks it, and refuses a file that is not as it was built:
+
+```sh
+gh attestation verify <file> --repo br-arruda/xp-mcp-server --source-ref refs/heads/master
+```
+
 To build it from a clone of this repository instead, with Go installed:
 
 ```sh
@@ -476,7 +482,7 @@ A release is cut by GitHub Actions, with no manual step, at every push to `maste
 
 The version and the notes read the commits by two rules. `svu` also raises the version for a breaking mark on any type (`refactor!:`) and for `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects that start with `feat` or `fix`. Such a commit alone cuts a release whose notes hold only the pull requests it brings.
 
-Two jobs make a release. `build`, which cannot write to the repository, computes the version and builds the files from the commit that was checked, with GoReleaser and svu at the version and the checksum that [`mise.lock`](mise.lock) names. `release`, the only job that can write, runs no code of the repository: it compares the digest of what `build` handed over and creates the release with the `gh` of the runner. The runs of the pushes to `master` go one at a time, each in its turn.
+Two jobs make a release. `build`, which cannot write to the repository, computes the version and builds the files from the commit that was checked, with GoReleaser and svu at the version and the checksum that [`mise.lock`](mise.lock) names. `release`, the only job that can write, runs no code of the repository: it compares the digest of what `build` handed over, signs the attestation of each file and creates the release with the `gh` of the runner. The runs of the pushes to `master` go one at a time, each in its turn.
 
 The release brings its tag, so a release that fails leaves no tag: the next push to `master` computes its version from the same tag, the same version or a higher one, and its release contains the commits of the one that failed. When a release fails, run the job `release` again. It publishes what it was handed that has no release yet, and passes over a release of the commit that its run built. When the release of that version is of another commit, published by the run of another push, the job fails and says so: run all the jobs of that run again, and they compute what is left to release.
 
@@ -517,3 +523,5 @@ The same hooks refuse a commit that adds a conflict mark or a secret, or that le
 One of them, [rumdl](https://rumdl.dev), joins the lines of each paragraph in the markdown of the commit, and refuses what breaks the rules of [`.markdownlint.yaml`](.markdownlint.yaml), which an editor with markdownlint reads too, and a few things more that the editor does not show. When it corrected a file, add it and commit again.
 
 GitHub Actions runs the same `mise run check` on every pull request and on every push to `master` ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test itself. The tests also run on Windows and on macOS, on arm64 and on Intel, in parts that run side by side; on Windows `mise run lint` runs too. One job for each of the two systems, `Windows` and `macOS`, fails when a part failed or when the tests that were skipped there are not the ones that Linux skipped, and the coverage of both goes to the same analysis. The tests at a terminal get a pseudo-terminal from the system, on Linux, macOS and Windows, and need no program for it. A failing check, a failing job on Windows or on macOS or a failing Quality Gate fails the run, and only the last of these comes with an analysis: when the check or the tests of a system fail, the job of the analysis fails without one. GitHub gives a pull request from a fork no identity to sign in with, so its analysis cannot run; its check does.
+
+On a pull request the job `check` also fails when a dependency that it brings has a known vulnerability, or a licence that GitHub knows and that is not in the list of the workflow, and when [Gitleaks](https://github.com/gitleaks/gitleaks) finds a secret in one of its commits, also one that a later commit took out.

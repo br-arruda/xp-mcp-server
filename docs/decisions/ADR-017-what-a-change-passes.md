@@ -20,9 +20,11 @@ The question is: **what proves that a change can enter `master`?**
 
 ## Decision
 
-A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. The lint and the tests on Linux are the same command that a person runs on their machine. All the checks run again on `master`, before a release, because two changes that passed apart may not pass together.
+A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. The lint and the tests on Linux are the same command that a person runs on their machine. These checks, and the others that say whether xp works, run again on `master`, before a release, because two changes that passed apart may not pass together.
 
-**Four answers are required.** The first is of the lint and the tests on Linux. The second is of the tests on Windows, and the third of the tests on macOS, on the two processors that it is released for. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are left out there. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
+**What a change brings is looked at only in its pull request.** There a change also fails when it brings a dependency with a known vulnerability, or with a known licence that was not accepted as one that goes with that of xp, or a secret in any of its commits. These two checks compare the change with what `master` already has, so on `master` they would have nothing to compare, and a secret has to be found before it gets there.
+
+**Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows, and the third of the tests on macOS, on the two processors that it is released for. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are left out there. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
 
 **An answer that did not come is a no.** GitHub takes a job that was skipped for one that passed, so the jobs that are required always run, and fail when what they waited for did not pass ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 
@@ -42,3 +44,4 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 - **2026-12-21 and 2026-12-22:** Windows, first compiled, then with the tests, but for the ones at a terminal, and required.
 - **2026-12-23:** the tests at a terminal run on Windows too; a decision of its own, taken out of ADR-010.
 - **2026-12-25:** the tests run on macOS too, and are required. Until then its code was only compiled.
+- **2026-12-25:** a pull request is also checked for vulnerable dependencies, for licences and for secrets.
