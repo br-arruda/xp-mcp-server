@@ -99,7 +99,7 @@ var itemFields = []field{
 	{name: "status_before_deletion", needed: when("status", "deleted"), correct: oneOf("pending", "in_progress", "done", "discarded")},
 	{name: "deleted_at", needed: when("status", "deleted"), correct: aDate},
 	{name: "origin"},
-	{name: "theme"},
+	{name: themeField},
 	{name: tagsField, words: true},
 	{name: decisions, correct: noDecisions},
 }
@@ -192,9 +192,11 @@ func fieldNamed(fields []field, name string) (field, bool) {
 }
 
 func namesOf(fields []field) string {
-	names := make([]string, len(fields))
-	for n, f := range fields {
-		names[n] = f.name
+	var names []string
+	for _, f := range fields {
+		if f.name != themeField {
+			names = append(names, f.name)
+		}
 	}
 	return strings.Join(names, ", ")
 }

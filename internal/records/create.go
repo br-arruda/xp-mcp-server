@@ -28,7 +28,6 @@ type NewStory struct {
 	Priority           string
 	DependsOn          []int
 	Origin             string
-	Theme              string
 	Tags               []string
 	CreatedAt          string
 	AcceptanceCriteria string
@@ -41,7 +40,6 @@ type NewSpike struct {
 	Priority      string
 	DependsOn     []int
 	Origin        string
-	Theme         string
 	Tags          []string
 	CreatedAt     string
 	Uncertainties string
@@ -53,7 +51,6 @@ type NewBug struct {
 	Priority  string
 	DependsOn []int
 	Origin    string
-	Theme     string
 	Tags      []string
 	CreatedAt string
 	Evidence  string
@@ -84,14 +81,14 @@ func (p Project) NewStory(asked NewStory) (File, error) {
 	}
 	return p.createItem(story, asked.Iteration, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"points", points}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
-		{"origin", asked.Origin}, {"theme", asked.Theme}, {tagsField, listedTags(asked.Tags)},
+		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, given{acceptanceCriteria, asked.AcceptanceCriteria})
 }
 
 func (p Project) NewSpike(asked NewSpike) (File, error) {
 	return p.createItem(spike, asked.Iteration, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"time_box", asked.TimeBox}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
-		{"origin", asked.Origin}, {"theme", asked.Theme}, {tagsField, listedTags(asked.Tags)},
+		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, given{uncertainties, asked.Uncertainties})
 }
 
@@ -102,7 +99,7 @@ func (p Project) NewBug(asked NewBug) (File, error) {
 	}
 	return p.createItem(bug, asked.Iteration, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
-		{"origin", asked.Origin}, {"theme", asked.Theme}, {tagsField, listedTags(asked.Tags)},
+		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, texts...)
 }
 

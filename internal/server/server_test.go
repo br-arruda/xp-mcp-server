@@ -95,19 +95,19 @@ func TestCreateStoryAndCreateSpikeCreatePendingItemsWithWhatWasGiven(t *testing.
 
 	var story, spike core.Item
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": 1, "title": "Later", "acceptance_criteria": "- The story is created.", "points": 5, "theme": "Storage", "origin": "Planning game",
+		"iteration": 1, "title": "Later", "acceptance_criteria": "- The story is created.", "points": 5, "origin": "Planning game",
 	}, &story)
 	callTool(t, session, "create_spike", map[string]any{
-		"iteration": "it01", "title": "Driver", "uncertainties": "Is it fast?", "time_box": "2h", "theme": "Storage", "origin": "Story 2",
+		"iteration": "it01", "title": "Driver", "uncertainties": "Is it fast?", "time_box": "2h", "origin": "Story 2",
 	}, &spike)
 
 	wantStory := core.Item{
 		Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
-		AcceptanceCriteria: "- [ ] The story is created.", Points: 5, Theme: "Storage", Origin: "Planning game", Path: story.Path, Version: story.Version,
+		AcceptanceCriteria: "- [ ] The story is created.", Points: 5, Origin: "Planning game", Path: story.Path, Version: story.Version,
 	}
 	wantSpike := core.Item{
 		Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
-		Uncertainties: "Is it fast?", TimeBox: "2h", Theme: "Storage", Origin: "Story 2", Path: spike.Path, Version: spike.Version,
+		Uncertainties: "Is it fast?", TimeBox: "2h", Origin: "Story 2", Path: spike.Path, Version: spike.Version,
 	}
 	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) || story.Version == "" {
 		t.Errorf("created %+v and %+v, want %+v and %+v", story, spike, wantStory, wantSpike)

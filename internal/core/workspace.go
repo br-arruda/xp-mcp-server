@@ -174,6 +174,9 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		if err := d.refuseBrokenPlaces(); err != nil {
 			return gitstore.Change{}, w.withWholePaths(err)
 		}
+		if err := d.themesToTags(); err != nil {
+			return gitstore.Change{}, err
+		}
 		d.change.Model = modelOf(project, d.change)
 		return d.change, nil
 	}, func(tree fs.FS) error {

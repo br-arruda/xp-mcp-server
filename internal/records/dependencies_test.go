@@ -10,7 +10,7 @@ import (
 )
 
 func storyWith(fields string) string {
-	return strings.Replace(storyFile, "priority: low\npoints: 3\n", fields, 1)
+	return strings.NewReplacer("priority: low\npoints: 3\n", fields, "theme: uploads\n", "").Replace(storyFile)
 }
 
 func TestAnItemSaysItsPriorityAndTheNumbersOfWhatItDependsOn(t *testing.T) {

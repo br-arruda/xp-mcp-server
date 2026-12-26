@@ -59,7 +59,7 @@ A tool that changes an item, a text or the settings takes the `version` of your 
 
 ## Writing
 
-- **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an item of a list, and gets a box. One that only the user can validate starts with `(client)`. `tags` is a list of words to find the item by, as labels on GitHub; `theme` is one value.
+- **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an item of a list, and gets a box. One that only the user can validate starts with `(client)`. `tags` is a list of words to find the item by, as labels on GitHub, and to group the ones of one purpose.
 - **Order.** It comes from the status, `priority` (`insane`, `high`, `normal`, `low`, `lowest`) and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with its reason; set or change one only with the user's yes.
 - **A spike needs an iteration:** the one being planned, or the open one it serves. With none, as for one of the vision or of a refinement, use or create one titled `Exploration`, which is never closed.
 - **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the next write commits and sends it, so its `.gitignore` comes first ([spike.md](spike.md)). With `repository`, in a folder of the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.

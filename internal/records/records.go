@@ -100,7 +100,8 @@ type Item struct {
 	StatusBeforeDeletion string
 	DeletedAt            string
 	Origin               string
-	Theme                string
+	// What an earlier xp wrote, which Tags has too.
+	Theme string
 	// In lower case, each once.
 	Tags               []string
 	AcceptanceCriteria string

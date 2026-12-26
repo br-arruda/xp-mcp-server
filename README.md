@@ -348,7 +348,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit; installing `xp` writes nothing, so machines of different versions work together until then. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, and a tag in the place of each theme that was written as one. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit; installing `xp` writes nothing, so machines of different versions work together until then. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
@@ -453,7 +453,7 @@ A bug is created with its `--evidence`: what was seen (the message, the log or t
 
 An item that waits for something outside the backlog, such as a person, another machine or a service, is blocked with `xp edit --blocked <reason>`, or with `blocked: <reason>` among its fields in the editor; what waits for another item has `--depends-on`. It keeps its status, pending or in progress, and `xp` adds since when. The backlog and the lists show it as `blocked`, with the reason below the table, and it is not started until `xp edit --blocked ""` takes the block away. It is still open, so its iteration does not close and what depends on it waits. Its end takes the block away too.
 
-`--tags cli,docs` gives an item the words to find it by, written in lower case and each once, and `--tag`, given more than once or with commas, narrows the backlog and the lists to the items that have all of them.
+`--tags cli,docs` gives an item the words to find it by, written in lower case and each once, and `--tag`, given more than once or with commas, narrows the backlog and the lists to the items that have all of them. The theme that an earlier `xp` gave to an item is read as one more tag, and is written so when the item changes. `xp edit themes` says which tag each theme becomes, in every project of the repository, and changes nothing; `xp edit themes --to-tags` writes the tags in place of the themes, in one commit for each project.
 
 An item is done only with its `--result`, what came out, and its `--decisions`, each with its reason, or `none` when there were none. `xp edit` writes both before that, and what is in the file is not asked again. In them, a link to a file or a commit of your repository, or of the one of the records, has to carry the full commit, and a commit of your repository is named by its link. When your project already gives the name `Result`, `Decisions`, `Evidence` or `Root cause` to another section, such as the findings, `xp` says what to write under `sections` in `project.md`.
 
