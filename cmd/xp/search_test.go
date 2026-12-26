@@ -36,8 +36,8 @@ func TestSearchAnswersAProgramInTheFormatsOfAList(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 
-	columns := "number,type,iteration,priority,status,points,time_box,title,needs,tags,started_on,started_by,started_at,blocked,blocked_at,line\n"
-	row := "1,story,1,normal,pending,2,,Story one,,,,,,,,- [x] It works.\n"
+	columns := "number,type,iteration,priority,status,points,time_box,title,needs,tags,started_on,started_by,agent,worktree,branch,started_at,blocked,blocked_at,line\n"
+	row := "1,story,1,normal,pending,2,,Story one,,,,,,,,,,,- [x] It works.\n"
 	for format, want := range map[string]string{
 		"csv": columns + row, "tsv": strings.ReplaceAll(columns+row, ",", "\t"),
 		"json": `"line": "- [x] It works."`, "yaml": "line: '- [x] It works.'\n",
