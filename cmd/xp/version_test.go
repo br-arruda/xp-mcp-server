@@ -16,7 +16,7 @@ import (
 func TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame(t *testing.T) {
 	released := filepath.Join(t.TempDir(), standin.Named("xp"))
 	flags := "-X main.version=0.3.0 -X main.commit=1a2b3c4 -X main.date=2026-12-15T17:04:44Z"
-	if output, err := exec.Command("go", "build", "-ldflags", flags, "-o", released, ".").CombinedOutput(); err != nil {
+	if output, err := standin.Go("build", "-ldflags", flags, "-o", released, ".").CombinedOutput(); err != nil {
 		t.Fatalf("building xp with %s: %v\n%s", flags, err, output)
 	}
 
