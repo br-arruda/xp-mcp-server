@@ -233,7 +233,7 @@ func TestWhatIsToCorrectGoesToTheErrorOutputInCSVAndTSVAndTheTableStaysWhole(t *
 		}
 	}
 
-	mustRun(t, checkout, "create", "project", "feature-b")
+	mustRun(t, checkout, "create", "project", "--separate", "feature-b")
 	writeFile(t, recordPath("feature-b/project.md"), "---\nrepository: other.example/acme/sample\n---\n")
 	stdout, stderr, status := runXP(t, checkout, "list", "projects", "--output", "csv")
 	if want := `xp: To correct by hand: project "feature-b" belongs to the repository other.example/acme/sample, not to example.com/acme/sample` + "\n"; stdout != "label\nfeature-a\nfeature-b\n" || stderr != want || status != 0 {

@@ -161,6 +161,22 @@ func inPath(name string) (found, entry string) {
 	return "", ""
 }
 
+// LookPath is for a program that the person names and does not confirm. It takes the place of the one of os/exec, which
+// on Windows refuses a program of the PATH when the folder where xp runs has another of that name.
+func LookPath(name string) (string, error) {
+	if filepath.Base(name) != name {
+		return exec.LookPath(name)
+	}
+	found, _ := inPath(name)
+	if found == "" {
+		return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
+	}
+	if !filepath.IsAbs(found) {
+		return "", &exec.Error{Name: name, Err: exec.ErrDot}
+	}
+	return found, nil
+}
+
 // through is for a person who may not know that what such an entry finds depends on the folder where xp runs.
 func through(entry, folder string) string {
 	named := `the entry "` + entry + `" of the PATH`

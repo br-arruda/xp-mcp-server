@@ -121,3 +121,30 @@ func TestAProgramOfAnEntryThatEndsInASeparatorIsFoundAtThePathThatGoGivesIt(t *t
 	}
 	checkRuns(t, path)
 }
+
+func TestAProgramNamedByItsNameAloneIsLookedForOnlyInThePATHAndOneWithAFolderWhereItSays(t *testing.T) {
+	t.Chdir(t.TempDir())
+	put(t, ".")
+	if err := os.Mkdir("bin", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, "bin")
+	folder := t.TempDir()
+	named := put(t, folder)
+	for name, test := range map[string]struct {
+		given, path, found string
+		err                error
+	}{
+		"in the PATH and in the current folder": {given: "tool", path: folder, found: named},
+		"only in the current folder":            {given: "tool", path: t.TempDir(), err: exec.ErrNotFound},
+		"through an entry of the current one":   {given: "tool", path: "bin", err: exec.ErrDot},
+		"with a folder":                         {given: "./tool", path: folder, found: standin.Named("./tool")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("PATH", test.path)
+			if found, err := program.LookPath(test.given); found != test.found || !errors.Is(err, test.err) {
+				t.Errorf("LookPath(%s) = %q, %v; want %q, %v", test.given, found, err, test.found, test.err)
+			}
+		})
+	}
+}

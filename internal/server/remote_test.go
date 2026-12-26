@@ -141,3 +141,40 @@ func TestAChangeOfTheTextKeepsWhatAnotherHostSentSinceItWasRead(t *testing.T) {
 		t.Errorf("after both changed it the text is %q, want what each wrote", kept.Text)
 	}
 }
+
+func TestTheCreationOfAProjectWhoseExchangeBringsAnotherBacklogSaysItOnce(t *testing.T) {
+	_, remote, _, on := hosts(t)
+	checkout := gittest.NewCheckout(t, origin)
+	on("there")
+	callTool(t, connect(t, checkout), "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/sample.git")
+	on("here")
+	session := connect(t, checkout)
+	gittest.AwayUntilTheNextCommit(t, remote)
+
+	var created, backlog answered
+	callTool(t, session, "create_project", map[string]any{"label": "feature-b"}, &created)
+	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
+
+	const says = `belongs to example.com/acme/sample, and the origin of this repository is work-alias/acme/sample, where xp created "feature-b"`
+	if r := created.Remote; r == nil || len(r.Notices) != 1 || !strings.Contains(r.Notices[0], says) {
+		t.Errorf("create_project answered remote = %+v, want a notice with %q", r, says)
+	}
+	if backlog.Remote != nil {
+		t.Errorf("read_backlog answered remote = %+v, want nothing told again", backlog.Remote)
+	}
+	const restart = "After a change of origin, restart the assistant that is open, because its server keeps the origin that it found."
+	if r := created.Remote; r != nil && !strings.Contains(r.Notices[0], restart) {
+		t.Errorf("create_project answered remote = %+v, want a notice with %q", r, restart)
+	}
+	gittest.Git(t, checkout, "remote", "set-url", "origin", origin)
+	for of, read := range map[string]struct {
+		session *mcp.ClientSession
+		want    string
+	}{"the server that is open": {session, "feature-b"}, "the one of an assistant that was restarted": {connect(t, checkout), "feature-a"}} {
+		var backlog core.Backlog
+		if callTool(t, read.session, "read_backlog", map[string]any{}, &backlog); backlog.Project != read.want {
+			t.Errorf("after the change of origin, read_backlog of %s = %q, want %q", of, backlog.Project, read.want)
+		}
+	}
+}

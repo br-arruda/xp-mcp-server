@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
@@ -47,7 +48,7 @@ func Choose(configured Editor, configFile string) (Editor, error) {
 	chosen := Editor{Program: value, from: variable, namedIn: fmt.Sprintf("%s=%q", variable, value),
 		otherwise: "xp starts the first word of " + variable + " as a program, with no shell, so a $, a ~ or a | in it is not read; " +
 			"set " + variable + " to a program and its arguments, or " + inTheConfiguration}
-	if _, err := exec.LookPath(value); err == nil {
+	if _, err := program.LookPath(value); err == nil {
 		return chosen, nil
 	}
 	words, err := Split(value)
@@ -73,17 +74,17 @@ func (e Editor) Words() []string { return append([]string{e.Program}, e.Args...)
 
 // Command starts the program itself on the file.
 func (e Editor) Command(ctx context.Context, file string) (*exec.Cmd, error) {
-	program, err := exec.LookPath(e.Program)
+	path, err := program.LookPath(e.Program)
 	if err != nil {
 		return nil, e.refusal(fmt.Sprintf("the editor %q of %s cannot be started: %v", e.Program, e.namedIn, err))
 	}
 	var cmd *exec.Cmd
-	if isBatch(program) {
-		if cmd, err = throughCmd(ctx, program, e.Args, file); err != nil {
+	if isBatch(path) {
+		if cmd, err = throughCmd(ctx, path, e.Args, file); err != nil {
 			return nil, fmt.Errorf("%w; change %s", err, e.namedIn)
 		}
 	} else {
-		cmd = exec.CommandContext(ctx, program, append(slices.Clone(e.Args), file)...)
+		cmd = exec.CommandContext(ctx, path, append(slices.Clone(e.Args), file)...)
 	}
 	tree.OutliveXP(cmd)
 	return cmd, nil

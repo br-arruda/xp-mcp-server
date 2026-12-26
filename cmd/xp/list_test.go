@@ -305,7 +305,7 @@ func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {
 func TestListProjectsListsAProjectThatIsNotOfThisRepositoryWithItsProblem(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
-	runXP(t, checkout, "create", "project", "feature-a")
+	runXP(t, checkout, "create", "project", "--separate", "feature-a")
 	if err := os.MkdirAll(recordPath("feature-b"), 0o700); err != nil {
 		t.Fatal(err)
 	}

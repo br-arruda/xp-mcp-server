@@ -109,6 +109,7 @@ With a remote, the server sends each write and brings what is new by itself; wit
 - **`remote.waiting`:** commits that wait here, and why. The work goes on; nothing is lost.
 - **`remote.renumbered`:** another machine had created the same number, so your record has a new one. Use it from now on. `depends_on` follows by itself; a number in prose, in a commit or in a branch does not. Nor does the folder of the code of a spike in the repository of the code: give it in `code`, as `spike/probe@1a2b3c4:spikes/K074`.
 - **A conflict:** the notice says to run `xp sync`. Call `sync_records`: it opens a merge and answers `conflicts`, the files, each with both versions between `<<<<<<< this host` and `>>>>>>> another host`. Show the user what each side says and ask which stays, unless one plainly holds the other. Leave in the file only what was chosen, with no marks, and call `sync_records` again: it concludes the merge, or says what is left. No record is written meanwhile.
+- **A second backlog:** the notice says that records of this repository under another host arrived after a project was created here. Ask the user whether they are one repository, and go on as the notice says; it comes only once.
 - **A remote that was rewritten:** the notice has the choices, as git commands. They are the user's.
 
 ## What the server refuses

@@ -3,6 +3,7 @@ package editor_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -142,5 +143,43 @@ func TestABlankVariableIsAsOneThatIsNotSet(t *testing.T) {
 	t.Setenv("EDITOR", "  ")
 	if _, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml"); !errors.Is(err, editor.ErrNone) {
 		t.Errorf("Choose with both blank: %v, want that there is no editor", err)
+	}
+}
+
+func TestAnEditorNamedByItsNameAloneIsTheOneOfThePATHAlsoWhereTheCurrentFolderHasAFileOfThatName(t *testing.T) {
+	t.Setenv("VISUAL", "")
+	t.Chdir(t.TempDir())
+	folder := t.TempDir()
+	t.Setenv("PATH", folder)
+	for _, test := range []struct {
+		name, value string
+		args        []string
+	}{
+		{"code", "code --wait", []string{"--wait"}},
+		{"my ed", "my ed", nil},
+	} {
+		executable(t, test.name)
+		want := executable(t, filepath.Join(folder, test.name))
+		t.Setenv("EDITOR", test.value)
+		chosen, err := editor.Choose(editor.Editor{}, "/etc/xp/config.toml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd, err := chosen.Command(t.Context(), "/x/a.md")
+		if err != nil {
+			t.Errorf("Command with EDITOR=%q: %v; want %s started", test.value, err, want)
+		} else if words := slices.Concat([]string{want}, test.args, []string{"/x/a.md"}); cmd.Path != want || !slices.Equal(cmd.Args, words) {
+			t.Errorf("Command with EDITOR=%q starts %s with %q, want %q", test.value, cmd.Path, cmd.Args, words)
+		}
+	}
+}
+
+func TestAnEditorThatOnlyTheCurrentFolderHasIsNotFoundByItsNameAlone(t *testing.T) {
+	t.Chdir(t.TempDir())
+	executable(t, "code")
+	t.Setenv("PATH", t.TempDir())
+	err := editor.Editor{Program: "code"}.Startable()
+	if err == nil || !strings.Contains(err.Error(), exec.ErrNotFound.Error()) {
+		t.Errorf("Startable = %v, want %v", err, exec.ErrNotFound)
 	}
 }

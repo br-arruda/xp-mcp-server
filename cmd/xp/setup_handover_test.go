@@ -137,6 +137,32 @@ func TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt(t *testing.T
 	checkSeen(t, printed, 0, 0, "\n  claude mcp add --scope user xp -- "+itself+" mcp\n")
 }
 
+func TestSetupFindsItselfAndTheAssistantsInThePATHWhateverTheFolderWhereItRunsHas(t *testing.T) {
+	checkout, _, calls := onANewHostWith(t, nil)
+	inThePATH := filepath.Dir(calls)
+	itself, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(itself, filepath.Join(inThePATH, standin.Named("xp"))); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{
+		filepath.Join(inThePATH, "claude"), filepath.Join(checkout, "claude"), filepath.Join(checkout, "codex"), filepath.Join(checkout, "xp"),
+	} {
+		if err := os.WriteFile(standin.Named(file), []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	printed := mustRun(t, checkout, "setup", "--decline-hooks")
+
+	checkSeen(t, printed, 0, 0, "\n  claude mcp add --scope user xp -- xp mcp\n")
+	if strings.Contains(printed, "in Codex") {
+		t.Errorf("xp setup printed\n%s\nwant nothing of Codex, which only the folder where it runs has", printed)
+	}
+}
+
 // settingsThatRefuseXP has the settings of the person refuse the server of the project, and answers the file.
 func settingsThatRefuseXP(t *testing.T) (checkout, settings string) {
 	t.Helper()

@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 // homes are the folders that a test made the one of the user, each of a host that may share a remote with the others.
@@ -49,4 +52,16 @@ func endThePause(t *testing.T, state string) {
 		t.Fatalf("%s has no pause for the test to end: %q (%v)", state, content, err)
 	}
 	WriteFile(t, state, pausedUntil.ReplaceAllString(string(content), `"PausedUntil":"0001-01-01T00:00:00Z"`))
+}
+
+// AwayUntilTheNextCommit takes the remote away until this host commits, as when the network comes back in the middle of
+// a command.
+func AwayUntilTheNextCommit(t *testing.T, remote string) {
+	t.Helper()
+	back := TakeAway(t, remote)
+	var once sync.Once
+	BeforeGit(t, "commit --quiet", func(*standin.Call) standin.Then {
+		once.Do(back)
+		return standin.GoOn
+	})
 }
