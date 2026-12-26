@@ -480,7 +480,7 @@ func TestOnWindowsTheRefusalSaysWhoStartedEachGitThatRunsOrThatItNoLongerRuns(t 
 func TestOnWindowsAGitThatEndsAtTheLimitLeavesItsLockToBeTakenAwayAndNoRefusalWithoutAName(t *testing.T) {
 	t.Cleanup(system.Pretend(true))
 	store, root := sample(t)
-	gitstore.RunningUntilAsked(t, 4242, 1)
+	gitstore.RunningUntilAsked(t, 4242, "git.exe", 1)
 	gitstore.WaitForGitOnly(t, 0)
 	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
 
@@ -488,4 +488,77 @@ func TestOnWindowsAGitThatEndsAtTheLimitLeavesItsLockToBeTakenAwayAndNoRefusalWi
 
 	checkCommits(t, root, "change M "+story)
 	checkStatus(t, root, "")
+}
+
+func TestWhereTheSystemDoesNotSayWhereAGitWorksEachThatRunsIsNamedWithWhoStartedIt(t *testing.T) {
+	t.Cleanup(system.Pretend(false))
+	gitstore.WhereAGitWorksIsNotSaid(t)
+	store, root := sample(t)
+	gitstore.RunningAre(t, map[uint32]string{1: "launchd", 812: "Code Helper", 990: "git-credential-osxkeychain", 4242: "git", 5150: "git", 6001: "git"})
+	gitstore.StartedBy(t, map[uint32]uint32{812: 1, 990: 4242, 4242: 812, 5150: 77, 6001: 1})
+	gitstore.WaitForGitOnly(t, 0)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, time.Minute)
+
+	err := write(store, "change", story, before+"more\n")
+
+	want := "another git may be at work in " + root + ", which holds " + lock + ", so nothing was changed; xp does not look where a git " +
+		"works, and these run now: git (process 4242), started by Code Helper (process 812); git (process 5150), started by process 77, " +
+		"which no longer runs; git (process 6001), started by a process that no longer runs, or by launchd (process 1). If one of them " +
+		"works in these records, let it finish, such as a commit that waits in an editor, or end it, and try again"
+	if err == nil || err.Error() != want {
+		t.Errorf("Write() error = %v, want %q", err, want)
+	}
+	if _, left := os.Stat(lock); left != nil {
+		t.Errorf("the lock is gone (%v), want it left to the git that may hold it", left)
+	}
+}
+
+func TestWhereTheSystemDoesNotSayWhereAGitWorksOneThatEndsAtTheLimitLeavesItsLockToBeTakenAway(t *testing.T) {
+	t.Cleanup(system.Pretend(false))
+	gitstore.WhereAGitWorksIsNotSaid(t)
+	store, root := sample(t)
+	gitstore.RunningUntilAsked(t, 4242, "git", 1)
+	gitstore.WaitForGitOnly(t, 0)
+	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
+
+	mustWrite(t, store, "change", story, before+"more\n")
+
+	checkCommits(t, root, "change M "+story)
+}
+
+func TestWhereTheSystemDoesNotSayWhereAGitWorksALockThatWasJustTakenIsLeftAlsoWhenNoGitIsFound(t *testing.T) {
+	t.Cleanup(system.Pretend(false))
+	gitstore.WhereAGitWorksIsNotSaid(t)
+	store, root := sample(t)
+	gitstore.RunningAre(t, map[uint32]string{1: "launchd"})
+	gitstore.WaitForGitOnly(t, 0)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, 0)
+
+	err := write(store, "change", story, before+"more\n")
+
+	if err == nil || !strings.Contains(err.Error(), "holds "+lock+", so nothing was changed; try again") {
+		t.Errorf("Write() error = %v, want it refused with the lock named", err)
+	}
+	if _, left := os.Stat(lock); left != nil {
+		t.Errorf("the lock is gone (%v), want it left", left)
+	}
+}
+
+func TestAGitAtWorkDuringTheExchangeDoesNotDenyTheWriteThatWasRecorded(t *testing.T) {
+	t.Cleanup(system.Pretend(false))
+	gitstore.WhereAGitWorksIsNotSaid(t)
+	here, _, _ := twoHosts(t)
+	mustWrite(t, here.Store, "change", story, titled("from here"))
+	gitstore.RunningAre(t, map[uint32]string{4242: "git"})
+	gitstore.WaitForGitOnly(t, 0)
+	leaveLock(t, filepath.Join(here.root, ".git", "index.lock"), time.Minute)
+
+	out := here.Exchange()
+
+	checkSays(t, out, 1, "git (process 4242)", "so what was not exchanged with the remote yet waits", "or end it, and run xp sync")
+	if strings.Contains(out.Reason, "nothing was") || strings.Contains(out.Reason, "try again") {
+		t.Errorf("Exchange() = %+v, want nothing that denies the write", out)
+	}
 }

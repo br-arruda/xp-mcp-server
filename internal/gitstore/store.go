@@ -166,11 +166,11 @@ func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer fu
 // locked does it again when a file changes or another git commits meanwhile.
 func (s Store) locked(act func(writer) error) error {
 	if err := os.MkdirAll(s.git(), 0o700); err != nil {
-		return err
+		return inuse.Refused(s.git(), err)
 	}
 	held, err := s.takeLock(os.O_RDWR|os.O_CREATE, lock.Alone)
 	if err != nil {
-		return err
+		return inuse.Refused(s.git(lockFile), err)
 	}
 	s.sign(held)
 	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
@@ -960,7 +960,7 @@ func (w writer) replace(file records.File, before []byte, existed bool) (created
 	mode = modeFor(file, mode)
 	written := w.provisional()
 	if err := errors.Join(os.WriteFile(written, file.Content, 0o600), os.Chmod(written, mode)); err != nil {
-		return nil, err
+		return nil, inuse.Refused(written, err)
 	}
 	if err := inuse.Replace(written, target, stillHas(target, before, existed)); err != nil {
 		return nil, errors.Join(err, os.Remove(written))
@@ -1071,15 +1071,17 @@ func modeFor(file records.File, now fs.FileMode) fs.FileMode {
 func (w writer) createWithFolder(file records.File) (created []string, err error) {
 	written := w.provisional()
 	if err := os.Mkdir(written, 0o700); err != nil {
-		return nil, err
+		return nil, inuse.Refused(written, err)
 	}
 	inside := filepath.Join(written, path.Base(file.Path))
 	if err := errors.Join(os.WriteFile(inside, file.Content, 0o600), os.Chmod(inside, modeFor(file, 0o600))); err != nil {
 		return nil, err
 	}
 	folder := w.Path(path.Dir(file.Path))
-	created, err = w.makeFolders(filepath.Dir(folder))
-	if err := errors.Join(err, renameToNothing(written, folder)); err != nil {
+	if created, err = w.makeFolders(filepath.Dir(folder)); err == nil {
+		err = renameToNothing(written, folder)
+	}
+	if err != nil {
 		return created, errors.Join(err, os.RemoveAll(written))
 	}
 	return append(created, folder), nil
@@ -1100,7 +1102,7 @@ func (w writer) makeFolders(folder string) (created []string, err error) {
 			created = append(created, at)
 		}
 	}
-	return created, os.MkdirAll(folder, 0o700)
+	return created, inuse.Refused(folder, os.MkdirAll(folder, 0o700))
 }
 
 // What a person saved since it was written stays, also when that leaves the write half undone.

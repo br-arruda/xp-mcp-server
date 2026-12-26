@@ -8,6 +8,12 @@ Each write of xp is one commit ([ADR-008](../decisions/ADR-008-writing-the-recor
 
 A file in the folder that is not of a record is never committed by xp, except the ones that xp itself keeps at the root: the `.gitignore`, the two files of the hooks and `xp-model`. A command that was killed leaves the records readable, and the next one finishes or sets aside what it left.
 
+## What was recorded is on the disk
+
+When xp says that a change was recorded, it is on the disk, so that a power cut does not lose it. The git that writes the records, exchanges them or cleans after a write is told to wait for the disk for the objects and for the references (`core.fsync=committed,reference`). On macOS git does not wait unless it is told how, so there alone it is also told `core.fsyncMethod=fsync`; on Linux and Windows that is what it does by itself.
+
+`batch`, which waits once for all the loose objects of an operation, was not adopted: [the documentation of git](https://github.com/git/git/blob/v2.55.0/Documentation/config/core.adoc?plain=1#L689-L704) says that on macOS it is as safe on HFS+ and APFS alone, and the folder of the records may be on another disk.
+
 ## What was changed by hand
 
 What was changed by hand is committed first, apart from the write ([ADR-008](../decisions/ADR-008-writing-the-records.md)): by iteration, with each spike and its code in a commit of its own. A record with a problem waits for its correction and holds back no other.
@@ -55,6 +61,15 @@ Waiting as long as a write does was how it worked, and was left: on a slow machi
 ## The lock of a folder
 
 The file of the host is replaced under a lock of its folder, and one run at a time installs a skill, holding the folder of the skills with a lock of the system ([ADR-018](../decisions/ADR-018-the-skill-comes-with-the-program.md)). Windows locks no folder, so there the lock is of the file `.xp-lock` inside it, which stays.
+
+## A file that the system does not let xp change
+
+When the system refuses to replace, to move or to remove a file of xp, the command fails naming the file, with the words of the system, and says that nothing was written and to try again once the file can be changed ([ADR-008](../decisions/ADR-008-writing-the-records.md)). What the write had already changed is undone, as told [below](#a-file-that-another-program-has-open-on-windows).
+
+- On Linux and macOS that is a folder or a file with no permission, a disk that is read only and a file that is busy: `EACCES`, `EPERM`, `EROFS` and `EBUSY`. It is said at once, since none of them passes by itself in a moment. There it is the folder that says whether a file in it can be replaced, so a move names both its ends, and the same is said when xp cannot write what then takes the place of the file, create a folder for it, or open the lock.
+- On Windows it is a file that another program has open, which is waited for first, or one that is read only or protected.
+
+In the exchange with the remote that follows a write, which was recorded by then, no refusal says that nothing was written or changed, nor to try again: it says that what was not exchanged yet waits, and when the next exchange goes on or to run `xp sync`.
 
 ## A file that another program has open on Windows
 

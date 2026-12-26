@@ -73,8 +73,9 @@ func TestARecordThatAnotherProgramKeepsOpenOnWindowsHoldsBackTheJoinUntilItIsClo
 
 	out := here.Sync()
 
-	if !strings.Contains(out.Reason, here.Path(story)+" is in use by another program, so nothing was written; try again") {
-		t.Errorf("Sync() = %+v, want the record that is in use named", out)
+	want := here.Path(story) + " is in use by another program, so what was not exchanged with the remote yet waits; the next exchange goes on once it is closed"
+	if out.Reason != want {
+		t.Errorf("Sync() = %+v, want %q", out, want)
 	}
 	checkContent(t, here.root, story, before)
 	checkStatus(t, here.root, "")

@@ -159,11 +159,11 @@ func writeAgent(path string, content []byte) (string, error) {
 // so that a failure half way leaves the file of before as it was.
 func replaceAgent(path string, content []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return inuse.Refused(path, err)
 	}
 	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.installing-by-xp")
 	if err != nil {
-		return err
+		return inuse.Refused(path, err)
 	}
 	written := errors.Join(writeAgentContent(file, content), file.Chmod(0o644), file.Close())
 	if written == nil {
