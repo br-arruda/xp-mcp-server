@@ -2,7 +2,6 @@ package gitstore
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -30,7 +29,7 @@ var (
 	gitLimit  = 10 * time.Second
 )
 
-// process is a program that runs, as Windows lists it, and not more: xp never reads the memory of another process.
+// process is a program that runs, as the system lists it, and not more: xp never reads the memory of another process.
 type process struct {
 	name       string
 	id, parent uint32
@@ -38,6 +37,13 @@ type process struct {
 
 // processes is a variable so that a test on any system says what runs.
 var processes = runningProcesses
+
+// saysWhereAGitWorks is a variable so that a test on Linux sees what a person on macOS gets. Windows says it only to who
+// reads the memory of the git, which xp never does, and ps does not say it.
+var saysWhereAGitWorks = func() bool {
+	_, err := os.Stat("/proc/self/stat")
+	return err == nil && !system.Windows()
+}
 
 // GiveUpOnTheLockAfter has a write wait no longer than the limit for the lock of the records, until the function it
 // answers is called; only tests call it, and never two at once.
@@ -87,10 +93,11 @@ func (s Store) waitForGit() error {
 		}
 		runs := slices.ContainsFunc(locks, isRecent)
 		if !runs {
-			runs, err = gitRuns(s.root)
-		}
-		if err != nil {
-			return err
+			gits, _, err := s.gitsAtWork()
+			if err != nil {
+				return err
+			}
+			runs = len(gits) > 0
 		}
 		if !runs {
 			return removeAll(locks)
@@ -102,37 +109,46 @@ func (s Store) waitForGit() error {
 }
 
 func (s Store) gitAtWork(locks []string) error {
-	if !system.Windows() {
-		return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed; finish what it is doing, "+
-			"such as a commit that waits in an editor, and try again", s.root, strings.Join(locks, ", "))
-	}
 	// The person is told which git to end or wait for, so one that ended since the last look leaves a lock of nobody.
-	running, err := runningOnWindows()
+	gits, running, err := s.gitsAtWork()
 	if err != nil {
 		return err
 	}
-	gits := gitsAmong(running)
+	held, knowsWhere := strings.Join(locks, ", "), saysWhereAGitWorks()
 	if len(gits) == 0 {
+		// The system hides where the git of another user works, and a lock that was just taken may be of one.
+		if knowsWhere && slices.ContainsFunc(locks, isRecent) {
+			return fmt.Errorf("another git, which xp does not find among the programs that run, was just at work in %s and "+
+				"holds %s, so nothing was changed; try again once it ends", s.root, held)
+		}
 		return removeAll(locks)
 	}
-	var named []string
+	var each []string
 	for _, git := range gits {
-		named = append(named, fmt.Sprintf("%s (process %d), started by %s", git.name, git.id, starterOf(git, running)))
+		each = append(each, fmt.Sprintf("%s (process %d), started by %s", git.name, git.id, starterOf(git, running)))
+	}
+	named := strings.Join(each, "; ")
+	const wayOut = "let it finish, such as a commit that waits in an editor, or end it, and try again"
+	if knowsWhere {
+		return fmt.Errorf("another git is at work in %s and holds %s, so nothing was changed: %s. To go on, %s", s.root, held, named, wayOut)
 	}
 	return fmt.Errorf("another git may be at work in %s, which holds %s, so nothing was changed; xp does not look where "+
-		"a git works, and these run now: %s. If one of them works in these records, let it finish, such as a commit "+
-		"that waits in an editor, or end it, and try again", s.root, strings.Join(locks, ", "), strings.Join(named, "; "))
+		"a git works, and these run now: %s. If one of them works in these records, %s", s.root, held, named, wayOut)
 }
 
 // Who started a git tells the person which one it is: the one of an editor, of a terminal, or one left by a command
-// that was killed. Windows keeps the number of who started a process, and may give it to another process later.
+// that was killed. Windows keeps the number of who started a process, and may give it to another process later; the
+// others give a process whose starter ended to the first one, which may also have started it, as in a container.
 func starterOf(started process, running []process) string {
-	for _, one := range running {
-		if one.id == started.parent {
-			return fmt.Sprintf("%s (process %d)", one.name, one.id)
-		}
+	at := slices.IndexFunc(running, func(one process) bool { return one.id == started.parent })
+	if at < 0 {
+		return fmt.Sprintf("process %d, which no longer runs", started.parent)
 	}
-	return fmt.Sprintf("process %d, which no longer runs", started.parent)
+	starter := fmt.Sprintf("%s (process %d)", running[at].name, started.parent)
+	if started.parent == 1 && !system.Windows() {
+		return "a process that no longer runs, or by " + starter
+	}
+	return starter
 }
 
 func (s Store) locksOfGit() ([]string, error) {
@@ -172,56 +188,34 @@ func removeAll(paths []string) error {
 	return nil
 }
 
-func gitRuns(root string) (bool, error) {
-	if !system.Windows() {
-		return gitRunsIn(root)
+// gitsAtWork answers the gits that work in the repository, or all that run where the system does not say where one works,
+// and all the processes, which say who started them.
+func (s Store) gitsAtWork() (gits, running []process, err error) {
+	running, err = processes()
+	if unusable, isUnusable := errors.AsType[program.Unusable](err); isUnusable {
+		return nil, nil, unusable
 	}
-	running, err := runningOnWindows()
-	return len(gitsAmong(running)) > 0, err
-}
-
-func runningOnWindows() ([]process, error) {
-	running, err := processes()
 	if err != nil {
-		return nil, fmt.Errorf("xp could not list the programs that run, to know whether a git is at work: %w", err)
+		return nil, nil, fmt.Errorf("xp could not list the programs that run, to know whether a git is at work: %w", err)
 	}
-	return running, nil
-}
-
-// Windows says where a git works only to who reads its memory, which xp never does, so any git that runs counts.
-func gitsAmong(running []process) []process {
-	var gits []process
-	for _, one := range running {
-		if system.ProgramName(one.name) == "git" {
-			gits = append(gits, one)
-		}
-	}
-	return gits
-}
-
-// Where /proc does not say the folder a git is in, as on macOS, any git that runs counts.
-func gitRunsIn(root string) (bool, error) {
+	root := s.root
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	names, _ := filepath.Glob("/proc/[0-9]*/comm")
-	if len(names) == 0 {
-		running, err := program.Command(context.Background(), "ps", "-A", "-o", "comm=").Output()
-		if unusable, isUnusable := errors.AsType[program.Unusable](err); isUnusable {
-			return false, unusable
+	knowsWhere := saysWhereAGitWorks()
+	for _, one := range running {
+		if system.ProgramName(one.name) == "git" && (!knowsWhere || worksIn(one, root)) {
+			gits = append(gits, one)
 		}
-		return err != nil || slices.ContainsFunc(strings.Fields(string(running)), func(name string) bool { return filepath.Base(name) == "git" }), nil
 	}
-	return slices.ContainsFunc(names, func(name string) bool {
-		command, err := os.ReadFile(name)
-		return err == nil && strings.TrimSpace(string(command)) == "git" && mentions(filepath.Dir(name), root)
-	}), nil
+	return gits, running, nil
 }
 
-func mentions(process, root string) bool {
-	folder, _ := os.Readlink(filepath.Join(process, "cwd"))
-	arguments, _ := os.ReadFile(filepath.Join(process, "cmdline"))
-	variables, _ := os.ReadFile(filepath.Join(process, "environ"))
+func worksIn(git process, root string) bool {
+	at := filepath.Join("/proc", fmt.Sprint(git.id))
+	folder, _ := os.Readlink(filepath.Join(at, "cwd"))
+	arguments, _ := os.ReadFile(filepath.Join(at, "cmdline"))
+	variables, _ := os.ReadFile(filepath.Join(at, "environ"))
 	return folder == root || strings.HasPrefix(folder, root+"/") ||
 		bytes.Contains(arguments, []byte(root)) || bytes.Contains(variables, []byte(root))
 }

@@ -34,12 +34,21 @@ The cleaning that git decides on after a write is started after the lock was giv
 
 ## A git at work in the repository
 
-- On Linux a git is at work in the repository when `/proc` says that a process named git has its folder, its arguments or its variables there; on macOS, with `ps`, when any process named git runs.
-- On Windows a snapshot of the system (`CreateToolhelp32Snapshot`) lists the processes by the name of their program, their number and the number of the process that started each, and nothing else; `ps` is neither called nor asked about there. When no `git.exe` runs, the lock is of a git that was killed and is taken away, as on Linux. When any runs, xp waits for up to 10 seconds, as on every system, and then refuses, naming each `git.exe`, its process and who started it, by the name that the list has for that number, or saying that who started it no longer runs. So the person can tell the git of an editor or of a terminal from one that a killed program left, and end the one of the records or wait for it. Whoever started it, a git that runs is never taken for one that holds no lock.
+Each system publishes the name of the processes that run, the number of each and the number of the one that started it:
+
+- On Linux `/proc/<number>/stat` has them, and `/proc` also says where each git works: one is at work in the repository when its folder, its arguments or its variables are there.
+- On macOS `ps` lists them, and does not say where a git works, so any that runs counts.
+- On Windows a snapshot of the system (`CreateToolhelp32Snapshot`) lists them and nothing else, so there too any `git.exe` that runs counts; `ps` is neither called nor asked about there.
+
+When no such git runs, a lock is of a git that was killed and is taken away. When one runs, xp waits for up to 10 seconds, looks once more, and then refuses, naming each such git, its process and who started it, by the name that the list has for that number, or saying that who started it no longer runs. On Linux only the gits that work in the records are named; on macOS and on Windows all that run are, and the refusal says that xp does not look where a git works. So the person can tell the git of an editor or of a terminal from one that a killed program left, and end the one of the records or wait for it. Whoever started it, a git that runs is never taken for one that holds no lock.
+
+Linux and macOS give a process whose starter ended to process 1, which in a container may be the very one that started it, so of such a git the refusal says both. Linux may give it to another process that asked for that, such as the `systemd` of the person, and then that one is named.
+
+Linux hides where the git of another user works. So there a lock of less than 2 seconds is left, and the write refused, also when no git is found at the end of the wait.
 
 xp waits for another git at work in the repository, and removes only a lock that no living git holds. During a merge, a cherry-pick or a rebase no record is written, and xp says how to go on; `xp sync` concludes a merge that is open.
 
-xp opens no other process to read its memory, on any system, by no call of the system and no tool that does it for xp: a right to read the other programs of the person is one that a program that spies asks for. It reads only what the system publishes about the processes that run, and that is not the same everywhere. On Linux `/proc` says where each git works. On macOS xp asks `ps` only for the names. Windows says where a git works, with what arguments and variables, only to who opens the process to read its memory. So on macOS and on Windows a git of another repository, or of an editor that runs git by itself, keeps a lock left behind: xp then waits in vain for those 10 seconds and refuses.
+xp opens no other process to read its memory, on any system, by no call of the system and no tool that does it for xp: a right to read the other programs of the person is one that a program that spies asks for. It reads only what the system publishes about the processes that run, and that is not the same everywhere. On Linux `/proc` says where each git works. On macOS `ps` does not. Windows says where a git works, with what arguments and variables, only to who opens the process to read its memory. So on macOS and on Windows a git of another repository, or of an editor that runs git by itself, keeps a lock left behind: xp then waits in vain for those 10 seconds and refuses.
 
 Other ways to know which git holds a lock on Windows were rejected:
 
