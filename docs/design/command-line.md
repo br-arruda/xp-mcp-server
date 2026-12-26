@@ -37,11 +37,18 @@ What a command that reads prints as text is markdown, with style at a terminal (
 
 A code has the colors of its language only when the background is known: by `XP_STYLE`, then by `COLORFGBG`, then by the answer of the terminal. It is asked only when the text has a code, when the input and the output are both the terminal, and never under the form of `create`, which reads the terminal itself; never in a pipe or by `xp mcp`. `lipgloss` asks for it together with the attributes of the device, which every terminal answers, and reads until that answer, so that nothing of it is left on the screen or in the input; one that answers nothing at all is waited for 2 s on the input and 2 s on the output. With no answer for the background the code has no colors. A console of Windows is not asked, and its background is taken for dark unless `XP_STYLE` or `COLORFGBG` says another: the one before Windows Terminal does not answer for its background, one that answers nothing is waited for, and nearly all of them are dark. An `XP_STYLE` of another value is refused with the three. The styles are `modus-vivendi` and `modus-operandi`, the ones of chroma with the most contrast on a dark and on a light background, without their own background. Measured at a pseudo-terminal, `xp show` of an item with a code: 27 ms when the terminal answered at once, 276 ms when it answered after 250 ms, 24 ms when it answered only the attributes, as tmux with no client, and 4 s when it answered nothing.
 
+## The order that sort gives
+
+`--sort` names the columns to sort by, the first one first; what is equal in all of them goes by number.
+
+- `xp backlog --sort` is one table of all the open iterations, with a column for the iteration, because what the person asks for, such as the priority, is not of one iteration. The points and what is done, which are of each iteration, are only in the backlog that is not sorted.
+- JSON and YAML have the backlog by iteration and by state, which a program relies on, so `--sort` sorts only inside each state.
+
 ## The tables in CSV and TSV
 
 `backlog`, `search` and the lists of projects, iterations and items are also answered with `--output csv` or `tsv` ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)).
 
-- The columns have the names of the JSON and are always the same, also when empty. `backlog` is one table, with `iteration` a column and the group of the JSON in `state`, `unknown_status` too, whose `status` is empty; it fills in the type, the priority and the status that the JSON leaves out. Its items stay by iteration, and `--sort` sorts inside each, as in the other formats. `next`, the validations that wait and the iterations with no open item have no row.
+- The columns have the names of the JSON and are always the same, also when empty. `backlog` is one table, with `iteration` a column and the group of the JSON in `state`, `unknown_status` too, whose `status` is empty; it fills in the type, the priority and the status that the JSON leaves out. With `--sort` it is sorted across the iterations, as the table for a person is. `next`, the validations that wait and the iterations with no open item have no row.
 - The numbers of `needs` have a space between them, which needs no quotes in either; with a comma a spreadsheet may read a decimal number.
 - What is to correct goes to the error output, for it has no place in a table, and the exit status stays 0, as in the list.
 

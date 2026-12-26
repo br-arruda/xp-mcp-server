@@ -24,6 +24,9 @@ var columns = []column{
 	{"type", func(item core.BacklogItem) string { return records.LetterOf(typeOf(item)) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(itemTypeWords, typeOf(a)), slices.Index(itemTypeWords, typeOf(b)))
 	}},
+	{iterationColumn, func(item core.BacklogItem) string { return strconv.Itoa(item.Iteration) }, func(a, b core.BacklogItem) int {
+		return cmp.Compare(a.Iteration, b.Iteration)
+	}},
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
 	}},
@@ -45,7 +48,10 @@ var columns = []column{
 	}},
 }
 
-const tagsColumn = "tags"
+const (
+	iterationColumn = "iteration"
+	tagsColumn      = "tags"
+)
 
 func tagsOf(item core.ItemLine) string { return strings.Join(item.Tags, ", ") }
 
@@ -84,8 +90,8 @@ func dayOf(item core.BacklogItem) string {
 	return day
 }
 
-// sortOrder is the columns that the backlog is sorted by; with none, it stays in the order in which it is
-// to be done.
+// sortOrder is the columns that the items are sorted by; with none, they stay in the order in which they are
+// to be done, by iteration.
 type sortOrder []column
 
 func (o *sortOrder) String() string { return "" }
@@ -176,7 +182,16 @@ func (f tagFilter) apply(backlog *core.Backlog) {
 	backlog.Iterations = slices.DeleteFunc(backlog.Iterations, func(i core.BacklogIteration) bool { return len(i.Items()) == 0 })
 }
 
-// The table has the items of every state together; the other formats keep the states apart.
+func (o sortOrder) itemsOf(backlog core.Backlog) []core.BacklogItem {
+	var all []core.BacklogItem
+	for _, iteration := range backlog.Iterations {
+		all = append(all, iteration.Items()...)
+	}
+	o.sort(all)
+	return all
+}
+
+// The table has the items of every state together; JSON and YAML keep the states apart.
 func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter, tags tagFilter) error {
 	out := printer{w: w}
 	out.printf("# Project %s\n%s", inline(backlog.Project), validationsLine(backlog.WaitingValidations))
@@ -185,37 +200,45 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 	} else if len(backlog.Iterations) == 0 {
 		out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
 	}
-	var all []core.BacklogItem
-	for _, iteration := range backlog.Iterations {
-		all = append(all, iteration.Items()...)
-	}
+	all := order.itemsOf(backlog)
+	isOneTable := len(order) > 0
 	shown := slices.DeleteFunc(slices.Clone(columns), func(c column) bool {
-		return c.name == tagsColumn && !withTags(all, func(item core.BacklogItem) core.ItemLine { return item.ItemLine })
+		return c.name == iterationColumn && !isOneTable ||
+			c.name == tagsColumn && !withTags(all, func(item core.BacklogItem) core.ItemLine { return item.ItemLine })
 	})
-	for _, iteration := range backlog.Iterations {
-		items := iteration.Items()
-		order.sort(items)
-		out.printf("\n## Iteration %d: %s\n\n%d of %d done, %s\n", iteration.Number, inline(iteration.Title), iteration.DoneItems,
-			iteration.DoneItems+iteration.OpenItems, pointsDone(iteration.IterationPoints, "points "))
-		headers, rows := make([]string, len(shown)), make([][]string, len(items))
-		lines := make([]core.ItemLine, len(items))
-		for n, c := range shown {
-			headers[n] = strings.ToUpper(c.name)
-			for row, item := range items {
-				rows[row] = append(rows[row], c.text(item))
-			}
+	if isOneTable {
+		if len(all) == 0 && len(backlog.Iterations) > 0 {
+			out.printf("\nThere is no open item in this project.\n")
 		}
-		for n, item := range items {
-			lines[n] = item.ItemLine
+		writeTableOfItems(&out, shown, all)
+	} else {
+		for _, iteration := range backlog.Iterations {
+			out.printf("\n## Iteration %d: %s\n\n%d of %d done, %s\n", iteration.Number, inline(iteration.Title), iteration.DoneItems,
+				iteration.DoneItems+iteration.OpenItems, pointsDone(iteration.IterationPoints, "points "))
+			writeTableOfItems(&out, shown, iteration.Items())
 		}
-		if len(items) > 0 {
-			out.table(headers, rows)
-		}
-		writeInProgress(&out, lines)
-		writeBlocked(&out, lines)
 	}
 	writeProblems(&out, backlog.Problems)
 	return out.err
+}
+
+func writeTableOfItems(out *printer, shown []column, items []core.BacklogItem) {
+	headers, rows := make([]string, len(shown)), make([][]string, len(items))
+	lines := make([]core.ItemLine, len(items))
+	for n, c := range shown {
+		headers[n] = strings.ToUpper(c.name)
+		for row, item := range items {
+			rows[row] = append(rows[row], c.text(item))
+		}
+	}
+	for n, item := range items {
+		lines[n] = item.ItemLine
+	}
+	if len(items) > 0 {
+		out.table(headers, rows)
+	}
+	writeInProgress(out, lines)
+	writeBlocked(out, lines)
 }
 
 // pointsDone says how many items have no estimate, so that the sum is not read as whole when it is not.

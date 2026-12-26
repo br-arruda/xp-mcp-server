@@ -288,7 +288,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	output := outputFlagOfAList(flags)
 	var order sortOrder
-	flags.Var(&order, "sort", "`columns` to sort by, such as status,priority, in place of the order in which it is to be done: "+columnNames())
+	flags.Var(&order, "sort", "`columns` to sort by, such as status,iteration,priority, in one table of all the open iterations, in place of the order in which it is to be done; JSON and YAML stay by iteration and state, and are sorted inside each: "+columnNames())
 	var only typeFilter
 	flags.Var(&only, "type", "only the ones of this `type`: story, spike or bug, or its letter in the column TYPE, S, K or B; in JSON and YAML, next is of the whole project")
 	var tags tagFilter

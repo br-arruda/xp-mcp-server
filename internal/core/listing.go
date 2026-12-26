@@ -132,12 +132,14 @@ type BacklogItem struct {
 	Status string `json:"status,omitempty"`
 	// Only a person looks at it, in the table.
 	CreatedAt string `json:"-"`
+	// The JSON has the item inside its iteration.
+	Iteration int `json:"-"`
 }
 
 func (i BacklogItem) urgency() int { return urgencyOf(i.Type, i.Priority, i.State != "") }
 
 func (p plan) backlogItem(item records.Item) BacklogItem {
-	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt}
+	listed := BacklogItem{ItemLine: p.line(item), CreatedAt: item.CreatedAt, Iteration: item.Iteration}
 	if item.Type != storyType {
 		listed.Type = item.Type
 	}

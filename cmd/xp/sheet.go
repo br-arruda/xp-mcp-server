@@ -93,13 +93,9 @@ func sheetOfProjects(projects []core.ListedProject) sheet {
 // status, which the JSON leaves out when they are the usual ones.
 func sheetOfBacklog(backlog core.Backlog, order sortOrder) sheet {
 	made := sheet{columns: slices.Concat([]string{"number", "type", "iteration", "priority", "state", "status"}, columnsOfEveryItem)}
-	for _, iteration := range backlog.Iterations {
-		items := iteration.Items()
-		order.sort(items)
-		for _, item := range items {
-			made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(iteration.Number), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
-				cellsOfEveryItem(item.ItemLine)))
-		}
+	for _, item := range order.itemsOf(backlog) {
+		made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(item.Iteration), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
+			cellsOfEveryItem(item.ItemLine)))
 	}
 	return made
 }
