@@ -53,7 +53,7 @@ func TestTheRulesOfANewItemCheckOneFieldWithTheRefusalsOfItsCreation(t *testing.
 
 func TestTheTagsToSuggestAreThoseOfTheItemsOpenAndClosedInAlphabeticalOrder(t *testing.T) {
 	workspace := newProject(t)
-	for _, tags := range [][]string{{"ux", "docs"}, {"api", "cli", "docs"}, {"cli", "docs"}, {"gone"}} {
+	for _, tags := range [][]string{{"ux", "docs", "água", "acao"}, {"api", "cli", "docs", "ação"}, {"cli", "docs"}, {"gone"}} {
 		if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "- [x] a", Tags: tags}); err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +62,7 @@ func TestTheTagsToSuggestAreThoseOfTheItemsOpenAndClosedInAlphabeticalOrder(t *t
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "discarded", Reason: "a"})
 	deleteItem(t, workspace, "4")
 
-	if got, want := rulesOf(t, workspace, "bug").UsedTags(), []string{"api", "cli", "docs", "ux"}; !slices.Equal(got, want) {
+	if got, want := rulesOf(t, workspace, "bug").UsedTags(), []string{"acao", "ação", "água", "api", "cli", "docs", "ux"}; !slices.Equal(got, want) {
 		t.Errorf("UsedTags() = %q, want %q", got, want)
 	}
 }

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -42,7 +43,7 @@ func (w Workspace) RulesOfNew(itemType, project string) (rules ItemRules, err er
 // Project answers the label of the project, which the person may have left out.
 func (r ItemRules) Project() string { return r.project.Label }
 
-// UsedTags answers the tags that the items of the project have, in alphabetical order.
+// UsedTags answers the tags that the items of the project have, in alphabetical order, whatever the accents.
 func (r ItemRules) UsedTags() []string {
 	used := map[string]bool{}
 	for _, iteration := range r.project.Iterations {
@@ -55,7 +56,7 @@ func (r ItemRules) UsedTags() []string {
 			}
 		}
 	}
-	return slices.Sorted(maps.Keys(used))
+	return slices.SortedFunc(maps.Keys(used), func(a, b string) int { return cmp.Or(cmp.Compare(fold(a), fold(b)), cmp.Compare(a, b)) })
 }
 
 // Check refuses only what is set. The item that it answers has the numbers as xp writes them.

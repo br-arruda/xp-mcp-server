@@ -98,7 +98,11 @@ func (s *searchField) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
 			s.search("")
 			return s, nil
 		case name == "up":
-			s.at = max(s.at-1, s.first())
+			top := -1
+			if s.isSearching() {
+				top = min(s.at, 0)
+			}
+			s.at = max(s.at-1, top)
 			return s, nil
 		case name == "down":
 			s.at = min(s.at+1, len(s.found())-1)

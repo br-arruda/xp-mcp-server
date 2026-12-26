@@ -451,6 +451,20 @@ func TestTheTagsStayInAlphabeticalOrderWhileTypingNarrowsThemAndEnterChoosesTheO
 	}
 }
 
+func TestUpGoesFromTheTagTypedInFullToTheFirstOneFoundAndNoFurther(t *testing.T) {
+	checkout := projectToAskIn(t)
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "a-cli,b-cli,cli", "Tagged")
+	for keys, want := range map[string]string{"<up>": "> [ ] b-cli", "<up><up><up>": "> [ ] a-cli", "<up><up><up><down>": "> [ ] b-cli"} {
+		person := answeredWith(t, toTheOptional+"<enter>cli"+keys+"<ctrl+c><ctrl+c>")
+
+		runXP(t, checkout, "create", "story")
+
+		if last := person.before("Give up?"); !strings.Contains(last, want) {
+			t.Errorf("after %s want %q in\n%s", keys, want, last)
+		}
+	}
+}
+
 func TestWhatWasChosenStaysAndIsSeenWhileTheSearchChangesAndIsTakenBackInTheSameWay(t *testing.T) {
 	checkout := projectToAskIn(t)
 	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "cli,docs,ux", "Third")
