@@ -1,0 +1,66 @@
+name: refusals
+on:
+  push:
+    branches: [spike/126-refusals]
+permissions:
+  contents: read
+jobs:
+  vulnerable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: review
+        continue-on-error: true
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          allow-licenses: >-
+            0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0,
+            LicenseRef-scancode-google-patent-license-golang
+          # The first has its documents under CC-BY-4.0, which is not in the list because it is no licence for code. The others
+          # only run in the CI, and are no part of what is released.
+          allow-dependencies-licenses: >-
+            pkg:golang/github.com/modelcontextprotocol/go-sdk,
+            pkg:githubactions/SonarSource/sonarqube-auth-action,
+            pkg:githubactions/SonarSource/sonarqube-scan-action
+          base-ref: 46aa6b5990dc956eae6c518defa87a988194fd8b
+          head-ref: 4006ac7709d3982fbfac064f0641a0ae0701bf1f
+      - run: echo "the check answered ${{ steps.review.outcome }}"; test "${{ steps.review.outcome }}" = failure
+  licence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: review
+        continue-on-error: true
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          allow-licenses: >-
+            0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0,
+            LicenseRef-scancode-google-patent-license-golang
+          # The first has its documents under CC-BY-4.0, which is not in the list because it is no licence for code. The others
+          # only run in the CI, and are no part of what is released.
+          allow-dependencies-licenses: >-
+            pkg:golang/github.com/modelcontextprotocol/go-sdk,
+            pkg:githubactions/SonarSource/sonarqube-auth-action,
+            pkg:githubactions/SonarSource/sonarqube-scan-action
+          base-ref: 4006ac7709d3982fbfac064f0641a0ae0701bf1f
+          head-ref: d93053d23be461ce879bb2c5caee35d6270cae8e
+      - run: echo "the check answered ${{ steps.review.outcome }}"; test "${{ steps.review.outcome }}" = failure
+  secret:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.4
+          cache: false
+      - run: |
+          git config --global user.name a; git config --global user.email a@b.invalid
+          git init -q r; cd r; echo a > a; git add a; git commit -qm a; BASE=$(git rev-parse HEAD)
+          leaks() { go run github.com/zricethezav/gitleaks/v8@83d9cd684c87d95d656c1458ef04895a7f1cbd8e git --no-banner --redact --verbose --log-opts="--diff-merges=remerge $BASE..HEAD"; }
+          echo b > b; git add b; git commit -qm b; leaks; echo "clean commit: exit $?"
+          # Made up here, so that no secret, not even a false one, is in the repository.
+          echo "token = \"ghp_$(head -c 200 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 36)\"" > c; git add c; git commit -qm c
+          if leaks; then echo "the secret passed"; exit 1; else echo "with a secret: refused"; fi
