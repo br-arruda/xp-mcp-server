@@ -114,14 +114,16 @@ func (w writer) leaveToTell(found Notices) error {
 	return w.leave(noticesFile, untold)
 }
 
-func (s Store) KeepMayBeSecond(project string) error {
-	return s.locked(func(w writer) error {
+func (s Store) KeepMayBeSecond(project string) (isNew bool, err error) {
+	err = s.locked(func(w writer) error {
 		// As in leaveToTell, a file that cannot be read stops nothing.
 		untold, _ := w.Untold()
 		if slices.Contains(untold.MayBeSecond, project) {
 			return nil
 		}
+		isNew = true
 		untold.MayBeSecond = append(untold.MayBeSecond, project)
 		return w.leave(noticesFile, untold)
 	})
+	return isNew, err
 }

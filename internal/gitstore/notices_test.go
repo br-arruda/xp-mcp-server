@@ -165,9 +165,9 @@ func copyFile(t *testing.T, from, to string) {
 func TestAProjectThatMayBeASecondBacklogIsKeptWhileTheOtherNoticesAreToldAndForgotten(t *testing.T) {
 	here, _ := withSomethingToTell(t)
 	const project = "acme/repo/feature-b"
-	for range 2 {
-		if err := here.KeepMayBeSecond(project); err != nil {
-			t.Fatal(err)
+	for _, isNew := range []bool{true, false} {
+		if kept, err := here.KeepMayBeSecond(project); err != nil || kept != isNew {
+			t.Fatalf("KeepMayBeSecond() = %v, %v, want %v", kept, err, isNew)
 		}
 	}
 	here.mustExchange(t)

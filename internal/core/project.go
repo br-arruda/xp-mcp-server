@@ -72,11 +72,12 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		}
 		w.keep(looked, out)
 	}
+	var isKept bool
 	var err error
 	if request.Separate {
 		err = w.forgetSecondBacklogs()
 	} else {
-		err = w.refuseSecondBacklog(label)
+		isKept, err = w.refuseSecondBacklog(label)
 	}
 	if err != nil {
 		return Project{}, err
@@ -88,6 +89,9 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		file, err := records.NewProject(label, w.identity())
 		return gitstore.Change{Message: label + ": created", Files: []records.File{file}}, err
 	}, func(fs.FS) error { return nil })
+	if err != nil && isKept {
+		err = errors.Join(err, w.storeOf(label).Told(gitstore.Notices{MayBeSecond: []string{w.name() + "/" + label}}))
+	}
 	if err != nil {
 		return Project{}, err
 	}
@@ -247,18 +251,18 @@ func (w Workspace) refuseWithoutProject(places []config.Place, others []records.
 	return noProject{fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)}
 }
 
-func (w Workspace) refuseSecondBacklog(label string) error {
+func (w Workspace) refuseSecondBacklog(label string) (isKept bool, err error) {
 	projects, err := w.projectsIn(w.placesOf(""))
 	if err != nil {
-		return err
+		return false, err
 	}
 	belongs := func(project records.Project) bool { return w.checkBelongs(project) == nil }
 	isIt := func(project records.Project) bool { return project.Label == label }
 	switch {
 	case slices.ContainsFunc(projects, w.isUnderAnotherHost) && !slices.ContainsFunc(projects, belongs):
-		return w.refuseUnderAnotherHost(projects)
+		return false, w.refuseUnderAnotherHost(projects)
 	case slices.ContainsFunc(projects, w.isUnderAnotherHost), slices.ContainsFunc(projects, isIt):
-		return nil
+		return false, nil
 	}
 	// The other backlog may be on the way. Kept after the project is created, it would be lost with a command that is interrupted.
 	return w.storeOf(label).KeepMayBeSecond(w.name() + "/" + label)

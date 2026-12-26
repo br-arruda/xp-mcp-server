@@ -155,3 +155,26 @@ func TestAMachineThatOnlyReceivedTheTwoBacklogsIsNotToldOfThem(t *testing.T) {
 	readBacklog(t, here)
 	checkNotices(t, here)
 }
+
+func TestACreationThatWasRefusedIsNotSaidToHaveCreatedTheProject(t *testing.T) {
+	h := newHosts(t)
+	createProject(t, h.on(t, "there"), "earlier")
+	here := h.on(t, "here")
+	readBacklog(t, here)
+	gittest.Git(t, repository(), "checkout", "--quiet", "--detach")
+	_, err := here.CreateProject(core.NewProject{Label: "sample"})
+	checkRefused(t, "CreateProject(sample)", err, "is not on a branch")
+	gittest.Git(t, repository(), "switch", "--quiet", "-")
+	createProject(t, h.on(t, "there"), "sample")
+	gittest.Git(t, h.checkout, "remote", "set-url", "origin", "git@other.example:acme/repo.git")
+	if _, err := h.on(t, "there").CreateProject(core.NewProject{Label: "feature-a", Separate: true}); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Git(t, h.checkout, "remote", "set-url", "origin", origin)
+
+	synced, err := h.on(t, "here").Sync()
+
+	if err != nil || !slices.Equal(synced.Done, []string{"2 commits arrived from the remote"}) {
+		t.Errorf("Sync() = %q, %v, want only that the two projects arrived", synced.Done, err)
+	}
+}
