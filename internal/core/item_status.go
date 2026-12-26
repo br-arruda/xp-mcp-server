@@ -199,9 +199,9 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 
 func checkHolder(change StatusChange) error {
 	if change.Status != statusInProgress {
-		for name, given := range map[string]string{"agent": change.Agent, "worktree": change.Worktree, "branch": change.Branch} {
-			if given != "" {
-				return ArgumentError{Argument: name, After: " applies only to the change to in_progress"}
+		for _, given := range []struct{ name, value string }{{"agent", change.Agent}, {"worktree", change.Worktree}, {"branch", change.Branch}} {
+			if given.value != "" {
+				return ArgumentError{Argument: given.name, After: " applies only to the change to in_progress"}
 			}
 		}
 	}

@@ -116,6 +116,10 @@ func TestWhoHasAnItemIsGivenOnlyToItsStartAndWithNoPathOfTheMachine(t *testing.T
 		_, err := workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: version, Status: "discarded", Reason: "a", Holder: given})
 		checkRefused(t, "a discard with "+name, err, `the argument "`+name+`" applies only to the change to in_progress`)
 	}
+	for range 20 {
+		_, err := workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: version, Status: "discarded", Reason: "a", Holder: records.Holder{Agent: "a", Worktree: "a", Branch: "a"}})
+		checkRefused(t, "a discard with all three", err, `the argument "agent"`)
+	}
 	checkSameFiles(t, before)
 	if started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", Holder: records.Holder{Agent: " \n", Worktree: " a "}}); started.Holder != (records.Holder{Worktree: "a"}) {
 		t.Errorf("started = %+v, want only the worktree", started)
