@@ -14,7 +14,7 @@ import (
 
 func TestTheSystemSaysTheNameOfEachProcessAndWhoStartedItAlsoWherePSIsWhatTellsIt(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	git, _ := aGitAtWorkIn(t, t.TempDir())
+	git, _ := aGitAtWorkIn(t, gittest.NewCheckout(t, "https://example.com/acme/other.git"))
 	here, started := uint32(os.Getpid()), uint32(git.Process.Pid)
 
 	bySystem, byPS, err := gitstore.RunningNow()

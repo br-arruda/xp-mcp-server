@@ -1,7 +1,6 @@
 package gitstore_test
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,7 +16,7 @@ import (
 func TestOnLinuxTheRefusalNamesOnlyTheGitThatWorksInTheRecordsAndWhoStartedIt(t *testing.T) {
 	store, root := sample(t)
 	here, _ := aGitAtWorkIn(t, root)
-	elsewhere, _ := aGitAtWorkIn(t, t.TempDir())
+	elsewhere, _ := aGitAtWorkIn(t, gittest.NewCheckout(t, "https://example.com/acme/other.git"))
 	gitstore.WaitForGitOnly(t, 0)
 	lock := filepath.Join(root, ".git", "index.lock")
 	leaveLock(t, lock, time.Minute)
@@ -65,6 +64,26 @@ func TestOnLinuxALockThatWasJustTakenIsLeftAlsoWhenItsGitIsNotFound(t *testing.T
 	}
 }
 
+func TestOnLinuxAGitThatEndedAndWasNotWaitedForKeepsNoLock(t *testing.T) {
+	store, root := sample(t)
+	git := exec.Command("git", "--version")
+	git.Dir = root
+	if err := git.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = git.Wait() })
+	stat := fmt.Sprintf("/proc/%d/stat", git.Process.Pid)
+	for until := time.Now().Add(10 * time.Second); !strings.Contains(contentOf(t, stat), "(git) Z "); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatalf("%s has %q, want a git that ended", stat, contentOf(t, stat))
+		}
+	}
+	gitstore.WaitForGitOnly(t, 0)
+	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
+
+	mustWrite(t, store, "change", story, before+"more\n")
+}
+
 func TestOnLinuxAGitThatWorksInAFolderWhoseNameOnlyStartsOrEndsAsTheRecordsIsNotOfThem(t *testing.T) {
 	const root = "/home/a/records"
 	for text, isOf := range map[string]bool{
@@ -88,11 +107,7 @@ func TestOnLinuxTheGitOfAFolderWhoseNameStartsAsTheRecordsKeepsNoLock(t *testing
 	beside := root + "-old"
 	gittest.Git(t, filepath.Dir(root), "init", "--quiet", beside)
 	git := exec.Command("git", "-C", beside, "cat-file", "--batch")
-	input, err := git.StdinPipe()
-	if err := errors.Join(err, git.Start()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = errors.Join(input.Close(), git.Wait()) })
+	putToWork(t, git)
 	gitstore.WaitForGitOnly(t, 0)
 	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
 
@@ -104,11 +119,7 @@ func TestOnLinuxTheVariablesOfAGitAreNotReadToKnowWhereItWorks(t *testing.T) {
 	store, root := sample(t)
 	git := exec.Command("git", "cat-file", "--batch")
 	git.Dir, git.Env = t.TempDir(), append(os.Environ(), "GIT_DIR="+filepath.Join(root, ".git"))
-	input, err := git.StdinPipe()
-	if err := errors.Join(err, git.Start()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = errors.Join(input.Close(), git.Wait()) })
+	putToWork(t, git)
 	gitstore.WaitForGitOnly(t, 0)
 	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
 

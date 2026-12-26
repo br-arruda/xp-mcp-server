@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -384,17 +385,22 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	checkCommits(t, root, "change M "+story, "by a person A sample/it01/notes.md")
 }
 
-// aGitAtWorkIn starts a git that works in the folder and holds no lock, until the function it answers or the end of
-// the test ends it.
+// aGitAtWorkIn starts a git that works in the folder of a repository and holds no lock, until the function it answers or
+// the end of the test.
 func aGitAtWorkIn(t *testing.T, root string) (git *exec.Cmd, end func()) {
 	t.Helper()
 	git = exec.Command("git", "cat-file", "--batch")
 	git.Dir = root
-	input, err := git.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := git.Start(); err != nil {
+	return git, putToWork(t, git)
+}
+
+// putToWork starts a git cat-file --batch and has it answer once, since one that finds no repository ends at once and
+// proves nothing.
+func putToWork(t *testing.T, git *exec.Cmd) (end func()) {
+	t.Helper()
+	input, errOfInput := git.StdinPipe()
+	output, errOfOutput := git.StdoutPipe()
+	if err := errors.Join(errOfInput, errOfOutput, git.Start()); err != nil {
 		t.Fatal(err)
 	}
 	// A git that runs another git, as the one of the PATH on Windows, ends with it only once its input ends.
@@ -403,7 +409,12 @@ func aGitAtWorkIn(t *testing.T, root string) (git *exec.Cmd, end func()) {
 		_ = git.Wait()
 	})
 	t.Cleanup(end)
-	return git, end
+	_, err := io.WriteString(input, "none\n")
+	answer, errOfAnswer := bufio.NewReader(output).ReadString('\n')
+	if err := errors.Join(err, errOfAnswer); err != nil || answer != "none missing\n" {
+		t.Fatalf("%v in %s answered %q (%v), so it is not at work there", git.Args, git.Dir, answer, err)
+	}
+	return end
 }
 
 func TestOnWindowsTheLockIsTakenAwayWhenNoGitRunsWhatEverElseRuns(t *testing.T) {
@@ -411,7 +422,8 @@ func TestOnWindowsTheLockIsTakenAwayWhenNoGitRunsWhatEverElseRuns(t *testing.T) 
 	store, root := sample(t)
 	// Where xp looked at the folder of each git, this one would keep the lock.
 	aGitAtWorkIn(t, root)
-	gitstore.RunningAre(t, map[uint32]string{4: "System", 812: "Code.exe", 990: "git-credential-manager.exe", 1203: "xp.exe"})
+	// The last two are the names that ps gives on macOS to a git that ended and was not waited for.
+	gitstore.RunningAre(t, map[uint32]string{4: "System", 812: "Code.exe", 990: "git-credential-manager.exe", 1203: "xp.exe", 1310: "(git)", 1311: "<defunct>"})
 	gitstore.WaitForGitOnly(t, 100*time.Millisecond)
 	lock := filepath.Join(root, ".git", "index.lock")
 	leaveLock(t, lock, time.Minute)
