@@ -243,7 +243,10 @@ func worksIn(git process, root string) bool {
 	at := filepath.Join("/proc", fmt.Sprint(git.id))
 	folder, _ := os.Readlink(filepath.Join(at, "cwd"))
 	arguments, _ := os.ReadFile(filepath.Join(at, "cmdline"))
-	return folder == root || strings.HasPrefix(folder, root+"/") || names(arguments, root)
+	// The hooks of another project, which run meanwhile, look at a repository apart that is inside this one.
+	checks := filepath.Join(root, ".git", checkFolder)
+	isInside := folder == root || strings.HasPrefix(folder, root+"/") && !strings.HasPrefix(folder, checks)
+	return isInside || names(bytes.ReplaceAll(arguments, []byte(checks), nil), root)
 }
 
 // names tells whether the text has the path of the folder, and not only as a part of the path of another. Any letter that
