@@ -19,13 +19,13 @@ func startedOnDesk(t *testing.T) (checkout string, on func(string)) {
 	mustRun(t, checkout, "create", "iteration", "First")
 	createStory(t, checkout, "One")
 	on("desk")
-	mustRun(t, checkout, "status", "--by", "ana", "1", "in_progress")
+	mustRun(t, checkout, "status", "--by", "ana", "--agent", "writer", "--worktree", "feature-a", "--branch", "feat/a", "1", "in_progress")
 	on("laptop")
 	gittest.ArrivesAtTheNextCommit(t, remote, 1)
 	return checkout, on
 }
 
-const startedOnDeskWarning = `story 1 (project feature-a) was already started on desk, by "ana", at `
+const startedOnDeskWarning = `story 1 (project feature-a) was already started on desk, by "ana", agent "writer", worktree "feature-a", branch "feat/a", at `
 
 func TestStatusTakesWhoHasTheItemAndTheListsShowIt(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
@@ -74,7 +74,7 @@ func TestAProgramReadsInAFieldOfItsOwnThatTheStartIsOfAnotherHost(t *testing.T) 
 			t.Fatalf("xp status --output %s printed %q and %q with exit status %d, want the field already_started and 1", format, stdout, stderr, status)
 		}
 		one, _ := started[0].(map[string]any)
-		if notice, _ := one["notice"].(string); one["started_on"] != "desk" || one["started_by"] != "ana" || !strings.HasPrefix(notice, startedOnDeskWarning) {
+		if notice, _ := one["notice"].(string); one["started_on"] != "desk" || one["started_by"] != "ana" || one["branch"] != "feat/a" || !strings.HasPrefix(notice, startedOnDeskWarning) {
 			t.Errorf("already_started in %s = %v, want who has it", format, one)
 		}
 	}

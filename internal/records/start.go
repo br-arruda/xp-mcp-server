@@ -30,6 +30,7 @@ type work struct {
 	status    string
 	isStarted bool
 	start     Start
+	holder    Holder
 }
 
 // What a person put in progress by hand is started, and nobody is known to have it.
@@ -49,6 +50,7 @@ func workIn(text string) work {
 		return w
 	}
 	w.start = Start{At: fields["started_at"], On: fields["started_on"], By: fields["started_by"]}
+	w.holder = Holder{Agent: fields["agent"], Worktree: fields["worktree"], Branch: fields["branch"]}
 	w.isStarted = w.status == inProgress || w.start != Start{}
 	return w
 }
@@ -57,6 +59,7 @@ func workIn(text string) work {
 // progress no more.
 type Lost struct {
 	Start
+	Holder
 	Became string
 	Here   bool
 	// What this host did, when it was not to start the item: it put it back to pending.
@@ -71,7 +74,7 @@ func LostStart(base, ours, theirs []byte) (lost Lost, isLost bool) {
 	isLost = here.isStartedSince(before) && (other.isStartedSince(before) && other.start != here.start && other.start != Start{} ||
 		here.status == inProgress && other.isOver() && other.status != before.status) ||
 		here.status == pending && other.undoes(here, before)
-	lost.Start = other.start
+	lost.Start, lost.Holder = other.start, other.holder
 	if here.status == pending {
 		lost.Undone = pending
 	}

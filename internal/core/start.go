@@ -68,7 +68,7 @@ func (w Workspace) say(one gitstore.AlreadyStarted) AlreadyStarted {
 			one.Type, one.Number, one.Project, did, one.Became)}
 	}
 	what := "changed on another host when it was started here"
-	if who := startInWords(one.On, one.By, records.Holder{}, "at", one.At); who != "" {
+	if who := startInWords(one.On, one.By, one.Holder, "at", one.At); who != "" {
 		what = "started " + who
 	}
 	return AlreadyStarted{one, fmt.Sprintf("%s %d (project %s) was already %s; %s", one.Type, one.Number, one.Project, what, whatToDo(one))}

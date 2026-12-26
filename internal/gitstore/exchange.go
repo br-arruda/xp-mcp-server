@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 const (
@@ -64,6 +65,7 @@ type AlreadyStarted struct {
 	On      string `json:"started_on,omitempty"`
 	By      string `json:"started_by,omitempty"`
 	At      string `json:"started_at,omitempty"`
+	records.Holder
 	// The status that one of the two hosts gave it since, when it is in progress no more.
 	Became     string `json:"became,omitempty"`
 	BecameHere bool   `json:"became_here,omitempty"`
