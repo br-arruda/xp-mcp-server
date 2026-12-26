@@ -29,6 +29,12 @@ mise hides a release for its first 24 hours; `minimum_release_age_excludes` lift
 
 `xp setup` offers the hooks of the records on Windows as everywhere, and they need [pre-commit](https://pre-commit.com/#install) there too, as with `pip install pre-commit`.
 
+Each file of a release, from the first one after 0.16.1, has an [attestation of GitHub](https://docs.github.com/en/actions/concepts/security/artifact-attestations), which says the commit and the workflow that built it. mise checks it by itself when it installs. For a file downloaded by hand, [`gh`](https://cli.github.com) checks it, and refuses a file that is not as it was built:
+
+```sh
+gh attestation verify <file> --repo br-arruda/xp-mcp-server --source-ref refs/heads/master
+```
+
 To build it from a clone of this repository instead, with Go installed:
 
 ```sh
@@ -467,7 +473,7 @@ A release is cut by GitHub Actions, with no manual step, at every push to `maste
 
 The version and the notes read the commits by two rules. `svu` also raises the version for a breaking mark on any type (`refactor!:`) and for `feat:` or `fix:` anywhere in a subject, while the notes list only the subjects that start with `feat` or `fix`. Such a commit alone cuts a release whose notes hold only the pull requests it brings.
 
-Two jobs make a release. `build`, which cannot write to the repository, computes the version and builds the files from the commit that was checked, with GoReleaser and svu at the version and the checksum that [`mise.lock`](mise.lock) names. `release`, the only job that can write, runs no code of the repository: it compares the digest of what `build` handed over and creates the release with the `gh` of the runner. The runs of the pushes to `master` go one at a time, each in its turn.
+Two jobs make a release. `build`, which cannot write to the repository, computes the version and builds the files from the commit that was checked, with GoReleaser and svu at the version and the checksum that [`mise.lock`](mise.lock) names. `release`, the only job that can write, runs no code of the repository: it compares the digest of what `build` handed over, signs the attestation of each file and creates the release with the `gh` of the runner. The runs of the pushes to `master` go one at a time, each in its turn.
 
 The release brings its tag, so a release that fails leaves no tag: the next push to `master` computes its version from the same tag, the same version or a higher one, and its release contains the commits of the one that failed. When a release fails, run the job `release` again. It publishes what it was handed that has no release yet, and passes over a release of the commit that its run built. When the release of that version is of another commit, published by the run of another push, the job fails and says so: run all the jobs of that run again, and they compute what is left to release.
 
