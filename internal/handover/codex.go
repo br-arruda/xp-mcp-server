@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/samepath"
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -29,7 +31,7 @@ func (m Machine) codex() (Step, bool) {
 	ofThePerson, err := servers.layer(filepath.Join(home, "config.toml"))
 	// Codex reads the file of a project only when the person trusts it, and then over theirs, the nearest file winning
 	// key by key, as https://learn.chatgpt.com/docs/config-file/config-basic says.
-	if err == nil && projectIn(ofThePerson.Projects, m.Repository).TrustLevel == "trusted" {
+	if err == nil && ofThePerson.trusts(m.Repository) {
 		_, err = servers.layer(filepath.Join(m.Repository, ".codex", "config.toml"))
 	}
 	if err != nil {
@@ -60,6 +62,44 @@ type codexConfig struct {
 	Projects map[string]struct {
 		TrustLevel string `toml:"trust_level"`
 	} `toml:"projects"`
+}
+
+// trusts answers by the keys that Codex takes for the repository, as its normalized_project_trust_keys and
+// decision_for_dir do: the path of the checkout with no link in it and then, in a worktree, the one of the main
+// checkout. A key is compared as it is written, so one that goes through a link is of no repository.
+// https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/loader/mod.rs
+func (c codexConfig) trusts(repository string) bool {
+	if repository == "" {
+		return false
+	}
+	checkout := resolved(repository)
+	for _, root := range []string{checkout, mainCheckoutOf(checkout)} {
+		for _, key := range slices.Sorted(maps.Keys(c.Projects)) {
+			if level := c.Projects[key].TrustLevel; level != "" && samepath.Is(key, root) {
+				return level == "trusted"
+			}
+		}
+	}
+	return false
+}
+
+// mainCheckoutOf answers nothing for a checkout that is not a worktree made by git worktree add.
+func mainCheckoutOf(checkout string) string {
+	content, err := os.ReadFile(filepath.Join(checkout, ".git"))
+	folder, isLinked := strings.CutPrefix(strings.TrimSpace(string(content)), "gitdir:")
+	if err != nil || !isLinked {
+		return ""
+	}
+	folder = filepath.FromSlash(strings.TrimSpace(folder))
+	if !filepath.IsAbs(folder) {
+		folder = filepath.Join(checkout, folder)
+	}
+	worktrees := filepath.Dir(folder)
+	common := filepath.Dir(worktrees)
+	if filepath.Base(worktrees) != "worktrees" || filepath.Base(common) != ".git" {
+		return ""
+	}
+	return resolved(filepath.Dir(common))
 }
 
 type codexServers map[string]codexServer
