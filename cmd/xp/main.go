@@ -48,7 +48,7 @@ projects, iterations and items, and a search, with csv or tsv.
   create iteration                       create an open iteration in the project
   create story                           create a pending story in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
   create spike                           create a pending spike in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
-  create bug                             create a pending bug in an iteration, which comes before every story and spike, asking in the same way
+  create bug                             create a pending bug in an iteration, which comes before every story and spike that is not insane, asking in the same way
   edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in your editor
   edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in your editor, or write it from a file
   edit iteration                         open in your editor the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
