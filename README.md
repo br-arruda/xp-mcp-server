@@ -224,7 +224,7 @@ With them, what `xp` writes is checked before it is written. A write that they r
 
 When the line has no secret, write `gitleaks:allow` in it, as in `<!-- gitleaks:allow -->` in a text. A secret in what you changed by hand stops every write of `xp` in that project, and `xp sync`, until it is out of the file; reading goes on. The correction of the markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in a binary file, or in the name of a file or of a project. For rules of your own, commit a `.gitleaks.toml` at the root and accept it: in what `xp` writes, one that is not committed, `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` do not count. The same names beside the code of a spike are only code.
 
-When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and `xp` says why. When it says that they took too long, try again first, since the first run after a download is slower. `xp setup --only hooks` downloads what is missing, and `xp setup --only hooks --decline-hooks` goes on without them.
+When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and `xp` says why. When it says that they took too long, try again: the machine may be busy. `xp setup --only hooks` downloads what is missing, and `xp setup --only hooks --decline-hooks` goes on without them.
 
 ### Editing by hand
 
@@ -387,8 +387,8 @@ A command puts the verb first and the type of record after it: `xp <verb> [type]
 
 ```sh
 xp backlog
-xp backlog --sort status,priority
-xp backlog --sort type,priority
+xp backlog --sort priority
+xp backlog --sort status,iteration,priority
 xp backlog --type spike
 xp check
 xp search sign mail
@@ -399,6 +399,7 @@ xp list items
 xp list stories --iteration 1 --status done
 xp list items --only decisions,result --iteration 1
 xp list items --status done --output csv
+xp list items --sort iteration,priority
 xp list spikes --only findings --closed-since 2026-12-01 --closed-until 2026-12-17
 xp list criteria
 xp list criteria --client
@@ -454,6 +455,8 @@ xp create story  # at a terminal, it asks for each field
 ```
 
 At a terminal, `xp create story`, `xp create spike` and `xp create bug` with nothing after them ask for each field: first what is needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in: `xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and Ctrl+E opens your editor. In the tags, which suggest the ones that the project already has, and in the items that it depends on, typing searches and Enter chooses, or takes back what was chosen; a tag that there is not yet is offered as a new one. The item is shown before it is created, to create it, change something or give up. Ctrl+C, Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
+
+`xp backlog` has a table for each open iteration, in the order in which the items are to be done. With `--sort` it is one table of all of them, with the iteration in a column, sorted by the columns that you name, in the order given: `--sort priority` has first what is `insane`, whatever its iteration. JSON and YAML stay by iteration and state, and are sorted inside each. The lists of items take `--sort` with the same columns, in every `--output`.
 
 `xp search` lists the items that have all the words given, in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, also as a part of another word and whatever the case and the accents, with the first line where one was found. It looks in what is open, unless `--status` gives another status or `all`, and is narrowed by `--type` and `--tag`; the flags come before the words. With `--status all`, `done` or `discarded` the newest iteration comes first, and otherwise the order is the one of the lists.
 

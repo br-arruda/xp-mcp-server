@@ -42,6 +42,16 @@ func waitingForTheDisk() []string {
 	return settings
 }
 
+// waitingForNoDisk is for a repository that is thrown away. The git of Windows waits for each object all the same, unless
+// an older setting says no too, of which the git of the other systems warns.
+func waitingForNoDisk() []string {
+	settings := []string{"-c", "core.fsync=none"}
+	if runtime.GOOS == "windows" {
+		settings = append(settings, "-c", "core.fsyncObjectFiles=false")
+	}
+	return settings
+}
+
 // The cleaning that a commit starts by itself goes on after it, and would hold the lock of xp.
 var withoutCleaning = append(slices.Clone(neutral), "-c", "gc.auto=0", "-c", "maintenance.auto=false")
 
@@ -141,9 +151,17 @@ func (w writer) runWith(variables []string, stdin []byte, args ...string) (strin
 	if !slices.Contains(onlyReads, args[0]) {
 		w.lookAgain()
 	}
-	cmd := program.Command(context.Background(), "git", slices.Concat(withoutCleaning, waitingForTheDisk(), args)...)
-	cmd.Dir = filepath.Join(w.root, w.folder)
-	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)
+	disk := waitingForTheDisk()
+	if w.isThrownAway {
+		disk = waitingForNoDisk()
+	}
+	cmd := program.Command(context.Background(), "git", slices.Concat(withoutCleaning, disk, args)...)
+	root := w.root
+	if w.takesFrom != "" && slices.Contains([]string{"add", "commit", "hash-object"}, args[0]) {
+		root = w.takesFrom
+	}
+	cmd.Dir = filepath.Join(root, w.folder)
+	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+root)...)
 	cmd.Stdin = bytes.NewReader(stdin)
 	tree.HandLock(cmd, w.lock)
 	return runCommand(cmd, args[0])

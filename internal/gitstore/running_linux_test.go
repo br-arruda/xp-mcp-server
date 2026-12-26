@@ -11,6 +11,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
 func TestOnLinuxTheRefusalNamesOnlyTheGitThatWorksInTheRecordsAndWhoStartedIt(t *testing.T) {
@@ -126,4 +127,35 @@ func TestOnLinuxTheVariablesOfAGitAreNotReadToKnowWhereItWorks(t *testing.T) {
 	if err := write(store, "change", story, before+"more\n"); err != nil {
 		t.Errorf("Write() error = %v, want the git that only a variable ties to the records not found", err)
 	}
+}
+
+func TestOnLinuxAGitThatTheHooksOfAnotherProjectStartedKeepsNoLockOfTheRecords(t *testing.T) {
+	store, root, preCommit := twoProjects(t)
+	inTheHooks, done := make(chan string), make(chan struct{})
+	inTheFirstHooks(t, preCommit, func(call *standin.Call) {
+		inTheHooks <- call.Dir
+		<-done
+	})
+	ofOther := make(chan error, 1)
+	go func() { ofOther <- writeIn(store, "other", "other", storyOfOther, before+"other\n") }()
+	// By its folder, and by its arguments alone.
+	check := <-inTheHooks
+	aGitAtWorkIn(t, check)
+	elsewhere := exec.Command("git", "-C", check, "cat-file", "--batch")
+	elsewhere.Dir = t.TempDir()
+	putToWork(t, elsewhere)
+	gitstore.WaitForGitOnly(t, 0)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, time.Minute)
+
+	err := write(store.WithHooks(false), "change", story, before+"more\n")
+
+	if err != nil {
+		t.Errorf("Write() error = %v, want the lock that a killed git left taken away", err)
+	}
+	close(done)
+	if err := <-ofOther; err != nil {
+		t.Errorf("the write whose hooks ran: %v", err)
+	}
+	checkCommits(t, root, "other M "+storyOfOther, "change M "+story)
 }

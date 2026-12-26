@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -364,6 +365,9 @@ func WebAddress(remote, sha string) string {
 // what it wrote goes with the other, or with the next; only who asked for the step waits for it, as long
 // as for the lock of the records.
 func (s Store) networkLock(wait bool) (*os.File, error) {
+	if err := os.MkdirAll(s.git(), 0o700); err != nil {
+		return nil, inuse.Refused(s.git(), err)
+	}
 	file, err := os.OpenFile(filepath.Join(s.git(), networkFile), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,53 @@ func TestTheBacklogIsATableForEachOpenIterationWithHowManyAreDoneOfTheTotal(t *t
 	}
 }
 
+func TestASortedBacklogIsOneTableOfTheOpenIterationsWithWhatIsSaidOfTheItemsBelowIt(t *testing.T) {
+	inZone(t, -3)
+	backlog := core.Backlog{Project: "feature-a", Problems: []string{"a file to correct"}, Iterations: []core.BacklogIteration{
+		{Number: 1, Title: "First", OpenItems: 2, Ready: []core.BacklogItem{{ItemLine: core.ItemLine{Number: 1, State: "ready", Title: "One"}, Iteration: 1}},
+			Blocked: []core.BacklogItem{{ItemLine: core.ItemLine{Number: 3, State: "blocked", Title: "Three", Blocked: "No server"}, Iteration: 1, Priority: "low"}}},
+		{Number: 2, Title: "Second", OpenItems: 1, InProgress: []core.BacklogItem{
+			{ItemLine: core.ItemLine{Number: 2, State: "in_progress", Title: "Two"}, Iteration: 2, Priority: "insane", CreatedAt: "2026-12-16"}}},
+		{Number: 3, Title: "Nothing open", DoneItems: 1},
+	}}
+	var order sortOrder
+	if err := order.Set("priority"); err != nil {
+		t.Fatal(err)
+	}
+	var out, empty strings.Builder
+
+	if err := errors.Join(writeBacklog(&out, backlog, order, "", nil), writeBacklog(&empty, core.Backlog{Project: "feature-a", Iterations: backlog.Iterations[2:]}, order, "", nil)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := `# Project feature-a
+
+| NUMBER | TYPE | ITERATION | PRIORITY | STATUS      | ESTIMATE | CREATED    | TITLE | NEEDS |
+| ------ | ---- | --------- | -------- | ----------- | -------- | ---------- | ----- | ----- |
+| 2      | S    | 2         | insane   | in progress | -        | 2026-12-16 | Two   |       |
+| 1      | S    | 1         | normal   | ready       | -        | -          | One   |       |
+| 3      | S    | 1         | low      | blocked     | -        | -          | Three |       |
+
+**In progress:**
+
+- 2: nobody is known to have it
+
+**Blocked:**
+
+- 3: No server
+
+**To correct by hand:**
+
+- a file to correct
+`
+	if out.String() != want {
+		t.Errorf("writeBacklog() sorted by priority printed\n%s\nwant\n%s", out.String(), want)
+	}
+	if want := "# Project feature-a\n\nThere is no open item in this project.\n"; empty.String() != want {
+		t.Errorf("writeBacklog() sorted, with no open item, printed %q, want %q", empty.String(), want)
+	}
+}
+
 func TestABacklogWithoutOpenIterationsSaysSo(t *testing.T) {
 	var out strings.Builder
 
@@ -171,7 +219,7 @@ func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *tes
 	}
 	for _, given := range []string{"kind", "status,", ""} {
 		var order sortOrder
-		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, type, priority, status, estimate, created, title, needs or tags") {
+		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, type, iteration, priority, status, estimate, created, title, needs or tags") {
 			t.Errorf("sorting by %q error = %v, want the accepted names", given, err)
 		}
 	}
