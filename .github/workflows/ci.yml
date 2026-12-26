@@ -675,7 +675,12 @@ jobs:
             mkdir ($folder | path join assets)
             # The files that its checksums name: a tag from before Windows was released has no zip.
             let checksums = ls dist/*_checksums.txt | get name
-            let files = $checksums | each {|file| open --raw $file | lines | parse --regex '^\S+\s+(?<name>.+)$' | get name } | flatten
+            let sums = $checksums | each {|file| open --raw $file | lines } | flatten
+            let files = $sums | parse --regex '^\S+\s+(?<name>.+)$' | get name
+            # parse leaves out what does not match, and the release would go out without that file.
+            if ($files | is-empty) or ($files | length) != ($sums | length) {
+              error make {msg: $"($checksums | str join ', ') does not name a file in each line"}
+            }
             mv ...($files | each {|name| $"dist/($name)" }) ...$checksums ($folder | path join assets)
             mv dist/CHANGELOG.md ($folder | path join changelog.md)
             git rev-parse HEAD | save ($folder | path join commit)
