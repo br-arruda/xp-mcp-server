@@ -289,10 +289,13 @@ jobs:
       # gives a package when none is said, with no test that hung. The limit and the profile are given with no `=`:
       # PowerShell breaks in two, at its first dot, an argument that starts with a dash. go says why a test was skipped
       # only in its JSON, which is kept whole for the step after this one; what it says of each package is printed.
+      # The coverage is counted as on Linux, for the reason that `mise.toml` gives. The price is in the part `rest`: a
+      # change to any package that it runs or imports makes all of it run again, and not only the packages that import
+      # that one. The other parts, of one package each, take from the cache what they would without it.
       - &the-tests
         name: The tests
         run: |
-          go test -json -timeout 30m -coverprofile part.out @($env:TESTS -split ' ') |
+          go test -json -timeout 30m -coverpkg ./... -coverprofile part.out @($env:TESTS -split ' ') |
             Tee-Object -FilePath tests.json |
             ForEach-Object {
               $line = $_
@@ -363,7 +366,7 @@ jobs:
       - name: The same tests again, from the cache of go
         timeout-minutes: 5
         run: |
-          $said = go test -json -timeout 30m -coverprofile again.out @($env:TESTS -split ' ')
+          $said = go test -json -timeout 30m -coverpkg ./... -coverprofile again.out @($env:TESTS -split ' ')
           $failed = $LASTEXITCODE
           $packages = $said | ForEach-Object {
             try {
