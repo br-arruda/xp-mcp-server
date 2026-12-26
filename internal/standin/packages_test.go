@@ -18,8 +18,8 @@ var mainWithAHome = regexp.MustCompile(`(?s)\nfunc TestMain\(.*standin\.(Main|Du
 
 func TestEveryPackageWhoseTestsCanStartAProgramRunsThemInAHomeMadeUp(t *testing.T) {
 	for _, system := range []string{"linux", "darwin", "windows"} {
-		list := standin.Go("list", "-test", "-json=ForTest,Dir,GoFiles,Deps", "./...")
-		list.Dir = filepath.Join("..", "..")
+		// From the root of the repository go would run this test again whenever a file is created there, as the CI does.
+		list := standin.Go("list", "-test", "-json=ForTest,Dir,GoFiles,Deps", "github.com/br-arruda/xp-mcp-server/...")
 		list.Env = append(slices.Clone(list.Env), "GOOS="+system)
 		var said strings.Builder
 		list.Stderr = &said
