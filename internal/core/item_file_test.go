@@ -77,7 +77,7 @@ func TestWhatIsWrongInTheFileOfAnItemIsToldWithItsLineAndNothingIsWritten(t *tes
 	read := readFile(t, workspace, "1")
 	before := files(t)
 	for _, wrong := range []struct{ old, replacement, says string }{
-		{"title: Story\n", "title: Story\npriority: urgent\npoints: 4\n", "line 3: the field \"priority\" is \"urgent\"; write high, normal or low\n" +
+		{"title: Story\n", "title: Story\npriority: urgent\npoints: 4\n", "line 3: the field \"priority\" is \"urgent\"; write insane, high, normal or low\n" +
 			"line 4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21"},
 		{"title: Story\n", "title: [\n", "this line is not valid YAML"},
 		{"title: Story\n", "title:\n", `line 2: the field "title" is empty`},

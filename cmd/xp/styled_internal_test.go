@@ -133,6 +133,16 @@ func TestOnlyTheTitleOfATableShrinksAndWhereItDoesNotFitEachRowIsInLines(t *test
 	}
 }
 
+func TestATableShowsInsaneApartFromHigh(t *testing.T) {
+	got := styledIn(t, 80, "| NUMBER | PRIORITY |\n|---|---|\n| 1 | insane |\n| 2 | high |\n")
+
+	for _, colored := range []string{"\x1b[1;31minsane", "\x1b[31mhigh"} {
+		if !strings.Contains(got, colored) {
+			t.Errorf("the table is %q, want %q in it", got, colored)
+		}
+	}
+}
+
 func TestATableOfAnotherKindShrinksItsWidestColumnsAndKeepsItsAddressesWhole(t *testing.T) {
 	const measures = "| Way | Time | Where |\n|---|---|---|\n| An index by the day on which a book is due | 12 ms | %s |\n"
 	const want = `

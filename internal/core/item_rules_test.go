@@ -27,7 +27,7 @@ func TestTheRulesOfANewItemCheckOneFieldWithTheRefusalsOfItsCreation(t *testing.
 			"heading of level 2":                                   func(i *core.NewItem) { i.AcceptanceCriteria = "a\n## b" },
 			"only the person can validate":                         func(i *core.NewItem) { i.AcceptanceCriteria = "- [x] (client) a" },
 			"write 1, 2, 3, 5, 8, 13 or 21":                        func(i *core.NewItem) { i.Points = 4 },
-			"write high, normal or low":                            func(i *core.NewItem) { i.Priority = "urgent" },
+			"write insane, high, normal or low":                    func(i *core.NewItem) { i.Priority = "urgent" },
 			"goes only to an open iteration":                       func(i *core.NewItem) { i.Iteration = "1" },
 			`the story is missing the field "iteration"`:           func(i *core.NewItem) { i.Iteration = "" },
 			`"x" is not the number of a story`:                     func(i *core.NewItem) { i.DependsOn = []string{"x"} },

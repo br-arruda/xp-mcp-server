@@ -36,7 +36,7 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAtItsCreationAndChangedLater(t
 	}
 	before := files(t)
 	for says, fields := range map[string]map[string]any{
-		"write high, normal or low":                      {"priority": "urgent"},
+		"write insane, high, normal or low":              {"priority": "urgent"},
 		`"x" is not the number of a story, spike or bug`: {"depends_on": []string{"x"}},
 		"the story 2 cannot depend on itself":            {"depends_on": []string{"2"}},
 		`the field "depends_on" must be a list of numbe`: {"depends_on": 3},

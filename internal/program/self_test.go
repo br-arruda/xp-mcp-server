@@ -22,7 +22,7 @@ func release(t *testing.T, path, version, calls string) {
 		if err := os.WriteFile(calls, append(before, "asked\n"...), 0o600); err != nil {
 			t.Error(err)
 		}
-		call.Say("xp " + version + ", which writes the records up to model 2\n")
+		call.Say("xp " + version + ", which writes the records up to model 3\n")
 		return standin.Exit(0)
 	})
 	// As an installation does: a running binary cannot be written over, only replaced.

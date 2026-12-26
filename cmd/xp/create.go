@@ -208,7 +208,7 @@ func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 }
 
 func commonFlags(flags *flag.FlagSet, fields map[string]any) {
-	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
+	textFlag(flags, fields, "priority", "priority", "insane, high, normal or low; without it, normal")
 	wordsFlag(flags, fields, "depends-on", "depends_on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`)
 	textFlag(flags, fields, "theme", "theme", "theme the item belongs to")
 	flags.Func("tags", `all the tags of the item, words to find it by, between commas, such as "cli,docs"; xp writes them in lower case, each once`, func(value string) error {

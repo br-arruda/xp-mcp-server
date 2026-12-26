@@ -166,7 +166,7 @@ func TestTheServerAnnouncesTheBuildItWasGivenAndSaysItInItsInstructions(t *testi
 	if info.Name != "xp" || info.Version != "0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)" {
 		t.Errorf("the server announced %+v, want xp with the build it was given", info)
 	}
-	instructions, want := session.InitializeResult().Instructions, "Version of this server: 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 2. "
+	instructions, want := session.InitializeResult().Instructions, "Version of this server: 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 3. "
 	if !strings.HasPrefix(instructions, want) {
 		t.Errorf("the instructions are %q, want them to start with %q", instructions, want)
 	}

@@ -22,6 +22,8 @@ const (
 	dependsOn     = "depends_on"
 	tagsField     = "tags"
 	blocked       = "blocked"
+
+	insane = "insane"
 )
 
 var englishSections = map[string]string{
@@ -82,7 +84,7 @@ func (n need) holds(values map[string]string, prefix string) bool {
 var itemFields = []field{
 	{name: "title", needed: always},
 	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded", "deleted")},
-	{name: "priority", correct: oneOf("high", "normal", "low")},
+	{name: "priority", correct: oneOf(insane, "high", "normal", "low")},
 	{name: dependsOn, numbers: true},
 	{name: "created_at", correct: aDate},
 	{name: "updated_at", correct: aDate},

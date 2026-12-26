@@ -52,6 +52,16 @@ func TestWhatIsInProgressComesFirstThenWhatIsReadyThenWhatWaitsEachByItsPriority
 	checkOrder(t, workspace, "2, 7, 3, 5, 4, 10, 6[2], 8[6]", "")
 }
 
+func TestInsaneComesBeforeHighAndIsTheNext(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "high", "insane", "low")
+
+	checkOrder(t, workspace, "3, 2, 1, 4", "")
+	if next := readBacklog(t, workspace).Next; next != 3 {
+		t.Errorf("next = %d, want 3", next)
+	}
+}
+
 func TestAnItemThatWaitsComesAfterThoseItWaitsForWhateverTheirPriorities(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "2", "")
