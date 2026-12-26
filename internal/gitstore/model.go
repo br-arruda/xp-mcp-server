@@ -151,6 +151,9 @@ func (w writer) needsModelByHand(wanted records.ModelMark) (bool, error) {
 func modelOf(read records.Project, paths []string, hadTheme map[int]bool) int {
 	var items []records.Item
 	version := records.FirstModel.Version
+	if slices.Contains(paths, read.Path) {
+		version = read.Settings.Model()
+	}
 	for _, iteration := range read.Iterations {
 		for _, item := range iteration.Items {
 			if !slices.Contains(paths, item.Path) {
@@ -158,7 +161,7 @@ func modelOf(read records.Project, paths []string, hadTheme map[int]bool) int {
 			}
 			items = append(items, item)
 			if hadTheme[item.Number] && item.Theme == "" {
-				version = records.ModelWithoutThemes
+				version = max(version, records.ModelWithoutThemes)
 			}
 		}
 	}

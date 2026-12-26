@@ -55,6 +55,9 @@ func modelOf(project records.Project, change gitstore.Change) records.ModelMark 
 		hadTheme[held.Number] = held.Theme != ""
 	}
 	for _, file := range change.Files {
+		if file.Path == project.Path {
+			version = max(version, project.SettingsWith(file.Content).Model())
+		}
 		if itemType, number, isItem := records.ItemOf(file.Path); isItem {
 			written := project.ItemWith(records.Item{Path: file.Path, Type: itemType, Number: number}, file.Content)
 			items = append(items, written)

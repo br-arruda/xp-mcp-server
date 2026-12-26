@@ -39,18 +39,21 @@ func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputForm
 	flags.StringVar(&change.Storage, "storage", "", "where the artifact lives: repository or local")
 	flags.StringVar(&change.Path, "path", "", "relative to the root of the repository, or to the folder of the project among the records when the storage is local; the spikes take none when it is local")
 	flags.StringVar(&change.LanguageMode, "mode", "", "the language of the records: repository for the predominant language of the "+
-		"repository, user for the language of the user, fixed for the one named with --language")
+		"repository, user for the language of the user, fixed for the one named with --language; or, of the worktrees, used when several writers may work at once, each in a git worktree of its own, or none")
 	flags.StringVar(&change.Language, "language", "", "the name of the language, only with --mode fixed; kept as written")
 	flags.StringVar(&change.Heading, "heading", "", "the text of the heading a section has in the files, without the marks")
 	return project, output, change, programsFlag(flags)
 }
 
-const languageArgument = "language"
+const (
+	languageArgument  = "language"
+	worktreesArgument = "worktrees"
+)
 
 func editSettings(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit settings", flag.ContinueOnError)
 	project, output, change, programs := editSettingsFlags(flags)
-	arguments := []string{"<artifact>|language|<section>"}
+	arguments := []string{"<artifact>|language|worktrees|<section>"}
 	if err := parseFlags(flags, args, arguments); err != nil {
 		return err
 	}
@@ -61,7 +64,7 @@ func editSettings(args []string, stdout io.Writer) error {
 		return confirmPrograms(programs, *output, stdout)
 	}
 	if flags.NArg() == 0 {
-		return misuse{"needs <artifact> with --storage and --path, language with --mode, or <section> with --heading, or --program alone"}
+		return misuse{"needs <artifact> with --storage and --path, language or worktrees with --mode, or <section> with --heading, or --program alone"}
 	}
 	if err := checkCount(flags.Args(), arguments); err != nil {
 		return err
@@ -71,6 +74,11 @@ func editSettings(args []string, stdout io.Writer) error {
 		if change.Storage != "" || change.Path != "" || change.Heading != "" {
 			return misuse{"language takes --mode, and --language when the mode is fixed, and no other flag"}
 		}
+	case flags.Arg(0) == worktreesArgument:
+		if *change != (core.SettingsChange{LanguageMode: change.LanguageMode}) || change.LanguageMode == "" {
+			return misuse{"worktrees takes --mode, used or none, and no other flag"}
+		}
+		change.Worktrees, change.LanguageMode = change.LanguageMode, ""
 	case change.Heading != "":
 		change.Section = flags.Arg(0)
 	default:
@@ -127,6 +135,7 @@ func writeSettings(w io.Writer, settings core.Settings) error {
 	}
 	out.printf("\n")
 	out.field("Language of the records", language)
+	out.field("Worktrees", settings.Worktrees)
 	for _, section := range slices.Sorted(maps.Keys(settings.Sections)) {
 		headings = append(headings, []string{section, settings.Sections[section]})
 	}

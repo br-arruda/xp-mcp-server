@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +41,8 @@ type Settings struct {
 	Records  string        `json:"records"`
 	Storage  []Destination `json:"storage"`
 	Language Language      `json:"language"`
+	// Whether several writers may work at once, each in a worktree of its own.
+	Worktrees string `json:"worktrees"`
 	// The heading of each section, by the name xp gives to it.
 	Sections map[string]string `json:"sections,omitempty"`
 	Problems []string          `json:"problems,omitempty"`
@@ -70,6 +73,10 @@ const (
 	languageRepository = "repository"
 	languageUser       = "user"
 	languageFixed      = "fixed"
+
+	worktreesUsed  = "used"
+	worktreesNone  = "none"
+	worktreesField = "worktrees"
 )
 
 var defaultStorage = []Destination{
@@ -120,7 +127,8 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	held := project.Settings
 	settings := Settings{
 		Project: project.Label, Sections: held.Sections,
-		Language: Language{Mode: held.Language.Mode, Language: held.Language.Language},
+		Language:  Language{Mode: held.Language.Mode, Language: held.Language.Language},
+		Worktrees: cmp.Or(held.Worktrees, worktreesUsed),
 	}
 	if settings.Language.Mode == "" {
 		settings.Language.Mode = languageRepository
@@ -177,6 +185,7 @@ type SettingsChange struct {
 	Language     string
 	Section      string
 	Heading      string
+	Worktrees    string
 	Version      string
 }
 
@@ -211,6 +220,8 @@ func (d *draft) changeSettings(change SettingsChange) error {
 	switch {
 	case change.changesLanguage():
 		return d.edit(d.project.Path, records.SetField("language", records.Language{Mode: change.LanguageMode, Language: change.Language}))
+	case change.Worktrees != "":
+		return d.edit(d.project.Path, records.SetField(worktreesField, change.Worktrees))
 	case change.changesStorage():
 		storage := maps.Clone(held.Storage)
 		storage[change.Artifact] = records.Destination{Storage: change.Storage, Path: change.Path}
@@ -267,14 +278,19 @@ func (change SettingsChange) changesSection() bool {
 
 func (change SettingsChange) refuseUnaccepted() error {
 	const one = "give one change: an artifact with its storage and its path, or the language mode, with the language when the mode is fixed, " +
-		"or a section with its heading"
-	switch kinds := [3]bool{change.changesStorage(), change.changesLanguage(), change.changesSection()}; kinds {
-	case [3]bool{true, false, false}:
+		"or the worktrees, or a section with its heading"
+	switch kinds := [4]bool{change.changesStorage(), change.changesLanguage(), change.changesSection(), change.Worktrees != ""}; kinds {
+	case [4]bool{true, false, false, false}:
 		return change.refuseUnacceptedStorage()
-	case [3]bool{false, true, false}:
+	case [4]bool{false, true, false, false}:
 		return change.refuseUnacceptedLanguage()
-	case [3]bool{false, false, true}:
+	case [4]bool{false, false, true, false}:
 		return change.refuseUnacceptedSection()
+	case [4]bool{false, false, false, true}:
+		if change.Worktrees != worktreesUsed && change.Worktrees != worktreesNone {
+			return fmt.Errorf("the worktrees %q are not one of %s, %s", change.Worktrees, worktreesUsed, worktreesNone)
+		}
+		return nil
 	default:
 		return errors.New(one)
 	}

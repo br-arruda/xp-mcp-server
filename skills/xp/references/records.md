@@ -46,7 +46,7 @@ After creating a project, before any other decision, follow "Whether the project
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`, what goes in sequence and what can go in parallel. `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
 - `read_text` brings all the text of an item or an iteration (`type: iteration`), the sections again included. Read it only for the other prose, such as notes or a review, or to replace the text.
-- `read_settings` answers where the artifacts live and the language of the records; see below.
+- `read_settings` answers where the artifacts live, the language of the records and whether the work uses worktrees; see below.
 
 Anyone may change a record at any time: read it again before relying on it.
 
@@ -149,6 +149,10 @@ When a repository accepts no methodology file, set `project_document`, `decision
 - `fixed`: the one named in `language`.
 
 Change it, with `change_settings`, only when the user asks; do not translate what exists. With the user, always speak the user's language, and leave the program's own words as they are.
+
+## Worktrees
+
+`read_settings` answers `worktrees`: `used`, the default, when several writers may work at once, each in a git worktree of its own ([navigator.md](navigator.md)), or `none`. Set it to `none`, with `change_settings`, when the user says that the project uses none.
 
 ## For the person at the terminal
 

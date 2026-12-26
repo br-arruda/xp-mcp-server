@@ -162,6 +162,7 @@ var projectSchema = schema{
 			{name: "contracts", fields: destinationFields},
 			{name: "spikes", fields: spikesFields},
 		}},
+		{name: "worktrees", correct: oneOf("used", "none")},
 		{name: sectionsField, fields: []field{
 			{name: acceptanceCriteria}, {name: evidence}, {name: uncertainties}, {name: findings}, {name: rootCause}, {name: decisions}, {name: result},
 		}},

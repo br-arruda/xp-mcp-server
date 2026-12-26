@@ -96,7 +96,17 @@ func (p Project) Model() int {
 	for _, iteration := range p.Iterations {
 		items = append(items, iteration.Items...)
 	}
-	return ModelOf(items...)
+	return max(p.Settings.Model(), ModelOf(items...))
+}
+
+const modelWithWorktrees = 3
+
+// Model answers the version of the model that brought what the settings say.
+func (s Settings) Model() int {
+	if s.Worktrees != "" {
+		return modelWithWorktrees
+	}
+	return FirstModel.Version
 }
 
 // Newer says that the records are of a model that this xp only reads.

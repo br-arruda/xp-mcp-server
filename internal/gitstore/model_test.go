@@ -277,6 +277,15 @@ func TestAChangeByHandThatUsesALaterModelRaisesTheRecordsToItInItsCommit(t *test
 	checkStatus(t, root, "")
 }
 
+func TestASettingByHandThatALaterModelBroughtRaisesTheRecordsToIt(t *testing.T) {
+	store, root := sample(t)
+	byHand(t, root, "sample/project.md", "---\nworktrees: none\n---\n")
+
+	mustWrite(t, store, "another", "sample/it01/S002.md", before)
+
+	checkModel(t, root, "3\n")
+}
+
 func TestAThemeThatBecameATagByHandRaisesTheRecordsInItsCommit(t *testing.T) {
 	const second = "sample/it02/S001.md"
 	themed := strings.Replace(before, "\ntitle: ", "\ntheme: CLI\ntitle: ", 1)
