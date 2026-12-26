@@ -10,7 +10,7 @@ A file in the folder that is not of a record is never committed by xp, except th
 
 ## What was recorded is on the disk
 
-When xp says that a change was recorded, it is on the disk, so that a power cut does not lose it. The git that writes the records, exchanges them or cleans after a write is told to wait for the disk for the objects and for the references (`core.fsync=committed,reference`). On macOS git does not wait unless it is told how, so there alone it is also told `core.fsyncMethod=fsync`; on Linux and Windows that is what it does by itself.
+When xp says that a change was recorded, it is on the disk, so that a power cut does not lose it. The git that writes the records, exchanges them or cleans after a write is told to wait for the disk for the objects and for the references (`core.fsync=committed,reference`). On macOS git does not wait unless it is told how, so there alone it is also told `core.fsyncMethod=fsync`; on Linux and Windows that is what it does by itself. In the folder where the hooks look at a change ([how](hooks.md#how-a-write-goes-through-the-hooks)), which is thrown away, git waits for none (`core.fsync=none`): on one Linux machine that was 16 of the 24 waits of a write.
 
 `batch`, which waits once for all the loose objects of an operation, was not adopted: [the documentation of git](https://github.com/git/git/blob/v2.55.0/Documentation/config/core.adoc?plain=1#L689-L704) says that on macOS it is as safe on HFS+ and APFS alone, and the folder of the records may be on another disk.
 

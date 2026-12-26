@@ -188,6 +188,8 @@ type writer struct {
 	// The records that the person ignores and that the write changes; the others stay ignored.
 	ignored map[string]bool
 	sight   *sight
+	// Nothing in this repository outlasts the command.
+	isThrownAway bool
 }
 
 // sight is what one git status said of the whole repository. Until xp changes something in it, it answers for each

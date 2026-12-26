@@ -141,7 +141,11 @@ func (w writer) runWith(variables []string, stdin []byte, args ...string) (strin
 	if !slices.Contains(onlyReads, args[0]) {
 		w.lookAgain()
 	}
-	cmd := program.Command(context.Background(), "git", slices.Concat(withoutCleaning, waitingForTheDisk(), args)...)
+	disk := waitingForTheDisk()
+	if w.isThrownAway {
+		disk = []string{"-c", "core.fsync=none"}
+	}
+	cmd := program.Command(context.Background(), "git", slices.Concat(withoutCleaning, disk, args)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)
 	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)
 	cmd.Stdin = bytes.NewReader(stdin)

@@ -104,7 +104,7 @@ func (w writer) check(files []checked) (corrected map[string][]byte, err error) 
 			files[n].file += asData
 		}
 	}
-	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock, hooks: w.hooks}
+	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock, hooks: w.hooks, isThrownAway: true}
 	defer func() { err = errors.Join(err, os.RemoveAll(room.root)) }()
 	if err := w.furnish(room, files); err != nil {
 		return nil, err
