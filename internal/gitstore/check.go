@@ -19,11 +19,12 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
-// hooksLimit is for all the times that the hooks run in one write. It counts only the time that they run, so that the
-// rest of a write on a slow machine is not counted as theirs; hooks that are themselves slower than it are still
-// refused, with the advice to try again. Another write of the project gives up after lockLimit, which has to be at
-// least this and gitLimit together, because a git of the person may be waited for before the hooks run. It is exactly
-// that, with no margin for what else is done, nor for the wait of the first write for its own turn.
+// hooksLimit is for all the times that the hooks run while the lock of the records is held once, and for each time that a
+// write lets go of it for them. It counts only the time that they run, so that the rest of a write on a slow machine is
+// not counted as theirs; hooks that are themselves slower than it are still refused, with the advice to try again. What
+// waits for the lock of the records gives up after lockLimit, which has to be at least this and gitLimit together,
+// because a git of the person may be waited for before the hooks run. It is exactly that, with no margin for what else is
+// done under the lock.
 var hooksLimit = 20 * time.Second
 
 const checkFolder = "xp-check"
@@ -103,7 +104,12 @@ func (w writer) check(files []checked) (corrected map[string][]byte, err error) 
 	}
 	asked := &question{files, atRoot}
 	if w.apart != nil {
-		return w.apart.answerTo(asked)
+		if known, isKnown := w.apart.answerTo(asked); isKnown {
+			return known.corrected, known.err
+		}
+		if !w.apart.isOver {
+			return nil, asked
+		}
 	}
 	return w.askHooks(asked, checkFolder, w.lock)
 }
@@ -279,6 +285,7 @@ func (w writer) runHooks(files []checked, skip ...string) error {
 }
 
 func (w writer) runHooksOnce(skip []string) ([]failure, error) {
+	isFirst := !w.hooks.used
 	ctx, stop := w.hooks.spend()
 	defer stop()
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
@@ -296,6 +303,9 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 	err := tree.Run(cmd, tree.Kill)
 	if err == nil {
 		return nil, nil
+	}
+	if ctx.Err() != nil && !isFirst {
+		return nil, couldNotRun(fmt.Sprintf("pre-commit ended each time before, and this time did not end in what was left of the %v that all the times have together; try again first, since a busy machine makes them slower", hooksLimit))
 	}
 	if ctx.Err() != nil {
 		return nil, couldNotRun(fmt.Sprintf("pre-commit did not end in the %v that a write has for all of it; try again first, since the first run after a download is slower", hooksLimit))

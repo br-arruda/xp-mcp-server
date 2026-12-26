@@ -53,17 +53,26 @@ func (s Store) writeApart(project string, plan func(fs.FS) (Change, error), answ
 	if err := os.RemoveAll(s.git(w.apart.folder)); err != nil {
 		return err
 	}
-	for range 10 {
-		err = w.underTheLock(func(w writer) error { return w.writeAndAnswer(project, plan, answer) })
+	act := func(w writer) error { return w.writeAndAnswer(project, plan, answer) }
+	for range runsApart {
+		err = w.underTheLock(act)
 		asked, isAsked := errors.AsType[*question](err)
 		if _, half := errors.AsType[halfUndone](err); half || !isAsked {
 			return err
 		}
+		w.hooks = newAllowance(hooksLimit)
 		corrected, err := w.askHooks(asked, w.apart.folder, mine)
 		w.apart.answers = append(w.apart.answers, answered{asked, corrected, err})
 	}
-	return errChangedMeanwhile
+	w.apart.isOver = true
+	w.hooks = newAllowance(hooksLimit)
+	return w.underTheLock(act)
 }
+
+// runsApart is how many times the hooks run with the others going on. A write needs two when something was changed by
+// hand before it, and two more for one save meanwhile. Who saves more often than that would have the write go on for
+// ever, so the hooks then run under the lock of the records.
+const runsApart = 4
 
 // ofProject names what is of one project in the folder of git. Its path is not in the name, which would be too long, or
 // one that a system does not allow.
@@ -78,6 +87,8 @@ type apart struct {
 	folder  string
 	answers []answered
 	planned *planned
+	// What was not answered yet is asked under the lock of the records.
+	isOver bool
 }
 
 // question is what the hooks have to say before the write goes on. As an error it takes the write out of the lock of the
@@ -102,13 +113,13 @@ type answered struct {
 }
 
 // answerTo answers only what the hooks said of these very texts, so that what is recorded is what they saw.
-func (a *apart) answerTo(asked *question) (corrected map[string][]byte, err error) {
+func (a *apart) answerTo(asked *question) (known answered, isKnown bool) {
 	for _, known := range a.answers {
 		if known.is(asked) {
-			return known.corrected, known.err
+			return known, true
 		}
 	}
-	return nil, asked
+	return answered{}, false
 }
 
 // planned is a change that waits for the hooks, and what it was made from. The plan is not asked again for the same,

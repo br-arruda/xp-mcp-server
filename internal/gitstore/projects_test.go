@@ -18,6 +18,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
+	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 const (
@@ -122,7 +123,7 @@ func TestInTheSameProjectAWriteWaitsForTheWholeOfTheOneBeforeItAndIsToldOfIt(t *
 
 	err := store.Doing("xp edit").Write("sample", appendTo(story, "first", &atomic.Int32{}), noAnswer)
 
-	checkRefusal(t, refused, fmt.Sprintf("process %d (xp edit in acme/repo/sample) has held the lock of the records in %s since ", os.Getpid(), root))
+	checkRefusal(t, refused, fmt.Sprintf("process %d (xp edit in acme/repo/sample) has held the lock of the project acme/repo/sample in %s since ", os.Getpid(), root))
 	if asked.Load() != 0 {
 		t.Error("the write that waited looked at the records before the one before it ended")
 	}
@@ -251,6 +252,34 @@ func TestWhatChangesWhileTheHooksRunIsNeitherLostNorWrittenOver(t *testing.T) {
 			checkNoCheckIsLeft(t, root)
 		})
 	}
+}
+
+func TestAWriteIsDoneWhileAPersonSavesAnotherRecordOfTheProjectDuringEveryRunOfTheHooks(t *testing.T) {
+	store, root, preCommit := twoProjects(t)
+	mustWrite(t, store.WithHooks(false), "create", secondStory, before)
+	gitstore.HooksTakeOnly(t, 5000)
+	var saves, asked atomic.Int32
+	gittest.DuringTheHooks(t, preCommit, func(call *standin.Call) {
+		byHand(t, root, secondStory, fmt.Sprintf("%ssaved %d\n", before, saves.Add(1)))
+		call.Sleep(time.Second)
+	})
+
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		_, err := fs.ReadFile(tree, secondStory)
+		// As with the time of a change, no two are the same.
+		change, failed := appendTo(story, fmt.Sprintf("change %d", asked.Load()+1), &asked)(tree)
+		return change, errors.Join(err, failed)
+	}, noAnswer)
+
+	if err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+	checkContent(t, root, story, fmt.Sprintf("%schange %d\n", before, asked.Load()))
+	checkContent(t, root, secondStory, fmt.Sprintf("%ssaved %d\n", before, saves.Load()))
+	checkNoCheckIsLeft(t, root)
+	gittest.DuringTheHooks(t, preCommit, func(*standin.Call) {})
+	mustWrite(t, store, "the next one", "sample/it01/S003.md", before)
+	checkStatus(t, root, "")
 }
 
 func TestAChangeThatCanNoLongerBeMadeAfterTheHooksIsRefused(t *testing.T) {
@@ -407,6 +436,12 @@ func TestAProcessThatDiesAtAnyStepLeavesTheRecordsWholeAndNobodyWaiting(t *testi
 			}
 
 			if name == "while the hooks run" {
+				if !system.Windows() {
+					restore := gitstore.GiveUpOnTheLockAfter(50 * time.Millisecond)
+					err := write(store, "behind the hook", secondStory, titled("b"))
+					restore()
+					checkRefusal(t, err, "which took the lock of the project acme/repo/sample in "+root, "ended, and what holds it now is something that it started")
+				}
 				if err := writeIn(store.WithHooks(false), "other", "another project", storyOfOther, before+"other\n"); err != nil {
 					t.Errorf("the write of another project: %v", err)
 				}

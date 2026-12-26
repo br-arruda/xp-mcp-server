@@ -590,7 +590,12 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	if len(paths) == 0 {
 		return waiting, nil
 	}
-	if err := w.checkByHand(paths, "HEAD"); err != nil {
+	err = w.checkByHand(paths, "HEAD")
+	if errors.Is(err, errChangedMeanwhile) && w.apart != nil && w.apart.isOver {
+		// It was saved once more, and may be each time. Only a write over it has to wait for it to be committed.
+		return waiting, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {

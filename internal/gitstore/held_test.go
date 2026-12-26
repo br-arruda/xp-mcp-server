@@ -235,7 +235,7 @@ func TestAWriteThatIsRefusedSaysWhichProcessHoldsTheLockSinceWhenAndWhatItDoes(t
 
 	err := write(store, "another", story, titled("b"))
 
-	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample) has held the lock of the records in %s since ", writer.Process.Pid, root))
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample) has held the lock of the project acme/repo/sample in %s since ", writer.Process.Pid, root))
 	if err != nil && !strings.Contains(err.Error(), since[0]) && !strings.Contains(err.Error(), since[1]) {
 		t.Errorf("Write() error = %v, want it to say since when, %s", err, since[0])
 	}
