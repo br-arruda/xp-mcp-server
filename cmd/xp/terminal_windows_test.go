@@ -20,17 +20,29 @@ const endOfInput = "\x1a\r"
 // pseudoTerminal is the side of who sits at a pseudo-console, with a program at the other.
 type pseudoTerminal struct {
 	console *conpty.ConPty
-	program windows.Handle
-	hungUp  sync.Once
+	// The ends of its pipes that are of who sits at it.
+	keys, screen *os.File
+	program      windows.Handle
+	hungUp       sync.Once
 	// When the console last sent something, in nanoseconds.
 	lastSent atomic.Int64
 }
 
 // openPseudoTerminal starts the command with a new pseudo-console of the size as its console.
 func openPseudoTerminal(cmd *exec.Cmd, columns, rows int, outputOnly bool) (*pseudoTerminal, error) {
-	console, err := conpty.New(columns, rows, 0)
+	keysRead, keysWrite, screenRead, screenWrite, err := conpty.CreatePipes()
 	if err != nil {
 		return nil, err
+	}
+	p := &pseudoTerminal{keys: os.NewFile(keysWrite, "keys"), screen: os.NewFile(screenRead, "screen")}
+	p.console, err = conpty.NewWithPipes(keysRead, keysWrite, screenRead, screenWrite, columns, rows, 0)
+	// The console has its own copies of these two, and what it sends ends only when no other is open.
+	err = errors.Join(err, windows.CloseHandle(windows.Handle(keysRead)), windows.CloseHandle(windows.Handle(screenWrite)))
+	if err != nil {
+		if p.console != nil {
+			windows.ClosePseudoConsole(windows.Handle(p.console.Fd()))
+		}
+		return nil, errors.Join(err, p.keys.Close(), p.screen.Close())
 	}
 	path, attr := cmd.Path, &syscall.ProcAttr{Dir: cmd.Dir, Env: cmd.Env}
 	if outputOnly {
@@ -39,11 +51,13 @@ func openPseudoTerminal(cmd *exec.Cmd, columns, rows int, outputOnly bool) (*pse
 		path = os.Getenv("ComSpec")
 		attr.Sys = &syscall.SysProcAttr{CmdLine: `cmd /d /s /c "` + windows.ComposeCommandLine(cmd.Args) + ` < NUL"`}
 	}
-	_, program, err := console.Spawn(path, cmd.Args, attr)
+	_, program, err := p.console.Spawn(path, cmd.Args, attr)
 	if err != nil {
-		return nil, errors.Join(err, console.Close())
+		windows.ClosePseudoConsole(windows.Handle(p.console.Fd()))
+		return nil, errors.Join(err, p.keys.Close(), p.screen.Close())
 	}
-	return &pseudoTerminal{console: console, program: windows.Handle(program)}, nil
+	p.program = windows.Handle(program)
+	return p, nil
 }
 
 func (p *pseudoTerminal) Read(sent []byte) (int, error) {
@@ -54,7 +68,7 @@ func (p *pseudoTerminal) Read(sent []byte) (int, error) {
 
 // Write goes through the file of the pipe, which refuses a write after it was closed: the handle alone could by then
 // be of another file.
-func (p *pseudoTerminal) Write(keys []byte) (int, error) { return p.console.InPipe().Write(keys) }
+func (p *pseudoTerminal) Write(keys []byte) (int, error) { return p.keys.Write(keys) }
 
 func (p *pseudoTerminal) wait() (status int, err error) {
 	if event, err := windows.WaitForSingleObject(p.program, windows.INFINITE); err != nil || event != windows.WAIT_OBJECT_0 {
@@ -86,7 +100,7 @@ func (p *pseudoTerminal) hangUp() {
 // holds the console, and a write that nothing takes are given up first: a pipe is not closed while it is used.
 func (p *pseudoTerminal) close() {
 	p.hangUp()
-	_ = windows.CancelIoEx(windows.Handle(p.console.OutPipeFd()), nil)
-	_ = windows.CancelIoEx(windows.Handle(p.console.InPipeFd()), nil)
-	_ = errors.Join(p.console.InPipe().Close(), p.console.OutPipe().Close(), windows.CloseHandle(p.program))
+	_ = windows.CancelIoEx(windows.Handle(p.console.OutPipeReadFd()), nil)
+	_ = windows.CancelIoEx(windows.Handle(p.console.InPipeWriteFd()), nil)
+	_ = errors.Join(p.keys.Close(), p.screen.Close(), windows.CloseHandle(p.program))
 }
