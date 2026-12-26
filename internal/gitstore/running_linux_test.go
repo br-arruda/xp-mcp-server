@@ -68,16 +68,14 @@ func TestOnLinuxALockThatWasJustTakenIsLeftAlsoWhenItsGitIsNotFound(t *testing.T
 func TestOnLinuxAGitThatWorksInAFolderWhoseNameOnlyStartsOrEndsAsTheRecordsIsNotOfThem(t *testing.T) {
 	const root = "/home/a/records"
 	for text, isOf := range map[string]bool{
-		"git\x00-C\x00" + root + "\x00status":                  true,
-		"git\x00--git-dir=" + root + "/.git\x00status":         true,
-		"PATH=/bin\x00GIT_DIR=" + root:                         true,
-		"DIRS=/x:" + root + ":/y":                              true,
-		"GIT_CONFIG_PARAMETERS='core.worktree'='" + root + "'": true,
-		"git\x00-C\x00" + root + "-old\x00status":              false,
-		"git\x00-C\x00" + root + ".bak/x\x00status":            false,
-		"git\x00-C\x00" + root + "2":                           false,
-		"git\x00-C\x00/mnt/copy" + root + "\x00status":         false,
-		"A=" + root + "-old\x00B=" + root + "\x00":             true,
+		"git\x00-C\x00" + root + "\x00status":                            true,
+		"git\x00--git-dir=" + root + "/.git\x00status":                   true,
+		"git\x00-c\x00core.worktree='" + root + "'":                      true,
+		"git\x00-C\x00" + root + "-old\x00status":                        false,
+		"git\x00-C\x00" + root + ".bak/x\x00status":                      false,
+		"git\x00-C\x00" + root + "2":                                     false,
+		"git\x00-C\x00/mnt/copy" + root + "\x00status":                   false,
+		"git\x00-C\x00" + root + "-old\x00--git-dir\x00" + root + "\x00": true,
 	} {
 		if got := gitstore.Names(text, root); got != isOf {
 			t.Errorf("%q names %s: %v, want %v", text, root, got, isOf)
@@ -99,4 +97,22 @@ func TestOnLinuxTheGitOfAFolderWhoseNameStartsAsTheRecordsKeepsNoLock(t *testing
 	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
 
 	mustWrite(t, store, "change", story, before+"more\n")
+}
+
+// The variables of a process are in its memory, and may hold a secret.
+func TestOnLinuxTheVariablesOfAGitAreNotReadToKnowWhereItWorks(t *testing.T) {
+	store, root := sample(t)
+	git := exec.Command("git", "cat-file", "--batch")
+	git.Dir, git.Env = t.TempDir(), append(os.Environ(), "GIT_DIR="+filepath.Join(root, ".git"))
+	input, err := git.StdinPipe()
+	if err := errors.Join(err, git.Start()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = errors.Join(input.Close(), git.Wait()) })
+	gitstore.WaitForGitOnly(t, 0)
+	leaveLock(t, filepath.Join(root, ".git", "index.lock"), time.Minute)
+
+	if err := write(store, "change", story, before+"more\n"); err != nil {
+		t.Errorf("Write() error = %v, want the git that only a variable ties to the records not found", err)
+	}
 }

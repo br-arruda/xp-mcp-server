@@ -213,13 +213,12 @@ func (s Store) gitsAtWork() (gits, running []process, err error) {
 	return gits, running, nil
 }
 
+// The variables of a git would say it too, as GIT_DIR, but they are in its memory and may hold a secret.
 func worksIn(git process, root string) bool {
 	at := filepath.Join("/proc", fmt.Sprint(git.id))
 	folder, _ := os.Readlink(filepath.Join(at, "cwd"))
 	arguments, _ := os.ReadFile(filepath.Join(at, "cmdline"))
-	variables, _ := os.ReadFile(filepath.Join(at, "environ"))
-	return folder == root || strings.HasPrefix(folder, root+"/") ||
-		names(arguments, root) || names(variables, root)
+	return folder == root || strings.HasPrefix(folder, root+"/") || names(arguments, root)
 }
 
 // names tells whether the text has the path of the folder, and not only as a part of the path of another. Any letter that
