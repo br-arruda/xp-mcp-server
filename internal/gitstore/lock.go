@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -182,7 +183,7 @@ func isRecent(path string) bool {
 func removeAll(paths []string) error {
 	for _, path := range paths {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return inuse.Refused(path, err)
 		}
 	}
 	return nil

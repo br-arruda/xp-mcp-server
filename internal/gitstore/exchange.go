@@ -348,11 +348,24 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	return out
 }
 
+// ofTheExchange has a refusal say what became of the exchange: the write before it was recorded, and who reads that
+// nothing was written, and to try again, would make it twice.
+var ofTheExchange = strings.NewReplacer(
+	"nothing was written", yetToExchange, "nothing was changed", yetToExchange,
+	"try again once it", "the next exchange goes on once it", "try again", "run xp sync",
+)
+
+const yetToExchange = "what was not exchanged with the remote yet waits"
+
 func (s Store) whyNot(err error, limit time.Duration) string {
 	if errors.Is(err, errNoAnswer) {
 		return fmt.Sprintf("the remote did not answer in %v", limit)
 	}
-	return s.said(err)
+	// What git says, which may be of the remote, is left as it is.
+	if _, isOfGit := errors.AsType[gitFailure](err); isOfGit {
+		return s.said(err)
+	}
+	return ofTheExchange.Replace(s.said(err))
 }
 
 // meet goes on until both sides have the same, or says why they cannot. The network is used with no

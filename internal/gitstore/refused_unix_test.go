@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 )
@@ -104,4 +105,39 @@ func TestALockThatTheSystemDoesNotLetXPTakeIsNamed(t *testing.T) {
 
 	checkRefusedBySystem(t, err, lock+" could not be changed")
 	checkContent(t, root, story, before)
+}
+
+func TestWhatArrivesAndTheSystemRefusesDoesNotDenyTheWriteThatWasRecordedAndArrivesOnceItCan(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	const other = "sample/it02/S003.md"
+	mustWrite(t, here.Store, "create story", other, titled("c"))
+	here.mustExchange(t)
+	there.mustExchange(t)
+	mustWrite(t, there.Store, "change", other, titled("from there"))
+	there.mustExchange(t)
+	writable := readOnly(t, here.Path("sample/it02"))
+	mustWrite(t, here.Store, "change", story, titled("from here"))
+
+	out := here.Exchange()
+
+	want := here.Path(other) + ` could not be changed, and the system says "permission denied", so what was not exchanged with the remote ` +
+		"yet waits; the next exchange goes on once it can be changed"
+	if out.Reason != want || out.Waiting != 1 {
+		t.Errorf("Exchange() = %+v, want one commit waiting and %q", out, want)
+	}
+	checkContent(t, here.root, story, titled("from here"))
+	writable()
+	here.mustExchange(t)
+	checkContent(t, here.root, other, titled("from there"))
+}
+
+func TestALockOfGitThatTheSystemDoesNotLetXPTakeAwayIsNamed(t *testing.T) {
+	store, root := sample(t)
+	lock := filepath.Join(root, ".git", "index.lock")
+	leaveLock(t, lock, time.Minute)
+	readOnly(t, filepath.Dir(lock))
+
+	err := write(store, "change", story, before+"more\n")
+
+	checkRefusedBySystem(t, err, lock+" could not be changed")
 }
