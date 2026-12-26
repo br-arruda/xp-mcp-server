@@ -174,6 +174,7 @@ func (w writer) commitAllByHand() error {
 	if err != nil || len(changed)+len(root) == 0 {
 		return err
 	}
+	w.sight.entries = changed
 	if err := w.RefuseOtherHooks(); err != nil {
 		return err
 	}

@@ -19,11 +19,12 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
-// hooksLimit is for all the times that the hooks run while the lock is held once. It counts only the time that they
-// run, so that the rest of a write on a slow machine is not counted as theirs; hooks that are themselves slower than
-// it are still refused, with the advice to try again. What waits for the lock gives up after lockLimit, which has to
-// be at least this and gitLimit together, because a git of the person may be waited for before the hooks run. It is
-// exactly that, with no margin for what else is done under the lock.
+// hooksLimit is for all the times that the hooks run while the lock of the records is held once, and for each time that a
+// write lets go of it for them. It counts only the time that they run, so that the rest of a write on a slow machine is
+// not counted as theirs; hooks that are themselves slower than it are still refused, with the advice to try again. What
+// waits for the lock of the records gives up after lockLimit, which has to be at least this and gitLimit together,
+// because a git of the person may be waited for before the hooks run. It is exactly that, with no margin for what else is
+// done under the lock.
 var hooksLimit = 20 * time.Second
 
 const checkFolder = "xp-check"
@@ -92,21 +93,40 @@ const asData = ".as-data"
 
 var readBelowRoot = regexp.MustCompile(`(?i)/\.(gitattributes|markdownlint(-cli2)?\.(jsonc?|ya?ml|cjs|mjs))$`)
 
-// check runs the hooks over the files, named from the root, and answers the text of those that they correct. It is done in
-// a repository apart, so that what is refused touches neither the records nor the objects of their git, and what else is
-// not committed is not seen. Its only commit has the files as they were, because some hooks look at what is new.
+// check answers what the hooks correct in the files, named from the root.
 func (w writer) check(files []checked) (corrected map[string][]byte, err error) {
 	if files = slices.DeleteFunc(files, func(c checked) bool { return !c.isChanged() }); !w.checks || len(files) == 0 {
 		return nil, nil
 	}
+	atRoot, err := w.rootOfHooks()
+	if err != nil {
+		return nil, err
+	}
+	asked := &question{files, atRoot}
+	if w.apart != nil {
+		if known, isKnown := w.apart.answerTo(asked); isKnown {
+			return known.corrected, known.err
+		}
+		if !w.apart.isOver {
+			return nil, asked
+		}
+	}
+	return w.askHooks(asked, checkFolder, w.lock)
+}
+
+// askHooks runs the hooks over the files, and answers the text of those that they correct. It is done in a repository
+// apart, so that what is refused touches neither the records nor the objects of their git, and what else is not
+// committed is not seen. Its only commit has the files as they were, because some hooks look at what is new.
+func (w writer) askHooks(asked *question, folder string, held *os.File) (corrected map[string][]byte, err error) {
+	files := slices.Clone(asked.files)
 	for n, c := range files {
 		if readBelowRoot.MatchString(c.file) {
 			files[n].file += asData
 		}
 	}
-	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock, hooks: w.hooks}
+	room := writer{Store: New(w.git(folder), "", ""), lock: held, hooks: w.hooks, isThrownAway: true}
 	defer func() { err = errors.Join(err, os.RemoveAll(room.root)) }()
-	if err := w.furnish(room, files); err != nil {
+	if err := w.furnish(room, files, asked.atRoot); err != nil {
 		return nil, err
 	}
 	if err := room.runHooks(files); err != nil {
@@ -156,15 +176,11 @@ func (w writer) checkAsGiven(files []checked) error {
 }
 
 // What is at the root may be the configuration of a hook.
-func (w writer) furnish(room writer, files []checked) error {
+func (w writer) furnish(room writer, files []checked, atRoot map[string][]byte) error {
 	if err := os.Mkdir(room.root, 0o700); err != nil {
 		return err
 	}
 	if _, err := room.initialize(); err != nil {
-		return err
-	}
-	atRoot, err := w.rootOfHooks()
-	if err != nil {
 		return err
 	}
 	for name, text := range atRoot {
@@ -272,7 +288,7 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 	ctx, stop := w.hooks.spend()
 	defer stop()
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
-	// No network is used while the lock is held, so what is not downloaded yet is not here.
+	// Another write may be waiting for this one, so no network is used, and what is not downloaded yet is not here.
 	const nowhere = "http://127.0.0.1:1"
 	// The configuration of git of the person changes the output that a hook reads, as with a color.ui that is always. The
 	// rules of gitleaks come only from the root, where the person is shown them.
@@ -288,7 +304,7 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 		return nil, nil
 	}
 	if ctx.Err() != nil {
-		return nil, couldNotRun(fmt.Sprintf("pre-commit did not end in the %v that a write has for all of it; try again first, since the first run after a download is slower", hooksLimit))
+		return nil, Unable{fmt.Sprintf("the hooks did not end in the %v that they have, so nothing was written; the machine may be busy, so try again", hooksLimit)}
 	}
 	if _, ran := errors.AsType[*exec.ExitError](err); !ran {
 		return nil, couldNotRun(err.Error() + "; pre-commit is installed as https://pre-commit.com/#install says")
@@ -433,20 +449,20 @@ func (w writer) checkChange(change Change, seen map[string][]byte) error {
 func (w writer) fromRoot(file string) string { return filepath.ToSlash(filepath.Join(w.folder, file)) }
 
 // checkByHand looks at files that are in the folder and will be committed, and corrects them there. The commits have them
-// as they were, and the last one that has a file counts.
-func (w writer) checkByHand(files []string, commits ...string) error {
+// as they were, and the last one that has a file counts. It answers what the hooks let into the commit.
+func (w writer) checkByHand(files []string, commits ...string) (map[string]content, error) {
 	if !w.checks {
-		return nil
+		return nil, nil
 	}
 	held := entries{}
 	for _, commit := range commits {
 		known, err := w.ask("rev-parse", "--verify", "--quiet", commit)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		of, err := w.entriesOf(known)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		maps.Copy(held, of)
 	}
@@ -456,15 +472,21 @@ func (w writer) checkByHand(files []string, commits ...string) error {
 	for n, file := range files {
 		all[n].file = w.fromRoot(file)
 		versions[n] = held[all[n].file]
+		// Git holds only the commit of that repository, and what the hooks did not see goes in no commit.
+		if strings.HasPrefix(versions[n], submodule) {
+			return nil, fmt.Errorf("%s is a git repository inside the records, and it changed or is gone; the hooks cannot look into it, "+
+				"so nothing was written; commit what changed inside it, and then the folder itself with git in %s, or restore it as it was, and try again",
+				root.Path(all[n].file), w.root)
+		}
 		after, err := root.look(all[n].file)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		all[n].after = after
 	}
 	texts, err := w.textsOf(versions...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for n := range all {
 		mode, _, _ := strings.Cut(versions[n], " ")
@@ -474,9 +496,9 @@ func (w writer) checkByHand(files []string, commits ...string) error {
 	if err != nil {
 		if refused, isRefused := errors.AsType[Refused](err); isRefused {
 			refused.ByHand, refused.root = true, w.root
-			return refused
+			return nil, refused
 		}
-		return err
+		return nil, err
 	}
 	return root.correct(all, corrected)
 }
@@ -489,19 +511,17 @@ func withoutMoved(files []checked) []checked {
 	})
 }
 
-// What was saved while the hooks were running was not seen by them.
-func (w writer) correct(files []checked, corrected map[string][]byte) error {
+// What a person saved while the hooks ran stays as it is, and goes through them in the next write.
+func (w writer) correct(files []checked, corrected map[string][]byte) (map[string]content, error) {
+	seen := map[string]content{}
 	for _, c := range files {
-		text, isCorrected := corrected[c.file]
-		if isCorrected {
-			if err := w.put(c.file, c.after, content{mode: c.after.mode, text: text}); err != nil {
-				return err
+		seen[c.file] = c.after
+		if text, isCorrected := corrected[c.file]; isCorrected {
+			seen[c.file] = content{mode: c.after.mode, text: text}
+			if err := unlessChanged(w.put(c.file, c.after, seen[c.file])); err != nil {
+				return nil, err
 			}
-			continue
-		}
-		if now, err := w.look(c.file); err != nil || !now.is(c.after) {
-			return errors.Join(err, errChangedMeanwhile)
 		}
 	}
-	return nil
+	return seen, nil
 }

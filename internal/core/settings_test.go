@@ -39,7 +39,7 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 			t.Errorf("ReadSettings() answers the programs %+v, want git alone confirmed", settings.Programs)
 		}
 		want := core.Settings{
-			Programs: settings.Programs, Editor: core.HostEditor{Command: []string{editor}, From: "EDITOR"}, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Version: settings.Version,
+			Programs: settings.Programs, Editor: core.HostEditor{Command: []string{editor}, From: "EDITOR"}, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Worktrees: "used", Version: settings.Version,
 			Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "evidence": "Evidence", "uncertainties": "Uncertainties", "findings": "Findings", "root_cause": "Root cause", "decisions": "Decisions", "result": "Result"},
 			Storage: []core.Destination{
 				{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
@@ -105,6 +105,17 @@ func TestAChangeSetsTheLanguageInEachModeAndTheVersionCoversIt(t *testing.T) {
 	}
 }
 
+func TestAProjectMaySayThatItUsesNoWorktreesAndTakeItBack(t *testing.T) {
+	workspace := newProject(t)
+	for _, worktrees := range []string{"none", "used"} {
+		settings, err := workspace.ChangeSettings(core.SettingsChange{Worktrees: worktrees, Version: readSettings(t, workspace).Version})
+
+		if read := readSettings(t, workspace); err != nil || settings.Worktrees != worktrees || !reflect.DeepEqual(read, settings) || len(read.Problems) > 0 {
+			t.Errorf("ChangeSettings() of the worktrees to %s = %+v, %v, and read again %+v", worktrees, settings, err, read)
+		}
+	}
+}
+
 func TestTheHeadingOfASectionIsSetBeforeTheFirstRecordThatHasIt(t *testing.T) {
 	workspace := newProject(t)
 	set := func(section, heading string) (core.Settings, error) {
@@ -157,6 +168,7 @@ func TestAChangeOfSettingsIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 		"a language is named only with the mode fixed":                                           {LanguageMode: "user", Language: "English"},
 		`the section "notes" is not one of acceptance_criteria, evidence, uncertainties, findings, decisions, result, root_cause`: {Section: "notes", Heading: "Notes"},
 		`the heading of the section "findings" is empty`: {Section: "findings"},
+		`the worktrees "off" are not one of used, none`:  {Worktrees: "off"},
 		"give one change": {},
 		"give one change: an artifact with its storage": {Section: "findings", Heading: "a", LanguageMode: "user"},
 	} {

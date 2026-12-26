@@ -16,13 +16,13 @@ import (
 func TestABinaryBuiltWithTheLinkerFlagsGoReleaserSetsSaysThatReleaseAndItsServerAndItsSkillSayTheSame(t *testing.T) {
 	released := filepath.Join(t.TempDir(), standin.Named("xp"))
 	flags := "-X main.version=0.3.0 -X main.commit=1a2b3c4 -X main.date=2026-12-15T17:04:44Z"
-	if output, err := exec.Command("go", "build", "-ldflags", flags, "-o", released, ".").CombinedOutput(); err != nil {
+	if output, err := standin.Go("build", "-ldflags", flags, "-o", released, ".").CombinedOutput(); err != nil {
 		t.Fatalf("building xp with %s: %v\n%s", flags, err, output)
 	}
 
 	output, err := exec.Command(released, "--version").Output()
 
-	if want := "xp 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 2\n"; err != nil || string(output) != want {
+	if want := "xp 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 3\n"; err != nil || string(output) != want {
 		t.Errorf("xp --version: error = %v, printed %q; want %q", err, output, want)
 	}
 
@@ -37,7 +37,7 @@ func TestABinaryBuiltWithoutLinkerFlagsSaysItIsADevelopmentBuildOfThisCommitAndI
 
 	output, err := exec.Command(binary, "--version").Output()
 
-	description := strings.TrimPrefix(strings.TrimSuffix(string(output), ", which writes the records up to model 2\n"), "xp ")
+	description := strings.TrimPrefix(strings.TrimSuffix(string(output), ", which writes the records up to model 3\n"), "xp ")
 	commit := "development build (commit " + strings.TrimSpace(string(head))
 	if err != nil || (description != commit+", tree clean)" && description != commit+", tree modified)") {
 		t.Errorf("xp --version: error = %v, printed %q; want xp %s, tree clean or tree modified)", err, output, commit)
@@ -51,7 +51,7 @@ func assertTheServerAndTheSkillSay(t *testing.T, built, description string) {
 	if server.ServerInfo.Version != description {
 		t.Errorf("xp mcp announced the version %q, want %q", server.ServerInfo.Version, description)
 	}
-	if want := "Version of this server: " + description + ", which writes the records up to model 2. "; !strings.HasPrefix(server.Instructions, want) {
+	if want := "Version of this server: " + description + ", which writes the records up to model 3. "; !strings.HasPrefix(server.Instructions, want) {
 		t.Errorf("the instructions of xp mcp are %q, want them to start with %q", server.Instructions, want)
 	}
 

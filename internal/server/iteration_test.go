@@ -20,7 +20,7 @@ func TestReadBacklogReturnsTheOpenIterationsWithWhatIsOpenAndTheCountsOfTheRest(
 	callTool(t, session, "create_iteration", map[string]any{"title": "First"}, &struct{}{})
 	for range 4 {
 		callTool(t, session, "create_story", map[string]any{
-			"iteration": 1, "title": "Story", "acceptance_criteria": "- [x] It works.", "points": 3, "theme": "Storage",
+			"iteration": 1, "title": "Story", "acceptance_criteria": "- [x] It works.", "points": 3,
 		}, &struct{}{})
 	}
 	changeStatus(t, session, 1, map[string]any{"status": "done"})

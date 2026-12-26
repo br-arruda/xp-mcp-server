@@ -13,17 +13,17 @@ Use the stories already asked for and ask only about the scope still undefined. 
 - **Acceptance criteria** that can be verified; `(client)` starts one that only the client can. A vague story gets questions before any estimate.
 - **Points:** 1 trivial, 2 simple, 3 medium, 5 complex, 8 very complex, 13 too large (propose breaking it), 21 the most the server takes. With no ground to estimate because the story depends on something nobody has done or checked (an integration, a platform limit, performance, feasibility), do not guess. Propose a spike, with its uncertainties and a time box ([spike.md](spike.md)), and estimate with its findings. Such a story is not created yet; see step 5.
 - **Breakdown by layer:** one explicit task for each layer the story touches, leaving none out. For "sign in": frontend (form with validation and error), backend (the endpoint that returns a token), integration (the frontend handles a refusal) and database (the schema of the user).
-- **Test strategy:** unit always; integration when there is a boundary; end to end when it is a journey. A journey generates a child story `[E2E] <story>`, with the whole flow as its acceptance, its own estimate and the theme `Tests`.
+- **Test strategy:** unit always; integration when there is a boundary; end to end when it is a journey. A journey generates a child story `[E2E] <story>`, with the whole flow as its acceptance, its own estimate and the tag `tests`.
 
-## 3. Themes
+## 3. Tags
 
-Group by **cohesion of purpose**, not by quantity (Infra, Auth, Core, UI, Integration, Tests). Propose, and let the user rename, merge or reject. When everything is in the same domain, say so and force no theme.
+Group by **cohesion of purpose**, not by quantity with a tag for each group (`infra`, `auth`, `core`, `ui`, `integration`, `tests`). Use the tags that the items already have. Propose, and let the user rename, merge or reject. When everything is in the same domain, say so and force no tag.
 
 ## 4. Priority and dependencies
 
 The server computes the order from two things, which you set **with the user**:
 
-- **Priority:** `high`, `normal` or `low`, by business value. Propose one for each item with its reason, and confirm it. Most items are `normal`. Never set or change one with no yes.
+- **Priority:** `insane`, `high`, `normal`, `low` or `lowest`, by business value. Propose one for each item with its reason, and confirm it. Most items are `normal`. `insane` comes before everything, bugs and earlier iterations too, and `lowest` after `low`, inside its iteration; both are only what the user says: never propose one. Never set or change one with no yes.
 - **Dependencies:** what has to be done before. Propose only what is true of the work ("the sign-out needs the session that the sign-in creates"), not a preference of order: that is a priority. A story depends on the spike whose findings it uses.
 
 `read_iteration` answers `proposals`, the doubts about what is already open. Show each to the client with your proposal, and change only with their yes.
@@ -37,7 +37,7 @@ Show the final plan, with the priority and the dependencies of each item, and co
 1. `create_iteration`, with a title that says its purpose.
 2. `create_spike` and `create_story` for each item, first those that others depend on, so that their numbers are known for `depends_on`. The breakdown by layer and the test strategy go in the text of the story, with `change_text`.
 3. A story whose acceptance or points wait for a spike is not created now. Create the spike; when it is concluded, create the story.
-4. Call `read_iteration` and show `tracks`: what goes in sequence, and what can go in parallel. Show `proposals` again, as in section 4.
+4. Call `read_iteration` and show `tracks`: what goes in sequence, and what can go in parallel ("Several writers at once" in [navigator.md](navigator.md)). Show `proposals` again, as in section 4.
 5. The context of the iteration (its goal, the decisions it is linked to, the stories that wait for a spike, what was left out and why) goes in the text of the iteration; see [records.md](records.md).
 
 Then say what was planned and what is still open. In the first iteration, point out decisions without a record and configuration the next task needs. With enough context, the work goes on in [code.md](code.md).

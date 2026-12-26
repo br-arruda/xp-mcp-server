@@ -142,6 +142,7 @@ func (w writer) commitRootFile(file rootFile) error {
 		return err
 	}
 	paths := []string{file.name}
+	seen := map[string]content{file.name: there}
 	message := file.message
 	if string(there.text) != file.text {
 		message = "The " + file.name + " of the records changed by hand"
@@ -154,15 +155,22 @@ func (w writer) commitRootFile(file rootFile) error {
 		}
 		// The default is not of a person, and has to go in before the hooks can run.
 		if message != file.message {
-			if err := w.checkByHand(paths, "HEAD"); err != nil {
+			if seen, err = w.checkByHand(paths, "HEAD"); err != nil {
 				return err
 			}
 		}
-		if err := w.runOn(paths, "add", "--force"); err != nil {
+	}
+	taker, done, err := w.taking(seen)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if there.mode != "" {
+		if err := taker.runOn(paths, "add", "--force"); err != nil {
 			return err
 		}
 	}
-	return w.commit(paths, message)
+	return taker.commit(paths, message)
 }
 
 // The rules may ignore themselves, and what they keep out still has to stay out when others arrive. The other files,

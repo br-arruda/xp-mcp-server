@@ -296,10 +296,11 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"status", "story", "1", "done", "extra"}, "xp status: needs <number> <status>"},
 		{[]string{"close", "1"}, `xp close: name the type of what to close, as in "close iteration <number>"`},
 		{[]string{"close"}, `xp close: name the type of what to close, as in "close iteration <number>"`},
-		{[]string{"list"}, "xp list: needs projects, iterations, items, stories, spikes, bugs or criteria"},
-		{[]string{"list", "tasks"}, `xp list: unknown kind "tasks"; use projects, iterations, items, stories, spikes, bugs or criteria`},
+		{[]string{"list"}, "xp list: needs projects, iterations, items, stories, spikes, bugs, criteria or documents"},
+		{[]string{"list", "tasks"}, `xp list: unknown kind "tasks"; use projects, iterations, items, stories, spikes, bugs, criteria or documents`},
 		{[]string{"list", "projects", "--project", "feature-a"}, "xp list: flag provided but not defined: -project"},
 		{[]string{"list", "items", "--deleted", "--status", "done"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
+		{[]string{"list", "items", "--deleted", "--sort", "title"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
 		{[]string{"list", "items", "--deleted", "--closed-since", "2026-12-17"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
 		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
 		{[]string{"status", "1"}, "xp status: needs <number> <status>"},
@@ -334,7 +335,9 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 		{[]string{"list", "items", "--output", "xml"}, `xp list: invalid value "xml" for flag -output: use text, json, yaml, csv or tsv`},
 		{[]string{"close", "iteration", "--output", "csv", "1"}, `xp close: invalid value "csv" for flag -output: the answer of this command is not a table; use text, json or yaml`},
 		{[]string{"backlog", "--sort", "age"},
-			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, priority, status, estimate, created, title, needs or tags`},
+			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags`},
+		{[]string{"list", "items", "--sort", "age"},
+			`xp list: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags`},
 		{[]string{"backlog", "--type", "epic"}, `xp backlog: invalid value "epic" for flag -type: use story, spike or bug, or the letter S, K or B`},
 		{[]string{"create", "story", "--points", "two", "Story"},
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
@@ -454,7 +457,7 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 		args, stdout, stderr []string
 	}{
 		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "- It shows.\n- It edits.",
-			"--points", "13", "--theme", "CLI", "--origin", "review", "Command line"},
+			"--points", "13", "--origin", "review", "Command line"},
 			[]string{`Story 1 created in iteration 1.`}, nil},
 		{[]string{"create", "spike", "--iteration", "1", "--uncertainties", "Does it work?", "--time-box", "2h", "Worktrees"},
 			[]string{`Spike 2 created in iteration 1.`}, nil},
@@ -476,7 +479,7 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 		}
 	}
 	story, _, _ := runXP(t, checkout, "show", "1")
-	want := "# Story 1: Command line\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 13\n- **Theme:** CLI\n- **Origin:** review\n" +
+	want := "# Story 1: Command line\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 13\n- **Origin:** review\n" +
 		"- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
 	if story != want {
 		t.Errorf("xp show 1 printed %q, want %q", story, want)
@@ -494,11 +497,11 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 	runXP(t, checkout, "create", "project", "feature-a")
 	runXP(t, checkout, "create", "iteration", "First")
 	runXP(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- It shows.\n- It edits.",
-		"--points", "2", "--theme", "CLI", "Command line")
+		"--points", "2", "Command line")
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "- [x] It moves.", "--points", "3", "1")
 
-	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **Theme:** CLI\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
+	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
 	}
@@ -685,15 +688,18 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"-h"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
 		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
-		{[]string{"check", "--help"}, "usage: xp check [flags]\n", []string{"-project", "-output"}},
+		{[]string{"check", "--help"}, "usage: xp check [flags]\nThe form of the decisions of the project is checked with \"xp check decisions <file>...\".\n", []string{"-project", "-output"}},
+		{[]string{"check", "decisions", "--help"}, "usage: xp check decisions <file>...\n", nil},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
 		{[]string{"show", "--help"}, "usage: xp show [story|spike|bug] [flags] <number>\nAn iteration is shown with \"xp show iteration <number>\", " +
-			"and where the records and each artifact of the project live, the language of the records and their sections with \"xp show settings\".\n",
+			"and where the records and each artifact of the project live, the language of the records and their sections with \"xp show settings\"; a document of the project with \"xp show document <name>\".\n",
 			[]string{"-project", "-output", "-only", "-deleted"}},
+		{[]string{"show", "document", "--help"}, "usage: xp show document [flags] <name>\n", []string{"-project", "-output"}},
 		{[]string{"show", "settings", "--help"}, "usage: xp show settings [flags]\n", []string{"-project", "-output"}},
 		{[]string{"create", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"list", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"close", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
+		{[]string{"search", "--help"}, "usage: xp search [flags] <words>\n", []string{"-project", "-output", "-status", "-type", "-tag"}},
 		{[]string{"list", "projects", "--help"}, "usage: xp list projects [flags]\n", []string{"-output"}},
 		{[]string{"list", "iterations", "--help"}, "usage: xp list iterations [flags]\n", []string{"-project", "-output", "-status"}},
 		{[]string{"list", "items", "--help"}, "usage: xp list items [flags]\n", []string{"-project", "-output", "-iteration", "-status", "-deleted"}},
@@ -703,22 +709,25 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"create", "project", "--help"}, "usage: xp create project [flags] <label>\n", []string{"-output"}},
 		{[]string{"create", "iteration", "--help"}, "usage: xp create iteration [flags] <title>\n", []string{"-project"}},
 		{[]string{"create", "story", "--help"}, "usage: xp create story [flags] <title>\n",
-			[]string{"-project", "-iteration", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin"}},
+			[]string{"-project", "-iteration", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-origin"}},
 		{[]string{"create", "spike", "--help"}, "usage: xp create spike [flags] <title>\n",
-			[]string{"-project", "-iteration", "-uncertainties", "-time-box", "-priority", "-depends-on", "-theme", "-origin"}},
+			[]string{"-project", "-iteration", "-uncertainties", "-time-box", "-priority", "-depends-on", "-origin"}},
 		{[]string{"edit", "--help"}, "usage: xp edit [story|spike|bug] [flags] <number>\nWithout field flags it opens your editor on the whole file of the item, the fields on top and the text below, and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written. " +
 			"All the items of an iteration, or of the project, are opened together, as a folder, with \"xp edit iteration <number>\" and \"xp edit project\". " +
 			"The text alone of a story, a spike, a bug or an iteration is edited with \"xp edit text [story|spike|bug|iteration] <number>\", " +
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
 			"the language of the records with \"xp edit settings --mode <repository|user|fixed> [--language <name>] language\", " +
-			"the heading of a section with \"xp edit settings --heading <text> <section>\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
-			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-theme", "-origin", "-uncertainties", "-time-box", "-code"}},
+			"whether the work uses git worktrees with \"xp edit settings --mode <used|none> worktrees\", " +
+			"the heading of a section with \"xp edit settings --heading <text> <section>\", " +
+			"the themes that an earlier xp wrote become tags with \"xp edit themes --to-tags\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
+			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-origin", "-uncertainties", "-time-box", "-code"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|bug|iteration] [flags] <number>\n" +
 			"Without --from it opens your editor on the text and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
 		{[]string{"edit", "iteration", "--help"}, "usage: xp edit iteration [flags] <number>\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
 		{[]string{"edit", "project", "--help"}, "usage: xp edit project [flags]\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
-		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|<section>\n",
+		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|worktrees|<section>\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language", "-heading"}},
+		{[]string{"edit", "themes", "--help"}, "usage: xp edit themes [flags]\n", []string{"-project", "-to-tags"}},
 		{[]string{"move", "--help"}, "usage: xp move [story|spike|bug] [flags] <number>\n", []string{"-project", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <number>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [story|spike|bug] [flags] <number> <status>\n",

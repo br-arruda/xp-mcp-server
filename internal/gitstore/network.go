@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -57,10 +58,8 @@ func (s Store) askOverNetwork(remote *allowance, args ...string) (string, error)
 }
 
 func (s Store) reach(ctx context.Context, variables, args []string) (string, error) {
-	cmd := program.Command(ctx, "git", append([]string{
-		"-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0", "-c", "maintenance.auto=false",
-		"-c", "core.fsync=committed,reference",
-	}, args...)...)
+	settings := []string{"-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0", "-c", "maintenance.auto=false"}
+	cmd := program.Command(ctx, "git", slices.Concat(settings, waitingForTheDisk(), args)...)
 	cmd.Dir, cmd.Env = s.root, variables
 	answer, err := runUnder(tree.AskThenKill, cmd, args[0])
 	if ctx.Err() != nil {
@@ -366,6 +365,9 @@ func WebAddress(remote, sha string) string {
 // what it wrote goes with the other, or with the next; only who asked for the step waits for it, as long
 // as for the lock of the records.
 func (s Store) networkLock(wait bool) (*os.File, error) {
+	if err := os.MkdirAll(s.git(), 0o700); err != nil {
+		return nil, inuse.Refused(s.git(), err)
+	}
 	file, err := os.OpenFile(filepath.Join(s.git(), networkFile), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err

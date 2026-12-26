@@ -15,7 +15,7 @@ The Node that the hook of the markdown runs with is one of the fixed versions, n
 Other ways to keep the versions were rejected:
 
 - The Node of the system for the hook of the markdown, `system`: a host with no Node would have no hook, and neither would any Windows, where nodeenv takes none.
-- A robot that proposes each new version, as Dependabot: the project has none; it would find neither the file, which the binary carries under another name, nor the Node in it; and a new version asks every person again, so it is for a release to decide.
+- A robot that proposes each new version, as Dependabot, which the project has for the Go modules and the actions: it would find neither the file, which the binary carries under another name, nor the Node in it; and a new version asks every person again, so it is for a release to decide.
 - A test that fails once the line of Node is no longer supported: the build would break by the calendar, with no change of the code.
 
 ## What the hooks search and correct
@@ -50,6 +50,7 @@ xp still commits with no hook of git. It calls `pre-commit run` itself, before i
 - The hooks of markdown are told by their id. What they correct goes in the commit, unless xp would then read other fields or other sections, and then the text goes as it was given. What they only complain of refuses nothing.
 - The hooks run again until nothing changes, all of them each time, so what is committed is what every search saw, whatever a hook before it changed or, with `fail_fast`, stopped. A text that goes as it was given is seen once more.
 - They run with no configuration of git of the person, which changes what a hook reads, and with neither `GITLEAKS_CONFIG` nor `GITLEAKS_CONFIG_TOML`, the two variables that give gitleaks other rules. Who wants others has `.gitleaks.toml` at the root, which is seen and accepted.
+- Of two projects the hooks run at the same time, and after them xp looks at the records again ([the locks](writing.md#the-locks)). What changed meanwhile goes through the hooks too, and what is committed is the very text that they saw ([how](writing.md#what-goes-in-a-commit)).
 - When what was changed by hand is refused, the person takes the secret out, or writes `gitleaks:allow` in a line that has none.
 
 Two other ways were rejected. With the hook of git left on in the commits of xp, it would correct files that are already in the folder, what it refuses would have to be taken back, and the secret would stay in the objects of git. With only the search for secrets in the writes of xp, which takes half of the time, the markdown would be corrected only in the commits by hand.
@@ -58,7 +59,7 @@ Not seen by the hooks: a secret in a binary file, or in the name of a file or of
 
 ## The limit of the hooks
 
-Hooks that cannot run refuse the write. They run under the lock, so with no network (ADR-011) and for 20 seconds at most in all, less than what another xp waits for the lock. The 20 seconds count only the time that the hooks run, so that the rest of a write on a slow machine is not counted as theirs: what git does under the lock before and between them spends none. Hooks that are themselves slower than that, as a loaded machine may make them, are still refused. The refusal for the time says first to try again, because the first run after a download is slower. Only `xp setup` downloads, also another version that the configuration came to ask for; with `--decline-hooks` it runs none.
+Hooks that cannot run refuse the write. They run under the lock of their project ([the locks](writing.md#the-locks)), so with no network and for 20 seconds at most each time that the write lets go of the lock of the records for them. When they run under that lock, the 20 seconds are for all the times together, less than what another write waits for it. They count only the time that the hooks run, so that the rest of a write on a slow machine is not counted as theirs: what git does before and between them spends none. Hooks that are themselves slower than that, as a loaded machine may make them, are still refused. The refusal for the time says that the machine may be busy and to try again, and nothing of a way to go on without the hooks, since they can run. Only `xp setup` downloads, also another version that the configuration came to ask for; with `--decline-hooks` it runs none.
 
 A write that downloads the hooks it needs was rejected: what another host changed in the configuration would bring programs to this one with nobody looking.
 

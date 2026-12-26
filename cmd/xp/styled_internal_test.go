@@ -133,6 +133,26 @@ func TestOnlyTheTitleOfATableShrinksAndWhereItDoesNotFitEachRowIsInLines(t *test
 	}
 }
 
+func TestATableShowsInsaneApartFromHigh(t *testing.T) {
+	got := styledIn(t, 80, "| NUMBER | PRIORITY |\n|---|---|\n| 1 | insane |\n| 2 | high |\n")
+
+	for _, colored := range []string{"\x1b[1;31minsane", "\x1b[31mhigh"} {
+		if !strings.Contains(got, colored) {
+			t.Errorf("the table is %q, want %q in it", got, colored)
+		}
+	}
+}
+
+func TestATableShowsLowestApartFromLow(t *testing.T) {
+	got := styledIn(t, 80, "| NUMBER | PRIORITY |\n|---|---|\n| 1 | lowest |\n| 2 | low |\n")
+
+	for _, colored := range []string{"\x1b[3;2mlowest", "\x1b[2mlow\x1b"} {
+		if !strings.Contains(got, colored) {
+			t.Errorf("the table is %q, want %q in it", got, colored)
+		}
+	}
+}
+
 func TestATableOfAnotherKindShrinksItsWidestColumnsAndKeepsItsAddressesWhole(t *testing.T) {
 	const measures = "| Way | Time | Where |\n|---|---|---|\n| An index by the day on which a book is due | 12 ms | %s |\n"
 	const want = `
@@ -430,5 +450,20 @@ func TestTheTagsAreKeptWhenATableIsShortOrInLines(t *testing.T) {
 		if got := seenIn(t, width, tagged); !strings.Contains(got, want) || !strings.Contains(got, "cli, docs") || width == 90 && !strings.Contains(got, "  #  ") {
 			t.Errorf("the items in %d columns are\n%s\nwant %q and the tags", width, got, want)
 		}
+	}
+}
+
+func TestTheLineOfASearchShrinksWithTheTitle(t *testing.T) {
+	const found = "| NUMBER | TITLE | LINE | NEEDS |\n| --- | --- | --- | --- |\n" +
+		"| 47 | A reader with two cards is charged twice when both are returned at once | - [ ] The reader pays only once for the books that were returned on the same day | |\n"
+	want := `
+  #  │ TITLE                       │ LINE                            │ NEEDS
+  ───┼─────────────────────────────┼─────────────────────────────────┼──────
+  47 │ A reader with two cards is  │ - [ ] The reader pays only once │
+     │ charged twice when both are │ for the books that were         │
+     │ returned at once            │ returned on the same day        │
+`
+	if got := seenIn(t, 80, found); strings.TrimSpace(got) != strings.TrimSpace(want) {
+		t.Errorf("the items are\n%s\nwant\n%s", got, want)
 	}
 }

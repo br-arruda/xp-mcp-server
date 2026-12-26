@@ -20,9 +20,10 @@ var listings = map[string]subcommand{
 	"spikes":     itemList("spikes", "spike", "spike"),
 	"bugs":       itemList("bugs", "bug", "bug"),
 	"criteria":   listCriteria,
+	"documents":  listDocuments,
 }
 
-var list = byType(listings, "projects, iterations, items, stories, spikes, bugs or criteria")
+var list = byType(listings, "projects, iterations, items, stories, spikes, bugs, criteria or documents")
 
 func listProjects(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)
@@ -149,6 +150,8 @@ func itemList(plural, itemType, noun string) subcommand {
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
 		tagFlag(flags, (*tagFilter)(&filter.Tags))
 		flags.StringVar(&filter.Only, "only", "", "in place of the table, print only these `sections` of each, in the order in which they were done and then what is open, with --output text, json or yaml; "+sectionNamesUsage)
+		var order sortOrder
+		sortFlag(flags, &order, "in place of the order in which the list has them, in every --output and also with --only")
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
 		if err := parse(flags, args); err != nil {
 			return err
@@ -162,12 +165,16 @@ func itemList(plural, itemType, noun string) subcommand {
 			return err
 		}
 		if *deleted {
+			if len(order) > 0 {
+				return errDeletedTakesNoOtherFlag
+			}
 			return listDeleted(workspace, filter, noun, *output, stdout)
 		}
 		items, err := workspace.ReadItems(filter)
 		if err != nil {
 			return err
 		}
+		order.sortListed(items.Items)
 		write := writeItems
 		if filter.Only != "" {
 			write = writeItemsWithSections
@@ -191,16 +198,19 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 	if len(rows) == 0 {
 		writeNothingToList(&out, noun)
 	} else {
-		out.table(withTagsIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows))
+		headers, rows := withLinesIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
+		out.table(withTagsIfAny(items.Items, headers, rows))
 	}
 	writeBlocked(&out, linesOf(items.Items))
 	writeProblems(&out, items.Problems)
 	return out.err
 }
 
+var errDeletedTakesNoOtherFlag = misuse{"--deleted lists every deleted one; it takes no other flag but --project and --output"}
+
 func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, output outputFormat, stdout io.Writer) error {
 	if !reflect.DeepEqual(filter, core.ItemFilter{Project: filter.Project, Type: filter.Type}) {
-		return misuse{"--deleted lists every deleted one; it takes no other flag but --project and --output"}
+		return errDeletedTakesNoOtherFlag
 	}
 	items, err := workspace.ReadDeletedItems(filter.Project, filter.Type)
 	if err != nil {

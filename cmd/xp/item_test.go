@@ -16,7 +16,7 @@ func TestAnItemIsPrintedWholeWithItsFieldsAndThenItsSections(t *testing.T) {
 		"a discarded story": {core.Item{
 			Type: "story", Number: 7, Iteration: 2, Title: "Command line", Status: "discarded",
 			StartedAt: "2026-12-14T10:00:00.000Z", StartedBy: "agent 7", ClosedAt: "2026-12-14T11:00:00.000Z",
-			Points: 3, Theme: "CLI", Origin: "review", DiscardReason: "Replaced by 8", Path: "/S007.md",
+			Points: 3, Origin: "review", DiscardReason: "Replaced by 8", Path: "/S007.md",
 			Sections: []core.Section{{Heading: "Acceptance criteria", Text: "- It shows.\n- It edits."}},
 		}, `# Story 7: Command line
 
@@ -25,7 +25,6 @@ func TestAnItemIsPrintedWholeWithItsFieldsAndThenItsSections(t *testing.T) {
 - **Started:** 2026-12-14 07:00 by agent 7
 - **Closed:** 2026-12-14 08:00
 - **Points:** 3
-- **Theme:** CLI
 - **Origin:** review
 - **Discard reason:** Replaced by 8
 - **File:** /S007.md

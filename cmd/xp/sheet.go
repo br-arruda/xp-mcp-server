@@ -43,7 +43,7 @@ func writeList(w io.Writer, format outputFormat, record any, inSheet sheet, prob
 	return err
 }
 
-var columnsOfEveryItem = []string{"points", "time_box", "title", "needs", "tags", "started_on", "started_by", "started_at", "blocked", "blocked_at"}
+var columnsOfEveryItem = []string{"points", "time_box", "title", "needs", "tags", "started_on", "started_by", "agent", "worktree", "branch", "started_at", "blocked", "blocked_at"}
 
 func cellsOfEveryItem(item core.ItemLine) []string {
 	points := ""
@@ -51,7 +51,7 @@ func cellsOfEveryItem(item core.ItemLine) []string {
 		points = strconv.Itoa(item.Points)
 	}
 	return []string{points, item.TimeBox, item.Title, strings.ReplaceAll(numbers(item.Needs), ",", ""), strings.Join(item.Tags, " "),
-		item.StartedOn, item.StartedBy, item.StartedAt, item.Blocked, item.BlockedAt}
+		item.StartedOn, item.StartedBy, item.Agent, item.Worktree, item.Branch, item.StartedAt, item.Blocked, item.BlockedAt}
 }
 
 func sheetOfItems(items []core.ListedItem) sheet {
@@ -93,13 +93,9 @@ func sheetOfProjects(projects []core.ListedProject) sheet {
 // status, which the JSON leaves out when they are the usual ones.
 func sheetOfBacklog(backlog core.Backlog, order sortOrder) sheet {
 	made := sheet{columns: slices.Concat([]string{"number", "type", "iteration", "priority", "state", "status"}, columnsOfEveryItem)}
-	for _, iteration := range backlog.Iterations {
-		items := iteration.Items()
-		order.sort(items)
-		for _, item := range items {
-			made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(iteration.Number), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
-				cellsOfEveryItem(item.ItemLine)))
-		}
+	for _, item := range order.itemsOf(backlog) {
+		made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(item.Iteration), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
+			cellsOfEveryItem(item.ItemLine)))
 	}
 	return made
 }

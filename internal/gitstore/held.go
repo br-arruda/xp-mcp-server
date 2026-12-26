@@ -35,18 +35,23 @@ func (s Store) sign(lock *os.File) {
 	}
 }
 
-// Held refuses what waited for the lock of the records in vain.
+// Held refuses what waited for a lock in vain.
 type Held struct {
-	root  string
+	root string
+	// What the lock is of.
+	of    string
 	after time.Duration
 	// It is nothing when the one that holds the lock did not say, as an xp of an earlier release.
 	by      holder
 	byEnded bool
 }
 
-func (s Store) heldAfter(wait time.Duration) Held {
-	held := Held{root: s.root, after: wait}
-	if content, err := os.ReadFile(s.git(lockFile)); err != nil || json.Unmarshal(content, &held.by) != nil || held.by.Process == 0 {
+func (s Store) heldAfter(file string, wait time.Duration) Held {
+	held := Held{root: s.root, of: "the records", after: wait}
+	if file != lockFile {
+		held.of = "the project " + path.Join(s.folder, s.project)
+	}
+	if content, err := os.ReadFile(s.git(file)); err != nil || json.Unmarshal(content, &held.by) != nil || held.by.Process == 0 {
 		held.by = holder{}
 		return held
 	}
@@ -56,14 +61,14 @@ func (s Store) heldAfter(wait time.Duration) Held {
 
 func (h Held) who() string {
 	if h.by.Process == 0 {
-		return "another xp, or something that it started, holds the lock of the records in " + h.root
+		return fmt.Sprintf("another xp, or something that it started, holds the lock of %s in %s", h.of, h.root)
 	}
 	since := h.by.Since.Local().Format("2006-01-02 15:04")
 	if h.byEnded {
-		return fmt.Sprintf("%v, which took the lock of the records in %s at %s, ended, and what holds it now is "+
-			"something that it started, such as a git or a hook, or an xp of an earlier release", h.by, h.root, since)
+		return fmt.Sprintf("%v, which took the lock of %s in %s at %s, ended, and what holds it now is "+
+			"something that it started, such as a git or a hook, or an xp of an earlier release", h.by, h.of, h.root, since)
 	}
-	return fmt.Sprintf("%v has held the lock of the records in %s since %s", h.by, h.root, since)
+	return fmt.Sprintf("%v has held the lock of %s in %s since %s", h.by, h.of, h.root, since)
 }
 
 func (h Held) Error() string {

@@ -52,6 +52,76 @@ func TestWhatIsInProgressComesFirstThenWhatIsReadyThenWhatWaitsEachByItsPriority
 	checkOrder(t, workspace, "2, 7, 3, 5, 4, 10, 6[2], 8[6]", "")
 }
 
+func TestInsaneComesBeforeHighAndIsTheNext(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "", "high", "insane", "low")
+
+	checkOrder(t, workspace, "3, 2, 1, 4", "")
+	if next := readBacklog(t, workspace).Next; next != 3 {
+		t.Errorf("next = %d, want 3", next)
+	}
+}
+
+func TestAnInsaneItemThatCanBeTakenIsAlwaysTheNextWhateverItsIteration(t *testing.T) {
+	workspace := newProject(t)
+	next := func(want int) {
+		t.Helper()
+		if got := readBacklog(t, workspace).Next; got != want {
+			t.Errorf("next = %d, want %d", got, want)
+		}
+	}
+	start := func(number string) {
+		t.Helper()
+		changeStatus(t, workspace, core.StatusChange{Number: number, Status: "in_progress"})
+	}
+	createStories(t, workspace, "1", "high", "")
+	createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "high"})
+	start("2")
+	start("3")
+	createStories(t, workspace, "2", "high", "insane 1")
+	next(3)
+	createStories(t, workspace, "2", "insane")
+	next(6)
+	createStories(t, workspace, "1", "insane")
+	next(7)
+	start("6")
+	next(6)
+	createBug(t, workspace, core.NewItem{Iteration: "2", Priority: "insane"})
+	next(8)
+	checkOrder(t, workspace, "7, 3, 2, 1", "8, 6, 5[1], 4")
+	if whole, err := workspace.ReadIteration("", "2", ""); err != nil || whole.Items[0].Number != 8 || whole.Items[1].Number != 6 || whole.Items[2].Number != 5 {
+		t.Errorf("items = %+v, %v, want the insane ones first, and of them the bug", whole.Items, err)
+	}
+
+	t.Setenv("XP_HOST", "desk")
+	start("8")
+	t.Setenv("XP_HOST", "laptop")
+	next(6)
+	for _, number := range []string{"6", "7"} {
+		if _, err := changeFields(workspace, t, number, map[string]any{"blocked": "The supplier answers"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next(3)
+}
+
+func TestTheOtherPrioritiesOrderOnlyInsideTheIteration(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "lowest")
+	createStories(t, workspace, "2", "high")
+
+	if next := readBacklog(t, workspace).Next; next != 1 {
+		t.Errorf("next = %d, want 1, of the iteration before", next)
+	}
+}
+
+func TestLowestComesAfterLow(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "lowest", "low", "")
+
+	checkOrder(t, workspace, "3, 2, 1", "")
+}
+
 func TestAnItemThatWaitsComesAfterThoseItWaitsForWhateverTheirPriorities(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "2", "")

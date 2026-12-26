@@ -31,7 +31,8 @@ var itemStatuses = []string{statusPending, statusInProgress, statusDone, statusD
 var listedStatuses = append(slices.Clone(itemStatuses), stateBlocked)
 
 func isOfStatus(item records.Item, status string) bool {
-	return item.Status == status || status == stateBlocked && item.IsBlocked()
+	return item.Status == status || status == stateBlocked && item.IsBlocked() ||
+		status == statusOpen && item.Status != statusDone && item.Status != statusDiscarded
 }
 
 var iterationStatuses = []string{statusOpen, statusClosed}

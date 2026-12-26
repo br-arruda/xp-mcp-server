@@ -246,16 +246,20 @@ func howToConfirm(found program.Finding) string {
 // whatOnlyThePersonDoes is found by reading where the assistants and mise keep their configuration.
 func whatOnlyThePersonDoes() []handover.Step {
 	home, _ := userhome.Folder()
-	workingDir, _ := os.Getwd()
-	machine := handover.Machine{
-		Home: home, CodexHome: os.Getenv("CODEX_HOME"), Repository: handover.RepositoryOf(workingDir),
-		Name: startedAs, Command: commandOfThisProgram(), InPath: inPath,
-	}
+	machine := thisMachine(home)
 	// The line names the editor of the system when the one of the person cannot be started.
 	if chosen, err := chosenEditor(); err == nil {
 		machine.Editor = chosen.Words()
 	}
 	return machine.Steps()
+}
+
+func thisMachine(home string) handover.Machine {
+	workingDir, _ := os.Getwd()
+	return handover.Machine{
+		Home: home, CodexHome: os.Getenv("CODEX_HOME"), Repository: handover.RepositoryOf(workingDir),
+		Name: startedAs, Command: commandOfThisProgram(), InPath: inPath,
+	}
 }
 
 // commandOfThisProgram is its name when the PATH finds this same file by it, so that it goes on working after an update.

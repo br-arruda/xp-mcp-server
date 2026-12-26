@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +41,8 @@ type Settings struct {
 	Records  string        `json:"records"`
 	Storage  []Destination `json:"storage"`
 	Language Language      `json:"language"`
+	// Whether several writers may work at once, each in a worktree of its own.
+	Worktrees string `json:"worktrees"`
 	// The heading of each section, by the name xp gives to it.
 	Sections map[string]string `json:"sections,omitempty"`
 	Problems []string          `json:"problems,omitempty"`
@@ -70,16 +73,24 @@ const (
 	languageRepository = "repository"
 	languageUser       = "user"
 	languageFixed      = "fixed"
+
+	worktreesUsed  = "used"
+	worktreesNone  = "none"
+	worktreesField = "worktrees"
 )
 
 var defaultStorage = []Destination{
 	{Artifact: "project_document", Storage: storageRepository, Path: "docs/project.md"},
-	{Artifact: "decisions", Storage: storageRepository, Path: "docs/decisions/"},
-	{Artifact: "contracts", Storage: storageRepository, Path: "docs/"},
+	{Artifact: decisionsArtifact, Storage: storageRepository, Path: "docs/decisions/"},
+	{Artifact: contractsArtifact, Storage: storageRepository, Path: "docs/"},
 	{Artifact: spikesArtifact, Storage: storageLocal},
 }
 
-const spikesArtifact = "spikes"
+const (
+	decisionsArtifact = "decisions"
+	contractsArtifact = "contracts"
+	spikesArtifact    = "spikes"
+)
 
 // The folder of each spike among the records comes from its iteration and its number, so no path is set for it.
 func isBesideItsReport(artifact, storage string) bool {
@@ -94,25 +105,35 @@ func (w Workspace) ReadSettings(label string) (settings Settings, err error) {
 	return settings, err
 }
 
+// FoldersOfDecisions answers where the projects of the repository whose records are here keep their decisions, each
+// relative to the root of the repository when it is inside it. It takes no lock and uses no network.
+func (w Workspace) FoldersOfDecisions() []string {
+	var folders []string
+	for _, project := range w.projectsNow() {
+		if w.checkBelongs(project) != nil {
+			continue
+		}
+		for _, destination := range destinationsOf(project) {
+			if destination.Artifact == decisionsArtifact {
+				folders = append(folders, w.resolve(project.Label, destination))
+			}
+		}
+	}
+	return folders
+}
+
 // What project.md does not say has a default, so a project with nothing set answers them all.
 func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	held := project.Settings
 	settings := Settings{
 		Project: project.Label, Sections: held.Sections,
-		Language: Language{Mode: held.Language.Mode, Language: held.Language.Language},
+		Language:  Language{Mode: held.Language.Mode, Language: held.Language.Language},
+		Worktrees: cmp.Or(held.Worktrees, worktreesUsed),
 	}
 	if settings.Language.Mode == "" {
 		settings.Language.Mode = languageRepository
 	}
-	for _, destination := range defaultStorage {
-		if set := held.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" || isBesideItsReport(destination.Artifact, set.Storage) {
-			destination.Storage, destination.Path = set.Storage, set.Path
-		}
-		if isBesideItsReport(destination.Artifact, destination.Storage) {
-			destination.Path = ""
-		}
-		settings.Storage = append(settings.Storage, destination)
-	}
+	settings.Storage = destinationsOf(project)
 	content, err := json.Marshal(settings)
 	settings.Version = versionOf(content)
 	// Below is what is of this host, which makes no other version.
@@ -122,8 +143,26 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	settings.Records = w.pathOf(project.Label)
 	settings.Programs = programsNow()
 	settings.Editor = editorNow(w.config)
-	settings.Problems = w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
+	settings.Problems = w.problemsOfSettings(project)
 	return settings, err
+}
+
+func (w Workspace) problemsOfSettings(project records.Project) []string {
+	return w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
+}
+
+func destinationsOf(project records.Project) []Destination {
+	destinations := slices.Clone(defaultStorage)
+	for n, destination := range destinations {
+		if set := project.Settings.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" || isBesideItsReport(destination.Artifact, set.Storage) {
+			destination.Storage, destination.Path = set.Storage, set.Path
+		}
+		if isBesideItsReport(destination.Artifact, destination.Storage) {
+			destination.Path = ""
+		}
+		destinations[n] = destination
+	}
+	return destinations
 }
 
 func (w Workspace) resolve(label string, destination Destination) string {
@@ -146,6 +185,7 @@ type SettingsChange struct {
 	Language     string
 	Section      string
 	Heading      string
+	Worktrees    string
 	Version      string
 }
 
@@ -180,6 +220,8 @@ func (d *draft) changeSettings(change SettingsChange) error {
 	switch {
 	case change.changesLanguage():
 		return d.edit(d.project.Path, records.SetField("language", records.Language{Mode: change.LanguageMode, Language: change.Language}))
+	case change.Worktrees != "":
+		return d.edit(d.project.Path, records.SetField(worktreesField, change.Worktrees))
 	case change.changesStorage():
 		storage := maps.Clone(held.Storage)
 		storage[change.Artifact] = records.Destination{Storage: change.Storage, Path: change.Path}
@@ -236,20 +278,25 @@ func (change SettingsChange) changesSection() bool {
 
 func (change SettingsChange) refuseUnaccepted() error {
 	const one = "give one change: an artifact with its storage and its path, or the language mode, with the language when the mode is fixed, " +
-		"or a section with its heading"
-	switch kinds := [3]bool{change.changesStorage(), change.changesLanguage(), change.changesSection()}; kinds {
-	case [3]bool{true, false, false}:
+		"or the worktrees, or a section with its heading"
+	switch kinds := [4]bool{change.changesStorage(), change.changesLanguage(), change.changesSection(), change.Worktrees != ""}; kinds {
+	case [4]bool{true, false, false, false}:
 		return change.refuseUnacceptedStorage()
-	case [3]bool{false, true, false}:
+	case [4]bool{false, true, false, false}:
 		return change.refuseUnacceptedLanguage()
-	case [3]bool{false, false, true}:
+	case [4]bool{false, false, true, false}:
 		return change.refuseUnacceptedSection()
+	case [4]bool{false, false, false, true}:
+		if change.Worktrees != worktreesUsed && change.Worktrees != worktreesNone {
+			return fmt.Errorf("the worktrees %q are not one of %s, %s", change.Worktrees, worktreesUsed, worktreesNone)
+		}
+		return nil
 	default:
 		return errors.New(one)
 	}
 }
 
-// Whether the file or the folder exists is not checked, because xp never reads or writes them.
+// Whether the file or the folder exists is not checked, because it may be made after the change.
 func (change SettingsChange) refuseUnacceptedStorage() error {
 	var artifacts []string
 	for _, destination := range defaultStorage {

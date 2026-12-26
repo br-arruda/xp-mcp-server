@@ -127,6 +127,27 @@ func withTheFirstBlock(texts [3]string) [3]string {
 	return texts
 }
 
+// anyItem stands for the path of the item, which a join does not know: the two fields are the same in every item.
+const anyItem = "project/it01/S001.md"
+
+// withTheThemesAsTags reads the three versions as if each theme were already a tag, where a side has the theme no more.
+// Joined each field apart, a theme that became a tag here and the tag that repeats it taken out there would leave neither.
+func withTheThemesAsTags(texts [3]string) [3]string {
+	hasTheme := func(text string) bool { return lineOf(text, themeField+":") != "" }
+	if !hasTheme(texts[0]) || texts[1] == "" || texts[2] == "" || hasTheme(texts[1]) && hasTheme(texts[2]) {
+		return texts
+	}
+	read := texts
+	for n, text := range texts {
+		content, err := Project{}.ThemeAsTag(anyItem, []byte(text))
+		if err != nil || hasTheme(string(content)) {
+			return texts
+		}
+		read[n] = string(content)
+	}
+	return read
+}
+
 func updateIn(content string) (at time.Time, line string) { return dateIn(content, updatedAt) }
 
 func dateIn(content, name string) (at time.Time, line string) {
