@@ -121,3 +121,23 @@ func TestTheDiskConfirmsWhatIsRecordedAndNothingOfTheFolderWhereTheHooksLook(t *
 		t.Errorf("the disk confirmed %d times what is thrown away, want none", inTheCheck)
 	}
 }
+
+func TestOnMacOSWhatIsTakenFromTheFolderOfTheCommitIsWaitedForOnTheDiskToo(t *testing.T) {
+	gitstore.OnMacOS(t, true)
+	store, root, _ := withHooks(t)
+	byHand(t, root, secondStory, before)
+	told := map[string]bool{}
+	gittest.BeforeGit(t, "*", func(call *standin.Call) standin.Then {
+		if strings.HasPrefix(filepath.ToSlash(call.Dir), filepath.ToSlash(filepath.Join(root, ".git", "xp-commit"))) {
+			settings, command, _ := strings.Cut(strings.Join(call.Args, " "), " core.fsyncMethod=fsync ")
+			told[strings.Fields(command + " none")[0]] = strings.Contains(settings, "core.fsync=committed,reference")
+		}
+		return standin.GoOn
+	})
+
+	mustWrite(t, store, "change", story, titled("changed"))
+
+	if len(told) != 2 || !told["add"] || !told["commit"] {
+		t.Errorf("the gits that take from the folder of the commit, and whether they wait for the disk: %v, want add and commit", told)
+	}
+}

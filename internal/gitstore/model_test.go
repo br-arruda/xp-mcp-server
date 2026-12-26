@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
@@ -408,4 +409,101 @@ func TestTheModelIsNotLeftRaisedWhenTheChangeByHandCannotBeCommitted(t *testing.
 		t.Errorf("the file of the model: %v, want none", err)
 	}
 	checkContent(t, root, story, insane)
+}
+
+func TestTheModelIsRaisedInTheCommitThatNeedsItAlsoWithTheHooks(t *testing.T) {
+	const byHandWithRelease = "3\nxp 0.99.0\n"
+	later := records.ModelMark{Version: 3, Release: "0.17.0"}
+	other := func(t *testing.T, store gitstore.Store) { mustWrite(t, store, "other", secondStory, before) }
+	insaneByXP := func(t *testing.T, store gitstore.Store) {
+		mustWriteUsing(t, store, later, "insane", story, insane)
+	}
+	for name, test := range map[string]struct {
+		byHand map[string]string
+		write  func(t *testing.T, store gitstore.Store)
+		model  string
+		// Which commit raises it, of all that has the file of the model.
+		commit string
+	}{
+		"by what xp writes": {nil, insaneByXP, "3\nxp 0.17.0\n", "insane M " + story + " A " + records.ModelFile},
+		"by what was changed by hand": {
+			map[string]string{story: insane}, other, "3\nxp 0.17.0\n", "sample it01: S001 changed by hand M " + story + " A " + records.ModelFile,
+		},
+		"written by hand, for what xp writes": {
+			map[string]string{"../../" + records.ModelFile: byHandWithRelease}, insaneByXP, byHandWithRelease, "insane M " + story + " A " + records.ModelFile,
+		},
+		"written by hand, for what was changed by hand": {
+			map[string]string{story: insane, "../../" + records.ModelFile: byHandWithRelease}, other, byHandWithRelease,
+			"sample it01: S001 changed by hand M " + story + " A " + records.ModelFile,
+		},
+		"by a new project": {nil, func(t *testing.T, store gitstore.Store) {
+			err := store.Create("third", func(fs.FS) (gitstore.Change, error) {
+				files := []records.File{{Path: "third/project.md", Content: []byte("---\nworktrees: none\n---\n")}}
+				return gitstore.Change{Message: "third: created", Files: files, Model: later}, nil
+			}, noAnswer)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}, "3\nxp 0.17.0\n", "third: created A third/project.md A " + records.ModelFile},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gittest.HereAndOnWindows(t, func(t *testing.T) {
+				store, root, _ := withHooks(t)
+				for file, content := range test.byHand {
+					byHand(t, root, file, content)
+				}
+
+				test.write(t, store.OfRelease("0.17.0"))
+
+				if got := commitsOfTheModel(t, root); len(got) != 1 || got[0] != test.commit {
+					t.Errorf("the commits with the model are %q, want %q", got, test.commit)
+				}
+				checkModel(t, root, test.model)
+				if got := gittest.Git(t, root, "show", "HEAD:"+records.ModelFile); got != test.model {
+					t.Errorf("git has the model %q, want %q", got, test.model)
+				}
+				checkStatus(t, root, "")
+				mustWrite(t, store, "the next one", "sample/it01/S003.md", before)
+			})
+		})
+	}
+}
+
+func commitsOfTheModel(t *testing.T, root string) []string {
+	t.Helper()
+	var found []string
+	for _, commit := range commits(t, root) {
+		if strings.Contains(commit, records.ModelFile) {
+			found = append(found, commit)
+		}
+	}
+	return found
+}
+
+func TestTwoProjectsThatRaiseTheModelAtTheSameTimeRaiseItOnce(t *testing.T) {
+	store, root, preCommit := twoProjects(t)
+	later := records.ModelMark{Version: 3, Release: "0.17.0"}
+	var ofOther error
+	var isSecond atomic.Bool
+	gittest.DuringTheHooks(t, preCommit, func(*standin.Call) {
+		if isSecond.Swap(true) {
+			return
+		}
+		ofOther = store.Write("other", func(tree fs.FS) (gitstore.Change, error) {
+			_, err := fs.ReadFile(tree, storyOfOther)
+			return gitstore.Change{Message: "other", Files: []records.File{{Path: storyOfOther, Content: []byte(insane)}}, Model: later}, err
+		}, noAnswer)
+	})
+
+	err := writeUsing(store, later, "sample", story, insane)
+
+	if err := errors.Join(err, ofOther); err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+	checkCommits(t, root, "sample M "+story, "other M "+storyOfOther+" A "+records.ModelFile)
+	checkModel(t, root, "3\nxp 0.17.0\n")
+	checkStatus(t, root, "")
+	if err := store.RefuseOtherHooks(); err != nil {
+		t.Errorf("RefuseOtherHooks() = %v, want the hooks still accepted", err)
+	}
 }
