@@ -254,24 +254,50 @@ func TestWhatChangesWhileTheHooksRunIsNeitherLostNorWrittenOver(t *testing.T) {
 }
 
 func TestAChangeThatCanNoLongerBeMadeAfterTheHooksIsRefused(t *testing.T) {
-	store, root, preCommit := twoProjects(t)
-	gitstore.WaitForALockOnly(t, 10*time.Second)
-	inTheFirstHooks(t, preCommit, func(*standin.Call) { byAnEarlierXP(t, root, story, titled("done")) })
-	refusal := errors.New("it is done")
+	const iteration = "sample/it01/iteration.md"
+	for name, test := range map[string]struct {
+		file string
+		// Whether the change can still be made.
+		isOpen func(tree fs.FS) bool
+	}{
+		"for the record that it writes": {story, func(tree fs.FS) bool {
+			content, _ := fs.ReadFile(tree, story)
+			return string(content) == before
+		}},
+		"for one that it only reads": {iteration, func(tree fs.FS) bool {
+			content, _ := fs.ReadFile(tree, iteration)
+			return string(content) != titled("done")
+		}},
+		"for one that it finds in a folder": {secondStory, func(tree fs.FS) bool {
+			entries, _ := fs.ReadDir(tree, "sample/it01")
+			return !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == "S002.md" })
+		}},
+		"for one that was not there": {secondStory, func(tree fs.FS) bool {
+			_, err := fs.Stat(tree, secondStory)
+			return errors.Is(err, fs.ErrNotExist)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, root, preCommit := twoProjects(t)
+			gitstore.WaitForALockOnly(t, 10*time.Second)
+			inTheFirstHooks(t, preCommit, func(*standin.Call) { byAnEarlierXP(t, root, test.file, titled("done")) })
+			refusal := errors.New("it is done")
 
-	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
-		content, err := fs.ReadFile(tree, story)
-		if string(content) != before {
-			return gitstore.Change{}, errors.Join(refusal, err)
-		}
-		return gitstore.Change{Message: "late", Files: []records.File{{Path: story, Content: []byte(titled("late"))}}}, nil
-	}, noAnswer)
+			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				if _, err := fs.ReadFile(tree, story); err != nil || !test.isOpen(tree) {
+					return gitstore.Change{}, errors.Join(refusal, err)
+				}
+				return gitstore.Change{Message: "late", Files: []records.File{{Path: story, Content: []byte(titled("late"))}}}, nil
+			}, noAnswer)
 
-	if !errors.Is(err, refusal) {
-		t.Errorf("Write() error = %v, want the change refused over what is there now", err)
+			if !errors.Is(err, refusal) {
+				t.Errorf("Write() error = %v, want the change refused over what is there now", err)
+			}
+			checkContent(t, root, test.file, titled("done"))
+			checkCommits(t, root, "by an earlier xp "+map[bool]string{true: "A ", false: "M "}[test.file == secondStory]+test.file)
+			checkStatus(t, root, "")
+		})
 	}
-	checkContent(t, root, story, titled("done"))
-	checkStatus(t, root, "")
 }
 
 func TestHooksThatChangeWhileTheyRunRefuseTheWrite(t *testing.T) {
