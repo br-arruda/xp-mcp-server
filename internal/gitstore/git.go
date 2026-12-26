@@ -42,6 +42,16 @@ func waitingForTheDisk() []string {
 	return settings
 }
 
+// waitingForNoDisk is for a repository that is thrown away. The git of Windows waits for each object all the same, unless
+// an older setting says no too, of which the git of the other systems warns.
+func waitingForNoDisk() []string {
+	settings := []string{"-c", "core.fsync=none"}
+	if runtime.GOOS == "windows" {
+		settings = append(settings, "-c", "core.fsyncObjectFiles=false")
+	}
+	return settings
+}
+
 // The cleaning that a commit starts by itself goes on after it, and would hold the lock of xp.
 var withoutCleaning = append(slices.Clone(neutral), "-c", "gc.auto=0", "-c", "maintenance.auto=false")
 
@@ -143,7 +153,7 @@ func (w writer) runWith(variables []string, stdin []byte, args ...string) (strin
 	}
 	disk := waitingForTheDisk()
 	if w.isThrownAway {
-		disk = []string{"-c", "core.fsync=none"}
+		disk = waitingForNoDisk()
 	}
 	cmd := program.Command(context.Background(), "git", slices.Concat(withoutCleaning, disk, args)...)
 	root := w.root
