@@ -28,13 +28,15 @@ type presses struct {
 	done  bool
 	// What happens elsewhere while the person reads the question about the creation.
 	meanwhile func()
-	// All that was seen, with the form as it was after each key.
-	seen strings.Builder
+	// All that was seen, with the form as it was after each key, and each of these forms.
+	seen  strings.Builder
+	forms []string
+	size  tea.WindowSizeMsg
 }
 
 var keyNames = map[string]tea.Key{
 	"enter": {Code: tea.KeyEnter}, "tab": {Code: tea.KeyTab}, "back": {Code: tea.KeyTab, Mod: tea.ModShift}, "esc": {Code: tea.KeyEscape},
-	"down": {Code: tea.KeyDown}, "right": {Code: tea.KeyRight}, "erase": {Code: tea.KeyBackspace},
+	"down": {Code: tea.KeyDown}, "up": {Code: tea.KeyUp}, "right": {Code: tea.KeyRight}, "erase": {Code: tea.KeyBackspace},
 	"ctrl+c": {Code: 'c', Mod: tea.ModCtrl}, "ctrl+d": {Code: 'd', Mod: tea.ModCtrl}, "ctrl+e": {Code: 'e', Mod: tea.ModCtrl}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl},
 }
 
@@ -42,7 +44,7 @@ const pasted = "- Two\r\n- Three"
 
 func answeredWith(t *testing.T, keys string) *presses {
 	t.Helper()
-	p := &presses{t: t}
+	p := &presses{t: t, size: tea.WindowSizeMsg{Width: 80, Height: 24}}
 	for _, one := range regexp.MustCompile(`(?s)<[a-z+]+>|.`).FindAllString(keys, -1) {
 		if one == "<paste>" {
 			p.left = append(p.left, tea.PasteMsg{Content: pasted})
@@ -64,7 +66,7 @@ func (p *presses) run(model tea.Model) error {
 	}
 	p.model, p.done = model, false
 	p.follow(model.Init())
-	p.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	p.send(p.size)
 	p.look()
 	for !p.done {
 		if len(p.left) == 0 {
@@ -81,7 +83,8 @@ func (p *presses) run(model tea.Model) error {
 
 func (p *presses) look() {
 	shown := ansi.Strip(p.model.View().Content)
-	p.seen.WriteString(shown + "\n")
+	p.seen.WriteString(regexp.MustCompile(`(?m) +$`).ReplaceAllString(shown, "") + "\n")
+	p.forms = append(p.forms, shown)
 	if happens := p.meanwhile; happens != nil && strings.Contains(shown, "Create this") {
 		p.meanwhile = nil
 		happens()
@@ -120,6 +123,16 @@ func (p *presses) follow(cmd tea.Cmd) {
 func (p *presses) end() string {
 	seen := p.seen.String()
 	return seen[max(0, len(seen)-3000):]
+}
+
+// before answers the form as it was right before a text was first seen, with no spaces at the end of its lines.
+func (p *presses) before(text string) string {
+	p.t.Helper()
+	at := slices.IndexFunc(p.forms, func(shown string) bool { return strings.Contains(shown, text) })
+	if at < 1 {
+		p.t.Fatalf("%q was not seen after another form; what was seen ends with\n%s", text, p.end())
+	}
+	return regexp.MustCompile(`(?m) +$`).ReplaceAllString(p.forms[at-1], "")
 }
 
 func (p *presses) checkSeen(parts ...string) {
@@ -170,7 +183,7 @@ func TestWithNoParameterEachTypeAsksForWhatItNeedsAndThenForTheRest(t *testing.T
 		asks                 []string
 		want                 core.Item
 	}{
-		{"story", "Sign in<enter>- By mail<enter>- By key<tab><enter>" + "<right><enter><right><right><enter>/one<enter>x<enter>Docs, cli,docs<enter>A talk<enter>" + "<enter>",
+		{"story", "Sign in<enter>- By mail<enter>- By key<tab><enter>" + "<right><enter><right><right><enter>one<enter><enter>Docs, cli,docs<enter><enter>A talk<enter>" + "<enter>",
 			"Story 3 created in iteration 2.\n", []string{"New story", "Title", "Acceptance criteria", "Iteration", "Priority", "Points", "Depends on", "Tags", "Origin"},
 			core.Item{Title: "Sign in", AcceptanceCriteria: "- [ ] By mail\n- [ ] By key", Iteration: 2, Priority: "low", Points: 2, DependsOn: []int{1}, Tags: []string{"docs", "cli"}, Origin: "A talk"}},
 		{"spike", "Provider<enter>Is it fast?<tab>2h<enter><down><enter>" + "<enter><enter><enter><enter>" + "<enter>",
@@ -211,9 +224,9 @@ func TestWhatWasGivenIsFilledInAndCanBeChangedAlsoAfterTheItemIsShown(t *testing
 	if stdout != "Story 3 created in iteration 1.\n" || stderr != "" || status != 0 {
 		t.Fatalf("printed %q, error output %q, exit status %d; what was seen ends with\n%s", stdout, stderr, status, person.end())
 	}
-	person.checkSeen("# Story: Sign in now\n\n- **Iteration:** 1\n- **Status:** pending\n- **Priority:** high\n- **Depends on:** 9, 1\n- **Points:** 5\n- **Tags:** docs\n- **Origin:** A talk\n\n"+
+	person.checkSeen("# Story: Sign in now\n\n- **Iteration:** 1\n- **Status:** pending\n- **Priority:** high\n- **Depends on:** 1, 9\n- **Points:** 5\n- **Tags:** docs\n- **Origin:** A talk\n\n"+
 		"## Acceptance criteria\n\n- [ ] One\n- [ ] Two\n", "9: not in the records yet", "Story: Other\n")
-	if got := readItem(t, checkout, "3"); got.Title != "Other" || got.Points != 5 || !reflect.DeepEqual(got.DependsOn, []int{9, 1}) || got.AcceptanceCriteria != "- [ ] One\n- [ ] Two" {
+	if got := readItem(t, checkout, "3"); got.Title != "Other" || got.Points != 5 || !reflect.DeepEqual(got.DependsOn, []int{1, 9}) || got.AcceptanceCriteria != "- [ ] One\n- [ ] Two" {
 		t.Errorf("created %+v", got)
 	}
 }
@@ -381,12 +394,110 @@ func TestAnItemThatIsOnlyConfirmedIsTheOneThatTheFlagsCreate(t *testing.T) {
 
 func TestEscLeavesTheFilterAndOneThatFindsNothingBreaksNothing(t *testing.T) {
 	checkout := projectToAskIn(t)
-	person := answeredWith(t, "Sign in<enter>One<tab><enter>"+"<enter><enter>/zzz<down><erase><erase><erase><esc>x<enter><enter><enter>"+"<enter>")
+	person := answeredWith(t, "Sign in<enter>One<tab><enter>"+"<enter><enter>zzz<down><enter><tab><esc>2<enter><enter><enter><enter>"+"<enter>")
 
 	stdout, _, status := runXP(t, checkout, "create", "story")
 
 	if got := readItem(t, checkout, "3"); stdout != "Story 3 created in iteration 2.\n" || status != 0 || !reflect.DeepEqual(got.DependsOn, []int{2}) {
 		t.Errorf("printed %q, exit status %d, created %+v; what was seen ends with\n%s", stdout, status, got, person.end())
+	}
+	person.checkSeen(`no item matches "zzz"`)
+}
+
+// toTheOptional answers the first page of a story and goes to what it depends on.
+const toTheOptional = "Sign in<enter>One<tab><enter><enter><enter>"
+
+func TestTypingNarrowsWhatTheItemDependsOnByNumberAndByWordsOfTheTitle(t *testing.T) {
+	checkout := projectToAskIn(t)
+	for _, title := range []string{"Sign out by key 4", "Key to the door"} {
+		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", title)
+	}
+	for _, test := range []struct {
+		typed string
+		shown []string
+	}{
+		{"KEY", []string{"3", "4"}}, {"key out", []string{"3"}}, {"4", []string{"4", "3"}}, {"4: key", []string{"4"}}, {"zzz", nil},
+	} {
+		person := answeredWith(t, toTheOptional+test.typed+"<ctrl+c><ctrl+c>")
+
+		runXP(t, checkout, "create", "story")
+
+		var shown []string
+		for _, option := range regexp.MustCompile(`\[.\] (\d+): `).FindAllStringSubmatch(person.before("Give up?"), -1) {
+			shown = append(shown, option[1])
+		}
+		if !slices.Equal(shown, test.shown) {
+			t.Errorf("with %q typed the items are %q, want %q; what was seen is\n%s", test.typed, shown, test.shown, person.before("Give up?"))
+		}
+	}
+}
+
+func TestWhatWasChosenStaysAndIsSeenWhileTheSearchChangesAndIsTakenBackInTheSameWay(t *testing.T) {
+	checkout := projectToAskIn(t)
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "cli,docs,ux", "Third")
+	person := answeredWith(t, toTheOptional+"third<enter>story<enter>third<enter>spike<enter>zzz<ctrl+c><esc><esc><enter>"+
+		"cl<tab>ux<tab>doc<enter>ux<tab><tab><enter>"+"<enter>")
+
+	stdout, _, _ := runXP(t, checkout, "create", "story")
+
+	person.checkSeen("Chosen: 3\n", "Chosen: 3, 1\n", "Chosen: 1, 2\n", "Chosen: cli, ux, docs\n")
+	if last := person.before("Give up?"); !strings.Contains(last, "Chosen: 1, 2") || strings.Contains(last, "[•]") {
+		t.Errorf("what was chosen is not seen apart from what is found:\n%s", last)
+	}
+	if got := readItem(t, checkout, "4"); stdout != "Story 4 created in iteration 2.\n" || !slices.Equal(got.DependsOn, []int{1, 2}) || !slices.Equal(got.Tags, []string{"cli", "docs"}) {
+		t.Errorf("printed %q, created %+v; what was seen ends with\n%s", stdout, got, person.end())
+	}
+}
+
+func TestTheOptionsAreAlsoChosenByGoingThroughThem(t *testing.T) {
+	checkout := projectToAskIn(t)
+	tags := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", strings.Join(tags, ","), "Third")
+	person := answeredWith(t, toTheOptional+"<enter><down><down> <up> <down><down><down><down><down><down><down><down><down><enter><enter><enter>"+"<enter>")
+
+	runXP(t, checkout, "create", "story")
+
+	person.checkSeen("> [ ] i")
+	if got := readItem(t, checkout, "4"); !slices.Equal(got.Tags, []string{"b", "a", "i"}) {
+		t.Errorf("created %+v; what was seen ends with\n%s", got, person.end())
+	}
+}
+
+func TestATagThatNoItemHasIsOfferedAsANewOneAndRefusedWithTheRuleOfATag(t *testing.T) {
+	checkout := projectToAskIn(t)
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "--tags", "docs", "Third")
+	person := answeredWith(t, toTheOptional+"<enter>a b<enter><esc>Doc<down><enter>DOCS<enter>doc<enter>perf<enter><enter><enter>"+"<down><enter>"+
+		"<enter><tab><enter><enter><enter><enter><enter><enter>"+"<enter>")
+
+	stdout, _, _ := runXP(t, checkout, "create", "story", "--interactive", "--tags", "CLI,two words")
+
+	person.checkSeen(`"two words" is not a tag`, `new: a b`, `"a b" is not a tag; give words of letters and digits`, "[ ] docs\n", "new: Doc", "[•] cli\n")
+	if strings.Contains(person.seen.String(), "new: DOCS") {
+		t.Errorf("a tag that there is was offered as a new one:\n%s", person.end())
+	}
+	if got := readItem(t, checkout, "4"); stdout != "Story 4 created in iteration 2.\n" || !slices.Equal(got.Tags, []string{"cli", "docs", "perf"}) {
+		t.Errorf("printed %q, created %+v; what was seen ends with\n%s", stdout, got, person.end())
+	}
+}
+
+func TestTheSearchFitsANarrowAndLowTerminal(t *testing.T) {
+	checkout := projectToAskIn(t)
+	for range 8 {
+		mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "a", "A title that is longer than the line of a terminal with few columns")
+	}
+	person := answeredWith(t, toTheOptional+strings.Repeat("<down>", 10)+"<ctrl+c><ctrl+c>")
+	person.size = tea.WindowSizeMsg{Width: 40, Height: 12}
+
+	runXP(t, checkout, "create", "story")
+
+	last := person.before("Give up?")
+	if !strings.Contains(last, "> [ ] 10: A title") || !strings.Contains(last, "Depends on") {
+		t.Errorf("the option that the person is at is not seen:\n%s", last)
+	}
+	for line := range strings.Lines(last) {
+		if ansi.StringWidth(strings.TrimRight(line, "\n")) > 40 {
+			t.Errorf("%q is wider than the terminal", line)
+		}
 	}
 }
 

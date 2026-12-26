@@ -129,6 +129,15 @@ func (f *itemForm) readChoices() error {
 	if f.check("points", func(n *core.NewItem) { n.Points = f.asked.Points }); f.refused["points"] != "" {
 		f.asked.Points = 0
 	}
+	tags := f.asked.Tags
+	f.asked.Tags = nil
+	for _, one := range tags {
+		for _, tag := range f.check("tags", func(n *core.NewItem) { n.Tags = []string{one} }).Tags {
+			if !slices.Contains(f.asked.Tags, tag) {
+				f.asked.Tags = append(f.asked.Tags, tag)
+			}
+		}
+	}
 	given := f.asked.DependsOn
 	f.asked.DependsOn = nil
 	for _, one := range given {
@@ -198,9 +207,13 @@ func (f *itemForm) field(name string) huh.Field {
 	case "time_box":
 		return f.line("Time box", "How long it may take, such as 2h or 30min", func(n *core.NewItem) *string { return &n.TimeBox })
 	case "tags":
-		tags := &wordsText{words: &f.asked.Tags}
-		return huh.NewInput().Title("Tags").Description("Words to find it by, such as cli, docs").Accessor(tags).
-			Validate(func(shown string) error { return f.refuse(func(n *core.NewItem) { n.Tags = tagsIn(shown) }) })
+		used := withChosen(huh.NewOptions(f.rules.UsedTags()...), f.asked.Tags)
+		tags := newSearchField("Tags", "Words to find it by; type to search, or to add a new one", used, &f.asked.Tags)
+		tags.making = func(typed string) ([]string, error) {
+			item, err := f.rules.Check(func(n *core.NewItem) { n.Tags = tagsIn(typed) })
+			return item.Tags, err
+		}
+		return tags
 	case "origin":
 		return f.line("Origin", "Where it came from", func(n *core.NewItem) *string { return &n.Origin })
 	case "acceptance_criteria":
@@ -226,8 +239,7 @@ func (f *itemForm) field(name string) huh.Field {
 		}
 		return huh.NewSelect[int]().Title("Points").Options(scale...).Inline(true).Value(&f.asked.Points)
 	}
-	return huh.NewMultiSelect[string]().Title("Depends on").Options(f.items...).Height(heightOf(f.items)).
-		Value(&f.asked.DependsOn)
+	return newSearchField("Depends on", "Type a number or words of a title to search", f.items, &f.asked.DependsOn)
 }
 
 // heightOf has a line for the title, and for the options the ones they take in a narrow terminal, up to some.
@@ -246,12 +258,6 @@ func (f *itemForm) hasChanged() bool {
 	asked.DependsOn, opened.DependsOn = nil, nil
 	return !haveTheSame || !reflect.DeepEqual(asked, opened)
 }
-
-// wordsText shows a list of words in a line, as --tags takes them.
-type wordsText struct{ words *[]string }
-
-func (w *wordsText) Get() string      { return strings.Join(*w.words, ", ") }
-func (w *wordsText) Set(shown string) { *w.words = tagsIn(shown) }
 
 type fieldOf func(*core.NewItem) *string
 

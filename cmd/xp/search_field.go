@@ -1,0 +1,228 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// searchField chooses some of many options. The one of huh needs a key before the search, chooses nothing during it, and
+// offers nothing new.
+type searchField struct {
+	*huh.Input
+	options []huh.Option[string]
+	chosen  *[]string
+	// It answers the options that a text which is none of them makes, for a field that takes new ones.
+	making func(string) ([]string, error)
+	typed  string
+	// The option that Enter chooses, by its place among those found, or -1, where Enter goes on.
+	at      int
+	refused error
+	focused bool
+	width   int
+	// The lines below the search, always the same number, because huh counts them only once.
+	lines int
+}
+
+func newSearchField(title, description string, options []huh.Option[string], chosen *[]string) *searchField {
+	const most = 5
+	s := &searchField{options: options, chosen: chosen, at: -1, lines: 2 + min(len(options), most)}
+	s.Input = huh.NewInput().Title(title).Description(description).Value(&s.typed)
+	return s
+}
+
+func (s *searchField) isSearching() bool { return strings.TrimSpace(s.typed) != "" }
+
+func (s *searchField) found() []huh.Option[string] {
+	typed := strings.ToLower(strings.TrimSpace(s.typed))
+	var found []huh.Option[string]
+	isThere := false
+	for _, option := range s.options {
+		shown := strings.ToLower(option.Key)
+		switch {
+		case option.Value == typed:
+			isThere = true
+			found = slices.Insert(found, 0, option)
+		case !slices.ContainsFunc(strings.Fields(typed), func(word string) bool { return !strings.Contains(shown, word) }):
+			found = append(found, option)
+		}
+	}
+	if s.making != nil && typed != "" && !isThere {
+		found = append(found, huh.NewOption("new: "+strings.TrimSpace(s.typed), ""))
+	}
+	return found
+}
+
+func (s *searchField) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
+	pressed, isKey := msg.(tea.KeyPressMsg)
+	if isKey {
+		s.refused = nil
+		switch name := pressed.String(); {
+		case name == "esc":
+			s.search("")
+			return s, nil
+		case name == "up":
+			s.at = max(s.at-1, s.first())
+			return s, nil
+		case name == "down":
+			s.at = min(s.at+1, len(s.found())-1)
+			return s, nil
+		case name == "space" && !s.isSearching() && s.at >= 0:
+			s.toggle(s.found()[s.at].Value)
+			return s, nil
+		case name == "enter" && s.at >= 0, (name == "enter" || name == "tab") && s.isSearching():
+			s.choose()
+			return s, nil
+		}
+	}
+	before := s.typed
+	_, cmd := s.Input.Update(msg)
+	if s.typed != before {
+		s.at = s.first()
+	}
+	return s, cmd
+}
+
+// first is where the search starts: at an option only when something was typed, and there is one.
+func (s *searchField) first() int {
+	if s.isSearching() && len(s.found()) > 0 {
+		return 0
+	}
+	return -1
+}
+
+func (s *searchField) search(text string) {
+	s.typed = text
+	s.Value(&s.typed)
+	s.at = s.first()
+}
+
+func (s *searchField) choose() {
+	if s.at < 0 {
+		s.refused = fmt.Errorf("no item matches %q", strings.TrimSpace(s.typed))
+		return
+	}
+	if value := s.found()[s.at].Value; value != "" {
+		s.toggle(value)
+	} else if s.refused = s.add(); s.refused != nil {
+		return
+	}
+	s.search("")
+}
+
+func (s *searchField) add() error {
+	made, err := s.making(s.typed)
+	if err != nil {
+		return err
+	}
+	for _, value := range made {
+		if !slices.Contains(*s.chosen, value) {
+			*s.chosen = append(*s.chosen, value)
+		}
+	}
+	s.options = withChosen(s.options, *s.chosen)
+	return nil
+}
+
+func (s *searchField) toggle(value string) {
+	// A list that shares its values with this one, such as what was asked for at first, stays as it is.
+	now := slices.DeleteFunc(slices.Clone(*s.chosen), func(one string) bool { return one == value })
+	if len(now) == len(*s.chosen) {
+		now = append(now, value)
+	}
+	if len(now) == 0 {
+		now = nil
+	}
+	*s.chosen = now
+}
+
+// withChosen puts what is chosen and is not among the options before them, so that it is seen.
+func withChosen(options []huh.Option[string], chosen []string) []huh.Option[string] {
+	var others []huh.Option[string]
+	for _, value := range chosen {
+		if !slices.ContainsFunc(options, func(one huh.Option[string]) bool { return one.Value == value }) {
+			others = append(others, huh.NewOption(value, value))
+		}
+	}
+	return slices.Concat(others, options)
+}
+
+func (s *searchField) Error() error { return cmp.Or(s.refused, s.Input.Error()) }
+
+func (s *searchField) Focus() tea.Cmd {
+	s.focused = true
+	return s.Input.Focus()
+}
+
+func (s *searchField) Blur() tea.Cmd {
+	s.focused = false
+	return s.Input.Blur()
+}
+
+func (s *searchField) KeyBinds() []key.Binding {
+	help := func(keys, shown, does string) key.Binding {
+		return key.NewBinding(key.WithKeys(keys), key.WithHelp(shown, does))
+	}
+	binds := []key.Binding{help("down", "↑/↓", "move")}
+	if s.at >= 0 {
+		binds = append(binds, help("enter", "enter", "choose"))
+	}
+	switch {
+	case s.isSearching():
+		return append(binds, help("esc", "esc", "clear"))
+	case s.at >= 0:
+		return append(binds, help("tab", "tab", "next"))
+	}
+	return append(binds, s.Input.KeyBinds()...)
+}
+
+func (s *searchField) WithWidth(width int) huh.Field {
+	s.width = width
+	s.Input.WithWidth(width)
+	return s
+}
+
+func (s *searchField) WithHeight(height int) huh.Field {
+	s.lines = max(height-lipgloss.Height(s.Input.View()), 2)
+	return s
+}
+
+func (s *searchField) View() string {
+	styles := plainTheme(false).Blurred
+	if s.focused {
+		styles = plainTheme(false).Focused
+	}
+	width := max(s.width-styles.Base.GetHorizontalFrameSize(), 1)
+	var lines []string
+	if len(*s.chosen) > 0 {
+		lines = strings.Split(ansi.Wrap("Chosen: "+strings.Join(*s.chosen, ", "), width, ""), "\n")
+	}
+	found := s.found()
+	room := max(s.lines-len(lines), 1)
+	for n := max(s.at-room+1, 0); n < len(found) && len(lines) < s.lines; n++ {
+		lines = append(lines, ansi.Truncate(s.line(styles, found[n], n == s.at), width, "…"))
+	}
+	for len(lines) < s.lines {
+		lines = append(lines, "")
+	}
+	return s.Input.View() + "\n" + styles.Base.Width(s.width).Render(strings.Join(lines, "\n"))
+}
+
+func (s *searchField) line(styles huh.FieldStyles, option huh.Option[string], isAt bool) string {
+	selector := styles.MultiSelectSelector.String()
+	if !isAt {
+		selector = strings.Repeat(" ", lipgloss.Width(selector))
+	}
+	mark := styles.UnselectedPrefix
+	if slices.Contains(*s.chosen, option.Value) {
+		mark = styles.SelectedPrefix
+	}
+	return selector + mark.String() + option.Key
+}

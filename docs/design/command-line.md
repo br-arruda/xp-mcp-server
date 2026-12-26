@@ -8,6 +8,8 @@ Supports [ADR-003](../decisions/ADR-003-single-local-program-in-go.md), [ADR-009
 
 - A form has no rule of its own: each answer is checked as the creation would, and the item is shown as it would be written.
 - Giving up asks first when the person wrote something, and a second Ctrl+C gives up at once. It exits with 130, as a program stopped with Ctrl+C, so that a script tells it from a refusal.
+- The tags and the dependencies are chosen in a field of our own. The one of `huh` needs a key before the search, chooses nothing during it, hides what was chosen and is not found, and cannot offer a new tag. In ours every letter goes to the search, so only Enter, Tab, Esc, the arrows and, with nothing typed, the space do something else. Enter and Tab never go on with something typed, so that no text is lost in silence.
+- The tags are suggested from every item but the deleted ones, the most used first. What is typed in full comes before what only has it inside, so that 2 is not taken for 12.
 - All the questions are one program at the terminal, because a second one could lose a key to the first. A refusal at the creation goes back to them, with the answers filled in.
 
 ## The sections that only chooses
