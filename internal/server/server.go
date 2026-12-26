@@ -99,7 +99,8 @@ func New(workingDir, build string) *Server {
 			"the evidence of a bug, the uncertainties of a spike, the findings of both, the decisions and the result), the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
 	addTool(server, found, "search_items", readsOnly, searchItems,
-		"Find the items "+projectFound+" that have every word given, each in any field or in any part of the text, also inside another word, whatever the case and the accents. "+
+		"Find the items "+projectFound+" that have every word given, each in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, "+
+			"also inside another word, whatever the case and the accents. "+
 			"It answers only the open ones unless status says otherwise, each with its number, type, iteration, status, priority and title, and line, the first where a word was found. "+
 			"With all, done or discarded, the newest iteration comes first; otherwise they are in the order in which they are to be done. "+
 			"cut says when there were more, and how to narrow them. Use it to find an item, rather than read the whole backlog. Changes nothing.")

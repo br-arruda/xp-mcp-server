@@ -38,7 +38,7 @@ projects, iterations and items, and a search, with csv or tsv.
   list items|stories|spikes|bugs         list the stories, spikes and bugs of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
   list criteria                          list the acceptance criteria not met of the open stories and bugs, by iteration, and in each first those that hold back the most open items
   list documents                         list the documents of the project that govern the code, which are its document, its decisions and its contract, with their titles and paths, and from which folder and branch they were read
-  search                                 list the open stories, spikes and bugs that have all the words given, in any field or text, whatever the case and the accents, with the line where one was found
+  search                                 list the open stories, spikes and bugs that have all the words given, in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, whatever the case and the accents, with the line where one was found
   show [story|spike|bug]                 print a story, a spike or a bug whole, or only the sections that --only names
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
   show document                          print one of those documents whole, by its name, or a decision by its number
