@@ -29,7 +29,8 @@ func TestAFolderThatCannotBeWrittenIsToldWithWhatToWrite(t *testing.T) {
 
 	err := config.KeepPrograms(home, map[string]string{"git": gittest.Whole("/new/git")}, nil)
 
-	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), byXP(`git = "/new/git"`, "/new/git")) {
+	said := filepath.Join(folder, "config.toml") + ` could not be changed, and the system says "permission denied", so nothing was written; try again once it can be changed`
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), byXP(`git = "/new/git"`, "/new/git")) || !strings.Contains(err.Error(), said) {
 		t.Errorf("KeepPrograms() error = %v, want what to write by hand", err)
 	}
 }

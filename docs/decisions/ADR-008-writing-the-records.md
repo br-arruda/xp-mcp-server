@@ -28,7 +28,7 @@ xp writes the records as a guest in a repository that is of the user. The rest f
 
 **It waits for its turn.** Among themselves, the processes of xp share one lock, kept by the system, which frees it when the last process that holds it ends, so that a crash does not leave it behind ([design](../design/writing.md#the-lock)). The lock is one for the records of all the projects in the folder, and only a write needs it: a command that only reads waits a moment for the write in course and, if it has not ended, answers with what was last committed, and says so ([design](../design/writing.md#a-reading-while-another-writes)). A write that waited in vain says which process holds the lock. No network is used while it is held (ADR-011). An editor and the git of the user take no part in that lock, so xp waits for a git that is at work, and takes away only a lock of git that no living git holds. It learns which git is at work from what the system publishes about the processes that run, and opens no other process to read its memory, on any system: a program that keeps records has no reason to look into the other programs of the user ([design](../design/processes.md#a-git-at-work-in-the-repository)).
 
-**It cleans up after itself.** A write that could not be finished is undone, or finished by the next command. A program that xp started and that reaches its limit is ended with all that it had started ([design](../design/processes.md#what-is-started-as-a-tree)).
+**It cleans up after itself.** A write that could not be finished is undone, or finished by the next command. When what stopped it is a file that the system does not let xp change, the refusal names the file, gives the reason, and says that nothing was written and when the same command can go on ([design](../design/writing.md#a-file-that-the-system-does-not-let-xp-change)). A program that xp started and that reaches its limit is ended with all that it had started ([design](../design/processes.md#what-is-started-as-a-tree)).
 
 What is checked before it enters the records is a decision of its own, ADR-012.
 
@@ -46,4 +46,4 @@ What is checked before it enters the records is a decision of its own, ADR-012.
 - **2026-12-17:** what xp writes goes through the hooks that the user accepted.
 - **2026-12-21 and 2026-12-22:** how the decision is met on Windows; xp reads the memory of no other process.
 - **2026-12-23:** a record that is a link is not written over on any system. The text is led by the question that it answers; how the decision is met went to `docs/design/`, and the hooks to ADR-012.
-- **2026-12-25:** a reading no longer waits for a slow write, which on a loaded machine kept every project from being read.
+- **2026-12-25:** a reading no longer waits for a slow write, which on a loaded machine kept every project from being read. What a write says when the system refuses a file holds on every system, and not on Windows alone.

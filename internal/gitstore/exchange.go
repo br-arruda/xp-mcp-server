@@ -223,7 +223,7 @@ func (s Store) leave(file string, value any) error {
 	}
 	written, err := os.CreateTemp(s.git(), file+"-*")
 	if err != nil {
-		return err
+		return inuse.Refused(s.git(file), err)
 	}
 	_, err = written.Write(content)
 	if err = errors.Join(err, written.Close()); err == nil {
