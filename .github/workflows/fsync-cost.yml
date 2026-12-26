@@ -1,0 +1,30 @@
+name: fsync-cost
+on:
+  push:
+    branches: [spike/232-fsync]
+permissions: {}
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: 100 commits with each way, in turns, three times
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          git --version
+          for turn in 1 2 3; do
+            for way in writeout-only fsync; do
+              folder="$RUNNER_TEMP/$way-$turn"; git init -q "$folder"; cd "$folder"
+              start=$(perl -MTime::HiRes=time -e 'print time')
+              for i in $(seq 100); do
+                echo "$i" > "file-$((i % 10)).md"
+                set -- -c core.fsync=committed,reference -c core.fsyncMethod=$way -c user.name=a -c user.email=a@b.invalid
+                git "$@" add -A; git "$@" commit -q -m "$i"
+              done
+              perl -MTime::HiRes=time -e 'printf "turn %s, %s: %.1f ms for each commit\n", $ARGV[1], $ARGV[2], (time - $ARGV[0]) * 10' "$start" "$turn" "$way"
+            done
+          done
