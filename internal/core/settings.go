@@ -74,12 +74,15 @@ const (
 
 var defaultStorage = []Destination{
 	{Artifact: "project_document", Storage: storageRepository, Path: "docs/project.md"},
-	{Artifact: "decisions", Storage: storageRepository, Path: "docs/decisions/"},
+	{Artifact: decisionsArtifact, Storage: storageRepository, Path: "docs/decisions/"},
 	{Artifact: "contracts", Storage: storageRepository, Path: "docs/"},
 	{Artifact: spikesArtifact, Storage: storageLocal},
 }
 
-const spikesArtifact = "spikes"
+const (
+	decisionsArtifact = "decisions"
+	spikesArtifact    = "spikes"
+)
 
 // The folder of each spike among the records comes from its iteration and its number, so no path is set for it.
 func isBesideItsReport(artifact, storage string) bool {
@@ -94,6 +97,23 @@ func (w Workspace) ReadSettings(label string) (settings Settings, err error) {
 	return settings, err
 }
 
+// FoldersOfDecisions answers where the projects of the repository whose records are here keep their decisions, each
+// relative to the root of the repository when it is inside it. It takes no lock and uses no network.
+func (w Workspace) FoldersOfDecisions() []string {
+	var folders []string
+	for _, project := range w.projectsNow() {
+		if w.checkBelongs(project) != nil {
+			continue
+		}
+		for _, destination := range destinationsOf(project) {
+			if destination.Artifact == decisionsArtifact {
+				folders = append(folders, w.resolve(project.Label, destination))
+			}
+		}
+	}
+	return folders
+}
+
 // What project.md does not say has a default, so a project with nothing set answers them all.
 func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	held := project.Settings
@@ -104,15 +124,7 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	if settings.Language.Mode == "" {
 		settings.Language.Mode = languageRepository
 	}
-	for _, destination := range defaultStorage {
-		if set := held.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" || isBesideItsReport(destination.Artifact, set.Storage) {
-			destination.Storage, destination.Path = set.Storage, set.Path
-		}
-		if isBesideItsReport(destination.Artifact, destination.Storage) {
-			destination.Path = ""
-		}
-		settings.Storage = append(settings.Storage, destination)
-	}
+	settings.Storage = destinationsOf(project)
 	content, err := json.Marshal(settings)
 	settings.Version = versionOf(content)
 	// Below is what is of this host, which makes no other version.
@@ -124,6 +136,20 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 	settings.Editor = editorNow(w.config)
 	settings.Problems = w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
 	return settings, err
+}
+
+func destinationsOf(project records.Project) []Destination {
+	var destinations []Destination
+	for _, destination := range defaultStorage {
+		if set := project.Settings.Storage[destination.Artifact]; set.Storage != "" && set.Path != "" || isBesideItsReport(destination.Artifact, set.Storage) {
+			destination.Storage, destination.Path = set.Storage, set.Path
+		}
+		if isBesideItsReport(destination.Artifact, destination.Storage) {
+			destination.Path = ""
+		}
+		destinations = append(destinations, destination)
+	}
+	return destinations
 }
 
 func (w Workspace) resolve(label string, destination Destination) string {

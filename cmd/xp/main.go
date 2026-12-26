@@ -32,6 +32,7 @@ projects, iterations and items with csv or tsv.
   mcp                                    start the MCP server over standard input and output
   backlog                                print the open backlog of the project
   check                                  list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
+  check decisions                        check the form of the files of decisions (ADRs) given, by the table of the decision of the project that says it, with exit status 1 when one departs from it
   list projects                          list the projects of this repository
   list iterations                        list the iterations of the project, open and closed
   list items|stories|spikes|bugs         list the stories, spikes and bugs of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done

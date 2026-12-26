@@ -12,7 +12,7 @@ When a project starts, and before you write or propose an ADR, look in the contr
 - **An ADR says how the project uses them:** follow it. Where it says something else than this file, it prevails.
 - **Neither:** suggest deciding it now, before any other decision, in one question: ADRs as this file says, which you propose; ADRs with something different, which they tell; or no ADRs. Write what they choose only after their yes; the ADRs that exist stay as they are, unless they ask. Without an answer the work goes on, by this file, and you ask again before the next ADR.
 
-**The ADR about ADRs** answers "how are the decisions of this project recorded?", in the form that it defines. Its alternatives are the ways that the user weighed: ask which. Its decision says what a decision is for the project, what goes without an ADR, where the detail goes, when an optional section is there, and, in this table, an exception to the prose, the lines at the top and every section of level 2 that an ADR may have, in the order of the file (those of level 3 are free):
+**The ADR about ADRs** answers "how are the decisions of this project recorded?", in the form that it defines. Its alternatives are the ways that the user weighed: ask which. Its decision says what a decision is for the project, what goes without an ADR, where the detail goes, when an optional section is there, and, in this table, an exception to the prose, the lines at the top, every section of level 2 that an ADR may have (those of level 3 are free) and, below its section, a line that the section has to have, in the order of the file:
 
 ```markdown
 | Line | When |
@@ -21,13 +21,16 @@ When a project starts, and before you write or propose an ADR, look in the contr
 | `**Date:** <YYYY-MM-DD>` | always |
 | `**Status:** <text>` | always |
 | `## Context` | always |
+| `The question is: **<text>?**` | always |
 | `## Alternatives considered` | always |
 | `## Decision` | always |
 | `## Consequences` | always |
-| `## Revisions` | optional |
+| `## Revisions` | when `**Status:**` says `revised` |
 ```
 
-What is outside `<` and `>` is in every ADR exactly so, its names in the language of the records. Never translate the header of the table, `always`, `optional`, `<NNN>` (the number), `<YYYY-MM-DD>` (a day) and `<text>` (any text).
+What is outside `<` and `>` is in every ADR exactly so, its names in the language of the records. The last row says that the section is there when the line that starts with `**Status:**` has the word `revised`, and only then. Never translate the header of the table, `always`, `optional`, `when`, `says`, `<NNN>` (the number in the name of the file), `<YYYY-MM-DD>` (a day) and `<text>` (any text).
+
+**The check of the form** is in "Checking the form", below: propose it with this ADR.
 
 **No ADRs** is a rule under "Convention" in the [contract](contract.md), with the day, and the reason if the user gives one. No ADR is created to say it, and an architecture without "Recorded decisions" gets none. Where there are ADRs, they and that index stay, and the status of the one about ADRs, if any, says that they were given up, and names the contract.
 
@@ -74,7 +77,7 @@ Test the draft, and correct what fails:
 ## Context
 <why the decision was needed, and what was known then>
 
-The question is: **<the question, in one sentence>**
+The question is: **<the question, in one sentence>?**
 
 ## Alternatives considered
 **<Model>.** <what it is, what weighed for it and against it>. Rejected: <reason>.
@@ -100,6 +103,23 @@ Revise the decision that answers the question, in place; write a new one only wh
 - After a change of more than a word, have it read, as step 4 of "Writing one" says.
 
 A decision whose question is gone, or is now answered by another decision, keeps its file, with the status saying so and which one replaced it.
+
+## Checking the form
+
+`xp check decisions <file>...` compares ADRs with the table of the ADR about ADRs, and refuses the ones that depart from it, with the line and what to correct. With no such table it refuses nothing. In a project that uses ADRs, propose it as a hook of [pre-commit](https://pre-commit.com), in `.pre-commit-config.yaml`, with the folder of the decisions of this project in `files`; who commits needs `xp` in the `PATH`. Where the project chose no ADRs, do not propose it.
+
+```yaml
+  - repo: local
+    hooks:
+      - id: decisions
+        name: form of the decisions
+        entry: xp check decisions
+        language: system
+        files: ^docs/decisions/ADR-.*\.md$
+        require_serial: true
+```
+
+Another model of ADR, with other lines, other sections or their names in another language, is a change of that table and of nothing else. Correct in the same commit the ADRs that then depart from it, which `pre-commit run decisions --all-files` lists.
 
 ## Rules
 

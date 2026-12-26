@@ -133,7 +133,7 @@ func isDevelopment(build string) bool { return strings.HasPrefix(build, developm
 // that another build installed. The server only reads, and the version and the help are asked to know what
 // a binary is, before it is used.
 func updatesTheSkills(args []string) bool {
-	if len(args) == 0 || args[0] == "mcp" || args[0] == versionFlag || onlyTheHooks(args) {
+	if len(args) == 0 || args[0] == "mcp" || args[0] == versionFlag || onlyTheHooks(args) || checksDecisions(args) {
 		return false
 	}
 	return !slices.ContainsFunc(args, func(arg string) bool { return slices.Contains(helpFlags, arg) })

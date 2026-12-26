@@ -8,7 +8,9 @@
 
 xp keeps the records of the work on a project, its stories, spikes and bugs, for AI assistants, which use its server, and for the users who use its command line. The records are markdown files in a git repository, so that a person can read and correct them with the editor and the git that they already use (ADR-004). On one host, then, the same folder is written by several assistants, by the command line and by that person, at the same time, and any of them may be interrupted. An editor takes no lock, and git says nothing about a file that was saved after it looked.
 
-The question is: **whose folder is it, while all of them write in it?** The answer has to keep the records readable at every moment and lose nobody's text, and it cannot take from the user the editing by hand, which is one of the reasons why the records are files.
+The question is: **whose folder is it, while all of them write in it?**
+
+The answer has to keep the records readable at every moment and lose nobody's text, and it cannot take from the user the editing by hand, which is one of the reasons why the records are files.
 
 ## Alternatives considered
 

@@ -459,6 +459,8 @@ An item is done only with its `--result`, what came out, and its `--decisions`, 
 
 The files can be edited in any editor. When what is in them cannot be right, such as an open story in a closed iteration, the lists put a `!` beside its number and say below what to correct, in which file. `xp check` lists all of it, closed iterations included, and exits with 1 when there is something. It also says, as `xp show iteration` does, what to think about in the priorities and the dependencies of what is open, such as an item of low priority that one of high priority depends on, a circle, or what may leave an iteration. Those are only proposals: they change nothing, and alone exit with 0. There are none until every file can be read whole.
 
+`xp check decisions <file>...` checks the form of the decisions of the code, its ADRs: the lines at the top and the sections of each file, against the table `| Line | When |` of the one that says how decisions are recorded, as [ADR-013](docs/decisions/ADR-013-recording-decisions.md) does here. It says the line and what to correct, and exits with 1. It writes nothing, and needs no records. The skill tells how to run it before each commit, and how to write the table.
+
 Deleting and recovering are only for a person at the terminal: the server offers neither, and answers only that the number is of a deleted item. `xp delete` removes no file, and `xp recover` brings the item back with the status it had.
 
 ## Releases
