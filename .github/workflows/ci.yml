@@ -52,10 +52,12 @@ jobs:
           allow-licenses: >-
             0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0,
             LicenseRef-scancode-google-patent-license-golang
-          # The first has its documents under CC-BY-4.0, which is not in the list because it is no licence for code. The others
-          # only run in the CI, and are no part of what is released.
+          # The first has its documents under CC-BY-4.0, which is not in the list because it is no licence for code. The second
+          # carries a font under OFL-1.1, a licence of fonts alone, which lets them go inside a program of any licence. The
+          # others only run in the CI, and are no part of what is released.
           allow-dependencies-licenses: >-
             pkg:golang/github.com/modelcontextprotocol/go-sdk,
+            pkg:golang/github.com/alecthomas/chroma/v2,
             pkg:githubactions/SonarSource/sonarqube-auth-action,
             pkg:githubactions/SonarSource/sonarqube-scan-action
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -446,15 +448,14 @@ jobs:
             skipped.txt
           if-no-files-found: error
 
-  # What xp asks of the system of macOS is proven only there, on each of the two processors that a release is built for. A
+  # What xp asks of the system of macOS is proven only there, on arm64 alone: GitHub loses the machines with Intel. A
   # part is the first letters of the names of the tests of every package: go runs the packages side by side, so a part
   # keeps more than one processor of its machine at work. The tests of gitstore, one after another, take the longest, so
-  # the parts share them in equal times. GitHub runs only five jobs of macOS at a time for the whole account, so one more
-  # part would only wait for another to end. The steps are the ones of Windows. The machine with Intel names its version of
-  # macOS because GitHub has no label for the latest one there.
+  # the parts share them in equal times. GitHub runs only five jobs of macOS at a time for the whole account, so more
+  # parts would only wait for another to end. The steps are the ones of Windows.
   macos-parts:
     name: macOS, ${{ matrix.part }}
-    runs-on: ${{ matrix.machine }}
+    runs-on: macos-latest
     env:
       SYSTEM: macOS
       TESTS: -run ${{ matrix.run }} ./...
@@ -468,20 +469,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: arm64-1
-            machine: macos-latest
-            run: '^TestA'
-          - part: arm64-2
-            machine: macos-latest
-            run: '^Test[^A]'
-          - part: intel-1
-            machine: macos-26-intel
+          - part: tests-1
             run: '^TestA[A-Q]'
-          - part: intel-2
-            machine: macos-26-intel
+          - part: tests-2
             run: '^Test(A[^A-Q]|A$|[B-R])'
-          - part: intel-3
-            machine: macos-26-intel
+          - part: tests-3
             run: '^Test[^A-R]'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
