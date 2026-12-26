@@ -15,7 +15,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
-// readOnly has the system refuse to change what is in the folder, until the end of the test or the function it answers.
 func notAsRoot(t *testing.T) {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -23,6 +22,7 @@ func notAsRoot(t *testing.T) {
 	}
 }
 
+// readOnly has the system refuse to change what is in the folder, until the end of the test or the function it answers.
 func readOnly(t *testing.T, folder string) (writable func()) {
 	t.Helper()
 	notAsRoot(t)
