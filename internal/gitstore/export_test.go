@@ -61,6 +61,9 @@ func HooksTakeOnly(t *testing.T, milliseconds int) {
 // ModelsUpTo has this xp write the records up to a model that is later than its own.
 func ModelsUpTo(t *testing.T, version int) { set(t, &lastModel, version) }
 
+// OnMacOS has xp start git as it does on macOS, or as it does elsewhere.
+func OnMacOS(t *testing.T, is bool) { set(t, &onMacOS, is) }
+
 // WhereAGitWorksIsNotSaid has xp learn of the processes no more than macOS and Windows say.
 func WhereAGitWorksIsNotSaid(t *testing.T) {
 	set(t, &saysWhereAGitWorks, func() bool { return false })
