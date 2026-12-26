@@ -43,7 +43,7 @@ projects, iterations and items, and a search, with csv or tsv.
   show [story|spike|bug]                 print a story, a spike or a bug whole, or only the sections that --only names
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
   show document                          print one of those documents whole, by its name, or a decision by its number
-  show settings                          print where the records and each artifact of the project live, the language of the records, their sections, the programs that xp calls and the editor that it opens
+  show settings                          print where the records and each artifact of the project live, the language of the records, whether the work uses worktrees, their sections, the programs that xp calls and the editor that it opens
   create project                         create a project in this repository
   create iteration                       create an open iteration in the project
   create story                           create a pending story in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
@@ -53,7 +53,7 @@ projects, iterations and items, and a search, with csv or tsv.
   edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in your editor, or write it from a file
   edit iteration                         open in your editor the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
   edit project                           open in your editor the folder of the project, with all its iterations; a file moved to another one is the item moved
-  edit settings                          change where one artifact of the project lives, moving no file, the language of the records or a heading; or confirm the programs that xp calls
+  edit settings                          change where one artifact of the project lives, moving no file, the language of the records, whether the work uses worktrees or a heading; or confirm the programs that xp calls
   edit themes                            say which tag each theme that an earlier xp gave to the items becomes, in every project of this repository, and write nothing; with --to-tags, write the tags in place of the themes
   move [story|spike|bug]                 move a pending story, spike or bug to another open iteration
   status [story|spike|bug]               change the status of a story, a spike or a bug

@@ -37,7 +37,7 @@ Show the final plan, with the priority and the dependencies of each item, and co
 1. `create_iteration`, with a title that says its purpose.
 2. `create_spike` and `create_story` for each item, first those that others depend on, so that their numbers are known for `depends_on`. The breakdown by layer and the test strategy go in the text of the story, with `change_text`.
 3. A story whose acceptance or points wait for a spike is not created now. Create the spike; when it is concluded, create the story.
-4. Call `read_iteration` and show `tracks`: what goes in sequence, and what can go in parallel. Show `proposals` again, as in section 4.
+4. Call `read_iteration` and show `tracks`: what goes in sequence, and what can go in parallel ("Several writers at once" in [navigator.md](navigator.md)). Show `proposals` again, as in section 4.
 5. The context of the iteration (its goal, the decisions it is linked to, the stories that wait for a spike, what was left out and why) goes in the text of the iteration; see [records.md](records.md).
 
 Then say what was planned and what is still open. In the first iteration, point out decisions without a record and configuration the next task needs. With enough context, the work goes on in [code.md](code.md).

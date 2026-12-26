@@ -147,7 +147,7 @@ func New(workingDir, build string) *Server {
 			"repository, absolute among the records when it is local. The spikes are where the code of "+
 			"a new spike goes: in a folder of the spike, as K074, inside that path; or, when local, beside its report, with no path set. "+
 			"It also answers records, the folder of the project among the records; the language "+
-			"in which they are written, which the server never detects or translates; sections, the heading of each in their files; "+
+			"in which they are written, which the server never detects or translates; worktrees, used or none; sections, the heading of each in their files; "+
 			"the programs that xp calls on this host and whether the person confirmed them; the editor that xp would open "+
 			"on this host, where the person named it, and why it cannot be started when it cannot; and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
@@ -158,7 +158,7 @@ func New(workingDir, build string) *Server {
 			"They are changed as files, in commits of the code. Changes nothing.")
 	addTool(server, found, "change_settings", writesOnce, changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
-			"records are written; or the heading of one section of the records, "+
+			"records are written; or whether the work uses git worktrees; or the heading of one section of the records, "+
 			"only while no record has it. It answers the settings as read_settings does. A change of a destination moves no "+
 			"file: what is at the old destination stays there, and the answer says so. When the settings changed since the version, nothing changes and the refusal carries "+
 			"them as they are now, with their version.")
@@ -668,6 +668,7 @@ type changeSettingsArguments struct {
 	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the folder of the project among the records when the storage is local, and staying inside it; of a file for project_document, of a folder for the others; none for the spikes when the storage is local"`
 	LanguageMode string `json:"language_mode,omitempty" jsonschema:"the language in which the records are written: repository for the predominant language of the repository, user for the language of the user, fixed for the language named in language"`
 	Language     string `json:"language,omitempty" jsonschema:"the name of the language, only with the mode fixed; kept as written"`
+	Worktrees    string `json:"worktrees,omitempty" jsonschema:"used when several writers may work at once, each in a git worktree of its own, or none when one works at a time in the checkout"`
 	Section      string `json:"section,omitempty" jsonschema:"the section whose heading changes: acceptance_criteria, evidence, uncertainties, findings, decisions or result; or root_cause, the heading inside the findings of a bug"`
 	Heading      string `json:"heading,omitempty" jsonschema:"the text of the heading of the section in the files, without the marks"`
 	Version      string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
@@ -676,6 +677,6 @@ type changeSettingsArguments struct {
 func changeSettings(workspace core.Workspace, in changeSettingsArguments) (core.Settings, error) {
 	return workspace.ChangeSettings(core.SettingsChange{
 		Project: in.Project, Artifact: in.Artifact, Storage: in.Storage, Path: in.Path,
-		LanguageMode: in.LanguageMode, Language: in.Language, Section: in.Section, Heading: in.Heading, Version: in.Version,
+		LanguageMode: in.LanguageMode, Language: in.Language, Worktrees: in.Worktrees, Section: in.Section, Heading: in.Heading, Version: in.Version,
 	})
 }

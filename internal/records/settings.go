@@ -4,6 +4,7 @@ import "strings"
 
 func settingsIn(fields map[string]string) Settings {
 	settings := Settings{
+		Worktrees:  fields["worktrees"],
 		Repository: fields["repository"],
 		Language:   Language{Mode: fields["language.mode"], Language: fields["language.language"]},
 		Storage:    map[string]Destination{},

@@ -68,6 +68,8 @@ On Windows, where only an administrator or the Developer Mode makes a link, `xp 
 
 `mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`, beside any `xp` skill you already have.
 
+The writer and the reviewer read and update the item that they work on by the server: in Codex they have the servers of the session, and in Claude Code `xp setup` gives them the ones of `xp` by the names that they are registered by. When you register the server by another name later, run `xp setup --only skill` again.
+
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `xp setup --only hooks`, `--version` and `--help` installs again, under their names, the skills and agents that an earlier release of the same program installed, or, for a development build, another commit; and says so in one line. A release never takes back the skill of a later one, and a development build and a release leave each other's alone. The server only tells the assistant that they are of another version. Restart the assistant to use the new server.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that one off in the project where you use this one, so that only one of them reaches the assistant. In Claude Code that is the `skillOverrides` setting, in the `.claude/settings.local.json` of that project, which the `/skills` menu also writes:
@@ -295,7 +297,7 @@ When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, an
 xp edit settings --program git=/usr/bin/git --program ps=/usr/bin/ps
 ```
 
-The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. `xp list documents` lists the project document, the decisions and the contract that are in those places, and `xp show document` prints one, by its name, or a decision by its number; they are read from the checkout where you are. The server reads them from the one where it started, and says its folder and branch. Neither writes them: you and the assistant do.
+The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, whether the assistant may have several writers at once, each in a git worktree (`used`) or not (`none`), the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. `xp list documents` lists the project document, the decisions and the contract that are in those places, and `xp show document` prints one, by its name, or a decision by its number; they are read from the checkout where you are. The server reads them from the one where it started, and says its folder and branch. Neither writes them: you and the assistant do.
 
 ### Two machines
 
@@ -354,7 +356,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, and a tag in the place of each theme that was written as one. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree or branch and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows those two priorities as a problem to correct, which they are not. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, the setting `worktrees`, and a tag in the place of each theme that was written as one. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch or setting `worktrees` and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows those two priorities and that setting as problems to correct, which they are not. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
@@ -422,6 +424,7 @@ xp edit text --append --from notes.md 1
 xp edit text iteration --from notes.md 1
 xp edit settings --storage local --path docs/ contracts
 xp edit settings --mode fixed --language English language
+xp edit settings --mode none worktrees
 xp create iteration "Sign out"
 xp move --iteration 2 3
 xp status --by "ana" 1 in_progress

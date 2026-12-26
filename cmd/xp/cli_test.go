@@ -714,6 +714,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"The text alone of a story, a spike, a bug or an iteration is edited with \"xp edit text [story|spike|bug|iteration] <number>\", " +
 			"where an artifact of the project lives with \"xp edit settings --storage <repository|local> --path <path> <artifact>\", " +
 			"the language of the records with \"xp edit settings --mode <repository|user|fixed> [--language <name>] language\", " +
+			"whether the work uses git worktrees with \"xp edit settings --mode <used|none> worktrees\", " +
 			"the heading of a section with \"xp edit settings --heading <text> <section>\", " +
 			"the themes that an earlier xp wrote become tags with \"xp edit themes --to-tags\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
 			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-origin", "-uncertainties", "-time-box", "-code"}},
@@ -721,7 +722,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"Without --from it opens your editor on the text and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
 		{[]string{"edit", "iteration", "--help"}, "usage: xp edit iteration [flags] <number>\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
 		{[]string{"edit", "project", "--help"}, "usage: xp edit project [flags]\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
-		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|<section>\n",
+		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|worktrees|<section>\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language", "-heading"}},
 		{[]string{"edit", "themes", "--help"}, "usage: xp edit themes [flags]\n", []string{"-project", "-to-tags"}},
 		{[]string{"move", "--help"}, "usage: xp move [story|spike|bug] [flags] <number>\n", []string{"-project", "-iteration"}},

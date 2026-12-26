@@ -46,7 +46,7 @@ After creating a project, before any other decision, follow "Whether the project
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`, what goes in sequence and what can go in parallel. `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
 - `read_text` brings all the text of an item or an iteration (`type: iteration`), the sections again included. Read it only for the other prose, such as notes or a review, or to replace the text.
-- `read_settings` answers where the artifacts live and the language of the records; see below.
+- `read_settings` answers where the artifacts live and the language of the records, see below, and `worktrees`: `used`, the default, or `none`, which you set with `change_settings` when the user says that the project uses none ([navigator.md](navigator.md)).
 
 Anyone may change a record at any time: read it again before relying on it.
 

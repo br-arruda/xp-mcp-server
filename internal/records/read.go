@@ -94,6 +94,12 @@ func (p Project) ItemWith(item Item, content []byte) Item {
 	return held.item(item.Path, item.Type, item.Number, item.Iteration)
 }
 
+// SettingsWith answers the settings as they would be read if the file of the project had this content.
+func (p Project) SettingsWith(content []byte) Settings {
+	held, _ := inspect(p.Path, content, p.Settings.Sections)
+	return settingsIn(held.fields)
+}
+
 // ProblemsWith answers what would be wrong in a file if it had this content.
 func (p Project) ProblemsWith(file string, content []byte) []Problem {
 	_, problems := inspect(file, content, p.Settings.Sections)

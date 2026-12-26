@@ -566,8 +566,8 @@ func TestSetupOfTheSkillWritesTheWriterAndTheReviewerForClaudeCodeThatPointToThe
 	mustInstall(t, "setup", "--only", "skill")
 
 	for role, want := range map[string]struct{ reads, tools string }{
-		"writer":   {"/writer.md", "Edit"},
-		"reviewer": {"/reviewer.md", "Read"},
+		"writer":   {"/writer.md", "Read, Edit, Write, NotebookEdit, Grep, Glob, Bash, WebFetch, WebSearch, mcp__xp__*"},
+		"reviewer": {"/reviewer.md", "Read, Grep, Glob, Bash, mcp__xp__*"},
 	} {
 		path := filepath.Join(home, ".claude", "agents", "xp-"+role+".md")
 		content, err := os.ReadFile(path)
@@ -575,16 +575,25 @@ func TestSetupOfTheSkillWritesTheWriterAndTheReviewerForClaudeCodeThatPointToThe
 			t.Fatal(err)
 		}
 		fields := agentFrontMatter(t, string(content))
-		if fields["name"] != "xp-"+role || fields["description"] == "" || !strings.Contains(fields["tools"], want.tools) {
-			t.Errorf("%s has the front matter %v, want the name xp-%s, a description and tools with %s", path, fields, role, want.tools)
+		if fields["name"] != "xp-"+role || fields["description"] == "" || fields["tools"] != want.tools {
+			t.Errorf("%s has the front matter %v, want the name xp-%s, a description and the tools %s", path, fields, role, want.tools)
 		}
 		if !strings.Contains(string(content), references+want.reads) || !strings.Contains(string(content), "Installed by xp development build") {
 			t.Errorf("%s does not point to %s nor carry the mark of xp:\n%s", path, references+want.reads, content)
 		}
-		if tools := strings.Split(fields["tools"], ", "); role == "reviewer" && slices.ContainsFunc(tools, func(tool string) bool {
-			return tool == "Edit" || tool == "Write" || tool == "NotebookEdit"
-		}) {
-			t.Errorf("the reviewer can write: tools %q", fields["tools"])
+	}
+}
+
+func TestTheAgentsOfClaudeCodeHaveTheServerByTheNameThatThePersonGaveIt(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	mustWrite(t, filepath.Join(home, ".claude.json"), `{"mcpServers": {"records": {"command": "xp", "args": ["mcp"]}, "other": {"command": "other", "args": ["mcp"]}}}`)
+
+	mustInstall(t, "setup", "--only", "skill")
+
+	for _, role := range []string{"writer", "reviewer"} {
+		content, err := os.ReadFile(filepath.Join(home, ".claude", "agents", "xp-"+role+".md"))
+		if tools := agentFrontMatter(t, string(content))["tools"]; err != nil || !strings.HasSuffix(tools, ", mcp__records__*, mcp__xp__*") {
+			t.Errorf("the %s has the tools %q (%v), want those of the server records too", role, tools, err)
 		}
 	}
 }

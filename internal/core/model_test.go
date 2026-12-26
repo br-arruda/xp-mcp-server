@@ -43,6 +43,9 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 			_, _ = changeFields(workspace, t, "1", map[string]any{"tags": []string{"cli"}})
 		},
 		"blocked": func(t *testing.T, workspace core.Workspace) { block(t, workspace, "1", machine) },
+		"no worktrees": func(t *testing.T, workspace core.Workspace) {
+			_, _ = workspace.ChangeSettings(core.SettingsChange{Worktrees: "none", Version: readSettings(t, workspace).Version})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			workspace := newProject(t)
@@ -54,7 +57,7 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 			use(t, workspace)
 
 			want := "2\nxp 0.9.0\n"
-			if name == "insane" || name == "lowest" {
+			if name == "insane" || name == "lowest" || name == "no worktrees" {
 				want = "3\nxp 0.9.0\n"
 			}
 			if got := modelHere(t); got != want || !lastCommitHas(t, records.ModelFile) {
