@@ -635,6 +635,19 @@ func TestAtATerminalTheFormIsShownLeavesItsPlaceToTheEditorAndComesBack(t *testi
 	checkNothingCreated(t, checkout)
 }
 
+func TestAtATerminalTheTagsAndTheDependenciesAreFoundByTyping(t *testing.T) {
+	checkout := projectToAskIn(t)
+	t.Setenv("EDITOR", "")
+
+	status := atAScreen(t, checkout, "create story", [2]string{"┃ Title", "Sign in\r"}, [2]string{"┃ Acceptance criteria", "One\t"}, [2]string{"┃ Iteration", "\r"},
+		[2]string{"┃ Priority", "\r"}, [2]string{"┃ Points", "\r"}, [2]string{"┃ Depends on", "story"}, [2]string{"┃ > story", "\r"}, [2]string{"┃ Chosen: 1", "\r"},
+		[2]string{"┃ Tags", "api"}, [2]string{"new: api", "\r"}, [2]string{"┃ Chosen: api", "\r"}, [2]string{"┃ Origin", "\r"}, [2]string{"Create this story?", "\r"})
+
+	if got := readItem(t, checkout, "3"); status != 0 || !slices.Equal(got.DependsOn, []int{1}) || !slices.Equal(got.Tags, []string{"api"}) {
+		t.Errorf("exit status %d, created %+v", status, got)
+	}
+}
+
 func TestWithNoEditorTheKeyIsNotOfferedAndTheFormGoesOn(t *testing.T) {
 	checkout := projectToAskIn(t)
 	t.Setenv("EDITOR", "")
