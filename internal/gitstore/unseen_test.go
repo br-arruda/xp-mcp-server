@@ -129,6 +129,11 @@ func TestTheLineEndingsAreRecordedAsTheAttributesOfThePersonSayAlsoWithTheHooks(
 
 func TestAMoveKeepsWhatGitHasOfAFileWhateverItsAttributes(t *testing.T) {
 	const crlf = "---\r\ntitle: a\r\nstatus: pending\r\n---\r\n"
+	quoted := "\"a\\é.md"
+	if system.Windows() {
+		// Git quotes also a letter that is not of ASCII, and Windows has no name with the others.
+		quoted = "é.md"
+	}
 	for name, test := range map[string]struct {
 		attributes, file, content string
 		// Added after the file was committed, so that git has the file as it is in the folder.
@@ -141,12 +146,9 @@ func TestAMoveKeepsWhatGitHasOfAFileWhateverItsAttributes(t *testing.T) {
 		"of text with the ends of Windows":   {"*.md text\n", "notes.md", crlf, false},
 		"of text that was there before them": {"*.md text\n", "notes.md", crlf, true},
 		"of text that git tells by itself":   {"* text=auto\n", "notes.md", crlf, true},
-		"of a name that git quotes":          {"*.md text\n", "\"a\\é.md", crlf, false},
+		"of a name that git quotes":          {"*.md text\n", quoted, crlf, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if system.Windows() && strings.ContainsAny(test.file, `"\`) {
-				t.Skip("Windows has no such name")
-			}
 			store, root := twoIterationsWithASpike(t)
 			prepare(t, store, hooksFile, markdownFile)
 			gittest.AcceptHooksAsTheyAre(t, root)
