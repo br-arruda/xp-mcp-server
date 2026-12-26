@@ -97,44 +97,44 @@ func (w writer) refuseJoinOfLaterModel(at position) error {
 }
 
 // raiseModel writes the model that the change uses, when it is later than the one of the records, and answers the path
-// that the commit takes, or nothing.
-func (w writer) raiseModel(wanted records.ModelMark) (path string, undo func() error, err error) {
+// that the commit takes and what the file has, or nothing.
+func (w writer) raiseModel(wanted records.ModelMark) (path string, model content, undo func() error, err error) {
 	whole := w.whole()
 	there, err := whole.look(records.ModelFile)
 	if err != nil {
-		return "", nil, err
+		return "", content{}, nil, err
 	}
 	now := records.FirstModel
 	if there.mode != "" {
 		if now, err = w.readModel(there); err != nil {
-			return "", nil, err
+			return "", content{}, nil, err
 		}
 	}
 	// Git takes every path from the folder of the records, and the model is above it.
 	fromFolder, err := filepath.Rel(w.Path(), w.modelPath())
 	if err != nil {
-		return "", nil, err
+		return "", content{}, nil, err
 	}
 	path = filepath.ToSlash(fromFolder)
 	if wanted.Version <= now.Version {
 		needed, err := w.needsModelByHand(wanted)
 		if err != nil || !needed {
-			return "", nil, err
+			return "", content{}, nil, err
 		}
-		return path, func() error { return nil }, nil
+		return path, there, func() error { return nil }, nil
 	}
 	changed, err := whole.status("--", records.ModelFile)
 	if err != nil {
-		return "", nil, err
+		return "", content{}, nil, err
 	}
 	if len(changed) > 0 {
-		return "", nil, fmt.Errorf("%s has a change by hand that xp would write over, so nothing was changed; commit it with git, or undo it, and try again", w.modelPath())
+		return "", content{}, nil, fmt.Errorf("%s has a change by hand that xp would write over, so nothing was changed; commit it with git, or undo it, and try again", w.modelPath())
 	}
 	raised := content{mode: "100644", text: wanted.Content()}
 	if err := whole.put(records.ModelFile, there, raised); err != nil {
-		return "", nil, err
+		return "", content{}, nil, err
 	}
-	return path, func() error { return unlessChanged(whole.put(records.ModelFile, raised, there)) }, nil
+	return path, raised, func() error { return unlessChanged(whole.put(records.ModelFile, raised, there)) }, nil
 }
 
 // needsModelByHand answers whether the person wrote the file of the model that the change needs, and did not commit it.
@@ -206,14 +206,21 @@ func (w writer) themesInHead(read records.Project, paths []string) (map[int]bool
 // commitWithModel commits what was changed by hand, with the model that it uses when it is later than the one of the
 // records.
 func (w writer) commitWithModel(version int, paths []string, message string) error {
-	raised, undo, err := w.raiseModel(records.ModelMark{Version: version, Release: w.release})
+	raised, model, undo, err := w.raiseModel(records.ModelMark{Version: version, Release: w.release})
 	if err != nil {
 		return err
 	}
 	if raised == "" {
 		return w.commit(paths, message)
 	}
-	err = w.runOn([]string{raised}, "add", "--force")
+	if w.takesFrom != "" {
+		apart := w.whole()
+		apart.root = w.takesFrom
+		err = apart.lay(records.ModelFile, model)
+	}
+	if err == nil {
+		err = w.runOn([]string{raised}, "add", "--force")
+	}
 	if err == nil {
 		err = w.commit(append(slices.Clone(paths), raised), message)
 	}

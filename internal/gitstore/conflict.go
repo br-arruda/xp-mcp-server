@@ -87,10 +87,16 @@ func (w writer) addAll(files []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
-	if err := w.checkByHand(paths, "HEAD", "MERGE_HEAD"); err != nil {
+	seen, err := w.checkByHand(paths, "HEAD", "MERGE_HEAD")
+	if err != nil {
 		return err
 	}
-	return w.runOn(paths, "add", "--force", "--all")
+	taker, done, err := w.taking(seen)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return taker.runOn(paths, "add", "--force", "--all")
 }
 
 func (w writer) filesOfMerge() (files, conflicts []string, err error) {

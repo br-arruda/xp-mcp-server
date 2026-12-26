@@ -224,7 +224,7 @@ With them, what `xp` writes is checked before it is written. A write that they r
 
 When the line has no secret, write `gitleaks:allow` in it, as in `<!-- gitleaks:allow -->` in a text. A secret in what you changed by hand stops every write of `xp` in that project, and `xp sync`, until it is out of the file; reading goes on. The correction of the markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in a binary file, or in the name of a file or of a project. For rules of your own, commit a `.gitleaks.toml` at the root and accept it: in what `xp` writes, one that is not committed, `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` do not count. The same names beside the code of a spike are only code.
 
-When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and `xp` says why. When it says that they took too long, try again first, since the first run after a download is slower. `xp setup --only hooks` downloads what is missing, and `xp setup --only hooks --decline-hooks` goes on without them.
+When the hooks cannot run, because `pre-commit` is gone or another version of one was not downloaded, nothing is written and `xp` says why. When it says that they took too long, try again: the machine may be busy. `xp setup --only hooks` downloads what is missing, and `xp setup --only hooks --decline-hooks` goes on without them.
 
 ### Editing by hand
 

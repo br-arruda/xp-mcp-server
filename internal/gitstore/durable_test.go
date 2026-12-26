@@ -1,10 +1,17 @@
 package gitstore_test
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
@@ -47,5 +54,70 @@ func TestOnlyOnMacOSTheGitThatWritesOrExchangesTheRecordsIsToldToWaitForTheDisk(
 				}
 			}
 		})
+	}
+}
+
+// asGit does what the git at the path does with the call, so that the test goes on once that git ended.
+func asGit(call *standin.Call, git string, variables ...string) standin.Then {
+	cmd := exec.Command(git, call.Args...)
+	cmd.Dir, cmd.Env = call.Dir, append(slices.Clone(call.Env), variables...)
+	cmd.Stdin = strings.NewReader(call.ReadInput())
+	var said, complained strings.Builder
+	cmd.Stdout, cmd.Stderr = &said, &complained
+	_ = cmd.Run()
+	call.Say(said.String())
+	call.Complain(complained.String())
+	return standin.Exit(cmd.ProcessState.ExitCode())
+}
+
+// confirmations counts how many times the git of xp has the disk confirm what it wrote from now on, in the records and
+// in the folder of the check, as git itself counts them.
+func confirmations(t *testing.T) (count func() (inTheRecords, inTheCheck int)) {
+	t.Helper()
+	git, folder := gittest.RealGit(t), t.TempDir()
+	var calls atomic.Int32
+	gittest.BeforeGit(t, "*", func(call *standin.Call) standin.Then {
+		place := "records"
+		if strings.Contains(call.Getenv("GIT_DIR")+strings.Join(call.Args, " "), "xp-check") {
+			place = "check"
+		}
+		// xp hands on no variable of git, so what says where to count is given here.
+		counted := filepath.Join(folder, fmt.Sprintf("%s-%d", place, calls.Add(1)))
+		return asGit(call, git, "GIT_TRACE2_EVENT="+counted)
+	})
+	return func() (inTheRecords, inTheCheck int) {
+		found := map[string]int{}
+		files, err := os.ReadDir(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			place, _, _ := strings.Cut(file.Name(), "-")
+			for _, counted := range regexp.MustCompile(`"category":"fsync","name":"[^"]*","count":(\d+)`).FindAllStringSubmatch(contentOf(t, filepath.Join(folder, file.Name())), -1) {
+				times, err := strconv.Atoi(counted[1])
+				if err != nil {
+					t.Fatal(err)
+				}
+				found[place] += times
+			}
+		}
+		return found["records"], found["check"]
+	}
+}
+
+func TestTheDiskConfirmsWhatIsRecordedAndNothingOfTheFolderWhereTheHooksLook(t *testing.T) {
+	store, _, _ := withHooks(t)
+	count := confirmations(t)
+
+	mustWrite(t, store.WithHooks(false), "without the hooks", story, titled("changed"))
+	want, _ := count()
+	mustWrite(t, store, "with the hooks", story, titled("changed again"))
+	both, inTheCheck := count()
+
+	if inTheRecords := both - want; want == 0 || inTheRecords != want {
+		t.Errorf("the disk confirmed %d times what the write recorded, want the %d of a write without hooks, and not none", inTheRecords, want)
+	}
+	if inTheCheck != 0 {
+		t.Errorf("the disk confirmed %d times what is thrown away, want none", inTheCheck)
 	}
 }

@@ -12,7 +12,7 @@ A library of git in place of the program was not adopted: the person uses the sa
 
 ## A limit on Linux and macOS
 
-On Linux and macOS a program that runs under a limit, and only such a one, has a group of processes of its own, with no terminal. At the limit of the hooks the group is killed. At the one of the network it is asked to end, and what is left a second later is killed. The lock of xp goes along with every git of a write and with `pre-commit run`, under a limit or not, so what outlives an xp that was killed still keeps the next write waiting.
+On Linux and macOS a program that runs under a limit, and only such a one, has a group of processes of its own, with no terminal. At the limit of the hooks the group is killed. At the one of the network it is asked to end, and what is left a second later is killed. The lock of the records goes along with every git of a write and the one of the project with `pre-commit run`, under a limit or not, so what outlives an xp that was killed still keeps the next write waiting.
 
 ## The jobs on Windows
 
@@ -58,13 +58,13 @@ Other ways to know which git holds a lock on Windows were rejected:
 
 ## When xp is killed
 
-On Linux and macOS nothing ends with xp. What a write starts takes the lock of xp along, so what outlives an xp that was killed still keeps the next write waiting, and the records are safe. Its limit is gone with xp: a hook that hangs keeps the lock, so each next write waits for it and gives up, saying that the process that started it ended, until a person ends the hook; a reading [is still answered](writing.md#a-reading-while-another-writes). The git of the network takes no lock along, and goes on by itself. No run showed either.
+On Linux and macOS nothing ends with xp. What a write starts takes a lock of xp along, a git the one of the records and the hooks the one of their project, so what outlives an xp that was killed still keeps the next write waiting, and the records are safe. Its limit is gone with xp: a hook that hangs keeps the lock, so each next write of that project waits for it and gives up, saying that the process that started it ended, until a person ends the hook; the other projects go on, unless the hook ran under the lock of the records ([when it does](writing.md#the-locks)), and a reading [is still answered](writing.md#a-reading-while-another-writes). The git of the network takes no lock along, and goes on by itself. Tests show a git, and a hook, that go on and keep the lock; none shows the git of the network.
 
 On Windows what xp started ends with it, except the editor ([the jobs](#the-jobs-on-windows)), and except where Windows refused xp its own job ([a program left suspended](#a-program-left-suspended)). Having the same on Linux and macOS was not tried: Linux has a signal for the death of who started a program, which reaches that program alone and not the tree, and macOS has none, so it would take a process that watches.
 
 ## When xp is killed on Windows
 
-When xp is killed on Windows, the system frees its lock and closes its jobs in no order that it promises, and a tree took about 5 ms to end when it was measured. A command that takes the lock in that time runs beside a git that is ending. It meets what it meets with a git of the person, which takes no lock of xp either. A lock of git that is less than 2 seconds old is waited for, far longer than the tree lives. A git that takes its lock after the command looked makes the git of the command fail, and the write is done again from what is there. A commit that it concludes then is found as one that a person made meanwhile. And what the tree leaves when it ends is what a command killed at that moment leaves. With the hooks, the folder of the check cannot be removed while a hook of the killed xp still has it open, so one command may fail then with the error of the system, having changed nothing.
+When xp is killed on Windows, the system frees its lock and closes its jobs in no order that it promises, and a tree took about 5 ms to end when it was measured. A command that takes the lock in that time runs beside a git that is ending. It meets what it meets with a git of the person, which takes no lock of xp either. A lock of git that is less than 2 seconds old is waited for, far longer than the tree lives. A git that takes its lock after the command looked makes the git of the command fail, and the write is done again from what is there. A commit that it concludes then is found as one that a person made meanwhile. And what the tree leaves when it ends is what a command killed at that moment leaves. With the hooks, the folder of the check cannot be removed while a hook of the killed xp still has it open, so one command of the same project may fail then with the error of the system, having changed nothing.
 
 This was reasoned from the code and proven by no run, since no test makes the window happen; nothing closes it.
 
