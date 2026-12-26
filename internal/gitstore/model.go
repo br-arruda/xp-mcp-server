@@ -1,8 +1,10 @@
 package gitstore
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -108,8 +110,18 @@ func (w writer) raiseModel(wanted records.ModelMark) (path string, undo func() e
 			return "", nil, err
 		}
 	}
+	// Git takes every path from the folder of the records, and the model is above it.
+	fromFolder, err := filepath.Rel(w.Path(), w.modelPath())
+	if err != nil {
+		return "", nil, err
+	}
+	path = filepath.ToSlash(fromFolder)
 	if wanted.Version <= now.Version {
-		return "", nil, nil
+		needed, err := w.needsModelByHand(wanted)
+		if err != nil || !needed {
+			return "", nil, err
+		}
+		return path, func() error { return nil }, nil
 	}
 	changed, err := whole.status("--", records.ModelFile)
 	if err != nil {
@@ -122,9 +134,50 @@ func (w writer) raiseModel(wanted records.ModelMark) (path string, undo func() e
 	if err := whole.put(records.ModelFile, there, raised); err != nil {
 		return "", nil, err
 	}
-	// Git takes every path from the folder of the records, and the model is above it.
-	fromFolder, err := filepath.Rel(w.Path(), w.modelPath())
-	return filepath.ToSlash(fromFolder), func() error { return unlessChanged(whole.put(records.ModelFile, raised, there)) }, err
+	return path, func() error { return unlessChanged(whole.put(records.ModelFile, raised, there)) }, nil
+}
+
+// needsModelByHand answers whether the person wrote the file of the model that the change needs, and did not commit it.
+// What was seen as the write began tells it, with no more starts of git.
+func (w writer) needsModelByHand(wanted records.ModelMark) (bool, error) {
+	if !slices.ContainsFunc(w.sight.entries, func(entry uncommitted) bool { return entry.file == records.ModelFile }) {
+		return false, nil
+	}
+	committed, err := w.modelAt("HEAD")
+	return committed.Version < wanted.Version, err
+}
+
+// modelOf answers the model that the files of items among the paths use.
+func modelOf(read records.Project, paths []string) int {
+	var items []records.Item
+	for _, iteration := range read.Iterations {
+		for _, item := range iteration.Items {
+			if slices.Contains(paths, item.Path) {
+				items = append(items, item)
+			}
+		}
+	}
+	return records.ModelOf(items...)
+}
+
+// commitWithModel commits what was changed by hand, with the model that it uses when it is later than the one of the
+// records.
+func (w writer) commitWithModel(version int, paths []string, message string) error {
+	raised, undo, err := w.raiseModel(records.ModelMark{Version: version, Release: w.release})
+	if err != nil {
+		return err
+	}
+	if raised == "" {
+		return w.commit(paths, message)
+	}
+	err = w.runOn([]string{raised}, "add", "--force")
+	if err == nil {
+		err = w.commit(append(slices.Clone(paths), raised), message)
+	}
+	if err != nil {
+		return errors.Join(err, undo(), w.runOn([]string{raised}, "reset", "--quiet"))
+	}
+	return nil
 }
 
 // joinModels keeps the later model of the two sides, which the records of both use.

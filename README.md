@@ -348,7 +348,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, and a tag in the place of each theme that was written as one. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit; installing `xp` writes nothing, so machines of different versions work together until then. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, and a tag in the place of each theme that was written as one. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2

@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
+	"github.com/br-arruda/xp-mcp-server/internal/standin"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
@@ -261,4 +262,102 @@ func TestTheJoinOfTwoHostsKeepsTheLaterModel(t *testing.T) {
 			checkModel(t, here.root, string(want.Content()))
 		})
 	}
+}
+
+const insane = "---\ntitle: a\nstatus: pending\npriority: insane\n---\n\n## Acceptance criteria\n\na\n"
+
+func TestAChangeByHandThatUsesALaterModelRaisesTheRecordsToItInItsCommit(t *testing.T) {
+	store, root := sample(t)
+	byHand(t, root, story, insane)
+
+	mustWrite(t, store.OfRelease("0.17.0"), "another", "sample/it01/S002.md", before)
+
+	checkCommits(t, root, "another A sample/it01/S002.md", "sample it01: S001 changed by hand M "+story+" A "+records.ModelFile)
+	checkModel(t, root, "3\nxp 0.17.0\n")
+	checkStatus(t, root, "")
+}
+
+func TestAChangeByHandThatUsesNothingNewLeavesTheModelAsItIs(t *testing.T) {
+	store, root := sample(t)
+	byHand(t, root, story, titled("by hand"))
+	was := len(commits(t, root))
+
+	mustWrite(t, store, "another", "sample/it01/S002.md", before)
+
+	if now := commits(t, root); len(now) != was+2 || strings.Contains(strings.Join(now, "\n"), records.ModelFile) {
+		t.Errorf("commits =\n%s\nwant two more, and none with the model", strings.Join(now, "\n"))
+	}
+	if model, err := store.Model(); err != nil || model != records.FirstModel {
+		t.Errorf("Model() = %+v, %v, want the first", model, err)
+	}
+}
+
+func TestAChangeByHandThatUsesALaterModelIsSentWithIt(t *testing.T) {
+	here, there, _ := twoHosts(t)
+	byHand(t, here.root, story, insane)
+
+	here.mustExchange(t)
+	there.mustExchange(t)
+
+	checkModel(t, there.root, "3\n")
+	checkContent(t, there.root, story, insane)
+}
+
+func TestAModelWrittenByHandIsCommittedWithTheRecordThatNeedsIt(t *testing.T) {
+	for name, write := range map[string]func(t *testing.T, here host){
+		"changed by hand, before a write": func(t *testing.T, here host) {
+			byHand(t, here.root, story, insane)
+			mustWrite(t, here.Store, "another", "sample/it01/S002.md", before)
+		},
+		"changed by hand, before an exchange": func(t *testing.T, here host) {
+			byHand(t, here.root, story, insane)
+			here.mustExchange(t)
+		},
+		"written by xp": func(t *testing.T, here host) {
+			mustWriteUsing(t, here.Store, records.ModelMark{Version: 3}, "insane", story, insane)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			here, _, _ := twoHosts(t)
+			gittest.WriteFile(t, filepath.Join(here.root, records.ModelFile), "3\n")
+
+			write(t, here)
+
+			if got := gittest.Git(t, here.root, "log", "-1", "--format=", "--name-only", "--", records.ModelFile); got != records.ModelFile+"\n" {
+				t.Errorf("the commit of the model has %q", got)
+			}
+			commit := strings.TrimSpace(gittest.Git(t, here.root, "log", "-1", "--format=%H", "--", records.ModelFile))
+			if got := gittest.Git(t, here.root, "show", "--name-only", "--format=", commit); !strings.Contains(got, story) {
+				t.Errorf("the commit of the model has %q, want the record that needs it too", got)
+			}
+			checkModel(t, here.root, "3\n")
+			checkStatus(t, here.root, "")
+		})
+	}
+}
+
+func TestAModelWrittenByHandThatNoRecordNeedsStaysAsItIs(t *testing.T) {
+	store, root := sample(t)
+	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "3\n")
+
+	mustWrite(t, store, "change", story, titled("changed"))
+
+	checkCommits(t, root, "change M "+story)
+	checkStatus(t, root, "?? "+records.ModelFile+"\n")
+}
+
+func TestTheModelIsNotLeftRaisedWhenTheChangeByHandCannotBeCommitted(t *testing.T) {
+	store, root := sample(t)
+	byHand(t, root, story, insane)
+	gittest.BeforeGit(t, "commit --quiet", standin.Fail("it failed\n", 1))
+
+	err := write(store, "another", "sample/it01/S002.md", before)
+
+	if err == nil || !strings.Contains(err.Error(), "it failed") {
+		t.Errorf("Write() error = %v, want what git said", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, records.ModelFile)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file of the model: %v, want none", err)
+	}
+	checkContent(t, root, story, insane)
 }
