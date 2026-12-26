@@ -84,6 +84,7 @@ type ItemLine struct {
 	// Where and when only for an item in progress, for they say who has it now.
 	StartedOn string `json:"started_on,omitempty"`
 	StartedBy string `json:"started_by,omitempty"`
+	records.Holder
 	StartedAt string `json:"started_at,omitempty"`
 	// Only of an open item: what it waits for outside the backlog, and since when.
 	Blocked   string `json:"blocked,omitempty"`
@@ -102,7 +103,7 @@ func (p plan) line(item records.Item) ItemLine {
 		ToCorrect: p.toCorrect[item.Number],
 	}
 	if item.Status == statusInProgress {
-		line.StartedOn, line.StartedAt = item.StartedOn, item.StartedAt
+		line.StartedOn, line.StartedAt, line.Holder = item.StartedOn, item.StartedAt, item.Holder
 	}
 	if item.IsBlocked() {
 		line.Blocked, line.BlockedAt = item.Blocked, item.BlockedAt

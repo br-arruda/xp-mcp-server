@@ -72,6 +72,14 @@ type Iteration struct {
 	Items     []Item
 }
 
+// Holder is who has an item in progress besides the host, as far as somebody said it.
+type Holder struct {
+	Agent string `json:"agent,omitempty"`
+	// A name or a path relative to the main checkout, because the records go to other hosts.
+	Worktree string `json:"worktree,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+}
+
 type Item struct {
 	Path      string
 	Type      string
@@ -91,6 +99,7 @@ type Item struct {
 	StartedAt string
 	StartedOn string
 	StartedBy string
+	Holder
 	// What it waits for outside the backlog, and since when.
 	Blocked       string
 	BlockedAt     string

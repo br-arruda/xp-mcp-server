@@ -116,6 +116,29 @@ func changeStatus(t *testing.T, session *mcp.ClientSession, number int, argument
 	return changed
 }
 
+func TestTheAgentTheWorktreeAndTheBranchAreGivenToTheStartAndAnswered(t *testing.T) {
+	session := newSession(t)
+	given := map[string]any{"agent": "writer", "worktree": "feature-a", "branch": "feat/a"}
+	arguments := map[string]any{"status": "in_progress"}
+	maps.Copy(arguments, given)
+
+	changeStatus(t, session, 1, arguments)
+
+	var item map[string]any
+	var backlog struct {
+		Iterations []struct {
+			InProgress []map[string]any `json:"in_progress"`
+		}
+	}
+	callTool(t, session, "read_item", map[string]any{"number": 1}, &item)
+	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
+	for name, want := range given {
+		if item[name] != want || backlog.Iterations[0].InProgress[0][name] != want {
+			t.Errorf("read_item answered %v and read_backlog %+v, want the %s %q in both", item, backlog, name, want)
+		}
+	}
+}
+
 func TestChangeItemStatusReturnsTheItemAsItIsAndWhoStartedItIsShown(t *testing.T) {
 	session := newSession(t)
 

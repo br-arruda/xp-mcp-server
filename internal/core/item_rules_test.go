@@ -51,6 +51,22 @@ func TestTheRulesOfANewItemCheckOneFieldWithTheRefusalsOfItsCreation(t *testing.
 	}
 }
 
+func TestTheTagsToSuggestAreThoseOfTheItemsOpenAndClosedTheMostUsedFirst(t *testing.T) {
+	workspace := newProject(t)
+	for _, tags := range [][]string{{"ux", "docs"}, {"api", "cli", "docs"}, {"cli", "docs"}, {"gone"}} {
+		if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "- [x] a", Tags: tags}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
+	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "discarded", Reason: "a"})
+	deleteItem(t, workspace, "4")
+
+	if got, want := rulesOf(t, workspace, "bug").UsedTags(), []string{"docs", "cli", "api", "ux"}; !slices.Equal(got, want) {
+		t.Errorf("UsedTags() = %q, want %q", got, want)
+	}
+}
+
 func TestANewItemIsShownAsItWouldBeWithNothingWritten(t *testing.T) {
 	workspace := newProject(t)
 	before := files(t)

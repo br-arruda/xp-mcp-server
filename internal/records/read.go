@@ -108,6 +108,7 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		Priority: held.fields["priority"], DependsOn: held.dependsOn,
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
 		StartedAt: held.fields["started_at"], StartedOn: held.fields["started_on"], StartedBy: held.fields["started_by"],
+		Holder:  Holder{Agent: held.fields["agent"], Worktree: held.fields["worktree"], Branch: held.fields["branch"]},
 		Blocked: held.fields[blocked], BlockedAt: held.fields["blocked_at"], ClosedAt: held.fields["closed_at"],
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
 		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields[themeField], Tags: held.tagsWithTheme(),

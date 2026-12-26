@@ -33,6 +33,7 @@ type Item struct {
 	StartedAt string   `json:"started_at,omitempty"`
 	StartedOn string   `json:"started_on,omitempty"`
 	StartedBy string   `json:"started_by,omitempty"`
+	records.Holder
 	// What an open item waits for outside the backlog, and since when.
 	Blocked            string `json:"blocked,omitempty"`
 	BlockedAt          string `json:"blocked_at,omitempty"`
@@ -105,7 +106,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 	item.Sections, item.IsUnreadable = sectionsOfItem(project, held)
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {
-		item.StartedOn = held.StartedOn
+		item.StartedOn, item.Holder = held.StartedOn, held.Holder
 	}
 	if held.IsBlocked() {
 		item.Blocked, item.BlockedAt = held.Blocked, held.BlockedAt

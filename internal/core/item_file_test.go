@@ -106,6 +106,7 @@ func TestWhatXPWritesIsNotChangedInTheFileAndTheRefusalSaysWhatDoesIt(t *testing
 		{"status: in_progress\n", "", `the field "status" is written by xp alone; put back "in_progress"; "xp status 1 <status>" changes it`},
 		{"status: in_progress\n", "status: in_progress\nclosed_at: 2026-01-31\n", `line 4: the field "closed_at" is written by xp alone; take it out; "xp status 1 done" changes it`},
 		{"started_by: ana", "started_by: bia", `put back "ana"; "xp status --by <name> 1 in_progress" changes it`},
+		{"started_by: ana\n", "started_by: ana\nbranch: feat/a\n", `the field "branch" is written by xp alone; take it out; "xp status --branch <name> 1 in_progress" changes it`},
 		{"created_at: 2", "created_at: 1", `the field "created_at" is written by xp alone; put back "2`},
 	} {
 		_, err := saveFile(workspace, read, edited(t, read.Content, wrong.old, wrong.replacement))

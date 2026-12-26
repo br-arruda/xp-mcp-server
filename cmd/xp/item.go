@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 func writeItem(w io.Writer, item core.Item) error {
@@ -21,7 +22,7 @@ func writeItem(w io.Writer, item core.Item) error {
 	out.field("Iteration", strconv.Itoa(item.Iteration))
 	out.field("Status", item.Status)
 	if item.Status == inProgress {
-		out.field("Started", whoHas(item.StartedOn, item.StartedBy, item.StartedAt))
+		out.field("Started", whoHas(item.StartedOn, item.StartedBy, item.Holder, item.StartedAt))
 	} else if item.StartedAt != "" {
 		started := core.LocalTime(item.StartedAt)
 		if item.StartedBy != "" {
@@ -67,8 +68,8 @@ func placeOf(code core.SpikeCode) string {
 
 const inProgress = "in_progress"
 
-func whoHas(host, by, at string) string {
-	return cmp.Or(core.StartInWords(host, by, at), "nobody is known to have it")
+func whoHas(host, by string, holder records.Holder, at string) string {
+	return cmp.Or(core.StartInWords(host, by, holder, at), "nobody is known to have it")
 }
 
 // writeInProgress says below a table who has what, so that no row gets wider for it.
@@ -77,7 +78,7 @@ func writeInProgress(out *printer, lines []core.ItemLine) {
 	for _, line := range lines {
 		// Where and when are only of what is in progress, also when it is blocked.
 		if line.State == inProgress || line.StartedAt != "" {
-			started = append(started, ofItem(line, whoHas(line.StartedOn, line.StartedBy, line.StartedAt)))
+			started = append(started, ofItem(line, whoHas(line.StartedOn, line.StartedBy, line.Holder, line.StartedAt)))
 		}
 	}
 	out.list("**In progress:**", started)
