@@ -12,9 +12,9 @@ The question is: **how are the decisions of this project recorded?**
 
 ## Alternatives considered
 
-**One ADR for each subject,** with every decision about it and how each one works, corrected in place whenever something changes. It was how it was done until this day. Nothing is lost, and all about a subject is in one place. Rejected: the decision that gave rise to the rest is hidden among its consequences, and each change of the implementation makes the text longer.
+**One ADR for each subject,** with every decision about it and how each one works, corrected in place whenever something changes. It was how it was done until this day. Nothing is lost, and all about a subject is in one place. Rejected, though not for the correcting in place, which stays: the decision that gave rise to the rest is hidden among its consequences, and each change of the implementation makes the text longer.
 
-**The same ADRs, with the detail moved to a design document for each subject.** The ADRs get shorter and the detail is still written down. It was tried on the same day, and left eleven documents more to keep true, of which four told nothing that the code and its tests did not. Rejected as the usual way for that reason.
+**The same ADRs, with the detail moved to a design document for each subject.** The ADRs get shorter and the detail is still written down. It was tried on the same day, and left eleven documents more to keep true, of which four told nothing that the code and its tests did not. Rejected as the usual way: a document is worth its upkeep only where the code and its tests do not tell enough.
 
 **One ADR for each question.** It tells what was asked, the models that were in dispute as an answer, the one that won and what follows from it. **Chosen,** because it is what a reader of later cannot find in the code: what was known, what else could have been done, and why it was not.
 
@@ -24,9 +24,9 @@ An ADR turns around one question, which its context asks in one sentence. The al
 
 **What goes without an ADR.** A choice that shapes nothing else, such as that of most libraries, goes with its reason in the architecture ([project.md](../project.md)). A choice made inside the model that won is implementation, and is told by the code.
 
-**Where the detail goes.** To nowhere else than the code and its tests. A document in `docs/design/` is the exception, for a subject that took much investigation, trial and fine adjustment, so that who changes it without knowing that would go through it all again. The ADR links it at the sentence that it supports.
+**Where the detail goes.** The detail stays in the code and its tests, and is written nowhere else. A document in `docs/design/` is the exception, for a subject that took much investigation, trial and fine adjustment, so that who changes it without knowing that would go through it all again. The ADR links it at the sentence that it supports.
 
-**The form.** Every ADR has these lines and these sections of level 2, in this order, with no other line at the top and no other section of level 2. The text of a section and those of level 3 are free. A commit with an ADR that departs from this table is refused, so the form is changed here and nowhere else.
+**The form.** Every ADR has these lines and these sections of level 2, in this order, with no other line at the top and no other section of level 2. The text of a section and those of level 3 are free. Before each commit a program reads this table and refuses an ADR that departs from it, so the form is changed here and nowhere else.
 
 | Line | When |
 |---|---|
@@ -44,7 +44,7 @@ An ADR turns around one question, which its context asks in one sentence. The al
 
 ## Consequences
 
-- What an ADR no longer tells is found in the code, in its tests and in the history of git, and not in one text.
+- What an ADR no longer tells is found in the code, in its tests, in the history of git and, for a few subjects, in a design document, and not in one text.
 - There are more ADRs, each shorter. The ones that answered several questions were divided.
 - Writing one starts by finding its question, which takes longer than telling what was done.
 - The check sees only the form. Whether an ADR answers one question, and tells it well, is still for a reader to say.

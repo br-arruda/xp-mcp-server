@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — extends ADR-003. Last revised on 2026-12-25 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-003, by which one program serves the assistants and the user at a terminal. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -20,22 +20,22 @@ The question is: **how does a command say what to do, and on what?**
 
 ## Decision
 
-A command is `xp <verb> [type] [flags] <number>`, and reads as a sentence: `xp show 12`, `xp status 12 done`, `xp create story`, `xp close iteration 3`.
+A command is `xp <verb> [type] [flags] <number>`, with no number where there is none to give, and with the new status after it in `status`. It reads as a sentence: `xp show 12`, `xp status 12 done`, `xp create story`, `xp close iteration 3`.
 
-**The type is said when the number alone would not tell.** That is when there is no number yet, in `create` and `list`, and for an iteration, whose numbers are apart. For the other records it may be left out, and when it is given it is checked.
+**The type is said when the number alone would not tell.** That is when there is no number, as in `create story`, `list items` and `show settings`, and for an iteration, whose numbers are apart: there can be an iteration 3 and a story 3. For the other records it may be left out, and when it is given it is checked.
 
-**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show` and changed with `edit`; a bug is one more type of `create`, and flags of `edit` mark an acceptance criterion as met, or an item as blocked by something outside the backlog. So the user learns a few verbs once. The exceptions act on no single record: `backlog`, `search`, `sync`, `check`, `setup`.
+**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show settings` and changed with `edit settings`; a bug is one more type of `create`, and flags of `edit` mark an acceptance criterion as met, or an item as blocked by something outside the backlog. So the user learns a few verbs once. The exceptions act on no single record, and on no type of them: `backlog` prints what is open, `search` finds items by their words, `sync` exchanges the records with the other machines, `check` says what is wrong in them, and `setup` prepares the machine.
 
-**Nothing that the user wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer that a script or an assistant would not give. xp asks only a person at a terminal, and in few cases. `create story` with nothing after it opens a form. A command that writes asks which `git` to use when the one that the user had confirmed is gone, or when the `PATH` now finds another (ADR-014).
+**Nothing that the user wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer that a script or an assistant would not give. xp asks only a person at a terminal, and in few cases. `create story` with nothing after it opens a form. And since xp runs the `git` of the machine, by the path that the user confirmed, a command that writes asks which one to use when that one is gone, or when the `PATH` now finds another (ADR-014).
 
 **What a command reads is printed as markdown,** which is what the records are made of. It has style at a terminal, and in a pipe it is the plain text. A program asks for JSON or YAML, and for CSV or TSV where the answer is a table ([design](../design/command-line.md)).
 
 ## Consequences
 
-- The words of the command line, such as `show`, `story` or `settings`, cannot be the label of a project, so that each always means the same in a command. Each verb or type that is added takes one more word away.
-- A verb that serves a single kind of record, such as `close`, which closes only an iteration, still has the form of the others.
+- The words of the command line, such as `show`, `story` or `settings`, cannot be the label of a project, which is given with `--project`, so that each always means the same in a command. Each verb or type that is added takes one more word away.
+- A verb that serves a single kind of record, such as `close`, which closes only an iteration, still has the form of the others: it is `xp close iteration 3`, and without the type it is refused.
 - A person who comes from a tool that puts the record first has to turn the order around.
-- The server has some readings apart that the command line has as one: it answers the fields of an item and its whole text in two tools, because an assistant pays, in tokens, for what it reads.
+- What `xp show` prints at once, the fields of an item and its whole text, the server answers in two tools, because an assistant pays, in tokens, for what it reads.
 
 ## Revisions
 

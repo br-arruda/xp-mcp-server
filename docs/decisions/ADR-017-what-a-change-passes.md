@@ -6,7 +6,7 @@
 
 ## Context
 
-What reaches `master` is published (ADR-010), so there is no later moment to find a mistake. The changes are written mostly by AI assistants, and the owner does not review code line by line. xp keeps the records of other people and asks much of the system: locks, processes, links, terminals. These are not the same on Linux, macOS and Windows. In the first iterations of the project the checks ran only on the machine of whoever pushed, before the commit and before the push.
+What reaches `master` is published (ADR-010), so there is no later moment to find a mistake. The changes are written mostly by AI assistants, and the owner does not review code line by line. xp is a program that runs on the machine of each user and keeps the records of their work, such as the stories and the bugs of a project. It asks much of the system: locks, processes, links, terminals. These are not the same on Linux, macOS and Windows. In the first iterations of the project the checks ran only on the machine of whoever pushed, before the commit and before the push.
 
 The question is: **what proves that a change can enter `master`?**
 
@@ -20,11 +20,11 @@ The question is: **what proves that a change can enter `master`?**
 
 ## Decision
 
-A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. The lint and the tests on Linux are the same command that a person runs on their machine. These checks, and the others that say whether xp works, run again on `master`, before a release, because two changes that passed apart may not pass together.
+A change enters `master` by a pull request, and only when GitHub Actions ran the checks and all passed. The lint and the tests on Linux are the same command that a person runs on their machine. The lint, the tests on every system and the analysis of the code run again on `master`, before a release, because two changes that passed apart may not pass together.
 
-**What a change brings is looked at only in its pull request.** There a change also fails when it brings a dependency with a known vulnerability, or with a known licence that was not accepted as one that goes with that of xp, or a secret in any of its commits. These two checks compare the change with what `master` already has, so on `master` they would have nothing to compare, and a secret has to be found before it gets there.
+**What a change brings is looked at only in its pull request.** There a change also fails when it brings a dependency with a known vulnerability, or with a licence that was not accepted as one that goes with that of xp, or a secret in any of its commits. A licence that GitHub cannot tell passes, with only a line in the log. These checks compare the change with what `master` already has, so on `master` they would have nothing to compare, and a secret has to be found before it gets there.
 
-**Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows, and the third of the tests on macOS, on the two processors that it is released for. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are left out there. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
+**Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows, and the third of the tests on macOS, on the two processors that it is released for. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are not compiled there, and so do not count as skipped. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
 
 **An answer that did not come is a no.** GitHub takes a job that was skipped for one that passed, so the jobs that are required always run, and fail when what they waited for did not pass ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 
@@ -35,7 +35,7 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 - The tests start git thousands of times, and are much slower on Windows and on macOS than on Linux. So on those two they run in parts, side by side, and on Windows what did not change is taken from a cache ([design](../design/checks.md)). They are still the longest wait of a pull request, some 20 to 30 minutes.
 - GitHub runs only five machines of macOS at a time for the whole account, and one pull request takes the five. With two at once, the second waits for the first.
 - The hooks before a commit stay, as a quick answer, and prove nothing to others.
-- GitHub gives no such identity to a pull request from a fork, so the analysis cannot run, its job fails, and that pull request cannot be joined as it is.
+- GitHub gives a pull request from a fork no identity to sign in to SonarQube Cloud with, so the analysis cannot run, its job fails, and that pull request cannot be merged. Its commits enter by a pull request from a branch of this repository.
 - xp is also released for Linux on arm64, where no test runs.
 
 ## Revisions
