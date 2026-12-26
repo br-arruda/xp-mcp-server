@@ -23,10 +23,18 @@ env:
   # The processes that other tests start are no tests, and skip on every system when nothing started them: no job counts
   # them among the tests that were skipped. No name of a test has a space.
   PROCESSES: TestHolderProcess TestChainProcess TestXPProcess TestLockHandleProcess TestXPInItsOwnJobProcess TestProcessOfARole TestSyncProcess TestWriterProcess
+  # The nushell of the jobs that do not take it from mise. A test fails when it is not the one of `mise.toml`.
+  NUSHELL: 0.118.0
 
+# The scripts are in nushell, but for the ones of the job `release`, which installs no tool, and for the lines that only
+# end a job. In nushell `let said = program` fails when the program does, and `let said = program | lines` does not: what
+# a program says goes in a variable of its own before it is read by lines.
 jobs:
   check:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: nu {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +61,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       - name: The secrets in the commits of the pull request
         if: github.event_name == 'pull_request'
         env:
@@ -62,37 +71,42 @@ jobs:
           GITLEAKS: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e
         run: |
           # Gitleaks passes when git cannot read the commits.
-          git rev-list "$BASE..$HEAD" > /dev/null
+          git rev-list --quiet $"($env.BASE)..($env.HEAD)"
           # git shows no change for a merge unless it is asked, and the resolution of a conflict may bring a secret.
-          go run "github.com/zricethezav/gitleaks/v8@$GITLEAKS" git --no-banner --redact --verbose \
-            --log-opts="--diff-merges=remerge $BASE..$HEAD"
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+          (go run $"github.com/zricethezav/gitleaks/v8@($env.GITLEAKS)" git --no-banner --redact --verbose
+            $"--log-opts=--diff-merges=remerge ($env.BASE)..($env.HEAD)")
       # The same command a person runs, so the workflow and a local check never disagree. go names a test that it
       # skipped only when it says every test that ran, so it is told here to say them, which changes no other command of
       # the check, and what the check said is kept for the step after this one.
-      - shell: bash
-        env:
+      - env:
           GOFLAGS: -v
-        run: mise run check 2>&1 | tee "$RUNNER_TEMP/check.txt"
+        run: mise run check o+e>| tee { save --raw ($env.RUNNER_TEMP | path join check.txt) }
       # Each test that was skipped, with its package, which go says after the tests of the package. The jobs `Windows`
       # and `macOS` fail when they are not the ones that were skipped there. mise may put the name of the task before each
       # line. A check that says no test that passed did not say each test, and no list is made of it.
       - name: The tests that were skipped
-        shell: bash
-        working-directory: ${{ runner.temp }}
         run: |
-          sed -E 's/^\[[a-z-]+\] //' check.txt > said.txt
-          if ! grep -qE '^[ \t]*--- PASS: ' said.txt; then
-            echo "::error::The check did not say each test that ran, so the ones that it skipped are unknown"
+          let processes = $env.PROCESSES | split row ' '
+          let said = open --raw ($env.RUNNER_TEMP | path join check.txt) | lines | str replace --regex '^\[[a-z-]+\] ' ''
+          if ($said | where $it =~ '^[ \t]*--- PASS: ' | is-empty) {
+            print "::error::The check did not say each test that ran, so the ones that it skipped are unknown"
             exit 1
-          fi
-          awk -v processes="$PROCESSES" '
-            BEGIN { split(processes, names, " "); for (n in names) process[names[n]] = 1 }
-            /^[ \t]*--- SKIP: / && !($3 in process) { skipped[count++] = $3 }
-            /^(ok|FAIL)[ \t]/ { for (n = 0; n < count; n++) print $2 " " skipped[n]; count = 0 }
-          ' said.txt | LC_ALL=C sort > skipped.txt
-          echo "$(wc -l < skipped.txt) tests skipped:"
-          cat skipped.txt
+          }
+          mut skipped = []
+          mut of_the_package = []
+          for line in ($said | where $it =~ '^([ \t]*--- SKIP: |(ok|FAIL)[ \t])') {
+            let words = $line | str trim | split row --regex '\s+'
+            if $words.0 != '---' {
+              $skipped ++= $of_the_package | each {|test| $"($words.1) ($test)" }
+              $of_the_package = []
+            } else if $words.2 not-in $processes {
+              $of_the_package ++= [$words.2]
+            }
+          }
+          let list = $skipped | sort | each {|test| $"($test)\n" } | str join
+          $list | save ($env.RUNNER_TEMP | path join skipped.txt)
+          print $"($skipped | length) tests skipped:"
+          print --no-newline $list
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: skipped-linux
@@ -121,6 +135,9 @@ jobs:
       SYSTEM: Windows
       # What the part tests, the same when it runs again. No pattern and no package has a space.
       TESTS: -run ${{ matrix.run }} -skip ^(${{ join(matrix.skip, '|') }})$ ${{ matrix.packages }}
+    defaults:
+      run:
+        shell: nu {0}
     strategy:
       fail-fast: false
       matrix:
@@ -205,23 +222,28 @@ jobs:
             run: '^Test'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.part != 'rest'
+        uses: hustcer/setup-nu@1b8faed9a8ff673c8ce0beae243e0b72d0787241 # v3.30
+        with:
+          version: ${{ env.NUSHELL }}
+      # The action installs all that `mise.toml` names, nushell too, with `--locked`, as in `check`, because the
+      # repository has a `mise.lock`: a tool with no entry there for Windows fails the part.
+      - if: matrix.part == 'rest'
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       # Go takes a result of a test from its cache only when the files and folders of the module that the test read
       # have the size and the time they had when it ran (golang/go#58571), and a checkout gives each the time of the
       # checkout. The tests of a package read its folder, and the time of each of its entries. A time made from the
       # object of git of each file and folder is the same on every machine, and another one when the content changes.
       - name: The times of the files from what they hold
         run: |
-          $since = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
-          $entries = (git ls-tree -r -t -z HEAD) -join "`n" -split "`0" | Where-Object { $_ }
-          foreach ($entry in $entries) {
-            $about, $path = $entry -split "`t", 2
-            $kind, $object = ($about -split ' ')[1, 2]
-            $time = $since.AddSeconds([Convert]::ToInt64($object.Substring(0, 7), 16))
-            $full = Join-Path $env:GITHUB_WORKSPACE $path
-            if ($kind -eq 'tree') {
-              [IO.Directory]::SetLastWriteTimeUtc($full, $time)
-            } elseif ($kind -eq 'blob') {
-              [IO.File]::SetLastWriteTimeUtc($full, $time)
+          let entries = git ls-tree -r -t -z HEAD
+          for entry in ($entries | split row (char nul) | where $it != '') {
+            let parts = $entry | split row --number 2 (char tab)
+            let about = $parts.0 | split row ' '
+            if $about.1 in [tree blob] {
+              let seconds = $about.2 | str substring 0..<7 | into int --radix 16
+              let time = 2000-01-01T00:00:00Z + ($seconds | into duration --unit sec)
+              touch --modified --timestamp $time ($env.GITHUB_WORKSPACE | path join $parts.1)
             }
           }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -238,46 +260,51 @@ jobs:
       - name: Start git without its launcher
         id: git
         run: |
-          $launcher = (Get-Command git -CommandType Application -TotalCount 1).Source
-          $root = Split-Path (Split-Path $launcher)
-          $version = & $launcher --version
-          $programs = [IO.Path]::GetFullPath((& $launcher --exec-path))
-          $folders = @((Join-Path (Split-Path (Split-Path $programs)) bin), $programs) +
-            ('ucrt64', 'clang64', 'mingw64', 'clangarm64' | ForEach-Object { Join-Path $root "$_\bin" })
-          $launchers = (Join-Path $root bin), (Join-Path $root cmd)
-          $found = $folders | Where-Object {
-            $git = Join-Path $_ git.exe
-            $_ -notin $launchers -and (Test-Path $git) -and (& $git --version) -eq $version
-          } | Select-Object -First 1
-          if (-not $found) {
-            "::error::No git of $version without its launcher, in: $($folders -join '; ')"
+          let launcher = which git | get 0.path
+          let root = $launcher | path dirname --num-levels 2
+          let version = ^$launcher --version
+          let said = ^$launcher --exec-path
+          let programs = $said | path expand --no-symlink
+          let folders = [($programs | path dirname --num-levels 2 | path join bin) $programs] ++ (
+            [ucrt64 clang64 mingw64 clangarm64] | each {|system| $root | path join $system bin }
+          )
+          # The same folder may be written with other capital letters.
+          let launchers = [bin cmd] | each {|folder| $root | path join $folder | str lowercase }
+          let found = $folders | where {|folder|
+            let git = $folder | path join git.exe
+            if ($folder | str lowercase) in $launchers or not ($git | path exists) { return false }
+            let said = ^$git --version | complete
+            $said.exit_code == 0 and ($said.stdout | str trim) == $version
+          }
+          if ($found | is-empty) {
+            print $"::error::No git of ($version) without its launcher, in: ($folders | str join '; ')"
             exit 1
           }
-          if (-not (Get-Command sh -CommandType Application -ErrorAction SilentlyContinue)) {
-            Join-Path $root usr\bin >> $env:GITHUB_PATH
+          if (which sh | is-empty) {
+            $"($root | path join usr bin)\n" | save --append $env.GITHUB_PATH
           }
-          $found >> $env:GITHUB_PATH
-          "git=$(Join-Path $found git.exe)" >> $env:GITHUB_OUTPUT
-          "version=$($version -replace '[^\w.]+', '-')" >> $env:GITHUB_OUTPUT
+          $"($found.0)\n" | save --append $env.GITHUB_PATH
+          $"git=($found.0 | path join git.exe)\n" | save --append $env.GITHUB_OUTPUT
+          $"version=($version | str replace --all --regex '[^\w.]+' '-')\n" | save --append $env.GITHUB_OUTPUT
       - name: The git that the tests start
         env:
           GIT: ${{ steps.git.outputs.git }}
         run: |
-          $onPath = (Get-Command git -CommandType Application -TotalCount 1).Source
-          if ($onPath -ne $env:GIT) {
-            "::error::The tests would start $onPath, not $env:GIT"
+          let git = which git | get 0.path
+          if ($git | str lowercase) != ($env.GIT | str lowercase) {
+            print $"::error::The tests would start ($git), not ($env.GIT)"
             exit 1
           }
-          $sh = Get-Command sh -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
-          if (-not $sh) {
-            "::error::No sh on the PATH for the hooks of the tests"
+          let sh = which sh
+          if ($sh | is-empty) {
+            print "::error::No sh on the PATH for the hooks of the tests"
             exit 1
           }
-          "git: $onPath, $(git --version); sh: $($sh.Source)"
+          print $"git: ($git), (git --version); sh: ($sh.0.path)"
       - name: Where go keeps what it built and the results of the tests
         id: gocache
         run: |
-          "path=$(go env GOCACHE)" >> $env:GITHUB_OUTPUT
+          $"path=(go env GOCACHE)\n" | save --append $env.GITHUB_OUTPUT
       # A run of a pull request reads what its own pull request or `master` kept, and a push to `master` only what
       # `master` kept. Go tells a test result apart by its binary, the variables and the files of the module that it
       # read, and nothing else: not the git that the tests start, nor the stand-in that they build from a package that
@@ -294,51 +321,47 @@ jobs:
             hashFiles('internal/standin/stand-in/**') }}-
       - if: matrix.part == 'rest'
         run: go build ./...
-      # The tasks of mise are written once, for nushell, and only a run on Windows proves that they start there. One
+      # The tasks of mise are written once, for every system, and only a run on Windows proves that they start there. One
       # part runs the lint, which vets too: the one that already builds every package, so the linter reads what go
-      # has just compiled. The action installs all that `mise.toml` names, nushell too, with `--locked`, as in
-      # `check`, because the repository has a `mise.lock`: a tool with no entry there for Windows fails the part.
-      - if: matrix.part == 'rest'
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      # has just compiled.
       - if: matrix.part == 'rest'
         run: mise run lint
       # Vet reads the tests and links none.
       - if: matrix.part == 'rest'
-        run: go test -c -o ${{ runner.temp }}/tests/ ./...
+        run: go test -c -o $"($env.RUNNER_TEMP)/tests/" ./...
       # go is asked for the packages, and the matrix above for the ones that have parts, so that a package made later runs
       # with no list to remember. A package that was renamed runs here too, and the parts that still have its old name fail.
       - name: The packages that have no part of their own
         if: matrix.part == 'rest'
         run: |
-          $module = go list -m
-          $own = Select-String -Path .github/workflows/ci.yml -Pattern '^ +packages: \./(.+)/$' |
-            ForEach-Object { "$module/$($_.Matches.Groups[1].Value)" }
-          $rest = go list ./... | Where-Object { $_ -notin $own }
-          $rest
-          "TESTS=$($env:TESTS.Replace('./...', ($rest -join ' ')))" >> $env:GITHUB_ENV
+          let module = go list -m
+          let packages = go list ./...
+          let own = open --raw .github/workflows/ci.yml | lines | parse --regex '^ +packages: \./(?<path>.+)/$' | get path
+            | each {|path| $"($module)/($path)" }
+          let rest = $packages | lines | where $it not-in $own
+          print ($rest | str join "\n")
+          $"TESTS=($env.TESTS | str replace './...' ($rest | str join ' '))\n" | save --append $env.GITHUB_ENV
       # The limit is the one of the tests on Linux, in `mise run test`: a part took more than the ten minutes that go
-      # gives a package when none is said, with no test that hung. The limit and the profile are given with no `=`:
-      # PowerShell breaks in two, at its first dot, an argument that starts with a dash. go says why a test was skipped
-      # only in its JSON, which is kept whole for the step after this one; what it says of each package is printed.
+      # gives a package when none is said, with no test that hung. go says why a test was skipped only in its JSON,
+      # which is kept whole for the step after this one; what it says of each package is printed.
       # The coverage is counted as on Linux, for the reason that `mise.toml` gives. The price is in the part `rest`: a
       # change to any package that it runs or imports makes all of it run again, and not only the packages that import
       # that one. The other parts, of one package each, take from the cache what they would without it.
       - &the-tests
         name: The tests
         run: |
-          go test -json -timeout 30m -coverpkg ./... -coverprofile part.out @($env:TESTS -split ' ') |
-            Tee-Object -FilePath tests.json |
-            ForEach-Object {
-              $line = $_
-              try {
-                $entry = $line | ConvertFrom-Json
-                if (-not $entry.Test -and $entry.Output) {
-                  Write-Host -NoNewline $entry.Output
+          (go test -json -timeout 30m -coverpkg ./... -coverprofile part.out ...($env.TESTS | split row ' ')
+            | tee { save --raw tests.json }
+            | lines
+            | each {|line|
+                try {
+                  let entry = $line | from json --strict
+                  if $entry.Test? == null and $entry.Output? != null { print --no-newline $entry.Output }
+                } catch {
+                  print $line
                 }
-              } catch {
-                $line
               }
-            }
+            | ignore)
       # What each test that failed said, also one that never ended, as at the limit, a panic or an exit, and each test
       # that was skipped, with why. The tests that were skipped are kept for the last job of the system, which knows
       # what Linux skipped. The processes that other tests start are no tests, and skip when nothing started them: each is
@@ -347,42 +370,34 @@ jobs:
         name: What failed and what was skipped
         if: ${{ !cancelled() && hashFiles('tests.json') != '' }}
         run: |
-          $processes = $env:PROCESSES -split ' '
-          $said = @{}
-          $ended = @{}
-          foreach ($line in Get-Content tests.json) {
-            try {
-              $entry = $line | ConvertFrom-Json
-            } catch {
-              continue
-            }
-            if (-not $entry.Test) {
-              continue
-            }
-            $test = "$($entry.Package) $($entry.Test)"
-            if ($entry.Action -eq 'run') {
-              $ended[$test] = 'never ended'
-            } elseif ($entry.Action -eq 'output') {
-              $said[$test] += $entry.Output
-            } elseif ($entry.Action -in 'pass', 'fail', 'skip') {
-              $ended[$test] = $entry.Action
-            }
+          let processes = $env.PROCESSES | split row ' '
+          let tests = open --raw tests.json
+            | lines
+            | where $it starts-with '{'
+            | each {|line| try { $line | from json --strict } }
+            | where {|entry| $entry.Test? != null }
+            | group-by --to-table {|entry| $"($entry.Package) ($entry.Test)" }
+            | each {|test|
+                {
+                  name: $test.closure_0
+                  ended: ($test.items.Action | where $it in [run pass fail skip] | prepend '' | last)
+                  said: ($test.items | where Action == output | get Output | str join)
+                }
+              }
+            | sort-by name
+          for test in ($tests | where ended in [run fail]) {
+            print $"::group::($test.name) (if $test.ended == run { 'never ended' } else { 'failed' })"
+            print $test.said
+            print "::endgroup::"
           }
-          foreach ($test in $ended.Keys | Where-Object { $ended[$_] -in 'fail', 'never ended' } | Sort-Object) {
-            "::group::$test $($ended[$test] -replace 'fail', 'failed')"
-            $said[$test]
-            "::endgroup::"
-          }
-          $skipped = @($ended.Keys | Where-Object { $ended[$_] -eq 'skip' -and ($_ -split ' ')[1] -notin $processes } | Sort-Object)
-          New-Item -ItemType File -Force -Path skipped.txt | Out-Null
-          foreach ($test in $skipped) {
+          let skipped = $tests | where ended == skip and ($it.name | split row ' ' | get 1) not-in $processes | each {|test|
             # The reason is what the test said last: the line of its skip, and not anything it logged before.
-            $why = @($said[$test] -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*(=== |--- )' } |
-              ForEach-Object { $_.Trim() })[-1]
-            "$test, skipped: $why"
-            Add-Content -Path skipped.txt -Value "$test`t$why"
+            let why = $test.said | lines | str trim | where $it != '' and $it !~ '^(=== |--- )' | prepend '' | last
+            {name: $test.name, why: $why}
           }
-          "$($skipped.Count) tests skipped."
+          for test in $skipped { print $"($test.name), skipped: ($test.why)" }
+          $skipped | each {|test| $"($test.name)\t($test.why)\n" } | str join | save skipped.txt
+          print $"($skipped | length) tests skipped."
       # What go said whole, for a failure that the lines above do not explain.
       - &what-go-said
         if: ${{ failure() && hashFiles('tests.json') != '' }}
@@ -397,25 +412,27 @@ jobs:
       - name: The same tests again, from the cache of go
         timeout-minutes: 5
         run: |
-          $said = go test -json -timeout 30m -coverpkg ./... -coverprofile again.out @($env:TESTS -split ' ')
-          $failed = $LASTEXITCODE
-          $packages = $said | ForEach-Object {
-            try {
-              $_ | ConvertFrom-Json
-            } catch {
-            }
-          } | Where-Object { -not $_.Test -and $_.Output } | ForEach-Object { $_.Output.TrimEnd() }
-          $packages
-          if ($failed -ne 0) {
+          let again = (go test -json -timeout 30m -coverpkg ./... -coverprofile again.out ...($env.TESTS | split row ' ')
+            | complete)
+          let packages = $again.stdout
+            | lines
+            | where $it starts-with '{'
+            | each {|line| try { $line | from json --strict } }
+            | where {|entry| $entry.Test? == null and $entry.Output? != null }
+            | get Output
+            | str trim --right
+          print ($packages | str join "\n")
+          print --stderr --no-newline $again.stderr
+          if $again.exit_code != 0 {
             exit 1
           }
-          $ran = $packages | Where-Object { $_ -match '^ok\s' -and $_ -notmatch '\(cached\)' }
-          if ($ran) {
-            "::error::go ran these tests again: $($ran -join '; ')"
+          let ran = $packages | where $it =~ '^ok\s' and $it !~ '\(cached\)'
+          if ($ran | is-not-empty) {
+            print $"::error::go ran these tests again: ($ran | str join '; ')"
             exit 1
           }
-          if (Compare-Object (Get-Content part.out | Sort-Object) (Get-Content again.out | Sort-Object)) {
-            "::error::The coverage from the cache of go is not the one of the run"
+          if (open --raw part.out | lines | sort) != (open --raw again.out | lines | sort) {
+            print "::error::The coverage from the cache of go is not the one of the run"
             exit 1
           }
       # Sonar counts the lines that only this system runs from this profile, and the last job of the system reads the tests
@@ -433,8 +450,8 @@ jobs:
   # part is the first letters of the names of the tests of every package: go runs the packages side by side, so a part
   # keeps more than one processor of its machine at work. The tests of gitstore, one after another, take the longest, so
   # the parts share them in equal times. GitHub runs only five jobs of macOS at a time for the whole account, so one more
-  # part would only wait for another to end. The steps are the ones of Windows, in the PowerShell that the image has. The
-  # machine with Intel names its version of macOS because GitHub has no label for the latest one there.
+  # part would only wait for another to end. The steps are the ones of Windows. The machine with Intel names its version of
+  # macOS because GitHub has no label for the latest one there.
   macos-parts:
     name: macOS, ${{ matrix.part }}
     runs-on: ${{ matrix.machine }}
@@ -446,7 +463,7 @@ jobs:
       GOFLAGS: -count=1
     defaults:
       run:
-        shell: pwsh
+        shell: nu {0}
     strategy:
       fail-fast: false
       matrix:
@@ -471,6 +488,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - uses: hustcer/setup-nu@1b8faed9a8ff673c8ce0beae243e0b72d0787241 # v3.30
+        with:
+          version: ${{ env.NUSHELL }}
       - *the-tests
       - *what-failed-and-what-was-skipped
       - *what-go-said
@@ -490,16 +510,30 @@ jobs:
     env:
       SYSTEM: Windows
       PARTS: ${{ needs.windows-parts.result }}
+    defaults:
+      run:
+        shell: nu {0}
     steps: &the-answer-of-a-system
       - name: Fail when a part did not pass
         if: ${{ always() && env.PARTS != 'success' }}
+        # Nushell is not here yet.
+        shell: bash
         run: exit 1
+      - uses: hustcer/setup-nu@1b8faed9a8ff673c8ce0beae243e0b72d0787241 # v3.30
+        with:
+          version: ${{ env.NUSHELL }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-${{ env.SYSTEM }}-*
           path: parts
       - run: |
-          { echo 'mode: set'; cat parts/*/part.out | grep -v '^mode: '; } > "$SYSTEM.out"
+          let covered = ls parts/*/part.out | get name | each {|part| open --raw $part | lines } | flatten
+            | where $it !~ '^mode: '
+          if ($covered | is-empty) {
+            print "::error::No part has coverage"
+            exit 1
+          }
+          ['mode: set' ...$covered ''] | str join "\n" | save $"($env.SYSTEM).out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ env.SYSTEM }}
@@ -509,33 +543,35 @@ jobs:
         with:
           name: skipped-linux
           path: linux
-      # A part writes each test that it skipped, with its package, and why after a tab, with the line ends of its system.
+      # A part writes each test that it skipped, with its package, and why after a tab.
       # The count of each system is said, and a test that only one of the two skipped fails the job, as a part with no
       # list does. A test that both machines of macOS skipped is one.
       - name: The system skipped the tests that Linux skipped, and no other
-        shell: bash
         run: |
-          for part in parts/*/; do
-            if [ ! -f "${part}skipped.txt" ]; then
-              echo "::error::$part has no list of the tests that it skipped"
+          let parts = ls parts/* | get name
+          for part in $parts {
+            if not ($part | path join skipped.txt | path exists) {
+              print $"::error::($part) has no list of the tests that it skipped"
               exit 1
-            fi
-          done
-          cat parts/*/skipped.txt | tr -d '\r' > skipped.txt
-          cut -f 1 skipped.txt | LC_ALL=C sort -u > here.txt
-          echo "$SYSTEM skipped $(wc -l < here.txt) tests, and Linux $(wc -l < linux/skipped.txt)."
-          onlyHere="$(LC_ALL=C comm -23 here.txt linux/skipped.txt)"
-          onlyLinux="$(LC_ALL=C comm -13 here.txt linux/skipped.txt)"
-          while read -r test; do
-            [ -z "$test" ] || echo "::error::$test was skipped on $SYSTEM and not on Linux: $(awk -F '\t' -v test="$test" '$1 == test { print $2; exit }' skipped.txt)"
-          done <<< "$onlyHere"
-          while read -r test; do
-            [ -z "$test" ] || echo "::error::$test was skipped on Linux and not on $SYSTEM"
-          done <<< "$onlyLinux"
-          if [ -n "$onlyHere$onlyLinux" ]; then
+            }
+          }
+          let skipped = $parts | each {|part| open --raw ($part | path join skipped.txt) | lines } | flatten
+            | split column --number 2 (char tab) test why
+          let here = $skipped | each {|skip| $skip.test } | uniq | sort
+          let on_linux = open --raw linux/skipped.txt | lines
+          print $"($env.SYSTEM) skipped ($here | length) tests, and Linux ($on_linux | length)."
+          let only_here = $here | where $it not-in $on_linux
+          let only_on_linux = $on_linux | where $it not-in $here
+          for test in $only_here {
+            let why = $skipped | where test == $test | get 0.why
+            print $"::error::($test) was skipped on ($env.SYSTEM) and not on Linux: ($why)"
+          }
+          for test in $only_on_linux {
+            print $"::error::($test) was skipped on Linux and not on ($env.SYSTEM)"
+          }
+          if ($only_here ++ $only_on_linux | is-not-empty) {
             exit 1
-          fi
-
+          }
   # The check that `master` requires for macOS, one for both processors. It asks what the job `Windows` asks, and always
   # runs for the same reason.
   macos:
@@ -546,6 +582,9 @@ jobs:
     env:
       SYSTEM: macOS
       PARTS: ${{ needs.macos-parts.result }}
+    defaults:
+      run:
+        shell: nu {0}
     steps: *the-answer-of-a-system
 
   sonarqube:
@@ -605,6 +644,9 @@ jobs:
     outputs:
       tags: ${{ steps.files.outputs.tags }}
       digest: ${{ steps.files.outputs.digest }}
+    defaults:
+      run:
+        shell: nu {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -620,55 +662,58 @@ jobs:
         with:
           # A cache would be used as it is; a download is compared with the checksum of `mise.lock`.
           cache: false
-          install_args: --locked goreleaser svu
+          install_args: --locked goreleaser nu svu
       - id: files
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          out="$RUNNER_TEMP/release"
-          tags=()
-          build() {
+          def build [out: path, tag: string] {
             # A tag that waited for its release may be behind the commit of this run.
-            git checkout --quiet "$1"
+            git checkout --quiet $tag
             goreleaser release --clean --skip=publish
-            mkdir -p "$out/$1/assets"
+            let folder = $out | path join $tag
+            mkdir ($folder | path join assets)
             # The files that its checksums name: a tag from before Windows was released has no zip.
-            awk '{ print "dist/" $2 }' dist/*_checksums.txt | xargs mv --target-directory "$out/$1/assets/"
-            mv dist/*_checksums.txt "$out/$1/assets/"
-            mv dist/CHANGELOG.md "$out/$1/changelog.md"
-            git rev-parse HEAD > "$out/$1/commit"
-            if before="$(git describe --tags --abbrev=0 "$1^" 2>/dev/null)"; then
-              echo "$before" > "$out/$1/previous-tag"
-            fi
-            tags+=("$1")
+            let checksums = ls dist/*_checksums.txt | get name
+            let files = $checksums | each {|file| open --raw $file | lines | parse --regex '^\S+\s+(?<name>.+)$' | get name } | flatten
+            mv ...($files | each {|name| $"dist/($name)" }) ...$checksums ($folder | path join assets)
+            mv dist/CHANGELOG.md ($folder | path join changelog.md)
+            git rev-parse HEAD | save ($folder | path join commit)
+            let before = git describe --tags --abbrev=0 $"($tag)^" | complete
+            if $before.exit_code == 0 {
+              $before.stdout | save ($folder | path join previous-tag)
+            }
           }
-          current="$(svu current)"
-          next="$(svu next)"
+
+          let out = $env.RUNNER_TEMP | path join release
+          mut tags = []
+          let current = svu current
+          let next = svu next
+          let tagged = git tag --list $current
           # svu answers v0.0.0 before the first tag.
-          if [ -n "$(git tag --list "$current")" ]; then
+          if $tagged != '' {
             # The list, because asking for one release fails the same way when it is missing and when GitHub is in error.
-            released="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-              --jq ".[] | select(.tag_name == \"$current\" and (.draft | not)) | .tag_name")"
-            if [ -z "$released" ]; then
-              echo "$current has a tag and no release: building it."
-              build "$current"
-            fi
-          fi
-          if [ "$next" = "$current" ]; then
-            echo "No feat or fix commit since $current: no new version."
-          else
+            let releases = gh api --paginate --slurp $"repos/($env.GITHUB_REPOSITORY)/releases"
+            if ($releases | from json --strict | flatten | where tag_name == $current and not draft | is-empty) {
+              print $"($current) has a tag and no release: building it."
+              build $out $current
+              $tags ++= [$current]
+            }
+          }
+          if $next == $current {
+            print $"No feat or fix commit since ($current): no new version."
+          } else {
             # GoReleaser takes the version from a tag on the commit. This one stays in the clone: GitHub gets it with the release.
-            git tag "$next" "$GITHUB_SHA"
-            build "$next"
-          fi
-          if [ "${#tags[@]}" -gt 0 ]; then
+            git tag $next $env.GITHUB_SHA
+            build $out $next
+            $tags ++= [$next]
+          }
+          if ($tags | is-not-empty) {
             # One file, so that one digest answers for every name and every byte handed over.
-            tar --create --file "$RUNNER_TEMP/release.tar" --directory "$out" .
-            {
-              echo "tags=${tags[*]}"
-              echo "digest=$(sha256sum "$RUNNER_TEMP/release.tar" | cut -d ' ' -f 1)"
-            } >> "$GITHUB_OUTPUT"
-          fi
+            let file = $env.RUNNER_TEMP | path join release.tar
+            tar --create --file $file --directory $out .
+            $"tags=($tags | str join ' ')\ndigest=(open --raw $file | hash sha256)\n" | save --append $env.GITHUB_OUTPUT
+          }
       - if: steps.files.outputs.tags != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
