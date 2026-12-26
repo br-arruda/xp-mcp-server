@@ -39,9 +39,9 @@ func checkFolderName(name string) error {
 // with one could not be told from them.
 var reservedLabels = func() []string {
 	words := slices.Concat(
-		[]string{"mcp", "backlog", "list", "show", "create", "edit", "move", "status", "close", "delete", "recover", "sync", "check", "setup"},
+		[]string{"mcp", "backlog", "list", "search", "show", "create", "edit", "move", "status", "close", "delete", "recover", "sync", "check", "setup"},
 		[]string{"project", "projects", "iteration", "iterations", "item", "items", "story", "stories", "spike", "spikes", "bug", "bugs", "criteria",
-			"text", "settings", "language"},
+			"document", "documents", "text", "settings", "language"},
 		itemStatuses, []string{statusDeleted}, iterationStatuses, headingNames)
 	for _, destination := range defaultStorage {
 		if !slices.Contains(words, destination.Artifact) {

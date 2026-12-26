@@ -289,7 +289,7 @@ When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, an
 xp edit settings --program git=/usr/bin/git --program ps=/usr/bin/ps
 ```
 
-The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. The server never reads or writes files of your repository: the assistant does.
+The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. `xp list documents` lists the project document, the decisions and the contract that are in those places, and `xp show document` prints one, by its name, or a decision by its number; they are read from the checkout where you are. The server reads them from the one where it started, and says its folder and branch. Neither writes them: you and the assistant do.
 
 ### Two machines
 
@@ -383,6 +383,8 @@ xp backlog --sort status,priority
 xp backlog --sort type,priority
 xp backlog --type spike
 xp check
+xp search sign mail
+xp search --status all --tag cli mail
 xp list projects
 xp list iterations --status closed
 xp list items
@@ -396,6 +398,9 @@ xp list criteria --iteration 1 3
 xp show 1
 xp show iteration 1
 xp show --output json 1
+xp list documents
+xp show document contract
+xp show document 6
 xp edit 1
 xp edit --title "Sign in by mail" --priority high 1
 xp edit --depends-on 1,2 3
@@ -441,11 +446,13 @@ xp create story  # at a terminal, it asks for each field
 
 At a terminal, `xp create story`, `xp create spike` and `xp create bug` with nothing after them ask for each field: first what is needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in: `xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and Ctrl+E opens your editor. The item is shown before it is created, to create it, change something or give up. Ctrl+C, Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
 
+`xp search` lists the items that have all the words given, in any field or in the text, also as a part of another word and whatever the case and the accents, with the first line where one was found. It looks in what is open, unless `--status` gives another status or `all`, and is narrowed by `--type` and `--tag`; the flags come before the words. With `--status all`, `done` or `discarded` the newest iteration comes first, and otherwise the order is the one of the lists.
+
 `xp show` prints all the text of the file, and `--only` the sections that you name, by their headings. In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by `--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, where closed is done or discarded. `--from -` reads the standard input. What `--append` adds to an item starts with a heading of its own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is an item of a list; any other flag is given only once, except `--tag` and `--program`. `--project <label>` is for a repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help` lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 `xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum. Spikes and bugs, which have no points, and a discarded story are left out.
 
-`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, and the lists of projects, iterations and items, without `--only`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
+`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, the lists of projects, iterations and items, without `--only`, and `xp search`, which adds `line`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
 
 Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them met. A bug may have none. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions. `xp list criteria` prints the criteria not met of the open stories and bugs, with how many of each are met, by iteration and in each first those that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which `xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one item.
 

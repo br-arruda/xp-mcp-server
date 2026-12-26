@@ -98,6 +98,11 @@ func New(workingDir, build string) *Server {
 		"Read one item "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria, "+
 			"the evidence of a bug, the uncertainties of a spike, the findings of both, the decisions and the result), the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
+	addTool(server, found, "search_items", readsOnly, searchItems,
+		"Find the items "+projectFound+" that have every word given, each in any field or in any part of the text, also inside another word, whatever the case and the accents. "+
+			"It answers only the open ones unless status says otherwise, each with its number, type, iteration, status, priority and title, and line, the first where a word was found. "+
+			"With all, done or discarded, the newest iteration comes first; otherwise they are in the order in which they are to be done. "+
+			"cut says when there were more, and how to narrow them. Use it to find an item, rather than read the whole backlog. Changes nothing.")
 	addTool(server, found, "read_text", readsOnly, readText,
 		"Read the text of one item or iteration "+projectFound+": all that is below the fields in its file, with the "+
 			"sections of an item and any other prose, such as the context of an item, or the review and the lessons of an iteration. "+
@@ -145,6 +150,11 @@ func New(workingDir, build string) *Server {
 			"the programs that xp calls on this host and whether the person confirmed them; the editor that xp would open "+
 			"on this host, where the person named it, and why it cannot be started when it cannot; and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
+	addTool(server, found, "read_documents", readsOnly, readDocuments,
+		"Read the documents "+projectFound+" that govern the code: the project document (vision and architecture), the decisions and the contract, in the places that read_settings answers. "+
+			"Without name it lists them, with their titles and paths; with name it answers the text of one, whole. missing says what the settings give and could not be read. "+
+			"In the repository of the code it reads the checkout where this server started, whose folder and branch it answers: when you work in another one, read the file there, at its path. "+
+			"They are changed as files, in commits of the code. Changes nothing.")
 	addTool(server, found, "change_settings", writesOnce, changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
 			"records are written; or the heading of one section of the records, "+
@@ -260,7 +270,7 @@ type answer[Out any] struct {
 
 func (a answer[Out]) MarshalJSON() ([]byte, error) { return a.workspace.WithNotices(a.record) }
 
-// number is how a call names an item or an iteration: 66, "66" or "S066".
+// number is how a call names an item or an iteration: 66, "66" or "S066"; or a document, which may be a decision.
 type number string
 
 func (n *number) UnmarshalJSON(given []byte) error {
@@ -478,6 +488,32 @@ func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error)
 	return workspace.ReadItem(core.ItemName{Project: in.Project, Number: string(in.Number)})
 }
 
+type searchItemsArguments struct {
+	projectArgument
+	Words  string   `json:"words" jsonschema:"the words, with spaces between them"`
+	Status string   `json:"status,omitempty" jsonschema:"open, all, pending, in_progress, blocked, done or discarded; without it, open"`
+	Type   string   `json:"type,omitempty" jsonschema:"story, spike or bug; without it, all of them"`
+	Tags   []string `json:"tags,omitempty" jsonschema:"only the items that have all of these tags"`
+}
+
+type foundItems struct {
+	Project  string            `json:"project"`
+	Items    []core.ListedItem `json:"items"`
+	Cut      string            `json:"cut,omitempty"`
+	Problems []string          `json:"problems,omitempty"`
+}
+
+func searchItems(workspace core.Workspace, in searchItemsArguments) (foundItems, error) {
+	const most = 20
+	items, err := workspace.SearchItems(in.Words, core.ItemFilter{Project: in.Project, Status: in.Status, Type: in.Type, Tags: in.Tags})
+	found := foundItems{Project: items.Project, Items: items.Items, Problems: items.Problems}
+	if all := len(items.Items); all > most {
+		found.Items = items.Items[:most]
+		found.Cut = fmt.Sprintf("these are %d of the %d items found; to see fewer, give more words, or narrow by status, type or tags", most, all)
+	}
+	return found, err
+}
+
 type readTextArguments struct {
 	projectArgument
 	Number number `json:"number" jsonschema:"number of the item or the iteration"`
@@ -610,6 +646,15 @@ func changeIteration(workspace core.Workspace, in changeIterationArguments) (cor
 
 func readSettings(workspace core.Workspace, in projectArgument) (core.Settings, error) {
 	return workspace.ReadSettings(in.Project)
+}
+
+type readDocumentsArguments struct {
+	projectArgument
+	Name number `json:"name,omitempty" jsonschema:"the name of a document, as the list has it, or the number of a decision, such as 6 or ADR-006"`
+}
+
+func readDocuments(workspace core.Workspace, in readDocumentsArguments) (core.Documents, error) {
+	return workspace.ReadDocuments(in.Project, string(in.Name))
 }
 
 // The artifact, the storage, the language mode and the section are free text rather than enumerations,

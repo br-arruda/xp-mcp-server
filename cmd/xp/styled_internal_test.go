@@ -432,3 +432,18 @@ func TestTheTagsAreKeptWhenATableIsShortOrInLines(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLineOfASearchShrinksWithTheTitle(t *testing.T) {
+	const found = "| NUMBER | TITLE | LINE | NEEDS |\n| --- | --- | --- | --- |\n" +
+		"| 47 | A reader with two cards is charged twice when both are returned at once | - [ ] The reader pays only once for the books that were returned on the same day | |\n"
+	want := `
+  #  │ TITLE                       │ LINE                            │ NEEDS
+  ───┼─────────────────────────────┼─────────────────────────────────┼──────
+  47 │ A reader with two cards is  │ - [ ] The reader pays only once │
+     │ charged twice when both are │ for the books that were         │
+     │ returned at once            │ returned on the same day        │
+`
+	if got := seenIn(t, 80, found); strings.TrimSpace(got) != strings.TrimSpace(want) {
+		t.Errorf("the items are\n%s\nwant\n%s", got, want)
+	}
+}

@@ -387,6 +387,8 @@ type ListedItem struct {
 	Priority  string `json:"priority"`
 	Iteration int    `json:"iteration"`
 	Status    string `json:"status"`
+	// Only of a search: where one of the words was found.
+	Line string `json:"line,omitempty"`
 	ChosenSections
 	// Those asked for that it does not have, by the names that were given.
 	MissingSections []string `json:"missing_sections,omitempty"`
@@ -398,6 +400,10 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 	if filter.Status != "" && !slices.Contains(listedStatuses, filter.Status) {
 		return Items{}, unknownStatus("item", filter.Status, listedStatuses)
 	}
+	return w.readItems(filter, nil)
+}
+
+func (w Workspace) readItems(filter ItemFilter, words []string) (Items, error) {
 	var items Items
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
 		items.Project, items.Problems = project.Label, w.problems(project.ToCorrect())
@@ -418,8 +424,21 @@ func (w Workspace) ReadItems(filter ItemFilter) (Items, error) {
 		for _, iteration := range iterations {
 			chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), filter.leavesOut)...)
 		}
+		var found []string
+		if len(words) > 0 {
+			chosen = slices.DeleteFunc(chosen, func(item records.Item) bool {
+				line := lineWith(words, project, item)
+				if line != "" {
+					found = append(found, line)
+				}
+				return line == ""
+			})
+		}
 		var err error
 		items.Items, err = w.list(project, chosen, filter.Only)
+		for n, line := range found {
+			items.Items[n].Line = line
+		}
 		return err
 	})
 	return items, err

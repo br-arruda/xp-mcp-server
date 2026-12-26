@@ -92,7 +92,7 @@ func TestTheBacklogSkillCitesOnlyToolsOfTheServerAndTheOnesThatWriteAnIdea(t *te
 			t.Errorf("the backlog skill cites %q, a tool the server does not register", name)
 		}
 	}
-	for _, name := range []string{"read_backlog", "read_settings", "create_story", "create_spike", "change_text"} {
+	for _, name := range []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"} {
 		if _, found := cited[name]; !found {
 			t.Errorf("the backlog skill does not cite %q", name)
 		}
@@ -175,7 +175,7 @@ var markdownLink = regexp.MustCompile(`\]\(([^)]+)\)`)
 
 var (
 	inlineCode = regexp.MustCompile("`([^`\n]+)`")
-	toolName   = regexp.MustCompile(`\b(?:create|read|change|close|sync)_[a-z0-9_]*[a-z0-9]\b`)
+	toolName   = regexp.MustCompile(`\b(?:create|read|change|close|sync|search)_[a-z0-9_]*[a-z0-9]\b`)
 )
 
 func citedTools(t *testing.T, folder string) map[string][]string {
