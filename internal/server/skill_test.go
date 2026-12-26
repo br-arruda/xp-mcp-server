@@ -13,10 +13,18 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-const (
-	skillFolder        = "../../skills/xp"
-	backlogSkillFolder = "../../skills/xp-backlog"
-)
+const skillFolder = "../../skills/xp"
+
+// smallSkills are the skills beside the skill xp, with what the description of each names and the tools that it needs.
+var smallSkills = map[string]struct {
+	described string
+	tools     []string
+}{
+	"xp-backlog":  {"the MCP server `xp`", []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"}},
+	"xp-contract": {"contract", []string{"read_settings"}},
+}
+
+func smallSkillFolder(name string) string { return filepath.Join("../../skills", name) }
 
 func TestTheSkillThatGoesWithTheServerIsNamedXpAndDescribed(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(skillFolder, "SKILL.md"))
@@ -66,40 +74,55 @@ func registeredTools(t *testing.T) map[string]bool {
 	return registered
 }
 
-func TestTheBacklogSkillIsNamedXpBacklogAndDescribedAsSendingAnIdeaToTheServerXp(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join(backlogSkillFolder, "SKILL.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestEachSmallSkillIsNamedAsItsFolderAndDescribed(t *testing.T) {
+	for name, small := range smallSkills {
+		content, err := os.ReadFile(filepath.Join(smallSkillFolder(name), "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	fields := frontMatter(t, string(content))
+		fields := frontMatter(t, string(content))
 
-	if fields["name"] != "xp-backlog" {
-		t.Errorf("the front matter has name %q, want xp-backlog", fields["name"])
-	}
-	if !strings.Contains(fields["description"], "the MCP server `xp`") {
-		t.Errorf("the front matter has description %q, which does not name the MCP server `xp`", fields["description"])
+		if fields["name"] != name {
+			t.Errorf("the front matter has name %q, want %s", fields["name"], name)
+		}
+		if !strings.Contains(fields["description"], small.described) {
+			t.Errorf("the front matter of %s has description %q, which does not name %s", name, fields["description"], small.described)
+		}
 	}
 }
 
-func TestTheBacklogSkillCitesOnlyToolsOfTheServerAndTheOnesThatWriteAnIdea(t *testing.T) {
+func TestTheSkillCallsTheOneOfTheContractAtTheSecondCorrectionOfTheSameBehaviour(t *testing.T) {
+	for file, paragraph := range paragraphs(t, skillFolder) {
+		for line := range strings.SplitSeq(paragraph, "\n") {
+			if file == "SKILL.md" && strings.Contains(line, "`xp-contract`") && strings.Contains(line, "the same behaviour a second time") {
+				return
+			}
+		}
+	}
+	t.Error("SKILL.md does not say to use `xp-contract` when the user corrects the same behaviour a second time")
+}
+
+func TestEachSmallSkillCitesOnlyToolsOfTheServerAndTheOnesThatItNeeds(t *testing.T) {
 	registered := registeredTools(t)
 
-	cited := citedTools(t, backlogSkillFolder)
+	for skill, small := range smallSkills {
+		cited := citedTools(t, smallSkillFolder(skill))
 
-	for name := range cited {
-		if !registered[name] {
-			t.Errorf("the backlog skill cites %q, a tool the server does not register", name)
+		for name := range cited {
+			if !registered[name] {
+				t.Errorf("the skill %s cites %q, a tool the server does not register", skill, name)
+			}
 		}
-	}
-	for _, name := range []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"} {
-		if _, found := cited[name]; !found {
-			t.Errorf("the backlog skill does not cite %q", name)
+		for _, name := range small.tools {
+			if _, found := cited[name]; !found {
+				t.Errorf("the skill %s does not cite %q", skill, name)
+			}
 		}
 	}
 }
 
-func TestEveryFieldTheBacklogSkillGivesToAToolIsInTheInputOfThatTool(t *testing.T) {
+func TestEveryFieldASmallSkillGivesToAToolIsInTheInputOfThatTool(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	session := connect(t, gittest.NewCheckout(t, origin))
 	listed, err := session.ListTools(context.Background(), nil)
@@ -116,15 +139,17 @@ func TestEveryFieldTheBacklogSkillGivesToAToolIsInTheInputOfThatTool(t *testing.
 		fields[tool.Name] = schema.Properties
 	}
 
-	for file, unit := range listItems(t, backlogSkillFolder) {
-		tools := toolName.FindAllString(unit, -1)
-		if len(slices.Compact(slices.Sorted(slices.Values(tools)))) != 1 {
-			continue
-		}
-		for _, code := range inlineCode.FindAllStringSubmatch(unit, -1) {
-			if field := code[1]; fieldName.MatchString(field) && field != tools[0] && !strings.Contains(unit, "the MCP server `"+field+"`") {
-				if _, found := fields[tools[0]][field]; !found {
-					t.Errorf("%s gives %q to %s, whose input has no such field:\n%s", file, field, tools[0], unit)
+	for name := range smallSkills {
+		for file, unit := range listItems(t, smallSkillFolder(name)) {
+			tools := toolName.FindAllString(unit, -1)
+			if len(slices.Compact(slices.Sorted(slices.Values(tools)))) != 1 {
+				continue
+			}
+			for _, code := range inlineCode.FindAllStringSubmatch(unit, -1) {
+				if field := code[1]; fieldName.MatchString(field) && field != tools[0] && !strings.Contains(unit, "the MCP server `"+field+"`") {
+					if _, found := fields[tools[0]][field]; !found {
+						t.Errorf("%s of %s gives %q to %s, whose input has no such field:\n%s", file, name, field, tools[0], unit)
+					}
 				}
 			}
 		}
@@ -156,16 +181,18 @@ func listItems(t *testing.T, folder string) func(func(string, string) bool) {
 	}
 }
 
-func TestTheBacklogSkillDelegatesNothingAndPointsOnlyToFilesOfTheSkillXp(t *testing.T) {
-	for file, paragraph := range paragraphs(t, backlogSkillFolder) {
-		if subagentWords.MatchString(strings.Join(strings.Fields(paragraph), " ")) || strings.Contains(paragraph, "`xp-writer`") ||
-			strings.Contains(paragraph, "`xp-reviewer`") {
-			t.Errorf("%s hands the work to another agent:\n%s", file, paragraph)
-		}
-		for _, link := range markdownLink.FindAllStringSubmatch(paragraph, -1) {
-			target, found := strings.CutPrefix(link[1], "../xp/")
-			if _, err := os.Stat(filepath.Join(skillFolder, target)); !found || err != nil {
-				t.Errorf("%s points to %s, which is not a file of the skill xp beside it (%v)", file, link[1], err)
+func TestNoSmallSkillDelegatesAndEachPointsOnlyToFilesOfTheSkillXp(t *testing.T) {
+	for name := range smallSkills {
+		for file, paragraph := range paragraphs(t, smallSkillFolder(name)) {
+			if subagentWords.MatchString(strings.Join(strings.Fields(paragraph), " ")) || strings.Contains(paragraph, "`xp-writer`") ||
+				strings.Contains(paragraph, "`xp-reviewer`") {
+				t.Errorf("%s of %s hands the work to another agent:\n%s", file, name, paragraph)
+			}
+			for _, link := range markdownLink.FindAllStringSubmatch(paragraph, -1) {
+				target, found := strings.CutPrefix(link[1], "../xp/")
+				if _, err := os.Stat(filepath.Join(skillFolder, target)); !found || err != nil {
+					t.Errorf("%s of %s points to %s, which is not a file of the skill xp beside it (%v)", file, name, link[1], err)
+				}
 			}
 		}
 	}

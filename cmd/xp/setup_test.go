@@ -124,7 +124,7 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 	// The binary at the terminal says the commit it was built from, which a run in the test does not.
 	built := regexp.MustCompile(` \(commit [0-9a-f]+, tree (clean|modified)\)`)
 	seen = built.ReplaceAllString(seen, "")
-	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed")+skillLines(home, "xp-backlog", "Installed")+skillLines(home, "xp", "Installed"))
+	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed")+smallSkillLines(home, "xp", "Installed")+skillLines(home, "xp", "Installed"))
 	checkSeen(t, seen, status, 0, root, "gitleaks, pre-commit-hooks and markdownlint-cli2", "a second longer", "[y/N]", "pre-commit ["+preCommitOf(t)+"]: ",
 		"Created the repository of the records in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
 	checkCalls(t, calls, root+downloadsShown, root+" install")
@@ -193,7 +193,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 		Done    []string
 		InPlace []string `json:"in_place"`
 	}
-	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 12 {
+	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 14 {
 		t.Errorf("xp setup --output json printed %s (%v)", printed, err)
 	}
 	checkCalls(t, calls, root+downloadsShown, root+" install")

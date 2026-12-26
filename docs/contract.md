@@ -63,7 +63,7 @@
 
 - **In a workflow, pin every action by the full commit of a released version, give each job only the permission it needs, and hand a secret to the one step that uses it. Never run the code of a pull request with secrets or with permission to write.** _Source: ADR-010-releases, ADR-017-what-a-change-passes: the workflows sign in to Sonar and write releases, in a public repository_
 
-- **`xp setup` replaces only a real skill folder that holds its own mark; anything else at the destination or at the link, of the skill or of its backlog skill, is refused, and neither the skills nor their agents are written. The records are a part apart, still set up.** _Source: owner's decision 2026-12-15: it must never conflict with a skill the person already has; ADR-018-the-skill-comes-with-the-program_
+- **`xp setup` replaces only a real skill folder that holds its own mark; anything else at the destination or at the link, of the skill or of a small skill beside it, is refused, and neither the skills nor their agents are written. The records are a part apart, still set up.** _Source: owner's decision 2026-12-15: it must never conflict with a skill the person already has; ADR-018-the-skill-comes-with-the-program_
 
 - **No tool of the MCP server deletes or recovers a record, nor answers the content of a deleted one; only the command line does.** _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of sight; ADR-015-the-rules-of-the-method_
 

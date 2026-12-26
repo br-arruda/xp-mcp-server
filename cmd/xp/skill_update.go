@@ -176,10 +176,9 @@ func updateTheSkills(name string, stderr io.Writer) error {
 	var failed []error
 	for _, skill := range skillsOfAnotherBuild(home) {
 		var told core.Setup
-		backlog := skill.name + backlogSuffix
-		line := fmt.Sprintf("Updated the skill %q, its backlog skill %q and its agents, which were of xp %s, to xp %s",
-			skill.name, backlog, skill.build, buildDescription())
-		failure := fmt.Sprintf("the skill %q, its backlog skill %q and its agents are of xp %s, and were not installed again", skill.name, backlog, skill.build)
+		parts := fmt.Sprintf("the skill %q, the small skills %q and %q and its agents", skill.name, skill.name+backlogSuffix, skill.name+contractSuffix)
+		line := fmt.Sprintf("Updated %s, which were of xp %s, to xp %s", parts, skill.build, buildDescription())
+		failure := fmt.Sprintf("%s are of xp %s, and were not installed again", parts, skill.build)
 		switch {
 		case skill.foreign != "":
 			_, err := fmt.Fprintf(stderr, "%s: left %s as it is, as xp did not make it; on Windows xp copies the skill %q there: remove it and run %s to have the copy\n",
@@ -228,7 +227,7 @@ func skillNotices() []string {
 	return notices
 }
 
-// copyBehind answers, on Windows, whether the copy of the skill named name, or of its backlog skill, that the
+// copyBehind answers, on Windows, whether the copy of the skill named name, or of a small skill of it, that the
 // assistant reads is not the one in the folder of the skills, as one that an earlier build left or that failed half
 // way, with the build that it says it is of. Only a build that installed the skill in the folder of the skills
 // replaces its copy, as follows says of that skill, so that no build takes back the copy of another; a place with
@@ -237,7 +236,7 @@ func copyBehind(home, name, build string) (skillOfAnotherBuild, bool) {
 	if !system.Windows() || build != buildDescription() || build == developmentBuild {
 		return skillOfAnotherBuild{}, false
 	}
-	for _, skill := range []string{name, name + backlogSuffix} {
+	for _, skill := range skillAndSmallOnes(name) {
 		installed, copied := skillPlaces(home, skill)
 		info, err := os.Lstat(copied)
 		switch {
