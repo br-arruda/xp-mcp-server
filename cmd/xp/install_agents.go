@@ -57,7 +57,7 @@ func codexAgents(home string) string {
 func installAgents(home, skill, installed, update string, told *core.Setup) error {
 	mark := agentMark + " " + buildDescription() + `; "` + update + `" writes this file again.`
 	for _, role := range agentRoles {
-		agent, err := carriedAgent(role, skill, filepath.Join(installed, "references"))
+		agent, err := carriedAgent(role, skill, filepath.Join(installed, "references"), serversOfClaudeCode(home))
 		if err != nil {
 			return err
 		}
@@ -86,14 +86,24 @@ func installAgents(home, skill, installed, update string, told *core.Setup) erro
 	return nil
 }
 
-// carriedAgent reads the role from the binary and puts in it the name of the skill and the path of its
-// references.
-func carriedAgent(role, skill, references string) (agent, error) {
+// serversOfClaudeCode answers every tool of this server as an agent of Claude Code asks for them. Codex gives to its
+// agents the servers of the session.
+func serversOfClaudeCode(home string) string {
+	var tools []string
+	for _, name := range thisMachine(home).NamesInClaudeCode() {
+		tools = append(tools, "mcp__"+name+"__*")
+	}
+	return strings.Join(tools, ", ")
+}
+
+// carriedAgent reads the role from the binary and puts in it the name of the skill, the path of its references and
+// the tools of the server.
+func carriedAgent(role, skill, references, server string) (agent, error) {
 	carried, err := fs.ReadFile(skills.Agents, "agents/"+role+".md")
 	if err != nil {
 		return agent{}, err
 	}
-	text := strings.NewReplacer("{{skill}}", skill, "{{references}}", references).Replace(string(carried))
+	text := strings.NewReplacer("{{skill}}", skill, "{{references}}", references, "{{server}}", server).Replace(string(carried))
 	rest, opened := strings.CutPrefix(text, "---\n")
 	head, body, closed := strings.Cut(rest, "\n---\n")
 	if !opened || !closed {

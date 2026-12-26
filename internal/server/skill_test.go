@@ -211,6 +211,15 @@ func frontMatter(t *testing.T, content string) map[string]string {
 	return fields
 }
 
+func TestTheWriterAndTheReviewerUpdateTheItemByTheServer(t *testing.T) {
+	for _, file := range []string{"writer.md", "reviewer.md"} {
+		content, err := os.ReadFile(filepath.Join(skillFolder, "references", file))
+		if text := string(content); err != nil || strings.Contains(text, "not call the xp server") || !strings.Contains(text, "by the tools of the xp server") {
+			t.Errorf("%s does not have its reader update the item by the server (%v)", file, err)
+		}
+	}
+}
+
 func TestWhichSubagentNamesTheWriterAndTheReviewer(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(skillFolder, "references", "navigator.md"))
 	if err != nil {

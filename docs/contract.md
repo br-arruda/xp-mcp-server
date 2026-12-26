@@ -51,6 +51,8 @@
 
 - **A change reaches `master` only through a pull request whose jobs `check`, `SonarQube`, `Windows` and `macOS` passed in GitHub Actions, and by a merge commit.** _Source: owner's decision 2026-12-15, 2026-12-21 for `Windows` and `macOS`; ADR-017-what-a-change-passes_
 
+- **Try xp only by a test of Go, whose home the tests make up, and never by a script that calls the installed `xp` nor by the server of the session.** _Source: owner's decision 2026-12-26_
+
 ## Security
 
 - **Never cite the name, a link or a path of a private project in anything that goes to git or GitHub (files, tests, sample data, commit messages, PRs); use neutral terms and numbers only.** _Source: owner's decision 2026-12-13; this repository is public_
