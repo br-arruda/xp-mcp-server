@@ -185,6 +185,8 @@ type writer struct {
 	sight   *sight
 	// Nothing in this repository outlasts the command.
 	isThrownAway bool
+	// Where git takes what goes in a commit from, when it is not the folder of the records.
+	takesFrom string
 	// Without it, the hooks run under the lock of the records.
 	apart *apart
 }
@@ -590,15 +592,16 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 	if len(paths) == 0 {
 		return waiting, nil
 	}
-	err = w.checkByHand(paths, "HEAD")
-	if errors.Is(err, errChangedMeanwhile) && w.apart != nil && w.apart.isOver {
-		// It was saved once more, and may be each time. Only a write over it has to wait for it to be committed.
-		return waiting, nil
-	}
+	seen, err := w.checkByHand(paths, "HEAD")
 	if err != nil {
 		return nil, err
 	}
-	if err := w.runOn(paths, "add", "--force", "--all"); err != nil {
+	taker, done, err := w.taking(seen)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	if err := taker.runOn(paths, "add", "--force", "--all"); err != nil {
 		return nil, err
 	}
 	groups := inGroups(read, paths)
@@ -606,7 +609,7 @@ func (w writer) commitWhatIsNot(project string) (waiting []string, err error) {
 		iteration, _, _ := strings.Cut(key, "/")
 		about := strings.TrimSpace(project + " " + iteration)
 		message := about + ": " + strings.Join(groups[key].names, ", ") + " changed by hand"
-		if err := w.commit(groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
+		if err := taker.commit(groups[key].paths, message+"\n\nBy a person, or by a command of xp that was interrupted."); err != nil {
 			return nil, err
 		}
 	}
@@ -800,6 +803,7 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 	var paths, added []string
 	var hidden []records.Move
 	modes := map[string]string{}
+	moving := entries{}
 	defer func() {
 		if err == nil {
 			return
@@ -820,7 +824,7 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 			return err
 		}
 		hidden = append(hidden, along...)
-		moved, undoMove, err := w.move(move, seen, modes)
+		moved, undoMove, err := w.move(move, seen, modes, moving)
 		if err != nil {
 			return err
 		}
@@ -873,22 +877,79 @@ func (w writer) apply(change Change, seen map[string][]byte, inIndex map[string]
 	if raised != "" {
 		undo, paths, added = append(undo, undoRaise), append(paths, raised), append(added, raised)
 	}
+	texts, err := w.textsOfChange(change, moving, paths)
+	if err != nil {
+		return err
+	}
+	taker, done, err := w.taking(texts)
+	if err != nil {
+		return err
+	}
+	defer done()
 	// A record that the person ignores is in no commit yet, whether it is new or not.
-	if err := w.runOn(added, "add", "--force"); err != nil {
+	if err := taker.runOn(added, "add", "--force"); err != nil {
 		return err
 	}
 	// Git takes a file out by itself when what is in a folder of the same name goes in, and refuses the name of one
 	// that is a folder now.
-	return w.commitWith(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
+	return taker.commitWith(slices.DeleteFunc(slices.Clone(paths), func(file string) bool {
 		return slices.ContainsFunc(added, func(other string) bool { return other != file && inPath(other, file) })
 	}), modesGitWouldNotTake(modes, inIndex), change.Message)
+}
+
+// textsOfChange answers, by the name from the root, what the commit of the change is to have in its paths: of what
+// moves, what git has, since a save of a moment ago went along with it.
+func (w writer) textsOfChange(change Change, moving entries, paths []string) (map[string]content, error) {
+	if !w.checks {
+		return nil, nil
+	}
+	files := map[string]content{}
+	for _, file := range paths {
+		files[w.fromRoot(file)] = content{}
+	}
+	var moved, versions []string
+	for file, entry := range moving {
+		mode, _, _ := strings.Cut(entry, " ")
+		if slices.Contains(paths, file) {
+			files[w.fromRoot(file)] = content{mode: mode}
+		}
+		if slices.Contains(paths, file) && mode != submodule {
+			moved, versions = append(moved, file), append(versions, entry)
+		}
+	}
+	if len(moved) > 0 {
+		texts, err := w.textsOf(versions...)
+		if err != nil {
+			return nil, err
+		}
+		for n, file := range moved {
+			files[w.fromRoot(file)] = content{mode: files[w.fromRoot(file)].mode, text: texts[n]}
+		}
+	}
+	for _, file := range change.Files {
+		there, err := w.look(file.Path)
+		if err != nil {
+			return nil, err
+		}
+		mode := "100644"
+		if there.mode == executable {
+			mode = executable
+		}
+		files[w.fromRoot(file.Path)] = content{mode: mode, text: file.Content}
+	}
+	if raised := w.whole().fromRoot(records.ModelFile); change.Model.Version > 0 {
+		if _, isRaised := files[raised]; isRaised {
+			files[raised] = content{mode: "100644", text: change.Model.Content()}
+		}
+	}
+	return files, nil
 }
 
 // It answers where each committed file was and where it is now; what the person ignores goes along
 // and is still ignored.
 // On Windows modes gets the mode that the index has of each file that was moved, by where it is now: git takes no
-// executable file and no link from the folder there.
-func (w writer) move(asked records.Move, seen map[string][]byte, modes map[string]string) (paths []string, undo func() error, err error) {
+// executable file and no link from the folder there. Moving gets what git has of each, also by where it is now.
+func (w writer) move(asked records.Move, seen map[string][]byte, modes map[string]string, moving entries) (paths []string, undo func() error, err error) {
 	from, to := w.Path(asked.From), w.Path(asked.To)
 	tracked, err := w.run(nil, "ls-files", "--stage", "-z", "--", asked.From)
 	if err != nil {
@@ -909,7 +970,10 @@ func (w writer) move(asked records.Move, seen map[string][]byte, modes map[strin
 			continue
 		}
 		paths = append(paths, file, now)
-		if mode, _, _ := strings.Cut(about, " "); system.Windows() {
+		mode, object, _ := strings.Cut(about, " ")
+		object, _, _ = strings.Cut(object, " ")
+		moving[now] = mode + " " + object
+		if system.Windows() {
 			modes[now] = mode
 		}
 	}

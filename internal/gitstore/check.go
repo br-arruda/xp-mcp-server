@@ -449,20 +449,20 @@ func (w writer) checkChange(change Change, seen map[string][]byte) error {
 func (w writer) fromRoot(file string) string { return filepath.ToSlash(filepath.Join(w.folder, file)) }
 
 // checkByHand looks at files that are in the folder and will be committed, and corrects them there. The commits have them
-// as they were, and the last one that has a file counts.
-func (w writer) checkByHand(files []string, commits ...string) error {
+// as they were, and the last one that has a file counts. It answers what the hooks let into the commit.
+func (w writer) checkByHand(files []string, commits ...string) (map[string]content, error) {
 	if !w.checks {
-		return nil
+		return nil, nil
 	}
 	held := entries{}
 	for _, commit := range commits {
 		known, err := w.ask("rev-parse", "--verify", "--quiet", commit)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		of, err := w.entriesOf(known)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		maps.Copy(held, of)
 	}
@@ -474,13 +474,13 @@ func (w writer) checkByHand(files []string, commits ...string) error {
 		versions[n] = held[all[n].file]
 		after, err := root.look(all[n].file)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		all[n].after = after
 	}
 	texts, err := w.textsOf(versions...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for n := range all {
 		mode, _, _ := strings.Cut(versions[n], " ")
@@ -490,9 +490,9 @@ func (w writer) checkByHand(files []string, commits ...string) error {
 	if err != nil {
 		if refused, isRefused := errors.AsType[Refused](err); isRefused {
 			refused.ByHand, refused.root = true, w.root
-			return refused
+			return nil, refused
 		}
-		return err
+		return nil, err
 	}
 	return root.correct(all, corrected)
 }
@@ -505,19 +505,24 @@ func withoutMoved(files []checked) []checked {
 	})
 }
 
-// What was saved while the hooks were running was not seen by them.
-func (w writer) correct(files []checked, corrected map[string][]byte) error {
+// What a person saved while the hooks ran stays as it is, and goes through them in the next write.
+func (w writer) correct(files []checked, corrected map[string][]byte) (map[string]content, error) {
+	seen := map[string]content{}
 	for _, c := range files {
-		text, isCorrected := corrected[c.file]
-		if isCorrected {
-			if err := w.put(c.file, c.after, content{mode: c.after.mode, text: text}); err != nil {
-				return err
+		seen[c.file] = c.after
+		if c.after.mode == folder {
+			// The file is gone, unless the folder is the one of another repository.
+			seen[c.file] = content{}
+			if c.before.mode == submodule {
+				seen[c.file] = c.before
 			}
-			continue
 		}
-		if now, err := w.look(c.file); err != nil || !now.is(c.after) {
-			return errors.Join(err, errChangedMeanwhile)
+		if text, isCorrected := corrected[c.file]; isCorrected {
+			seen[c.file] = content{mode: c.after.mode, text: text}
+			if err := unlessChanged(w.put(c.file, c.after, seen[c.file])); err != nil {
+				return nil, err
+			}
 		}
 	}
-	return nil
+	return seen, nil
 }
