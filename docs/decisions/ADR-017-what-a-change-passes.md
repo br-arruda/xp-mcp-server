@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-25 ([revisions](#revisions)).
+**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-26 ([revisions](#revisions)).
 
 ## Context
 
@@ -24,7 +24,7 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 
 **What a change brings is looked at only in its pull request.** There a change also fails when it brings a dependency with a known vulnerability, or with a licence that was not accepted as one that goes with that of xp, or a secret in any of its commits. A licence that GitHub cannot tell passes, with only a line in the log. These checks compare the change with what `master` already has, so on `master` they would have nothing to compare, and a secret has to be found before it gets there.
 
-**Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows, and the third of the tests on macOS, on the two processors that it is released for. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are not compiled there, and so do not count as skipped. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
+**Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows, and the third of the tests on macOS, on one of the two processors that it is released for, arm64. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are not compiled there, and so do not count as skipped. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
 
 **An answer that did not come is a no.** GitHub takes a job that was skipped for one that passed, so the jobs that are required always run, and fail when what they waited for did not pass ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 
@@ -33,10 +33,10 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 ## Consequences
 
 - The tests start git thousands of times, and are much slower on Windows and on macOS than on Linux. So on those two they run in parts, side by side, and on Windows what did not change is taken from a cache ([design](../design/checks.md)). They are still the longest wait of a pull request, some 20 to 30 minutes.
-- GitHub runs only five machines of macOS at a time for the whole account, and one pull request takes the five. With two at once, the second waits for the first.
+- GitHub runs only five machines of macOS at a time for the whole account, and one pull request takes three. With two at once, the second waits in part for the first.
 - The hooks before a commit stay, as a quick answer, and prove nothing to others.
 - GitHub gives a pull request from a fork no identity to sign in to SonarQube Cloud with, so the analysis cannot run, its job fails, and that pull request cannot be merged. Its commits enter by a pull request from a branch of this repository.
-- xp is also released for Linux on arm64, where no test runs.
+- xp is also released for Linux on arm64 and for macOS on Intel, where no test runs. Each is the same code as on the other processor of its system, and what would fail only there is found by who uses it.
 
 ## Revisions
 
@@ -45,3 +45,4 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 - **2026-12-23:** the tests at a terminal run on Windows too; a decision of its own, taken out of ADR-010.
 - **2026-12-25:** the tests run on macOS too, and are required. Until then its code was only compiled.
 - **2026-12-25:** a pull request is also checked for vulnerable dependencies, for licences and for secrets.
+- **2026-12-26:** the tests no longer run on macOS with Intel. GitHub lost the machine in the middle of 4 of 76 of those jobs, which were also the last to end, and nobody uses xp there.
