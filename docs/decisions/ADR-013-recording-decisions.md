@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-23
 
-**Status:** Accepted
+**Status:** Accepted. Last revised on 2026-12-25 ([revisions](#revisions)).
 
 ## Context
 
@@ -26,7 +26,7 @@ An ADR turns around one question, which its context asks in one sentence. The al
 
 **Where the detail goes.** To nowhere else than the code and its tests. A document in `docs/design/` is the exception, for a subject that took much investigation, trial and fine adjustment, so that who changes it without knowing that would go through it all again. The ADR links it at the sentence that it supports.
 
-**The form.** Every ADR has these lines and these sections of level 2, in this order, and no other. Those of level 3 are free.
+**The form.** Every ADR has these lines and these sections of level 2, in this order, with no other line at the top and no other section of level 2. The text of a section and those of level 3 are free. A commit with an ADR that departs from this table is refused, so the form is changed here and nowhere else.
 
 | Line | When |
 |---|---|
@@ -34,10 +34,11 @@ An ADR turns around one question, which its context asks in one sentence. The al
 | `**Date:** <YYYY-MM-DD>` | always |
 | `**Status:** <text>` | always |
 | `## Context` | always |
+| `The question is: **<text>?**` | always |
 | `## Alternatives considered` | always |
 | `## Decision` | always |
 | `## Consequences` | always |
-| `## Revisions` | optional |
+| `## Revisions` | when `**Status:**` says `revised` |
 
 `## Revisions` is there from the first revision on. A decision that changes is corrected in the ADR that answers its question, which tells it as it is now, and the revision says on which day and what changed. The status has the day of the last one. A new ADR is written only when none answers the question.
 
@@ -46,4 +47,8 @@ An ADR turns around one question, which its context asks in one sentence. The al
 - What an ADR no longer tells is found in the code, in its tests and in the history of git, and not in one text.
 - There are more ADRs, each shorter. The ones that answered several questions were divided.
 - Writing one starts by finding its question, which takes longer than telling what was done.
-- A program could check the form. None does yet.
+- The check sees only the form. Whether an ADR answers one question, and tells it well, is still for a reader to say.
+
+## Revisions
+
+- **2026-12-25:** a program checks the form by the table, which has now the line of the question and says when there are revisions; before, nothing checked it.

@@ -685,7 +685,8 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"-h"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
 		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
-		{[]string{"check", "--help"}, "usage: xp check [flags]\n", []string{"-project", "-output"}},
+		{[]string{"check", "--help"}, "usage: xp check [flags]\nThe form of the decisions of the project is checked with \"xp check decisions <file>...\".\n", []string{"-project", "-output"}},
+		{[]string{"check", "decisions", "--help"}, "usage: xp check decisions <file>...\n", nil},
 		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
 		{[]string{"show", "--help"}, "usage: xp show [story|spike|bug] [flags] <number>\nAn iteration is shown with \"xp show iteration <number>\", " +
 			"and where the records and each artifact of the project live, the language of the records and their sections with \"xp show settings\".\n",
