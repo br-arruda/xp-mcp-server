@@ -33,9 +33,8 @@ jobs:
           # GoReleaser reads the tags, and Gitleaks the commits of the pull request.
           fetch-depth: 0
       # A step of this job, and not a job of its own, because `master` already requires this one. A licence that is
-      # known and is not in the list fails, so that a person judges whether it goes with GPL-2.0 before it enters. One that
-      # GitHub cannot tell passes, with only a line in the log: the action has no way to refuse it. The Apache License 2.0
-      # is not in the list because it goes only with a later version of the GPL.
+      # known and is not in the list fails, so that a person judges whether it goes with GPL-3.0-only before it enters. One
+      # that GitHub cannot tell passes, with only a line in the log: the action has no way to refuse it.
       - name: The dependencies that the pull request brings
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
@@ -43,13 +42,12 @@ jobs:
           fail-on-severity: low
           fail-on-scopes: runtime, development, unknown
           allow-licenses: >-
-            0BSD, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0,
+            0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0,
             LicenseRef-scancode-google-patent-license-golang
-          # The first two were here before the check, with the Apache License 2.0. The others only run in the CI, and are no
-          # part of what is released.
+          # The first has its documents under CC-BY-4.0, which is not in the list because it is no licence for code. The others
+          # only run in the CI, and are no part of what is released.
           allow-dependencies-licenses: >-
             pkg:golang/github.com/modelcontextprotocol/go-sdk,
-            pkg:golang/go.yaml.in/yaml/v4,
             pkg:githubactions/SonarSource/sonarqube-auth-action,
             pkg:githubactions/SonarSource/sonarqube-scan-action
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
