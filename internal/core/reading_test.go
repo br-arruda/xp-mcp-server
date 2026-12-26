@@ -176,7 +176,7 @@ func TestAProjectIsNotCreatedWhenTheLockKeptTheRemoteFromBeingLookedAt(t *testin
 
 				_, err := here.CreateProject(request)
 
-				checkRefused(t, "CreateProject(feature-b)", err, "holds the lock of the records in "+repository(), "nothing was done after a wait of 50ms", "try again then")
+				checkRefused(t, "CreateProject(feature-b)", err, "holds the lock of the records in "+repository(), "what was asked was not done after a wait of 50ms", "try again then")
 				checkSameFiles(t, map[string]string{})
 				_, err = h.on(t, "here").CreateProject(core.NewProject{Label: "feature-b"})
 				checkRefused(t, "CreateProject(feature-b) once the lock is free", err, refusedUnder("other.example"))

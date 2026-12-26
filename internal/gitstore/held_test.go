@@ -219,7 +219,7 @@ func TestOneCommandAsksGitForTheLastCommitOnceWhileAnotherHoldsTheLock(t *testin
 
 func checkRefusal(t *testing.T, err error, says ...string) {
 	t.Helper()
-	for _, part := range append(says, "nothing was done", "goes away by itself", "no file has to be removed") {
+	for _, part := range append(says, "what was asked was not done", "goes away by itself", "no file has to be removed") {
 		if err == nil || !strings.Contains(err.Error(), part) {
 			t.Errorf("Write() error = %v, want %q in it", err, part)
 		}

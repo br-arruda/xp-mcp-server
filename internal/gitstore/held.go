@@ -72,7 +72,7 @@ func (h Held) who() string {
 }
 
 func (h Held) Error() string {
-	return fmt.Sprintf("%s, so nothing was done after a wait of %v; the lock goes away by itself when what holds it ends, "+
+	return fmt.Sprintf("%s, so what was asked was not done after a wait of %v; the lock goes away by itself when what holds it ends, "+
 		"and no file has to be removed; try again then", h.who(), h.after)
 }
 

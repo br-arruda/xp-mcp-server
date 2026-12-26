@@ -16,11 +16,16 @@ import (
 )
 
 // readOnly has the system refuse to change what is in the folder, until the end of the test or the function it answers.
-func readOnly(t *testing.T, folder string) (writable func()) {
+func notAsRoot(t *testing.T) {
 	t.Helper()
 	if os.Geteuid() == 0 {
 		t.Skip("root writes anywhere")
 	}
+}
+
+func readOnly(t *testing.T, folder string) (writable func()) {
+	t.Helper()
+	notAsRoot(t)
 	chmod(t, folder, 0o500)
 	writable = func() { _ = os.Chmod(folder, 0o700) }
 	t.Cleanup(writable)
@@ -153,6 +158,8 @@ func TestWhatTheSystemRefusesInTheFolderOfTheCommitIsNamed(t *testing.T) {
 		"when what is left there is taken away": 0,
 	} {
 		t.Run(name, func(t *testing.T) {
+			// A test is skipped only from its own goroutine, and not from the one of the stand-in.
+			notAsRoot(t)
 			store, root, _ := withHooks(t)
 			byHand(t, root, story, before+"by hand\n")
 			folder := filepath.Join(root, ".git", "xp-commit")
