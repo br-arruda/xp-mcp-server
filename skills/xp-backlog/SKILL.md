@@ -1,6 +1,6 @@
 ---
 name: xp-backlog
-description: Sends one idea to the backlog kept by the MCP server `xp`, without stopping the work in progress. Use when the person calls it with an idea, which may start with high or low.
+description: Sends one idea to the backlog kept by the MCP server `xp`, without stopping the work in progress. Use when the person calls it with an idea, which may start with insane, high, low or lowest.
 ---
 
 # Sending an idea to the backlog
@@ -9,11 +9,11 @@ What follows the call is the idea, in the words of the person. Write it down and
 
 ## Priority
 
-The first word is the priority only when it is exactly `high` or `low`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `high` is only what the person says.
+The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says. `insane` is the next one always, before the bugs and whatever its iteration; the others order only the items inside one iteration, after the bugs, with `lowest` after `low`.
 
 ## Before writing
 
-1. Call `read_backlog` of the MCP server `xp`: it names the open iterations and shows what is already there. When an item already asks for the idea, write nothing and answer with that item.
+1. Call `search_items` of the MCP server `xp`, once for each way to say the idea, with one or two `words` of it. When an item already asks for the idea, write nothing and answer with that item. Then call `read_backlog`, which names the open iterations.
 2. Call `read_settings`: the language of the records, and where the decisions of the project live. Read the decisions that touch the idea.
 3. Look for the distinct ways to solve the problem. When the decisions point to one, write the item with it and the reasoning of why, and ask nothing.
 4. Otherwise ask at most 3 questions, in one prompt of options of the assistant, each with "I do not know" among its options; where there is no such prompt, as a numbered list in the text, with the options lettered. "I do not know" leads to another way, or to another question that helps to answer the first, within the same 3.

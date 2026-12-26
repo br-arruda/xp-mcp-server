@@ -105,7 +105,7 @@ func TestAProjectIsReadWithItsIterationsAndItsItemsByNumber(t *testing.T) {
 				Path: "sample/it06/S066.md", Type: "story", Number: 66, Iteration: 6,
 				Title: "Retry an upload that was cut", Status: "in_progress", Priority: "low", Points: 3,
 				CreatedAt: "2026-12-01T10:00:00.000Z", UpdatedAt: "2026-12-02T10:00:00.000Z",
-				StartedAt: "2026-12-02T10:00:00.000Z", StartedBy: "ana", Theme: "uploads", Origin: "K074",
+				StartedAt: "2026-12-02T10:00:00.000Z", StartedBy: "ana", Theme: "uploads", Tags: []string{"uploads"}, Origin: "K074",
 				AcceptanceCriteria: "- It continues from the last part.\n\n```md\n## Findings\n```",
 			},
 			{

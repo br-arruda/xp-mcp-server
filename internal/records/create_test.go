@@ -34,7 +34,7 @@ updated_at: 2026-12-16T10:00:00.000Z
 
 func TestAStoryIsCreatedPendingInItsIterationWithTheNextNumber(t *testing.T) {
 	file, err := read(t, sampleTree()).NewStory(records.NewStory{
-		Iteration: 6, Title: "Stop: at 3", Points: 2, Theme: "uploads", Origin: "K074", CreatedAt: createdAt,
+		Iteration: 6, Title: "Stop: at 3", Points: 2, Origin: "K074", CreatedAt: createdAt,
 		AcceptanceCriteria: "- One\n- Two\n",
 	})
 
@@ -45,7 +45,6 @@ points: 2
 created_at: 2026-12-16T10:00:00.000Z
 updated_at: 2026-12-16T10:00:00.000Z
 origin: K074
-theme: uploads
 ---
 
 ## Acceptance criteria

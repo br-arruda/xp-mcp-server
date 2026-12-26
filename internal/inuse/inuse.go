@@ -1,13 +1,16 @@
 // Package inuse puts a file of xp in its place, or takes one away, also while another program has it open for a moment
 // on Windows, where an antivirus, an indexer or an editor that opens a file without letting it be deleted keeps it from
-// being replaced or removed. Elsewhere a file that is open is replaced as any other, and nothing is tried again.
+// being replaced or removed. Elsewhere a file that is open is replaced as any other, and nothing is tried again. On every
+// system, what the system refuses to change is named, with its words and when to try again.
 package inuse
 
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -40,7 +43,13 @@ func Replace(written, target string, look Look) error {
 
 // Move takes from, a file or a folder, to a place where nothing is.
 func Move(from, to string, look Look) error {
-	return whenFree(from, "rename", look, func() error { return os.Rename(from, to) })
+	err := whenFree(from, "rename", look, func() error { return os.Rename(from, to) })
+	// Elsewhere than on Windows it is as often the folder that it goes to that cannot be changed.
+	if failure, refused := errors.AsType[notFree](err); refused && !system.Windows() {
+		failure.to = to
+		return failure
+	}
+	return err
 }
 
 // Remove takes file away.
@@ -53,28 +62,49 @@ func RemoveAll(folder string) error {
 	return whenFree(folder, "remove", nil, func() error { return os.RemoveAll(folder) })
 }
 
-// Stopped answers, of a failure past the limit or of a look that failed during the wait, why the file was not changed and when the same command can go on,
-// so that a caller that wrote other files before it can say what it wrote.
+// Refused answers err as the refusal to change file, when it is the system that refuses, as for a file that its caller
+// writes before it takes the place of another; and err as it is for any other failure, and on Windows.
+func Refused(file string, err error) error {
+	isRefusal := func(reason error) bool { return errors.Is(err, reason) }
+	if system.Windows() || !slices.ContainsFunc([]error{fs.ErrPermission, syscall.EROFS, syscall.EBUSY}, isRefusal) {
+		return err
+	}
+	return notFree{file: file, err: err}
+}
+
+// Stopped answers, of a failure past the limit, of a look that failed during the wait or of a refusal of the system, why
+// the file was not changed and when the same command can go on, so that a caller that wrote other files before it can say
+// what it wrote.
 func Stopped(err error) (cause, when string, stopped bool) {
 	failure, stopped := errors.AsType[notFree](err)
 	return failure.cause(), failure.when(), stopped
 }
 
 type notFree struct {
-	file string
-	err  error
+	file, to string
+	err      error
 }
 
+func (e notFree) isInUse() bool { return system.Windows() && !errors.Is(e.err, accessDenied) }
+
 func (e notFree) cause() string {
-	if !errors.Is(e.err, accessDenied) {
+	if e.isInUse() {
 		return e.file + " is in use by another program"
 	}
-	return fmt.Sprintf("%s could not be changed, and the system says %q: another program may have it open, or it may be "+
-		"read only or in a folder that an antivirus protects", e.file, accessDenied.Error())
+	change := "changed"
+	if e.to != "" {
+		change = "moved to " + e.to
+	}
+	reason, _ := errors.AsType[syscall.Errno](e.err)
+	cause := fmt.Sprintf("%s could not be %s, and the system says %q", e.file, change, reason.Error())
+	if system.Windows() {
+		cause += ": another program may have it open, or it may be read only or in a folder that an antivirus protects"
+	}
+	return cause
 }
 
 func (e notFree) when() string {
-	if !errors.Is(e.err, accessDenied) {
+	if e.isInUse() {
 		return "once it is closed"
 	}
 	return "once it can be changed"
@@ -93,7 +123,7 @@ func whenFree(file, operation string, look Look, change func() error) error {
 		err = tried(file, operation, change)
 	}
 	if !system.Windows() {
-		return err
+		return Refused(file, err)
 	}
 	for until := time.Now().Add(limit); isOpen(err); {
 		if time.Now().After(until) {

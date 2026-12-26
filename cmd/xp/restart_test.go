@@ -37,7 +37,7 @@ func aFolderThatJSONEscapes(t *testing.T) string {
 func buildRelease(t *testing.T, path, version string) {
 	t.Helper()
 	flags := "-X main.version=" + version + " -X main.commit=1a2b3c4 -X main.date=2026-12-15T17:04:44Z"
-	if output, err := exec.Command("go", "build", "-ldflags", flags, "-o", path, ".").CombinedOutput(); err != nil {
+	if output, err := standin.Go("build", "-ldflags", flags, "-o", path, ".").CombinedOutput(); err != nil {
 		t.Fatalf("building xp with %s: %v\n%s", flags, err, output)
 	}
 }

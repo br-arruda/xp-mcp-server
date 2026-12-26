@@ -32,7 +32,8 @@ func TestEachFieldThatTheJSONHasOfARowIsAColumnOrIsLeftOutByChoice(t *testing.T)
 		added, apart []string
 	}{
 		{reflect.TypeFor[core.BacklogItem](), sheetOfBacklog(core.Backlog{}, nil).columns, []string{"iteration", "state"}, nil},
-		{reflect.TypeFor[core.ListedItem](), sheetOfItems(nil).columns, nil, onlyWithSections},
+		{reflect.TypeFor[core.ListedItem](), sheetOfItems(nil).columns, nil, slices.Concat(onlyWithSections, []string{"line"})},
+		{reflect.TypeFor[core.ListedItem](), sheetOfFoundItems(nil).columns, nil, onlyWithSections},
 		{reflect.TypeFor[core.DeletedItem](), sheetOfDeletedItems(nil).columns, nil, nil},
 		{reflect.TypeFor[core.ListedIteration](), sheetOfIterations(nil).columns, nil, nil},
 		{reflect.TypeFor[core.ListedProject](), sheetOfProjects(nil).columns, nil, []string{"problems"}},

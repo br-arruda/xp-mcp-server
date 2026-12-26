@@ -435,7 +435,7 @@ func TestShowIterationDrawsTheTracksOfWhatIsOpenAndItsHelpSaysTheirLimits(t *tes
 		"| 3 | story | normal | ready | - | a | |\n" +
 		"| 2 | story | normal | waiting | - | a | 1 |\n" +
 		"| 4 | story | normal | waiting | - | a | 1, 3 |\n" +
-		"\n**In progress:**\n\n- 1: " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
+		"\n**In progress:**\n\n- 1: " + core.StartInWords("laptop", "ana", started.Holder, started.StartedAt) + "\n" +
 		"\n**Tracks** (what is after a `>` waits for all that is right before it; what no line puts in sequence can go in parallel):\n\n- 1 > 2\n- 1, 3 > 4\n"
 	if !strings.HasSuffix(unpadded(shown), "\n\n"+want) {
 		t.Errorf("xp show iteration 1 printed %q, want it to end with %q", shown, want)

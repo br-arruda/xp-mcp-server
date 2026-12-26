@@ -36,12 +36,13 @@ var run struct {
 	err                              error
 }
 
-// Main runs the tests of a package that has stand-ins.
+// Main runs the tests of a package that has stand-ins, or that may reach the records.
 func Main(m *testing.M) int {
 	return During(m.Run)
 }
 
-// During gives the stand-ins what building them needs for as long as the tests run, and takes away what was built.
+// During gives the tests, for as long as they run, a home that is not the one of the person, and the stand-ins what
+// building them needs, and takes away both.
 func During(tests func() int) int {
 	// A process that is killed removes nothing, and many tests start one and kill it: only a process that builds a
 	// stand-in has a folder outside the ones of its tests.
@@ -53,7 +54,22 @@ func During(tests func() int) int {
 	run.ready, run.temporary, run.env = true, os.TempDir(), os.Environ()
 	run.wd, _ = os.Getwd()
 	run.toolchain, _ = exec.LookPath("go")
+	takeAway, err := makeUpAHome()
+	if takeAway != nil {
+		defer takeAway()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "making up a home for the tests:", err)
+		return 1
+	}
 	return tests()
+}
+
+// Go is a command of go in the environment of the machine, whose home has the caches that a build needs.
+func Go(args ...string) *exec.Cmd {
+	command := exec.Command(run.toolchain, args...)
+	command.Env = run.env
+	return command
 }
 
 func built() (string, error) {
@@ -71,8 +87,8 @@ func built() (string, error) {
 		}
 		run.program = filepath.Join(run.folder, Named("standin"))
 		// Without the tables of a debugger: the program is copied for each stand-in.
-		build := exec.Command(run.toolchain, "build", "-ldflags=-s -w", "-o", run.program, source)
-		build.Dir, build.Env = run.wd, run.env
+		build := Go("build", "-ldflags=-s -w", "-o", run.program, source)
+		build.Dir = run.wd
 		if output, err := build.CombinedOutput(); err != nil {
 			run.err = fmt.Errorf("building the stand-in: %w\n%s", err, output)
 		}

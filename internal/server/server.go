@@ -73,12 +73,12 @@ func New(workingDir, build string) *Server {
 			"with findings, given when it is concluded.")
 	addTool(server, found, "create_bug", writesEachTime, createBug,
 		"Create a bug, pending, in an iteration "+projectFound+", and return it with the number it was given. A bug is a defect with its evidence. "+
-			"It comes before every story and spike, and ends with its root cause in its findings.")
+			"It comes before every story and spike that is not insane, and ends with its root cause in its findings.")
 	addTool(server, found, "read_backlog", readsOnly, readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
-			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the bugs and only then of the rest, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
+			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
-			"ready, blocked (with the reason, and its status when in progress) or waiting, the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
+			"ready, blocked (with the reason, and its status when in progress) or waiting, the insane ones and then the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
 			"priority has the normal one. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
@@ -89,7 +89,7 @@ func New(workingDir, build string) *Server {
 			"pending, in progress, done and discarded, how many of the open ones are blocked, and "+iterationPoints+". Changes nothing.")
 	addTool(server, found, "read_iteration", readsOnly, readIteration,
 		"Read one iteration "+projectFound+", open or closed: its title, status, dates, how it ended and the reason when "+
-			"closed, the path of its file, "+iterationPoints+", and all its items, done and discarded included, in the order in which they are to be done: the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
+			"closed, the path of its file, "+iterationPoints+", and all its items, done and discarded included, in the order in which they are to be done: the open insane items, the open bugs and then the rest, in progress, ready, blocked, waiting for what they need, and closed, "+
 			"each group by priority and number. tracks draws what is open: what is after a > waits for all that is right "+
 			"before it, also through another iteration, a number in more than one line is the same item, and what no line puts in "+
 			"sequence can go in parallel. proposals has what to think about in the priorities and the dependencies: nothing "+
@@ -98,6 +98,12 @@ func New(workingDir, build string) *Server {
 		"Read one item "+projectFound+", whatever its status: its fields, with the host that has it when it is in progress, needs (what it depends on and is not done), its sections (the acceptance criteria, "+
 			"the evidence of a bug, the uncertainties of a spike, the findings of both, the decisions and the result), the path of its file, code (of a spike that has some, its folder and the command that opens it, and the branch and the commit when it is in the repository of the code) and its "+
 			"version. The rest of its prose is read with read_text. Changes nothing.")
+	addTool(server, found, "search_items", readsOnly, searchItems,
+		"Find the items "+projectFound+" that have every word given, each in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, "+
+			"also inside another word, whatever the case and the accents. "+
+			"It answers only the open ones unless status says otherwise, each with its number, type, iteration, status, priority and title, and line, the first where a word was found. "+
+			"With all, done or discarded, the newest iteration comes first; otherwise they are in the order in which they are to be done. "+
+			"cut says when there were more, and how to narrow them. Use it to find an item, rather than read the whole backlog. Changes nothing.")
 	addTool(server, found, "read_text", readsOnly, readText,
 		"Read the text of one item or iteration "+projectFound+": all that is below the fields in its file, with the "+
 			"sections of an item and any other prose, such as the context of an item, or the review and the lessons of an iteration. "+
@@ -114,9 +120,9 @@ func New(workingDir, build string) *Server {
 		"Change the status of one item "+projectFound+", and return it as it is after the change. A pending item may "+
 			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
-			"saying on which host, by whom and since when: tell the person, and give take_over only with their yes; taken_from "+
+			"saying on which host, by whom, since when and, when it was given, with which agent, worktree and branch: tell the person, and give take_over only with their yes; taken_from "+
 			"then says who had it. The start of a blocked item is refused, with the reason. An item may start before "+
-			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
+			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug or an insane item starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", writesOnce, changeItem,
 		"Change the title, the fields or the sections of one item "+projectFound+", and return it as it is after the "+
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+
@@ -141,13 +147,18 @@ func New(workingDir, build string) *Server {
 			"repository, absolute among the records when it is local. The spikes are where the code of "+
 			"a new spike goes: in a folder of the spike, as K074, inside that path; or, when local, beside its report, with no path set. "+
 			"It also answers records, the folder of the project among the records; the language "+
-			"in which they are written, which the server never detects or translates; sections, the heading of each in their files; "+
+			"in which they are written, which the server never detects or translates; worktrees, used or none; sections, the heading of each in their files; "+
 			"the programs that xp calls on this host and whether the person confirmed them; the editor that xp would open "+
 			"on this host, where the person named it, and why it cannot be started when it cannot; and the version "+
 			"that change_settings needs. A project with nothing set answers the defaults. Changes nothing.")
+	addTool(server, found, "read_documents", readsOnly, readDocuments,
+		"Read the documents "+projectFound+" that govern the code: the project document (vision and architecture), the decisions and the contract, in the places that read_settings answers. "+
+			"Without name it lists them, with their titles and paths; with name it answers the text of one, whole. missing says what the settings give and could not be read. "+
+			"In the repository of the code it reads the checkout where this server started, whose folder and branch it answers: when you work in another one, read the file there, at its path. "+
+			"They are changed as files, in commits of the code. Changes nothing.")
 	addTool(server, found, "change_settings", writesOnce, changeSettings,
 		"Change one setting "+projectFound+": where one artifact lives, its storage and its path; or the language in which its "+
-			"records are written; or the heading of one section of the records, "+
+			"records are written; or whether the work uses git worktrees; or the heading of one section of the records, "+
 			"only while no record has it. It answers the settings as read_settings does. A change of a destination moves no "+
 			"file: what is at the old destination stays there, and the answer says so. When the settings changed since the version, nothing changes and the refusal carries "+
 			"them as they are now, with their version.")
@@ -260,7 +271,7 @@ type answer[Out any] struct {
 
 func (a answer[Out]) MarshalJSON() ([]byte, error) { return a.workspace.WithNotices(a.record) }
 
-// number is how a call names an item or an iteration: 66, "66" or "S066".
+// number is how a call names an item or an iteration: 66, "66" or "S066"; or a document, which may be a decision.
 type number string
 
 func (n *number) UnmarshalJSON(given []byte) error {
@@ -368,7 +379,7 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 }
 
 type priorityArguments struct {
-	Priority  string   `json:"priority,omitempty" jsonschema:"high, normal or low; without it, normal"`
+	Priority  string   `json:"priority,omitempty" jsonschema:"insane, high, normal, low or lowest; without it, normal"`
 	DependsOn []number `json:"depends_on,omitempty" jsonschema:"numbers of the items of the project, in any iteration, that have to be done before this one"`
 }
 
@@ -388,7 +399,6 @@ type createStoryArguments struct {
 	Title              string   `json:"title" jsonschema:"title of the story"`
 	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, each an item of a markdown list, without headings of level 2; each gets a box. One that only the person can validate starts with (client)"`
 	Points             int      `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
-	Theme              string   `json:"theme,omitempty" jsonschema:"theme the story belongs to"`
 	Tags               []string `json:"tags,omitempty" jsonschema:"words to find the story by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
 	Origin string `json:"origin,omitempty" jsonschema:"where the story came from"`
@@ -397,7 +407,7 @@ type createStoryArguments struct {
 func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, error) {
 	return workspace.CreateStory(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, AcceptanceCriteria: in.AcceptanceCriteria,
-		Points: in.Points, Theme: in.Theme, Tags: in.Tags, Origin: in.Origin,
+		Points: in.Points, Tags: in.Tags, Origin: in.Origin,
 		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
@@ -408,7 +418,6 @@ type createSpikeArguments struct {
 	Title         string   `json:"title" jsonschema:"title of the spike"`
 	Uncertainties string   `json:"uncertainties,omitempty" jsonschema:"required: the uncertainties the spike sets out to answer, one markdown text without headings of level 2"`
 	TimeBox       string   `json:"time_box,omitempty" jsonschema:"required: how long the spike may take, such as 2h or 30min"`
-	Theme         string   `json:"theme,omitempty" jsonschema:"theme the spike belongs to"`
 	Tags          []string `json:"tags,omitempty" jsonschema:"words to find the spike by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
 	Origin string `json:"origin,omitempty" jsonschema:"where the spike came from"`
@@ -417,7 +426,7 @@ type createSpikeArguments struct {
 func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, error) {
 	return workspace.CreateSpike(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Uncertainties: in.Uncertainties,
-		TimeBox: in.TimeBox, Theme: in.Theme, Tags: in.Tags, Origin: in.Origin,
+		TimeBox: in.TimeBox, Tags: in.Tags, Origin: in.Origin,
 		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
@@ -428,7 +437,6 @@ type createBugArguments struct {
 	Title              string   `json:"title" jsonschema:"title of the bug"`
 	Evidence           string   `json:"evidence,omitempty" jsonschema:"required: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected, one markdown text without headings of level 2. Output goes here, in a code block"`
 	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty" jsonschema:"as of a story; a bug may have none"`
-	Theme              string   `json:"theme,omitempty" jsonschema:"theme the bug belongs to"`
 	Tags               []string `json:"tags,omitempty" jsonschema:"words to find the bug by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
 	Origin string `json:"origin,omitempty" jsonschema:"where the bug came from"`
@@ -437,7 +445,7 @@ type createBugArguments struct {
 func createBug(workspace core.Workspace, in createBugArguments) (core.Item, error) {
 	return workspace.CreateBug(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Evidence: in.Evidence,
-		AcceptanceCriteria: in.AcceptanceCriteria, Theme: in.Theme, Tags: in.Tags, Origin: in.Origin,
+		AcceptanceCriteria: in.AcceptanceCriteria, Tags: in.Tags, Origin: in.Origin,
 		Priority: in.Priority, DependsOn: texts(in.DependsOn),
 	})
 }
@@ -478,6 +486,32 @@ func readItem(workspace core.Workspace, in readItemArguments) (core.Item, error)
 	return workspace.ReadItem(core.ItemName{Project: in.Project, Number: string(in.Number)})
 }
 
+type searchItemsArguments struct {
+	projectArgument
+	Words  string   `json:"words" jsonschema:"the words, with spaces between them"`
+	Status string   `json:"status,omitempty" jsonschema:"open, all, pending, in_progress, blocked, done or discarded; without it, open"`
+	Type   string   `json:"type,omitempty" jsonschema:"story, spike or bug; without it, all of them"`
+	Tags   []string `json:"tags,omitempty" jsonschema:"only the items that have all of these tags"`
+}
+
+type foundItems struct {
+	Project  string            `json:"project"`
+	Items    []core.ListedItem `json:"items"`
+	Cut      string            `json:"cut,omitempty"`
+	Problems []string          `json:"problems,omitempty"`
+}
+
+func searchItems(workspace core.Workspace, in searchItemsArguments) (foundItems, error) {
+	const most = 20
+	items, err := workspace.SearchItems(in.Words, core.ItemFilter{Project: in.Project, Status: in.Status, Type: in.Type, Tags: in.Tags})
+	found := foundItems{Project: items.Project, Items: items.Items, Problems: items.Problems}
+	if all := len(items.Items); all > most {
+		found.Items = items.Items[:most]
+		found.Cut = fmt.Sprintf("these are %d of the %d items found; to see fewer, give more words, or narrow by status, type or tags", most, all)
+	}
+	return found, err
+}
+
 type readTextArguments struct {
 	projectArgument
 	Number number `json:"number" jsonschema:"number of the item or the iteration"`
@@ -514,6 +548,9 @@ type changeItemStatusArguments struct {
 	Result    string `json:"result,omitempty" jsonschema:"for done, required unless the item has it, and then refused: what came out, in a few lines, without repeating the findings; evidence as in decisions"`
 	Code      string `json:"code,omitempty" jsonschema:"where a spike that is concluded has its code in the repository of the code, after it was pushed: <branch>@<commit>, as spike/probe@1a2b3c4; the server adds the folder of the setting, and :<folder> after it names another. Code beside the report needs none"`
 	By        string `json:"by,omitempty" jsonschema:"who makes the change, as free text such as an id or a name; kept as started_by when the item starts, and only informative"`
+	Agent     string `json:"agent,omitempty" jsonschema:"only for in_progress: the agent that gets the item, such as the name of a subagent; it is shown while the item is in progress"`
+	Worktree  string `json:"worktree,omitempty" jsonschema:"only for in_progress: the worktree where the work is done, by its name or its path relative to the main checkout, never an absolute path"`
+	Branch    string `json:"branch,omitempty" jsonschema:"only for in_progress: the branch where the work is done"`
 	TakeOver  bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
 }
 
@@ -521,6 +558,7 @@ func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (c
 	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Number: string(in.Number), Version: in.Version, Status: in.Status, Reason: in.Reason,
 		Findings: in.Findings, Decisions: in.Decisions, Result: in.Result, Code: in.Code, By: in.By, TakeOver: in.TakeOver,
+		Holder: records.Holder{Agent: in.Agent, Worktree: in.Worktree, Branch: in.Branch},
 	})
 }
 
@@ -540,10 +578,9 @@ type changeItemArguments struct {
 	Points             *int     `json:"points,omitempty" jsonschema:"of a story: the new estimate; 0 takes it away"`
 	TimeBox            *string  `json:"time_box,omitempty" jsonschema:"of a spike: the new time box"`
 	Code               *string  `json:"code,omitempty" jsonschema:"of a spike: where its code is in the repository of the code, <branch>@<commit> or <branch>@<commit>:<folder>; empty takes it away"`
-	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, high, normal or low; empty takes it away, which is normal"`
+	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, insane, high, normal, low or lowest; empty takes it away, which is normal"`
 	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the items that have to be done before this one, in place of the ones it has; an empty list takes them away"`
 	Blocked            *string  `json:"blocked,omitempty" jsonschema:"why it waits for something outside the backlog, as a person, a machine or a service; what waits for an item has depends_on. Empty takes the block away, only with the yes of the person"`
-	Theme              *string  `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`
 	Tags               []string `json:"tags,omitempty" jsonschema:"all the tags of the item, in place of the ones it has; an empty list takes them away"`
 	Origin             *string  `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
 }
@@ -553,7 +590,7 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	for name, given := range map[string]*string{
 		"title": in.Title, "acceptance_criteria": in.AcceptanceCriteria, "evidence": in.Evidence, "findings": in.Findings, "uncertainties": in.Uncertainties,
 		"decisions": in.Decisions, "result": in.Result,
-		"time_box": in.TimeBox, "code": in.Code, "theme": in.Theme, "origin": in.Origin, "priority": in.Priority, "blocked": in.Blocked,
+		"time_box": in.TimeBox, "code": in.Code, "origin": in.Origin, "priority": in.Priority, "blocked": in.Blocked,
 	} {
 		if given != nil {
 			fields[name] = *given
@@ -612,6 +649,15 @@ func readSettings(workspace core.Workspace, in projectArgument) (core.Settings, 
 	return workspace.ReadSettings(in.Project)
 }
 
+type readDocumentsArguments struct {
+	projectArgument
+	Name number `json:"name,omitempty" jsonschema:"the name of a document, as the list has it, or the number of a decision, such as 6 or ADR-006"`
+}
+
+func readDocuments(workspace core.Workspace, in readDocumentsArguments) (core.Documents, error) {
+	return workspace.ReadDocuments(in.Project, string(in.Name))
+}
+
 // The artifact, the storage, the language mode and the section are free text rather than enumerations,
 // and none of them is required by the schema, so that an unknown value or a missing one is refused by the
 // core, whose message says what is accepted, rather than by the schema validation of the SDK.
@@ -622,6 +668,7 @@ type changeSettingsArguments struct {
 	Path         string `json:"path,omitempty" jsonschema:"relative to the root of the repository, or to the folder of the project among the records when the storage is local, and staying inside it; of a file for project_document, of a folder for the others; none for the spikes when the storage is local"`
 	LanguageMode string `json:"language_mode,omitempty" jsonschema:"the language in which the records are written: repository for the predominant language of the repository, user for the language of the user, fixed for the language named in language"`
 	Language     string `json:"language,omitempty" jsonschema:"the name of the language, only with the mode fixed; kept as written"`
+	Worktrees    string `json:"worktrees,omitempty" jsonschema:"used when several writers may work at once, each in a git worktree of its own, or none when one works at a time in the checkout"`
 	Section      string `json:"section,omitempty" jsonschema:"the section whose heading changes: acceptance_criteria, evidence, uncertainties, findings, decisions or result; or root_cause, the heading inside the findings of a bug"`
 	Heading      string `json:"heading,omitempty" jsonschema:"the text of the heading of the section in the files, without the marks"`
 	Version      string `json:"version" jsonschema:"the version of the settings answered by read_settings"`
@@ -630,6 +677,6 @@ type changeSettingsArguments struct {
 func changeSettings(workspace core.Workspace, in changeSettingsArguments) (core.Settings, error) {
 	return workspace.ChangeSettings(core.SettingsChange{
 		Project: in.Project, Artifact: in.Artifact, Storage: in.Storage, Path: in.Path,
-		LanguageMode: in.LanguageMode, Language: in.Language, Section: in.Section, Heading: in.Heading, Version: in.Version,
+		LanguageMode: in.LanguageMode, Language: in.Language, Worktrees: in.Worktrees, Section: in.Section, Heading: in.Heading, Version: in.Version,
 	})
 }

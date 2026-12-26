@@ -40,12 +40,13 @@ After creating a project, before any other decision, follow "Whether the project
 
 ## Reading
 
-- `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its items under `in_progress`, `ready`, `blocked` and `waiting`, in the order in which they are to be done, the bugs first. `needs` has what an item waits for. With no `next`, nothing can be taken now: say why. `waiting_validations` counts the criteria that only the user can validate; `criteria: client` lists them, and `all` every criterion not met.
+- `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its items under `in_progress`, `ready`, `blocked` and `waiting`, in the order in which they are to be done, what is `insane` first and then the bugs. `needs` has what an item waits for. With no `next`, nothing can be taken now: say why. `waiting_validations` counts the criteria that only the user can validate; `criteria: client` lists them, and `all` every criterion not met.
+- `search_items` finds the open items that have all the words given, or, with `status: all`, the closed ones too, each with the line where a word was found. To find an item, use it before you read the whole backlog. When `cut` says that there were more, narrow the search as it says.
 - `read_item` brings the fields and the needed sections of one item, with its `version`. Read only the item you will work on.
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`, what goes in sequence and what can go in parallel. `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
 - `read_text` brings all the text of an item or an iteration (`type: iteration`), the sections again included. Read it only for the other prose, such as notes or a review, or to replace the text.
-- `read_settings` answers where the artifacts live and the language of the records; see below.
+- `read_settings` answers where the artifacts live and the language of the records, see below, and `worktrees`: `used`, the default, or `none`, which you set with `change_settings` when the user says that the project uses none ([navigator.md](navigator.md)).
 
 Anyone may change a record at any time: read it again before relying on it.
 
@@ -59,14 +60,14 @@ A tool that changes an item, a text or the settings takes the `version` of your 
 
 ## Writing
 
-- **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an item of a list, and gets a box. One that only the user can validate starts with `(client)`. `tags` is a list of words to find the item by, as labels on GitHub; `theme` is one value.
-- **Order.** It comes from the status, `priority` (`high`, `normal`, `low`) and `depends_on`, the numbers of what has to be done before, in any iteration. Propose a priority with its reason; set or change one only with the user's yes.
+- **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an item of a list, and gets a box. One that only the user can validate starts with `(client)`. `tags` is a list of words to find the item by, as labels on GitHub, and to group the ones of one purpose.
+- **Order.** It comes from the status, `priority` (`insane`, `high`, `normal`, `low`, `lowest`) and `depends_on`, the numbers of what has to be done before, in any iteration. An `insane` item that can be taken is always the next, whatever its iteration, and then come the bugs; the other priorities order only inside the iteration. Propose a priority with its reason; set or change one only with the user's yes.
 - **A spike needs an iteration:** the one being planned, or the open one it serves. With none, as for one of the vision or of a refinement, use or create one titled `Exploration`, which is never closed.
 - **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the next write commits and sends it, so its `.gitignore` comes first ([spike.md](spike.md)). With `repository`, in a folder of the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
 - **Where the code of a spike is:** `code` of `read_item`. Tell the user the branch and the commit too, never the folder alone.
 - **Editing.** `change_item`, with only what changes. A section, `depends_on` and `tags` are replaced whole. An empty value, or 0 points, takes a field away. Correct an item this way instead of discarding it.
 - **Moving.** `change_item_iteration` takes a pending item to another open iteration.
-- **Starting.** `change_item_status` to `in_progress`, with `by` saying who you are. The server adds the machine. Tell the user what a `warning` says.
+- **Starting.** `change_item_status` to `in_progress`, with `by` saying who you are. The server adds the machine. When you delegate it to `xp-writer`, give also `agent`, `worktree` (a name or a path relative to the main checkout, never an absolute one) and `branch`: they are shown while the item is in progress. Tell the user what a `warning` says.
 - **Resuming.** When the user asked for an item in progress, or the conversation shows that it is yours, go on without changing the status. Otherwise the refusal says who has it: tell the user, and take another item. Use `take_over` only with their yes to taking over that item.
 - **Deciding.** As soon as you decide, before you go on, write it with `change_item`, in `decisions`; never leave it for `done`. Worth it is what the user chose or has to know, an alternative that was refused, or what would surprise who comes later, not what the criteria or the code already say. One that governs the code is also recorded there ([decisions.md](decisions.md)).
 - **Marking a criterion.** `change_item` with `met`, its place from 1, as soon as you verified it: one by one, never all at the end. `not_met` undoes it. Mark one of `(client)` only when the user, whom you ask, says that they validated it, with the day in `validated_on`. Take out one that will not be met, with the reason in `decisions`.
@@ -126,7 +127,7 @@ Never recreate a refused record, nor edit its file, to get past a rule.
 
 ## What stays in files of the code
 
-You write these yourself, because someone with only the clone needs them. `read_settings` answers where each one lives, in `storage`:
+You write these yourself, because someone with only the clone needs them. `read_documents` lists the project document, the decisions and the contract, and reads one by its `name` or, a decision, by its number. It answers the `folder` and the `branch` that it read: when you work in another checkout, read the file there. `read_settings` answers where each one lives, in `storage`:
 
 | Artifact | What it is | Default |
 |---|---|---|

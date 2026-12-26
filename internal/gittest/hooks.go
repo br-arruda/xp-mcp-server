@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
@@ -304,7 +305,7 @@ func AcceptHooksAsTheyAre(t *testing.T, root string) {
 	}
 	for name := range strings.SplitSeq(Git(t, root, "ls-files", "-z")+".pre-commit-config.yaml\x00.markdownlint.yaml", "\x00") {
 		content, err := os.ReadFile(filepath.Join(root, name))
-		if err == nil && !strings.Contains(name, "/") && name != ".gitignore" {
+		if err == nil && !strings.Contains(name, "/") && name != ".gitignore" && name != records.ModelFile {
 			WriteFile(t, filepath.Join(accepted, name), string(content))
 		}
 	}

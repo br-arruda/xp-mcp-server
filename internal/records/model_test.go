@@ -15,14 +15,23 @@ func TestTheModelOfTheRecordsIsTheLastOneWhoseNewsTheyUse(t *testing.T) {
 		"a blocked item":           {"sample/it06/S066.md": storyWith("blocked: the vendor\n")},
 		"an item with tags":        {"sample/it06/S066.md": storyWith("tags: [cli]\n")},
 		"an empty list of tags":    {"sample/it06/S066.md": storyWith("tags: []\n")},
+		"a lowest item":            {"sample/it06/S066.md": storyWith("priority: lowest\n")},
+		"an agent":                 {"sample/it06/S066.md": storyWith("agent: a\n")},
+		"a worktree":               {"sample/it06/S066.md": storyWith("worktree: a\n")},
+		"a branch":                 {"sample/it06/S066.md": storyWith("branch: a\n")},
+		"an insane item":           {"sample/it06/S066.md": storyWith("priority: insane\n")},
+		"no worktrees":             {"sample/project.md": "---\nworktrees: none\n---\n"},
 	} {
 		tree := sampleTree()
 		for path, content := range files {
 			tree[path] = &fstest.MapFile{Data: []byte(content)}
 		}
 		want := 2
-		if name == "stories and spikes alone" || name == "an empty list of tags" {
+		switch name {
+		case "stories and spikes alone", "an empty list of tags":
 			want = 1
+		case "an insane item", "a lowest item", "an agent", "a worktree", "a branch", "no worktrees":
+			want = 3
 		}
 
 		if got := read(t, tree).Model(); got != want {

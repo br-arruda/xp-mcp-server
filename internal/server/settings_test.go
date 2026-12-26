@@ -103,6 +103,20 @@ func TestChangeSettingsChangesTheLanguageAndReadSettingsAnswersIt(t *testing.T) 
 	}
 }
 
+func TestChangeSettingsSaysThatTheProjectUsesNoWorktrees(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	session := connect(t, gittest.NewCheckout(t, origin))
+	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
+	var read, changed core.Settings
+	callTool(t, session, "read_settings", map[string]any{}, &read)
+
+	callTool(t, session, "change_settings", map[string]any{"worktrees": "none", "version": read.Version}, &changed)
+
+	if read.Worktrees != "used" || changed.Worktrees != "none" {
+		t.Errorf("the worktrees were %q and are %q, want used and none", read.Worktrees, changed.Worktrees)
+	}
+}
+
 func TestChangeSettingsChangesTheHeadingOfASection(t *testing.T) {
 	session := newSession(t)
 	var read, changed core.Settings

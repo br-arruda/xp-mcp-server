@@ -12,6 +12,8 @@ const (
 	mine    = "started_at: 2026-12-16T09:00:00.000Z\nstarted_on: laptop\nstarted_by: ana\n"
 	other   = "started_at: 2026-12-16T10:00:00.000Z\nstarted_on: desk\n"
 	older   = "started_at: 2026-12-01T10:00:00.000Z\nstarted_on: tower\nstarted_by: rui\n"
+	held    = "agent: writer\nworktree: feature-a\nbranch: feat/a\n"
+	heldToo = "agent: another\nbranch: feat/b\n"
 	going   = "status: in_progress\n"
 	closed  = "status: done\nclosed_at: 2026-12-17\n"
 )
@@ -36,6 +38,9 @@ func TestOfTwoStartsTheOneOfTheOtherHostStaysWithWhatEachDidBesidesIt(t *testing
 		"here it was already back to pending":      {going + older, pending, going + older, pending, false},
 		"only the other took it over":              {going + older, going + older, going + other, going + other, false},
 		"only this one took it over":               {going + other, going + mine, going + other, going + mine, false},
+		"both said who has it":                     {pending, going + mine + held, going + other + heldToo, going + other + heldToo, true},
+		"only this one said who has it":            {pending, going + mine + held, going + other, going + other, true},
+		"concluded here, and held there":           {pending, closed + mine, going + other + held, closed + other, true},
 		"the other started and this one concluded": {going + other, closed + other, going + other, closed + other, false},
 	} {
 		base, ours, theirs := item("a", test.base, "first"), item("b", test.ours, "first"), item("a", test.theirs, "second")
@@ -75,6 +80,7 @@ func TestTheStatusGoesWithTheDatesAndTheNamesThatComeWithIt(t *testing.T) {
 		"started here and deleted there":                {pending, going + mine, "status: deleted\n", "status: deleted\n", "deleted"},
 		"taken over here and concluded there":           {going + older, going + mine, closed + older, closed + older, "done"},
 		"taken over here and deleted there":             {going + older, going + mine, gone, gone, "deleted"},
+		"held there and concluded here":                 {going + older + held, closed + older, going + older + held, closed + older, ""},
 		"back to pending here and nothing there":        {going + older, pending, going + older, pending, ""},
 		"concluded there and nothing here":              {going + older, going + older, closed + older, closed + older, ""},
 		"the same on both":                              {pending, closed, closed, closed, ""},

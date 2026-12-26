@@ -25,11 +25,11 @@ func TestABugIsAnItemWithTheNextNumberItsEvidenceAndTheFieldsOfAStoryButThePoint
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 
-	bug := createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "high", DependsOn: []string{"1"}, Theme: "Server", Origin: "Another project"})
+	bug := createBug(t, workspace, core.NewItem{Iteration: "1", Priority: "high", DependsOn: []string{"1"}, Origin: "Another project"})
 
 	want := core.Item{
 		Project: "sample", Type: "bug", Number: 2, Iteration: 1, Title: "It does not connect", Status: "pending", Priority: "high", DependsOn: []int{1}, Needs: []int{1},
-		Theme: "Server", Origin: "Another project", Evidence: seen, CreatedAt: bug.CreatedAt, UpdatedAt: bug.CreatedAt, Version: bug.Version, Path: pathOf("sample/it01/B002.md"),
+		Origin: "Another project", Evidence: seen, CreatedAt: bug.CreatedAt, UpdatedAt: bug.CreatedAt, Version: bug.Version, Path: pathOf("sample/it01/B002.md"),
 	}
 	if got := fieldsOf(bug); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(fieldsOf(readItem(t, workspace, "B002")), want) {
 		t.Errorf("CreateBug() = %+v, want %+v", got, want)
@@ -314,6 +314,23 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 	}
 	if read := readItem(t, workspace, "5"); read.ToResume != "" || read.Version != done.Version || files(t)["acme/repo/sample/it01/S001.md"] != before {
 		t.Errorf("read = %+v, want nothing of it in the records, nor in the version", read)
+	}
+}
+
+func TestWhatAnInsaneItemInterruptsIsToldAsForABug(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Ours")
+	createStories(t, workspace, "2", "insane")
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+
+	started := changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
+	discarded := changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "discarded", Reason: "Not now"})
+
+	if want := `Interrupted, and to be resumed when story 2 is closed: story 1, "Ours"`; started.ToResume != want {
+		t.Errorf("the start says %q, want %q", started.ToResume, want)
+	}
+	if want := `To be resumed, now that story 2 is closed: story 1, "Ours"`; discarded.ToResume != want {
+		t.Errorf("the end says %q, want %q", discarded.ToResume, want)
 	}
 }
 

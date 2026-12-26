@@ -62,7 +62,7 @@ func projectForSheets(t *testing.T) (checkout string) {
 
 func TestEveryListInCSVAndTSVHasTheColumnsOfTheJSONAndEachTextComesBackAsItIs(t *testing.T) {
 	checkout := projectForSheets(t)
-	const ofItems = "number type iteration priority status points time_box title needs tags started_on started_by started_at blocked blocked_at"
+	const ofItems = "number type iteration priority status points time_box title needs tags started_on started_by agent worktree branch started_at blocked blocked_at"
 
 	for _, run := range []struct {
 		args          []string
@@ -104,8 +104,8 @@ func TestATextInCSVAndTSVIsQuotedOnlyWhenItNeedsAndAFormulaGoesAsItIs(t *testing
 
 	quoted := `"` + strings.ReplaceAll(hardTitle, `"`, `""`) + `"`
 	for printed, want := range map[string][]string{
-		asCSV: {"\n3,story,1,normal,pending,,," + quoted + ",2,,,,,,\n", "\n4,story,1,normal,pending,3,,=1+1,1 2,cli docs,,,,,\n", `,"1h, or 2h",Spike,`},
-		asTSV: {"\n3\tstory\t1\tnormal\tpending\t\t\t" + quoted + "\t2\t\t\t\t\t\t\n", "\n4\tstory\t1\tnormal\tpending\t3\t\t=1+1\t1 2\tcli docs\t\t\t\t\t\n", "\t1h, or 2h\tSpike\t"},
+		asCSV: {"\n3,story,1,normal,pending,,," + quoted + ",2,,,,,,,,,\n", "\n4,story,1,normal,pending,3,,=1+1,1 2,cli docs,,,,,,,,\n", `,"1h, or 2h",Spike,`},
+		asTSV: {"\n3\tstory\t1\tnormal\tpending\t\t\t" + quoted + "\t2\t\t\t\t\t\t\t\t\t\n", "\n4\tstory\t1\tnormal\tpending\t3\t\t=1+1\t1 2\tcli docs\t\t\t\t\t\t\t\t\n", "\t1h, or 2h\tSpike\t"},
 	} {
 		for _, row := range want {
 			if !strings.Contains(printed, row) {
@@ -136,7 +136,7 @@ func TestTheBacklogInCSVAndTSVIsOneTableWithTheIterationAndTheStateOfEachItem(t 
 		_, sorted := readSheet(t, format, mustRun(t, checkout, "backlog", "--output", format, "--sort", "number"))
 		_, spikes := readSheet(t, format, mustRun(t, checkout, "backlog", "--output", format, "--type", "spike"))
 
-		if want := strings.Fields("number type iteration priority state status points time_box title needs tags started_on started_by started_at blocked blocked_at"); !slices.Equal(columns, want) {
+		if want := strings.Fields("number type iteration priority state status points time_box title needs tags started_on started_by agent worktree branch started_at blocked blocked_at"); !slices.Equal(columns, want) {
 			t.Errorf("xp backlog --output %s has the columns %v, want %v", format, columns, want)
 		}
 		for _, run := range []struct {

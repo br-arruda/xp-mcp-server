@@ -19,9 +19,9 @@ type ItemChange struct {
 }
 
 var changeableFields = map[string][]string{
-	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "blocked", "theme", "tags", "origin", "decisions", "result"},
-	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "blocked", "theme", "tags", "origin", "decisions", "result"},
-	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "blocked", "theme", "tags", "origin", "decisions", "result"},
+	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "blocked", "tags", "origin", "decisions", "result"},
+	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "blocked", "tags", "origin", "decisions", "result"},
+	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "blocked", "tags", "origin", "decisions", "result"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
@@ -80,6 +80,9 @@ func editsOf(project records.Project, held records.Item, fields map[string]any, 
 				return nil, err
 			}
 			edits = append(edits, edit)
+			if name == tagsField && records.TagOfTheme(held.Theme) != "" {
+				edits = append(edits, records.RemoveField("theme"))
+			}
 			continue
 		}
 		text := ""

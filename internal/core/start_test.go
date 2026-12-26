@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 func startedAtNight(t *testing.T, path, started string) {
@@ -67,6 +69,61 @@ func TestTakingAnItemOverRewritesItsStartAndSaysFromWhom(t *testing.T) {
 	}
 	_, err = workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: now.Version, Status: "done", TakeOver: true})
 	checkRefused(t, "a conclusion that takes over", err, `the argument "take_over" applies only to the change to in_progress`)
+}
+
+func TestTheAgentTheWorktreeAndTheBranchThatHaveAnItemAreShownAndGoAwayWhenItIsNoLongerInProgress(t *testing.T) {
+	inZone(t, -3)
+	first := records.Holder{Agent: "writer: 1", Worktree: "../repo.worktrees/feature-a", Branch: "feat/a"}
+	for _, end := range []core.StatusChange{{Status: "pending"}, {Status: "done"}, {Status: "discarded", Reason: "a"}} {
+		workspace := newProject(t)
+		createStory(t, workspace, "1", "Story")
+		started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "ana", Holder: first})
+		startedAtNight(t, storyFile[len("acme/repo/"):], started.StartedAt)
+
+		held := readItem(t, workspace, "1")
+		items, err := workspace.ReadItems(core.ItemFilter{})
+		if err != nil || held.Holder != first || items.Items[0].Holder != first || readBacklog(t, workspace).Iterations[0].InProgress[0].Holder != first {
+			t.Errorf("ReadItem() = %+v, ReadItems() = %+v (%v), and the backlog, want each with %+v", held, items, err, first)
+		}
+		_, err = start(workspace, "1", held.Version, false, "")
+		const who = `on laptop, by "ana", agent "writer: 1", worktree "../repo.worktrees/feature-a", branch "feat/a", since 2026-12-16 22:32`
+		checkRefused(t, "a second start", err, "story 1 is already in progress "+who+"; agree with who has it")
+		second := records.Holder{Branch: "feat/b"}
+		taken, err := workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: held.Version, Status: "in_progress", TakeOver: true, Holder: second})
+		if err != nil || taken.Holder != second || taken.TakenFrom != who {
+			t.Errorf("taken over = %+v (%v), want only %+v, from %s", taken, err, second, who)
+		}
+
+		end.Number = "1"
+		ended := changeStatus(t, workspace, end)
+
+		if content := files(t)[storyFile]; ended.Holder != (records.Holder{}) || strings.Contains(content, "feat/b") {
+			t.Errorf("%s = %+v, in the file\n%s\nwant nobody that has it", end.Status, ended, content)
+		}
+	}
+}
+
+func TestWhoHasAnItemIsGivenOnlyToItsStartAndWithNoPathOfTheMachine(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	version := readItem(t, workspace, "1").Version
+	before := files(t)
+	for _, path := range []string{"/work/repo", "~/repo", `C:\repo`, "c:/repo", `\\host\repo`} {
+		_, err := workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: version, Status: "in_progress", Holder: records.Holder{Worktree: path}})
+		checkRefused(t, "a start in "+path, err, `the argument "worktree" is `+strconv.Quote(path), "a path of this machine alone", "its path relative to the main checkout")
+	}
+	for name, given := range map[string]records.Holder{"agent": {Agent: "a"}, "worktree": {Worktree: "a"}, "branch": {Branch: "a"}} {
+		_, err := workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: version, Status: "discarded", Reason: "a", Holder: given})
+		checkRefused(t, "a discard with "+name, err, `the argument "`+name+`" applies only to the change to in_progress`)
+	}
+	for range 20 {
+		_, err := workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: version, Status: "discarded", Reason: "a", Holder: records.Holder{Agent: "a", Worktree: "a", Branch: "a"}})
+		checkRefused(t, "a discard with all three", err, `the argument "agent"`)
+	}
+	checkSameFiles(t, before)
+	if started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", Holder: records.Holder{Agent: " \n", Worktree: " a "}}); started.Holder != (records.Holder{Worktree: "a"}) {
+		t.Errorf("started = %+v, want only the worktree", started)
+	}
 }
 
 func TestWhatAPersonPutInProgressByHandIsOfNobodyAndStartsWithNoTakeOver(t *testing.T) {

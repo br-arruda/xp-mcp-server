@@ -95,19 +95,19 @@ func TestCreateStoryAndCreateSpikeCreatePendingItemsWithWhatWasGiven(t *testing.
 
 	var story, spike core.Item
 	callTool(t, session, "create_story", map[string]any{
-		"iteration": 1, "title": "Later", "acceptance_criteria": "- The story is created.", "points": 5, "theme": "Storage", "origin": "Planning game",
+		"iteration": 1, "title": "Later", "acceptance_criteria": "- The story is created.", "points": 5, "origin": "Planning game",
 	}, &story)
 	callTool(t, session, "create_spike", map[string]any{
-		"iteration": "it01", "title": "Driver", "uncertainties": "Is it fast?", "time_box": "2h", "theme": "Storage", "origin": "Story 2",
+		"iteration": "it01", "title": "Driver", "uncertainties": "Is it fast?", "time_box": "2h", "origin": "Story 2",
 	}, &spike)
 
 	wantStory := core.Item{
 		Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
-		AcceptanceCriteria: "- [ ] The story is created.", Points: 5, Theme: "Storage", Origin: "Planning game", Path: story.Path, Version: story.Version,
+		AcceptanceCriteria: "- [ ] The story is created.", Points: 5, Origin: "Planning game", Path: story.Path, Version: story.Version,
 	}
 	wantSpike := core.Item{
 		Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
-		Uncertainties: "Is it fast?", TimeBox: "2h", Theme: "Storage", Origin: "Story 2", Path: spike.Path, Version: spike.Version,
+		Uncertainties: "Is it fast?", TimeBox: "2h", Origin: "Story 2", Path: spike.Path, Version: spike.Version,
 	}
 	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) || story.Version == "" {
 		t.Errorf("created %+v and %+v, want %+v and %+v", story, spike, wantStory, wantSpike)
@@ -138,7 +138,7 @@ func TestEveryArgumentIsDescribedAndANumberIsTakenAsANumberOrAsText(t *testing.T
 			if argument.Description == "" {
 				t.Errorf("%s does not describe the argument %q", tool.Name, name)
 			}
-			isNumber := slices.Contains([]string{"number", "iteration"}, name)
+			isNumber := slices.Contains([]string{"number", "iteration"}, name) || tool.Name == "read_documents" && name == "name"
 			if isNumber != reflect.DeepEqual(argument.Type, []any{"integer", "string"}) {
 				t.Errorf("%s takes %q as %v", tool.Name, name, argument.Type)
 			}
@@ -166,7 +166,7 @@ func TestTheServerAnnouncesTheBuildItWasGivenAndSaysItInItsInstructions(t *testi
 	if info.Name != "xp" || info.Version != "0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)" {
 		t.Errorf("the server announced %+v, want xp with the build it was given", info)
 	}
-	instructions, want := session.InitializeResult().Instructions, "Version of this server: 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 2. "
+	instructions, want := session.InitializeResult().Instructions, "Version of this server: 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 3. "
 	if !strings.HasPrefix(instructions, want) {
 		t.Errorf("the instructions are %q, want them to start with %q", instructions, want)
 	}

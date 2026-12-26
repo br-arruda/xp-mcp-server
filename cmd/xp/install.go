@@ -291,7 +291,7 @@ func replaceSkill(installed, name string, write func(written string) error) (str
 	if err := errors.Join(inuse.RemoveAll(written), inuse.RemoveAll(replaced)); err != nil {
 		return "", err
 	}
-	err := write(written)
+	err := inuse.Refused(installed, write(written))
 	if err == nil {
 		err = markSkill(written)
 	}

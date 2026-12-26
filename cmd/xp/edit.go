@@ -24,6 +24,9 @@ func editItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, projectType, func(flags *flag.FlagSet) { folderFlags(flags) }); named {
 		return editProject(rest, stdout)
 	}
+	if rest, named := withoutType(args, themesType, func(flags *flag.FlagSet) { themesFlags(flags) }); named {
+		return editThemes(rest, stdout)
+	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project, output, fields := editFlags(flags)
 	marks := marksFlags(flags)
@@ -35,7 +38,9 @@ func editItem(args []string, stdout io.Writer) error {
 			`The text alone of a story, a spike, a bug or an iteration is edited with "xp edit text [story|spike|bug|iteration] <number>", ` +
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
 			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
+			`whether the work uses git worktrees with "xp edit settings --mode <used|none> worktrees", ` +
 			`the heading of a section with "xp edit settings --heading <text> <section>", ` +
+			`the themes that an earlier xp wrote become tags with "xp edit themes --to-tags", ` +
 			`and the programs that xp calls on this host are confirmed with "xp edit settings --program <name>=<path>".`
 		return asked
 	}

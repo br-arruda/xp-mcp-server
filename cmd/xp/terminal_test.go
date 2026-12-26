@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -161,8 +162,29 @@ func (a *atTerminal) seen() string {
 	if consoleRepaints {
 		return a.screen.text()
 	}
-	// A terminal of BSD shows the end of the input as ^D and steps back over it, which the one of Linux does not show.
-	return strings.Replace(strings.ReplaceAll(a.sent.String(), "\r\n", "\n"), "^D\b\b", "", 1)
+	return asWritten(a.sent.String())
+}
+
+var endOfLineAtATerminal = regexp.MustCompile(`\r+\n`)
+
+// asWritten answers what xp wrote, from what the terminal sent. A terminal of BSD shows the end of the input as ^D and
+// steps back over it, which the one of Linux does not show, and the one of macOS sends the carriage return of a line
+// twice when it is full just after the first.
+func asWritten(sent string) string {
+	return strings.Replace(endOfLineAtATerminal.ReplaceAllString(sent, "\n"), "^D\b\b", "", 1)
+}
+
+func TestWhatATerminalSentIsReadAsItWasWritten(t *testing.T) {
+	for sent, want := range map[string]string{
+		"one\r\ntwo\r\n":        "one\ntwo\n",
+		"one\r\r\ntwo\r\n":      "one\ntwo\n",
+		"one\r\n^D\b\btwo\r\n":  "one\ntwo\n",
+		"10%\r20%\r\n\r\nthree": "10%\r20%\n\nthree",
+	} {
+		if read := asWritten(sent); read != want {
+			t.Errorf("%q was read as %q, want %q", sent, read, want)
+		}
+	}
 }
 
 // asAtATerminal answers a text as it is read of the terminal of the tests. Where a console paints it, a tab is the

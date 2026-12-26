@@ -61,7 +61,15 @@ func HooksTakeOnly(t *testing.T, milliseconds int) {
 // ModelsUpTo has this xp write the records up to a model that is later than its own.
 func ModelsUpTo(t *testing.T, version int) { set(t, &lastModel, version) }
 
-// RunningAre has xp find, where it asks Windows, the processes of the numbers with the names.
+// OnMacOS has xp start git as it does on macOS, or as it does elsewhere.
+func OnMacOS(t *testing.T, is bool) { set(t, &onMacOS, is) }
+
+// WhereAGitWorksIsNotSaid has xp learn of the processes no more than macOS and Windows say.
+func WhereAGitWorksIsNotSaid(t *testing.T) {
+	set(t, &saysWhereAGitWorks, func() bool { return false })
+}
+
+// RunningAre has xp find, where it asks the system, the processes of the numbers with the names.
 func RunningAre(t *testing.T, running map[uint32]string) {
 	set(t, &processes, func() ([]process, error) {
 		var listed []process
@@ -84,16 +92,16 @@ func StartedBy(t *testing.T, parents map[uint32]uint32) {
 	})
 }
 
-// RunningUntilAsked has xp find a git with the number among the processes the first times it asks Windows, and no
-// process after.
-func RunningUntilAsked(t *testing.T, id uint32, times int) {
+// RunningUntilAsked has xp find a git with the number and the name among the processes the first times it asks the
+// system, and no process after.
+func RunningUntilAsked(t *testing.T, id uint32, name string, times int) {
 	asked := 0
 	set(t, &processes, func() ([]process, error) {
 		asked++
 		if asked > times {
 			return nil, nil
 		}
-		return []process{{name: "git.exe", id: id}}, nil
+		return []process{{name: name, id: id}}, nil
 	})
 }
 
@@ -110,3 +118,6 @@ func DenyTheNextLook(t *testing.T, file string) (denied func() bool) {
 	})
 	return func() bool { return isDenied }
 }
+
+// Names tells whether what a process was started with names the folder.
+func Names(text, folder string) bool { return names([]byte(text), folder) }

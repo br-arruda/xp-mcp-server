@@ -15,7 +15,7 @@ The Node that the hook of the markdown runs with is one of the fixed versions, n
 Other ways to keep the versions were rejected:
 
 - The Node of the system for the hook of the markdown, `system`: a host with no Node would have no hook, and neither would any Windows, where nodeenv takes none.
-- A robot that proposes each new version, as Dependabot: the project has none; it would find neither the file, which the binary carries under another name, nor the Node in it; and a new version asks every person again, so it is for a release to decide.
+- A robot that proposes each new version, as Dependabot, which the project has for the Go modules and the actions: it would find neither the file, which the binary carries under another name, nor the Node in it; and a new version asks every person again, so it is for a release to decide.
 - A test that fails once the line of Node is no longer supported: the build would break by the calendar, with no change of the code.
 
 ## What the hooks search and correct

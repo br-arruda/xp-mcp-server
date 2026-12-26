@@ -210,7 +210,7 @@ func replace(file string, content []byte, look inuse.Look) error {
 	}
 	beside, err := os.CreateTemp(filepath.Dir(file), ".config.toml-*")
 	if err != nil {
-		return err
+		return inuse.Refused(file, err)
 	}
 	_, err = beside.Write(content)
 	err = errors.Join(err, beside.Chmod(mode), beside.Sync(), beside.Close())

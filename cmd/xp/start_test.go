@@ -19,13 +19,35 @@ func startedOnDesk(t *testing.T) (checkout string, on func(string)) {
 	mustRun(t, checkout, "create", "iteration", "First")
 	createStory(t, checkout, "One")
 	on("desk")
-	mustRun(t, checkout, "status", "--by", "ana", "1", "in_progress")
+	mustRun(t, checkout, "status", "--by", "ana", "--agent", "writer", "--worktree", "feature-a", "--branch", "feat/a", "1", "in_progress")
 	on("laptop")
 	gittest.ArrivesAtTheNextCommit(t, remote, 1)
 	return checkout, on
 }
 
-const startedOnDeskWarning = `story 1 (project feature-a) was already started on desk, by "ana", at `
+const startedOnDeskWarning = `story 1 (project feature-a) was already started on desk, by "ana", agent "writer", worktree "feature-a", branch "feat/a", at `
+
+func TestStatusTakesWhoHasTheItemAndTheListsShowIt(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+
+	mustRun(t, checkout, "status", "--agent", "writer", "--worktree", "feature-a", "--branch", "feat/a", "1", "in_progress")
+
+	const who = `on laptop, agent "writer", worktree "feature-a", branch "feat/a", since `
+	for _, args := range [][]string{{"show", "1"}, {"backlog"}, {"show", "iteration", "1"}} {
+		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, who) {
+			t.Errorf("xp %v printed\n%s\nwant %q in it", args, printed, who)
+		}
+	}
+	if _, rows := readSheet(t, "csv", mustRun(t, checkout, "backlog", "--output", "csv")); rows[0]["agent"] != "writer" || rows[0]["worktree"] != "feature-a" || rows[0]["branch"] != "feat/a" {
+		t.Errorf("the row of the story is %v, want who has it", rows[0])
+	}
+	_, stderr, status := runXP(t, checkout, "status", "--take-over", "--worktree", "/work/feature-a", "1", "in_progress")
+	if want := `xp status: --worktree is "/work/feature-a", a path of this machine alone`; !strings.HasPrefix(stderr, want) || status != 1 {
+		t.Errorf("xp status --worktree /work/feature-a: error output %q, exit status %d; want %q and 1", stderr, status, want)
+	}
+}
 
 func TestAStartThatAnotherHostAlreadyMadeIsNoSuccessAtTheCommandLine(t *testing.T) {
 	checkout, _ := startedOnDesk(t)
@@ -52,7 +74,7 @@ func TestAProgramReadsInAFieldOfItsOwnThatTheStartIsOfAnotherHost(t *testing.T) 
 			t.Fatalf("xp status --output %s printed %q and %q with exit status %d, want the field already_started and 1", format, stdout, stderr, status)
 		}
 		one, _ := started[0].(map[string]any)
-		if notice, _ := one["notice"].(string); one["started_on"] != "desk" || one["started_by"] != "ana" || !strings.HasPrefix(notice, startedOnDeskWarning) {
+		if notice, _ := one["notice"].(string); one["started_on"] != "desk" || one["started_by"] != "ana" || one["branch"] != "feat/a" || !strings.HasPrefix(notice, startedOnDeskWarning) {
 			t.Errorf("already_started in %s = %v, want who has it", format, one)
 		}
 	}

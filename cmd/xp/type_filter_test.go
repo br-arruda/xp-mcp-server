@@ -34,7 +34,7 @@ func TestBacklogOfOneTypeLeavesOutTheIterationsWithNoneAndCountsTheWholeIteratio
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
 		"| 1 | S | normal | in progress | 2 | " + createdOn(t, checkout, "1") + " | Story one | |\n" +
 		"| 3 | S | normal | waiting | - | " + createdOn(t, checkout, "3") + " | Story two | 2 |\n" +
-		"\n**In progress:**\n\n- 1: " + core.StartInWords("laptop", "ana", started.StartedAt) + "\n" +
+		"\n**In progress:**\n\n- 1: " + core.StartInWords("laptop", "ana", started.Holder, started.StartedAt) + "\n" +
 		"\n## Iteration 2: Second\n\n0 of 1 done, 0 of 0 points done, 1 item without estimate\n\n" +
 		"| NUMBER | TYPE | PRIORITY | STATUS | ESTIMATE | CREATED | TITLE | NEEDS |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
 		"| 4 | S | normal | ready | - | " + createdOn(t, checkout, "4") + " | Story three | |\n"

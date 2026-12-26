@@ -127,6 +127,7 @@ func TestOnlyTheSkillsThisProgramInstalledAreInstalledAgainAndNotByAskingForTheV
 		{"a later release candidate installed it", "xp", "0.9.1-rc.1 (commit 0a0a0a0, built 2026-12-25T00:00:00Z)", "xp setup --only skill", []string{"list", "projects"}},
 		{"the same release, built again, installed it", "xp", "0.9.0 (commit 0a0a0a0, built 2026-12-19T00:00:00Z)", "xp setup --only skill", []string{"list", "projects"}},
 		{"only the hooks are set up", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "--only", "hooks"}},
+		{"the form of the decisions is checked", "xp", earlierBuild, "xp setup --only skill", []string{"check", "decisions", "none.md"}},
 		{"only the hooks are set up, in one argument", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "--only=hooks"}},
 		{"only the hooks are set up, with one dash", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "-only", "hooks"}},
 		{"only the hooks are set up, with one dash in one argument", "xp", earlierBuild, "xp setup --only skill", []string{"setup", "-only=hooks"}},

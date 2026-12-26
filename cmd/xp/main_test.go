@@ -50,7 +50,7 @@ func runWithBuiltBinary(m *testing.M) int {
 		return 1
 	}
 	binary = filepath.Join(dir, standin.Named("xp"))
-	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+	if output, err := standin.Go("build", "-o", binary, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "building xp: %v\n%s", err, output)
 		return 1
 	}
@@ -76,8 +76,8 @@ func TestWithoutACommandTheUsageShowsTheGrammarAndListsTheCommandsByVerbWithOneL
 	for _, line := range strings.Split(blocks[2], "\n") {
 		commands = append(commands, strings.Join(strings.Fields(strings.SplitN(line, "  ", 3)[1]), " "))
 	}
-	want := "mcp|backlog|check|list projects|list iterations|list items|stories|spikes|bugs|list criteria|show [story|spike|bug]|show iteration|show settings|" +
-		"create project|create iteration|create story|create spike|create bug|edit [story|spike|bug]|edit text [story|spike|bug|iteration]|edit iteration|edit project|edit settings|move [story|spike|bug]|" +
+	want := "mcp|backlog|check|check decisions|list projects|list iterations|list items|stories|spikes|bugs|list criteria|list documents|search|show [story|spike|bug]|show iteration|show document|show settings|" +
+		"create project|create iteration|create story|create spike|create bug|edit [story|spike|bug]|edit text [story|spike|bug|iteration]|edit iteration|edit project|edit settings|edit themes|move [story|spike|bug]|" +
 		"status [story|spike|bug]|close iteration|delete [story|spike|bug]|recover [story|spike|bug]|sync|setup"
 	if blocks[0] != "usage: xp <verb> [type] [flags] <number>" || !strings.Contains(blocks[1], "type may be left out") ||
 		strings.Join(commands, "|") != want || !strings.Contains(blocks[3], "xp <verb> [type] --help") {

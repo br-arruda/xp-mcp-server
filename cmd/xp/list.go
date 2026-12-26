@@ -20,9 +20,10 @@ var listings = map[string]subcommand{
 	"spikes":     itemList("spikes", "spike", "spike"),
 	"bugs":       itemList("bugs", "bug", "bug"),
 	"criteria":   listCriteria,
+	"documents":  listDocuments,
 }
 
-var list = byType(listings, "projects, iterations, items, stories, spikes, bugs or criteria")
+var list = byType(listings, "projects, iterations, items, stories, spikes, bugs, criteria or documents")
 
 func listProjects(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)
@@ -191,7 +192,8 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 	if len(rows) == 0 {
 		writeNothingToList(&out, noun)
 	} else {
-		out.table(withTagsIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows))
+		headers, rows := withLinesIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
+		out.table(withTagsIfAny(items.Items, headers, rows))
 	}
 	writeBlocked(&out, linesOf(items.Items))
 	writeProblems(&out, items.Problems)

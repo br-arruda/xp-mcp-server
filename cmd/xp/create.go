@@ -121,7 +121,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	text := func(field string) string { given, _ := fields[field].(string); return given }
 	request := core.NewItem{
 		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
-		Priority: text("priority"), DependsOn: dependsOn, Theme: text("theme"), Tags: tags, Origin: text("origin"),
+		Priority: text("priority"), DependsOn: dependsOn, Tags: tags, Origin: text("origin"),
 		AcceptanceCriteria: text("acceptance_criteria"), Evidence: text("evidence"), Uncertainties: text("uncertainties"),
 	}
 	asked, howToBeAsked := findPerson(), ""
@@ -208,9 +208,8 @@ func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 }
 
 func commonFlags(flags *flag.FlagSet, fields map[string]any) {
-	textFlag(flags, fields, "priority", "priority", "high, normal or low; without it, normal")
+	textFlag(flags, fields, "priority", "priority", "insane, high, normal, low or lowest; without it, normal")
 	wordsFlag(flags, fields, "depends-on", "depends_on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`)
-	textFlag(flags, fields, "theme", "theme", "theme the item belongs to")
 	flags.Func("tags", `all the tags of the item, words to find it by, between commas, such as "cli,docs"; xp writes them in lower case, each once`, func(value string) error {
 		fields["tags"] = tagsIn(value)
 		return nil

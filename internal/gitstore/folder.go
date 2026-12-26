@@ -180,7 +180,8 @@ func (w writer) put(file string, seen, wanted content) error {
 	}
 	target, written := w.Path(file), w.provisional()
 	if wanted.mode != "" {
-		if err := errors.Join(os.MkdirAll(filepath.Dir(target), 0o700), os.RemoveAll(written), w.create(written, target, wanted)); err != nil {
+		parent := filepath.Dir(target)
+		if err := errors.Join(inuse.Refused(parent, os.MkdirAll(parent, 0o700)), inuse.Refused(written, errors.Join(os.RemoveAll(written), w.create(written, target, wanted)))); err != nil {
 			return err
 		}
 	}
@@ -393,7 +394,7 @@ func (w writer) keep(a advance) error {
 // writeWhole leaves no half of a file of xp when the command is killed.
 func (w writer) writeWhole(file string, content []byte) error {
 	written := w.provisional()
-	err := errors.Join(os.RemoveAll(written), os.WriteFile(written, content, 0o600))
+	err := inuse.Refused(written, errors.Join(os.RemoveAll(written), os.WriteFile(written, content, 0o600)))
 	if err == nil {
 		err = inuse.Replace(written, w.git(file), nil)
 	}

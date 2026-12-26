@@ -166,6 +166,16 @@ func TestWhatIsLowAndNothingOpenDependsOnMayLeaveItsIteration(t *testing.T) {
 		"9 is low, and nothing open depends on it; it may leave iteration 2")
 }
 
+func TestWhatIsLowestAndNothingOpenDependsOnMayLeaveItsIteration(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "lowest", "lowest", "low 2")
+
+	checkProposals(t, workspace,
+		"1 is lowest, and nothing open depends on it; it may leave iteration 1",
+		"2 is lowest, but is needed by 3 (low); raise 2 or lower 3",
+		"3 is low, and nothing open depends on it; it may leave iteration 1")
+}
+
 func TestAnIterationHasTheProposalsThatTouchItsItems(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "1", "", "low", "")

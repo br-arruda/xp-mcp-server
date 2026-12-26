@@ -15,7 +15,7 @@ func standInOf(t *testing.T, path, build string) {
 	t.Helper()
 	next := standin.Put(t, path+".next")
 	next.When("", func(call *standin.Call) standin.Then {
-		call.Say("xp " + build + ", which writes the records up to model 2\n")
+		call.Say("xp " + build + ", which writes the records up to model 3\n")
 		return standin.Exit(0)
 	})
 	next.MoveTo(path)

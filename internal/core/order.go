@@ -12,7 +12,9 @@ const (
 	stateBlocked = "blocked"
 	stateWaiting = "waiting"
 
-	lowPriority = "low"
+	insanePriority = "insane"
+	lowPriority    = "low"
+	lowestPriority = "lowest"
 )
 
 // NormalPriority is the one of an item that says none.
@@ -20,7 +22,7 @@ const NormalPriority = "normal"
 
 // Priorities and States are in the order in which a list has them.
 var (
-	Priorities = []string{"high", NormalPriority, lowPriority}
+	Priorities = []string{insanePriority, "high", NormalPriority, lowPriority, lowestPriority}
 	States     = []string{statusInProgress, stateReady, stateBlocked, stateWaiting, "", statusDone, statusDiscarded}
 )
 
@@ -67,7 +69,7 @@ func (p plan) state(item records.Item) string {
 	return stateWaiting
 }
 
-// inOrder has the open bugs before all the rest, and leaves out the deleted items, which no list has.
+// inOrder has the most urgent first, and leaves out the deleted items, which no list has.
 func (p plan) inOrder(items []records.Item) []records.Item {
 	groups := map[string][]records.Item{}
 	for _, item := range items {
@@ -83,12 +85,35 @@ func (p plan) inOrder(items []records.Item) []records.Item {
 		}
 		ordered = append(ordered, groups[state]...)
 	}
-	return bugsFirst(ordered, func(item records.Item) bool { return item.Type == bugType && item.IsOpen() })
+	return byUrgency(ordered, func(item records.Item) int { return urgencyOf(item.Type, item.Priority, item.IsOpen()) })
 }
 
-func bugsFirst[T any](items []T, isOpenBug func(T) bool) []T {
-	isOther := func(item T) bool { return !isOpenBug(item) }
-	return append(slices.DeleteFunc(slices.Clone(items), isOther), slices.DeleteFunc(slices.Clone(items), isOpenBug)...)
+const (
+	urgentInsaneBug = iota
+	urgentInsane
+	urgentBug
+	notUrgent
+)
+
+// urgencyOf puts what is insane, which the person wants before everything else, and then the bugs over every state.
+func urgencyOf(itemType, priority string, isOpen bool) int {
+	isBug, isInsane := itemType == bugType, priority == insanePriority
+	switch {
+	case !isOpen:
+		return notUrgent
+	case isInsane && isBug:
+		return urgentInsaneBug
+	case isInsane:
+		return urgentInsane
+	case isBug:
+		return urgentBug
+	}
+	return notUrgent
+}
+
+func byUrgency[T any](items []T, urgency func(T) int) []T {
+	slices.SortStableFunc(items, func(a, b T) int { return cmp.Compare(urgency(a), urgency(b)) })
+	return items
 }
 
 // afterWhatTheyNeed keeps the order, except that an item waits for those that it depends on, where they

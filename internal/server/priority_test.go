@@ -29,7 +29,7 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAndChangedByTheTools(t *testin
 		t.Errorf("changed to %+v and then %+v, want what was given and then neither", changed, cleared)
 	}
 	refusal := callToolError(t, session, "change_item", map[string]any{"number": 2, "version": cleared.Version, "priority": "urgent"})
-	if !strings.Contains(refusal, "write high, normal or low") {
+	if !strings.Contains(refusal, "write insane, high, normal, low or lowest") {
 		t.Errorf("change_item error = %q, want the accepted priorities", refusal)
 	}
 }

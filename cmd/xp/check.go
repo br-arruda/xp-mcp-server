@@ -9,10 +9,19 @@ import (
 )
 
 func checkRecords(args []string, stdout io.Writer) error {
+	if len(args) > 0 && args[0] == decisionsType {
+		return checkDecisions(args[1:], stdout)
+	}
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	if err := parse(flags, args); err != nil {
+	err := parse(flags, args)
+	var asked help
+	if errors.As(err, &asked) {
+		asked.note = `The form of the decisions of the project is checked with "xp check decisions <file>...".`
+		return asked
+	}
+	if err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -33,7 +42,7 @@ func checkRecords(args []string, stdout io.Writer) error {
 }
 
 // errToCorrect makes the command fail with nothing more to print: what is to correct is its answer.
-var errToCorrect = errors.New("the records have something to correct")
+var errToCorrect = errors.New("there is something to correct")
 
 func writeCheck(w io.Writer, check core.Check) error {
 	out := printer{w: w}

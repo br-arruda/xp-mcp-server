@@ -12,7 +12,7 @@ func TestEveryToolSaysWhetherItOnlyReadsAndNoneIsOpenToTheWorld(t *testing.T) {
 	// A tool missing here fails, so that what a new one does is decided when it is added.
 	want := map[string]string{
 		"read_backlog": reads, "read_iterations": reads, "read_iteration": reads,
-		"read_item": reads, "read_text": reads, "read_settings": reads,
+		"read_item": reads, "read_text": reads, "read_settings": reads, "search_items": reads, "read_documents": reads,
 		"create_project": writesOnce, "change_item_status": writesOnce, "change_item": writesOnce,
 		"change_item_iteration": writesOnce, "close_iteration": writesOnce, "change_iteration": writesOnce, "change_settings": writesOnce,
 		"sync_records": writesOnce, "create_iteration": writesEachTime, "create_story": writesEachTime, "create_spike": writesEachTime,

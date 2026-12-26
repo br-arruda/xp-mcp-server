@@ -3,6 +3,7 @@ package handover
 import (
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"slices"
 
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
@@ -20,6 +21,46 @@ type claudeProject struct {
 	Refused []string `json:"disabledMcpjsonServers"`
 }
 
+// claudeOfThePerson is ~/.claude.json.
+type claudeOfThePerson struct {
+	Servers  servers                  `json:"mcpServers"`
+	Projects map[string]claudeProject `json:"projects"`
+}
+
+// claudeOfTheProject is the .mcp.json of a repository.
+type claudeOfTheProject struct {
+	Servers servers `json:"mcpServers"`
+}
+
+// Claude Code names a tool with an underscore in the place of what it does not take in the name of its server.
+var notOfATool = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+// NamesInClaudeCode answers how the tools of the server are named there, for each name that it is registered by in any
+// project, since an agent serves them all, and for the one that Steps suggests. What cannot be read has no name to give.
+func (m Machine) NamesInClaudeCode() []string {
+	var ofThePerson claudeOfThePerson
+	_ = readFile(filepath.Join(m.Home, ".claude.json"), &ofThePerson, json.Unmarshal)
+	names := append(m.serversIn(ofThePerson.Servers), m.Name)
+	repositories := []string{m.Repository}
+	for repository, project := range ofThePerson.Projects {
+		names = append(names, m.serversIn(project.Servers)...)
+		repositories = append(repositories, repository)
+	}
+	for _, repository := range repositories {
+		if repository == "" {
+			continue
+		}
+		var ofTheProject claudeOfTheProject
+		_ = readFile(filepath.Join(repository, ".mcp.json"), &ofTheProject, json.Unmarshal)
+		names = append(names, m.serversIn(ofTheProject.Servers)...)
+	}
+	for n, name := range names {
+		names[n] = notOfATool.ReplaceAllString(name, "_")
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 func (m Machine) claudeCode() []Step {
 	file := filepath.Join(m.Home, ".claude.json")
 	if !exists(file) && !m.InPath("claude") {
@@ -27,13 +68,8 @@ func (m Machine) claudeCode() []Step {
 	}
 	step := Step{What: "register " + m.Name + " in Claude Code", State: Missing,
 		Command: "claude mcp add --scope user " + shell.Word(m.Name) + " -- " + shell.Word(m.Command) + " mcp"}
-	var ofThePerson struct {
-		Servers  servers                  `json:"mcpServers"`
-		Projects map[string]claudeProject `json:"projects"`
-	}
-	var ofTheProject struct {
-		Servers servers `json:"mcpServers"`
-	}
+	var ofThePerson claudeOfThePerson
+	var ofTheProject claudeOfTheProject
 	unreadOfThePerson := readFile(file, &ofThePerson, json.Unmarshal)
 	failures := []error{unreadOfThePerson}
 	if m.Repository != "" {

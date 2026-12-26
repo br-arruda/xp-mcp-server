@@ -9,10 +9,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
-func TestMain(m *testing.M) {
-	os.Exit(standin.Main(m))
-}
-
 func TestTheLinesThatAddXPToTheAssistantsGiveThemItsPathAsItIsInEitherPowerShell(t *testing.T) {
 	folder := t.TempDir()
 	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))

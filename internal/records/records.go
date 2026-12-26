@@ -45,6 +45,7 @@ type Settings struct {
 	Repository string
 	Language   Language
 	Storage    map[string]Destination
+	Worktrees  string
 	// It is nil when project.md does not tell the names, and then no section of a record is read.
 	Sections map[string]string
 }
@@ -72,6 +73,14 @@ type Iteration struct {
 	Items     []Item
 }
 
+// Holder is who has an item in progress besides the host, as far as somebody said it.
+type Holder struct {
+	Agent string `json:"agent,omitempty"`
+	// A name or a path relative to the main checkout, because the records go to other hosts.
+	Worktree string `json:"worktree,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+}
+
 type Item struct {
 	Path      string
 	Type      string
@@ -91,6 +100,7 @@ type Item struct {
 	StartedAt string
 	StartedOn string
 	StartedBy string
+	Holder
 	// What it waits for outside the backlog, and since when.
 	Blocked       string
 	BlockedAt     string
@@ -100,7 +110,8 @@ type Item struct {
 	StatusBeforeDeletion string
 	DeletedAt            string
 	Origin               string
-	Theme                string
+	// What an earlier xp wrote, which Tags has too.
+	Theme string
 	// In lower case, each once.
 	Tags               []string
 	AcceptanceCriteria string

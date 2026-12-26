@@ -10,7 +10,7 @@ import (
 )
 
 func storyWith(fields string) string {
-	return strings.Replace(storyFile, "priority: low\npoints: 3\n", fields, 1)
+	return strings.NewReplacer("priority: low\npoints: 3\n", fields, "theme: uploads\n", "").Replace(storyFile)
 }
 
 func TestAnItemSaysItsPriorityAndTheNumbersOfWhatItDependsOn(t *testing.T) {
@@ -51,7 +51,7 @@ func TestAPriorityOrADependencyThatIsNotAcceptedIsAProblemAndTheNumbersThatCanBe
 		says      string
 		dependsOn []int
 	}{
-		"priority: urgent\n":         {`the field "priority" is "urgent"; write high, normal or low`, nil},
+		"priority: urgent\n":         {`the field "priority" is "urgent"; write insane, high, normal, low or lowest`, nil},
 		"depends_on: 63\n":           {`the field "depends_on" needs a list of numbers of stories, spikes and bugs, such as [63, 77]`, nil},
 		"depends_on: [63, S077]\n":   {`"S077" in the field "depends_on" is not the number of a story, spike or bug; write whole numbers from 1, such as [63, 77]`, []int{63}},
 		"depends_on: [0, 63]\n":      {`"0" in the field "depends_on" is not the number`, []int{63}},
@@ -94,8 +94,8 @@ func TestANewItemHasItsPriorityAndWhatItDependsOnOnlyWhenGiven(t *testing.T) {
 		t.Errorf("story = %s (%v), want neither field", plain.Content, plainErr)
 	}
 	for says, asked := range map[string]records.NewStory{
-		"write high, normal or low":          {Priority: "urgent"},
-		"the story 75 cannot depend on itse": {DependsOn: []int{75}},
+		"write insane, high, normal, low or lowest": {Priority: "urgent"},
+		"the story 75 cannot depend on itse":        {DependsOn: []int{75}},
 	} {
 		asked.Iteration, asked.Title, asked.AcceptanceCriteria = 6, "a", "a"
 		if _, err := project.NewStory(asked); err == nil || !strings.Contains(err.Error(), says) {

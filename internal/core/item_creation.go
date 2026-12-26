@@ -14,7 +14,6 @@ type NewItem struct {
 	Title     string
 	Points    int
 	TimeBox   string
-	Theme     string
 	// As given; xp writes them in lower case and each once.
 	Tags   []string
 	Origin string
@@ -111,17 +110,17 @@ func (n NewItem) file(project records.Project, itemType string) (file records.Fi
 	switch itemType {
 	case storyType:
 		file, err = project.NewStory(records.NewStory{
-			Iteration: iteration, Title: n.Title, Points: n.Points, Theme: n.Theme, Tags: tags, Origin: n.Origin,
+			Iteration: iteration, Title: n.Title, Points: n.Points, Tags: tags, Origin: n.Origin,
 			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), AcceptanceCriteria: n.AcceptanceCriteria,
 		})
 	case spikeType:
 		file, err = project.NewSpike(records.NewSpike{
-			Iteration: iteration, Title: n.Title, TimeBox: n.TimeBox, Theme: n.Theme, Tags: tags, Origin: n.Origin,
+			Iteration: iteration, Title: n.Title, TimeBox: n.TimeBox, Tags: tags, Origin: n.Origin,
 			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), Uncertainties: n.Uncertainties,
 		})
 	case bugType:
 		file, err = project.NewBug(records.NewBug{
-			Iteration: iteration, Title: n.Title, Theme: n.Theme, Tags: tags, Origin: n.Origin,
+			Iteration: iteration, Title: n.Title, Tags: tags, Origin: n.Origin,
 			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), Evidence: n.Evidence, AcceptanceCriteria: n.AcceptanceCriteria,
 		})
 	}

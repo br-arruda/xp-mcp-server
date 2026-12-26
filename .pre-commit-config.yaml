@@ -57,3 +57,10 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      # The form is the table of ADR-013. The xp of the checkout checks it, so that a change of the check is tried here first.
+      - id: decisions
+        name: form of the decisions
+        entry: go run ./cmd/xp check decisions
+        language: system
+        files: ^docs/decisions/ADR-.*\.md$
+        require_serial: true

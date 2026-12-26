@@ -8,6 +8,8 @@ Supports [ADR-003](../decisions/ADR-003-single-local-program-in-go.md), [ADR-009
 
 - A form has no rule of its own: each answer is checked as the creation would, and the item is shown as it would be written.
 - Giving up asks first when the person wrote something, and a second Ctrl+C gives up at once. It exits with 130, as a program stopped with Ctrl+C, so that a script tells it from a refusal.
+- The tags and the dependencies are chosen in a field of our own. The one of `huh` needs a key before the search, chooses nothing during it, hides what was chosen and is not found, and cannot offer a new tag. In ours every letter goes to the search, so only Enter, Tab, Esc, the arrows and, with nothing typed, the space do something else. Enter and Tab never go on with something typed, so that no text is lost in silence, and giving up asks first. The field keeps its height, which `huh` measures once: when what was chosen takes too much room, only the last ones are named, so that the option that Enter chooses is always seen.
+- The tags are suggested from every item but the deleted ones, the most used first. What is typed in full comes before what only has it inside, so that 2 is not taken for 12. Accents count for nothing in the search, but a tag that differs only in them is a new one.
 - All the questions are one program at the terminal, because a second one could lose a key to the first. A refusal at the creation goes back to them, with the answers filled in.
 
 ## The sections that only chooses
@@ -27,7 +29,7 @@ What a command that reads prints as text is markdown, with style at a terminal (
 
 - The text of a record goes as it is in the file. A title, or another text of one line, is escaped when it has a mark that markdown would take; its code and its addresses stay.
 - On Windows a terminal is a console that obeys the sequences of a style. xp turns that on in the console that has it off, as the one before Windows Terminal, and leaves it on. A `TERM` of `dumb` is of no style on any system. `colorprofile` takes the number of colors there from the version of Windows.
-- In a table of items only the title shrinks, to 24 columns. With less room come the short headers, then no lines between the columns, and then each row as `COLUMN: value`, so that no column is cut.
+- In a table of items only the title shrinks, and the line of a search with it, each to 24 columns. With less room come the short headers, then no lines between the columns, and then each row as `COLUMN: value`, so that no column is cut.
 - What is seen is what a reader of markdown shows: escapes and entities are resolved in a text, and not inside a code.
 - The places of the criteria in `list criteria` are written out and not a numbered list, because markdown counts the items by itself.
 
@@ -37,7 +39,7 @@ A code has the colors of its language only when the background is known: by `XP_
 
 ## The tables in CSV and TSV
 
-`backlog` and the lists of projects, iterations and items are also answered with `--output csv` or `tsv` ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)).
+`backlog`, `search` and the lists of projects, iterations and items are also answered with `--output csv` or `tsv` ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)).
 
 - The columns have the names of the JSON and are always the same, also when empty. `backlog` is one table, with `iteration` a column and the group of the JSON in `state`, `unknown_status` too, whose `status` is empty; it fills in the type, the priority and the status that the JSON leaves out. Its items stay by iteration, and `--sort` sorts inside each, as in the other formats. `next`, the validations that wait and the iterations with no open item have no row.
 - The numbers of `needs` have a space between them, which needs no quotes in either; with a comma a spreadsheet may read a decimal number.

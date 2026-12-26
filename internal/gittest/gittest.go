@@ -36,21 +36,13 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 	t.Helper()
 	home = t.TempDir()
 	UseHome(t, home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "xdg-data"))
-	t.Setenv("XP_HOST", "laptop")
-	// Codex reads its agents under CODEX_HOME when it is set, which would leave the home of the test.
-	t.Setenv("CODEX_HOME", "")
-	// Since 2.54 git cleans a small repository too, after a commit or a push, and goes on after its command ended: it
-	// would still write in the folder of a test that is taken away. The configuration of the system is the one that no
-	// test sets and that also the git of a remote reads, which before 2.47 obeys only receive.autogc after a push.
-	withNoCleaning := filepath.Join(t.TempDir(), "gitconfig")
-	WriteFile(t, withNoCleaning, "[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n")
-	t.Setenv("GIT_CONFIG_SYSTEM", withNoCleaning)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "0")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	// No test leaves this host: what is not a folder or a server of the test itself is refused by git.
-	t.Setenv("GIT_ALLOW_PROTOCOL", "file:http")
+	variables, err := standin.VariablesOfHost(home, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range variables {
+		t.Setenv(name, value)
+	}
 	folder := t.TempDir()
 	putGit(t, folder)
 	t.Setenv("PATH", folder+string(os.PathListSeparator)+withoutFoldersOfTests(os.Getenv("PATH")))
@@ -64,18 +56,15 @@ func IsolateOnANewHost(t *testing.T) (home string) {
 func UseHome(t *testing.T, home string) {
 	t.Helper()
 	homes[home] = true
-	if runtime.GOOS != "windows" {
-		t.Setenv("HOME", home)
-		return
+	if runtime.GOOS == "windows" {
+		t.Setenv("HOME", "")
+		if err := os.Unsetenv("HOME"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	t.Setenv("HOME", "")
-	if err := os.Unsetenv("HOME"); err != nil {
-		t.Fatal(err)
+	for name, value := range standin.VariablesOfHome(home) {
+		t.Setenv(name, value)
 	}
-	t.Setenv("USERPROFILE", home)
-	// git looks for its home there before USERPROFILE.
-	t.Setenv("HOMEDRIVE", filepath.VolumeName(home))
-	t.Setenv("HOMEPATH", strings.TrimPrefix(home, filepath.VolumeName(home)))
 }
 
 // Drive is what a whole path starts with before its first slash: C: on Windows, and nothing elsewhere.

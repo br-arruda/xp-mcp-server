@@ -57,10 +57,8 @@ func (s Store) askOverNetwork(remote *allowance, args ...string) (string, error)
 }
 
 func (s Store) reach(ctx context.Context, variables, args []string) (string, error) {
-	cmd := program.Command(ctx, "git", append([]string{
-		"-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0", "-c", "maintenance.auto=false",
-		"-c", "core.fsync=committed,reference",
-	}, args...)...)
+	settings := []string{"-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0", "-c", "maintenance.auto=false"}
+	cmd := program.Command(ctx, "git", slices.Concat(settings, waitingForTheDisk(), args)...)
 	cmd.Dir, cmd.Env = s.root, variables
 	answer, err := runUnder(tree.AskThenKill, cmd, args[0])
 	if ctx.Err() != nil {

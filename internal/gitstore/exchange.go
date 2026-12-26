@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 const (
@@ -64,6 +65,7 @@ type AlreadyStarted struct {
 	On      string `json:"started_on,omitempty"`
 	By      string `json:"started_by,omitempty"`
 	At      string `json:"started_at,omitempty"`
+	records.Holder
 	// The status that one of the two hosts gave it since, when it is in progress no more.
 	Became     string `json:"became,omitempty"`
 	BecameHere bool   `json:"became_here,omitempty"`
@@ -223,7 +225,7 @@ func (s Store) leave(file string, value any) error {
 	}
 	written, err := os.CreateTemp(s.git(), file+"-*")
 	if err != nil {
-		return err
+		return inuse.Refused(s.git(file), err)
 	}
 	_, err = written.Write(content)
 	if err = errors.Join(err, written.Close()); err == nil {
@@ -348,11 +350,24 @@ func (s Store) exchange(limit time.Duration, now, asked bool) (out Outcome) {
 	return out
 }
 
+// ofTheExchange has a refusal say what became of the exchange: the write before it was recorded, and who reads that
+// nothing was written, and to try again, would make it twice.
+var ofTheExchange = strings.NewReplacer(
+	"nothing was written", yetToExchange, "nothing was changed", yetToExchange,
+	"try again once it", "the next exchange goes on once it", "try again", "run xp sync",
+)
+
+const yetToExchange = "what was not exchanged with the remote yet waits"
+
 func (s Store) whyNot(err error, limit time.Duration) string {
 	if errors.Is(err, errNoAnswer) {
 		return fmt.Sprintf("the remote did not answer in %v", limit)
 	}
-	return s.said(err)
+	// What git says, which may be of the remote, is left as it is.
+	if _, isOfGit := errors.AsType[gitFailure](err); isOfGit {
+		return s.said(err)
+	}
+	return ofTheExchange.Replace(s.said(err))
 }
 
 // meet goes on until both sides have the same, or says why they cannot. The network is used with no

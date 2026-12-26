@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -25,7 +26,20 @@ var neutral = []string{
 	"-c", "core.attributesFile=" + os.DevNull,
 	"-c", "core.excludesFile=" + os.DevNull,
 	"-c", "core.fsmonitor=false",
-	"-c", "core.fsync=committed,reference",
+}
+
+// onMacOS is a variable so that a test on another system can see what git is told there.
+var onMacOS = runtime.GOOS == "darwin"
+
+// waitingForTheDisk has what xp says that was recorded be on the disk. On macOS alone git does not wait for it unless
+// it is told how. The other way that waits, batch, is as safe only on some file systems, and the person chooses where
+// the records are.
+func waitingForTheDisk() []string {
+	settings := []string{"-c", "core.fsync=committed,reference"}
+	if onMacOS {
+		settings = append(settings, "-c", "core.fsyncMethod=fsync")
+	}
+	return settings
 }
 
 // The cleaning that a commit starts by itself goes on after it, and would hold the lock of xp.
@@ -127,7 +141,7 @@ func (w writer) runWith(variables []string, stdin []byte, args ...string) (strin
 	if !slices.Contains(onlyReads, args[0]) {
 		w.lookAgain()
 	}
-	cmd := program.Command(context.Background(), "git", append(slices.Clone(withoutCleaning), args...)...)
+	cmd := program.Command(context.Background(), "git", slices.Concat(withoutCleaning, waitingForTheDisk(), args)...)
 	cmd.Dir = filepath.Join(w.root, w.folder)
 	cmd.Env = environment(append(variables, "GIT_DIR="+w.git(), "GIT_WORK_TREE="+w.root)...)
 	cmd.Stdin = bytes.NewReader(stdin)
@@ -151,7 +165,7 @@ func (s Store) clean() {
 	if !wouldClean(s.git()) {
 		return
 	}
-	cmd := program.Command(context.Background(), "git", append(slices.Clone(neutral), "-c", "gc.autoDetach=true", "gc", "--auto", "--quiet")...)
+	cmd := program.Command(context.Background(), "git", slices.Concat(neutral, waitingForTheDisk(), []string{"-c", "gc.autoDetach=true", "gc", "--auto", "--quiet"})...)
 	cmd.Dir, cmd.Env = s.root, environment("GIT_DIR="+s.git())
 	_ = cmd.Run()
 }

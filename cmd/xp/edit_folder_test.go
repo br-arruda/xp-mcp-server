@@ -29,7 +29,7 @@ func projectToEdit(t *testing.T) (checkout string) {
 	addSpike(t, workspace, "feature-a")
 	mustRun(t, checkout, "create", "iteration", "Second")
 	mustWrite(t, recordPath("feature-a/it01/K004/probe.py"), "old")
-	mustRun(t, checkout, "edit", "--theme", "CLI", "4")
+	mustRun(t, checkout, "edit", "--tags", "cli", "4")
 	return checkout
 }
 
@@ -428,7 +428,7 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 			if mustRead(t, recordPath("feature-a/it01/K004/.env")) != "SECRET" {
 				t.Error("what git ignores is not as it was in its place")
 			}
-			mustRun(t, checkout, "edit", "--theme", "After", "4")
+			mustRun(t, checkout, "edit", "--tags", "after", "4")
 			if log := gittest.Git(t, recordPath(""), "log", "--all", "--text", "-SSECRET", "--format=%s"); log != "" {
 				t.Errorf("the history has what git ignores, in: %s", log)
 			}

@@ -26,7 +26,6 @@ type Item struct {
 	DependsOn []int    `json:"depends_on,omitempty"`
 	Points    int      `json:"points,omitempty"`
 	TimeBox   string   `json:"time_box,omitempty"`
-	Theme     string   `json:"theme,omitempty"`
 	Tags      []string `json:"tags,omitempty"`
 	Origin    string   `json:"origin,omitempty"`
 	CreatedAt string   `json:"created_at,omitempty"`
@@ -34,6 +33,7 @@ type Item struct {
 	StartedAt string   `json:"started_at,omitempty"`
 	StartedOn string   `json:"started_on,omitempty"`
 	StartedBy string   `json:"started_by,omitempty"`
+	records.Holder
 	// What an open item waits for outside the backlog, and since when.
 	Blocked            string `json:"blocked,omitempty"`
 	BlockedAt          string `json:"blocked_at,omitempty"`
@@ -58,7 +58,7 @@ type Item struct {
 	// Only the answer to its start has them.
 	Warning   string `json:"warning,omitempty"`
 	TakenFrom string `json:"taken_from,omitempty"`
-	// Only of a bug, when it starts and when it is closed after that: what is in progress on this host besides it.
+	// Only of a bug or an insane item, when it starts and when it is closed after that: what is in progress on this host besides it.
 	ToResume string `json:"to_resume,omitempty"`
 
 	// The label of the project, which the answers do not say of each item.
@@ -95,7 +95,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Project: project.Label,
 		Number:  held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
 		Priority: held.Priority, DependsOn: held.DependsOn,
-		Points: held.Points, TimeBox: held.TimeBox, Theme: held.Theme, Tags: held.Tags, Origin: held.Origin,
+		Points: held.Points, TimeBox: held.TimeBox, Tags: held.Tags, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Evidence: held.Evidence, Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,
@@ -106,7 +106,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 	item.Sections, item.IsUnreadable = sectionsOfItem(project, held)
 	// Where it was started matters to who wants to know what is taken now.
 	if held.Status == statusInProgress {
-		item.StartedOn = held.StartedOn
+		item.StartedOn, item.Holder = held.StartedOn, held.Holder
 	}
 	if held.IsBlocked() {
 		item.Blocked, item.BlockedAt = held.Blocked, held.BlockedAt
