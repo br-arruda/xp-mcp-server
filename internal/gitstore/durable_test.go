@@ -57,6 +57,19 @@ func TestOnlyOnMacOSTheGitThatWritesOrExchangesTheRecordsIsToldToWaitForTheDisk(
 	}
 }
 
+// asGit does what the git at the path does with the call, so that the test goes on once that git ended.
+func asGit(call *standin.Call, git string, variables ...string) standin.Then {
+	cmd := exec.Command(git, call.Args...)
+	cmd.Dir, cmd.Env = call.Dir, append(slices.Clone(call.Env), variables...)
+	cmd.Stdin = strings.NewReader(call.ReadInput())
+	var said, complained strings.Builder
+	cmd.Stdout, cmd.Stderr = &said, &complained
+	_ = cmd.Run()
+	call.Say(said.String())
+	call.Complain(complained.String())
+	return standin.Exit(cmd.ProcessState.ExitCode())
+}
+
 // confirmations counts how many times the git of xp has the disk confirm what it wrote from now on, in the records and
 // in the folder of the check, as git itself counts them.
 func confirmations(t *testing.T) (count func() (inTheRecords, inTheCheck int)) {
@@ -70,15 +83,7 @@ func confirmations(t *testing.T) (count func() (inTheRecords, inTheCheck int)) {
 		}
 		// xp hands on no variable of git, so what says where to count is given here.
 		counted := filepath.Join(folder, fmt.Sprintf("%s-%d", place, calls.Add(1)))
-		cmd := exec.Command(git, call.Args...)
-		cmd.Dir, cmd.Env = call.Dir, append(slices.Clone(call.Env), "GIT_TRACE2_EVENT="+counted)
-		cmd.Stdin = strings.NewReader(call.ReadInput())
-		var said, complained strings.Builder
-		cmd.Stdout, cmd.Stderr = &said, &complained
-		_ = cmd.Run()
-		call.Say(said.String())
-		call.Complain(complained.String())
-		return standin.Exit(cmd.ProcessState.ExitCode())
+		return asGit(call, git, "GIT_TRACE2_EVENT="+counted)
 	})
 	return func() (inTheRecords, inTheCheck int) {
 		found := map[string]int{}

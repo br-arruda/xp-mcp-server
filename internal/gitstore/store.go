@@ -27,6 +27,8 @@ type Store struct {
 	checks               bool
 	// What is told to who waits for the lock.
 	command, project string
+	// What is left of the time that a write waits, at all the locks that it takes.
+	turn *allowance
 	// It is there only for what reads briefly.
 	met *Met
 }
@@ -120,52 +122,46 @@ func (s Store) lockToRead() (free func() error, err error) {
 			return nil, err
 		}
 	}
-	held, err := s.takeLock(os.O_RDONLY, lock.Shared)
+	held, err := s.takeLock(lockFile, os.O_RDONLY, lock.Shared)
 	if errors.Is(err, fs.ErrNotExist) {
 		return func() error { return nil }, nil
 	}
 	return held.Close, err
 }
 
-// Write commits apart what is not committed in the records of the project, and then what plan answers
-// from the files as they are. Plan is asked again when a file changes or another git commits meanwhile.
-// Answer reads the files as the write left them, before another write.
-func (s Store) Write(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) error {
-	s.project = project
-	err := s.locked(func(w writer) (err error) {
-		created, err := w.makeFolders(s.Path())
-		defer func() {
-			if err != nil {
-				if failed := removeFolders(created); failed != nil {
-					err = errors.Join(err, halfUndone{failed})
-				}
-			}
-		}()
+// writeAndAnswer makes the folder of the records before the write, and takes it out again when nothing is written.
+func (w writer) writeAndAnswer(project string, plan func(fs.FS) (Change, error), answer func(fs.FS) error) (err error) {
+	created, err := w.makeFolders(w.Path())
+	defer func() {
 		if err != nil {
-			return err
+			if failed := removeFolders(created); failed != nil {
+				err = errors.Join(err, halfUndone{failed})
+			}
 		}
-		if err := w.write(project, plan); err != nil {
-			return err
-		}
-		return answer(os.DirFS(s.Path()))
-	})
-	if err == nil {
-		s.clean()
+	}()
+	if err != nil {
+		return err
 	}
-	return err
+	if err := w.write(project, plan); err != nil {
+		return err
+	}
+	return answer(os.DirFS(w.Path()))
 }
 
-// locked does it again when a file changes or another git commits meanwhile.
-func (s Store) locked(act func(writer) error) error {
-	if err := os.MkdirAll(s.git(), 0o700); err != nil {
-		return inuse.Refused(s.git(), err)
-	}
-	held, err := s.takeLock(os.O_RDWR|os.O_CREATE, lock.Alone)
+// locked is for what is not of one project alone. It keeps every write out.
+func (s Store) locked(act func(writer) error) error { return s.writer().underTheLock(act) }
+
+func (s Store) writer() writer {
+	return writer{Store: s, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
+}
+
+// underTheLock does it again when a file changes or another git commits meanwhile.
+func (w writer) underTheLock(act func(writer) error) error {
+	held, err := w.takeAlone(lockFile)
 	if err != nil {
-		return inuse.Refused(s.git(lockFile), err)
+		return err
 	}
-	s.sign(held)
-	w := writer{Store: s, lock: held, hooks: newAllowance(hooksLimit), ignored: map[string]bool{}, sight: &sight{}}
+	w.lock = held
 	waited := false
 	for range 10 {
 		err = act(w)
@@ -176,8 +172,7 @@ func (s Store) locked(act func(writer) error) error {
 		}
 		waited = waited || inUse
 	}
-	_ = held.Truncate(0)
-	return errors.Join(err, held.Close())
+	return errors.Join(err, letGo(held))
 }
 
 type writer struct {
@@ -190,6 +185,8 @@ type writer struct {
 	sight   *sight
 	// Nothing in this repository outlasts the command.
 	isThrownAway bool
+	// Without it, the hooks run under the lock of the records.
+	apart *apart
 }
 
 // sight is what one git status said of the whole repository. Until xp changes something in it, it answers for each
@@ -267,8 +264,7 @@ func (w writer) open() error {
 	if err := w.waitForGit(); err != nil {
 		return err
 	}
-	// What a killed xp was checking may have what the hooks refuse.
-	if err := os.RemoveAll(w.git(checkFolder)); err != nil {
+	if err := w.removeLeftChecks(); err != nil {
 		return err
 	}
 	created, err := w.initialize()
@@ -316,11 +312,11 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err != nil {
 		return err
 	}
-	seen := remembered{FS: os.DirFS(w.Path()), contents: map[string][]byte{}}
-	change, err := plan(seen)
+	planned, seen, err := w.planFrom(plan)
 	if err != nil {
 		return err
 	}
+	change := planned
 	inIndex, err := w.modesOf(change, seen.contents)
 	if err != nil {
 		return err
@@ -329,7 +325,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err != nil {
 		return err
 	}
-	change.Files = slices.DeleteFunc(change.Files, func(file records.File) bool {
+	change.Files = slices.DeleteFunc(slices.Clone(change.Files), func(file records.File) bool {
 		before, existed := seen.contents[file.Path]
 		return existed && bytes.Equal(before, file.Content) && (file.Executable == nil || *file.Executable == can[file.Path])
 	})
@@ -355,7 +351,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseOver(waiting, change); err != nil {
 		return err
 	}
-	if err := w.checkChange(change, seen.contents); err != nil {
+	if err := w.checkPlanned(change, planned, seen); err != nil {
 		return err
 	}
 	return w.apply(change, seen.contents, inIndex, can)
@@ -1148,6 +1144,8 @@ func unlessChanged(err error) error {
 type remembered struct {
 	fs.FS
 	contents map[string][]byte
+	// What else was asked, and what was first answered: the names in a folder, whether a file is there.
+	others map[string]string
 }
 
 func (r remembered) ReadFile(name string) ([]byte, error) {
@@ -1157,6 +1155,57 @@ func (r remembered) ReadFile(name string) ([]byte, error) {
 	content, err := fs.ReadFile(r.FS, name)
 	if err == nil {
 		r.contents[name] = bytes.Clone(content)
+	} else {
+		r.remember("read "+name, "", err)
 	}
 	return content, err
+}
+
+func (r remembered) ReadDir(name string) ([]fs.DirEntry, error) {
+	entries, err := fs.ReadDir(r.FS, name)
+	r.remember("list "+name, inOneText(entries), err)
+	return entries, err
+}
+
+func (r remembered) Stat(name string) (fs.FileInfo, error) {
+	info, err := fs.Stat(r.FS, name)
+	kind := ""
+	if err == nil {
+		kind = info.Mode().Type().String()
+	}
+	r.remember("find "+name, kind, err)
+	return info, err
+}
+
+func (r remembered) remember(asked, answer string, err error) {
+	if _, isKnown := r.others[asked]; !isKnown {
+		r.others[asked] = fmt.Sprint(answer, err)
+	}
+}
+
+func inOneText(entries []fs.DirEntry) string {
+	var text strings.Builder
+	for _, entry := range entries {
+		text.WriteString(entry.Name() + "/" + entry.Type().String() + "/")
+	}
+	return text.String()
+}
+
+// isStillThere answers whether who reads all of it again now is answered the same.
+func (r remembered) isStillThere() bool {
+	now := remembered{FS: r.FS, contents: map[string][]byte{}, others: map[string]string{}}
+	for name := range r.contents {
+		_, _ = now.ReadFile(name)
+	}
+	for asked := range r.others {
+		switch what, name, _ := strings.Cut(asked, " "); what {
+		case "read":
+			_, _ = now.ReadFile(name)
+		case "list":
+			_, _ = now.ReadDir(name)
+		case "find":
+			_, _ = now.Stat(name)
+		}
+	}
+	return maps.EqualFunc(r.contents, now.contents, bytes.Equal) && maps.Equal(r.others, now.others)
 }

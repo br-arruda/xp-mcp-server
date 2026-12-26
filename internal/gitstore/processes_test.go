@@ -24,14 +24,18 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
-const writerRoot = "GITSTORE_TEST_ROOT"
+const (
+	writerRoot = "GITSTORE_TEST_ROOT"
+	// Whether the hooks were accepted.
+	writerHooks = "GITSTORE_TEST_HOOKS"
+)
 
 func TestWriterProcess(t *testing.T) {
 	root := os.Getenv(writerRoot)
 	if root == "" {
 		t.Skip("run only by the tests that need another process")
 	}
-	store := gitstore.New(root, "acme/repo", "").Doing("xp edit")
+	store := gitstore.New(root, "acme/repo", "").Doing("xp edit").WithHooks(os.Getenv(writerHooks) != "")
 	name, _, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	_, count, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	writes, err := strconv.Atoi(count)

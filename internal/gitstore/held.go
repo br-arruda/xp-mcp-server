@@ -44,9 +44,9 @@ type Held struct {
 	byEnded bool
 }
 
-func (s Store) heldAfter(wait time.Duration) Held {
+func (s Store) heldAfter(file string, wait time.Duration) Held {
 	held := Held{root: s.root, after: wait}
-	if content, err := os.ReadFile(s.git(lockFile)); err != nil || json.Unmarshal(content, &held.by) != nil || held.by.Process == 0 {
+	if content, err := os.ReadFile(s.git(file)); err != nil || json.Unmarshal(content, &held.by) != nil || held.by.Process == 0 {
 		held.by = holder{}
 		return held
 	}

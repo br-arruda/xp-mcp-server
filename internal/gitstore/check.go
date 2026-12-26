@@ -19,11 +19,11 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/tree"
 )
 
-// hooksLimit is for all the times that the hooks run while the lock is held once. It counts only the time that they
-// run, so that the rest of a write on a slow machine is not counted as theirs; hooks that are themselves slower than
-// it are still refused, with the advice to try again. What waits for the lock gives up after lockLimit, which has to
-// be at least this and gitLimit together, because a git of the person may be waited for before the hooks run. It is
-// exactly that, with no margin for what else is done under the lock.
+// hooksLimit is for all the times that the hooks run in one write. It counts only the time that they run, so that the
+// rest of a write on a slow machine is not counted as theirs; hooks that are themselves slower than it are still
+// refused, with the advice to try again. Another write of the project gives up after lockLimit, which has to be at
+// least this and gitLimit together, because a git of the person may be waited for before the hooks run. It is exactly
+// that, with no margin for what else is done, nor for the wait of the first write for its own turn.
 var hooksLimit = 20 * time.Second
 
 const checkFolder = "xp-check"
@@ -92,21 +92,35 @@ const asData = ".as-data"
 
 var readBelowRoot = regexp.MustCompile(`(?i)/\.(gitattributes|markdownlint(-cli2)?\.(jsonc?|ya?ml|cjs|mjs))$`)
 
-// check runs the hooks over the files, named from the root, and answers the text of those that they correct. It is done in
-// a repository apart, so that what is refused touches neither the records nor the objects of their git, and what else is
-// not committed is not seen. Its only commit has the files as they were, because some hooks look at what is new.
+// check answers what the hooks correct in the files, named from the root.
 func (w writer) check(files []checked) (corrected map[string][]byte, err error) {
 	if files = slices.DeleteFunc(files, func(c checked) bool { return !c.isChanged() }); !w.checks || len(files) == 0 {
 		return nil, nil
 	}
+	atRoot, err := w.rootOfHooks()
+	if err != nil {
+		return nil, err
+	}
+	asked := &question{files, atRoot}
+	if w.apart != nil {
+		return w.apart.answerTo(asked)
+	}
+	return w.askHooks(asked, checkFolder, w.lock)
+}
+
+// askHooks runs the hooks over the files, and answers the text of those that they correct. It is done in a repository
+// apart, so that what is refused touches neither the records nor the objects of their git, and what else is not
+// committed is not seen. Its only commit has the files as they were, because some hooks look at what is new.
+func (w writer) askHooks(asked *question, folder string, held *os.File) (corrected map[string][]byte, err error) {
+	files := slices.Clone(asked.files)
 	for n, c := range files {
 		if readBelowRoot.MatchString(c.file) {
 			files[n].file += asData
 		}
 	}
-	room := writer{Store: New(w.git(checkFolder), "", ""), lock: w.lock, hooks: w.hooks, isThrownAway: true}
+	room := writer{Store: New(w.git(folder), "", ""), lock: held, hooks: w.hooks, isThrownAway: true}
 	defer func() { err = errors.Join(err, os.RemoveAll(room.root)) }()
-	if err := w.furnish(room, files); err != nil {
+	if err := w.furnish(room, files, asked.atRoot); err != nil {
 		return nil, err
 	}
 	if err := room.runHooks(files); err != nil {
@@ -156,15 +170,11 @@ func (w writer) checkAsGiven(files []checked) error {
 }
 
 // What is at the root may be the configuration of a hook.
-func (w writer) furnish(room writer, files []checked) error {
+func (w writer) furnish(room writer, files []checked, atRoot map[string][]byte) error {
 	if err := os.Mkdir(room.root, 0o700); err != nil {
 		return err
 	}
 	if _, err := room.initialize(); err != nil {
-		return err
-	}
-	atRoot, err := w.rootOfHooks()
-	if err != nil {
 		return err
 	}
 	for name, text := range atRoot {
@@ -272,7 +282,7 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 	ctx, stop := w.hooks.spend()
 	defer stop()
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
-	// No network is used while the lock is held, so what is not downloaded yet is not here.
+	// Another write may be waiting for this one, so no network is used, and what is not downloaded yet is not here.
 	const nowhere = "http://127.0.0.1:1"
 	// The configuration of git of the person changes the output that a hook reads, as with a color.ui that is always. The
 	// rules of gitleaks come only from the root, where the person is shown them.
