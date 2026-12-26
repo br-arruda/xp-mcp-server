@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/lock"
 )
 
@@ -155,7 +156,7 @@ func (w writer) checkPlanned(change Change, whole Change, seen remembered) error
 // the lock of its project is held.
 func (w writer) removeLeftChecks() error {
 	// Those of who has the lock of the records, which is this one now.
-	if err := errors.Join(os.RemoveAll(w.git(checkFolder)), os.RemoveAll(w.git(commitFolder))); err != nil {
+	if err := errors.Join(inuse.RemoveAll(w.git(checkFolder)), inuse.RemoveAll(w.git(commitFolder))); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(w.git())

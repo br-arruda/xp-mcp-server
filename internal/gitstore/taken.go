@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 )
 
 // textsAsCommitted answers what is in the folder of the files, given as git ls-files --stage tells of them, and only
@@ -102,7 +104,7 @@ func (w writer) taking(files map[string]content) (taker writer, done func(), err
 		}
 	}()
 	// Git is started in the folder of the records.
-	if err := errors.Join(os.RemoveAll(apart.root), os.MkdirAll(apart.Path(w.folder), 0o700)); err != nil {
+	if err := errors.Join(inuse.RemoveAll(apart.root), inuse.Refused(apart.root, os.MkdirAll(apart.Path(w.folder), 0o700))); err != nil {
 		return w, nothing, err
 	}
 	for file, c := range files {
@@ -123,7 +125,7 @@ func (w writer) lay(file string, c content) error {
 	}
 	target := w.Path(file)
 	if err := errors.Join(os.MkdirAll(w.Path(path.Dir(file)), 0o700), w.create(target, target, c)); err != nil || c.mode == link {
-		return err
+		return inuse.Refused(target, err)
 	}
 	// The index keeps the time, and by one that no file in the records has git compares what is there with what it took.
 	return os.Chtimes(target, time.Unix(1, 0), time.Unix(1, 0))
