@@ -397,3 +397,32 @@ func TestANumberThatAnInterruptedCommandChangedIsRefusedOnceWithTheNewOne(t *tes
 		})
 	}
 }
+
+func TestACreationWhoseExchangeBringsAnotherBacklogSaysHowToGoOn(t *testing.T) {
+	for _, format := range []string{"text", "json"} {
+		t.Run(format, func(t *testing.T) {
+			checkout, remote, on := hosts(t)
+			on("there")
+			mustRun(t, checkout, "create", "project", "feature-a")
+			gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/sample.git")
+			on("here")
+			gittest.AwayUntilTheNextCommit(t, remote)
+
+			stdout, stderr, status := runXP(t, checkout, "create", "project", "--output", format, "feature-b")
+
+			said := []string{strings.TrimPrefix(stderr, "xp: ")}
+			if format == "json" {
+				var project struct{ Remote struct{ Notices []string } }
+				if err := json.Unmarshal([]byte(stdout), &project); err != nil {
+					t.Fatal(err)
+				}
+				said = project.Remote.Notices
+			}
+			if status != 0 || len(said) != 1 || !strings.HasPrefix(said[0], `project "feature-a", in `) ||
+				!strings.Contains(said[0], `belongs to example.com/acme/sample, and the origin of this repository is work-alias/acme/sample, where xp created "feature-b"`) {
+				t.Errorf("exit status %d, printed %q, error output %q, want the project of the other host and the two addresses", status, stdout, stderr)
+			}
+			mustRun(t, checkout, "backlog")
+		})
+	}
+}

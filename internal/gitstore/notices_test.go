@@ -161,3 +161,31 @@ func copyFile(t *testing.T, from, to string) {
 		t.Error(err)
 	}
 }
+
+func TestAProjectThatMayBeASecondBacklogIsKeptWhileTheOtherNoticesAreToldAndForgotten(t *testing.T) {
+	here, _ := withSomethingToTell(t)
+	const project = "acme/repo/feature-b"
+	for range 2 {
+		if err := here.KeepMayBeSecond(project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	here.mustExchange(t)
+	checkUntold(t, here)
+	others := untold(t, here)
+	others.MayBeSecond = nil
+
+	if err := here.Told(others); err != nil {
+		t.Fatal(err)
+	}
+
+	if left := untold(t, here); !reflect.DeepEqual(left.MayBeSecond, []string{project}) || len(left.Started)+len(left.Renumbered) != 0 {
+		t.Errorf("Untold() = %+v, want only the project", left)
+	}
+	if err := here.Told(gitstore.Notices{MayBeSecond: []string{project}}); err != nil {
+		t.Fatal(err)
+	}
+	if left := untold(t, here); len(left.MayBeSecond) != 0 {
+		t.Errorf("Untold() = %+v, want nothing", left)
+	}
+}

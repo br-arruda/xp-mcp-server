@@ -24,7 +24,7 @@ The server only stores and serves records and refuses what breaks a rule of the 
 Treat a refusal as information about the state of the work, not as an obstacle to get around.
 A person may change the files by hand: "problems" in an answer says what has to be corrected in which file. ` +
 	`"already_started" in an answer says that what this host started is of another, which did it first, or was concluded by another meanwhile: stop, and tell the person. ` +
-	`When the records have a remote, "remote" in an answer says what waits to be sent and why, or which record took another number: ` +
+	`When the records have a remote, "remote" in an answer says what waits to be sent and why, which record took another number, or that a project created here may be a second backlog of its repository: ` +
 	`tell the person, and call sync_records when it says to run xp sync. ` +
 	`"reading_notices" says that another xp was writing, and which process it is, so the answer is what was last committed: tell the person, and read again before a change. ` +
 	`"program_notices" says that another git was found: tell the person, with the entry of the PATH that it names, if any, and choose only with their yes; or that the binary of this server is now another version: ` +

@@ -21,10 +21,13 @@ type Notices struct {
 	Join string `json:",omitempty"`
 	// A merge that a command opened and did not tell, which xp sync tells before it concludes it.
 	Merge *toSolve `json:",omitempty"`
+	// The projects created here, by their folder, whose repository may have another backlog under another host that was not
+	// here yet. They tell nothing until it is.
+	MayBeSecond []string `json:",omitempty"`
 }
 
 func (n Notices) isEmpty() bool {
-	return len(n.Renumbered)+len(n.Started) == 0 && !n.Created && n.Merge == nil
+	return len(n.Renumbered)+len(n.Started)+len(n.MayBeSecond) == 0 && !n.Created && n.Merge == nil
 }
 
 // Untold answers the notices that no command has given yet.
@@ -55,6 +58,7 @@ func (s Store) Told(told Notices) error {
 		}
 		untold.Renumbered = slices.DeleteFunc(untold.Renumbered, func(one Renumbered) bool { return slices.Contains(told.Renumbered, one) })
 		untold.Started = slices.DeleteFunc(untold.Started, func(one AlreadyStarted) bool { return slices.Contains(told.Started, one) })
+		untold.MayBeSecond = slices.DeleteFunc(untold.MayBeSecond, func(one string) bool { return slices.Contains(told.MayBeSecond, one) })
 		untold.Created = untold.Created && !told.Created
 		return w.leaveUntold(untold)
 	})
@@ -108,4 +112,16 @@ func (w writer) leaveToTell(found Notices) error {
 		}
 	}
 	return w.leave(noticesFile, untold)
+}
+
+func (s Store) KeepMayBeSecond(project string) error {
+	return s.locked(func(w writer) error {
+		// As in leaveToTell, a file that cannot be read stops nothing.
+		untold, _ := w.Untold()
+		if slices.Contains(untold.MayBeSecond, project) {
+			return nil
+		}
+		untold.MayBeSecond = append(untold.MayBeSecond, project)
+		return w.leave(noticesFile, untold)
+	})
 }

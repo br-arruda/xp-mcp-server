@@ -335,6 +335,8 @@ xp: 1 commit waits here to go to the remote: ...
 
 - **An item is in progress on the other machine.** The backlog shows where, and a second start is refused: agree with who has it, or run `xp status --take-over <number> in_progress`.
 
+- **A project was created before the records of the same repository under another host arrived**, as with no network, from a clone by an SSH alias. `xp` names both once, for you to say whether they are one repository, and how to go on.
+
 - **The history of the remote was rewritten.** `xp` neither joins nor sends, and prints the choices.
 
 **Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and says to remove it; removing it there removes it on every machine. Version 0.5.0 does not see the bugs, says nothing of them, and gives their numbers again to new items; it also takes `blocked` for a mistake, as the field `code` above. So update `xp` on every machine before the first bug or the first block is written on any of them. When an old one gave a number again, `xp check` names the two files; give the newer one a number that no item has by renaming its file, as `S004.md` to `S007.md`, and change the `depends_on` that meant it.

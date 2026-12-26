@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,12 +72,16 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		}
 		w.keep(looked, out)
 	}
-	if !request.Separate {
-		if err := w.refuseSecondBacklog(); err != nil {
-			return Project{}, err
-		}
+	var err error
+	if request.Separate {
+		err = w.forgetSecondBacklogs()
+	} else {
+		err = w.refuseSecondBacklog(label)
 	}
-	err := w.storeOf(label).Write(label, func(tree fs.FS) (gitstore.Change, error) {
+	if err != nil {
+		return Project{}, err
+	}
+	err = w.storeOf(label).Write(label, func(tree fs.FS) (gitstore.Change, error) {
 		if isProject(tree, label) {
 			return gitstore.Change{}, w.checkBelongs(records.ReadProject(tree, label))
 		}
@@ -123,10 +129,8 @@ func (w Workspace) projectsIn(places []config.Place) ([]records.Project, error) 
 	var projects []records.Project
 	for _, place := range places {
 		err := w.toRead(place).Read(func(tree fs.FS) error {
-			found, err := listProjects(tree)
-			projects = append(projects, slices.DeleteFunc(found, func(project records.Project) bool {
-				return w.config.Of(w.name(), project.Label) != place
-			})...)
+			found, err := w.projectsOf(place, tree)
+			projects = append(projects, found...)
 			return err
 		})
 		if err != nil {
@@ -135,6 +139,22 @@ func (w Workspace) projectsIn(places []config.Place) ([]records.Project, error) 
 	}
 	slices.SortFunc(projects, func(a, b records.Project) int { return strings.Compare(a.Label, b.Label) })
 	return projects, nil
+}
+
+func (w Workspace) projectsOf(place config.Place, tree fs.FS) ([]records.Project, error) {
+	found, err := listProjects(tree)
+	return slices.DeleteFunc(found, func(project records.Project) bool { return w.config.Of(w.name(), project.Label) != place }), err
+}
+
+// projectsNow takes no lock, so that a notice makes no command wait for a write in course, nor say that there is one. What
+// it does not see now is seen by the next command.
+func (w Workspace) projectsNow() []records.Project {
+	var projects []records.Project
+	for _, place := range w.placesOf("") {
+		found, _ := w.projectsOf(place, os.DirFS(w.storeIn(place).Path()))
+		projects = append(projects, found...)
+	}
+	return projects
 }
 
 // The folder may hold what earlier versions left, so a folder is a project only with its file.
@@ -227,16 +247,21 @@ func (w Workspace) refuseWithoutProject(places []config.Place, others []records.
 	return noProject{fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)}
 }
 
-func (w Workspace) refuseSecondBacklog() error {
+func (w Workspace) refuseSecondBacklog(label string) error {
 	projects, err := w.projectsIn(w.placesOf(""))
 	if err != nil {
 		return err
 	}
 	belongs := func(project records.Project) bool { return w.checkBelongs(project) == nil }
-	if slices.ContainsFunc(projects, belongs) || !slices.ContainsFunc(projects, w.isUnderAnotherHost) {
+	isIt := func(project records.Project) bool { return project.Label == label }
+	switch {
+	case slices.ContainsFunc(projects, w.isUnderAnotherHost) && !slices.ContainsFunc(projects, belongs):
+		return w.refuseUnderAnotherHost(projects)
+	case slices.ContainsFunc(projects, w.isUnderAnotherHost), slices.ContainsFunc(projects, isIt):
 		return nil
 	}
-	return w.refuseUnderAnotherHost(projects)
+	// The other backlog may be on the way. Kept after the project is created, it would be lost with a command that is interrupted.
+	return w.storeOf(label).KeepMayBeSecond(w.name() + "/" + label)
 }
 
 func (w Workspace) isUnderAnotherHost(project records.Project) bool {
@@ -245,19 +270,65 @@ func (w Workspace) isUnderAnotherHost(project records.Project) bool {
 }
 
 func (w Workspace) refuseUnderAnotherHost(projects []records.Project) error {
+	return OfAnotherRepository{ArgumentError{
+		Before:   w.describeUnderAnotherHost(projects) + ". " + askWhetherOne + goOnWithIt + ". If they are not, create a project with ",
+		Argument: "separate", After: " and another label",
+	}}
+}
+
+const (
+	askWhetherOne = "Ask the person whether they are one repository, as when a host is an SSH alias. If they are, "
+	goOnWithIt    = "give origin, with git remote set-url, an address with the host of the project, " +
+		"or keep it and take the line repository out of that project.md, so that any host finds it"
+)
+
+func (w Workspace) describeUnderAnotherHost(projects []records.Project) string {
 	var found []string
 	for _, project := range projects {
 		if w.isUnderAnotherHost(project) {
 			found = append(found, fmt.Sprintf("project %q, in %s, belongs to %s", project.Label, w.pathOf(project.Path), project.Settings.Repository))
 		}
 	}
-	return OfAnotherRepository{ArgumentError{
-		Before: strings.Join(found, "; ") + ", and the origin of this repository is " + w.identity() +
-			". Ask the person whether they are one repository, as when a host is an SSH alias. If they are, give origin, with git remote set-url, " +
-			"an address with the host of the project, or keep it and take the line repository out of that project.md, so that any host finds it. " +
-			"If they are not, create a project with ",
-		Argument: "separate", After: " and another label",
-	}}
+	return strings.Join(found, "; ") + ", and the origin of this repository is " + w.identity()
+}
+
+// keptAsSecond answers the projects of this repository that are kept, in a place, as what may be a second backlog.
+func (w Workspace) keptAsSecond(place config.Place) []string {
+	untold, _ := w.storeIn(place).Untold()
+	return slices.DeleteFunc(untold.MayBeSecond, func(project string) bool { return path.Dir(project) != w.name() })
+}
+
+// forgetSecondBacklogs is for when the person says that the repository is apart from the one under the other host.
+func (w Workspace) forgetSecondBacklogs() error {
+	var failed []error
+	for _, place := range w.placesOf("") {
+		failed = append(failed, w.storeIn(place).Told(gitstore.Notices{MayBeSecond: w.keptAsSecond(place)}))
+	}
+	return errors.Join(failed...)
+}
+
+// saySecondBacklogs says of what was created here that the same repository has records under another host, once they are here too.
+func (w Workspace) saySecondBacklogs(place config.Place) []said {
+	kept := w.keptAsSecond(place)
+	if len(kept) == 0 {
+		return nil
+	}
+	projects := w.projectsNow()
+	var labels, told []string
+	for _, project := range projects {
+		if one := w.name() + "/" + project.Label; slices.Contains(kept, one) && w.checkBelongs(project) == nil {
+			labels, told = append(labels, project.Label), append(told, one)
+		}
+	}
+	if len(labels) == 0 || !slices.ContainsFunc(projects, w.isUnderAnotherHost) {
+		return nil
+	}
+	given := w.exchanges.given[place]
+	given.MayBeSecond = told
+	w.exchanges.given[place] = given
+	return []said{{text: w.describeUnderAnotherHost(projects) + ", where xp created " + quoted(labels) + " without those records. " + askWhetherOne +
+		"it has two backlogs, which xp cannot join: the person chooses the project to go on with, and what only the other has is written in it again. " +
+		"On each machine where origin has another host than that project, " + goOnWithIt + ". If they are not, there is nothing to do"}}
 }
 
 func quoted(labels []string) string {

@@ -176,6 +176,7 @@ func (w Workspace) Remote() *Remote {
 	}
 	remote.said = w.sayRenumbered(remote.Renumbered)
 	for _, place := range w.exchanges.places {
+		remote.said = append(remote.said, w.saySecondBacklogs(place)...)
 		out := w.exchanges.last[place]
 		remote.Waiting += out.Waiting
 		if text := waits(out); text != "" {
@@ -328,7 +329,7 @@ func (w Workspace) Sync() (Synced, error) {
 		synced.Conflicts = append(synced.Conflicts, out.Conflicts...)
 		synced.Waiting += out.Waiting
 		synced.Renumbered = append(synced.Renumbered, renumbered...)
-		synced.said = append(append(synced.said, w.sayRenumbered(renumbered)...), whatWasDone(out)...)
+		synced.said = slices.Concat(synced.said, w.sayRenumbered(renumbered), whatWasDone(out), w.saySecondBacklogs(place))
 		if text := waits(out); text != "" && len(out.Conflicts) > 0 {
 			synced.said = append(synced.said, said{text: text})
 		} else if text != "" {
