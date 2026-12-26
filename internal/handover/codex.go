@@ -83,23 +83,40 @@ func (c codexConfig) trusts(repository string) bool {
 	return false
 }
 
-// mainCheckoutOf answers nothing for a checkout that is not a worktree made by git worktree add.
+// mainCheckoutOf answers nothing for a checkout that is not a worktree, or that its main checkout does not know at the
+// place where it is, as Codex does: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/git-utils/src/trust.rs
 func mainCheckoutOf(checkout string) string {
-	content, err := os.ReadFile(filepath.Join(checkout, ".git"))
-	folder, isLinked := strings.CutPrefix(strings.TrimSpace(string(content)), "gitdir:")
-	if err != nil || !isLinked {
+	folder := pathIn(filepath.Join(checkout, ".git"), "gitdir:")
+	back, common := pathIn(filepath.Join(folder, "gitdir"), ""), pathIn(filepath.Join(folder, "commondir"), "")
+	if folder == "" || back == "" || common == "" {
 		return ""
-	}
-	folder = filepath.FromSlash(strings.TrimSpace(folder))
-	if !filepath.IsAbs(folder) {
-		folder = filepath.Join(checkout, folder)
 	}
 	worktrees := filepath.Dir(folder)
-	common := filepath.Dir(worktrees)
-	if filepath.Base(worktrees) != "worktrees" || filepath.Base(common) != ".git" {
+	isKnown := filepath.Base(worktrees) == "worktrees" && samePath(common, filepath.Dir(worktrees)) &&
+		filepath.Base(back) == ".git" && samePath(filepath.Dir(back), checkout)
+	main := filepath.Dir(filepath.Dir(worktrees))
+	git := filepath.Join(main, ".git")
+	if elsewhere := pathIn(git, "gitdir:"); elsewhere != "" {
+		git = elsewhere
+	}
+	if !isKnown || !samePath(git, common) {
 		return ""
 	}
-	return resolved(filepath.Dir(common))
+	return resolved(main)
+}
+
+// pathIn answers the path that a file of git holds after the prefix, or nothing when it holds none.
+func pathIn(file, prefix string) string {
+	content, err := os.ReadFile(file)
+	path, isThere := strings.CutPrefix(strings.TrimSpace(string(content)), prefix)
+	path = filepath.FromSlash(strings.TrimSpace(path))
+	if err != nil || !isThere || path == "" {
+		return ""
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(file), path)
+	}
+	return filepath.Clean(path)
 }
 
 type codexServers map[string]codexServer

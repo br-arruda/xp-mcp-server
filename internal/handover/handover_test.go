@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/handover"
 	"github.com/br-arruda/xp-mcp-server/internal/shell"
 	"github.com/br-arruda/xp-mcp-server/internal/system"
@@ -431,25 +432,58 @@ func TestTheTrustOfCodexIsOfThePathWithNoLinkAsCodexComparesIt(t *testing.T) {
 }
 
 func TestTheTrustOfCodexInTheMainCheckoutIsOfItsWorktreesTooUnlessTheyHaveTheirOwn(t *testing.T) {
-	for name, pathOf := range map[string]func(worktree, main string) string{
-		"whole":    func(_, main string) string { return main },
-		"relative": func(worktree, main string) string { return relative(t, worktree, main) },
+	for name, made := range map[string]func(t *testing.T) (main, worktree string){
+		"as git makes it": aWorktree,
+		"with a relative path": func(t *testing.T) (main, worktree string) {
+			main, worktree = aWorktree(t)
+			write(t, filepath.Join(worktree, ".git"), "gitdir: "+filepath.ToSlash(relative(t, worktree, filepath.Join(main, ".git", "worktrees", "tree")))+"\n")
+			return main, worktree
+		},
+		"of a bare repository inside the main folder": func(t *testing.T) (main, worktree string) {
+			main = t.TempDir()
+			gittest.Git(t, "", "clone", "--quiet", "--bare", gittest.NewCheckout(t, ""), filepath.Join(main, ".bare"))
+			write(t, filepath.Join(main, ".git"), "gitdir: ./.bare\n")
+			worktree = filepath.Join(main, "tree")
+			gittest.Git(t, main, "worktree", "add", "--quiet", "-b", "tree", worktree)
+			return main, worktree
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			gittest.IsolateFromTheUser(t)
 			machine := aMachine(t, "codex")
-			main := t.TempDir()
+			main, worktree := made(t)
+			machine.Repository = worktree
 			ofThePerson := filepath.Join(machine.Home, ".codex", "config.toml")
-			write(t, filepath.Join(main, ".git", "worktrees", "a", "commondir"), "../..\n")
-			write(t, filepath.Join(machine.Repository, ".git"), "gitdir: "+filepath.ToSlash(filepath.Join(pathOf(machine.Repository, main), ".git", "worktrees", "a"))+"\n")
-			write(t, filepath.Join(machine.Repository, ".codex", "config.toml"), serverOfCodex)
+			write(t, filepath.Join(worktree, ".codex", "config.toml"), serverOfCodex)
 
 			write(t, ofThePerson, trusted(t, main))
 			checkSteps(t, machine)
 
-			write(t, ofThePerson, trusted(t, main)+strings.Replace(trusted(t, machine.Repository), `"trusted"`, `"untrusted"`, 1))
+			write(t, ofThePerson, trusted(t, main)+strings.Replace(trusted(t, worktree), `"trusted"`, `"untrusted"`, 1))
 			checkSteps(t, machine, missing("register xp in Codex", codexCommand))
 		})
 	}
+}
+
+func TestTheTrustOfCodexInTheMainCheckoutIsNotOfAWorktreeThatWasMovedByHand(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	machine := aMachine(t, "codex")
+	main, worktree := aWorktree(t)
+	machine.Repository = worktree + "-moved"
+	if err := os.Rename(worktree, machine.Repository); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(machine.Home, ".codex", "config.toml"), trusted(t, main))
+	write(t, filepath.Join(machine.Repository, ".codex", "config.toml"), serverOfCodex)
+
+	checkSteps(t, machine, missing("register xp in Codex", codexCommand))
+}
+
+func aWorktree(t *testing.T) (main, worktree string) {
+	t.Helper()
+	main, worktree = gittest.NewCheckout(t, ""), filepath.Join(t.TempDir(), "tree")
+	gittest.Git(t, main, "worktree", "add", "--quiet", worktree)
+	return main, worktree
 }
 
 func relative(t *testing.T, from, to string) string {
