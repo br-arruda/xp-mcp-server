@@ -46,8 +46,8 @@ jobs:
             pkg:golang/github.com/modelcontextprotocol/go-sdk,
             pkg:githubactions/SonarSource/sonarqube-auth-action,
             pkg:githubactions/SonarSource/sonarqube-scan-action
-          base-ref: 4006ac7709d3982fbfac064f0641a0ae0701bf1f
-          head-ref: d93053d23be461ce879bb2c5caee35d6270cae8e
+          base-ref: 2cfcbe3241804991f6fd0e7c31220d8c0e29f541
+          head-ref: a231c11bc1ae713d19f696e6df75f20f72b794f8
       - run: echo "the check answered ${{ steps.review.outcome }}"; test "${{ steps.review.outcome }}" = failure
   secret:
     runs-on: ubuntu-latest
