@@ -285,7 +285,6 @@ func (w writer) runHooks(files []checked, skip ...string) error {
 }
 
 func (w writer) runHooksOnce(skip []string) ([]failure, error) {
-	isFirst := !w.hooks.used
 	ctx, stop := w.hooks.spend()
 	defer stop()
 	cmd := program.Command(ctx, program.PreCommit, "run", "--color=never")
@@ -304,11 +303,8 @@ func (w writer) runHooksOnce(skip []string) ([]failure, error) {
 	if err == nil {
 		return nil, nil
 	}
-	if ctx.Err() != nil && !isFirst {
-		return nil, couldNotRun(fmt.Sprintf("pre-commit ended each time before, and this time did not end in what was left of the %v that all the times have together; try again first, since a busy machine makes them slower", hooksLimit))
-	}
 	if ctx.Err() != nil {
-		return nil, couldNotRun(fmt.Sprintf("pre-commit did not end in the %v that a write has for all of it; try again first, since the first run after a download is slower", hooksLimit))
+		return nil, Unable{fmt.Sprintf("the hooks did not end in the %v that they have, so nothing was written; the machine may be busy, so try again", hooksLimit)}
 	}
 	if _, ran := errors.AsType[*exec.ExitError](err); !ran {
 		return nil, couldNotRun(err.Error() + "; pre-commit is installed as https://pre-commit.com/#install says")
