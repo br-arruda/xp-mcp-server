@@ -368,7 +368,7 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 }
 
 type priorityArguments struct {
-	Priority  string   `json:"priority,omitempty" jsonschema:"insane, high, normal or low; without it, normal"`
+	Priority  string   `json:"priority,omitempty" jsonschema:"insane, high, normal, low or lowest; without it, normal"`
 	DependsOn []number `json:"depends_on,omitempty" jsonschema:"numbers of the items of the project, in any iteration, that have to be done before this one"`
 }
 
@@ -540,7 +540,7 @@ type changeItemArguments struct {
 	Points             *int     `json:"points,omitempty" jsonschema:"of a story: the new estimate; 0 takes it away"`
 	TimeBox            *string  `json:"time_box,omitempty" jsonschema:"of a spike: the new time box"`
 	Code               *string  `json:"code,omitempty" jsonschema:"of a spike: where its code is in the repository of the code, <branch>@<commit> or <branch>@<commit>:<folder>; empty takes it away"`
-	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, insane, high, normal or low; empty takes it away, which is normal"`
+	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, insane, high, normal, low or lowest; empty takes it away, which is normal"`
 	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the items that have to be done before this one, in place of the ones it has; an empty list takes them away"`
 	Blocked            *string  `json:"blocked,omitempty" jsonschema:"why it waits for something outside the backlog, as a person, a machine or a service; what waits for an item has depends_on. Empty takes the block away, only with the yes of the person"`
 	Theme              *string  `json:"theme,omitempty" jsonschema:"the new theme; empty takes it away"`

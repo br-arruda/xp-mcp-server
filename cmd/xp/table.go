@@ -293,6 +293,8 @@ func styleOf(column, cell string) lipgloss.Style {
 			return style.Foreground(lipgloss.Yellow)
 		case "low", "done", "discarded":
 			return style.Faint(true)
+		case "lowest":
+			return style.Faint(true).Italic(true)
 		}
 	}
 	return style

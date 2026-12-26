@@ -12,7 +12,8 @@ const (
 	stateBlocked = "blocked"
 	stateWaiting = "waiting"
 
-	lowPriority = "low"
+	lowPriority    = "low"
+	lowestPriority = "lowest"
 )
 
 // NormalPriority is the one of an item that says none.
@@ -20,7 +21,7 @@ const NormalPriority = "normal"
 
 // Priorities and States are in the order in which a list has them.
 var (
-	Priorities = []string{"insane", "high", NormalPriority, lowPriority}
+	Priorities = []string{"insane", "high", NormalPriority, lowPriority, lowestPriority}
 	States     = []string{statusInProgress, stateReady, stateBlocked, stateWaiting, "", statusDone, statusDiscarded}
 )
 

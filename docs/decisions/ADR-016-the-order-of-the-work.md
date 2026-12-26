@@ -18,7 +18,7 @@ The question is: **what says which item comes first?**
 
 ## Decision
 
-An item has a priority (insane, high, normal or low) and the numbers of the items that it depends on. From these xp says what is in progress, what is ready, what is blocked and what waits, and names the next one to take. The iterations come in their order. Inside each group of an iteration the order is by priority and then by number, and what waits comes after what it needs.
+An item has a priority (insane, high, normal, low or lowest) and the numbers of the items that it depends on. From these xp says what is in progress, what is ready, what is blocked and what waits, and names the next one to take. The iterations come in their order. Inside each group of an iteration the order is by priority and then by number, and what waits comes after what it needs.
 
 **A bug comes before all the rest.** A defect is solved before the work goes on, so an open bug of any iteration is the next one, also over what is in progress. What it interrupts is named when it starts, and again when it ends, to be resumed.
 
@@ -39,4 +39,4 @@ An item has a priority (insane, high, normal or low) and the numbers of the item
 
 - **2026-12-17:** the bugs come first, and a blocked item is never the next.
 - **2026-12-23:** a decision of its own, taken out of ADR-004.
-- **2026-12-25:** insane comes above high, for what the user wants before everything else.
+- **2026-12-25:** insane comes above high, for what the user wants before everything else, and lowest below low, for what can wait for all the rest.

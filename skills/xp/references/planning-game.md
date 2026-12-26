@@ -23,7 +23,7 @@ Group by **cohesion of purpose**, not by quantity (Infra, Auth, Core, UI, Integr
 
 The server computes the order from two things, which you set **with the user**:
 
-- **Priority:** `insane`, `high`, `normal` or `low`, by business value. Propose one for each item with its reason, and confirm it. Most items are `normal`. `insane` comes before `high`, and is only what the user says: never propose it. Never set or change one with no yes.
+- **Priority:** `insane`, `high`, `normal`, `low` or `lowest`, by business value. Propose one for each item with its reason, and confirm it. Most items are `normal`. `insane` comes before `high`, and `lowest` after `low`; both are only what the user says: never propose one. Never set or change one with no yes.
 - **Dependencies:** what has to be done before. Propose only what is true of the work ("the sign-out needs the session that the sign-in creates"), not a preference of order: that is a priority. A story depends on the spike whose findings it uses.
 
 `read_iteration` answers `proposals`, the doubts about what is already open. Show each to the client with your proposal, and change only with their yes.

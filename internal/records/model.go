@@ -71,7 +71,7 @@ type modelChange struct {
 
 var modelChanges = []modelChange{
 	{version: 2, isUsedBy: func(item Item) bool { return item.Type == bug || item.Blocked != "" || len(item.Tags) > 0 }},
-	{version: 3, isUsedBy: func(item Item) bool { return item.Priority == insane }},
+	{version: 3, isUsedBy: func(item Item) bool { return item.Priority == insane || item.Priority == lowest }},
 }
 
 // ModelOf answers the last version of the model whose news one of the items uses.

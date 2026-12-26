@@ -62,6 +62,13 @@ func TestInsaneComesBeforeHighAndIsTheNext(t *testing.T) {
 	}
 }
 
+func TestLowestComesAfterLow(t *testing.T) {
+	workspace := newProject(t)
+	createStories(t, workspace, "1", "lowest", "low", "")
+
+	checkOrder(t, workspace, "3, 2, 1", "")
+}
+
 func TestAnItemThatWaitsComesAfterThoseItWaitsForWhateverTheirPriorities(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "2", "")

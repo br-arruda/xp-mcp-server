@@ -160,7 +160,7 @@ func movesBetween(item, needed records.Item) string {
 // comes before all the rest.
 func (j *judgement) judgeStay(item records.Item) {
 	isNeeded := slices.ContainsFunc(j.open, func(other int) bool { return j.waits[other][item.Number] })
-	if item.Type != bugType && priorityOf(item) == lowPriority && item.Status == statusPending && !isNeeded {
-		j.propose([]int{item.Number}, "%d is low, and nothing open depends on it; it may leave iteration %d", item.Number, item.Iteration)
+	if item.Type != bugType && slices.Contains([]string{lowPriority, lowestPriority}, priorityOf(item)) && item.Status == statusPending && !isNeeded {
+		j.propose([]int{item.Number}, "%d is %s, and nothing open depends on it; it may leave iteration %d", item.Number, priorityOf(item), item.Iteration)
 	}
 }

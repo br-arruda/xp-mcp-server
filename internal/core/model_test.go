@@ -35,6 +35,9 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 		"insane": func(t *testing.T, workspace core.Workspace) {
 			_, _ = changeFields(workspace, t, "1", map[string]any{"priority": "insane"})
 		},
+		"lowest": func(t *testing.T, workspace core.Workspace) {
+			_, _ = changeFields(workspace, t, "1", map[string]any{"priority": "lowest"})
+		},
 		"a bug": func(t *testing.T, workspace core.Workspace) { createBug(t, workspace, core.NewItem{Iteration: "1"}) },
 		"a tag": func(t *testing.T, workspace core.Workspace) {
 			_, _ = changeFields(workspace, t, "1", map[string]any{"tags": []string{"cli"}})
@@ -51,7 +54,7 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 			use(t, workspace)
 
 			want := "2\nxp 0.9.0\n"
-			if name == "insane" {
+			if name == "insane" || name == "lowest" {
 				want = "3\nxp 0.9.0\n"
 			}
 			if got := modelHere(t); got != want || !lastCommitHas(t, records.ModelFile) {
