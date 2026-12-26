@@ -36,7 +36,7 @@ The cleaning that git decides on after a write is started after the lock was giv
 
 Each system publishes the name of the processes that run, the number of each and the number of the one that started it:
 
-- On Linux `/proc/<number>/stat` has them, and `/proc` also says where each git works: one is at work in the repository when its folder, its arguments or its variables are there.
+- On Linux `/proc/<number>/stat` has them, and `/proc` also says where each git works: one is at work in the repository when its folder, its arguments or its variables are there, and not in a folder whose name only starts the same.
 - On macOS `ps` lists them, and does not say where a git works, so any that runs counts.
 - On Windows a snapshot of the system (`CreateToolhelp32Snapshot`) lists them and nothing else, so there too any `git.exe` that runs counts; `ps` is neither called nor asked about there.
 
@@ -44,7 +44,7 @@ When no such git runs, a lock is of a git that was killed and is taken away. Whe
 
 Linux and macOS give a process whose starter ended to process 1, which in a container may be the very one that started it, so of such a git the refusal says both. Linux may give it to another process that asked for that, such as the `systemd` of the person, and then that one is named.
 
-Linux hides where the git of another user works. So there a lock of less than 2 seconds is left, and the write refused, also when no git is found at the end of the wait.
+Linux hides where the git of another user works, and a git may begin after the list was made. So on Linux and macOS a lock of less than 2 seconds is left, and the write refused, also when no git is found at the end of the wait.
 
 xp waits for another git at work in the repository, and removes only a lock that no living git holds. During a merge, a cherry-pick or a rebase no record is written, and xp says how to go on; `xp sync` concludes a merge that is open.
 

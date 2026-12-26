@@ -118,3 +118,6 @@ func DenyTheNextLook(t *testing.T, file string) (denied func() bool) {
 	})
 	return func() bool { return isDenied }
 }
+
+// Names tells whether what a process was started with names the folder.
+func Names(text, folder string) bool { return names([]byte(text), folder) }

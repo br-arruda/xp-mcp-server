@@ -117,8 +117,9 @@ func (s Store) gitAtWork(locks []string) error {
 	}
 	held, knowsWhere := strings.Join(locks, ", "), saysWhereAGitWorks()
 	if len(gits) == 0 {
-		// The system hides where the git of another user works, and a lock that was just taken may be of one.
-		if knowsWhere && slices.ContainsFunc(locks, isRecent) {
+		// A lock that was just taken may be of a git that began since the list was made, or of one of another user, of
+		// which Linux hides where it works.
+		if !system.Windows() && slices.ContainsFunc(locks, isRecent) {
 			return fmt.Errorf("another git, which xp does not find among the programs that run, was just at work in %s and "+
 				"holds %s, so nothing was changed; try again once it ends", s.root, held)
 		}
@@ -218,5 +219,25 @@ func worksIn(git process, root string) bool {
 	arguments, _ := os.ReadFile(filepath.Join(at, "cmdline"))
 	variables, _ := os.ReadFile(filepath.Join(at, "environ"))
 	return folder == root || strings.HasPrefix(folder, root+"/") ||
-		bytes.Contains(arguments, []byte(root)) || bytes.Contains(variables, []byte(root))
+		names(arguments, root) || names(variables, root)
+}
+
+// names tells whether the text has the path of the folder, and not only as a part of the path of another. Any letter that
+// is not usual in a name ends a path, since a git that is missed would lose its lock.
+func names(text []byte, folder string) bool {
+	for {
+		at := bytes.Index(text, []byte(folder))
+		if at < 0 {
+			return false
+		}
+		end := at + len(folder)
+		if (at == 0 || !isOfAName(text[at-1])) && (end == len(text) || !isOfAName(text[end])) {
+			return true
+		}
+		text = text[end:]
+	}
+}
+
+func isOfAName(letter byte) bool {
+	return letter >= 0x80 || letter >= '0' && letter <= '9' || letter|0x20 >= 'a' && letter|0x20 <= 'z' || strings.IndexByte("-_.+~@%#", letter) >= 0
 }
