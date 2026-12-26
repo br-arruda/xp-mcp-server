@@ -191,7 +191,8 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 	if len(rows) == 0 {
 		writeNothingToList(&out, noun)
 	} else {
-		out.table(withTagsIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows))
+		headers, rows := withLinesIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
+		out.table(withTagsIfAny(items.Items, headers, rows))
 	}
 	writeBlocked(&out, linesOf(items.Items))
 	writeProblems(&out, items.Problems)

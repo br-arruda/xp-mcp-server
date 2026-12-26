@@ -27,7 +27,7 @@ What a command that reads prints as text is markdown, with style at a terminal (
 
 - The text of a record goes as it is in the file. A title, or another text of one line, is escaped when it has a mark that markdown would take; its code and its addresses stay.
 - On Windows a terminal is a console that obeys the sequences of a style. xp turns that on in the console that has it off, as the one before Windows Terminal, and leaves it on. A `TERM` of `dumb` is of no style on any system. `colorprofile` takes the number of colors there from the version of Windows.
-- In a table of items only the title shrinks, to 24 columns. With less room come the short headers, then no lines between the columns, and then each row as `COLUMN: value`, so that no column is cut.
+- In a table of items only the title shrinks, and the line of a search with it, each to 24 columns. With less room come the short headers, then no lines between the columns, and then each row as `COLUMN: value`, so that no column is cut.
 - What is seen is what a reader of markdown shows: escapes and entities are resolved in a text, and not inside a code.
 - The places of the criteria in `list criteria` are written out and not a numbered list, because markdown counts the items by itself.
 
@@ -37,7 +37,7 @@ A code has the colors of its language only when the background is known: by `XP_
 
 ## The tables in CSV and TSV
 
-`backlog` and the lists of projects, iterations and items are also answered with `--output csv` or `tsv` ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)).
+`backlog`, `search` and the lists of projects, iterations and items are also answered with `--output csv` or `tsv` ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)).
 
 - The columns have the names of the JSON and are always the same, also when empty. `backlog` is one table, with `iteration` a column and the group of the JSON in `state`, `unknown_status` too, whose `status` is empty; it fills in the type, the priority and the status that the JSON leaves out. Its items stay by iteration, and `--sort` sorts inside each, as in the other formats. `next`, the validations that wait and the iterations with no open item have no row.
 - The numbers of `needs` have a space between them, which needs no quotes in either; with a comma a spreadsheet may read a decimal number.

@@ -41,6 +41,7 @@ After creating a project, before any other decision, follow "Whether the project
 ## Reading
 
 - `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its items under `in_progress`, `ready`, `blocked` and `waiting`, in the order in which they are to be done, the bugs first. `needs` has what an item waits for. With no `next`, nothing can be taken now: say why. `waiting_validations` counts the criteria that only the user can validate; `criteria: client` lists them, and `all` every criterion not met.
+- `search_items` finds the open items that have all the words given, or, with `status: all`, the closed ones too, each with the line where a word was found. To find an item, use it before you read the whole backlog. When `cut` says that there were more, narrow the search as it says.
 - `read_item` brings the fields and the needed sections of one item, with its `version`. Read only the item you will work on.
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`, what goes in sequence and what can go in parallel. `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.

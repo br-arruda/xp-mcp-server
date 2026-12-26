@@ -694,6 +694,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"create", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"list", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"close", "--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
+		{[]string{"search", "--help"}, "usage: xp search [flags] <words>\n", []string{"-project", "-output", "-status", "-type", "-tag"}},
 		{[]string{"list", "projects", "--help"}, "usage: xp list projects [flags]\n", []string{"-output"}},
 		{[]string{"list", "iterations", "--help"}, "usage: xp list iterations [flags]\n", []string{"-project", "-output", "-status"}},
 		{[]string{"list", "items", "--help"}, "usage: xp list items [flags]\n", []string{"-project", "-output", "-iteration", "-status", "-deleted"}},

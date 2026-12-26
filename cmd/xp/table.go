@@ -174,6 +174,7 @@ const (
 	estimateHeader = "ESTIMATE"
 	createdHeader  = "CREATED"
 	titleHeader    = "TITLE"
+	lineHeader     = "LINE"
 )
 
 func (g grid) widest(column int) int {
@@ -184,7 +185,7 @@ func (g grid) widest(column int) int {
 	return widest
 }
 
-// fit answers the widths of the columns. Only the titles shrink, or, in a table with none, the widest columns; when they
+// fit answers the widths of the columns. Only the titles shrink, and the lines of a search, or, in a table with none, the widest columns; when they
 // would be too narrow to read, or an address would be broken, the table does not fit.
 func (g grid) fit(width, between int) (sizes []int, fits bool) {
 	least := make([]int, len(g.headers))
@@ -194,7 +195,7 @@ func (g grid) fit(width, between int) (sizes []int, fits bool) {
 		size := g.widest(n)
 		sizes, least[n] = append(sizes, size), size
 		total += size
-		if header == titleHeader {
+		if header == titleHeader || header == lineHeader {
 			least[n] = min(size, max(24, g.widestWhole(n)))
 		} else if !hasTitle {
 			least[n] = min(size, max(12, lipgloss.Width(header), g.widestWhole(n)))

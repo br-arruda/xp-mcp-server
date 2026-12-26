@@ -27,7 +27,7 @@ A flag is given only once, except --acceptance-criteria, --uncertainties, --tag 
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
 it is the markdown itself. XP_STYLE=dark, light or none gives the background for the colors of a code.
 With --output json or yaml it is for a program, and so are the backlog and the lists of
-projects, iterations and items with csv or tsv.
+projects, iterations and items, and a search, with csv or tsv.
 
   mcp                                    start the MCP server over standard input and output
   backlog                                print the open backlog of the project
@@ -36,6 +36,7 @@ projects, iterations and items with csv or tsv.
   list iterations                        list the iterations of the project, open and closed
   list items|stories|spikes|bugs         list the stories, spikes and bugs of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
   list criteria                          list the acceptance criteria not met of the open stories and bugs, by iteration, and in each first those that hold back the most open items
+  search                                 list the open stories, spikes and bugs that have all the words given, in any field or text, whatever the case and the accents, with the line where one was found
   show [story|spike|bug]                 print a story, a spike or a bug whole, or only the sections that --only names
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
   show settings                          print where the records and each artifact of the project live, the language of the records, their sections, the programs that xp calls and the editor that it opens
@@ -88,6 +89,7 @@ var subcommands = map[string]subcommand{
 	"backlog": printBacklog,
 	"check":   checkRecords,
 	"list":    list,
+	"search":  search,
 	"show":    showItem,
 	"create":  create,
 	"edit":    editItem,

@@ -13,7 +13,7 @@ The first word is the priority only when it is exactly `high` or `low`; then it 
 
 ## Before writing
 
-1. Call `read_backlog` of the MCP server `xp`: it names the open iterations and shows what is already there. When an item already asks for the idea, write nothing and answer with that item.
+1. Call `search_items` of the MCP server `xp`, once for each way to say the idea, with one or two `words` of it. When an item already asks for the idea, write nothing and answer with that item. Then call `read_backlog`, which names the open iterations.
 2. Call `read_settings`: the language of the records, and where the decisions of the project live. Read the decisions that touch the idea.
 3. Look for the distinct ways to solve the problem. When the decisions point to one, write the item with it and the reasoning of why, and ask nothing.
 4. Otherwise ask at most 3 questions, in one prompt of options of the assistant, each with "I do not know" among its options; where there is no such prompt, as a numbered list in the text, with the options lettered. "I do not know" leads to another way, or to another question that helps to answer the first, within the same 3.
