@@ -332,7 +332,8 @@ func (w Workspace) saySecondBacklogs(place config.Place) []said {
 	w.exchanges.given[place] = given
 	return []said{{text: w.describeUnderAnotherHost(projects) + ", where xp created " + quoted(labels) + " without those records. " + askWhetherOne +
 		"it has two backlogs, which xp cannot join: the person chooses the project to go on with, and what only the other has is written in it again. " +
-		"On each machine where origin has another host than that project, " + goOnWithIt + ". If they are not, there is nothing to do"}}
+		"On each machine where origin has another host than that project, " + goOnWithIt +
+		". After a change of origin, restart the assistant that is open, because its server keeps the origin that it found. If they are not, there is nothing to do"}}
 }
 
 func quoted(labels []string) string {

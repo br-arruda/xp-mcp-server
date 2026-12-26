@@ -14,7 +14,7 @@ func mayBeTwo() string {
 		`where xp created "feature-b" without those records. Ask the person whether they are one repository, as when a host is an SSH alias. If they are, it has two backlogs, ` +
 		`which xp cannot join: the person chooses the project to go on with, and what only the other has is written in it again. On each machine where origin has another host than ` +
 		`that project, give origin, with git remote set-url, an address with the host of the project, or keep it and take the line repository out of that project.md, ` +
-		`so that any host finds it. If they are not, there is nothing to do`
+		`so that any host finds it. After a change of origin, restart the assistant that is open, because its server keeps the origin that it found. If they are not, there is nothing to do`
 }
 
 // secondBacklogs answers how many times the answer of a command says that there may be two.
