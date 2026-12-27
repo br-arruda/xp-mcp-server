@@ -91,7 +91,9 @@ func TestThePlaceOfTrialIsAllInsideTheCloneAndGoesAwayWhole(t *testing.T) {
 func copyTheCheckout(t *testing.T, to string) {
 	t.Helper()
 	root := filepath.Join("..", "..")
-	for file := range strings.SplitSeq(output(t, root, "git", "ls-files", "--cached", "--others", "--exclude-standard"), "\n") {
+	// go keeps the result until a file that the test read, or the folder where it starts a program, changes. The CI writes
+	// in the root between two runs, so git does not start there, and no file that it does not know is read.
+	for file := range strings.SplitSeq(output(t, "", "git", "-C", root, "ls-files", "--cached"), "\n") {
 		content, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil {
 			t.Fatal(err)
