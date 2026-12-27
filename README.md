@@ -24,9 +24,9 @@ bin = "xp"
 
 mise hides a release for its first 24 hours; `minimum_release_age_excludes` lifts that for `xp` alone.
 
-**On Windows,** each release has `xp` for amd64, and none for arm64: `xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, its licence, the ones of the libraries inside it and this README. Install it in one of two ways:
+**On Windows,** each release has a zip of `xp` for amd64 and, from the first one after 0.21.0, one for arm64: `xp-mcp-server_<version>_windows_amd64.zip` and `xp-mcp-server_<version>_windows_arm64.zip`, with `xp.exe`, its licence, the ones of the libraries inside it and this README. Install it in one of two ways:
 
-- With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip on Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
+- With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip of your processor on Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
 - By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest), take `xp.exe` out of it and put it in a folder that is on your `PATH`.
 
 `xp setup` offers the hooks of the records on Windows as everywhere, and they need [pre-commit](https://pre-commit.com/#install) there too, as with `pip install pre-commit`.
@@ -500,7 +500,7 @@ The release brings its tag, so a release that fails leaves no tag: the next push
 
 A tag left with no release is published first by the next run, before its own release, built from the commit of the tag, which a run of a later push did not test. A tag that can never be built, such as one whose own commit has a broken `.goreleaser.yaml`, stops every later run: delete it on GitHub. A job stopped while the files are sent may also leave a draft on GitHub, which only who can write to the repository sees: delete it by hand.
 
-Each release ([GoReleaser](https://goreleaser.com), configured in [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, the file of their checksums and the one of their attestation. Its notes list the `feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the records it writes.
+Each release ([GoReleaser](https://goreleaser.com), configured in [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux, one for macOS and a zip of `xp.exe` for Windows, each on amd64 and arm64, the file of their checksums and the one of their attestation. Its notes list the `feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the records it writes.
 
 **What goes away is gone at once.** A command, a flag or a tool of the server that goes away is removed with no release in between and no warning, and is then refused like any word that `xp` does not know ([ADR-020](docs/decisions/ADR-020-what-goes-away.md)). A field of the records changes only with a new model of the records ([Two machines](#two-machines)), which loses nothing that a person wrote.
 
@@ -522,7 +522,7 @@ The scripts of the project are [nushell](https://www.nushell.sh): every task of 
 mise run release-check
 ```
 
-It validates the GoReleaser configuration and builds the release of the five platforms into `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull request and every push to `master`, so a broken release configuration, or a library with no licence, shows before the merge.
+It validates the GoReleaser configuration and builds the release of the six platforms into `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull request and every push to `master`, so a broken release configuration, or a library with no licence, shows before the merge.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types listed in the Convention section of [`docs/contract.md`](docs/contract.md). With [pre-commit](https://pre-commit.com) installed, install the hooks once in each clone so that git refuses a message that breaks the rule:
 
