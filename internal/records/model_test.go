@@ -21,6 +21,8 @@ func TestTheModelOfTheRecordsIsTheLastOneWhoseNewsTheyUse(t *testing.T) {
 		"a branch":                 {"sample/it06/S066.md": storyWith("branch: a\n")},
 		"an insane item":           {"sample/it06/S066.md": storyWith("priority: insane\n")},
 		"no worktrees":             {"sample/project.md": "---\nworktrees: none\n---\n"},
+		"public records":           {"sample/project.md": "---\nvisibility: public\n---\n"},
+		"no citations":             {"sample/project.md": "---\ncitations: never\n---\n"},
 	} {
 		tree := sampleTree()
 		for path, content := range files {
@@ -32,6 +34,8 @@ func TestTheModelOfTheRecordsIsTheLastOneWhoseNewsTheyUse(t *testing.T) {
 			want = 1
 		case "an insane item", "a lowest item", "an agent", "a worktree", "a branch", "no worktrees":
 			want = 3
+		case "public records", "no citations":
+			want = 4
 		}
 
 		if got := read(t, tree).Model(); got != want {

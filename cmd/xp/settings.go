@@ -39,21 +39,30 @@ func editSettingsFlags(flags *flag.FlagSet) (project *string, output *outputForm
 	flags.StringVar(&change.Storage, "storage", "", "where the artifact lives: repository or local")
 	flags.StringVar(&change.Path, "path", "", "relative to the root of the repository, or to the folder of the project among the records when the storage is local; the spikes take none when it is local")
 	flags.StringVar(&change.LanguageMode, "mode", "", "the language of the records: repository for the predominant language of the "+
-		"repository, user for the language of the user, fixed for the one named with --language; or, of the worktrees, used when several writers may work at once, each in a git worktree of its own, or none")
+		"repository, user for the language of the user, fixed for the one named with --language; or, of the worktrees, used when several writers may work at once, each in a git worktree of its own, or none; or, of the visibility, public when who reads the code can open the records too, or private; or, of the citations, when the texts for others, as a commit or a pull request, cite an item: when_public for only when the records are public, always or never")
 	flags.StringVar(&change.Language, "language", "", "the name of the language, only with --mode fixed; kept as written")
 	flags.StringVar(&change.Heading, "heading", "", "the text of the heading a section has in the files, without the marks")
 	return project, output, change, programsFlag(flags)
 }
 
 const (
-	languageArgument  = "language"
-	worktreesArgument = "worktrees"
+	languageArgument   = "language"
+	worktreesArgument  = "worktrees"
+	visibilityArgument = "visibility"
+	citationsArgument  = "citations"
 )
+
+// The settings of one word, with the words that each takes.
+var modesOf = map[string]string{
+	worktreesArgument:  "used or none",
+	visibilityArgument: "private or public",
+	citationsArgument:  "when_public, always or never",
+}
 
 func editSettings(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("edit settings", flag.ContinueOnError)
 	project, output, change, programs := editSettingsFlags(flags)
-	arguments := []string{"<artifact>|language|worktrees|<section>"}
+	arguments := []string{"<artifact>|language|worktrees|visibility|citations|<section>"}
 	if err := parseFlags(flags, args, arguments); err != nil {
 		return err
 	}
@@ -64,7 +73,7 @@ func editSettings(args []string, stdout io.Writer) error {
 		return confirmPrograms(programs, *output, stdout)
 	}
 	if flags.NArg() == 0 {
-		return misuse{"needs <artifact> with --storage and --path, language or worktrees with --mode, or <section> with --heading, or --program alone"}
+		return misuse{"needs <artifact> with --storage and --path, language, worktrees, visibility or citations with --mode, or <section> with --heading, or --program alone"}
 	}
 	if err := checkCount(flags.Args(), arguments); err != nil {
 		return err
@@ -74,11 +83,14 @@ func editSettings(args []string, stdout io.Writer) error {
 		if change.Storage != "" || change.Path != "" || change.Heading != "" {
 			return misuse{"language takes --mode, and --language when the mode is fixed, and no other flag"}
 		}
-	case flags.Arg(0) == worktreesArgument:
-		if *change != (core.SettingsChange{LanguageMode: change.LanguageMode}) || change.LanguageMode == "" {
-			return misuse{"worktrees takes --mode, used or none, and no other flag"}
+	case modesOf[flags.Arg(0)] != "":
+		mode := change.LanguageMode
+		if *change != (core.SettingsChange{LanguageMode: mode}) || mode == "" {
+			return misuse{flags.Arg(0) + " takes --mode, " + modesOf[flags.Arg(0)] + ", and no other flag"}
 		}
-		change.Worktrees, change.LanguageMode = change.LanguageMode, ""
+		*change = map[string]core.SettingsChange{
+			worktreesArgument: {Worktrees: mode}, visibilityArgument: {Visibility: mode}, citationsArgument: {Citations: mode},
+		}[flags.Arg(0)]
 	case change.Heading != "":
 		change.Section = flags.Arg(0)
 	default:
@@ -136,6 +148,8 @@ func writeSettings(w io.Writer, settings core.Settings) error {
 	out.printf("\n")
 	out.field("Language of the records", language)
 	out.field("Worktrees", settings.Worktrees)
+	out.field("Visibility of the records", settings.Visibility)
+	out.field("Citations of items", settings.Citations+", so the texts for others "+settings.TextsForOthers)
 	for _, section := range slices.Sorted(maps.Keys(settings.Sections)) {
 		headings = append(headings, []string{section, settings.Sections[section]})
 	}

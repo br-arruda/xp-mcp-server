@@ -49,7 +49,7 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 			"| decisions | repository | docs/decisions/ | docs/decisions/ |\n" +
 			"| contracts | repository | docs/ | docs/ |\n" +
 			"| spikes | local | | " + xp.Inline(recordPath("feature-a/itNN/KNNN")) + " |\n" +
-			"\n- **Language of the records:** repository\n- **Worktrees:** used\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
+			"\n- **Language of the records:** repository\n- **Worktrees:** used\n- **Visibility of the records:** private\n- **Citations of items:** when_public, so the texts for others name no item\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
 		if unpadded(stdout) != want || stderr != "" || status != 0 {
 			t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
 		}
@@ -149,7 +149,7 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 
 		stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", "fixed", "--language", "Português do Brasil", "language")
 
-		want := "\n- **Language of the records:** fixed, Português do Brasil\n- **Worktrees:** used\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
+		want := "\n- **Language of the records:** fixed, Português do Brasil\n- **Worktrees:** used\n- **Visibility of the records:** private\n- **Citations of items:** when_public, so the texts for others name no item\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
 		if !strings.HasSuffix(unpadded(stdout), "\n"+want) || strings.Contains(stdout, "No file was moved") || stderr != "" || status != 0 {
 			t.Errorf("xp edit settings language: printed %q, error output %q, exit status %d; want the settings ending in %q, "+
 				"nothing about files", stdout, stderr, status, want)
@@ -164,7 +164,7 @@ func TestEditSettingsChangesTheLanguageOfTheRecordsSayingNothingAboutFiles(t *te
 		}
 		stdout, stderr, status = runXP(t, checkout, "edit", "settings", "--mode", "user", "--storage", "local", "--path", "spikes/", "spikes")
 		if want := "xp edit: give one change: an artifact with its storage and its path, or the language mode, with the language when " +
-			"the mode is fixed, or the worktrees, or a section with its heading\n"; stdout != "" || stderr != want || status != 1 {
+			"the mode is fixed, or the worktrees, the visibility or the citations, or a section with its heading\n"; stdout != "" || stderr != want || status != 1 {
 			t.Errorf("xp edit settings with a mode and an artifact: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 				stdout, stderr, status, want)
 		}
@@ -195,11 +195,33 @@ func TestEditSettingsSaysThatTheProjectUsesNoWorktrees(t *testing.T) {
 	}
 }
 
+func TestEditSettingsSaysThatTheRecordsArePublicAndWhetherItemsAreCited(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+
+	for _, run := range []struct{ mode, setting, want string }{
+		{"public", "visibility", "- **Visibility of the records:** public\n- **Citations of items:** when_public, so the texts for others cite an item by its link\n"},
+		{"never", "citations", "- **Visibility of the records:** public\n- **Citations of items:** never, so the texts for others name no item\n"},
+	} {
+		stdout, stderr, status := runXP(t, checkout, "edit", "settings", "--mode", run.mode, run.setting)
+		if !strings.Contains(stdout, run.want) || stderr != "" || status != 0 {
+			t.Errorf("xp edit settings --mode %s %s: printed %q, error output %q, exit status %d; want %q", run.mode, run.setting, stdout, stderr, status, run.want)
+		}
+	}
+	for setting, says := range map[string]string{"visibility": "private or public", "citations": "when_public, always or never"} {
+		if _, stderr, status := runXP(t, checkout, "edit", "settings", setting); status != 2 ||
+			!strings.HasPrefix(stderr, "xp edit: "+setting+" takes --mode, "+says+", and no other flag\n") {
+			t.Errorf("xp edit settings %s: error output %q, exit status %d; want what it takes and 2", setting, stderr, status)
+		}
+	}
+}
+
 func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	nothingToChange := "xp edit: needs <artifact> with --storage and --path, language or worktrees with --mode, or <section> with --heading, or --program alone\n"
+	nothingToChange := "xp edit: needs <artifact> with --storage and --path, language, worktrees, visibility or citations with --mode, or <section> with --heading, or --program alone\n"
 
 	for _, run := range []struct {
 		args           []string
@@ -210,7 +232,7 @@ func TestSettingsNamesTheSettingsBeforeOrAfterTheirFlagsAndTakesNoFlagOfAnItem(t
 		{[]string{"show", "settings", "--deleted"}, "", "xp show: flag provided but not defined: -deleted\n", 2},
 		{[]string{"edit", "settings"}, "", nothingToChange, 2},
 		{[]string{"edit", "--project", "feature-a", "settings"}, "", nothingToChange, 2},
-		{[]string{"show", "--output", "yaml", "settings"}, "editor:\n  command:\n", "", 0},
+		{[]string{"show", "--output", "yaml", "settings"}, "citations: when_public\neditor:\n  command:\n", "", 0},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 

@@ -13,7 +13,7 @@ import (
 const ModelFile = "xp-model"
 
 // LastModel is the version of the model of the records that this xp writes; it only reads records of a later one.
-const LastModel = 3
+const LastModel = 4
 
 // UpToModel says to the person and to an assistant what this xp writes.
 func UpToModel() string { return fmt.Sprintf("which writes the records up to model %d", LastModel) }
@@ -101,14 +101,21 @@ func (p Project) Model() int {
 	return max(p.Settings.Model(), ModelOf(items...))
 }
 
-const modelWithWorktrees = 3
+const (
+	modelWithWorktrees  = 3
+	modelWithVisibility = 4
+)
 
 // Model answers the version of the model that brought what the settings say.
 func (s Settings) Model() int {
-	if s.Worktrees != "" {
+	switch {
+	case s.Visibility != "" || s.Citations != "":
+		return modelWithVisibility
+	case s.Worktrees != "":
 		return modelWithWorktrees
+	default:
+		return FirstModel.Version
 	}
-	return FirstModel.Version
 }
 
 // Newer says that the records are of a model that this xp only reads.
