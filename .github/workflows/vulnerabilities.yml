@@ -1,0 +1,28 @@
+name: vulnerabilities
+
+on:
+  schedule:
+    - cron: '41 5 * * 4'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  govulncheck:
+    name: govulncheck, ${{ matrix.system }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # It reads only the code that is built for one system, and what xp calls differs by system.
+        system: [linux, darwin, windows]
+    env:
+      GOOS: ${{ matrix.system }}
+    steps:
+      - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+        with:
+          # Empty, because the default is the latest Go, which would win over the one of go.mod, that builds the releases.
+          go-version-input: ''
+          go-version-file: go.mod
