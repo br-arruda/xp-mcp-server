@@ -40,6 +40,18 @@ A program that fails ends a script of nushell with its code, but not everywhere,
 
 The tests of `internal/workflow` take from the workflow the script that runs the tests, the one that lists what failed and what was skipped, and the one that compares the skipped tests with those of Linux, and run them on the three systems, with a test that fails, one that never ends and one that skips. The build of a release runs only on `master`, and has no such test, because it needs a stand-in for each program that it calls: who changes it tries it by hand first, with two releases, one and none, and with a file of checksums that is empty or has a line with no name.
 
+## The place of trial
+
+`mise run install-dev` makes a place to try the code of the clone, all of it inside the clone. A build in development may raise the model of the records at its first write, and an older xp then only reads them, so it must never reach the ones of the person.
+
+- **The home.** `bin/dev/xp-dev` is a small program that starts the xp of the clone with the variables of the home, of XDG, of Codex and of the configuration of git set to `bin/dev/home`. It is a program and not a script because it has to start in the same way from a terminal and from an assistant on the three systems. A home set by mise would not reach an assistant that was started outside it.
+- **The `PATH`.** It has `bin/dev` and not `bin`, where `mise run build` leaves an `xp` that would come before the released one and write in the real records.
+- **What the assistants read.** Claude Code takes the skills and the agents of a repository from [`.claude/skills`](https://code.claude.com/docs/en/skills#where-skills-live) and [`.claude/agents`](https://code.claude.com/docs/en/sub-agents), and Codex from [`.agents/skills`](https://learn.chatgpt.com/docs/build-skills) and [`.codex/agents`](https://learn.chatgpt.com/docs/agent-configuration/subagents). They are copies and not links: Windows makes a link only for an administrator or in its Developer Mode, and Claude Code says that it follows a link to the folder of a skill, but says nothing of one to an agent. Between a skill of the person and one of the repository with the same name Claude Code takes the one of the person, so an `xp-dev` in the home folder would hide this one.
+- **The server.** Claude Code reads [`.mcp.json`](https://code.claude.com/docs/en/mcp), after the person approves it, but a server of the same name that they registered for the repository in the local scope comes before it. Codex reads [`.codex/config.toml`](https://learn.chatgpt.com/docs/extend/mcp) only in a repository that the person trusts.
+- **The worktrees.** Each has its own `bin/dev`. In one where the task was never run there is no `xp-dev`, but Claude Code [reads there the skills and the agents of the main checkout](https://code.claude.com/docs/en/worktrees#what-worktrees-share-with-the-main-checkout), so the skill may be there without its server until the task is run.
+
+The caches of go and its count of its own use stay in the home of the person, as in every build.
+
 ## The score of OpenSSF Scorecard
 
 [OpenSSF Scorecard](https://github.com/ossf/scorecard) measures from outside how the project cares for its security. The workflow [`scorecard.yml`](../../.github/workflows/scorecard.yml) runs it at each push to `master` and once a week, since a vulnerability may be found with no change here, and publishes the result, which the badge of the README shows. It is apart from `ci.yml` because the API that publishes refuses a workflow with an `env` of its own, and no change waits for it. These are the checks with a low score or with none, and why:

@@ -1,7 +1,12 @@
 # Holds local tokens, such as the one for code analysis.
 .env
-# `mise run build` writes the binary here.
+# `mise run build` writes the binary here, and `mise run install-dev` the place of trial, in `dev`.
 /bin/
+# `mise run install-dev` writes here what the assistants read of a repository.
+/.agents/
+/.claude/
+/.codex/
+/.mcp.json
 # A bare `go build ./cmd/xp` writes the binary here instead.
 /xp
 # GoReleaser writes the archives and the checksums here.
