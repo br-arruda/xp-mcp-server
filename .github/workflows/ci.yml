@@ -128,9 +128,9 @@ jobs:
   # start on Windows: all of them took over two hours in one job. A part is a package and the first letters of the
   # names of its tests, and together the parts of a package take every name once; the part `rest` is every package that
   # has no part of its own. The part `arm64` runs again, on that processor, only the tests that ask something of the
-  # system: the code is the same on both, and what may differ is what Windows answers. Every test runs there, also the
-  # ones at a terminal, which get a pseudo-console: each part says which tests it skipped, and the job `Windows` fails
-  # when they are not the ones that Linux skipped. A test of what Windows cannot have is not built there.
+  # system: the code is the same on both, and what may differ is what Windows answers. The other parts run every test,
+  # also the ones at a terminal, which get a pseudo-console: each part says which tests it skipped, and the job
+  # `Windows` fails when they are not the ones that Linux skipped. A test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     runs-on: ${{ matrix.machine || 'windows-latest' }}

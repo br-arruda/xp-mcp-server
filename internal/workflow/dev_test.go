@@ -64,7 +64,8 @@ func TestThePlaceOfTrialIsAllInsideTheCloneAndGoesAwayWhole(t *testing.T) {
 		".agents/skills": ".claude/skills", ".claude/agents": ".claude/agents", ".codex/agents": ".codex/agents",
 	} {
 		for _, file := range filesIn(t, filepath.Join(clone, "bin", "dev", "home", from)) {
-			if !slices.Contains(made, to+"/"+file) {
+			// On Windows the lock of a folder is a file in it, which xp leaves there.
+			if file != ".xp-lock" && !slices.Contains(made, to+"/"+file) {
 				t.Errorf("the clone has no %s/%s, which the home of trial has", to, file)
 			}
 		}
