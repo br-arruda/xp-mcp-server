@@ -46,7 +46,7 @@ After creating a project, before any other decision, follow "Whether the project
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`, what goes in sequence and what can go in parallel. `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
 - `read_text` brings all the text of an item or an iteration (`type: iteration`), the sections again included. Read it only for the other prose, such as notes or a review, or to replace the text.
-- `read_settings` answers where the artifacts live and the language of the records, see below, and `worktrees`: `used`, the default, or `none`, which you set with `change_settings` when the user says that the project uses none ([navigator.md](navigator.md)).
+- `read_settings` answers where the artifacts live and the language of the records, see below, and `worktrees`: `used`, the default, or `none`, which you set with `change_settings` when the user says that the project uses none ([navigator.md](navigator.md)). `texts_for_others` says whether a commit or a pull request may cite an item ("The texts for others", below).
 
 Anyone may change a record at any time: read it again before relying on it.
 
@@ -101,6 +101,17 @@ After: The test of the lock
 [the commit 1a2b3c4](https://github.com/acme/shop/commit/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b)
 [shortened the wait](https://github.com/acme/shop/blob/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/lock.go#L40-L52).
 ```
+
+## The texts for others
+
+A commit, the name of a branch, the title and the description of a pull request, an ADR, a document and a comment in the code are read by people who saw neither the conversation nor, unless it is public, the backlog.
+
+- **It stands alone.** A technical reader with no context understands it at the first reading: what was missing or wrong, what changes and why. A term that only this project uses is explained in a few words where it first appears. What the text rests on is told in it, with a permalink ("The sources", above) when that reader can open the source.
+- **Items of the backlog.** `texts_for_others` of `read_settings` says what to do. With `name no item`, write no number, file or link of a story, a spike, a bug or an iteration: say what it was about. With `cite an item by its link`, the words that say what the item is about carry the permalink of its file in the repository of the records; never the number alone.
+- **Instructions win.** Where those of the project or of the user ask to name the work item, do as they say. The text still stands alone.
+- **A pull request is read before it is opened,** and again when most of its description is rewritten. Write the title and the description in a file outside the repository, and hand it to a new `xp-reviewer` ("Which subagent" in [navigator.md](navigator.md)). The request asks for "The reading by a newcomer" and carries only the paths of that file and of `references/reviewer.md` of this skill, which has that section. Where the reviewer had to guess, correct the text with what you know or the user confirms. Without subagents, read it yourself and say so to the user.
+
+The answer comes from two settings, which you change with `change_settings` only as the user says: `visibility`, `private` until they say that who reads the code can open the records, `public`; and `citations`, `when_public` by default, `always` or `never`.
 
 ## Records on more than one machine
 

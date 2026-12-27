@@ -29,7 +29,7 @@ Implementation code comes only after a failing test. If the user asks for it wit
 2. **Green:** the minimum code to pass. Run the suite; if another test broke, stop and analyse.
 3. **Refactor:** only on green, in small steps, undoing the step that breaks something. Judge whether there is a smell to solve; when there is none, say so and go on.
 4. **Done** is tests, lint, types and the minimum coverage of the project. An ignored warning is not green. A static analysis finding classified as a false positive, with the justification recorded where the project records suppressions, counts as solved; do not refactor only to silence the warning.
-5. **Commit** is one cycle. The message states the intent ("a user cannot sign up with a duplicated email"), not the action ("fix validation"). If it does not fit in one sentence, the cycle was too large. When the project has a commit convention, follow it, also in how a commit names its story; the description still states the intent.
+5. **Commit** is one cycle. The message states the intent ("a user cannot sign up with a duplicated email"), not the action ("fix validation"). If it does not fit in one sentence, the cycle was too large. When the project has a commit convention, follow it; the description still states the intent. What the message may name, and for whom it is written, is in "The texts for others" in [records.md](records.md), as for any text or comment in the repository of the code.
 
 A cycle that is too large: propose breaking it before starting. A slow test is a sign of coupling: point it out. Run the tests at each change and the whole suite before integrating. A broken build or test is the next task, before any feature.
 
