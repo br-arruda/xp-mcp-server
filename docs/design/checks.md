@@ -56,6 +56,18 @@ The tests of `internal/workflow` take from the workflow the script that runs the
 
 The caches of go and its count of its own use stay in the home of the person, as in every build.
 
+## What tells of a known vulnerability
+
+A vulnerability may be found in what xp already has, with no change here, so the check of what a pull request brings ([ADR-017](../decisions/ADR-017-what-a-change-passes.md)) does not see it. Three things look for it:
+
+| What | What it does | What it does not see |
+| --- | --- | --- |
+| Dependabot | It proposes each week the new versions of the modules of Go and of the actions, and warns of a vulnerable one. | It does not raise the version of Go in `go.mod`, whose library is inside xp, and warns [only of what GitHub reviewed](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-dependabot-alerts). |
+| Scorecard | It looks each week for the dependencies [in osv.dev](https://github.com/ossf/scorecard/blob/main/docs/checks.md#vulnerabilities), and lowers the score. | It tells nobody, and does not say whether xp calls what is vulnerable. |
+| govulncheck, of the Go team | The workflow [`vulnerabilities.yml`](../../.github/workflows/vulnerabilities.yml) runs it on `master` each week, and by hand, with the Go of `go.mod`, which builds the releases. It fails when xp calls something, of a module or of Go, that [the database of Go](https://go.dev/doc/security/vuln/) has as vulnerable. | What xp has and does not call is only counted in the log, and [a call by reflection is not seen](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck#hdr-Limitations). It looks at `master`, and not at the releases already out. |
+
+govulncheck reads only the code that is built for one system, so it runs once for each: a vulnerable function that xp calls only on Windows is not seen on Linux. It opens no issue and no pull request, and no change waits for it. Who is told is, by mail or on the site as their settings say, [who made the workflow or last changed its `cron`](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs). After 60 days with no activity in the repository GitHub [turns off what runs by a schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), and this one and the weekly Scorecard then stop until somebody turns them on.
+
 ## The score of OpenSSF Scorecard
 
 [OpenSSF Scorecard](https://github.com/ossf/scorecard) measures from outside how the project cares for its security. The workflow [`scorecard.yml`](../../.github/workflows/scorecard.yml) runs it at each push to `master` and once a week, since a vulnerability may be found with no change here, and publishes the result, which the badge of the README shows. It is apart from `ci.yml` because the API that publishes refuses a workflow with an `env` of its own, and no change waits for it. These are the checks with a low score or with none, and why:
