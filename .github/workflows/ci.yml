@@ -741,7 +741,8 @@ jobs:
           echo "$DIGEST  release.tar" | sha256sum --check
           tar --extract --file release.tar
       # Before the release, so that nobody can download a file that has no attestation yet.
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - id: attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: '*/assets/*'
       - env:
@@ -749,6 +750,7 @@ jobs:
           # There is no clone to tell `gh` the repository.
           GH_REPO: ${{ github.repository }}
           TAGS: ${{ needs.build.outputs.tags }}
+          ATTESTATION: ${{ steps.attestation.outputs.bundle-path }}
         run: |
           for tag in $TAGS; do
             # The list, because asking for one release fails the same way when it is missing and when GitHub is in error.
@@ -777,6 +779,8 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$tag" \
                 -f target_commitish="$commit" "${previous[@]}" --jq .body
             } > "$tag/notes.md"
+            # OpenSSF Scorecard looks for the provenance by the end of this name.
+            cp "$ATTESTATION" "$tag/assets/${GITHUB_REPOSITORY#*/}_${tag#v}.intoto.jsonl"
             # The release brings its tag, so a release that fails leaves no tag behind.
             gh release create "$tag" --target "$commit" --title "$tag" --notes-file "$tag/notes.md" "$tag"/assets/*
           done

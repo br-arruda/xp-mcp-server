@@ -1,0 +1,26 @@
+name: scorecard
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '23 5 * * 1'
+
+permissions: {}
+
+# The API that publishes the result reads this file and refuses it when it has `env` or `defaults`, or when this job has
+# a `run` or an action out of its list: https://github.com/ossf/scorecard-action#workflow-restrictions
+jobs:
+  scorecard:
+    runs-on: ubuntu-latest
+    permissions:
+      # The result is signed with the identity of the run, by which the API knows the repository. What is read is public.
+      id-token: write
+    steps:
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.json
+          results_format: json
+          publish_results: true
+          # Otherwise a result that the API refused is only a warning, and the badge grows old.
+          fail_on_publish_error: true

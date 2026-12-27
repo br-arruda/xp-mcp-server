@@ -1,5 +1,7 @@
 # xp-mcp-server
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/br-arruda/xp-mcp-server/badge)](https://scorecard.dev/viewer/?uri=github.com/br-arruda/xp-mcp-server)
+
 A local MCP server, and a command line, that keep the records of XP work in progress (iterations, stories, spikes and bugs) as markdown files in a git repository of their own, so that an assistant reads and updates one backlog item at a time, a person edits the same files in any editor, and both work with no network.
 
 This version does not read the SQLite records of 0.1.0, and leaves those files untouched, where they are.
@@ -34,6 +36,8 @@ Each file of a release, from the first one after 0.16.1, has an [attestation of 
 ```sh
 gh attestation verify <file> --repo br-arruda/xp-mcp-server --source-ref refs/heads/master
 ```
+
+From the first release after 0.20.0 the attestation is also a file of the release, `xp-mcp-server_<version>.intoto.jsonl`, which the same command takes with `--bundle`.
 
 To build it from a clone of this repository instead, with Go installed:
 
@@ -496,7 +500,7 @@ The release brings its tag, so a release that fails leaves no tag: the next push
 
 A tag left with no release is published first by the next run, before its own release, built from the commit of the tag, which a run of a later push did not test. A tag that can never be built, such as one whose own commit has a broken `.goreleaser.yaml`, stops every later run: delete it on GitHub. A job stopped while the files are sent may also leave a draft on GitHub, which only who can write to the repository sees: delete it by hand.
 
-Each release ([GoReleaser](https://goreleaser.com), configured in [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, and the file of their checksums. Its notes list the `feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the records it writes.
+Each release ([GoReleaser](https://goreleaser.com), configured in [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, the file of their checksums and the one of their attestation. Its notes list the `feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the records it writes.
 
 **What goes away is gone at once.** A command, a flag or a tool of the server that goes away is removed with no release in between and no warning, and is then refused like any word that `xp` does not know ([ADR-020](docs/decisions/ADR-020-what-goes-away.md)). A field of the records changes only with a new model of the records ([Two machines](#two-machines)), which loses nothing that a person wrote.
 
