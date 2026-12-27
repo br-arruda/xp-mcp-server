@@ -4,6 +4,16 @@
 # Where Claude Code and Codex read the servers of a repository.
 const servers = [[file table]; [.mcp.json mcpServers] [.codex/config.toml mcp_servers]]
 
+# What goes from the home of trial to where Claude Code and Codex read the skills and the agents of a repository. By its
+# names, because that home may also have the skill `xp`, whose agents would come before the released ones of the person.
+const copies = [
+  [from to names];
+  [.agents/skills .claude/skills [xp-dev xp-dev-backlog xp-dev-contract]]
+  [.agents/skills .agents/skills [xp-dev xp-dev-backlog xp-dev-contract]]
+  [.claude/agents .claude/agents [xp-dev-writer.md xp-dev-reviewer.md]]
+  [.codex/agents .codex/agents [xp-dev-writer.toml xp-dev-reviewer.toml]]
+]
+
 def "main install" [] {
   let place = $env.PWD | path join bin dev
   let home = $place | path join home
@@ -25,9 +35,9 @@ def "main install" [] {
 
   # Copies, because Windows makes a link only for an administrator or in its Developer Mode.
   remove-copies
-  for one in [[from to]; [.agents/skills .claude/skills] [.agents/skills .agents/skills] [.claude/agents .claude/agents] [.codex/agents .codex/agents]] {
+  for one in $copies {
     mkdir $one.to
-    for each in (ls ($home | path join $one.from)) { cp --recursive $each.name $one.to }
+    for name in $one.names { cp --recursive ($home | path join $one.from $name) $one.to }
   }
   print $"xp-dev is at ($xp), and tries this clone with the records in ($home)"
 }
@@ -39,10 +49,16 @@ def "main remove" [] {
     let kept = open $one.file | reject --optional ([$one.table xp-dev] | into cell-path)
     if $kept in [{} {($one.table): {}}] { rm $one.file } else { $kept | save --force $one.file }
   }
+  # In a worktree Claude Code reads the skills and the agents of the main checkout only when it has no folder of its own.
+  for folder in [.claude/skills .claude/agents .claude .agents/skills .agents .codex/agents .codex bin] {
+    if ($folder | path exists) and (ls --all $folder | is-empty) { rm $folder }
+  }
 }
 
 def remove-copies [] {
-  for copy in (glob "{.agents,.claude,.codex}/{skills,agents}/xp-dev*") { rm --recursive $copy }
+  for one in $copies {
+    for name in $one.names { rm --recursive --force ($one.to | path join $name) }
+  }
 }
 
 def main [] { help main }

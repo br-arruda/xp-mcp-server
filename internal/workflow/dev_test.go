@@ -16,6 +16,8 @@ func TestThePlaceOfTrialIsAllInsideTheCloneAndGoesAwayWhole(t *testing.T) {
 	clone, home := t.TempDir(), t.TempDir()
 	copyTheCheckout(t, clone)
 	write(t, filepath.Join(clone, ".mcp.json"), `{"mcpServers": {"another": {"command": "another"}}}`)
+	write(t, filepath.Join(clone, ".claude", "agents", "xp-dev-notes.md"), "of the person")
+	write(t, filepath.Join(clone, ".agents", "skills", "xp-developer-notes", "SKILL.md"), "of the person")
 	before := filesIn(t, clone)
 	// go keeps its caches in the home, as in every build. The one of the person has what was already built, and the
 	// folder of the clone, another in each run, would make go build it all again.
@@ -58,6 +60,26 @@ func TestThePlaceOfTrialIsAllInsideTheCloneAndGoesAwayWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	contains(t, string(servers), `"another"`, `"xp-dev"`)
+	for from, to := range map[string]string{
+		".agents/skills": ".claude/skills", ".claude/agents": ".claude/agents", ".codex/agents": ".codex/agents",
+	} {
+		for _, file := range filesIn(t, filepath.Join(clone, "bin", "dev", "home", from)) {
+			if !slices.Contains(made, to+"/"+file) {
+				t.Errorf("the clone has no %s/%s, which the home of trial has", to, file)
+			}
+		}
+	}
+
+	// It installs the skill `xp`, whose agents would come before the ones of the person in a session of the clone.
+	output(t, clone, filepath.Join(clone, "bin", "dev", "xp-dev"), "setup", "--only", "skill")
+	output(t, clone, "nu", "scripts/dev.nu", "install")
+
+	ofTheAssistants := func(files []string) []string {
+		return slices.DeleteFunc(slices.Clone(files), func(file string) bool { return strings.HasPrefix(file, "bin/") })
+	}
+	if again := ofTheAssistants(filesIn(t, clone)); !slices.Equal(again, ofTheAssistants(made)) {
+		t.Errorf("after the skill xp was installed in the home of trial the clone has %q, want %q", again, ofTheAssistants(made))
+	}
 
 	output(t, clone, "nu", "scripts/dev.nu", "remove")
 
@@ -91,11 +113,18 @@ func output(t *testing.T, folder, program string, args ...string) string {
 	return strings.TrimSpace(string(said))
 }
 
+// filesIn answers the files under the folder, and the folders that are empty.
 func filesIn(t *testing.T, folder string) []string {
 	t.Helper()
 	var files []string
 	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() {
+		if err == nil && entry.IsDir() {
+			inside, unread := os.ReadDir(path)
+			if unread != nil || len(inside) > 0 {
+				return unread
+			}
+		}
+		if err == nil && path != folder {
 			file, _ := filepath.Rel(folder, path)
 			files = append(files, filepath.ToSlash(file))
 		}
