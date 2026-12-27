@@ -43,6 +43,12 @@ url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golan
 url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/855358190"
 provenance = "github-attestations"
 
+[tools.golangci-lint."platforms.windows-arm64"]
+checksum = "sha256:f0441ab6d2510278e337ef9e5d62ad4e5bcc3ffc52828016054a19750448e420"
+url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-windows-arm64.zip"
+url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/855358704"
+provenance = "github-attestations"
+
 [tools.golangci-lint."platforms.windows-x64"]
 checksum = "sha256:56481aba18cd0c47d93598c85e369090375e83c0ee1da0b4e08f381d6cec8219"
 url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-windows-amd64.zip"
@@ -88,6 +94,12 @@ provenance = "github-attestations"
 checksum = "sha256:626cb204a85e69f8863fc46379a741b6ac95316280a275a36c11003ca742a1ad"
 url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Darwin_all.tar.gz"
 url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860397800"
+provenance = "github-attestations"
+
+[tools.goreleaser."platforms.windows-arm64"]
+checksum = "sha256:4545798c0754f4fc313412f9a7d96e696cd3bb3187c5d0ab4d62bf9babe06875"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Windows_arm64.zip"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860398050"
 provenance = "github-attestations"
 
 [tools.goreleaser."platforms.windows-x64"]
@@ -137,6 +149,12 @@ checksum_source = "mise-versions"
 url = "https://github.com/nushell/nushell/releases/download/0.118.0/nu-0.118.0-x86_64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/nushell/nushell/releases/assets/907858239"
 
+[tools.nu."platforms.windows-arm64"]
+checksum = "sha256:e4ff8333acfd6341b58c3e3163f59af75a9b30a4d189dd5cf97a3ccafd90329e"
+checksum_source = "mise-versions"
+url = "https://github.com/nushell/nushell/releases/download/0.118.0/nu-0.118.0-aarch64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/nushell/nushell/releases/assets/907854796"
+
 [tools.nu."platforms.windows-x64"]
 checksum = "sha256:6ba22579b3c2c9a4a7754b195f83469b2dc2106642f5cc9d880d26300a8978b0"
 checksum_source = "mise-versions"
@@ -182,6 +200,12 @@ provenance = "github-attestations"
 checksum = "sha256:d29079db5bf50f25b805ca8511457d9ea067a3efb7ccbf155d24e512d3dcd2be"
 url = "https://github.com/caarlos0/svu/releases/download/v3.4.4/svu_3.4.4_darwin_all.tar.gz"
 url_api = "https://api.github.com/repos/caarlos0/svu/releases/assets/704286326"
+provenance = "github-attestations"
+
+[tools.svu."platforms.windows-arm64"]
+checksum = "sha256:f77ff81d7c1a1aded6c6a6ef98e566c06ffc732f3c03db4072e8fffc894b524f"
+url = "https://github.com/caarlos0/svu/releases/download/v3.4.4/svu_3.4.4_windows_arm64.zip"
+url_api = "https://api.github.com/repos/caarlos0/svu/releases/assets/704286324"
 provenance = "github-attestations"
 
 [tools.svu."platforms.windows-x64"]
