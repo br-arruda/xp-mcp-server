@@ -227,8 +227,8 @@ jobs:
             machine: windows-11-arm
             packages: ./...
             # The words that the names of these tests have: what only Windows does, the terminal, the locks, the processes
-            # and how they end, the hooks that git runs, and a file or a folder that another program holds.
-            run: 'Windows|Console|Terminal|PowerShell|Batch|Lock|Process|Job|KilledXP|IsKilled|XPThatEnded|AHook|AnotherProgram|StaysOpen'
+            # and how they end, the hooks that git runs, a file or a folder that another program holds, and the paths.
+            run: 'Windows|Console|Terminal|PowerShell|Batch|Lock|Process|Job|Killed|AtTheLimit|XPThatEnded|AHook|AnotherProgram|StaysOpen|TwoPaths|Drive'
             skip:
               # They wait for their limits, which are the same on any processor.
               - TestTheLimitOf.*
