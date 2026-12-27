@@ -39,7 +39,8 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 			t.Errorf("ReadSettings() answers the programs %+v, want git alone confirmed", settings.Programs)
 		}
 		want := core.Settings{
-			Programs: settings.Programs, Editor: core.HostEditor{Command: []string{editor}, From: "EDITOR"}, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Worktrees: "used", Version: settings.Version,
+			Programs: settings.Programs, Editor: core.HostEditor{Command: []string{editor}, From: "EDITOR"}, Project: "sample", Records: pathOf("sample"), Language: core.Language{Mode: "repository"}, Worktrees: "used",
+			Visibility: "private", Citations: "when_public", TextsForOthers: "name no item", Version: settings.Version,
 			Sections: map[string]string{"acceptance_criteria": "Acceptance criteria", "evidence": "Evidence", "uncertainties": "Uncertainties", "findings": "Findings", "root_cause": "Root cause", "decisions": "Decisions", "result": "Result"},
 			Storage: []core.Destination{
 				{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
@@ -116,6 +117,52 @@ func TestAProjectMaySayThatItUsesNoWorktreesAndTakeItBack(t *testing.T) {
 	}
 }
 
+func TestAnItemIsCitedInTheTextsForOthersOnlyWhenTheRecordsArePublicUnlessThePersonChooses(t *testing.T) {
+	const cited, unnamed = "cite an item by its link", "name no item"
+	workspace := newProject(t)
+	for _, step := range []struct {
+		change                core.SettingsChange
+		visibility, citations string
+		says                  string
+	}{
+		{core.SettingsChange{Visibility: "public"}, "public", "when_public", cited},
+		{core.SettingsChange{Citations: "never"}, "public", "never", unnamed},
+		{core.SettingsChange{Visibility: "private"}, "private", "never", unnamed},
+		{core.SettingsChange{Citations: "always"}, "private", "always", cited},
+		{core.SettingsChange{Citations: "when_public"}, "private", "when_public", unnamed},
+	} {
+		step.change.Version = readSettings(t, workspace).Version
+
+		settings, err := workspace.ChangeSettings(step.change)
+
+		if err != nil || settings.Visibility != step.visibility || settings.Citations != step.citations || settings.TextsForOthers != step.says {
+			t.Errorf("ChangeSettings(%+v) = %+v, %v, want records %s, citations %s and %q", step.change, settings, err, step.visibility, step.citations, step.says)
+		}
+		if read := readSettings(t, workspace); !reflect.DeepEqual(read, settings) || len(read.Problems) > 0 {
+			t.Errorf("ReadSettings() after %+v = %+v, want what the change answered, with no problem", step.change, read)
+		}
+	}
+}
+
+func TestASettingThatAlreadyHoldsIsNotWritten(t *testing.T) {
+	workspace := newProject(t)
+	for _, change := range []core.SettingsChange{{Visibility: "private"}, {Citations: "when_public"}, {Worktrees: "used"}} {
+		before, read := files(t), readSettings(t, workspace)
+		change.Version = read.Version
+
+		settings, err := workspace.ChangeSettings(change)
+
+		if err != nil || !reflect.DeepEqual(settings, read) {
+			t.Errorf("ChangeSettings(%+v) = %+v, %v, want the settings as they were", change, settings, err)
+		}
+		checkSameFiles(t, before)
+	}
+
+	writeByHand(t, "sample/project.md", "---\nvisibility: secret\n---\n")
+	_, err := workspace.ChangeSettings(core.SettingsChange{Visibility: "private", Version: readSettings(t, workspace).Version})
+	checkRefused(t, "the setting over a file to correct", err, "has to be corrected by hand first", "visibility")
+}
+
 func TestTheHeadingOfASectionIsSetBeforeTheFirstRecordThatHasIt(t *testing.T) {
 	workspace := newProject(t)
 	set := func(section, heading string) (core.Settings, error) {
@@ -167,10 +214,13 @@ func TestAChangeOfSettingsIsRefusedInWordsThatSayWhatIsAccepted(t *testing.T) {
 		"the language mode fixed needs the name of the language":                                 {LanguageMode: "fixed"},
 		"a language is named only with the mode fixed":                                           {LanguageMode: "user", Language: "English"},
 		`the section "notes" is not one of acceptance_criteria, evidence, uncertainties, findings, decisions, result, root_cause`: {Section: "notes", Heading: "Notes"},
-		`the heading of the section "findings" is empty`: {Section: "findings"},
-		`the worktrees "off" are not one of used, none`:  {Worktrees: "off"},
+		`the heading of the section "findings" is empty`:                      {Section: "findings"},
+		`the setting worktrees is used or none, not "off"`:                    {Worktrees: "off"},
+		`the setting visibility is private or public, not "secret"`:           {Visibility: "secret"},
+		`the setting citations is when_public, always or never, not "public"`: {Citations: "public"},
 		"give one change": {},
-		"give one change: an artifact with its storage": {Section: "findings", Heading: "a", LanguageMode: "user"},
+		"give one change: an artifact with its storage":         {Section: "findings", Heading: "a", LanguageMode: "user"},
+		"or the worktrees, the visibility or the citations, or": {Visibility: "public", Citations: "never"},
 	} {
 		change.Version = version
 		checkRefused(t, "ChangeSettings()", errorOf(workspace.ChangeSettings(change)), says)

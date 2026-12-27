@@ -127,12 +127,13 @@ jobs:
   # that a person runs there, and its tests run there in parts, side by side, because a program takes much longer to
   # start on Windows: all of them took over two hours in one job. A part is a package and the first letters of the
   # names of its tests, and together the parts of a package take every name once; the part `rest` is every package that
-  # has no part of its own. Every test runs there, also the ones at a terminal, which get a pseudo-console: each part
-  # says which tests it skipped, and the job `Windows` fails when they are not the ones that Linux skipped. A test of
-  # what Windows cannot have is not built there.
+  # has no part of its own. The part `arm64` runs again, on that processor, only the tests that ask something of the
+  # system: the code is the same on both, and what may differ is what Windows answers. The other parts run every test,
+  # also the ones at a terminal, which get a pseudo-console: each part says which tests it skipped, and the job
+  # `Windows` fails when they are not the ones that Linux skipped. A test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
-    runs-on: windows-latest
+    runs-on: ${{ matrix.machine || 'windows-latest' }}
     env:
       SYSTEM: Windows
       # What the part tests, the same when it runs again. No pattern and no package has a space.
@@ -222,6 +223,15 @@ jobs:
           - part: rest
             packages: ./...
             run: '^Test'
+          - part: arm64
+            machine: windows-11-arm
+            packages: ./...
+            # The words that the names of these tests have: what only Windows does, the terminal, the locks, the processes
+            # and how they end, the hooks that git runs, a file or a folder that another program holds, and the paths.
+            run: 'Windows|Console|Terminal|PowerShell|Batch|Lock|Process|Job|Killed|AtTheLimit|XPThatEnded|AHook|AnotherProgram|StaysOpen|TwoPaths|Drive'
+            skip:
+              # They wait for their limits, which are the same on any processor.
+              - TestTheLimitOf.*
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: matrix.part != 'rest'
@@ -328,6 +338,17 @@ jobs:
       # has just compiled.
       - if: matrix.part == 'rest'
         run: mise run lint
+      # Windows on arm64 also runs what is built for amd64, by emulation, and a go for amd64 would build and test that one.
+      - name: The program for arm64 starts
+        if: matrix.part == 'arm64'
+        run: |
+          go build -o bin/ ./cmd/xp
+          let built = go version -m bin/xp.exe
+          if $built !~ 'GOARCH=arm64' {
+            print "::error::go built xp for another processor"
+            exit 1
+          }
+          ./bin/xp.exe --version
       # Vet reads the tests and links none.
       - if: matrix.part == 'rest'
         run: go test -c -o $"($env.RUNNER_TEMP)/tests/" ./...

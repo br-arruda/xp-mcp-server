@@ -8,6 +8,11 @@ goreleaser = "2.20.6"
 nu = "0.118.0"
 svu = "3.4.4"
 
+# `mise run install-dev` writes `xp-dev` there. Not `bin/`: `mise run build` leaves an `xp` in it, which would come before
+# the released one and write in the real records.
+[env]
+_.path = ["bin/dev"]
+
 # Windows has no `sh`, and mise installs nushell on every system, so a task is written once for all of them.
 [task_config]
 shell = "nu -c"
@@ -51,14 +56,9 @@ run = [
 ]
 
 [tasks.install-dev]
-description = "Build ./cmd/xp and install it as xp-dev in ~/.local/bin, then install with it the skill it carries as xp-dev in ~/.agents/skills, linked from ~/.claude/skills, with its agents xp-dev-writer and xp-dev-reviewer, for local use of the development build"
-# One script, because each entry of a list is a nushell of its own, and the path is said once. Windows starts a
-# program only by a name that ends as `go env GOEXE` says.
-run = '''
-let folder = $nu.home-dir | path join .local bin
-let xp = $folder | path join $"xp-dev(go env GOEXE)"
-mkdir $folder
-go build -o $xp ./cmd/xp
-print $"Installed the development build at ($xp)"
-^$xp setup --only skill --skill-name xp-dev
-'''
+description = "Build this clone as xp-dev, with a home, records, a skill and agents of trial, all inside the clone"
+run = "nu scripts/dev.nu install"
+
+[tasks.remove-dev]
+description = "Take away what install-dev made, with the records of trial"
+run = "nu scripts/dev.nu remove"

@@ -21,7 +21,7 @@ Write the complete request, in this order:
 - **Starting point:** the files and tests you already know to be relevant, and the commands for tests, lint and types of the project.
 - **Screen:** when there is an interface, who uses it, the tasks and the main action, and the usability rules of the project.
 - **Never:** the path of the one file with what no agent may do, which you write once, outside the repository, and every request names, also the one of the review. It says at least: push, open or merge a pull request; write in another repository or in the worktree of another; delete or stop what it did not create; change the settings of the machine; read a secret; try again, by another way, what was refused. Add what this project and what went wrong before ask for.
-- **Limits:** what not to touch, the authorizations in force, how the commits name the story and, for a spike, the folder for its code, where the writer may write: the one of the spike among the records or, when the setting `spikes` says `repository`, the one in the checkout, with its branch. Say there too what [spike.md](spike.md) asks in its step 4 of the `.gitignore` and of secrets, and ask for the list of the files that will be sent, which you look at before you conclude the spike.
+- **Limits:** what not to touch, the authorizations in force, what `texts_for_others` of `read_settings` answers ("The texts for others" in [records.md](records.md)) and, for a spike, the folder for its code, where the writer may write: the one of the spike among the records or, when the setting `spikes` says `repository`, the one in the checkout, with its branch. Say there too what [spike.md](spike.md) asks in its step 4 of the `.gitignore` and of secrets, and ask for the list of the files that will be sent, which you look at before you conclude the spike.
 - **Procedure:** the absolute paths of `references/code.md` and `references/writer.md` of this skill, with the instruction to read both first and act as the writer.
 
 Do not send the whole backlog, the history or the conversation.
@@ -51,6 +51,7 @@ The report of the writer is a statement of the writer about its own work. Before
 2. Read the change (`git diff <noted commit>..HEAD`, plus what is not committed) and check:
    - each acceptance criterion has a test that would fail without the implementation: what the writer marked in the item without one, take back with `not_met`, and mark what you verified;
    - a test that only runs the code, without asserting behaviour, counts as a defect;
+   - the commits, the documents and the comments follow "The texts for others" in [records.md](records.md);
    - nothing outside the scope, and no rule of the contract broken;
    - names in the domain, no abstraction without a test that demands it, no new duplication.
 3. When there is a screen, look at it yourself, running, in a wide and in a narrow window.
@@ -64,10 +65,10 @@ The report of the writer is a statement of the writer about its own work. Before
 Not where `read_settings` answers `worktrees: none`: there one writer works at a time, in the checkout. xp only records; you start and follow the agents.
 
 1. **Divide** the open items into groups by the files that each will touch: two items that change the same file go in one group. Take first the groups that free the most work (`tracks` of `read_iteration`). An item that depends on one of another group waits until that one is joined.
-2. **A worktree for each group,** 3 at a time unless the client says another number. You make it, in `<repo>.worktrees/` beside the checkout, with the number of the item, or of the first of the group, in its name and in its branch: `git worktree add ../shop.worktrees/66-sign-in -b feat/66-sign-in`.
+2. **A worktree for each group,** 3 at a time unless the client says another number. You make it, in `<repo>.worktrees/` beside the checkout, with the number of the item, or of the first of the group, in its name, and a branch that says what it does: `git worktree add ../shop.worktrees/66-sign-in -b feat/sign-in`.
 3. **A writer for each group,** with its items in full and in order, and its worktree as the only place where it writes. Until the groups are joined, writer, reviewer and you run only the narrow tests of what changed: several whole suites at once stop the machine. Say so in the request to each writer and reviewer, who do not read this file: `code.md` tells the writer to run the suite.
 4. **A reviewer for each group,** after your check of the acceptance ([review.md](review.md)). What fails goes back to the writer of the group.
-5. **Another `xp-writer` joins** the approved branches in a worktree of its own, solves the conflicts and runs the whole suite, the lint and the types, once. Its request carries the branches and the items of all the groups. **Another `xp-reviewer` judges the whole.** Then set the items to `done`, and open one pull request. The groups that waited start from the joined branch.
+5. **Another `xp-writer` joins** the approved branches in a worktree of its own, solves the conflicts and runs the whole suite, the lint and the types, once. Its request carries the branches and the items of all the groups. **Another `xp-reviewer` judges the whole.** Then set the items to `done`, and open one pull request, read first as "The texts for others" in [records.md](records.md) says. The groups that waited start from the joined branch.
 6. **Remove** each worktree and its branch once they are merged: `git worktree remove`, `git branch -d`.
 
 While they work:

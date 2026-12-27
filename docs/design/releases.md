@@ -32,7 +32,7 @@ A release that fails leaves no tag ([ADR-010](../decisions/ADR-010-releases.md))
 
 ## A tag left with no release
 
-A tag left with no release some other way is still published first: the next run of the job `build`, with all the jobs of the same run again or with a later push, builds the latest tag, when it has no release, before the new version, from the commit of the tag, which a later push did not test. It reads the configuration of that tag, so one that can never be built stops every later run until it is deleted on GitHub. A draft does not count as a release: `gh` deletes its own when the sending fails, a job stopped in the middle may leave one, the next run publishes a new release beside it, and the draft is deleted by hand.
+A tag left with no release some other way is still published first: the next run of the job `build`, with all the jobs of the same run again or with a later push, builds the latest tag, when it has no release, before the new version, from the commit of the tag, which a later push did not test. It reads the configuration of that tag, so one that can never be built stops every later run until the owner deletes it on GitHub: a [ruleset](https://github.com/br-arruda/xp-mcp-server/rules/30645230) lets nobody else change or delete a tag `v*`, and asks that its commit is signed. To create one is free, because the job `release` does it, and GitHub lets no exception be made for its robot in this repository. A draft does not count as a release: `gh` deletes its own when the sending fails, a job stopped in the middle may leave one, the next run publishes a new release beside it, and the draft is deleted by hand.
 
 ## The runs of the pushes to master
 

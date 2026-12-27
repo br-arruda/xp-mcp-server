@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted. Last revised on 2026-12-26 ([revisions](#revisions)).
+**Status:** Accepted. Last revised on 2026-12-27 ([revisions](#revisions)).
 
 ## Context
 
@@ -26,7 +26,7 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 
 **Who builds does not publish.** The build runs tools and libraries written by others, and one of them that was tampered with could change the repository, and so every version after it. So the job that compiles, with the tools and the configuration of the repository, cannot write in it, and the job that can write runs no code of the repository: it publishes the files that it was handed, after checking that they are the ones that the first job said it made ([design](../design/releases.md)).
 
-**A release holds one binary for each system where xp is used:** Linux and macOS, on amd64 and arm64, and Windows on amd64. mise, a program that installs tools, takes it from there, and it can also be downloaded by hand. The binary says its version, its commit and its date.
+**A release holds one binary for each system where xp is used:** Linux, macOS and Windows, each on the two processors that their machines have, amd64 and arm64. mise, a program that installs tools, takes it from there, and it can also be downloaded by hand. The binary says its version, its commit and its date.
 
 **Each binary comes with the licences of the libraries inside it.** Almost all of them ask that their text goes with every copy, and the binary holds the code of about fifty. The build takes the texts from the very code that it compiles, for each system, and nothing of it is kept in the repository, where a list would grow old with each update of a library ([design](../design/releases.md#the-licences-of-the-libraries)).
 
@@ -39,7 +39,7 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 - What publishes runs only on `master`. The checks of a pull request build the binaries of every system, and prove nothing of the publishing.
 - The binaries of macOS are built on Linux. The tests run on macOS (ADR-017), but the project never ran there the binaries that it releases.
 - A library with no text of a licence stops the release, and before that the checks of the pull request that brings it. Whether a licence may enter is not judged here, only that its text goes along.
-- Who has Windows on arm64 finds no binary: the owner chose to release none, since xp was never tested there.
+- The file of a release for Windows on arm64 is not run on such a machine before it goes out: the checks build xp there by themselves, from the same code, start it and run only a part of the tests (ADR-017). What fails there outside of them is found by who uses it.
 
 ## Revisions
 
@@ -48,3 +48,4 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 - **2026-12-23:** another title and file name. What it also decided is now in ADR-017 to ADR-020; the text is led by the question that it answers.
 - **2026-12-25:** the tests run on macOS.
 - **2026-12-26:** each binary comes with the licences of the libraries inside it. Until then a release held only the one of xp.
+- **2026-12-27:** a binary for Windows on arm64. Until then there was none, because xp had never been tested there, and now the checks build it on such a machine, start it and run a part of its tests.

@@ -43,6 +43,12 @@ type Settings struct {
 	Language Language      `json:"language"`
 	// Whether several writers may work at once, each in a worktree of its own.
 	Worktrees string `json:"worktrees"`
+	// Whether others can open the records. xp takes the word of the person for it, and asks no network.
+	Visibility string `json:"visibility"`
+	// When the texts for others, such as a commit, cite an item.
+	Citations string `json:"citations"`
+	// What the two above come to, so that who writes such a text has nothing to work out.
+	TextsForOthers string `json:"texts_for_others"`
 	// The heading of each section, by the name xp gives to it.
 	Sections map[string]string `json:"sections,omitempty"`
 	Problems []string          `json:"problems,omitempty"`
@@ -77,6 +83,15 @@ const (
 	worktreesUsed  = "used"
 	worktreesNone  = "none"
 	worktreesField = "worktrees"
+
+	recordsPrivate  = "private"
+	recordsPublic   = "public"
+	visibilityField = "visibility"
+
+	citedWhenPublic = "when_public"
+	citedAlways     = "always"
+	citedNever      = "never"
+	citationsField  = "citations"
 )
 
 var defaultStorage = []Destination{
@@ -129,6 +144,13 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 		Project: project.Label, Sections: held.Sections,
 		Language:  Language{Mode: held.Language.Mode, Language: held.Language.Language},
 		Worktrees: cmp.Or(held.Worktrees, worktreesUsed),
+		// Citing what the reader cannot open is the mistake that nobody notices, so without the word of the person they are private.
+		Visibility: cmp.Or(held.Visibility, recordsPrivate),
+		Citations:  cmp.Or(held.Citations, citedWhenPublic),
+	}
+	settings.TextsForOthers = "name no item"
+	if settings.Citations == citedAlways || settings.Citations == citedWhenPublic && settings.Visibility == recordsPublic {
+		settings.TextsForOthers = "cite an item by its link"
 	}
 	if settings.Language.Mode == "" {
 		settings.Language.Mode = languageRepository
@@ -186,6 +208,8 @@ type SettingsChange struct {
 	Section      string
 	Heading      string
 	Worktrees    string
+	Visibility   string
+	Citations    string
 	Version      string
 }
 
@@ -203,7 +227,7 @@ func (w Workspace) ChangeSettings(change SettingsChange) (settings Settings, err
 		if change.Version != current.Version {
 			return StaleSettings{Current: current, Read: change.Version}
 		}
-		return d.changeSettings(change)
+		return d.changeSettings(current, change)
 	}, func(project records.Project, _ newNumbers) error {
 		settings, err = w.answerSettings(project)
 		return err
@@ -214,14 +238,17 @@ func (w Workspace) ChangeSettings(change SettingsChange) (settings Settings, err
 	return settings, err
 }
 
-func (d *draft) changeSettings(change SettingsChange) error {
-	held := d.project.Settings
+func (d *draft) changeSettings(current Settings, change SettingsChange) error {
+	held, options := d.project.Settings, change.options()
 	d.says(d.project.Path, "settings changed")
 	switch {
 	case change.changesLanguage():
 		return d.edit(d.project.Path, records.SetField("language", records.Language{Mode: change.LanguageMode, Language: change.Language}))
-	case change.Worktrees != "":
-		return d.edit(d.project.Path, records.SetField(worktreesField, change.Worktrees))
+	case slices.ContainsFunc(options, current.has):
+		// Writing it would raise the model, and leave the older machines only reading, for no gain.
+		return d.refuseBroken(d.project.Path)
+	case len(options) > 0:
+		return d.edit(d.project.Path, records.SetField(options[0].field, options[0].given))
 	case change.changesStorage():
 		storage := maps.Clone(held.Storage)
 		storage[change.Artifact] = records.Destination{Storage: change.Storage, Path: change.Path}
@@ -276,10 +303,41 @@ func (change SettingsChange) changesSection() bool {
 	return change.Section != "" || change.Heading != ""
 }
 
+// option is a setting of one word, out of a few.
+type option struct {
+	field, given string
+	accepted     []string
+}
+
+func (change SettingsChange) options() []option {
+	return slices.DeleteFunc([]option{
+		{worktreesField, change.Worktrees, []string{worktreesUsed, worktreesNone}},
+		{visibilityField, change.Visibility, []string{recordsPrivate, recordsPublic}},
+		{citationsField, change.Citations, []string{citedWhenPublic, citedAlways, citedNever}},
+	}, func(o option) bool { return o.given == "" })
+}
+
+func (s Settings) has(o option) bool {
+	return slices.ContainsFunc(SettingsChange{Worktrees: s.Worktrees, Visibility: s.Visibility, Citations: s.Citations}.options(),
+		func(held option) bool { return held.field == o.field && held.given == o.given })
+}
+
+func (o option) refuseUnaccepted() error {
+	if slices.Contains(o.accepted, o.given) {
+		return nil
+	}
+	last := len(o.accepted) - 1
+	return fmt.Errorf("the setting %s is %s or %s, not %q", o.field, strings.Join(o.accepted[:last], ", "), o.accepted[last], o.given)
+}
+
 func (change SettingsChange) refuseUnaccepted() error {
 	const one = "give one change: an artifact with its storage and its path, or the language mode, with the language when the mode is fixed, " +
-		"or the worktrees, or a section with its heading"
-	switch kinds := [4]bool{change.changesStorage(), change.changesLanguage(), change.changesSection(), change.Worktrees != ""}; kinds {
+		"or the worktrees, the visibility or the citations, or a section with its heading"
+	options := change.options()
+	if len(options) > 1 {
+		return errors.New(one)
+	}
+	switch kinds := [4]bool{change.changesStorage(), change.changesLanguage(), change.changesSection(), len(options) > 0}; kinds {
 	case [4]bool{true, false, false, false}:
 		return change.refuseUnacceptedStorage()
 	case [4]bool{false, true, false, false}:
@@ -287,10 +345,7 @@ func (change SettingsChange) refuseUnaccepted() error {
 	case [4]bool{false, false, true, false}:
 		return change.refuseUnacceptedSection()
 	case [4]bool{false, false, false, true}:
-		if change.Worktrees != worktreesUsed && change.Worktrees != worktreesNone {
-			return fmt.Errorf("the worktrees %q are not one of %s, %s", change.Worktrees, worktreesUsed, worktreesNone)
-		}
-		return nil
+		return options[0].refuseUnaccepted()
 	default:
 		return errors.New(one)
 	}

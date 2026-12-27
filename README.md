@@ -24,9 +24,9 @@ bin = "xp"
 
 mise hides a release for its first 24 hours; `minimum_release_age_excludes` lifts that for `xp` alone.
 
-**On Windows,** each release has `xp` for amd64, and none for arm64: `xp-mcp-server_<version>_windows_amd64.zip`, with `xp.exe`, its licence, the ones of the libraries inside it and this README. Install it in one of two ways:
+**On Windows,** each release has a zip of `xp` for amd64 and, from the first one after 0.21.0, one for arm64: `xp-mcp-server_<version>_windows_amd64.zip` and `xp-mcp-server_<version>_windows_arm64.zip`, with `xp.exe`, its licence, the ones of the libraries inside it and this README. Install it in one of two ways:
 
-- With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip on Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
+- With mise, by the same lines as above, which are the ones that `xp setup` writes for mise: mise takes the zip of your processor on Windows and puts `xp.exe` on the `PATH`. Or, to have it everywhere, run `mise use -g github:br-arruda/xp-mcp-server`, which declares it under that name, with no alias.
 - By hand: download the zip from the [latest release](https://github.com/br-arruda/xp-mcp-server/releases/latest), take `xp.exe` out of it and put it in a folder that is on your `PATH`.
 
 `xp setup` offers the hooks of the records on Windows as everywhere, and they need [pre-commit](https://pre-commit.com/#install) there too, as with `pip install pre-commit`.
@@ -54,8 +54,6 @@ claude mcp add --scope user xp -- xp mcp
 codex mcp add xp -- xp mcp
 ```
 
-To try the code of a clone beside the installed `xp`, `mise run install-dev` builds it as `xp-dev` in `~/.local/bin`; register that one with `xp-dev mcp` in place of `xp mcp`.
-
 The server comes with a skill that tells the assistant how to keep its XP records through it, in `skills/xp/`, and the binary carries it. Prepare the machine with:
 
 ```sh
@@ -69,8 +67,6 @@ At its end, `xp setup` with no `--only` lists what only you can do, each with wh
 It writes the skill to `~/.agents/skills/xp/` and links it from `~/.claude/skills/xp`, and replaces what it installed before. It never replaces a folder or a link it did not install: when you already have a skill named `xp` there, it writes neither the skill nor its agents, still sets up the records, and says so; `xp setup --skill-name <name>` installs this one under another name: up to 55 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in `-backlog` or `-contract`, so that `<name>-contract` fits in the 64 characters of the name of a skill. Beside it, and linked in the same way, it installs two small skills. `<name>-backlog` sends one idea to the backlog without stopping the work in progress: `/xp-backlog high <idea>` in Claude Code, `$xp-backlog high <idea>` in Codex, where `insane`, `high`, `low` or `lowest`, when it is the first word, is the priority. It answers in one line with the number, the title, the iteration and the priority of what it wrote. `<name>-contract` brings the contract of the project up to date with what you decided or corrected in the conversation: `/xp-contract` in Claude Code, `$xp-contract` in Codex, asks which of at most 5 rules to write, and commits only the ones that you choose; what follows the call, if anything, is a rule in your own words. Both are installed and updated with the skill, and refused with it: a folder or a link of your own at `<name>-backlog` or `<name>-contract` leaves the skill, its small skills and their agents as they are, also when an upgrade would install them again, and says so. It also writes the two agents the skill delegates to, `<name>-writer` and `<name>-reviewer`, to `~/.claude/agents/` and `~/.codex/agents/` (or `$CODEX_HOME/agents/`), and says for each whether it installed, updated or left it; a file there that xp did not write, or any link, is left as it is.
 
 On Windows, where only an administrator or the Developer Mode makes a link, `xp setup` copies the skill, and its small skills, into `~/.claude/skills/` too, in place of the links, and an update replaces the copies too; a folder there that xp did not install is refused, as everywhere. It asks about the hooks of the records there as everywhere. Every line that `xp` prints to paste is written there for PowerShell, both Windows PowerShell 5.1 and PowerShell 7.
-
-`mise run install-dev` installs the skill of the clone with `xp-dev setup --only skill --skill-name xp-dev`, beside any `xp` skill you already have.
 
 The writer and the reviewer read and update the item that they work on by the server: in Codex they have the servers of the session, and in Claude Code `xp setup` gives them the ones of `xp` by the names that they are registered by. When you register the server by another name later, run `xp setup --only skill` again.
 
@@ -301,7 +297,7 @@ When the `PATH` finds another `git`, `xp` goes on with the one you confirmed, an
 xp edit settings --program git=/usr/bin/git --program ps=/usr/bin/ps
 ```
 
-The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, whether the assistant may have several writers at once, each in a git worktree (`used`) or not (`none`), the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. `xp list documents` lists the project document, the decisions and the contract that are in those places, and `xp show document` prints one, by its name, or a decision by its number; they are read from the checkout where you are. The server reads them from the one where it started, and says its folder and branch. Neither writes them: you and the assistant do.
+The settings of a project are among the records. `xp show settings` shows where its project document, its decisions, its contracts and the code of its spikes live, in which language the records are written, whether the assistant may have several writers at once, each in a git worktree (`used`) or not (`none`), whether who reads the code can open the records too (`private` until you say `public`), when a text for others, such as a commit or a pull request, cites an item (`when_public`, `always` or `never`), the headings of the sections, the programs in use, and the editor that `xp` would open, with where you named it and, when it cannot be started, why; `xp edit settings` changes them, except the editor, which you name as [Configuration](#configuration) says. `xp list documents` lists the project document, the decisions and the contract that are in those places, and `xp show document` prints one, by its name, or a decision by its number; they are read from the checkout where you are. The server reads them from the one where it started, and says its folder and branch. Neither writes them: you and the assistant do.
 
 ### Two machines
 
@@ -360,7 +356,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, the setting `worktrees`, and a tag in the place of each theme that was written as one. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch or setting `worktrees` and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows all of these but the tags as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, the setting `worktrees`, and a tag in the place of each theme that was written as one, and model 4 the settings `visibility` and `citations`. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch or setting `worktrees`, `visibility` or `citations` and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows all of these but the tags as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
@@ -430,6 +426,8 @@ xp edit text iteration --from notes.md 1
 xp edit settings --storage local --path docs/ contracts
 xp edit settings --mode fixed --language English language
 xp edit settings --mode none worktrees
+xp edit settings --mode public visibility
+xp edit settings --mode never citations
 xp create iteration "Sign out"
 xp move --iteration 2 3
 xp status --by "ana" 1 in_progress
@@ -500,7 +498,7 @@ The release brings its tag, so a release that fails leaves no tag: the next push
 
 A tag left with no release is published first by the next run, before its own release, built from the commit of the tag, which a run of a later push did not test. A tag that can never be built, such as one whose own commit has a broken `.goreleaser.yaml`, stops every later run: delete it on GitHub. A job stopped while the files are sent may also leave a draft on GitHub, which only who can write to the repository sees: delete it by hand.
 
-Each release ([GoReleaser](https://goreleaser.com), configured in [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux and one for macOS, each on amd64 and arm64, a zip of `xp.exe` for Windows on amd64, the file of their checksums and the one of their attestation. Its notes list the `feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the records it writes.
+Each release ([GoReleaser](https://goreleaser.com), configured in [`.goreleaser.yaml`](.goreleaser.yaml)) holds one archive of `xp` for Linux, one for macOS and a zip of `xp.exe` for Windows, each on amd64 and arm64, the file of their checksums and the one of their attestation. Its notes list the `feat` and `fix` commits since the release before, under Features and Fixes, the latest first, and below them the pull requests the release brings. `xp --version` answers the version, the commit and the date of the build, and up to which model of the records it writes.
 
 **What goes away is gone at once.** A command, a flag or a tool of the server that goes away is removed with no release in between and no warning, and is then refused like any word that `xp` does not know ([ADR-020](docs/decisions/ADR-020-what-goes-away.md)). A field of the records changes only with a new model of the records ([Two machines](#two-machines)), which loses nothing that a person wrote.
 
@@ -518,11 +516,19 @@ The scripts of the project are [nushell](https://www.nushell.sh): every task of 
 
 `mise run build` builds the binary into `bin/`, as `xp`, or `xp.exe` on Windows; git ignores the folder.
 
+To try the code of the clone beside the installed `xp`:
+
+```sh
+mise run install-dev
+```
+
+It builds `xp-dev`, which mise puts in the `PATH` only inside the clone, and gives it a home of its own, with its records, in `bin/dev/`. Whoever calls it, `xp-dev` uses that home and never yours, so it writes neither in your records nor in your configuration. The skill `xp-dev` and its agents go in the `.claude/`, the `.agents/` and the `.codex/` of the clone, and the server `xp-dev` in its `.mcp.json` and its `.codex/config.toml`, beside the servers that you have there, so only a session opened in the clone has them: Claude Code asks you once to approve the server, and Codex reads its `.codex/` only when you trust the repository. git ignores all of it. Run it again after a change of the code; the records of trial stay. `mise run remove-dev` takes everything away, those records too. Each worktree has its own place of trial ([design](docs/design/checks.md#the-place-of-trial)).
+
 ```sh
 mise run release-check
 ```
 
-It validates the GoReleaser configuration and builds the release of the five platforms into `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull request and every push to `master`, so a broken release configuration, or a library with no licence, shows before the merge.
+It validates the GoReleaser configuration and builds the release of the six platforms into `dist/`, which git ignores, without publishing anything. GitHub Actions runs it on every pull request and every push to `master`, so a broken release configuration, or a library with no licence, shows before the merge.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), with the types listed in the Convention section of [`docs/contract.md`](docs/contract.md). With [pre-commit](https://pre-commit.com) installed, install the hooks once in each clone so that git refuses a message that breaks the rule:
 
@@ -534,7 +540,7 @@ The same hooks refuse a commit that adds a conflict mark or a secret, or that le
 
 One of them, [rumdl](https://rumdl.dev), joins the lines of each paragraph in the markdown of the commit, and refuses what breaks the rules of [`.markdownlint.yaml`](.markdownlint.yaml), which an editor with markdownlint reads too, and a few things more that the editor does not show. When it corrected a file, add it and commit again.
 
-GitHub Actions runs the same `mise run check` on every pull request and on every push to `master` ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test itself. The tests also run on Windows and on macOS, there on arm64 alone, in parts that run side by side; on Windows `mise run lint` runs too. One job for each of the two systems, `Windows` and `macOS`, fails when a part failed or when the tests that were skipped there are not the ones that Linux skipped, and the coverage of both goes to the same analysis. The tests at a terminal get a pseudo-terminal from the system, on Linux, macOS and Windows, and need no program for it. A failing check, a failing job on Windows or on macOS or a failing Quality Gate fails the run, and only the last of these comes with an analysis: when the check or the tests of a system fail, the job of the analysis fails without one. GitHub gives a pull request from a fork no identity to sign in with, so its analysis cannot run; its check does.
+GitHub Actions runs the same `mise run check` on every pull request and on every push to `master` ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and hands the coverage the tests wrote to [SonarQube Cloud](https://sonarqube.us/dashboard?id=br-arruda_xp-mcp-server), which runs no test itself. The tests also run on Windows and on macOS, there on arm64 alone, in parts that run side by side; on Windows `mise run lint` runs too, and on arm64 one part runs only the tests that ask something of the system, chosen by the words of their names. One job for each of the two systems, `Windows` and `macOS`, fails when a part failed or when the tests that were skipped there are not the ones that Linux skipped, and the coverage of both goes to the same analysis. The tests at a terminal get a pseudo-terminal from the system, on Linux, macOS and Windows, and need no program for it. A failing check, a failing job on Windows or on macOS or a failing Quality Gate fails the run, and only the last of these comes with an analysis: when the check or the tests of a system fail, the job of the analysis fails without one. GitHub gives a pull request from a fork no identity to sign in with, so its analysis cannot run; its check does.
 
 On a pull request the job `check` also fails when a dependency that it brings has a known vulnerability, or a licence that GitHub knows and that is not in the list of the workflow, and when [Gitleaks](https://github.com/gitleaks/gitleaks) finds a secret in one of its commits, also one that a later commit took out.
 

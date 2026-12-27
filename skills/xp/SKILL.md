@@ -72,6 +72,7 @@ Where each record lives, and how to use the server, is in [references/records.md
 | When | File |
 |---|---|
 | Any read or write of a record; a new project; a refusal, a conflict, a problem in a file | [references/records.md](references/records.md) |
+| Writing a commit, opening a pull request, or any other text that leaves the records | "The texts for others" in [references/records.md](references/records.md) |
 | The why of the project | [references/vision.md](references/vision.md) |
 | Layers, technologies and how they talk | [references/architecture.md](references/architecture.md) |
 | How to use the frontend framework already chosen | [references/frontend.md](references/frontend.md) |

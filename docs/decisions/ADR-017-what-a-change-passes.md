@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-26 ([revisions](#revisions)).
+**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-27 ([revisions](#revisions)).
 
 ## Context
 
@@ -24,7 +24,7 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 
 **What a change brings is looked at only in its pull request.** There a change also fails when it brings a dependency with a known vulnerability, or with a licence that was not accepted as one that goes with that of xp, or a secret in any of its commits. A licence that GitHub cannot tell passes, with only a line in the log. These checks compare the change with what `master` already has, so on `master` they would have nothing to compare, and a secret has to be found before it gets there.
 
-**Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows, and the third of the tests on macOS, on one of the two processors that it is released for, arm64. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are not compiled there, and so do not count as skipped. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
+**Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows: all of them on amd64, and on arm64, the other processor that it is released for, only the ones that ask something of the system, such as a lock, a process or a terminal, chosen by the words of their names, because the rest is the same code. The third is of the tests on macOS, on one of the two processors that it is released for, arm64. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are not compiled there, and so do not count as skipped. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
 
 **An answer that did not come is a no.** GitHub takes a job that was skipped for one that passed, so the jobs that are required always run, and fail when what they waited for did not pass ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 
@@ -46,3 +46,4 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 - **2026-12-25:** the tests run on macOS too, and are required. Until then its code was only compiled.
 - **2026-12-25:** a pull request is also checked for vulnerable dependencies, for licences and for secrets.
 - **2026-12-26:** the tests no longer run on macOS with Intel. GitHub lost the machine in the middle of 4 of 76 of those jobs, which were also the last to end, and nobody uses xp there.
+- **2026-12-27:** some of the tests run on Windows on arm64 too, before xp is released for it.

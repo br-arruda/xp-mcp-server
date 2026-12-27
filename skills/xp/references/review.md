@@ -10,7 +10,7 @@ But for groups that were joined, the behaviour is not attacked again at the end 
 ## When
 
 - At each story or fix that changes behaviour, after the navigator's check of the acceptance and before the item is set to done.
-- A change of text only (documentation, a message, a comment) skips the reviewer: the navigator reads it. Only an ADR has a reading of its own, step 4 of "Writing one" in [decisions.md](decisions.md).
+- A change of text only (documentation, a message, a comment) skips the reviewer: the navigator reads it. Only an ADR and a pull request have a reading of their own, whatever they change: "The texts for others" in [records.md](records.md).
 - When the user asks for a review: the same method, over the range the user names. Without a range, from the point the branch left the default branch.
 
 ## What the reviewer attacks
@@ -66,7 +66,7 @@ It is a reading, not a second attack, and gives no verdict. Delegate it to `xp-r
 
 Check each finding as you check a defect. One that stands becomes a correction, delegated to a writer (`xp-writer`) and checked by you, or a note; none of them fails the delivery or reopens a story. A defect of behaviour met on the way is a bug like any other and goes through the review of a story. Without subagents, do the reading yourself and say so to the client.
 
-Then deliver the report below and go on to [closing.md](closing.md) and to the pull request. Write its description from `read_iteration` with `item_sections: decisions,result`: what came out and what was decided in each item, with the links, but no link to private records in a public repository. Before the merge, tell the client the command that shows it: `xp list items --only decisions,result --iteration <number>`.
+Then deliver the report below and go on to [closing.md](closing.md) and to the pull request. Write its description as "The texts for others" in [records.md](records.md) says, which also has it read before you open it, from `read_iteration` with `item_sections: decisions,result`: what came out and what was decided. Before the merge, tell the client the command that shows it: `xp list items --only decisions,result --iteration <number>`.
 
 ## Delivery report
 

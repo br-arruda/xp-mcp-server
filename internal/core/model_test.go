@@ -46,6 +46,9 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 		"no worktrees": func(t *testing.T, workspace core.Workspace) {
 			_, _ = workspace.ChangeSettings(core.SettingsChange{Worktrees: "none", Version: readSettings(t, workspace).Version})
 		},
+		"public records": func(t *testing.T, workspace core.Workspace) {
+			_, _ = workspace.ChangeSettings(core.SettingsChange{Visibility: "public", Version: readSettings(t, workspace).Version})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			workspace := newProject(t)
@@ -59,6 +62,9 @@ func TestTheFirstUseOfWhatCameAfterTheFirstModelRaisesTheRecordsInItsCommit(t *t
 			want := "2\nxp 0.9.0\n"
 			if name == "insane" || name == "lowest" || name == "no worktrees" {
 				want = "3\nxp 0.9.0\n"
+			}
+			if name == "public records" {
+				want = "4\nxp 0.9.0\n"
 			}
 			if got := modelHere(t); got != want || !lastCommitHas(t, records.ModelFile) {
 				t.Errorf("the model = %q, in the last commit: %v; want %q in it", got, lastCommitHas(t, records.ModelFile), want)
@@ -83,11 +89,11 @@ func TestRecordsThatAlreadyUseWhatCameAfterAreRaisedByTheFirstWriteOfThisXP(t *t
 func TestRecordsOfALaterModelAreReadWithAWarningOnceAndNeverWritten(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
-	gittest.WriteFile(t, filepath.Join(repository(), records.ModelFile), "4\nxp 0.10.0\n")
+	gittest.WriteFile(t, filepath.Join(repository(), records.ModelFile), "5\nxp 0.10.0\n")
 	gittest.Git(t, repository(), "add", records.ModelFile)
 	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")
 	before := files(t)
-	later := []string{"the records in " + repository() + " are of model 4", "writes only up to model 3", "install xp 0.10.0 or a later release"}
+	later := []string{"the records in " + repository() + " are of model 5", "writes only up to model 4", "install xp 0.10.0 or a later release"}
 
 	readBacklog(t, workspace)
 	notices := workspace.ModelNotices()
