@@ -1,0 +1,18 @@
+# Contributing
+
+## Report a bug or ask for a change
+
+Open an [issue](https://github.com/br-arruda/xp-mcp-server/issues), in English, after a search among the ones that are there, closed ones too. Of a bug, say the version (`xp --version`), the system, what you ran, what you saw and what you expected. The issues are public: take out of the text any secret, and what is private in your records.
+
+A vulnerability is told in private, as [SECURITY.md](SECURITY.md) says, and not in an issue.
+
+## Propose a change
+
+Open a pull request to `master`. What it needs to enter:
+
+- **The rules of the project,** in [docs/contract.md](docs/contract.md): among them, everything is written in English, and each commit message, and the title of the pull request, is a [Conventional Commit](https://www.conventionalcommits.org).
+- **Tests.** What changes in what `xp` does comes with the tests of Go that prove it, in the same pull request.
+- **The checks.** `mise run check` runs the lint and the tests on your machine, and [Checking the code](README.md#checking-the-code) says what to install first. GitHub Actions runs them again on Linux, Windows and macOS, and [ADR-017](docs/decisions/ADR-017-what-a-change-passes.md) says all that has to pass.
+- **Signed commits.** The [rules of `master`](https://github.com/br-arruda/xp-mcp-server/rules/30644899) take no other.
+
+A pull request from a fork cannot be merged as it is: GitHub gives it no identity for the analysis by SonarQube, so that check fails. Its commits enter by a pull request from a branch of this repository.

@@ -536,6 +536,10 @@ Each release ([GoReleaser](https://goreleaser.com), configured in [`.goreleaser.
 
 **What goes away is gone at once.** A command, a flag or a tool of the server that goes away is removed with no release in between and no warning, and is then refused like any word that `xp` does not know ([ADR-020](docs/decisions/ADR-020-what-goes-away.md)). A field of the records changes only with a new model of the records ([Two machines](#two-machines)), which loses nothing that a person wrote.
 
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report a bug, ask for a change and propose one, and [SECURITY.md](SECURITY.md) how to report a vulnerability.
+
 ## Checking the code
 
 With git, Go and [mise](https://mise.jdx.dev) installed:
