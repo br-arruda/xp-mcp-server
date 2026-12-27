@@ -46,6 +46,8 @@ type Settings struct {
 	Language   Language
 	Storage    map[string]Destination
 	Worktrees  string
+	Visibility string
+	Citations  string
 	// It is nil when project.md does not tell the names, and then no section of a record is read.
 	Sections map[string]string
 }

@@ -117,6 +117,19 @@ func TestChangeSettingsSaysThatTheProjectUsesNoWorktrees(t *testing.T) {
 	}
 }
 
+func TestChangeSettingsSaysThatTheRecordsArePublicAndWhetherItemsAreCited(t *testing.T) {
+	session := newSession(t)
+	var read, public, never core.Settings
+	callTool(t, session, "read_settings", map[string]any{}, &read)
+
+	callTool(t, session, "change_settings", map[string]any{"visibility": "public", "version": read.Version}, &public)
+	callTool(t, session, "change_settings", map[string]any{"citations": "never", "version": public.Version}, &never)
+
+	if read.TextsForOthers != "name no item" || public.TextsForOthers != "cite an item by its link" || never.TextsForOthers != "name no item" {
+		t.Errorf("the texts for others were %q, then %q with public records and %q with no citations", read.TextsForOthers, public.TextsForOthers, never.TextsForOthers)
+	}
+}
+
 func TestChangeSettingsChangesTheHeadingOfASection(t *testing.T) {
 	session := newSession(t)
 	var read, changed core.Settings

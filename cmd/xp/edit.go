@@ -39,6 +39,8 @@ func editItem(args []string, stdout io.Writer) error {
 			`where an artifact of the project lives with "xp edit settings --storage <repository|local> --path <path> <artifact>", ` +
 			`the language of the records with "xp edit settings --mode <repository|user|fixed> [--language <name>] language", ` +
 			`whether the work uses git worktrees with "xp edit settings --mode <used|none> worktrees", ` +
+			`whether the records are public with "xp edit settings --mode <private|public> visibility", ` +
+			`when the texts for others cite an item with "xp edit settings --mode <when_public|always|never> citations", ` +
 			`the heading of a section with "xp edit settings --heading <text> <section>", ` +
 			`the themes that an earlier xp wrote become tags with "xp edit themes --to-tags", ` +
 			`and the programs that xp calls on this host are confirmed with "xp edit settings --program <name>=<path>".`
