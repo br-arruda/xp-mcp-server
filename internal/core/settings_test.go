@@ -144,6 +144,25 @@ func TestAnItemIsCitedInTheTextsForOthersOnlyWhenTheRecordsArePublicUnlessThePer
 	}
 }
 
+func TestASettingThatAlreadyHoldsIsNotWritten(t *testing.T) {
+	workspace := newProject(t)
+	for _, change := range []core.SettingsChange{{Visibility: "private"}, {Citations: "when_public"}, {Worktrees: "used"}} {
+		before, read := files(t), readSettings(t, workspace)
+		change.Version = read.Version
+
+		settings, err := workspace.ChangeSettings(change)
+
+		if err != nil || !reflect.DeepEqual(settings, read) {
+			t.Errorf("ChangeSettings(%+v) = %+v, %v, want the settings as they were", change, settings, err)
+		}
+		checkSameFiles(t, before)
+	}
+
+	writeByHand(t, "sample/project.md", "---\nvisibility: secret\n---\n")
+	_, err := workspace.ChangeSettings(core.SettingsChange{Visibility: "private", Version: readSettings(t, workspace).Version})
+	checkRefused(t, "the setting over a file to correct", err, "has to be corrected by hand first", "visibility")
+}
+
 func TestTheHeadingOfASectionIsSetBeforeTheFirstRecordThatHasIt(t *testing.T) {
 	workspace := newProject(t)
 	set := func(section, heading string) (core.Settings, error) {

@@ -227,7 +227,7 @@ func (w Workspace) ChangeSettings(change SettingsChange) (settings Settings, err
 		if change.Version != current.Version {
 			return StaleSettings{Current: current, Read: change.Version}
 		}
-		return d.changeSettings(change)
+		return d.changeSettings(current, change)
 	}, func(project records.Project, _ newNumbers) error {
 		settings, err = w.answerSettings(project)
 		return err
@@ -238,12 +238,15 @@ func (w Workspace) ChangeSettings(change SettingsChange) (settings Settings, err
 	return settings, err
 }
 
-func (d *draft) changeSettings(change SettingsChange) error {
+func (d *draft) changeSettings(current Settings, change SettingsChange) error {
 	held, options := d.project.Settings, change.options()
 	d.says(d.project.Path, "settings changed")
 	switch {
 	case change.changesLanguage():
 		return d.edit(d.project.Path, records.SetField("language", records.Language{Mode: change.LanguageMode, Language: change.Language}))
+	case slices.ContainsFunc(options, current.has):
+		// Writing it would raise the model, and leave the older machines only reading, for no gain.
+		return d.refuseBroken(d.project.Path)
 	case len(options) > 0:
 		return d.edit(d.project.Path, records.SetField(options[0].field, options[0].given))
 	case change.changesStorage():
@@ -312,6 +315,11 @@ func (change SettingsChange) options() []option {
 		{visibilityField, change.Visibility, []string{recordsPrivate, recordsPublic}},
 		{citationsField, change.Citations, []string{citedWhenPublic, citedAlways, citedNever}},
 	}, func(o option) bool { return o.given == "" })
+}
+
+func (s Settings) has(o option) bool {
+	return slices.ContainsFunc(SettingsChange{Worktrees: s.Worktrees, Visibility: s.Visibility, Citations: s.Citations}.options(),
+		func(held option) bool { return held.field == o.field && held.given == o.given })
 }
 
 func (o option) refuseUnaccepted() error {
