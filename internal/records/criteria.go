@@ -50,20 +50,26 @@ var (
 )
 
 // Outside a list GitHub shows no box, so a mark there counts for nothing until the line is a criterion of a list.
-var boxWithNoList = regexp.MustCompile(`^ {0,3}(\[[ xX]?\])[\s\p{Zs}]+`)
+var boxWithNoList = regexp.MustCompile(`^ {0,3}(\[[ xX]?\])(?:[\t\f\r\p{Zs}]+|(?m:$))`)
 
 var markerOfItem = regexp.MustCompile(`^ *(?:[-*+]|\d+[.)])`)
 
 // Criteria answers none for a spike.
 func (i Item) Criteria() []Criterion {
-	return criteriaOf(inAList(i.AcceptanceCriteria, false))
+	section := inAList(i.AcceptanceCriteria)
+	found := criteriaOf(section)
+	for n := range found {
+		found[n].IsMet = found[n].IsMet && section == i.AcceptanceCriteria
+	}
+	return found
 }
 
 // MarkCriteria answers the text of the section with the criteria in these places marked as met, those of the client on
 // this day, or as not met. Any other with no box gets one.
 func MarkCriteria(section string, met, notMet []int, day string) string {
-	section = inAList(section, true)
-	for _, c := range slices.Backward(criteriaOf(section)) {
+	section = inAList(section)
+	all := criteriaOf(section)
+	for _, c := range slices.Backward(all) {
 		switch isMet := slices.Contains(met, c.Place); {
 		case isMet || slices.Contains(notMet, c.Place):
 			c.IsMet = isMet
@@ -76,12 +82,29 @@ func MarkCriteria(section string, met, notMet []int, day string) string {
 		case c.hasBox:
 			continue
 		}
-		section = section[:c.start] + c.before + c.head(section) + section[c.end:]
+		beside := section[:c.start] + c.before + c.head(section) + section[c.end:]
+		// Beside its box a text that was code goes on in the lines after it, and one under its box may be no heading.
+		apart := section[:c.start] + c.before + c.box() + "\n\n" + spacesTo(section[:c.end]) + section[c.end:]
+		if !c.isAlone(all, beside) && c.isAlone(all, apart) {
+			beside = apart
+		}
+		section = beside
+		all[c.Place-1] = c
 	}
 	return section
 }
 
-func (c Criterion) head(section string) string {
+// isAlone tells whether the text says of each criterion what it said, but of this one what is written now.
+func (c Criterion) isAlone(all []Criterion, section string) bool {
+	return slices.EqualFunc(all, criteriaOf(section), func(was, is Criterion) bool {
+		if was.Place == c.Place {
+			was = c
+		}
+		return was.Text == is.Text && was.IsMet == is.IsMet && was.client == is.client && was.odd == is.odd && (is.hasBox || was.Place != c.Place)
+	})
+}
+
+func (c Criterion) box() string {
 	head := "[ ]"
 	if c.IsMet {
 		head = "[x]"
@@ -89,22 +112,32 @@ func (c Criterion) head(section string) string {
 	if c.client != "" {
 		head += " " + c.client
 	}
+	return head
+}
+
+func (c Criterion) head(section string) string {
+	head := c.box()
 	switch {
 	case c.end > c.start && !unicode.IsSpace(lastRune(section[:c.end])):
 		// Nothing was between it and what comes after.
 		return head
 	case c.isBlock:
-		column := 0
-		for _, before := range section[strings.LastIndex(section[:c.start], "\n")+1 : c.start] {
-			column++
-			if before == '\t' {
-				// It goes on to the next column that is a multiple of four.
-				column = (column + 3) / 4 * 4
-			}
-		}
-		return head + "\n" + strings.Repeat(" ", column)
+		return head + "\n" + spacesTo(section[:c.start])
 	}
 	return head + " "
+}
+
+// spacesTo answers as many spaces as there are columns before the end of the text, in its line.
+func spacesTo(text string) string {
+	column := 0
+	for _, before := range text[strings.LastIndex(text, "\n")+1:] {
+		column++
+		if before == '\t' {
+			// It goes on to the next column that is a multiple of four.
+			column = (column + 3) / 4 * 4
+		}
+	}
+	return strings.Repeat(" ", column)
 }
 
 func lastRune(text string) rune {
@@ -112,10 +145,9 @@ func lastRune(text string) rune {
 	return last
 }
 
-// inAList makes one item of a section that has no list, and one of each line in it that starts with a box, which a
-// reading leaves out and a write keeps. A text that cannot be the one of a section stays as it is,
-// because inside an item nobody would see why.
-func inAList(section string, keepsTheBoxes bool) string {
+// inAList makes one item of a section that has no list, and one of each line in it that starts with a box.
+// A text that cannot be the one of a section stays as it is, because inside an item nobody would see why.
+func inAList(section string) string {
 	o := outlineOf(splitLines(section), 0)
 	if strings.TrimSpace(section) == "" || len(o.sections) > 0 || len(o.problems()) > 0 || len(listsIn([]byte(section))) > 0 {
 		return section
@@ -124,11 +156,7 @@ func inAList(section string, keepsTheBoxes bool) string {
 	for n, line := range lines {
 		switch {
 		case n == 0 || boxWithNoList.MatchString(line):
-			box := ""
-			if keepsTheBoxes {
-				box = "$1 "
-			}
-			lines[n] = "- " + boxWithNoList.ReplaceAllString(line, box)
+			lines[n] = "- " + boxWithNoList.ReplaceAllString(line, "$1 ")
 		case strings.TrimSpace(line) != "":
 			lines[n] = "  " + line
 		}
@@ -144,7 +172,7 @@ func inAList(section string, keepsTheBoxes bool) string {
 // oddMarks are the problems of a section whose criteria start as of the client and cannot be read so.
 func oddMarks(section string) []Problem {
 	var found []Problem
-	for _, c := range criteriaOf(inAList(section, true)) {
+	for _, c := range criteriaOf(inAList(section)) {
 		if c.odd != "" {
 			found = append(found, Problem{Text: fmt.Sprintf("the acceptance criterion %d starts with %s, which is not read as the mark of the client; "+
 				"write (client), or (client, 2026-12-17) with the day on which they validated it", c.Place, strconv.Quote(c.odd))})
@@ -226,6 +254,10 @@ func criterionIn(item ast.Node, source []byte) Criterion {
 		}
 		c.IsOfClient = c.client != "" || c.odd != ""
 		c.Text = strings.Join(strings.Fields(written[c.end-start:]), " ")
+		if c.Text == "" {
+			// The line is not joined with what is below it.
+			c.end = start + len(strings.TrimRightFunc(written[:c.end-start], unicode.IsSpace))
+		}
 		first = first.NextSibling()
 	}
 	for ; c.Text == "" && first != nil; first = first.NextSibling() {

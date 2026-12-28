@@ -1,6 +1,7 @@
 package records_test
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -120,12 +121,13 @@ func TestATextThatCannotBeTheSectionIsStillRefusedAndNotHiddenInAnItem(t *testin
 
 func TestACriterionGetsOneBoxHoweverManyTimesItIsWritten(t *testing.T) {
 	for given, want := range map[string]string{
-		"        One\nmore":        "- [ ] One\n  more",
-		"-     One\n      more":    "- [ ] One\n      more",
-		"-\n      One\n\n- Two":    "-\n  [ ] One\n\n- [ ] Two",
-		"1.\n\t1.\n\t  The rest":   "1.\n\t[ ]\n    1.\n\t  The rest",
-		"--\n-- a":                 "--\n-- a",
-		"- [x] One\n-     [ ] Two": "- [x] One\n-     [ ] Two",
+		"        One\nmore":         "- [ ]\n\n          One\n  more",
+		"-     One\n      more":     "- [ ] One\n      more",
+		"-\n      One\n\n- Two":     "-\n  [ ] One\n\n- [ ] Two",
+		"[x]  \n[x] Two\n[ ]\nmore": "- [x] \n- [x] Two\n- [ ] \n  more",
+		"1.\n\t1.\n\t  The rest":    "1.\n\t[ ]\n\n    1.\n\t  The rest",
+		"--\n-- a":                  "--\n-- a",
+		"- [x] One\n-     [ ] Two":  "- [x] One\n-     [ ] Two",
 	} {
 		written := given
 		for range 3 {
@@ -134,6 +136,69 @@ func TestACriterionGetsOneBoxHoweverManyTimesItIsWritten(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+// checkTheCriteriaStay checks that to write the boxes, or to mark one, changes nothing else of the criteria.
+func checkTheCriteriaStay(t *testing.T, given string) {
+	t.Helper()
+	type criterion struct {
+		text, validatedOn string
+		isMet, isOfTheirs bool
+	}
+	read := func(section string) (all []criterion) {
+		for _, c := range (records.Item{AcceptanceCriteria: section}).Criteria() {
+			all = append(all, criterion{c.Text, c.ValidatedOn, c.IsMet, c.IsOfClient})
+		}
+		return all
+	}
+	written := records.MarkCriteria(given, nil, nil, "")
+	was, all := read(given), read(written)
+	for n := range min(len(was), len(all)) {
+		if isMadeAList(given, written) {
+			// Outside a list a box counts for nothing until it is written.
+			was[n].isMet = all[n].isMet
+		}
+	}
+	if !slices.Equal(was, all) {
+		t.Errorf("%q is read as %+v, and as %+v once it is %q", given, was, all, written)
+	}
+	for n := range all {
+		for _, isMet := range []bool{true, false} {
+			met, notMet := []int{n + 1}, []int(nil)
+			if !isMet {
+				met, notMet = notMet, met
+			}
+			want := slices.Clone(all)
+			want[n].isMet = isMet
+			if want[n].isOfTheirs {
+				want[n].validatedOn = ""
+			}
+			for _, text := range []string{given, written} {
+				marked := records.MarkCriteria(text, met, notMet, "")
+				if got := read(marked); !slices.Equal(got, want) {
+					t.Errorf("%q with the criterion %d as %v is %q, read as %+v, want %+v", text, n+1, isMet, marked, got, want)
+				}
+			}
+		}
+	}
+}
+
+var startsAsAList = regexp.MustCompile(`^(?:[ \t\r]*\n)*[ \t]*-(?:[ \t\r\n]|$)`)
+
+func isMadeAList(given, written string) bool {
+	return strings.HasPrefix(written, "- ") && !startsAsAList.MatchString(given)
+}
+
+func TestToWriteTheBoxesOrToMarkOneChangesNoOtherCriterion(t *testing.T) {
+	for given, count := range map[string]int{
+		"[ ]\nOne\n[ ]\nTwo": 2, "[x] One\n[ ]\nTwo\n[x] Three": 3, "[ ]\nOne\n[ ]\n(client) Two": 2, "[x]  \n[x] Two": 1, "[ ]\n\nOne\n[x]\n# Two": 2,
+		"-     [ ] One\nMore:\n  - [ ] Two": 2, "-     One\nMore:\n  - Two": 2, "- One\n  ===\n- Two": 2, "- [ ]\n  # One": 1, "- <b>\n  One": 1,
+	} {
+		if all := (records.Item{AcceptanceCriteria: given}).Criteria(); len(all) != count {
+			t.Errorf("%q is read as %+v, want %d criteria", given, all, count)
+		}
+		checkTheCriteriaStay(t, given)
 	}
 }
 
@@ -154,6 +219,7 @@ func TestACriterionLosesNothingWhateverSpacesAndTabsAreAroundIt(t *testing.T) {
 		}
 	}
 	for _, one := range given {
+		checkTheCriteriaStay(t, one)
 		all := (records.Item{AcceptanceCriteria: one}).Criteria()
 		if len(all) == 0 || !strings.HasPrefix(strings.TrimPrefix(all[len(all)-1].Text, "# "), text) {
 			t.Errorf("%q is read as %+v", one, all)
