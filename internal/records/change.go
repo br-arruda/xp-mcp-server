@@ -144,15 +144,27 @@ func (d *document) endOf(n int) int {
 	return end
 }
 
-// The mark of a block of text may be some lines below its anchor and its tag.
-var markOfBlock = regexp.MustCompile(`^(?:[&!]\S*|#.*|\s)*[|>][-+]?([1-9]?)`)
+// What a value has may be some lines below its anchor and its tag, which is where YAML says that it starts.
+var (
+	aboveValue  = regexp.MustCompile(`^(?:[&!]\S*|#.*|\s)*`)
+	markOfBlock = regexp.MustCompile(aboveValue.String() + `[|>][-+]?([1-9]?)`)
+)
+
+// indentOf answers the spaces before each entry of a collection.
+func (d *document) indentOf(collection *yaml.Node) int {
+	if below := strings.Count(aboveValue.FindString(d.from(collection)), "\n"); below > 0 {
+		line := d.lines[collection.Line+below]
+		return len(line) - len(strings.TrimLeft(line, " "))
+	}
+	return collection.Column - 1
+}
 
 // endOfBlock answers the line after a block of text, which goes on while the lines are indented as it, and what starts
 // with # is then of the text.
 func (d *document) endOfBlock(text, parent *yaml.Node, end int) int {
 	mark, indent := markOfBlock.FindStringSubmatch(d.from(text)), 0
 	if mark[1] != "" {
-		indent = parent.Column - 1 + int(mark[1][0]-'0')
+		indent = d.indentOf(parent) + int(mark[1][0]-'0')
 	}
 	for n := text.Line + 1 + strings.Count(mark[0], "\n"); n < end; n++ {
 		line := strings.TrimRight(d.lines[n], yamlSpaces)
@@ -161,7 +173,7 @@ func (d *document) endOfBlock(text, parent *yaml.Node, end int) int {
 		}
 		spaces := len(line) - len(strings.TrimLeft(line, " "))
 		if indent == 0 {
-			indent = max(spaces, parent.Column)
+			indent = max(spaces, d.indentOf(parent)+1)
 		}
 		if spaces < indent {
 			return n

@@ -309,14 +309,21 @@ func TestAGroupThatEndsInABlockOfTextGoesAwayWhole(t *testing.T) {
 		"  mode: fixed\n  language: !!str # |3\n  |2\n      old\n    more\n",
 		"  mode: fixed\n  language: &a\n\n  >\n",
 	} {
-		before := above + "language:\n" + group + below
-		if got := change(t, projectPath, before, records.RemoveField("language")); got != above+below {
-			t.Errorf("%q with no language is %q, want %q", before, got, above+below)
+		for _, start := range []string{"language:\n", "language: &main\n", "language: !!any # |\n\n  &main\n"} {
+			checkTheGroupGoesAway(t, above, start+group, below)
 		}
-		got := change(t, projectPath, before, records.SetField("language", records.Language{Mode: "fixed", Language: "new"}))
-		if !strings.HasPrefix(got, above+"language:\n") || !strings.HasSuffix(got, "language: new\n"+below) {
-			t.Errorf("%q with another language is %q, want nothing of the text", before, got)
-		}
+	}
+}
+
+func checkTheGroupGoesAway(t *testing.T, above, group, below string) {
+	t.Helper()
+	before := above + group + below
+	if got := change(t, projectPath, before, records.RemoveField("language")); got != above+below {
+		t.Errorf("%q with no language is %q, want %q", before, got, above+below)
+	}
+	got := change(t, projectPath, before, records.SetField("language", records.Language{Mode: "fixed", Language: "new"}))
+	if !strings.HasPrefix(got, above+"language:\n") || !strings.HasSuffix(got, "language: new\n"+below) {
+		t.Errorf("%q with another language is %q, want nothing of the text", before, got)
 	}
 }
 
