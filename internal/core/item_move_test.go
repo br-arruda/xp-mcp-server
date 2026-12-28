@@ -31,7 +31,12 @@ func TestManyItemsMoveTogetherInOneCommit(t *testing.T) {
 	createStory(t, workspace, "1", "a")
 	createSpike(t, workspace, "1", "b")
 	createStory(t, workspace, "2", "c")
-	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
+	done := changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
+	replaceByHand(t, "sample/it02/S003.md", "closed_at: "+done.ClosedAt+"\n", "")
+	toCorrect := readItem(t, workspace, "3").Problems
+	if len(toCorrect) != 1 {
+		t.Fatalf("problems = %q, want the date that is missing", toCorrect)
+	}
 	putInBacklog(t, workspace, core.NewItem{Title: "d", AcceptanceCriteria: "- a", DependsOn: []string{"1"}})
 
 	moved, err := workspace.MoveItems(core.ItemMove{Iteration: "2", Numbers: []string{"4", "1", "3", "2", "1"}})
@@ -39,7 +44,7 @@ func TestManyItemsMoveTogetherInOneCommit(t *testing.T) {
 	want := core.Moved{
 		Iteration:    2,
 		Moved:        []core.MovedItem{{Number: 4, Type: "story", Title: "d"}, {Number: 1, Type: "story", Title: "a", FromIteration: 1}, {Number: 2, Type: "spike", Title: "b", FromIteration: 1}},
-		AlreadyThere: []core.MovedItem{{Number: 3, Type: "story", Title: "c"}},
+		AlreadyThere: []core.MovedItem{{Number: 3, Type: "story", Title: "c", Problems: toCorrect}},
 	}
 	if err != nil || !reflect.DeepEqual(moved, want) {
 		t.Fatalf("MoveItems() = %+v, %v, want %+v", moved, err, want)

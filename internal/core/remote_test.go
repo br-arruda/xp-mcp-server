@@ -3,6 +3,7 @@ package core_test
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -231,6 +232,32 @@ func TestWhatWasWrittenIsAnsweredWithItsNewNumber(t *testing.T) {
 	checkNotices(t, here, "your iteration 3 is now 4, because another host created 3")
 }
 
+func TestAMoveIsAnsweredWithTheNewNumbersOfTheItemAndOfItsIterations(t *testing.T) {
+	h := newHosts(t)
+	here := h.on(t, "here")
+	createProject(t, here, "sample")
+	readBacklog(t, h.on(t, "there"))
+	back := h.away(t)
+	for _, name := range []string{"there", "here"} {
+		workspace := h.on(t, name)
+		for _, title := range []string{"First", "Second"} {
+			createIteration(t, workspace, title+" from "+name)
+		}
+		createStory(t, workspace, "1", "from "+name)
+	}
+	back()
+	if _, err := h.on(t, "there").Sync(); err != nil {
+		t.Fatal(err)
+	}
+
+	moved, err := h.on(t, "here").MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
+
+	want := core.Moved{Iteration: 4, Moved: []core.MovedItem{{Number: 2, Type: "story", Title: "from here", FromIteration: 3}}}
+	if err != nil || !reflect.DeepEqual(moved, want) {
+		t.Errorf("MoveItems() = %+v, %v, want %+v", moved, err, want)
+	}
+}
+
 func TestANumberGivenBeforeTheRecordsArrivedDoesNotChangeTheRecordOfAnotherHost(t *testing.T) {
 	h := newHosts(t)
 	here := h.on(t, "here")
@@ -339,6 +366,9 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 		}, true},
 		"the text of the iteration": {func(w core.Workspace) error {
 			return errorOf(w.ChangeText(core.TextChange{Type: "iteration", Number: "2", Append: true, Text: "\n## Notes\n"}))
+		}, true},
+		"a move of the story": {func(w core.Workspace) error {
+			return errorOf(w.MoveItems(core.ItemMove{Numbers: []string{"3", "1"}, Iteration: "backlog"}))
 		}, true},
 		"a move to the iteration": {func(w core.Workspace) error {
 			return errorOf(w.MoveItems(core.ItemMove{Numbers: []string{"3"}, Iteration: "2"}))
