@@ -95,7 +95,7 @@ type ItemLine struct {
 	StartedBy string `json:"started_by,omitempty"`
 	records.Holder
 	StartedAt string `json:"started_at,omitempty"`
-	// Only of an open item: what it waits for outside the backlog, and since when.
+	// Only of an open item: what it waits for outside the records, and since when.
 	Blocked   string `json:"blocked,omitempty"`
 	BlockedAt string `json:"blocked_at,omitempty"`
 	// The status as a list for a person has it, with ready, blocked or waiting in its place; nothing, when

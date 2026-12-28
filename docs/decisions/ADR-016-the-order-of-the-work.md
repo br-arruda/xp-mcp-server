@@ -18,7 +18,7 @@ The question is: **what says which item comes first?**
 
 ## Decision
 
-An item has a priority (insane, high, normal, low or lowest) and the numbers of the items that it depends on. The iterations come by their numbers, and a priority, other than insane, orders only the items inside one. There xp puts first what is in progress, then what is ready, then what is blocked, which is to wait for something outside the backlog, such as a person or a service, and last what waits for another item. Inside each of these groups the order is by priority and then by number, and what waits comes after what it needs. The next item to take is one that is already in progress, in any iteration, or else the first that is ready.
+An item has a priority (insane, high, normal, low or lowest) and the numbers of the items that it depends on. The iterations come by their numbers, and a priority, other than insane, orders only the items inside one. There xp puts first what is in progress, then what is ready, then what is blocked, which is to wait for something outside the records, such as a person or a service, and last what waits for another item. Inside each of these groups the order is by priority and then by number, and what waits comes after what it needs. The next item to take is one that is already in progress, in any iteration, or else the first that is ready.
 
 **An insane item comes before everything.** Insane is what the user wants before everything else, and to wait for an iteration would deny that. So an insane item that can be taken, in any iteration, is always the next one, before the bugs that are not insane and over what is in progress. Among the insane items a bug comes first.
 

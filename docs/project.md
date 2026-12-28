@@ -17,7 +17,7 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Backlog:** the items of a project that are in no iteration yet, in the folder `backlog/`. The command and the tool of that name show also what is open in the iterations.
 - **Number:** what names an item in the whole project, whatever its iteration or with none, such as 66 for `S066.md`, 74 for `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
 - **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
-- **Blocked:** an open item, pending or in progress, that waits for something outside the backlog, with the reason.
+- **Blocked:** an open item, pending or in progress, that waits for something outside the records, with the reason.
 
 # Vision
 

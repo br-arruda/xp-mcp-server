@@ -37,7 +37,7 @@ type Item struct {
 	StartedOn       string   `json:"started_on,omitempty"`
 	StartedBy       string   `json:"started_by,omitempty"`
 	records.Holder
-	// What an open item waits for outside the backlog, and since when.
+	// What an open item waits for outside the records, and since when.
 	Blocked            string `json:"blocked,omitempty"`
 	BlockedAt          string `json:"blocked_at,omitempty"`
 	ClosedAt           string `json:"closed_at,omitempty"`

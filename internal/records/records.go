@@ -117,7 +117,7 @@ type Item struct {
 	StartedOn string
 	StartedBy string
 	Holder
-	// What it waits for outside the backlog, and since when.
+	// What it waits for outside the records, and since when.
 	Blocked       string
 	BlockedAt     string
 	ClosedAt      string
