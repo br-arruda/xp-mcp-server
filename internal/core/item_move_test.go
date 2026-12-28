@@ -60,6 +60,17 @@ func TestManyItemsMoveTogetherInOneCommit(t *testing.T) {
 	}
 }
 
+func TestAnItemThatNeedsRefinementGoesToAnIterationWithOnlyItsTitle(t *testing.T) {
+	workspace := newProject(t)
+	putInBacklog(t, workspace, core.NewItem{Title: "An idea", NeedsRefinement: true})
+
+	moved, err := workspace.MoveItems(core.ItemMove{Iteration: "1", Numbers: []string{"1"}})
+
+	if err != nil || len(moved.Moved) != 1 {
+		t.Fatalf("MoveItems() = %+v, %v, want the item in iteration 1", moved, err)
+	}
+}
+
 func TestWhenOneOfManyCannotMoveNoneDoesAndEachIsNamed(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Free")

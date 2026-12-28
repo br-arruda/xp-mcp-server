@@ -161,6 +161,7 @@ func refuseUnready(item records.Item, iteration int) error {
 	}
 	missing := NewItem{
 		Iteration: "x", Title: item.Title, AcceptanceCriteria: item.AcceptanceCriteria, Uncertainties: item.Uncertainties, TimeBox: item.TimeBox, Evidence: item.Evidence,
+		NeedsRefinement: item.NeedsRefinement,
 	}.Missing(item.Type)
 	if len(missing) == 0 {
 		return nil
