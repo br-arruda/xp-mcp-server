@@ -147,7 +147,7 @@ func (d *document) endOf(n int) int {
 	return end
 }
 
-var indentOfBlock = regexp.MustCompile(`^[|>][-+]?([1-9])`)
+var indentOfBlock = regexp.MustCompile(`^(?:[&!]\S*[ \t]+)*[|>][-+]?([1-9])`)
 
 // endOfBlock answers the line after a block of text, which goes on while the lines are indented as it, and what starts
 // with # is then of the text.

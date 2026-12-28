@@ -54,7 +54,7 @@ The job `fuzz` runs them with new inputs when everything was asked for, and the 
 
 The targets share three minutes, and the job may take five, with the time that go needs to build them. That is less than the tests on Windows take, beside which it runs, so no release waits longer for it. `scripts/fuzz.nu` finds the targets by their names, so a new one runs with no list to change, and takes its part of the same three minutes. `mise run fuzz` does the same on the machine of a person.
 
-- **An input that never ends.** Go says that a target passed when an input was still running at the end of its time, so each target calls `fuzztest.Limit`, which stops one that takes over 5 seconds.
+- **An input that never ends.** Go says that a target passed when an input was still running at the end of its time, so each target calls `fuzztest.Limit`, which stops one that takes over 5 seconds. One that starts in the last 5 seconds still passes, and only a later run finds it.
 - **The smaller input.** By default Go spends up to a minute to make each new input smaller, and tries no other meanwhile. The script allows a hundred tries: in 40 seconds one target then found some 600 inputs that reach new code, and 13 without the limit.
 - **No skip.** A target leaves an input that is not for it by a `return`, since a skip would count in the comparison of [the tests that skip](#the-tests-that-skip).
 

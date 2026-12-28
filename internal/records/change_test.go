@@ -282,6 +282,8 @@ func TestAChangeKeepsTheCommentsBelowABlockOfText(t *testing.T) {
 		"origin: |\n  old\n\n  # of the text\n\n# one\n": "origin: new\n\n# one\n",
 		"origin: |2\n    old\n  # of the text\n # one\n": "origin: new\n # one\n",
 		"origin:\n >\n \n#\n #one\n":                     "origin:\n new\n \n#\n #one\n",
+		"origin: &a |2\n    old\n  more\n # one\n":       "origin: new\n # one\n",
+		"origin: !!str >2-\n    old\n  more\n":           "origin: new\n",
 	} {
 		before := "---\ntitle: a\n" + given + "priority: low\n---\n"
 		got := change(t, "sample/backlog/S067.md", before, records.SetField("origin", "new"))
