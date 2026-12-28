@@ -143,6 +143,18 @@ $ xp move --iteration backlog 4
 Story 4 is now in the backlog.
 ```
 
+An item that somebody still has to think through is created with `--needs-refinement`, or gets it with `xp edit`. Until it is refined it needs only a title, also in an iteration, and neither starts nor is done. It stays the same item, with its number; one that becomes several is discarded, with their numbers in the reason:
+
+```console
+$ xp create story --iteration 1 --needs-refinement "Sign in on a shared machine"
+Story 5 created in iteration 1.
+$ xp status 5 in_progress
+xp status: story 5 still needs refinement, so refine it first, and then take the mark away with xp edit --needs-refinement=false 5, or change_item with "needs_refinement" false
+$ xp edit --needs-refinement=false --acceptance-criteria "- The session ends with the window." 5
+```
+
+The backlog, the lists and `xp show` write `[Refine]` before its title, and `--output` has it apart, in `needs_refinement`. It may be the next to take: `xp backlog` then says that what comes is the refinement, and not the code.
+
 `xp` gives the numbers, one sequence for stories, spikes and bugs. The priorities are `insane`, `high`, `normal`, `low` and `lowest`. The order is computed from what is in progress, the priority and what each item depends on, with what is `insane` before everything else, whatever its iteration, and then the open bugs. The other priorities order only the items inside one iteration. What is in the backlog is never the next to take, and what is `insane` is never there.
 
 ## Where the records are
@@ -370,7 +382,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, the setting `worktrees`, and a tag in the place of each theme that was written as one, and model 4 the settings `visibility` and `citations`, and model 5 the items in no iteration. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch, setting `worktrees`, `visibility` or `citations`, or item in no iteration and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows all of these but the tags as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, the setting `worktrees`, and a tag in the place of each theme that was written as one, and model 4 the settings `visibility` and `citations`, and model 5 the items in no iteration and the ones marked as needing refinement. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch, setting `worktrees`, `visibility` or `citations`, item in no iteration or item that needs refinement and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows all of these but the tags as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
@@ -447,6 +459,7 @@ xp move --iteration 2 3
 xp create story "Sign in with a passkey"
 xp list items --iteration backlog
 xp move --iteration backlog 3
+xp edit --needs-refinement 3
 xp status --by "ana" 1 in_progress
 xp edit --decisions "- No password, because the mail is enough." 1
 xp edit --met 1,3 1
@@ -483,7 +496,7 @@ At a terminal, `xp create story`, `xp create spike` and `xp create bug` with not
 
 `xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum. Spikes and bugs, which have no points, and a discarded story are left out.
 
-`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, empty for one in the backlog, the lists of projects, iterations and items, without `--only`, and `xp search`, which adds `line`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, `pending` for one in the backlog that waits for nothing, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
+`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, empty for one in the backlog, the lists of projects, iterations and items, without `--only`, and `xp search`, which adds `line`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, `pending` for one in the backlog that waits for nothing, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them, and `needs_refinement` is `true` or empty. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
 
 Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them met. A bug may have none. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions. `xp list criteria` prints the criteria not met of the open stories and bugs, with how many of each are met, by iteration and in each first those that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which `xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one item.
 

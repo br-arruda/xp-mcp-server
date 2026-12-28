@@ -26,6 +26,8 @@ An item has a priority (insane, high, normal, low or lowest) and the numbers of 
 
 **What cannot be taken is never the next,** a bug or not: an item that waits, one that is blocked, or one that was started on another machine.
 
+**What still needs refinement may be next.** The refinement (ADR-015) is work too, and has its place in the order like any other. xp then says that what comes is the refinement, with the user, and not the code.
+
 **What is in no iteration is not next,** not even a bug, for nobody planned it, and it does not start before it is in one. It is shown after the iterations, by priority and then by number. An insane item is always in an iteration, since it comes before everything. Any other may be in either place: xp refuses none for its priority.
 
 **What can go in parallel is seen.** An iteration shows which items have to go one after the other, because one needs the other, and which can go at the same time.
@@ -46,4 +48,4 @@ An item has a priority (insane, high, normal, low or lowest) and the numbers of 
 - **2026-12-17:** the bugs come first, and a blocked item is never the next.
 - **2026-12-23:** a decision of its own, taken out of ADR-004.
 - **2026-12-25:** insane comes above high, for what the user wants before everything else, whatever its iteration, and lowest below low, for what can wait for all the rest of it.
-- **2026-12-27:** what is in no iteration is never the next, and an insane item is always in one.
+- **2026-12-27:** what is in no iteration is never the next, and an insane item is always in one; what still needs refinement may be the next, and is named as that.
