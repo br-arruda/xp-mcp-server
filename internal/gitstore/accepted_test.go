@@ -271,6 +271,8 @@ var (
 	hooksOf0110 string
 	//go:embed records.pre-commit-config.0.13.0.yaml
 	hooksOf0130 string
+	//go:embed records.pre-commit-config.0.22.0.yaml
+	hooksOf0220 string
 	//go:embed records.pre-commit-config.yaml
 	currentHooks string
 )
@@ -282,6 +284,7 @@ var earlierHooks = map[string]struct {
 }{
 	"up to 0.11.0": {hooksOf0110, []string{"\n+      - id: check-illegal-windows-names\n", "\n+        language_version: "}},
 	"up to 0.13.0": {hooksOf0130, []string{"\n+        language_version: "}},
+	"up to 0.22.0": {hooksOf0220, []string{"\n+        exclude: &code-of-a-spike /(it\\d+|backlog)/"}},
 }
 
 // withEarlierHooks is withHooks as an earlier release of xp left it, with what it wrote at the root accepted.
