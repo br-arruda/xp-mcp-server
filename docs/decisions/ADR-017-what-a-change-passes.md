@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-27 ([revisions](#revisions)).
+**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-28 ([revisions](#revisions)).
 
 ## Context
 
@@ -28,6 +28,8 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 
 **Windows and macOS wait until a code owner asks for them.** Each update of a pull request, whoever made it, gets only the answers of Linux: the lint, the tests, what the change brings, and an analysis with the coverage of Linux alone, which passes over the code that only Windows compiles. When the change is ready, a code owner writes `run full CI` in a comment, and the tests on Windows and on macOS and the analysis with the coverage of the three run on the last commit. The same comment of anybody else is answered that only a code owner may ask, and runs nothing. Until then `master` waits for these answers, and a later commit needs another comment. On `master` everything always runs.
 
+**What depends on chance holds the release, and not the change.** The code that reads what xp did not write is also run with inputs that a tool makes, others at each run. This is done when Windows and macOS run, and no pull request is refused for it, because the input that fails may have nothing to do with the change. On `master` it holds the release until the input is corrected ([design](../design/checks.md#the-inputs-that-go-makes)).
+
 **An answer that did not come is a no.** GitHub takes a job that was skipped for one that passed, so a job that is required fails when what it waited for did not pass, and one that nobody asked for yet does not answer by the name that `master` requires ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 
 **The checks cannot be used against the project.** The repository is public, so anybody can propose a change, and the checks run its code. Every action is pinned by its commit, each job has only the permission that it needs, and no token of the analysis is stored: at each run GitHub gives the job an identity, with which it signs in to SonarQube Cloud. The checks of a pull request from a fork start only after who maintains the repository approves them. A comment runs again the checks that the pull request already had, with the permissions and the cache of the pull request; a new run on `master` would give the code of a fork the cache from which `master` takes its tests ([design](../design/checks.md#the-comment-that-asks-for-everything)).
@@ -51,3 +53,4 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 - **2026-12-26:** the tests no longer run on macOS with Intel. GitHub lost the machine in the middle of 4 of 76 of those jobs, which were also the last to end, and nobody uses xp there.
 - **2026-12-27:** some of the tests run on Windows on arm64 too, before xp is released for it.
 - **2026-12-27:** a pull request runs on Windows and on macOS only when a code owner asks. Until then every update of it, by anybody, ran everything.
+- **2026-12-28:** inputs that a tool makes are tried before each release.

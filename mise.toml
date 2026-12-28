@@ -44,6 +44,10 @@ run = [
   "go test -timeout=30m '-coverpkg=./...' -coverprofile=coverage/go.out ./...",
 ]
 
+[tasks.fuzz]
+description = "Run the fuzz targets with inputs that Go makes, for three minutes"
+run = "nu scripts/fuzz.nu"
+
 [tasks.build]
 description = "Build ./cmd/xp into bin/, as xp, or xp.exe on Windows"
 run = "go build -o bin/ ./cmd/xp"

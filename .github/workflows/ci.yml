@@ -30,9 +30,9 @@ env:
 # end a job. In nushell `let said = program` fails when the program does, and `let said = program | lines` does not: what
 # a program says goes in a variable of its own before it is read by lines.
 jobs:
-  # Whether Windows and macOS run too: always on `master`, and on a pull request only when this job is run again, which
-  # `full-ci.yml` does when a code owner asks. It waits for no other job, so that to run a failed one again, as `check`,
-  # does not start everything.
+  # Whether Windows, macOS and `fuzz` run too: always on `master`, and on a pull request only when this job is run again,
+  # which `full-ci.yml` does when a code owner asks. It waits for no other job, so that to run a failed one again, as
+  # `check`, does not start everything.
   full:
     runs-on: ubuntu-latest
     outputs:
@@ -137,11 +137,12 @@ jobs:
   # What xp asks of the system of Windows is proven only there. Every package is built and linted for it, by the task
   # that a person runs there, and its tests run there in parts, side by side, because a program takes much longer to
   # start on Windows: all of them took over two hours in one job. A part is a package and the first letters of the
-  # names of its tests, and together the parts of a package take every name once; the part `rest` is every package that
-  # has no part of its own. The part `arm64` runs again, on that processor, only the tests that ask something of the
-  # system: the code is the same on both, and what may differ is what Windows answers. The other parts run every test,
-  # also the ones at a terminal, which get a pseudo-console: each part says which tests it skipped, and the job
-  # `Windows` fails when they are not the ones that Linux skipped. A test of what Windows cannot have is not built there.
+  # names of its tests, and together the parts of a package take every name once, with the fuzz targets, which run here
+  # with the inputs that are kept; the part `rest` is every package that has no part of its own. The part `arm64` runs
+  # again, on that processor, only the tests that ask something of the system: the code is the same on both, and what
+  # may differ is what Windows answers. The other parts run every test, also the ones at a terminal, which get a
+  # pseudo-console: each part says which tests it skipped, and the job `Windows` fails when they are not the ones that
+  # Linux skipped. A test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
     needs: [full]
@@ -184,7 +185,7 @@ jobs:
             run: '^TestT'
           - part: cmd-9
             packages: ./cmd/xp/
-            run: '^Test[^A-T]'
+            run: '^(Test[^A-T]|Fuzz)'
           - part: core-1
             packages: ./internal/core/
             run: '^TestA[A-C]'
@@ -202,7 +203,7 @@ jobs:
             run: '^TestT'
           - part: core-6
             packages: ./internal/core/
-            run: '^Test[^A-T]'
+            run: '^(Test[^A-T]|Fuzz)'
           - part: gitstore-1
             packages: ./internal/gitstore/
             run: '^TestA[A-L]'
@@ -229,13 +230,13 @@ jobs:
             run: '^TestWhat[A-H]'
           - part: gitstore-9
             packages: ./internal/gitstore/
-            run: '^Test[^A-T]'
+            run: '^(Test[^A-T]|Fuzz)'
             skip:
               # They run in the part before this one.
               - TestWhat[A-H].*
           - part: rest
             packages: ./...
-            run: '^Test'
+            run: '^(Test|Fuzz)'
           - part: arm64
             machine: windows-11-arm
             packages: ./...
@@ -510,7 +511,7 @@ jobs:
           - part: tests-2
             run: '^Test(A[^A-Q]|A$|[B-R])'
           - part: tests-3
-            run: '^Test[^A-R]'
+            run: '^(Test[^A-R]|Fuzz)'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -676,9 +677,34 @@ jobs:
             -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
             ${{ needs.full.outputs.all != 'true' && '-Dsonar.coverage.exclusions=**/*_windows.go -Dsonar.go.coverage.reportPaths=coverage/go.out' || '' }}
 
+  # The readers of text run with inputs that Go makes, so that one that breaks xp holds the release. The other jobs run
+  # only the inputs that are kept. It is no part of `check`, because what it finds depends on chance, and a pull request
+  # would fail for what it did not change.
+  fuzz:
+    needs: [full]
+    if: needs.full.outputs.all == 'true'
+    runs-on: ubuntu-latest
+    # The targets share three minutes, and the rest is for go to build them. It is less than the tests on Windows take,
+    # beside which it runs, so no release waits for it.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # With go.mod alone the key is the one of `check`, and the first of the two to end is what is saved for both.
+          cache-dependency-path: |
+            go.mod
+            scripts/fuzz.nu
+      - uses: hustcer/setup-nu@1b8faed9a8ff673c8ce0beae243e0b72d0787241 # v3.30
+        with:
+          version: ${{ env.NUSHELL }}
+      # It prints each input that broke a target, as the file to commit.
+      - run: nu scripts/fuzz.nu
+
   # The files of a release are built where nothing can be written to the repository.
   build:
-    needs: [check, sonarqube]
+    needs: [check, sonarqube, fuzz]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:

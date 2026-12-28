@@ -17,12 +17,16 @@ import (
 type entries map[string]string
 
 func (w writer) entriesOf(commit string) (entries, error) {
-	found := entries{}
 	if commit == "" {
-		return found, nil
+		return entries{}, nil
 	}
 	// With --format git quotes the paths, also with -z.
 	answer, err := w.run(nil, "ls-tree", "-r", "-z", "--full-tree", commit)
+	return entriesIn(answer), err
+}
+
+func entriesIn(answer string) entries {
+	found := entries{}
 	for line := range strings.SplitSeq(answer, "\x00") {
 		if about, file, isEntry := strings.Cut(line, "\t"); isEntry {
 			if fields := strings.Fields(about); len(fields) == 3 {
@@ -30,7 +34,7 @@ func (w writer) entriesOf(commit string) (entries, error) {
 			}
 		}
 	}
-	return found, err
+	return found
 }
 
 // numbersOf answers the numbers of a project, each with its place from the folder that holds the project.
