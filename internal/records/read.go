@@ -238,7 +238,8 @@ func (p *Project) findContradictions() {
 		case item.Status == "in_progress":
 			p.contradicts(item, "the %s is in_progress, but is in no iteration; move it to an open iteration, or put it back to pending", item.Type)
 		case item.Status == "done":
-			p.contradicts(item, "the %s is done, but is in no iteration; move its file into the folder of the iteration where it was done", item.Type)
+			p.contradicts(item, "the %s is done, but is in no iteration; another host may have taken it to the backlog meanwhile; "+
+				"move it by hand, its file or the folder of a spike, into the folder of the iteration where it was done, such as %s/it01", item.Type, p.Label)
 		case item.Status == "pending" && item.Priority == insane:
 			p.contradicts(item, "the %s is insane, but is in no iteration; move it to an open iteration, or give it another priority", item.Type)
 		}

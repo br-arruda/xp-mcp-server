@@ -74,7 +74,7 @@ func TestWhatCannotBeInTheBacklogContradictsItsPlace(t *testing.T) {
 		"a pending item":      {titleAlone(""), ""},
 		"a discarded item":    {"---\ntitle: a\nstatus: discarded\ndiscard_reason: b\n---\n", ""},
 		"an item in progress": {strings.Replace(titleAlone(""), "pending", "in_progress", 1), "is in_progress, but is in no iteration; move it to an open iteration, or put it back to pending"},
-		"a done item":         {strings.Replace(titleAlone("closed_at: 2026-12-02\n"), "pending", "done", 1), "is done, but is in no iteration; move its file into the folder of the iteration where it was done"},
+		"a done item":         {strings.Replace(titleAlone("closed_at: 2026-12-02\n"), "pending", "done", 1), "is done, but is in no iteration; another host may have taken it to the backlog meanwhile; move it by hand, its file or the folder of a spike, into the folder of the iteration where it was done, such as sample/it01"},
 		"an insane item":      {titleAlone("priority: insane\n"), "is insane, but is in no iteration; move it to an open iteration, or give it another priority"},
 	} {
 		project := read(t, treeWithBacklog(map[string]string{unplannedStory: c.content}))
