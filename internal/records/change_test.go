@@ -261,3 +261,15 @@ func TestATextGoesBelowAClosingLineThatEndsInACarriageReturnAlone(t *testing.T) 
 		t.Errorf("the file is %q, want %q", got, want)
 	}
 }
+
+func TestAFieldWrittenAsAQuestionWithNoAnswerIsReplacedAndTakenOut(t *testing.T) {
+	const before = "---\ntitle: a\nstatus: pending\n"
+	content := before + "tags:\n  ? cli\n# mine\n---\n"
+
+	if got, want := change(t, "sample/backlog/S067.md", content, records.SetField("tags", []string{"docs"})), before+"tags: [docs]\n# mine\n---\n"; got != want {
+		t.Errorf("the file is %q, want %q", got, want)
+	}
+	if got, want := change(t, "sample/backlog/S067.md", content, records.RemoveField("tags")), before+"# mine\n---\n"; got != want {
+		t.Errorf("the file is %q, want %q", got, want)
+	}
+}

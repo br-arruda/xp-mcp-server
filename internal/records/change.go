@@ -122,7 +122,11 @@ func (d *document) endOf(n int) int {
 	for len(last.Content) > 0 {
 		last = last.Content[len(last.Content)-1]
 	}
-	first := last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
+	first := d.fields.Content[n].Line + 1
+	// YAML may put a value that nobody wrote on a line after its field.
+	if last.Tag != "!!null" && last.Line < end {
+		first = last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
+	}
 	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
 	for ; end > first; end-- {
 		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
