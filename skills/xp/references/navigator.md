@@ -9,7 +9,7 @@ Delegating the writing to `xp-writer` is the rule, not an option: when the envir
 1. Confirm with the client the behaviour, the acceptance and the decisions still missing. The writer does not talk to the client. In a bug, the evidence is yours; the investigation, and its findings in the item, go with the writer.
 2. Set the item to `in_progress`, as "Starting" in [records.md](records.md) says, unless you are resuming yours. A refusal or an `already_started` means that somebody else has it: stop.
 3. Note the current commit (`git rev-parse HEAD`) and check that the working tree is clean. A pending change that does not belong to the story: settle it with the client first.
-4. Delegate one whole item at a time, not one cycle at a time: a story, a bug or a spike. A story of 13 points or more: break it first. One writer at a time in the same working tree; with several items to do, follow "Several writers at once".
+4. Delegate one whole item at a time, not one cycle at a time: a story, a bug or a spike. A story of 21 points: propose breaking it first ([planning-game.md](planning-game.md)). One writer at a time in the same working tree; with several items to do, follow "Several writers at once".
 
 ## The request to the writer
 
