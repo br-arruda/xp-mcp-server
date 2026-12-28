@@ -188,21 +188,36 @@ func TestTheWholeCIIsAskedForInAComment(t *testing.T) {
 		run(8, 1, "other", "feature-a", "completed", "success"), run(9, 1, "fork", "feature-b", "completed", "success"),
 		map[string]any{"id": 10, "head_branch": "feature-a", "head_repository": nil},
 	}
+	jobs := func(more ...any) any {
+		return map[string]any{"jobs": append([]any{
+			map[string]any{"id": 6, "name": "check", "conclusion": nil}, map[string]any{"id": 7, "name": "full", "conclusion": "success"},
+		}, more...)}
+	}
+	linuxAlone := jobs(
+		map[string]any{"id": 11, "name": "Windows, ${{ matrix.part }}", "conclusion": "skipped"},
+		map[string]any{"id": 12, "name": "macOS, ${{ matrix.part }}", "conclusion": "skipped"},
+	)
 	with := func(of ...any) answers {
 		return answers{
 			repository + "pulls/3": {map[string]any{"head": map[string]any{
 				"sha": "abc", "ref": "feature-a", "repo": map[string]any{"full_name": "fork/sample"},
 			}}},
 			repository + "actions/workflows/ci.yml/runs?event=pull_request&head_sha=abc&per_page=100": of,
-			repository + "actions/runs/5/jobs?per_page=100": {map[string]any{"jobs": []any{
-				map[string]any{"id": 6, "name": "check"}, map[string]any{"id": 7, "name": "full"},
-			}}},
-			repository + "actions/jobs/7/rerun": {map[string]any{}},
+			repository + "actions/runs/5/jobs?per_page=100":                                           {linuxAlone},
+			repository + "actions/jobs/7/rerun":                                                       {map[string]any{}},
 		}
 	}
 	refused := with(runs("completed", "success"))
 	delete(refused, repository+"actions/jobs/7/rerun")
 	ended := with(runs("completed", "failure"))
+	again := func(status string) any { return list(run(5, 2, "fork", "feature-a", status, "")) }
+	goes := func(of ...any) answers {
+		answers := with(again("in_progress"))
+		answers[repository+"actions/runs/5/jobs?per_page=100"] = of
+		return answers
+	}
+	windows := jobs(map[string]any{"id": 11, "name": "Windows, cmd-1", "conclusion": nil})
+	macOS := jobs(map[string]any{"id": 12, "name": "macOS, tests-1", "conclusion": nil})
 
 	for name, test := range map[string]struct {
 		comment, author string
@@ -221,8 +236,11 @@ func TestTheWholeCIIsAskedForInAComment(t *testing.T) {
 		"no run":                            {"run full CI", "owner", with(list()), true, false, 0, "no run"},
 		"other pull requests of the commit": {"run full CI", "owner", with(list(append(others, run(5, 1, "fork", "feature-a", "completed", "success"))...)), false, true, 0, "https://example.com/runs/5"},
 		"only others have the commit":       {"run full CI", "owner", with(list(others...)), true, false, 0, "no run"},
-		"it already runs":                   {"run full CI", "owner", with(list(run(5, 2, "fork", "feature-a", "in_progress", ""))), false, false, 0, "already runs for abc: https://example.com/runs/5"},
-		"it ended a second time":            {"run full CI", "owner", with(list(run(5, 2, "fork", "feature-a", "completed", "failure"))), false, true, 0, "https://example.com/runs/5"},
+		"Windows already runs":              {"run full CI", "owner", goes(windows), false, false, 0, "already runs for abc: https://example.com/runs/5"},
+		"macOS already runs":                {"run full CI", "owner", goes(macOS), false, false, 0, "already runs for abc: https://example.com/runs/5"},
+		"the parts are not listed yet":      {"run full CI", "owner", goes(jobs(), windows), false, false, 1, "already runs for abc: https://example.com/runs/5"},
+		"only check runs again":             {"run full CI", "owner", with(again("in_progress"), again("completed")), false, true, 1, "The full CI runs for abc: https://example.com/runs/5"},
+		"it ended a second time":            {"run full CI", "owner", with(again("completed")), false, true, 0, "https://example.com/runs/5"},
 		"a run that waits for approval":     {"run full CI", "owner", with(runs("completed", "action_required")), true, false, 0, "approv"},
 		"a run that never ends":             {"run full CI", "owner", with(runs("in_progress", "")), true, false, 120, "did not end"},
 		"GitHub refuses to run it again":    {"run full CI", "owner", refused, true, true, 0, "did not start"},
