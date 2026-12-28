@@ -275,6 +275,22 @@ func TestAFieldWrittenAsAQuestionWithNoAnswerIsReplacedAndTakenOut(t *testing.T)
 	}
 }
 
+func TestAChangeKeepsTheCommentsBelowABlockOfText(t *testing.T) {
+	for given, want := range map[string]string{
+		"origin: >-\n  old\n# one\n  # two\n":            "origin: new\n# one\n  # two\n",
+		"origin: |\n  old\n # one\n":                     "origin: new\n # one\n",
+		"origin: |\n  old\n\n  # of the text\n\n# one\n": "origin: new\n\n# one\n",
+		"origin: |2\n    old\n  # of the text\n # one\n": "origin: new\n # one\n",
+		"origin:\n >\n \n#\n #one\n":                     "origin:\n new\n \n#\n #one\n",
+	} {
+		before := "---\ntitle: a\n" + given + "priority: low\n---\n"
+		got := change(t, "sample/backlog/S067.md", before, records.SetField("origin", "new"))
+		if want := "---\ntitle: a\n" + want + "priority: low\n---\n"; got != want {
+			t.Errorf("%q with another origin is %q, want %q", before, got, want)
+		}
+	}
+}
+
 func TestATextThatIsNotUTF8IsRefusedAndNotWrittenAsAnotherText(t *testing.T) {
 	project := read(t, sampleTree())
 

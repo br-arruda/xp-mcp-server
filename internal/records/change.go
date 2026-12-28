@@ -119,8 +119,11 @@ func (d *document) endOf(n int) int {
 	if n+2 < len(d.fields.Content) {
 		end = d.fields.Content[n+2].Line
 	}
-	last := d.fields.Content[n+1]
+	key, last := d.fields.Content[n], d.fields.Content[n+1]
 	for len(last.Content) > 0 {
+		if last.Kind == yaml.MappingNode {
+			key = last.Content[len(last.Content)-2]
+		}
 		last = last.Content[len(last.Content)-1]
 	}
 	first := d.fields.Content[n].Line + 1
@@ -129,6 +132,9 @@ func (d *document) endOf(n int) int {
 		first = last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
 	}
 	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
+	if isBlock {
+		end = d.endOfBlock(last, key, end)
+	}
 	for ; end > first; end-- {
 		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
 		if !isBlock {
@@ -136,6 +142,31 @@ func (d *document) endOf(n int) int {
 		}
 		if line != "" && line[0] != '#' {
 			break
+		}
+	}
+	return end
+}
+
+var indentOfBlock = regexp.MustCompile(`^[|>][-+]?([1-9])`)
+
+// endOfBlock answers the line after a block of text, which goes on while the lines are indented as it, and what starts
+// with # is then of the text.
+func (d *document) endOfBlock(text, key *yaml.Node, end int) int {
+	indent := 0
+	if given := indentOfBlock.FindStringSubmatch(d.from(text)); given != nil {
+		indent = key.Column - 1 + int(given[1][0]-'0')
+	}
+	for n := text.Line + 1; n < end; n++ {
+		line := strings.TrimRight(d.lines[n], yamlSpaces)
+		if line == "" {
+			continue
+		}
+		spaces := len(line) - len(strings.TrimLeft(line, " "))
+		if indent == 0 {
+			indent = max(spaces, key.Column)
+		}
+		if spaces < indent {
+			return n
 		}
 	}
 	return end
