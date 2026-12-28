@@ -131,7 +131,19 @@ A link, a path and the lines of a code are never broken by `xp`, so they are cop
 
 The type is the letter that starts the name of the file: `S` is a story, `K` a spike and `B` a bug.
 
-`xp` gives the numbers, one sequence for stories, spikes and bugs. The priorities are `insane`, `high`, `normal`, `low` and `lowest`. The order is computed from what is in progress, the priority and what each item depends on, with what is `insane` before everything else, whatever its iteration, and then the open bugs. The other priorities order only the items inside one iteration.
+An item that is not planned yet needs only a title, and with no `--iteration` it goes to the backlog. An iteration takes it when it has what the creation there asks, and only then can it start:
+
+```console
+$ xp create story "Sign in with a passkey"
+Story 4 created in the backlog. To plan it: xp move --iteration <number> 4
+$ xp edit --acceptance-criteria "- A visitor signs in by a passkey." 4
+$ xp move --iteration 1 4
+Story 4 is now in iteration 1.
+$ xp move --iteration backlog 4
+Story 4 is now in the backlog.
+```
+
+`xp` gives the numbers, one sequence for stories, spikes and bugs. The priorities are `insane`, `high`, `normal`, `low` and `lowest`. The order is computed from what is in progress, the priority and what each item depends on, with what is `insane` before everything else, whatever its iteration, and then the open bugs. The other priorities order only the items inside one iteration. What is in the backlog is never the next to take, and what is `insane` is never there.
 
 ## Where the records are
 
@@ -145,6 +157,8 @@ acme/sample/website/
     S001.md             a story
     K002/README.md      a spike, whose report and code stay in its folder
     B004.md             a bug
+  backlog/
+    S005.md             a story in no iteration
 ```
 
 The fields are on top of each file, and the prose below:
@@ -228,7 +242,7 @@ When the hooks cannot run, because `pre-commit` is gone or another version of on
 
 ### Editing by hand
 
-Edit, create and move these files with any editor: a story changes iteration when its file goes to another folder. `xp` reads what it finds. What it cannot read it shows at the end of the backlog, with the file, the line and what to write, and the other records work as usual:
+Edit, create and move these files with any editor: a story changes iteration when its file goes to another folder, and is in none in `backlog/`. `xp` reads what it finds. What it cannot read it shows at the end of the backlog, with the file, the line and what to write, and the other records work as usual:
 
 ```text
 To correct by hand:
@@ -243,7 +257,7 @@ You do not need to commit. Before its next write, `xp` commits apart what you ch
 `xp edit iteration 1` opens the folder of an iteration, and `xp edit project` that of the whole project, for an editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and written in one commit, under the rules of `xp edit 1`:
 
 - A new markdown file with a title and the section of its criteria is a new story, such as `it01/sign-up.md`: `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. With a name such as `B9.md` it is a new bug, which needs `## Evidence`. A new folder with the `README.md` of a spike is a new spike, with its code. `xp` writes the status and the dates, and gives the number when the name has none or one that is taken.
-- A file moved to the folder of another iteration is the item moved, in `xp edit project`.
+- A file moved to the folder of another iteration, or to `backlog/`, is the item moved, in `xp edit project`.
 - When a file is gone or has another name, `xp` asks whether to delete the item or to bring the file back.
 - Any other file is left out, with a warning, and stays in the copy.
 - When another process changed meanwhile a file that you changed too, or when the spike or the iteration that you added something to was deleted or has another number now, `xp` names the file, writes nothing and keeps your copy.
@@ -356,7 +370,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, the setting `worktrees`, and a tag in the place of each theme that was written as one, and model 4 the settings `visibility` and `citations`. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch or setting `worktrees`, `visibility` or `citations` and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows all of these but the tags as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress, the setting `worktrees`, and a tag in the place of each theme that was written as one, and model 4 the settings `visibility` and `citations`, and model 5 the items in no iteration. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch, setting `worktrees`, `visibility` or `citations`, or item in no iteration and, when some item has a theme, before the new `xp` writes, because the first change of any such item writes its theme as a tag: a machine with an older `xp` then only reads the records, and shows all of these but the tags as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
@@ -430,6 +444,9 @@ xp edit settings --mode public visibility
 xp edit settings --mode never citations
 xp create iteration "Sign out"
 xp move --iteration 2 3
+xp create story "Sign in with a passkey"
+xp list items --iteration backlog
+xp move --iteration backlog 3
 xp status --by "ana" 1 in_progress
 xp edit --decisions "- No password, because the mail is enough." 1
 xp edit --met 1,3 1
@@ -458,7 +475,7 @@ xp create story  # at a terminal, it asks for each field
 
 At a terminal, `xp create story`, `xp create spike` and `xp create bug` with nothing after them ask for each field: first what is needed, then what can be left as it is. With `--interactive` they ask also when something was given, which comes filled in: `xp create story --interactive --iteration 1 "Sign in"`. In a text of several lines Enter is one more line, Tab goes on, and Ctrl+E opens your editor. In the tags, which suggest the ones that the project already has, in alphabetical order, and in the items that it depends on, typing searches and Enter chooses, or takes back what was chosen; a tag that there is not yet is offered as a new one. The item is shown before it is created, to create it, change something or give up. Ctrl+C, Ctrl+D and Esc give up too, after a question when you wrote something: nothing is written, and the exit status is 130. Where there is no terminal nothing is asked. The questions do not work with a screen reader: there, create the item with the flags, and go on in your editor with `xp edit`.
 
-`xp backlog` has a table for each open iteration, in the order in which the items are to be done. With `--sort` it is one table of all of them, with the iteration in a column, sorted by the columns that you name, in the order given: `--sort priority` has first what is `insane`, whatever its iteration. JSON and YAML stay by iteration and state, and are sorted inside each. The lists of items take `--sort` with the same columns, in every `--output`.
+`xp backlog` has a table for each open iteration, in the order in which the items are to be done, and after them the items in no iteration, by priority: the first 20, with how many there are. `xp list items --iteration backlog` has them all. With `--sort` it is one table of all of them, with the iteration in a column, sorted by the columns that you name, in the order given: `--sort priority` has first what is `insane`, whatever its iteration. JSON and YAML stay by iteration and state, and are sorted inside each. The lists of items take `--sort` with the same columns, in every `--output`.
 
 `xp search` lists the items that have all the words given, in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, also as a part of another word and whatever the case and the accents, with the first line where one was found. It looks in what is open, unless `--status` gives another status or `all`, and is narrowed by `--type` and `--tag`; the flags come before the words. With `--status all`, `done` or `discarded` the newest iteration comes first, and otherwise the order is the one of the lists.
 
@@ -466,11 +483,11 @@ At a terminal, `xp create story`, `xp create spike` and `xp create bug` with not
 
 `xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum. Spikes and bugs, which have no points, and a discarded story are left out.
 
-`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, the lists of projects, iterations and items, without `--only`, and `xp search`, which adds `line`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
+`--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, empty for one in the backlog, the lists of projects, iterations and items, without `--only`, and `xp search`, which adds `line`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, `pending` for one in the backlog that waits for nothing, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
 
 Each acceptance criterion is an item of a list with a box, `- [ ]` or `- [x]`, and a story is done only with all of them met. A bug may have none. Tick them in your editor, or with `--met` and `--not-met`, which take their places from 1; one written with no box gets it. Start with `(client)` one that only you can validate, as in `- (client) The mail arrives`: an assistant cannot mark it without the day on which you did, `--validated-on`. One that will not be met is taken out, with the reason in the decisions. `xp list criteria` prints the criteria not met of the open stories and bugs, with how many of each are met, by iteration and in each first those that hold back the most open items, with how many wait for each; `--client` only the ones that wait for you, which `xp backlog` counts in a line of its own. It takes `--iteration`, `--status` and the number of one item.
 
-A bug is created with its `--evidence`: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected. While it is open it comes before all that is not `insane`, and its start says what it interrupts. Its findings, which `xp edit --findings` writes on the way, say what was ruled out and how, and, under `### Root cause`, what made it happen, apart from the symptom; without that it is not done. When the cause is outside the project there is no commit, and the result says so.
+A bug in an iteration has its `--evidence`: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected. While it is open there, it comes before all that is not `insane`, and its start says what it interrupts. Its findings, which `xp edit --findings` writes on the way, say what was ruled out and how, and, under `### Root cause`, what made it happen, apart from the symptom; without that it is not done. When the cause is outside the project there is no commit, and the result says so.
 
 An item that waits for something outside the backlog, such as a person, another machine or a service, is blocked with `xp edit --blocked <reason>`, or with `blocked: <reason>` among its fields in the editor; what waits for another item has `--depends-on`. It keeps its status, pending or in progress, and `xp` adds since when. The backlog and the lists show it as `blocked`, with the reason below the table, and it is not started until `xp edit --blocked ""` takes the block away. It is still open, so its iteration does not close and what depends on it waits. Its end takes the block away too.
 

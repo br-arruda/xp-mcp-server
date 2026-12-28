@@ -41,8 +41,8 @@ A code has the colors of its language only when the background is known: by `XP_
 
 `--sort` names the columns to sort by, the first one first; what is equal in all of them goes by number.
 
-- `xp backlog --sort` is one table of all the open iterations, with a column for the iteration, because what the person asks for, such as the priority, is not of one iteration. The points and what is done, which are of each iteration, are only in the backlog that is not sorted.
-- JSON and YAML have the backlog by iteration and by state, which a program relies on, so `--sort` sorts only inside each state.
+- `xp backlog --sort` is one table of all the open iterations and of the backlog, with a column for the iteration, because what the person asks for, such as the priority, is not of one iteration. The points and what is done, which are of each iteration, are only in the backlog that is not sorted.
+- JSON and YAML have the backlog by iteration and by state, which a program relies on, so `--sort` sorts only inside each state, and what is in no iteration, in `unplanned`, by itself.
 - The lists of items take the same columns, `created` too, which their table does not show. They are one list in every format, so each has the same order, also with `--only`.
 
 ## The tables in CSV and TSV
