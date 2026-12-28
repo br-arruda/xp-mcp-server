@@ -1,0 +1,103 @@
+name: full-ci
+
+# GitHub runs this event from `master`, whatever the pull request has, and with a token that can write. So nothing of the
+# pull request is checked out or run here.
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+env:
+  MISE_DISABLE_TOOLS: xp
+
+jobs:
+  ask:
+    # The script compares the whole comment; this only saves a machine for the comments that cannot be the one.
+    if: >-
+      github.event.issue.pull_request && github.event.issue.state == 'open'
+      && contains(github.event.comment.body, 'run full CI')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        shell: nu {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # And not `setup-nu`, because this job can write: mise compares the download with the checksum of `mise.lock`, and a
+      # cache would be used as it is.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+          install_args: --locked nu
+      # The run of the pull request is run again, and not a new one started on `master`: it keeps the permissions and the
+      # cache of the pull request, and a run on `master` would give the code of a fork the cache of `master`.
+      # What fails is said in the pull request, because the run of a comment does not show there.
+      - name: What the comment asks for
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMENT: ${{ github.event.comment.body }}
+          AUTHOR: ${{ github.event.comment.user.login }}
+          PULL_REQUEST: ${{ github.event.issue.number }}
+        run: |
+          def ask [path: string] {
+            let said = gh api $"repos/($env.GITHUB_REPOSITORY)/($path)"
+            $said | from json --strict
+          }
+          def answer [text: string] {
+            gh api --silent $"repos/($env.GITHUB_REPOSITORY)/issues/($env.PULL_REQUEST)/comments" --raw-field $"body=($text)"
+          }
+
+          if ($env.COMMENT | str trim) != 'run full CI' {
+            print "The comment says more than the sentence: nothing to do."
+            exit 0
+          }
+          let owners = open --raw .github/CODEOWNERS | lines
+            | each {|line| $line | split row '#' | first | str trim | split row --regex '\s+' | skip 1 }
+            | flatten | str lowercase
+          if $"@($env.AUTHOR | str lowercase)" not-in $owners {
+            answer "Only a code owner may ask for the full CI, so nothing was run."
+            exit 0
+          }
+          let started = try {
+            let head = ask $"pulls/($env.PULL_REQUEST)" | get head
+            mut run = {}
+            # GitHub runs again no job of a run that did not end.
+            for turn in 0..120 {
+              if $turn > 0 { sleep 30sec }
+              let found = ask $"actions/workflows/ci.yml/runs?event=pull_request&head_sha=($head.sha)&per_page=100"
+              # Another pull request may have the same commit.
+              let own = $found.workflow_runs
+                | where head_branch == $head.ref and $it.head_repository?.full_name? == $head.repo.full_name
+              if ($own | is-empty) {
+                error make {msg: $"there is no run of the CI for ($head.sha)"}
+              }
+              $run = $own.0
+              if 'action_required' in [$run.status $run.conclusion] {
+                error make {msg: $"[the run]\(($run.html_url)) for ($head.sha) waits for approval. Approve it, and then ask again"}
+              }
+              if $run.status == 'completed' { break }
+              if $run.run_attempt > 1 {
+                answer $"The full CI already runs for ($head.sha): ($run.html_url)"
+                exit 0
+              }
+            }
+            if $run.status != 'completed' {
+              error make {msg: $"[the run]\(($run.html_url)) for ($head.sha) did not end in an hour. Ask again when it does"}
+            }
+            let jobs = ask $"actions/runs/($run.id)/jobs?per_page=100"
+            let full = $jobs.jobs | where name == full | first
+            gh api --silent --method POST $"repos/($env.GITHUB_REPOSITORY)/actions/jobs/($full.id)/rerun"
+            {commit: $head.sha, url: $run.html_url}
+          } catch {|failed|
+            let log = $"($env.GITHUB_SERVER_URL)/($env.GITHUB_REPOSITORY)/actions/runs/($env.GITHUB_RUN_ID)"
+            answer $"The full CI did not start: ($failed.msg). What was tried is in [the log]\(($log))."
+            print $"::error::($failed.msg)"
+            exit 1
+          }
+          answer $"The full CI runs for ($started.commit): ($started.url)"
