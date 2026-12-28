@@ -45,14 +45,14 @@ A reported defect is a bug in the records, in the iteration being worked on, als
 4. **Fix with TDD:** the test that captures the bug fails first; then the minimum fix and the whole suite. Point out bad design that caused it; refactoring beyond the scope has to be agreed. With the cause outside the project there is no commit, and the result says so.
 5. **Conclude:** `done`, or `discarded` when it was no bug or nobody can reproduce it. Suggest recording a decision or a rule that it revealed ([decisions.md](decisions.md), [contract.md](contract.md)). Then go back to what `to_resume` names.
 
-## An item of the backlog
+## The next item
 
-Take the item that `next` of `read_backlog` names, or the one the user names. Present its number, title, acceptance criteria and points, set it to `in_progress` when it is pending, and run one TDD cycle per behaviour. When it is finished and its review approved it ([review.md](review.md)), set it to `done` and show the progress of the iteration. If it was the last one open, deliver the report of the iteration and go on to [closing.md](closing.md). New scope in the middle of the way becomes a new story; come back to the focus.
+Take the item that `next` of `read_backlog` names, or the one the user names; one in no iteration goes to one first. Present its number, title, acceptance criteria and points, set it to `in_progress` when it is pending, and run one TDD cycle per behaviour. When it is finished and its review approved it ([review.md](review.md)), set it to `done` and show the progress of the iteration. If it was the last one open, deliver the report of the iteration and go on to [closing.md](closing.md). New scope in the middle of the way becomes a new story; come back to the focus.
 
 ## A new idea in the middle of the work
 
 Rewrite it as "As a [user], I want [action] so that [benefit]", agree on the acceptance criteria and check that it is aligned with the vision (point out a contradiction; the user decides). Estimate 1, 2, 3, 5, 8 or 13 and judge the impact (code affected, risk, schema, API, contract):
 
 - **1 or 2 and low impact:** create the story and run a TDD cycle now.
-- **3 to 8 or moderate impact:** create the story in the iteration, with the priority the user agrees to, and treat it as an item of the backlog.
+- **3 to 8 or moderate impact:** create the story with the priority the user agrees to: in the iteration when it serves its purpose, otherwise in no iteration, for the next planning game.
 - **13 or high impact:** break it into smaller stories before anything else.

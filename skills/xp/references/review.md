@@ -53,7 +53,7 @@ When the groups of several writers are joined ([navigator.md](navigator.md)), an
 
 ## The end of the iteration
 
-When only blocked items are left, take each to the client, with its reason and since when, and ask: is it concluded, discarded with a reason, moved to another iteration (one in progress goes back to `pending` first) or kept waiting? One kept waiting keeps the iteration open, but only its closing waits: the reading of the set, the report and the pull request below go ahead.
+When only blocked items are left, take each to the client, with its reason and since when, and ask: is it concluded, discarded with a reason, moved to another iteration or to the backlog (one in progress goes back to `pending` first) or kept waiting? One kept waiting keeps the iteration open, but only its closing waits: the reading of the set, the report and the pull request below go ahead.
 
 When the last item is done, or only those are left, run the whole suite, the lint and the types once more over the set. Then have the set read once, for what only shows with the stories side by side:
 

@@ -8,7 +8,7 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own, outside the checkout.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, recorded inside a repository. A repository may have several, at the same time or in sequence.
-- **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game. The skill also keeps one for the spikes that come before any planning.
+- **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings. It is an item next to the stories, and not a kind of story.
 - **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item too, and in an iteration comes before the others that are not insane.

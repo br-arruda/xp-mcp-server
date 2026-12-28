@@ -28,8 +28,8 @@ When the user names a specific activity, do that one. Do not replace a local req
 | Work in progress with enough context | Resume it at the point it stopped |
 | Problem, user or expected result still undefined | [references/vision.md](references/vision.md) |
 | Open technical decision that affects the next change | [references/architecture.md](references/architecture.md); [references/frontend.md](references/frontend.md) when it is about how to use the frontend framework |
-| Idea, problem or change without scope or acceptance | [references/refinement.md](references/refinement.md) |
-| Stories without acceptance, breakdown or priority | [references/planning-game.md](references/planning-game.md) |
+| Idea, problem or change without scope or acceptance; `next_is_refinement` in `read_backlog` | [references/refinement.md](references/refinement.md) |
+| Stories without acceptance, breakdown or priority; no `next`, and items under `unplanned` | [references/planning-game.md](references/planning-game.md) |
 | A decision or an estimate depends on something nobody checked | [references/spike.md](references/spike.md) |
 | A reported defect, a story ready, or an authorized technical change | [references/code.md](references/code.md) |
 | A story met its acceptance, the last item of the iteration is done, or the user asked for a review | [references/review.md](references/review.md) |
@@ -38,7 +38,7 @@ When the user names a specific activity, do that one. Do not replace a local req
 
 Do not impose a rigid sequence of phases. A gap blocks a change only when it affects its behaviour, its safety or its validation. A local bug does not require redoing the vision, and a spike does not require a final architecture. Keep the choices already confirmed.
 
-In the backlog, take the item that `next` names, unless the user names another. An `insane` one comes before what is in progress: what `to_resume` names when you start it stays as it is, and you go back to it when it ends. One already in progress is resumed without changing its status, when it is yours. An item under `waiting` depends on others that are not done: do not start it unless the user asks. One under `blocked` waits for something outside the backlog: do not start it before the user says that the wait is over.
+Take the item that `next` of `read_backlog` names, unless the user names another. With `next_is_refinement`, what comes is to refine it with the user, not its code. An `insane` one comes before what is in progress: what `to_resume` names when you start it stays as it is, and you go back to it when it ends. One already in progress is resumed without changing its status, when it is yours. An item under `waiting` depends on others that are not done: do not start it unless the user asks. One under `blocked` waits for something outside the backlog: do not start it before the user says that the wait is over.
 
 **Signs of a spike.** Propose one, with its uncertainties and a time box, when the next decision or estimate depends on something nobody has done or checked: whether it can be done; how a library, an API, a platform or an infrastructure really behaves when the documentation does not settle it; a performance or a limit that only a measurement shows; two alternatives that only an experiment tells apart. It is not a spike when it is a preference or a product choice (ask the user) or a documented use of a tool (read the documentation first). In doubt, say which assumption was not checked and propose the spike instead of deciding as if it were proven.
 
@@ -76,8 +76,8 @@ Where each record lives, and how to use the server, is in [references/records.md
 | The why of the project | [references/vision.md](references/vision.md) |
 | Layers, technologies and how they talk | [references/architecture.md](references/architecture.md) |
 | How to use the frontend framework already chosen | [references/frontend.md](references/frontend.md) |
-| An idea that is not yet a story | [references/refinement.md](references/refinement.md) |
-| Stories, acceptance, points, breakdown, priority, dependencies | [references/planning-game.md](references/planning-game.md) |
+| An idea that is not yet a story; an item with `needs_refinement` | [references/refinement.md](references/refinement.md) |
+| Planning iterations from the backlog; stories, acceptance, points, priority, dependencies | [references/planning-game.md](references/planning-game.md) |
 | Implementing, fixing, a new idea in the middle of the work | [references/code.md](references/code.md) |
 | You talk to the user: delegating, to one writer or to several at once, and checking | [references/navigator.md](references/navigator.md) |
 | You received a request from a navigator | [references/writer.md](references/writer.md) |

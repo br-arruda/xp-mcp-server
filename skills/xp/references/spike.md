@@ -1,10 +1,10 @@
 # Spike
 
-Use it when a technical doubt stands before the implementation: nobody knows whether it can be done, how, or what it costs. A spike is an item of the iteration, next to the stories, with its own record in the server.
+Use it when a technical doubt stands before the implementation: nobody knows whether it can be done, how, or what it costs. A spike is an item, next to the stories, with its own record in the server.
 
 1. **State the uncertainties** the spike answers, one sentence each. A spike without them is exploration without an end.
 2. **Fix the time box before starting** ("we explore for 30 minutes"). At its end the user decides with what was learned; it is not extended without an explicit decision.
-3. **Record it:** `create_spike`, with the uncertainties and the time box, before the work starts, in the iteration [records.md](records.md) says. Set it to `in_progress` when it starts.
+3. **Record it:** `create_spike`, with the uncertainties and the time box, before the work starts, in the iteration it serves or, with none, in the backlog ([records.md](records.md)). Set it to `in_progress` when it starts, which is only in an iteration.
 4. **Isolate it:** no spike in production code. Its report stays in its folder among the records (`K074/`), and its code where the setting `spikes` says ([records.md](records.md)); what it creates to run goes in a disposable place. **Before the first file of code beside the report,** the writer writes in that folder a `.gitignore` for the language in use: its binaries, dependencies, caches and outputs. Put no number of a spike or of an iteration in its patterns, because the server may renumber both. The records leave out the usual names of secrets by themselves, but put no secret in the code or in the report at all: read it from the environment.
 5. **Delegate the experiments** to the writer subagent (`xp-writer`), as a story ([navigator.md](navigator.md)): the request carries the uncertainties, the time box, the limits and the folder of the code. You create the spike, check the report that the writer leaves in it, and conclude it; you do not run the experiments in the main conversation.
 6. **The code is disposable.** The goal is learning. Never promote spike code to production.
