@@ -67,6 +67,7 @@ jobs:
           let started = try {
             let head = ask $"pulls/($env.PULL_REQUEST)" | get head
             mut run = {}
+            mut jobs = []
             # GitHub runs again no job of a run that did not end.
             for turn in 0..120 {
               if $turn > 0 { sleep 30sec }
@@ -81,8 +82,11 @@ jobs:
               if 'action_required' in [$run.status $run.conclusion] {
                 error make {msg: $"[the run]\(($run.html_url)) for ($head.sha) waits for approval. Approve it, and then ask again"}
               }
+              $jobs = ask $"actions/runs/($run.id)/jobs?per_page=100" | get jobs
               if $run.status == 'completed' { break }
-              if $run.run_attempt > 1 {
+              # A second attempt may be of `check` alone. Right after everything was asked for the parts may not be in the list
+              # yet, and the next turn finds them.
+              if $run.run_attempt > 1 and ($jobs | any {|job| $job.name =~ '^(Windows|macOS)' and $job.conclusion != 'skipped' }) {
                 answer $"The full CI already runs for ($head.sha): ($run.html_url)"
                 exit 0
               }
@@ -90,8 +94,7 @@ jobs:
             if $run.status != 'completed' {
               error make {msg: $"[the run]\(($run.html_url)) for ($head.sha) did not end in an hour. Ask again when it does"}
             }
-            let jobs = ask $"actions/runs/($run.id)/jobs?per_page=100"
-            let full = $jobs.jobs | where name == full | first
+            let full = $jobs | where name == full | first
             gh api --silent --method POST $"repos/($env.GITHUB_REPOSITORY)/actions/jobs/($full.id)/rerun"
             {commit: $head.sha, url: $run.html_url}
           } catch {|failed|
