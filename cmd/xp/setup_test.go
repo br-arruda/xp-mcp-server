@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
@@ -804,6 +806,7 @@ func TestSetupOutsideARepositoryOfCodeInstallsTheSkillAndSaysHowToCreateOrBringT
 	checkSeen(t, stdout, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\"",
 		"\nThe records were not set up, because "+folder+" is not inside a git repository; in the repository of your code, xp setup creates them,",
 		"or brings those of another machine when its remote is in ~/.config/xp/config.toml, as in remote = \"git@example.com:acme/records.git\"\n")
+	checkSeen(t, stdout, status, 0, howToConfirmAll(t))
 	if stderr != "" {
 		t.Errorf("xp setup outside a repository said %q on the standard error, want nothing", stderr)
 	}
@@ -811,6 +814,193 @@ func TestSetupOutsideARepositoryOfCodeInstallsTheSkillAndSaysHowToCreateOrBringT
 	if _, err := os.Lstat(filepath.Join(home, ".local", "share", "xp")); !os.IsNotExist(err) {
 		t.Errorf("xp setup outside a repository created the records (%v)", err)
 	}
+}
+
+// namesToConfirm are the programs that setup asks about, which on Windows leave ps out.
+func namesToConfirm() []string {
+	return slices.DeleteFunc(program.Names(), func(name string) bool { return name == program.PreCommit })
+}
+
+func TestSetupAsksAboutEachProgramThatWasNotConfirmedSoThatTheFirstProjectAsksNothing(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+	checkout := gittest.NewCheckout(t, origin)
+	mine := gittest.GitOfItsOwn(t, checkout)
+	answers, asked, kept := "./"+filepath.Base(mine)+"\n", []string{"git [" + pathOf(t, "git") + "]: "}, "[programs]\ngit = "+strconv.Quote(mine)+"\n"
+	for _, name := range namesToConfirm()[1:] {
+		answers, asked, kept = answers+"\n", append(asked, name+" ["+pathOf(t, name)+"]: "), kept+name+" = "+strconv.Quote(pathOf(t, name))+"\n"
+	}
+
+	seen, status := atATerminal(t, checkout, answers, "setup --decline-hooks")
+
+	checkSeen(t, seen, status, 0, append(asked, "later", "Created the repository of the records")...)
+	if got := configOf(t); !strings.Contains(got, kept) {
+		t.Errorf("the configuration is %q, want %q in it", got, kept)
+	}
+	if strings.Contains(seen, "not confirmed") {
+		t.Errorf("what was seen is\n%s\nwant nothing left to confirm", seen)
+	}
+	callTool(t, startServer(t, checkout), "create_project", map[string]any{"label": "feature-a"})
+	before := configOf(t)
+	seen, status = atATerminal(t, checkout, "", "setup --decline-hooks")
+	if checkSeen(t, seen, status, 0); strings.Contains(seen, "]: ") || configOf(t) != before {
+		t.Errorf("the second time what was seen is\n%s\nand the configuration is %q, want no question and %q", seen, configOf(t), before)
+	}
+}
+
+func TestSetupAsksOnlyAboutTheProgramsThatWereNotConfirmedYet(t *testing.T) {
+	for _, confirmed := range program.Names() {
+		t.Run(confirmed, func(t *testing.T) {
+			gittest.IsolateOnANewHost(t)
+			checkout := gittest.NewCheckout(t, origin)
+			// No pre-commit runs here, so any program is the one of the person.
+			path := gittest.GitOfItsOwn(t, t.TempDir())
+			if confirmed == "git" {
+				path = pathOf(t, "git")
+			}
+			mustRun(t, checkout, "edit", "settings", "--program", confirmed+"="+path)
+
+			seen, status := atATerminal(t, checkout, "\n\n", "setup --only hooks --decline-hooks")
+
+			checkSeen(t, seen, status, 0)
+			for _, name := range program.Names() {
+				isAsked := strings.Contains(ansi.Strip(seen), name+" [")
+				if want := name != confirmed && name != program.PreCommit; isAsked != want {
+					t.Errorf("%s was asked about: %t, want %t, in\n%s", name, isAsked, want, seen)
+				} else if want && !strings.Contains(configOf(t), name+" = "+strconv.Quote(pathOf(t, name))+"\n") {
+					t.Errorf("the configuration is %q, want %s confirmed", configOf(t), name)
+				}
+			}
+			if !strings.Contains(configOf(t), confirmed+" = "+strconv.Quote(path)+"\n") {
+				t.Errorf("the configuration is %q, want %s still at %s", configOf(t), confirmed, path)
+			}
+		})
+	}
+}
+
+// howToConfirmAll is the command that setup and the first project give for the programs that the PATH finds.
+func howToConfirmAll(t *testing.T) string {
+	t.Helper()
+	command := "xp edit settings"
+	for _, name := range namesToConfirm() {
+		command += " " + program.Flag(name, pathOf(t, name))
+	}
+	return command
+}
+
+func TestProgramsLeftForLaterInSetupAreAskedAboutByTheFirstProject(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+	checkout := gittest.NewCheckout(t, origin)
+	// The last one is left, after the others were answered.
+	enters := strings.Repeat("\n", len(namesToConfirm())-1)
+
+	seen, status := atATerminal(t, checkout, enters+"Later\n", "setup --decline-hooks")
+
+	checkSeen(t, seen, status, 0, "Created the repository of the records", "because they were left for later", howToConfirmAll(t))
+	if strings.Contains(configOf(t), "[programs]") {
+		t.Errorf("the configuration is %q, want no program confirmed", configOf(t))
+	}
+	seen, status = atATerminal(t, checkout, enters+"\n", "create project feature-a")
+	checkSeen(t, seen, status, 0, "git ["+pathOf(t, "git")+"]: ", "Project \"feature-a\" created.")
+	if strings.Contains(seen, "later") {
+		t.Errorf("what was seen is\n%s\nwant no way to leave for later the programs of a project that is created now", seen)
+	}
+}
+
+func TestWhatWasAnsweredBeforeLaterIsWhatTheCommandToPasteConfirms(t *testing.T) {
+	if len(namesToConfirm()) < 2 {
+		t.Skip("setup asks here only about git, so nothing is answered before later")
+	}
+	gittest.IsolateOnANewHost(t)
+	checkout := gittest.NewCheckout(t, origin)
+	mine := gittest.GitOfItsOwn(t, checkout)
+
+	seen, status := atATerminal(t, checkout, "./"+filepath.Base(mine)+"\nlater\n", "setup --decline-hooks")
+
+	checkSeen(t, seen, status, 0, "xp edit settings "+program.Flag("git", mine)+" "+program.Flag("ps", pathOf(t, "ps")))
+}
+
+func TestAGitThatNobodyConfirmedIsAskedAboutByTheFirstProjectAlsoWhereTheOthersWereConfirmedInSetup(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+	checkout, git := gittest.NewCheckout(t, origin), pathOf(t, "git")
+	withGit, withoutGit := os.Getenv("PATH"), t.TempDir()
+	others := namesToConfirm()[1:]
+	for _, name := range others {
+		if err := os.Symlink(pathOf(t, name), filepath.Join(withoutGit, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", withoutGit)
+	seen, status := atATerminal(t, checkout, "\n", "setup --decline-hooks")
+	checkSeen(t, seen, status, 1, "git is not installed")
+	for _, name := range others {
+		if !strings.Contains(configOf(t), name+" = ") {
+			t.Fatalf("the configuration is %q, want %s confirmed", configOf(t), name)
+		}
+	}
+	checkNotAskedAgain := func(seen string) {
+		t.Helper()
+		for _, name := range others {
+			if strings.Contains(ansi.Strip(seen), name+" [") || strings.Contains(seen, name+" at ") {
+				t.Errorf("what was seen is\n%s\nwant nothing about %s, which was confirmed", seen, name)
+			}
+		}
+	}
+
+	// With the git outside the PATH, its path is asked for.
+	seen, status = atATerminal(t, checkout, "", "create project feature-a")
+	checkSeen(t, seen, status, 1, "git [not found; Enter goes on without it]: ")
+	checkNotAskedAgain(seen)
+
+	t.Setenv("PATH", withGit)
+	refused := callToolError(t, startServer(t, checkout), "create_project", map[string]any{"label": "feature-a"})
+	checkSeen(t, refused, 0, 0, "git at "+git, "only with their yes")
+	checkNotAskedAgain(refused)
+	seen, status = atATerminal(t, checkout, "\n", "create project feature-a")
+	checkSeen(t, seen, status, 0, "git ["+git+"]: ", "Project \"feature-a\" created.")
+	checkNotAskedAgain(seen)
+	checkGit(t, checkout, git)
+}
+
+func TestAGitThatCannotBeUsedBeforeItIsConfirmedIsNotAskedAboutAgainOnceItWasLeftForLater(t *testing.T) {
+	gittest.IsolateOnANewHost(t)
+	checkout := gittest.NewCheckout(t, origin)
+	bin := filepath.Join(checkout, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mine := gittest.GitOfItsOwn(t, bin)
+	beforeInThePATH(t, "bin")
+
+	seen, status := atATerminal(t, checkout, "later\n", "setup")
+
+	checkSeen(t, seen, status, 1, "git was found "+throughAnEntry("bin", bin)+".\ngit ["+mine+"]: ", "Installed the skill", "so it waits for a confirmation")
+	if asked := strings.Count(ansi.Strip(seen), "git ["); asked != 1 {
+		t.Errorf("git was asked about %d times, want once, in\n%s", asked, seen)
+	}
+}
+
+func TestWithoutATerminalSetupConfirmsNoProgramAndSaysHowToDoIt(t *testing.T) {
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		gittest.IsolateOnANewHost(t)
+		checkout := gittest.NewCheckout(t, origin)
+
+		printed := mustRun(t, checkout, "setup", "--decline-hooks", "--output", "json")
+
+		var record struct{ Left []string }
+		if err := json.Unmarshal([]byte(printed), &record); err != nil || len(record.Left) != 1 {
+			t.Fatalf("xp setup --output json printed %s (%v), want one thing left", printed, err)
+		}
+		checkSeen(t, record.Left[0], 0, 0, "because there is no terminal to ask at", "git at "+pathOf(t, "git"), "only with the yes of the person: "+howToConfirmAll(t))
+		if strings.Contains(configOf(t), "[programs]") {
+			t.Errorf("the configuration is %q, want no program confirmed", configOf(t))
+		}
+		_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
+		checkSeen(t, stderr, status, 1, howToConfirmAll(t))
+		mustRun(t, checkout, wordsPasted(t, strings.TrimPrefix(howToConfirmAll(t), "xp "))...)
+		if printed := mustRun(t, checkout, "setup", "--decline-hooks"); strings.Contains(printed, "--program") {
+			t.Errorf("once they were confirmed xp setup printed\n%s\nwant nothing about the programs", printed)
+		}
+	})
 }
 
 func TestSetupOnlySkillLooksAtNoRecordsAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {

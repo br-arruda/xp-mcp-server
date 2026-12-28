@@ -23,13 +23,13 @@ When `read_backlog` answers that there is no project, another machine may have t
    - **For all:** `remote = "<address>"` above the tables. If one is there for their other projects (tell the user), or this project has an entry, do only as below.
    - **For this one only:** an entry by its label there, new or changed, with a new folder and the `remote`, as [Configuration](https://github.com/br-arruda/xp-mcp-server#configuration) shows.
 4. Call `read_backlog` again. A project that does not show may have another label there. If nothing came, the other machine sends them by [Two machines](https://github.com/br-arruda/xp-mcp-server#two-machines): first tell the user that all its projects go, unless this one has an entry there too.
-5. If there are no records elsewhere, ask for a short label and call `create_project`. A new machine first answers which programs it found: give them in `programs` once the user confirms them.
+5. If there are no records elsewhere, ask for a short label and call `create_project`. A machine where `git` was not confirmed first answers which programs it found: give them in `programs` once the user confirms them.
 
 With more than one project, the refusal lists them: ask which, never pick one, and pass `project` from then on.
 
 After creating a project, before any other decision, follow "Whether the project uses ADRs, and how" in [decisions.md](decisions.md): the repository may already have the answer.
 
-**`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup` prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which also prints what its hooks do and download: show that, and run `xp setup --only hooks --accept-hooks` only after a yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept for them.
+**`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup` prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which also prints the programs that nobody confirmed on this machine, with the command to run only with the yes of the user to those paths, and what its hooks do and download: show that, and run `xp setup --only hooks --accept-hooks` only after a yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept for them.
 
 **`model_notices`** in an answer, or a refusal that says that the records are of a later model, means that another machine raised them with a later `xp`, and this one only reads them. Tell the user which `xp` to install, and change nothing until then.
 

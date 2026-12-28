@@ -61,7 +61,7 @@ projects, iterations and items, and a search, with csv or tsv.
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
   recover [story|spike|bug]              bring a deleted story, spike or bug back with the status it had
   sync                                   send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
-  setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
+  setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; ask about the programs that xp calls and that were not confirmed on this machine; complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
 Run "%[1]s --version" to see which build of %[1]s this is.`

@@ -362,7 +362,7 @@ func confirmPrograms(in createProjectArguments) error {
 		return err
 	}
 	return fmt.Errorf("%s; ask the person whether they are right, and only with their yes call create_project again with programs %s",
-		core.SayFound(found), programs)
+		core.SayFound(found, "so nothing was created"), programs)
 }
 
 func createProject(workspace core.Workspace, in createProjectArguments) (core.Project, error) {

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16
 
-**Status:** Accepted — extends ADR-003, where it was written until 2026-12-23. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-003, where it was written until 2026-12-23. Last revised on 2026-12-28 ([revisions](#revisions)).
 
 ## Context
 
@@ -20,7 +20,7 @@ The question is: **who chooses the programs that xp runs?**
 
 ## Decision
 
-The command that creates the first project on a machine shows the programs that it found, and asks. The answer is kept in the configuration file of that machine (ADR-002), and xp calls each program by that whole path. Any path that can be executed is accepted.
+`xp setup`, the command that prepares a machine, shows the programs that it found, and asks. The user may leave the answer for later, and then the command that creates the first project asks, when `git` is not confirmed yet. The answer is kept in the configuration file of that machine (ADR-002), and xp calls each program by that whole path. Any path that can be executed is accepted.
 
 **A change is asked about, and not followed.** When the `PATH` starts to find another program, xp says so and goes on with the confirmed one until the user answers. When the confirmed one is gone, nothing runs in its place. There is no flag that accepts whatever is found, because what is kept would not be what the user was shown.
 
@@ -42,3 +42,4 @@ The command that creates the first project on a machine shows the programs that 
 - **2026-12-17:** `pre-commit` is one of the programs.
 - **2026-12-21:** the editor is started with no shell; before, through `sh`, which Windows does not have.
 - **2026-12-23:** on Windows the folder where xp runs is not looked into; a decision of its own, taken out of ADR-003.
+- **2026-12-28:** `xp setup` asks too; before, only the command that creates the first project did, so an assistant was refused on a machine that had just been prepared.
