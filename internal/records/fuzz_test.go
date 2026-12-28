@@ -105,7 +105,8 @@ func FuzzTheSectionsOfARecord(f *testing.F) {
 	project := sampleProject(f)
 	const file = "sample/it06/S066.md"
 	for _, text := range []string{"It is done.", "- One\n- [x] (client, 2026-12-17) Two\n", "[ ] One\n[x] Two", "```\n## Not a section\n```", "### Below\n\ntext", "<!-- a\n\n## b\n-->",
-		"- One\n-\t\tThe token is refused", " *\t   One\n   more", "1.\n\t\t  The rest", "1.\n\t1.\n\t  The rest", "-\rOne -\t\tTwo", "-\t  1\n  ", "-     (client)1.\r\r\n(client)(client)-", "\t-\t-\rOne -\rTwo",
+		"- One\n-\t\tThe token is refused", " *\t   One\n   more", "1.\n\t\t  The rest", "1.\n\t1.\n\t  The rest", "-\rOne -\t\tTwo", "-\t  1\n  ", "-     (client)1.\r\r\n(client)(client)-",
+		"- One\n  - [ ] Two\n- Three", "One - two\nthree - four", "\t-\t-\rOne -\rTwo",
 		"- One\n  - [ ] Two\n  - [x] Three\n- [x] Four", "[ ]\nOne\n[x]\n(client) Two", "-     [ ] One\nMore:\n  - [ ] Two"} {
 		f.Add([]byte(storyFile), text)
 		f.Add([]byte(storyByHand), text)
@@ -165,17 +166,18 @@ var asPlainText = regexp.MustCompile(`^(?:(?:(?:[-*+]|\d\.)[ \t]+)?\pL[\pL\pN ,.
 // a text that has none.
 func isWithBoxes(given, written string) bool {
 	isList := isMadeAList(given, written)
-	bare := func(text string) string {
-		text = strings.Join(strings.Fields(text), "")
-		if isList {
-			text = strings.ReplaceAll(text, "-", "")
-		}
-		for strings.Contains(text, "[]") {
-			text = strings.ReplaceAll(text, "[]", "")
-		}
-		return text
+	given, written = strings.Join(strings.Fields(given), ""), strings.Join(strings.Fields(written), "")
+	added := []string{"[]"}
+	if isList {
+		added = append(added, "-")
 	}
-	return bare(given) == bare(written)
+	for _, mark := range added {
+		if strings.Count(written, mark) < strings.Count(given, mark) {
+			return false
+		}
+		given, written = strings.ReplaceAll(given, mark, ""), strings.ReplaceAll(written, mark, "")
+	}
+	return given == written
 }
 
 func others(sections []records.Section, isOther func(records.Section) bool) (found []records.Section) {
