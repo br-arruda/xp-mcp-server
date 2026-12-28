@@ -196,6 +196,7 @@ func TestATableThatCannotBeFollowedIsRefusedWithTheRowToCorrect(t *testing.T) {
 		"another word":     {head + "| `## Context` | sometimes |\n", ":3: this row does not say when; write `always`, `optional` or when `<start of a line>` says `<word>`"},
 		"no code":          {head + "| ## Context | always |\n", ":3: this row has no line between backticks"},
 		"a line not in it": {head + "| `## Context` | when `**Status:**` says `revised` |\n", ":3: no row of the table starts with `**Status:**`"},
+		"not UTF-8":        {head + "| `## Caf\xe9` | always |\n", ":3: this row has bytes that are not UTF-8 text; save the file as UTF-8"},
 		"no row":           {head, ":1: the table has no row"},
 	} {
 		folder := folderWith(t, c.table)

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -132,6 +133,9 @@ func rowsOf(table ast.Node, source []byte) ([]row, error) {
 	section := -1
 	for node := table.FirstChild().NextSibling(); node != nil; node = node.NextSibling() {
 		cells, line := cellsOf(node, source), lineAt(source, node.Pos())
+		if !utf8.ValidString(cells[0] + cells[1]) {
+			return nil, fmt.Errorf("%d: this row has bytes that are not UTF-8 text; save the file as UTF-8", line)
+		}
 		given := quoted.FindStringSubmatch(cells[0])
 		if given == nil {
 			return nil, fmt.Errorf("%d: this row has no line between backticks", line)
