@@ -40,7 +40,7 @@ const projectFound = "of a project of this repository"
 const iterationPoints = "its points: points, the sum of those of its stories, points_done, of those that are done, and items_without_estimate, " +
 	"the stories that have no points and so are in no sum; spikes and bugs, which have no points, and discarded stories are left out"
 
-const inBacklog = "The backlog has what is in no iteration: it is not next and does not start until change_item_iteration takes it to one, and an insane item is never there. "
+const inBacklog = "The backlog has what is in no iteration: it is not next and does not start until change_item_iteration takes it to one, and an insane item is never there. to_plan in the answer says that the item went there: tell the person. "
 
 const staleVersion = "When the item changed since its version was read, nothing changes, and the refusal carries it as it is now, with its version."
 

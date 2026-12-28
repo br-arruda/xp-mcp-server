@@ -15,6 +15,18 @@ func TestAnItemWithNoIterationIsInTheBacklogUntilItIsPlanned(t *testing.T) {
 	if _, hasIteration := created["iteration"]; hasIteration || created["status"] != "pending" {
 		t.Errorf("create_story answered %v, want no iteration", created)
 	}
+	for _, tool := range []string{"create_story", "create_spike", "create_bug"} {
+		answered := map[string]any{}
+		callTool(t, session, tool, map[string]any{"title": "Three"}, &answered)
+		if want := fmt.Sprintf("it is in the backlog; to plan it, xp move --iteration <number> %v, or change_item_iteration", answered["number"]); answered["to_plan"] != want {
+			t.Errorf("%s answered to_plan %q, want %q", tool, answered["to_plan"], want)
+		}
+	}
+	planned := map[string]any{}
+	callTool(t, session, "create_story", map[string]any{"title": "Four", "iteration": 1, "acceptance_criteria": "a"}, &planned)
+	if toPlan, isThere := planned["to_plan"]; isThere {
+		t.Errorf("create_story in an iteration answered to_plan %q, want none", toPlan)
+	}
 
 	refused := callToolError(t, session, "change_item_status", map[string]any{"number": 2, "version": created["version"], "status": "in_progress"})
 	if !strings.Contains(refused, "it starts only in an iteration") || !strings.Contains(refused, "change_item_iteration") {

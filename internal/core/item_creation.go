@@ -156,6 +156,9 @@ func (w Workspace) createItem(itemType string, request NewItem) (item Item, err 
 		for _, held := range allItems(project) {
 			if held.Path == created.Path && item.Number == 0 || item.Number != 0 && held.Number == now.ofItem(item.Number) {
 				item, err = w.answerItem(project, held)
+				if held.IsUnplanned() {
+					item.ToPlan = fmt.Sprintf("it is in the backlog; to plan it, xp move --iteration <number> %d, or change_item_iteration", held.Number)
+				}
 				return err
 			}
 		}

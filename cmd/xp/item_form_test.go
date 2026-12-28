@@ -432,6 +432,18 @@ func TestTypingNarrowsWhatTheItemDependsOnByNumberAndByWordsOfTheTitle(t *testin
 	}
 }
 
+func TestWhatIsInTheBacklogIsOfferedToDependOn(t *testing.T) {
+	checkout := projectToAskIn(t)
+	mustRun(t, checkout, "create", "story", "Later")
+	answeredWith(t, toTheOptional+"later<enter><enter><enter><enter>"+"<enter>")
+
+	mustRun(t, checkout, "create", "story")
+
+	if got := readItem(t, checkout, "4"); !slices.Equal(got.DependsOn, []int{3}) {
+		t.Errorf("created %+v, want it to depend on 3", got)
+	}
+}
+
 func TestTheTagsStayInAlphabeticalOrderWhileTypingNarrowsThemAndEnterChoosesTheOneTypedInFull(t *testing.T) {
 	checkout := projectToAskIn(t)
 	for _, tags := range []string{"docs,cli", "docs,api-cli"} {

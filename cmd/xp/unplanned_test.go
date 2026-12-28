@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v4"
+
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
@@ -46,8 +48,29 @@ func TestAnItemGoesToTheBacklogWithItsTitleAndIsPlannedFromThere(t *testing.T) {
 	if deleted := mustRun(t, checkout, "list", "items", "--deleted"); !strings.Contains(deleted, "| 2      | story | -         |") {
 		t.Errorf("xp list items --deleted printed\n%s", deleted)
 	}
+	if sheet := mustRun(t, checkout, "list", "items", "--deleted", "--output", "csv"); !strings.Contains(sheet, "\n2,story,,Two,pending,") {
+		t.Errorf("xp list items --deleted --output csv printed\n%s", sheet)
+	}
 	checkPrints(t, checkout, "Story 2 of the backlog is back, pending.\n", "recover", "2", "pending")
 	checkPrints(t, checkout, "Story 2 of the backlog is now discarded.\n", "status", "--reason", "a", "2", "discarded")
+}
+
+func TestTheRecordOfANewItemInTheBacklogSaysHowToPlanIt(t *testing.T) {
+	checkout := projectWithABacklog(t)
+	const says = "it is in the backlog; to plan it, xp move --iteration <number> %d, or change_item_iteration"
+	for n, args := range [][]string{{"story", "--output", "json"}, {"spike", "--output", "yaml"}, {"bug", "--output", "json"}} {
+		printed := mustRun(t, checkout, append(append([]string{"create"}, args...), "Two")...)
+		// YAML reads JSON too.
+		var created struct {
+			ToPlan string `yaml:"to_plan"`
+		}
+		if err := yaml.Unmarshal([]byte(printed), &created); err != nil || created.ToPlan != fmt.Sprintf(says, n+2) {
+			t.Errorf("xp create %v printed\n%s\n(%v), want how to plan it", args, printed, err)
+		}
+	}
+	if shown := mustRun(t, checkout, "show", "--output", "json", "2"); strings.Contains(shown, "to_plan") {
+		t.Errorf("xp show printed\n%s\nwant to_plan only in the answer to the creation", shown)
+	}
 }
 
 func TestTheBacklogIsShownAfterTheIterationsAndCutWhenItIsLong(t *testing.T) {
@@ -70,6 +93,10 @@ func TestTheBacklogIsShownAfterTheIterationsAndCutWhenItIsLong(t *testing.T) {
 	}
 	if sheet := mustRun(t, checkout, "backlog", "--output", "csv"); !strings.Contains(sheet, "\n3,story,,high,pending,pending,") {
 		t.Errorf("xp backlog --output csv printed\n%s", sheet)
+	}
+	_, sorted, _ := strings.Cut(mustRun(t, checkout, "backlog", "--output", "json", "--sort", "number"), `"unplanned": `)
+	if found := numbersFoundIn(sorted, `"number": (\d)`); found != "2 3" {
+		t.Errorf("xp backlog --output json --sort number has the items in no iteration as %s, want them sorted too", found)
 	}
 	for _, args := range [][]string{{"list", "items", "--output", "csv"}, {"search", "--output", "csv", "three"}} {
 		if sheet := mustRun(t, checkout, args...); !strings.Contains(sheet, "\n3,story,,high,pending,") {
