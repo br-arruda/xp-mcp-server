@@ -14,56 +14,63 @@ type ItemMove struct {
 	Project string
 	// The type of all of them, when it is given.
 	Type      string
-	Number    string
-	Version   string
+	Numbers   []string
 	Iteration string
-	// More items that go to the same place, in the same commit.
-	Others []ItemAsRead
 }
 
-type ItemAsRead struct{ Number, Version string }
-
-// Moved is the first item that was named, with the others in the order in which they were.
+// Moved says where the items are now, in the order in which they were named.
 type Moved struct {
-	Item
-	Others []Item `json:"others,omitempty"`
+	// Nothing in the backlog.
+	Iteration int         `json:"iteration,omitempty"`
+	Moved     []MovedItem `json:"moved"`
 	// What was in that place before, and stays as it was.
-	AlreadyThere []int `json:"already_there,omitempty"`
+	AlreadyThere []MovedItem `json:"already_there,omitempty"`
 }
 
-// MoveItem takes pending items to another iteration, or to the backlog: all of them, or none.
-func (w Workspace) MoveItem(move ItemMove) (moved Moved, err error) {
-	asked := slices.Concat([]ItemAsRead{{move.Number, move.Version}}, move.Others)
-	names := named{iterations: []string{move.Iteration}}
-	for _, one := range asked {
-		names.items = append(names.items, one.Number)
+// MovedItem has no version: who read the item before the move would take it for the one of what they read.
+type MovedItem struct {
+	Number int    `json:"number"`
+	Type   string `json:"type"`
+	Title  string `json:"title"`
+	// Another may have moved it since who asked saw it. Nothing when it came from the backlog, or was already there.
+	FromIteration int      `json:"from_iteration,omitempty"`
+	Problems      []string `json:"problems,omitempty"`
+}
+
+// MoveItems takes pending items to another iteration, or to the backlog: all of them, or none. It takes no version,
+// because it changes nothing of what an item says, and looks at what each one is under the lock.
+func (w Workspace) MoveItems(move ItemMove) (moved Moved, err error) {
+	if len(move.Numbers) == 0 {
+		return Moved{}, ArgumentError{Before: "a move needs ", Argument: "numbers"}
 	}
-	var given, going []records.Item
-	err = w.write(move.Project, names, func(d *draft) (err error) {
-		if given, err = w.itemsToMove(d, move, asked); err != nil {
+	var given []records.Item
+	err = w.write(move.Project, named{items: move.Numbers, iterations: []string{move.Iteration}}, func(d *draft) (err error) {
+		if given, err = w.itemsToMove(d, move); err != nil {
 			return err
 		}
 		place, err := parsePlace(move.Iteration)
 		if err != nil {
 			return err
 		}
-		going = slices.DeleteFunc(slices.Clone(given), func(held records.Item) bool { return held.Iteration == place })
-		return d.moveTogether(going, place)
+		return d.moveTogether(slices.DeleteFunc(slices.Clone(given), func(held records.Item) bool { return held.Iteration == place }), place)
 	}, func(project records.Project, now newNumbers) error {
-		moved = Moved{}
-		for n, held := range given {
+		place, err := parsePlace(move.Iteration)
+		if err != nil {
+			return err
+		}
+		moved = Moved{Iteration: now.ofIteration(place)}
+		for _, held := range given {
 			item, err := w.answerNow(project, now, ItemName{Number: strconv.Itoa(held.Number), Type: held.Type})
 			if err != nil {
 				return err
 			}
-			if !slices.ContainsFunc(going, func(one records.Item) bool { return one.Number == held.Number }) {
-				moved.AlreadyThere = append(moved.AlreadyThere, item.Number)
+			one := MovedItem{Number: item.Number, Type: item.Type, Title: item.Title, Problems: item.Problems}
+			if held.Iteration == place {
+				moved.AlreadyThere = append(moved.AlreadyThere, one)
+				continue
 			}
-			if n == 0 {
-				moved.Item = item
-			} else {
-				moved.Others = append(moved.Others, item)
-			}
+			one.FromIteration = now.ofIteration(held.Iteration)
+			moved.Moved = append(moved.Moved, one)
 		}
 		return nil
 	})
@@ -71,7 +78,7 @@ func (w Workspace) MoveItem(move ItemMove) (moved Moved, err error) {
 }
 
 // itemsToMove answers each item once. It looks at all of them before it refuses, so that who asked corrects all at once.
-func (w Workspace) itemsToMove(d *draft, move ItemMove, asked []ItemAsRead) (given []records.Item, err error) {
+func (w Workspace) itemsToMove(d *draft, move ItemMove) (given []records.Item, err error) {
 	var refused, there []string
 	// What is wrong with the iteration is said of each item in the same words.
 	once := func(texts []string, text string) []string {
@@ -80,9 +87,9 @@ func (w Workspace) itemsToMove(d *draft, move ItemMove, asked []ItemAsRead) (giv
 		}
 		return append(texts, text)
 	}
-	for _, one := range asked {
-		held, isThere, err := w.itemToMove(d, move, one)
-		if _, incomplete := errors.AsType[ArgumentError](err); incomplete || err != nil && len(asked) == 1 {
+	for _, number := range move.Numbers {
+		held, isThere, err := itemToMove(d.project, move, number)
+		if _, incomplete := errors.AsType[ArgumentError](err); incomplete || err != nil && len(move.Numbers) == 1 {
 			return nil, err
 		}
 		if err != nil {
@@ -102,18 +109,18 @@ func (w Workspace) itemsToMove(d *draft, move ItemMove, asked []ItemAsRead) (giv
 	if len(refused) == 0 {
 		return given, nil
 	}
-	if len(asked) == 1 {
+	if len(move.Numbers) == 1 {
 		return nil, errors.New(refused[0])
 	}
 	return nil, errors.New("nothing was moved:\n" + strings.Join(refused, "\n"))
 }
 
-func (w Workspace) itemToMove(d *draft, move ItemMove, asked ItemAsRead) (held records.Item, isThere bool, err error) {
-	held, err = findItem(d.project, ItemName{Number: asked.Number, Type: move.Type})
+func itemToMove(project records.Project, move ItemMove, asked string) (held records.Item, isThere bool, err error) {
+	held, err = findItem(project, ItemName{Number: asked, Type: move.Type})
 	if err != nil {
 		return held, false, err
 	}
-	if err := broken(d.project, ofNumber(d.project, held.Number)); err != nil {
+	if err := broken(project, ofNumber(project, held.Number)); err != nil {
 		return held, false, err
 	}
 	number, misplaced := parsePlace(move.Iteration)
@@ -129,10 +136,7 @@ func (w Workspace) itemToMove(d *draft, move ItemMove, asked ItemAsRead) (held r
 	if misplaced != nil {
 		return held, false, misplaced
 	}
-	if err := refuseMove(d.project, held, number); err != nil {
-		return held, false, err
-	}
-	if err := w.refuseStale(d, held, asked.Version); err != nil {
+	if err := refuseMove(project, held, number); err != nil {
 		return held, false, err
 	}
 	return held, false, refuseUnready(held, number)

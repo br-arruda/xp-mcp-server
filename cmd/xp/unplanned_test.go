@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -142,15 +143,11 @@ func TestManyItemsMoveWithOneCommandOrNoneDoes(t *testing.T) {
 		}
 	}
 
-	checkPrints(t, checkout, "Story 2 is now in iteration 1.\nStory 1 was already in iteration 1.\nStory 3 is now in iteration 1.\n", "move", "--iteration", "1", "2", "1", "3")
+	checkPrints(t, checkout, "Story 2 is now in iteration 1.\nStory 3 is now in iteration 1.\nStory 1 was already in iteration 1.\n", "move", "--iteration", "1", "2", "1", "3")
 
-	var moved core.Moved
-	if err := json.Unmarshal([]byte(mustRun(t, checkout, "move", "--output", "json", "--iteration", "backlog", "2", "4", "3")), &moved); err != nil ||
-		moved.Number != 2 || len(moved.Others) != 2 || moved.Others[1].Number != 3 || len(moved.AlreadyThere) != 1 || moved.AlreadyThere[0] != 4 {
-		t.Errorf("xp move --output json answered %+v (%v), want 2 with 4 and 3, and that 4 was there", moved, err)
-	}
-	var one map[string]any
-	if err := json.Unmarshal([]byte(mustRun(t, checkout, "move", "--output", "json", "--iteration", "1", "2")), &one); err != nil || one["number"] != 2.0 || one["others"] != nil {
-		t.Errorf("xp move --output json of one answered %v (%v), want the item alone", one, err)
+	want := `{"moved":[{"number":2,"type":"story","title":"Two","from_iteration":1},{"number":3,"type":"story","title":"Three","from_iteration":1}],"already_there":[{"number":4,"type":"bug","title":"Four"}]}`
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, []byte(mustRun(t, checkout, "move", "--output", "json", "--iteration", "backlog", "2", "4", "3"))); err != nil || compact.String() != want {
+		t.Errorf("xp move --output json answered %s (%v), want %s", compact.String(), err, want)
 	}
 }

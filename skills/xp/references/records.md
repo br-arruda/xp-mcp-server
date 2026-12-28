@@ -56,7 +56,7 @@ Anyone may change a record at any time: read it again before relying on it.
 
 ## Versions
 
-A tool that changes an item, a text or the settings takes the `version` of your last read, and answers the next one. When the record changed since, nothing is written and the refusal carries it as it is now. Merge your change into that content and call again with its version; your old content with the new version erases the other change. When the two contradict each other, ask the user.
+A tool that changes what an item says, a text or the settings takes the `version` of your last read, and answers the next one. When the record changed since, nothing is written and the refusal carries it as it is now. Merge your change into that content and call again with its version; your old content with the new version erases the other change. When the two contradict each other, ask the user.
 
 ## Writing
 
@@ -66,7 +66,7 @@ A tool that changes an item, a text or the settings takes the `version` of your 
 - **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the next write commits and sends it, so its `.gitignore` comes first ([spike.md](spike.md)). With `repository`, in a folder of the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
 - **Where the code of a spike is:** `code` of `read_item`. Tell the user the branch and the commit too, never the folder alone.
 - **Editing.** `change_item`, with only what changes. A section, `depends_on` and `tags` are replaced whole. An empty value, or 0 points, takes a field away. Correct an item this way instead of discarding it.
-- **Moving.** `change_item_iteration` takes a pending item to another open iteration, or to the `backlog`, where an item is in none and does not start.
+- **Moving.** `change_item_iteration` takes the `numbers` of pending items, one or many, to another open iteration, or to the `backlog`, where an item is in none and does not start. All go in one commit, or none does. It takes no `version`, so plan from `read_backlog`; read an item again before you change it.
 - **Starting.** `change_item_status` to `in_progress`, with `by` saying who you are. The server adds the machine. When you delegate it to `xp-writer`, give also `agent`, `worktree` (a name or a path relative to the main checkout, never an absolute one) and `branch`: they are shown while the item is in progress. Tell the user what a `warning` says.
 - **Resuming.** When the user asked for an item in progress, or the conversation shows that it is yours, go on without changing the status. Otherwise the refusal says who has it: tell the user, and take another item. Use `take_over` only with their yes to taking over that item.
 - **Deciding.** As soon as you decide, before you go on, write it with `change_item`, in `decisions`; never leave it for `done`. Worth it is what the user chose or has to know, an alternative that was refused, or what would surprise who comes later, not what the criteria or the code already say. One that governs the code is also recorded there ([decisions.md](decisions.md)).

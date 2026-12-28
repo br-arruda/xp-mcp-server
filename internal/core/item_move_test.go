@@ -2,11 +2,11 @@ package core_test
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,28 +17,13 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
+// moveItem answers the item as it is read after the move.
 func moveItem(t *testing.T, workspace core.Workspace, move core.ItemMove) core.Item {
 	t.Helper()
-	move.Version = readItem(t, workspace, move.Number).Version
-	moved, err := workspace.MoveItem(move)
-	if err != nil {
+	if _, err := workspace.MoveItems(move); err != nil {
 		t.Fatal(err)
 	}
-	return moved.Item
-}
-
-func asRead(t *testing.T, workspace core.Workspace, numbers ...string) (asked []core.ItemAsRead) {
-	t.Helper()
-	for _, number := range numbers {
-		asked = append(asked, core.ItemAsRead{Number: number, Version: readItem(t, workspace, number).Version})
-	}
-	return asked
-}
-
-func moveMany(t *testing.T, workspace core.Workspace, iteration string, numbers ...string) (core.Moved, error) {
-	t.Helper()
-	asked := asRead(t, workspace, numbers...)
-	return workspace.MoveItem(core.ItemMove{Number: asked[0].Number, Version: asked[0].Version, Others: asked[1:], Iteration: iteration})
+	return readItem(t, workspace, move.Numbers[0])
 }
 
 func TestManyItemsMoveTogetherInOneCommit(t *testing.T) {
@@ -49,26 +34,25 @@ func TestManyItemsMoveTogetherInOneCommit(t *testing.T) {
 	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
 	putInBacklog(t, workspace, core.NewItem{Title: "d", AcceptanceCriteria: "- a", DependsOn: []string{"1"}})
 
-	moved, err := moveMany(t, workspace, "2", "4", "1", "3", "2", "1")
+	moved, err := workspace.MoveItems(core.ItemMove{Iteration: "2", Numbers: []string{"4", "1", "3", "2", "1"}})
 
-	number := func(i core.Item) int { return i.Number }
-	if err != nil || moved.Number != 4 || numbersOf(moved.Others, number) != "1, 3, 2" || !slices.Equal(moved.AlreadyThere, []int{3}) {
-		t.Fatalf("MoveItem() = %+v, %v, want 4, 1, 3 and 2, and that 3 was there", moved, err)
+	want := core.Moved{
+		Iteration:    2,
+		Moved:        []core.MovedItem{{Number: 4, Type: "story", Title: "d"}, {Number: 1, Type: "story", Title: "a", FromIteration: 1}, {Number: 2, Type: "spike", Title: "b", FromIteration: 1}},
+		AlreadyThere: []core.MovedItem{{Number: 3, Type: "story", Title: "c"}},
 	}
-	for _, item := range append(moved.Others, moved.Item) {
-		if item.Iteration != 2 || len(item.Problems) > 0 || item.Warning != "" || item.Version != readItem(t, workspace, fmt.Sprint(item.Number)).Version {
-			t.Errorf("moved = %+v, want it in iteration 2 as it is read, with nothing to warn of", item)
-		}
+	if err != nil || !reflect.DeepEqual(moved, want) {
+		t.Fatalf("MoveItems() = %+v, %v, want %+v", moved, err, want)
 	}
 	checkProposals(t, workspace)
 	if message := gittest.Git(t, repository(), "log", "-1", "--format=%B"); !strings.HasPrefix(message, "sample it02: 3 items moved together\n\nS004 moved from backlog\nS001 moved from it01\nK002 moved from it01\n\n") {
 		t.Errorf("the message = %q", message)
 	}
 
-	if _, err := moveMany(t, workspace, "backlog", "1", "4"); err != nil {
+	if _, err := workspace.MoveItems(core.ItemMove{Iteration: "backlog", Numbers: []string{"1", "4"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := moveMany(t, workspace, "backlog", "1", "2"); err != nil {
+	if _, err := workspace.MoveItems(core.ItemMove{Iteration: "backlog", Numbers: []string{"1", "2"}}); err != nil {
 		t.Fatal(err)
 	}
 	if log := lastCommits(t, "3"); log != "sample backlog: K002 moved from it02\nsample backlog: 2 items moved together\nsample it02: 3 items moved together\n" {
@@ -85,26 +69,23 @@ func TestWhenOneOfManyCannotMoveNoneDoesAndEachIsNamed(t *testing.T) {
 	createStory(t, workspace, "2", "There")
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
 	replaceByHand(t, "sample/it01/S004.md", "status: pending", "status: urgent")
-	asked := asRead(t, workspace, "1", "2", "3", "5")
-	asked = append(asked, core.ItemAsRead{Number: "4"}, core.ItemAsRead{Number: "9"})
 	before := files(t)
-	move := func(iteration string, asked ...core.ItemAsRead) error {
-		return errorOf(workspace.MoveItem(core.ItemMove{Number: asked[0].Number, Version: asked[0].Version, Others: asked[1:], Iteration: iteration}))
+	move := func(iteration string, numbers ...string) error {
+		return errorOf(workspace.MoveItems(core.ItemMove{Numbers: numbers, Iteration: iteration}))
 	}
 
-	err := move("2", asked...)
-	checkRefused(t, "MoveItem()", err, "nothing was moved:\nstory 2 is in progress ", "\nstory 3 cannot go to iteration 2 without acceptance_criteria", pathOf("sample/it01/S004.md"), "\nstory, spike or bug 9 does not exist")
+	err := move("2", "1", "2", "3", "5", "4", "9")
+	checkRefused(t, "MoveItems()", err, "nothing was moved:\nstory 2 is in progress ", "\nstory 3 cannot go to iteration 2 without acceptance_criteria", pathOf("sample/it01/S004.md"), "\nstory, spike or bug 9 does not exist")
 	for _, one := range []string{"story 1 ", "story 5 "} {
 		if err != nil && strings.Contains(err.Error(), one) {
-			t.Errorf("MoveItem() error = %q, want nothing of %s", err, one)
+			t.Errorf("MoveItems() error = %q, want nothing of %s", err, one)
 		}
 	}
-	checkRefused(t, "MoveItem()", move("2", asked[0], core.ItemAsRead{Number: "5", Version: "old"}, core.ItemAsRead{Number: "3", Version: "old"}), "nothing was moved:\nstory 3 changed since version old was read")
-	if err := move("8", asked[0], asked[2]); err == nil || strings.Count(err.Error(), "iteration 8 does not exist") != 1 {
-		t.Errorf("MoveItem() error = %v, want what is wrong with the iteration once", err)
+	if err := move("8", "1", "3"); err == nil || strings.Count(err.Error(), "iteration 8 does not exist") != 1 {
+		t.Errorf("MoveItems() error = %v, want what is wrong with the iteration once", err)
 	}
-	checkRefused(t, "MoveItem()", move("", asked[0], asked[2]), `moving a story needs the argument "iteration"`)
-	checkRefused(t, "MoveItem()", move("1", asked[0], asked[1]), "nothing was moved:\nstory 1 is already in iteration 1\nstory 2 is already in iteration 1")
+	checkRefused(t, "MoveItems()", move("", "1", "3"), `moving a story needs the argument "iteration"`)
+	checkRefused(t, "MoveItems()", move("1", "1", "2"), "nothing was moved:\nstory 1 is already in iteration 1\nstory 2 is already in iteration 1")
 	checkSameFiles(t, before)
 }
 
@@ -140,10 +121,10 @@ func TestAMoveOfManyKilledHalfWayLeavesEachItemWholeAndIsFinishedByTheSameMove(t
 		t.Errorf("problems = %q, want none", backlog.Problems)
 	}
 
-	moved, err := moveMany(t, workspace, "2", "1", "2", "3")
+	moved, err := workspace.MoveItems(core.ItemMove{Iteration: "2", Numbers: []string{"1", "2", "3"}})
 
-	if err != nil || !slices.Equal(moved.AlreadyThere, []int{1}) {
-		t.Errorf("MoveItem() = %+v, %v, want the rest moved", moved, err)
+	if err != nil || len(moved.Moved) != 2 || len(moved.AlreadyThere) != 1 {
+		t.Errorf("MoveItems() = %+v, %v, want the rest moved", moved, err)
 	}
 	checkOrder(t, workspace, "", "1, 2, 3")
 	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
@@ -158,8 +139,8 @@ func TestAPendingItemGoesToAnotherIterationWithItsFileOrItsFolder(t *testing.T) 
 	createStory(t, workspace, "2", "c")
 	writeByHand(t, "sample/it01/K002/main.go", "package main")
 
-	story := moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "it02"})
-	spike := moveItem(t, workspace, core.ItemMove{Number: "2", Iteration: "2"})
+	story := moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "it02"})
+	spike := moveItem(t, workspace, core.ItemMove{Numbers: []string{"2"}, Iteration: "2"})
 
 	checkOrder(t, workspace, "", "1, 2, 3")
 	if log := lastCommits(t, "3"); log != "sample it02: K002 moved from it01\nsample it02: S001 moved from it01\nsample it01: K002 changed by hand\n" {
@@ -186,15 +167,14 @@ func TestAMoveThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 7"})
 	before := files(t)
 	for says, move := range map[string]core.ItemMove{
-		"only a pending story changes iteration":               {Number: "1", Iteration: "2"},
-		"story 2 is already in iteration 1":                    {Number: "2", Iteration: "1"},
-		`moving a story needs the argument "iteration"`:        {Number: "2"},
-		"a story, spike or bug goes only to an open iteration": {Number: "2", Iteration: "3"},
-		"iteration 9 does not exist":                           {Number: "2", Iteration: "9"},
-		`"S001" is not the number of an iteration`:             {Number: "2", Iteration: "S001"},
+		"only a pending story changes iteration":               {Numbers: []string{"1"}, Iteration: "2"},
+		"story 2 is already in iteration 1":                    {Numbers: []string{"2"}, Iteration: "1"},
+		`moving a story needs the argument "iteration"`:        {Numbers: []string{"2"}},
+		"a story, spike or bug goes only to an open iteration": {Numbers: []string{"2"}, Iteration: "3"},
+		"iteration 9 does not exist":                           {Numbers: []string{"2"}, Iteration: "9"},
+		`"S001" is not the number of an iteration`:             {Numbers: []string{"2"}, Iteration: "S001"},
 	} {
-		move.Version = readItem(t, workspace, move.Number).Version
-		checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(move)), says)
+		checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(move)), says)
 	}
 	checkSameFiles(t, before)
 }
@@ -203,12 +183,11 @@ func TestAMoveDoesNotTakeThePlaceOfAnotherFile(t *testing.T) {
 	workspace := newProject(t)
 	createSpike(t, workspace, "1", "a")
 	writeByHand(t, "sample/it02/K001/notes.txt", "mine")
-	version := readItem(t, workspace, "1").Version
 
-	_, err := workspace.MoveItem(core.ItemMove{Number: "1", Version: version, Iteration: "2"})
+	_, err := workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
 	if err == nil || files(t)["acme/repo/sample/it02/K001/notes.txt"] != "mine" {
-		t.Errorf("MoveItem() error = %v, want it refused and the file kept", err)
+		t.Errorf("MoveItems() error = %v, want it refused and the file kept", err)
 	}
 	if _, err := os.Stat(pathOf("sample/it01/K001/README.md")); errors.Is(err, fs.ErrNotExist) {
 		t.Error("the spike left its iteration")
@@ -223,7 +202,7 @@ func TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved(t *testing.T) {
 		writeByHand(t, "sample/it01/K001/run.sh", "echo run\n")
 		makeExecutable(t, "sample/it01/K001/run.sh")
 
-		moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "2"})
+		moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
 		checkExecutable(t, "sample/it02/K001/run.sh", true)
 	})

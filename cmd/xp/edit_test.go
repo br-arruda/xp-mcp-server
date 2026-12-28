@@ -25,19 +25,16 @@ func TestAChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 	}
 }
 
-func TestAMoveOrAStatusChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
+func TestAStatusChangeFromAStaleReadIsRefusedShowingTheItemAsItIsNow(t *testing.T) {
 	workspace, read := storyChangedElsewhere(t)
 
-	_, moved := moveAsRead(workspace, core.ItemMove{Number: "1", Iteration: "2"}, read)
-	_, started := changeItemStatus(workspace, read, core.StatusChange{Number: "1", Status: "in_progress"})
+	_, err := changeItemStatus(workspace, read, core.StatusChange{Number: "1", Status: "in_progress"})
 
-	for name, err := range map[string]error{"moveAsRead()": moved, "changeItemStatus()": started} {
-		if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\n## Acceptance criteria\n\n- [x] It works.") {
-			t.Errorf("%s from a stale read = %v, want %q", name, err, changedElsewhere)
-		}
+	if err == nil || !strings.HasPrefix(err.Error(), changedElsewhere) || !strings.HasSuffix(err.Error(), "\n## Acceptance criteria\n\n- [x] It works.") {
+		t.Errorf("changeItemStatus() from a stale read = %v, want %q", err, changedElsewhere)
 	}
 	if story, _ := workspace.ReadItem(core.ItemName{Number: "1"}); story.Status != "pending" {
-		t.Errorf("story after the refused changes = %+v, want it still pending", story)
+		t.Errorf("story after the refused change = %+v, want it still pending", story)
 	}
 }
 

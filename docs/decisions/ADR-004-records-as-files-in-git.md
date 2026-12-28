@@ -34,7 +34,7 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 
 **A person is a writer like any other.** They create, change and move records with any editor. xp judges the state that it finds, says what to correct in which line, and lets no broken file hide the others.
 
-**An assistant that changes what an item says tells xp which version it read,** so that it does not write over a change made meanwhile by another. The version is a short hash of what the item holds. With an old one xp changes nothing, and answers the item as it is now. Adding to the end of the text needs no version, and neither does the command line, where `xp edit` with a flag changes the item as it is at that moment, and in the editor compares it with what was opened. A counter in a field was the other way, and would not notice a change made by hand.
+**An assistant that changes what an item says tells xp which version it read,** so that it does not write over a change made meanwhile by another. The version is a short hash of what the item holds. With an old one xp changes nothing, and answers the item as it is now. Adding to the end of the text needs no version, and neither does the command line, where `xp edit` with a flag changes the item as it is at that moment, and in the editor compares it with what was opened. Nor does a move to another iteration or to the backlog: it changes where the item is and nothing that it says, so it writes over nobody, and what could make it wrong, as an item that another started or concluded meanwhile, xp looks at in the item as it is at that moment. A counter in a field was the other way, and would not notice a change made by hand.
 
 **Every name can be checked out on every system.** The records made on one machine are checked out on the others, and Windows refuses some names, so xp creates none of those, on any system. The folders of the organization and of the repository are the exception, since their names come from the address of the repository and nobody chooses them in xp.
 
@@ -54,4 +54,4 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 - **2026-12-17 and 2026-12-18:** a bug is an item of its own; an item may have tags.
 - **2026-12-22:** no write creates a name that Windows cannot have.
 - **2026-12-23:** the text is led by the question that it answers; the rules of the method went to ADR-015, and the order of the work to ADR-016.
-- **2026-12-27:** an item may be in the backlog, in no iteration.
+- **2026-12-27:** an item may be in the backlog, in no iteration; a move needs no version.

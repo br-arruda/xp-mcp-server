@@ -402,32 +402,24 @@ func moveItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := openToChange()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
-	move := core.ItemMove{Project: *project, Type: itemType, Number: numbers[0], Iteration: *iteration}
-	read := make([]core.Item, len(numbers))
-	for n, number := range numbers {
-		// The move refuses what cannot be read, together with what else it refuses.
-		read[n], _ = workspace.ReadItem(core.ItemName{Project: *project, Number: number, Type: itemType})
-		if n > 0 {
-			move.Others = append(move.Others, core.ItemAsRead{Number: number})
-		}
-	}
-	moved, err := moveAsRead(workspace, move, read...)
+	moved, err := workspace.MoveItems(core.ItemMove{Project: *project, Type: itemType, Numbers: numbers, Iteration: *iteration})
 	if err != nil {
 		return err
 	}
-	var says strings.Builder
-	for _, item := range slices.Concat([]core.Item{moved.Item}, moved.Others) {
-		is := "is now"
-		if slices.Contains(moved.AlreadyThere, item.Number) {
-			is = "was already"
+	return writeRecord(stdout, *output, moved, func() error {
+		out := printer{w: stdout}
+		for _, item := range moved.Moved {
+			out.printf("%s %d is now in %s.\n", capitalized(item.Type), item.Number, records.PlaceInWords(moved.Iteration))
 		}
-		fmt.Fprintf(&says, "%s %d %s in %s.\n", capitalized(item.Type), item.Number, is, records.PlaceInWords(item.Iteration))
-	}
-	return writeRecord(stdout, *output, moved, printf(stdout, "%s", says.String()))
+		for _, item := range moved.AlreadyThere {
+			out.printf("%s %d was already in %s.\n", capitalized(item.Type), item.Number, records.PlaceInWords(moved.Iteration))
+		}
+		return out.err
+	})
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
@@ -489,20 +481,6 @@ func changeStatus(args []string, stdout io.Writer) error {
 
 // errStartLost makes the command fail with nothing more to print: who has the item is among the notices.
 var errStartLost = errors.New("another host had already started the item")
-
-// moveAsRead takes what was read in the order of the move.
-func moveAsRead(workspace core.Workspace, move core.ItemMove, read ...core.Item) (core.Moved, error) {
-	move.Version = read[0].Version
-	for n := range move.Others {
-		move.Others[n].Version = read[n+1].Version
-	}
-	moved, err := workspace.MoveItem(move)
-	// To show one that changed would leave out why the others were refused, which the refusal of many has.
-	if len(read) == 1 {
-		err = shownIfStale(workspace, read[0], move.Project, err)
-	}
-	return moved, err
-}
 
 func changeItemStatus(workspace core.Workspace, read core.Item, change core.StatusChange) (core.Item, error) {
 	change.Version = read.Version

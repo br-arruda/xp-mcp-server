@@ -130,10 +130,12 @@ func New(workingDir, build string) *Server {
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+
 			"A done or discarded item is never edited. "+staleVersion)
 	addTool(server, found, "change_item_iteration", writesOnce, changeItemIteration,
-		"Take one pending item "+projectFound+" to another open iteration, which plans it when it is in the backlog, or back to the backlog, with its file, or with its whole folder "+
-			"when it is a spike, and return it as it is after the move. An item in progress stays in its iteration, and a done or "+
+		"Take pending items "+projectFound+", one or many, to another open iteration, which plans what is in the backlog, or back to the backlog, each with its file, or with its whole folder "+
+			"when it is a spike, all in one commit. When one cannot move, none does, and the refusal names each that cannot and why. No version is needed, as nothing that an item says changes. "+
+			"moved has each one that moved, with the iteration that it left, if any, which may be another than the one where you saw it; already_there has the ones that were in that place and stay as they were, and when all were, the call is refused. "+
+			"An item in progress stays in its iteration, and a done or "+
 			"discarded one never moves. An iteration takes only an item with what the creation there asks for, and an insane one stays in one. The place of an "+
-			"item in its iteration is not set: it comes from its status, its priority and what it depends on. "+staleVersion)
+			"item in its iteration is not set: it comes from its status, its priority and what it depends on.")
 	addTool(server, found, "close_iteration", writesOnce, closeIteration,
 		"Close an iteration "+projectFound+", and return it without its items: with the date of the closing and how it ended: "+
 			"finished when every item of it is done, ended when at least one was discarded. It is refused while an item of it is pending or in progress, "+
@@ -294,13 +296,9 @@ func argumentsSchema[In any]() *jsonschema.Schema {
 // No tool answers a deleted item, so the fields of a deletion are left out of what the tools advertise.
 func answerSchema[Out any]() *jsonschema.Schema {
 	schema := schemaOf[Out](nil)
-	ofItems := []*jsonschema.Schema{schema}
-	if others := schema.Properties["others"]; others != nil {
-		ofItems = append(ofItems, others.Items)
-	}
-	for _, one := range ofItems {
-		delete(one.Properties, "status_before_deletion")
-		delete(one.Properties, "deleted_at")
+	if reflect.TypeFor[Out]() == reflect.TypeFor[core.Item]() {
+		delete(schema.Properties, "status_before_deletion")
+		delete(schema.Properties, "deleted_at")
 	}
 	schema.Properties["reading_notices"] = schemaOf[[]string](nil)
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
@@ -634,15 +632,13 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 }
 
 type changeItemIterationArguments struct {
-	readItemArguments
-	Version   string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
-	Iteration number `json:"iteration" jsonschema:"number of the open iteration it goes to, or backlog"`
+	projectArgument
+	Numbers   []number `json:"numbers" jsonschema:"the numbers of the items, one or many"`
+	Iteration number   `json:"iteration" jsonschema:"number of the open iteration they go to, or backlog"`
 }
 
 func changeItemIteration(workspace core.Workspace, in changeItemIterationArguments) (core.Moved, error) {
-	return workspace.MoveItem(core.ItemMove{
-		Project: in.Project, Number: string(in.Number), Version: in.Version, Iteration: string(in.Iteration),
-	})
+	return workspace.MoveItems(core.ItemMove{Project: in.Project, Numbers: texts(in.Numbers), Iteration: string(in.Iteration)})
 }
 
 type closeIterationArguments struct {

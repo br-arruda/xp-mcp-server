@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -81,14 +80,12 @@ func TestChangeItemChangesOnlyWhatIsGivenAndAnswersTheItemWithItsNewVersion(t *t
 func TestAChangeWithAStaleVersionIsRefusedAnsweringTheCurrentItemWithItsVersion(t *testing.T) {
 	session := newSession(t)
 	seen := readItem(t, session, 1)
-	callTool(t, session, "create_iteration", map[string]any{"title": "Second"}, &struct{}{})
 	callTool(t, session, "change_item", map[string]any{"number": 1, "version": seen.Version, "points": 2}, &struct{}{})
 	current := readItem(t, session, 1)
 
 	for tool, arguments := range map[string]map[string]any{
-		"change_item":           {"number": 1, "version": seen.Version, "title": "Lost"},
-		"change_item_status":    {"number": 1, "version": seen.Version, "status": "in_progress"},
-		"change_item_iteration": {"number": 1, "version": seen.Version, "iteration": 2},
+		"change_item":        {"number": 1, "version": seen.Version, "title": "Lost"},
+		"change_item_status": {"number": 1, "version": seen.Version, "status": "in_progress"},
 	} {
 		refusal := callToolError(t, session, tool, arguments)
 		_, carried, _ := strings.Cut(refusal, "\n")
@@ -188,15 +185,10 @@ func TestChangeItemIterationMovesAPendingItemAndReadBacklogShowsItThere(t *testi
 		}
 	}
 
-	var moved core.Item
-	callTool(t, session, "change_item_iteration",
-		map[string]any{"number": 1, "version": readItem(t, session, 1).Version, "iteration": 2}, &moved)
+	callTool(t, session, "change_item_iteration", map[string]any{"numbers": []int{1}, "iteration": 2}, &struct{}{})
 	var backlog core.Backlog
 	callTool(t, session, "read_backlog", map[string]any{}, &backlog)
 
-	if moved.Number != 1 || moved.Iteration != 2 || !strings.Contains(moved.Path, filepath.FromSlash("/it02/")) {
-		t.Errorf("change_item_iteration returned %+v, want story 1 in iteration 2", moved)
-	}
 	var order []string
 	for _, iteration := range backlog.Iterations {
 		for _, listed := range iteration.Items() {
@@ -205,5 +197,41 @@ func TestChangeItemIterationMovesAPendingItemAndReadBacklogShowsItThere(t *testi
 	}
 	if got := strings.Join(order, " "); got != "1:2 2:1 2:3" {
 		t.Errorf("read_backlog after the move listed %q", got)
+	}
+}
+
+func TestChangeItemIterationMovesManyItemsOrNone(t *testing.T) {
+	session := newSession(t)
+	callTool(t, session, "create_iteration", map[string]any{"title": "Second"}, &struct{}{})
+	callTool(t, session, "create_story", map[string]any{"title": "Two", "acceptance_criteria": "- It works."}, &struct{}{})
+	callTool(t, session, "create_bug", map[string]any{"title": "Three"}, &struct{}{})
+
+	refusal := callToolError(t, session, "change_item_iteration", map[string]any{"numbers": []any{2, "9", 3}, "iteration": 2})
+	if !strings.HasPrefix(refusal, "nothing was moved:\nstory, spike or bug 9 does not exist") || !strings.Contains(refusal, "\nbug 3 cannot go to iteration 2 without evidence") {
+		t.Errorf("change_item_iteration error = %q, want each that cannot move and why", refusal)
+	}
+	if none := callToolError(t, session, "change_item_iteration", map[string]any{"numbers": []int{}, "iteration": 2}); none != `a move needs the argument "numbers"` {
+		t.Errorf("change_item_iteration of nothing error = %q", none)
+	}
+
+	for want, arguments := range map[string]map[string]any{
+		`{"moved":[{"number":1,"type":"story","title":"Only","from_iteration":1}]}`: {"numbers": []int{1}, "iteration": "backlog"},
+		`{"iteration":2,"moved":[{"number":2,"type":"story","title":"Two"}]}`:       {"numbers": []int{2}, "iteration": 2},
+	} {
+		checkAnswer(t, session, arguments, want)
+	}
+	checkAnswer(t, session, map[string]any{"numbers": []int{2, 1}, "iteration": 2},
+		`{"iteration":2,"moved":[{"number":1,"type":"story","title":"Only"}],"already_there":[{"number":2,"type":"story","title":"Two"}]}`)
+}
+
+func checkAnswer(t *testing.T, session *mcp.ClientSession, arguments map[string]any, want string) {
+	t.Helper()
+	var got, wanted map[string]any
+	callTool(t, session, "change_item_iteration", arguments, &got)
+	if err := json.Unmarshal([]byte(want), &wanted); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, wanted) {
+		t.Errorf("change_item_iteration %v answered %v, want %s", arguments, got, want)
 	}
 }

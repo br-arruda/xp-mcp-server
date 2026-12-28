@@ -341,7 +341,7 @@ func TestAWriteThatNamesANumberWhoseChangeWasNotToldIsRefusedOnce(t *testing.T) 
 			return errorOf(w.ChangeText(core.TextChange{Type: "iteration", Number: "2", Append: true, Text: "\n## Notes\n"}))
 		}, true},
 		"a move to the iteration": {func(w core.Workspace) error {
-			return errorOf(w.MoveItem(core.ItemMove{Number: "3", Version: readItem(t, w, "3").Version, Iteration: "2"}))
+			return errorOf(w.MoveItems(core.ItemMove{Numbers: []string{"3"}, Iteration: "2"}))
 		}, true},
 		"a closing of the iteration": {func(w core.Workspace) error { return errorOf(w.CloseIteration(core.IterationClosing{Number: "2"})) }, true},
 		"a dependency": {func(w core.Workspace) error {

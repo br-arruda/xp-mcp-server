@@ -43,7 +43,7 @@ func TestNoChangeOfAnItemWritesOverTheLinkThatItsFileIs(t *testing.T) {
 			return errorOf(workspace.ChangeItemFile(core.FileChange{Number: "2", Read: text, Content: strings.Replace(text, "Two", "Other", 1)}))
 		},
 		"a move": func() error {
-			return errorOf(workspace.MoveItem(core.ItemMove{Number: "2", Version: read.Version, Iteration: "2"}))
+			return errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"2"}, Iteration: "2"}))
 		},
 		"a deletion": func() error { return errorOf(workspace.DeleteItem(name)) },
 	} {

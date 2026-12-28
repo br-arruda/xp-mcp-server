@@ -46,7 +46,7 @@ var writes = map[string]struct {
 		return errorOf(w.ChangeText(core.TextChange{Number: "1", Type: "iteration", Version: read.Version, Text: "new\n"}))
 	}, "sample/it01/iteration.md"},
 	"move": {func(t *testing.T, w core.Workspace) error {
-		return errorOf(w.MoveItem(core.ItemMove{Number: "1", Version: readItem(t, w, "1").Version, Iteration: "2"}))
+		return errorOf(w.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"}))
 	}, "sample/it01/S001.md"},
 	"close": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.CloseIteration(core.IterationClosing{Number: "3"}))
@@ -147,9 +147,9 @@ func TestNothingIsCreatedInNorMovedToAFolderWithAlmostTheNameOfAnIteration(t *te
 	before := files(t)
 
 	_, created := workspace.CreateStory(core.NewItem{Iteration: "2", Title: "b", AcceptanceCriteria: "b"})
-	_, moved := workspace.MoveItem(core.ItemMove{Number: "1", Version: readItem(t, workspace, "1").Version, Iteration: "2"})
+	_, moved := workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
 	checkRefused(t, "CreateStory()", created, filepath.FromSlash("sample/it2: "), "rename it to it02")
-	checkRefused(t, "MoveItem()", moved, filepath.FromSlash("sample/it2: "), "rename it to it02")
+	checkRefused(t, "MoveItems()", moved, filepath.FromSlash("sample/it2: "), "rename it to it02")
 	checkSameFiles(t, before)
 }

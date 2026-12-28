@@ -186,7 +186,6 @@ func TestAWriteFromAStaleVersionIsRefusedWithTheItemAsItIsNowAndChangesNothing(t
 	for call, err := range map[string]error{
 		"ChangeItem":       errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: stale, Fields: map[string]any{"title": "b"}})),
 		"ChangeItemStatus": errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: stale, Status: "in_progress"})),
-		"MoveItem":         errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: stale, Iteration: "2"})),
 	} {
 		if err == nil || err.Error() != want {
 			t.Errorf("%s() error = %v, want %q", call, err, want)
@@ -296,7 +295,7 @@ func TestADoneOrDiscardedItemIsNeverChanged(t *testing.T) {
 	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
 	want := "story 1 is done since " + core.LocalTime(done.ClosedAt) + "; a done or discarded story never changes again"
 	checkRefused(t, "ChangeItem()", errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: done.Version, Fields: map[string]any{"title": "b"}})), want)
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: done.Version})), want)
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}})), want)
 }
 
 func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing.T) {

@@ -35,12 +35,12 @@ func TestAnItemWithNoIterationIsInTheBacklogUntilItIsPlanned(t *testing.T) {
 
 	var item core.Item
 	callTool(t, session, "change_item", map[string]any{"number": 2, "version": created["version"], "acceptance_criteria": "- It works."}, &item)
-	callTool(t, session, "change_item_iteration", map[string]any{"number": 2, "version": item.Version, "iteration": 1}, &item)
-	if item.Iteration != 1 {
+	callTool(t, session, "change_item_iteration", map[string]any{"numbers": []int{2}, "iteration": 1}, &struct{}{})
+	if item = readItem(t, session, 2); item.Iteration != 1 {
 		t.Errorf("change_item_iteration answered %+v, want it in the iteration", item)
 	}
 	back := map[string]any{}
-	callTool(t, session, "change_item_iteration", map[string]any{"number": 2, "version": item.Version, "iteration": "backlog"}, &back)
+	callTool(t, session, "change_item_iteration", map[string]any{"numbers": []int{2}, "iteration": "backlog"}, &back)
 	if _, hasIteration := back["iteration"]; hasIteration {
 		t.Errorf("change_item_iteration answered %v, want no iteration", back)
 	}

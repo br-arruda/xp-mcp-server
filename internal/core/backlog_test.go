@@ -85,19 +85,19 @@ func TestAnItemIsPlannedByItsMoveAndGoesBackWhilePending(t *testing.T) {
 	putInBacklog(t, workspace, core.NewItem{Title: "a"})
 	version := readItem(t, workspace, "1").Version
 
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: version, Iteration: "1"})),
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "1"})),
 		"story 1 cannot go to iteration 1 without acceptance_criteria", "xp edit 1, or change_item")
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: version, Iteration: "backlog"})), "story 1 is already in the backlog")
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: version, Iteration: "0"})), "iteration 0 does not exist")
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "backlog"})), "story 1 is already in the backlog")
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "0"})), "iteration 0 does not exist")
 
 	if _, err := workspace.ChangeItem(core.ItemChange{Number: "1", Version: version, Fields: map[string]any{"acceptance_criteria": "- [x] It works."}}); err != nil {
 		t.Fatal(err)
 	}
-	planned := moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "2"})
+	planned := moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 	if planned.Iteration != 2 || planned.Path != pathOf("sample/it02/S001.md") {
 		t.Errorf("planned = %+v, want it in iteration 2", planned)
 	}
-	back := moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "backlog"})
+	back := moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "backlog"})
 	if back.Iteration != 0 || back.Path != pathOf("sample/backlog/S001.md") {
 		t.Errorf("back = %+v, want it in the backlog", back)
 	}
@@ -105,24 +105,22 @@ func TestAnItemIsPlannedByItsMoveAndGoesBackWhilePending(t *testing.T) {
 		t.Errorf("log = %q", log)
 	}
 
-	moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "1"})
-	started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: started.Version, Iteration: "backlog"})), "only a pending story changes iteration")
+	moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "1"})
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress"})
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "backlog"})), "only a pending story changes iteration")
 }
 
 func TestASpikeAndABugArePlannedOnlyWithWhatTheyNeed(t *testing.T) {
 	workspace := newProject(t)
-	spike, err := workspace.CreateSpike(core.NewItem{Title: "a"})
-	if err != nil {
+	if _, err := workspace.CreateSpike(core.NewItem{Title: "a"}); err != nil {
 		t.Fatal(err)
 	}
-	bug, err := workspace.CreateBug(core.NewItem{Title: "b"})
-	if err != nil {
+	if _, err := workspace.CreateBug(core.NewItem{Title: "b"}); err != nil {
 		t.Fatal(err)
 	}
 
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: spike.Version, Iteration: "1"})), "spike 1 cannot go to iteration 1 without uncertainties and time_box")
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "2", Version: bug.Version, Iteration: "1"})), "bug 2 cannot go to iteration 1 without evidence")
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "1"})), "spike 1 cannot go to iteration 1 without uncertainties and time_box")
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"2"}, Iteration: "1"})), "bug 2 cannot go to iteration 1 without evidence")
 }
 
 func TestAnItemInTheBacklogDoesNotStartAndMayBeDiscardedOrDeleted(t *testing.T) {
@@ -153,8 +151,7 @@ func TestAnItemInTheBacklogDoesNotStartAndMayBeDiscardedOrDeleted(t *testing.T) 
 func TestWhatIsInsaneIsAlwaysInAnIteration(t *testing.T) {
 	workspace := newProject(t)
 	plain := putInBacklog(t, workspace, core.NewItem{Title: "a", Priority: "high"})
-	insane, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "b", Priority: "insane", AcceptanceCriteria: "- a"})
-	if err != nil {
+	if _, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "b", Priority: "insane", AcceptanceCriteria: "- a"}); err != nil {
 		t.Fatal(err)
 	}
 	before := files(t)
@@ -168,7 +165,7 @@ func TestWhatIsInsaneIsAlwaysInAnIteration(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRefused(t, "ChangeItemFile()", errorOf(workspace.ChangeItemFile(core.FileChange{Number: "1", Read: read.Content, Content: strings.Replace(read.Content, "high", "insane", 1)})), always)
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "2", Version: insane.Version, Iteration: "backlog"})), "story 2 is insane, and "+always)
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"2"}, Iteration: "backlog"})), "story 2 is insane, and "+always)
 
 	checkSameFiles(t, before)
 }
@@ -275,7 +272,7 @@ func TestAnItemStartedOrMadeInsaneInTheBacklogByHandIsToldAndGoesToAnIteration(t
 		t.Errorf("backlog = %+v, want what is wrong told", backlog)
 	}
 
-	if moved := moveItem(t, workspace, core.ItemMove{Number: "1", Iteration: "1"}); moved.Status != "in_progress" || moved.Iteration != 1 || len(moved.Problems) > 0 {
+	if moved := moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "1"}); moved.Status != "in_progress" || moved.Iteration != 1 || len(moved.Problems) > 0 {
 		t.Errorf("moved = %+v, want it as it was in the iteration", moved)
 	}
 }
