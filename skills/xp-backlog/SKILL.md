@@ -30,7 +30,7 @@ A defect needs neither a way to solve it nor points: ask only for the evidence t
 - **An idea still to be thought through,** when no question is left that helps or the person has no time now: the same one item, with `needs_refinement`. The `title` and the words of the person in `origin` are enough.
 - **At 21 points,** write the story and suggest a refinement: it is to understand and reorganize the idea, not an obligation to break it.
 - **A spike first,** with `create_spike`, when an estimate or a decision of the idea depends on something nobody checked, by the signs of a spike in [SKILL.md](../xp/SKILL.md) and [spike.md](../xp/references/spike.md): its `uncertainties`, a `time_box` you propose, and the idea it serves in `origin`. The story comes with its findings; say so.
-- **Then how it was written down,** when there is something to tell, with `change_text` on the item just created, with `append` and a `text` that opens with a heading of its own, `## How it was written down`: the reasoning of the way chosen, what was asked and answered, and what is still open. Never put these in the decisions of the item, which hold only what was decided.
+- **Then the notes,** only when there is something to tell that no field says, with `change_text` on the item just created, with `append` and a `text` that opens with the heading `## Notes`. In a few lines, repeating no field, such as the priority or the iteration: why this way to solve it, what was asked and answered, and what is still open. Never put these in the decisions of the item, which hold only what was decided.
 
 Whatever you write in the item from a source that can be opened carries its link, as "The sources" in [records.md](../xp/references/records.md) says.
 
