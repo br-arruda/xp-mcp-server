@@ -1,6 +1,7 @@
 package records
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"slices"
@@ -29,7 +30,9 @@ type Criterion struct {
 
 	// The box and the mark of the client are between the two places of the section.
 	start, end int
-	hasBox     bool
+	// What a write puts before the box, in place of the spaces that made its text code.
+	before string
+	hasBox bool
 	// It starts with no paragraph, such as a code fence, and then its box has a line of its own.
 	isBlock bool
 	// As it is written, or nothing.
@@ -48,6 +51,8 @@ var (
 
 // Outside a list GitHub shows no box, so a mark there counts for nothing until the line is a criterion of a list.
 var boxWithNoList = regexp.MustCompile(`^ {0,3}(\[[ xX]?\])[\s\p{Zs}]+`)
+
+var markerOfItem = regexp.MustCompile(`^ *(?:[-*+]|\d+[.)])`)
 
 // Criteria answers none for a spike.
 func (i Item) Criteria() []Criterion {
@@ -71,7 +76,7 @@ func MarkCriteria(section string, met, notMet []int, day string) string {
 		case c.hasBox:
 			continue
 		}
-		section = section[:c.start] + c.head(section) + section[c.end:]
+		section = section[:c.start] + c.before + c.head(section) + section[c.end:]
 	}
 	return section
 }
@@ -89,8 +94,15 @@ func (c Criterion) head(section string) string {
 		// Nothing was between it and what comes after.
 		return head
 	case c.isBlock:
-		line := strings.LastIndex(section[:c.start], "\n") + 1
-		return head + "\n" + strings.Repeat(" ", c.start-line)
+		column := 0
+		for _, before := range section[strings.LastIndex(section[:c.start], "\n")+1 : c.start] {
+			column++
+			if before == '\t' {
+				// It goes on to the next column that is a multiple of four.
+				column = (column + 3) / 4 * 4
+			}
+		}
+		return head + "\n" + strings.Repeat(" ", column)
 	}
 	return head + " "
 }
@@ -121,7 +133,12 @@ func inAList(section string, keepsTheBoxes bool) string {
 			lines[n] = "  " + line
 		}
 	}
-	return strings.Join(lines, "")
+	listed := strings.Join(lines, "")
+	if len(listsIn([]byte(listed))) == 0 {
+		// With one more dash a line of dashes is a rule across the page.
+		return section
+	}
+	return listed
 }
 
 // oddMarks are the problems of a section whose criteria start as of the client and cannot be read so.
@@ -166,20 +183,41 @@ func criteriaOf(section string) []Criterion {
 	return found
 }
 
+// startOf answers the place of the blanks before the text of an item, and what a write puts in place of them where they
+// make the text code: a box after them would be code too, and no box when it is read again. After a tab, the place of
+// the text that the parser answers may be inside it, so it is looked for in the lines.
+func startOf(item ast.Node, source []byte) Criterion {
+	line := bytes.LastIndexByte(source[:item.Pos()], '\n') + 1
+	c := Criterion{start: line + len(markerOfItem.Find(source[line:])), before: " "}
+	if beside, _, hasMore := bytes.Cut(source[c.start:], []byte("\n")); hasMore && len(bytes.Trim(beside, " \t\r\f\v")) == 0 {
+		c.start += len(beside) + 1
+		if item, isItem := item.(*ast.ListItem); isItem {
+			c.before = strings.Repeat(" ", item.Offset)
+		}
+	}
+	c.end = len(source) - len(bytes.TrimLeft(source[c.start:], " \t"))
+	return c
+}
+
 func criterionIn(item ast.Node, source []byte) Criterion {
 	first := item.FirstChild()
 	if first == nil {
 		return Criterion{}
 	}
 	kind := first.Kind()
-	c := Criterion{start: first.Pos(), end: first.Pos(), isBlock: kind != ast.KindParagraph && kind != ast.KindTextBlock}
+	c := startOf(item, source)
+	c.isBlock = kind != ast.KindParagraph && kind != ast.KindTextBlock && kind != ast.KindCodeBlock
+	if kind != ast.KindCodeBlock {
+		c.start, c.before = c.end, ""
+	}
 	if !c.isBlock {
-		written := string(source[c.start:first.Lines().At(first.Lines().Len()-1).Stop])
+		start := c.end
+		written := string(source[start:first.Lines().At(first.Lines().Len()-1).Stop])
 		if box := boxOfCriterion.FindStringSubmatch(written); box != nil {
 			c.end += len(box[0])
 			c.hasBox, c.IsMet = box[1] != "", strings.EqualFold(box[1], "x")
 		}
-		rest := written[c.end-c.start:]
+		rest := written[c.end-start:]
 		if mark := markOfClient.FindStringSubmatch(rest); mark != nil && isDay(mark[1]) {
 			c.end += len(mark[0])
 			c.client, c.ValidatedOn = strings.TrimSpace(mark[0]), mark[1]
@@ -187,7 +225,7 @@ func criterionIn(item ast.Node, source []byte) Criterion {
 			c.odd = startOfClient.FindString(rest)
 		}
 		c.IsOfClient = c.client != "" || c.odd != ""
-		c.Text = strings.Join(strings.Fields(written[c.end-c.start:]), " ")
+		c.Text = strings.Join(strings.Fields(written[c.end-start:]), " ")
 		first = first.NextSibling()
 	}
 	for ; c.Text == "" && first != nil; first = first.NextSibling() {

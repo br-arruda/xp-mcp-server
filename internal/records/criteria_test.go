@@ -117,3 +117,60 @@ func TestATextThatCannotBeTheSectionIsStillRefusedAndNotHiddenInAnItem(t *testin
 		}
 	}
 }
+
+func TestACriterionGetsOneBoxHoweverManyTimesItIsWritten(t *testing.T) {
+	for given, want := range map[string]string{
+		"        One\nmore":        "- [ ] One\n  more",
+		"-     One\n      more":    "- [ ] One\n      more",
+		"-\n      One\n\n- Two":    "-\n  [ ] One\n\n- [ ] Two",
+		"1.\n\t1.\n\t  The rest":   "1.\n\t[ ]\n    1.\n\t  The rest",
+		"--\n-- a":                 "--\n-- a",
+		"- [x] One\n-     [ ] Two": "- [x] One\n-     [ ] Two",
+	} {
+		written := given
+		for range 3 {
+			if written = records.MarkCriteria(written, nil, nil, ""); written != want {
+				t.Errorf("%q is written as %q, want %q", given, written, want)
+				break
+			}
+		}
+	}
+}
+
+func TestACriterionLosesNothingWhateverSpacesAndTabsAreAroundIt(t *testing.T) {
+	const text = "The token is refused"
+	blanks := []string{""}
+	for n := 0; len(blanks[n]) < 5; n++ {
+		blanks = append(blanks, blanks[n]+" ", blanks[n]+"\t")
+	}
+	withNoBlank := func(text string) string {
+		return strings.Join(strings.Fields(strings.NewReplacer("[ ]", "", "[x]", "").Replace(text)), "")
+	}
+	var given []string
+	for _, marker := range []string{"-", "*", "+", "1.", "2)", " -", "  *", "   1."} {
+		for _, blank := range blanks[1:] {
+			given = append(given, marker+blank+text, marker+blank+"[x] "+text, marker+blank+"# "+text, "- One\n"+strings.TrimSpace(marker)+blank+text+"\n"+blank+"\t\t- more")
+			given = append(given, marker+"\n"+strings.Repeat(" ", len(marker)+1)+blank+text)
+		}
+	}
+	for _, one := range given {
+		all := (records.Item{AcceptanceCriteria: one}).Criteria()
+		if len(all) == 0 || !strings.HasPrefix(strings.TrimPrefix(all[len(all)-1].Text, "# "), text) {
+			t.Errorf("%q is read as %+v", one, all)
+			continue
+		}
+		written := records.MarkCriteria(one, nil, nil, "")
+		met := records.MarkCriteria(written, []int{len(all)}, nil, "")
+		for _, now := range []string{written, met} {
+			if withNoBlank(now) != withNoBlank(one) || strings.Count(now, "[ ]")+strings.Count(now, "[x]") != len(all) {
+				t.Errorf("%q is written as %q", one, now)
+			}
+			if again := records.MarkCriteria(now, nil, nil, ""); again != now {
+				t.Errorf("%q, written again, is %q", now, again)
+			}
+			if read := (records.Item{AcceptanceCriteria: now}).Criteria(); len(read) != len(all) || read[len(all)-1].Text != all[len(all)-1].Text {
+				t.Errorf("%q is read as %+v once it is %q", one, read, now)
+			}
+		}
+	}
+}
