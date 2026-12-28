@@ -86,8 +86,15 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 	return content, nil
 }
 
+// A carriage return alone ends no line.
 func lineEnd(line string) string {
-	return line[len(strings.TrimRight(line, "\r\n")):]
+	switch {
+	case strings.HasSuffix(line, "\r\n"):
+		return "\r\n"
+	case strings.HasSuffix(line, "\n"):
+		return "\n"
+	}
+	return ""
 }
 
 func (d *document) replace(first, end int, text string) {

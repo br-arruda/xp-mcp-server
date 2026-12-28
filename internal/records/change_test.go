@@ -253,3 +253,11 @@ func TestAChangeThatWouldBreakTheRecordIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestATextGoesBelowAClosingLineThatEndsInACarriageReturnAlone(t *testing.T) {
+	const fields = "---\ntitle: a\nstatus: pending\n---\r"
+
+	if got, want := change(t, "sample/backlog/S067.md", fields, records.SetBody("Some text.\n")), fields+"\nSome text.\n"; got != want {
+		t.Errorf("the file is %q, want %q", got, want)
+	}
+}

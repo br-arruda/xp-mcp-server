@@ -49,7 +49,7 @@ func open(content []byte, headings []string) (document, *Problem) {
 		}
 	}
 	for n, line := range d.lines[1:d.closing] {
-		if at := strings.IndexAny(strings.TrimRight(line, "\r\n"), hiddenBreaks); at >= 0 {
+		if at := strings.IndexAny(strings.TrimSuffix(line, lineEnd(line)), hiddenBreaks); at >= 0 {
 			hidden, _ := utf8.DecodeRuneInString(line[at:])
 			return d, &Problem{Line: n + 2, Text: fmt.Sprintf("this line has a hidden character, %U, that YAML takes for the end of a line; remove it", hidden)}
 		}
