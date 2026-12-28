@@ -9,15 +9,9 @@ What follows the call is the idea, in the words of the person. Write it down and
 
 ## Priority
 
-The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says.
+The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, a defect is `normal`, and for any other idea choose `normal` or `low`, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says.
 
-## Where it goes
-
-- **Insane:** always the open iteration, the one in progress when there are several, because only it jumps the queue. With none open, create one with `create_iteration`.
-- **High and normal:** you decide by the context: an open iteration when the idea serves its purpose or cannot wait for the next planning, otherwise no iteration.
-- **Low and lowest:** no iteration.
-
-An item with no `iteration` waits in the backlog until a planning game, and may have only a title.
+The priority says whether the item goes to an iteration or to the backlog: "Where an item goes" in [records.md](../xp/references/records.md).
 
 ## Before writing
 
@@ -27,9 +21,12 @@ An item with no `iteration` waits in the backlog until a planning game, and may 
 4. Otherwise ask at most 3 questions, in one prompt of options of the assistant, each with "I do not know" among its options; where there is no such prompt, as a numbered list in the text, with the options lettered. "I do not know" leads to another way, or to another question that helps to answer the first, within the same 3.
 5. Estimate in the points of [planning-game.md](../xp/references/planning-game.md).
 
+A defect needs neither a way to solve it nor points: ask only for the evidence that is missing.
+
 ## What to write
 
 - **A story,** with `create_story`: a short `title`, the `acceptance_criteria` taken from the idea, the `points`, the `priority`, the idea as the person said it in `origin`, and the `iteration`, if it goes to one.
+- **A defect,** with `create_bug`: a short `title`, the `evidence` that the person gave, the `priority`, their words in `origin`, and the `iteration`, if it goes to one.
 - **An idea still to be thought through,** when no question is left that helps or the person has no time now: the same one item, with `needs_refinement`. The `title` and the words of the person in `origin` are enough.
 - **From 8 points,** write the story and suggest a refinement: it is to understand and reorganize the idea, not an obligation to break it.
 - **A spike first,** with `create_spike`, when an estimate or a decision of the idea depends on something nobody checked, by the signs of a spike in [SKILL.md](../xp/SKILL.md) and [spike.md](../xp/references/spike.md): its `uncertainties`, a `time_box` you propose, and the idea it serves in `origin`. The story comes with its findings; say so.
@@ -39,4 +36,4 @@ Whatever you write in the item from a source that can be opened carries its link
 
 ## The answer
 
-One line: the number, the title, the priority and where it went, an iteration or the backlog, each with the reason when you chose it, and the suggestion of a refinement or the spike when there is one. When it went to an iteration, do also what "Keeping an iteration true" in [records.md](../xp/references/records.md) says. Then go back to the work in progress.
+One line: the number, the title, the priority and where it went, an iteration or the backlog, each with the reason when you chose it, and the suggestion of a refinement or the spike when there is one. Of a defect in the backlog, say that it is not the next to take. When it went to an iteration, do also what "Keeping an iteration true" in [records.md](../xp/references/records.md) says. Then go back to the work in progress.

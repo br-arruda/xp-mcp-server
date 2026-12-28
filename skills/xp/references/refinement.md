@@ -22,16 +22,13 @@ Classify each one:
 |---|---|---|
 | The user's choice | Preference, product, priority, acceptable cost | Ask; recommend when there is ground for it |
 | Answered by documentation | A documented use or limit of a library, an API or a tool | Read the documentation before concluding |
-| Needs an experiment | Depends on behaviour nobody checked (feasibility, a real integration, performance, a platform limit) that the documentation does not settle | A spike ([spike.md](spike.md)), with its uncertainties and time box agreed here |
+| Needs an experiment | The "Signs of a spike" in [SKILL.md](../SKILL.md) | A spike ([spike.md](spike.md)), with its uncertainties and time box agreed here |
 
 A decision that does not affect the first stories may be **postponed explicitly**; say that it was postponed.
 
 ## Ready for planning
 
-- Problem and benefit are clear.
-- Scope and out of scope are agreed.
-- Acceptance is verifiable, in the language of the business.
-- Each open decision is solved, explicitly postponed, or answered by a spike.
+It is ready when the answers above are agreed, the acceptance can be verified, and each open decision is solved, explicitly postponed, or answered by a spike.
 
 Show the proposal in short, and write it only after the yes of the user:
 

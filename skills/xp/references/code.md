@@ -8,7 +8,7 @@ The writing is delegated, so that commands, test output and attempts do not fill
 
 - **You talk to the user: you are the navigator.** Do not write code or tests, nor run the experiments of a spike. Prepare the request, delegate the whole story, bug or spike to the writer subagent (`xp-writer` when the environment offers it, as "Which subagent" in [navigator.md](navigator.md) says, also for Codex), check the result and report. The sections below describe the work you delegate and then check.
 - **You received the request from a navigator: you are the writer.** Do the sections below yourself, as [writer.md](writer.md) says. Do not delegate.
-- **The environment offers no subagents, or refuses them:** only then do both roles in the main conversation. Tell the client so before you start, and give the same notice per story of [navigator.md](navigator.md).
+- **The environment offers no subagents, or refuses them:** only then do both roles in the main conversation, tell the client so before you start, and follow [navigator.md](navigator.md) for the rest.
 
 A mechanical adjustment dictated by the user that asks for no new test (a text, a configuration value) may be done directly by the navigator. The files of [records.md](records.md), and the records but for the item that a writer or a reviewer works on, are also written in the main conversation.
 
@@ -37,9 +37,9 @@ Infrastructure has its own shape of the cycle: [infra.md](infra.md).
 
 ## Bug cycle
 
-A reported defect is a bug in the records, in the iteration being worked on, also in the middle of another item: it comes first, after only what is `insane`. A defect of a story not yet done belongs to that story. The navigator creates, starts and concludes it; the writer writes its findings.
+A reported defect is a bug in the records, also in the middle of another item ("Where an item goes" in [records.md](records.md)). In an iteration it comes first, after only what is `insane`. A defect of a story not yet done belongs to that story. The navigator creates, starts and concludes it; the writer writes its findings.
 
-1. **Evidence:** ask only what is missing, one question at a time: the message, where, what was expected. Call `create_bug`, with no secrets and with the link of each source ("The sources" in [records.md](records.md)), and start it. What `to_resume` names stays as it is: tell the user.
+1. **Evidence:** ask only what is missing, one question at a time: the message, where, what was expected. Call `create_bug`, with no secrets and with the link of each source ("The sources" in [records.md](records.md)), and start it when it is in an iteration. What `to_resume` names stays as it is: tell the user.
 2. **Investigate:** state hypotheses in order of probability: "the problem is in X because Y". Reproduce, preferably with an automated test; ask when it does not clearly match the report. The `findings` say what was ruled out, and how.
 3. **Cause:** last in the findings, under `### Root cause` (or its name in `read_settings`), apart from the symptom. One not proven is said as a hypothesis.
 4. **Fix with TDD:** the test that captures the bug fails first; then the minimum fix and the whole suite. Point out bad design that caused it; refactoring beyond the scope has to be agreed. With the cause outside the project there is no commit, and the result says so.
@@ -47,12 +47,12 @@ A reported defect is a bug in the records, in the iteration being worked on, als
 
 ## The next item
 
-Take the item that `next` of `read_backlog` names, or the one the user names; one in no iteration goes to one first. Present its number, title, acceptance criteria and points, set it to `in_progress` when it is pending, and run one TDD cycle per behaviour. When it is finished and its review approved it ([review.md](review.md)), set it to `done` and show the progress of the iteration. If it was the last one open, deliver the report of the iteration and go on to [closing.md](closing.md). New scope in the middle of the way becomes a new story; come back to the focus.
+Take the item that `next` of `read_backlog` names, or the one the user names, which goes to an iteration first ("Where an item goes" in [records.md](records.md)). Present its number, title, acceptance criteria and points, set it to `in_progress` when it is pending, and run one TDD cycle per behaviour. The review and the end are in "On the way back" in [navigator.md](navigator.md); show the progress of the iteration. New scope in the middle of the way becomes a new story; come back to the focus.
 
 ## A new idea in the middle of the work
 
-Rewrite it as "As a [user], I want [action] so that [benefit]", agree on the acceptance criteria and check that it is aligned with the vision (point out a contradiction; the user decides). Estimate 1, 2, 3, 5, 8 or 13 and judge the impact (code affected, risk, schema, API, contract):
+Rewrite it as "As a [user], I want [action] so that [benefit]", agree on the priority and the acceptance criteria and check that it is aligned with the vision (point out a contradiction; the user decides). Estimate 1, 2, 3, 5, 8 or 13 and judge the impact (code affected, risk, schema, API, contract):
 
 - **1 or 2 and low impact:** create the story and run a TDD cycle now.
-- **3 to 8 or moderate impact:** create the story with the priority the user agrees to: in the iteration when it serves its purpose, otherwise in no iteration, for the next planning game.
+- **3 to 8 or moderate impact:** create the story where "Where an item goes" says, and come back to the focus.
 - **13 or high impact:** break it into smaller stories before anything else.
