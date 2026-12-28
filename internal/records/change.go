@@ -119,12 +119,9 @@ func (d *document) endOf(n int) int {
 	if n+2 < len(d.fields.Content) {
 		end = d.fields.Content[n+2].Line
 	}
-	key, last := d.fields.Content[n], d.fields.Content[n+1]
+	parent, last := d.fields, d.fields.Content[n+1]
 	for len(last.Content) > 0 {
-		if last.Kind == yaml.MappingNode {
-			key = last.Content[len(last.Content)-2]
-		}
-		last = last.Content[len(last.Content)-1]
+		parent, last = last, last.Content[len(last.Content)-1]
 	}
 	first := d.fields.Content[n].Line + 1
 	// YAML may put a value that nobody wrote on a line after its field.
@@ -133,7 +130,7 @@ func (d *document) endOf(n int) int {
 	}
 	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
 	if isBlock {
-		end = d.endOfBlock(last, key, end)
+		end = d.endOfBlock(last, parent, end)
 	}
 	for ; end > first; end-- {
 		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
@@ -147,23 +144,24 @@ func (d *document) endOf(n int) int {
 	return end
 }
 
-var indentOfBlock = regexp.MustCompile(`^(?:[&!]\S*[ \t]+)*[|>][-+]?([1-9])`)
+// The mark of a block of text may be some lines below its anchor and its tag.
+var markOfBlock = regexp.MustCompile(`^(?:[&!]\S*|#.*|\s)*[|>][-+]?([1-9]?)`)
 
 // endOfBlock answers the line after a block of text, which goes on while the lines are indented as it, and what starts
 // with # is then of the text.
-func (d *document) endOfBlock(text, key *yaml.Node, end int) int {
-	indent := 0
-	if given := indentOfBlock.FindStringSubmatch(d.from(text)); given != nil {
-		indent = key.Column - 1 + int(given[1][0]-'0')
+func (d *document) endOfBlock(text, parent *yaml.Node, end int) int {
+	mark, indent := markOfBlock.FindStringSubmatch(d.from(text)), 0
+	if mark[1] != "" {
+		indent = parent.Column - 1 + int(mark[1][0]-'0')
 	}
-	for n := text.Line + 1; n < end; n++ {
+	for n := text.Line + 1 + strings.Count(mark[0], "\n"); n < end; n++ {
 		line := strings.TrimRight(d.lines[n], yamlSpaces)
 		if line == "" {
 			continue
 		}
 		spaces := len(line) - len(strings.TrimLeft(line, " "))
 		if indent == 0 {
-			indent = max(spaces, key.Column)
+			indent = max(spaces, parent.Column)
 		}
 		if spaces < indent {
 			return n

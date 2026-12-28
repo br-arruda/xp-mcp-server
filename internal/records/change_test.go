@@ -297,6 +297,29 @@ func TestAChangeKeepsTheCommentsBelowABlockOfText(t *testing.T) {
 	}
 }
 
+func TestAGroupThatEndsInABlockOfTextGoesAwayWhole(t *testing.T) {
+	const above, below = "---\nmodel: 5\n", "# mine\nrepository: github.com/acme/app\n---\n"
+	for _, group := range []string{
+		"  mode: fixed\n  ? language\n  : |2\n      old\n    more\n",
+		"  mode: fixed\n  ? language\n  : |\n    old\n    more\n",
+		"  ? language\n  : |2\n      old\n    more\n",
+		"  mode: fixed\n  language: |2\n      old\n    more\n",
+		"  - a\n  - |2\n      old\n    more\n",
+		"- a\n- |2\n    old\n  more\n",
+		"  mode: fixed\n  language: !!str # |3\n  |2\n      old\n    more\n",
+		"  mode: fixed\n  language: &a\n\n  >\n",
+	} {
+		before := above + "language:\n" + group + below
+		if got := change(t, projectPath, before, records.RemoveField("language")); got != above+below {
+			t.Errorf("%q with no language is %q, want %q", before, got, above+below)
+		}
+		got := change(t, projectPath, before, records.SetField("language", records.Language{Mode: "fixed", Language: "new"}))
+		if !strings.HasPrefix(got, above+"language:\n") || !strings.HasSuffix(got, "language: new\n"+below) {
+			t.Errorf("%q with another language is %q, want nothing of the text", before, got)
+		}
+	}
+}
+
 func TestATextThatIsNotUTF8IsRefusedAndNotWrittenAsAnotherText(t *testing.T) {
 	project := read(t, sampleTree())
 

@@ -907,16 +907,21 @@ func TestProgramsLeftForLaterInSetupAreAskedAboutByTheFirstProject(t *testing.T)
 }
 
 func TestWhatWasAnsweredBeforeLaterIsWhatTheCommandToPasteConfirms(t *testing.T) {
-	if len(namesToConfirm()) < 2 {
-		t.Skip("setup asks here only about git, so nothing is answered before later")
-	}
 	gittest.IsolateOnANewHost(t)
 	checkout := gittest.NewCheckout(t, origin)
 	mine := gittest.GitOfItsOwn(t, checkout)
+	answers, command := "later\n", program.Flag("git", pathOf(t, "git"))
+	// Where there are others to ask about, git was answered before them.
+	if others := namesToConfirm()[1:]; len(others) > 0 {
+		answers, command = "./"+filepath.Base(mine)+"\n"+answers, program.Flag("git", mine)
+		for _, name := range others {
+			command += " " + program.Flag(name, pathOf(t, name))
+		}
+	}
 
-	seen, status := atATerminal(t, checkout, "./"+filepath.Base(mine)+"\nlater\n", "setup --decline-hooks")
+	seen, status := atATerminal(t, checkout, answers, "setup --decline-hooks")
 
-	checkSeen(t, seen, status, 0, "xp edit settings "+program.Flag("git", mine)+" "+program.Flag("ps", pathOf(t, "ps")))
+	checkSeen(t, seen, status, 0, "xp edit settings "+command)
 }
 
 func TestAGitThatNobodyConfirmedIsAskedAboutByTheFirstProjectAlsoWhereTheOthersWereConfirmedInSetup(t *testing.T) {
