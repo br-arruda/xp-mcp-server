@@ -72,7 +72,7 @@ The writer and the reviewer read and update the item that they work on by the se
 
 The installed skill says, in its first lines, the version of `xp` it came from, and the server says its own to the assistant when it starts. After an upgrade, the first command of `xp` other than `xp mcp`, `xp setup --only hooks`, `--version` and `--help` installs again, under their names, the skills and agents that an earlier release of the same program installed, or, for a development build, another commit; and says so in one line. A release never takes back the skill of a later one, and a development build and a release leave each other's alone. The server only tells the assistant that they are of another version. Restart the assistant to use the new server.
 
-From the backlog the skill proposes the next iterations, each with its items and the reason of the group, and moves them only after your yes. It refines with you what needs refinement, before any code.
+From the backlog the skill proposes the next iterations, each with its items and the reason of the group, and moves them only after your yes. It refines with you what needs refinement, before any code, and proposes how to break an iteration or an item that you ask to break.
 
 The skill stands by itself. If the assistant also has an older skill for the same work, turn that one off in the project where you use this one, so that only one of them reaches the assistant. In Claude Code that is the `skillOverrides` setting, in the `.claude/settings.local.json` of that project, which the `/skills` menu also writes:
 

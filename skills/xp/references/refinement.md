@@ -36,7 +36,7 @@ A decision that does not affect the first stories may be **postponed explicitly*
 Show the proposal in short, and write it only after the yes of the user:
 
 - **An item** is refined in itself, and keeps its number: with `change_item`, write in it what was agreed (`acceptance_criteria`; of a spike, `uncertainties` and `time_box`; of a bug, `evidence`) and set `needs_refinement` to false. In an iteration it may then start, so agree on its points too ("Stories" in [planning-game.md](planning-game.md)).
-- **An item that becomes several** is discarded, with the numbers of what replaced it as the `reason`.
+- **An item that becomes several** is broken as "Breaking an iteration or an item" there says.
 - **An idea that is no item yet** becomes its stories in the planning game, or now, in no iteration, when no planning follows.
 - **A spike that it needs** is created and run as [spike.md](spike.md) says. An item that waits for it keeps `needs_refinement` and gets the spike in `depends_on`.
 

@@ -48,3 +48,10 @@ Show the final plan, with the priority and the dependencies of each item, and co
 6. The context of the iteration (its goal, the decisions it is linked to, the stories that wait for a spike, what was left out and why) goes in the text of the iteration; see [records.md](records.md).
 
 Then say what was planned and what is still open. In the first iteration, point out decisions without a record and configuration the next task needs. With enough context, the work goes on in [code.md](code.md).
+
+## Breaking an iteration or an item
+
+First judge the scope: it may not need to be broken. Then propose, in few lines, the parts, what each delivers by itself, what depends on what, and what could leave. Write only after the yes of the user.
+
+- **An item keeps its history.** Create the parts, each with the number it came from in `origin`, put them in the `depends_on` of what waited for the original, and discard the original with the numbers of the parts as the `reason`. One already started is not discarded: it keeps the first part, with `change_item`.
+- **An iteration** is divided with `create_iteration` and one `change_item_iteration` for each destination; what leaves goes to `backlog`. What is in progress stays. Then see "Keeping an iteration true" in [records.md](records.md).

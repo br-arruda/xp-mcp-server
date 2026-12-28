@@ -76,7 +76,7 @@ A tool that changes what an item says, a text or the settings takes the `version
 - **Finishing.** `done`, with the `result`, when every criterion is marked. A spike and a bug have `findings` too.
 - **Giving up.** `discarded`, with `reason`. Stopping: back to `pending`.
 - **Blocking.** An item that waits for something outside the backlog (a person, a machine, a service), in progress too: `change_item` with `blocked`, the reason. What waits for another item has `depends_on`. An empty `blocked` takes it away, with the user's yes; so does the end of the item.
-- **Renaming an iteration.** `change_iteration` with the new `title`, while it is open.
+- **Keeping an iteration true.** Each time its items change (one is created, moved, discarded or has another scope), compare its title and the goal in its text with what is in it now. When they no longer fit, correct them, with `change_iteration` and `change_text`, and say so in one line.
 - **Closing.** `close_iteration`, when nothing in it is open; [closing.md](closing.md) says what comes first.
 
 ## The texts

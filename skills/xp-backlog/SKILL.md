@@ -39,4 +39,4 @@ Whatever you write in the item from a source that can be opened carries its link
 
 ## The answer
 
-One line: the number, the title, the priority and where it went, an iteration or the backlog, each with the reason when you chose it, and the suggestion of a refinement or the spike when there is one. Then go back to the work in progress.
+One line: the number, the title, the priority and where it went, an iteration or the backlog, each with the reason when you chose it, and the suggestion of a refinement or the spike when there is one. When it went to an iteration, do also what "Keeping an iteration true" in [records.md](../xp/references/records.md) says. Then go back to the work in progress.
