@@ -206,19 +206,24 @@ func (w Workspace) writeItem(name ItemName, names named, find itemFinder, plan f
 			return err
 		}
 		return plan(d, held)
-	}, func(project records.Project, now newNumbers) error {
-		number, _, err := parseItemNumber(name.Number)
-		if err != nil {
-			return err
-		}
-		held, err := findItemEvenDeleted(project, ItemName{Number: strconv.Itoa(now.ofItem(number)), Type: name.Type})
-		if err != nil {
-			return err
-		}
-		item, err = w.answerItem(project, held)
+	}, func(project records.Project, now newNumbers) (err error) {
+		item, err = w.answerNow(project, now, name)
 		return err
 	})
 	return item, err
+}
+
+// answerNow answers an item that was just written, which may have another number since the join that followed.
+func (w Workspace) answerNow(project records.Project, now newNumbers, written ItemName) (Item, error) {
+	number, _, err := parseItemNumber(written.Number)
+	if err != nil {
+		return Item{}, err
+	}
+	held, err := findItemEvenDeleted(project, ItemName{Number: strconv.Itoa(now.ofItem(number)), Type: written.Type})
+	if err != nil {
+		return Item{}, err
+	}
+	return w.answerItem(project, held)
 }
 
 func (w Workspace) refuseStale(d *draft, held records.Item, read string) error {

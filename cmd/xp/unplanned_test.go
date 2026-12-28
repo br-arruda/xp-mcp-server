@@ -118,3 +118,39 @@ func TestTheBacklogIsShownAfterTheIterationsAndCutWhenItIsLong(t *testing.T) {
 		t.Errorf("xp backlog --output json has %d items in no iteration (%v), want all", len(whole.Unplanned), err)
 	}
 }
+
+func TestManyItemsMoveWithOneCommandOrNoneDoes(t *testing.T) {
+	checkout := projectWithABacklog(t)
+	for _, title := range []string{"Two", "Three"} {
+		mustRun(t, checkout, "create", "story", "--acceptance-criteria", "- It works.", title)
+	}
+	mustRun(t, checkout, "create", "bug", "Four")
+
+	refused := "xp move: nothing was moved:\n" +
+		"bug 4 cannot go to iteration 1 without evidence; write what is missing first, with xp edit 4, or change_item\n" +
+		"story, spike or bug 9 does not exist in project \"feature-a\"\n"
+	if printed, stderr, status := runXP(t, checkout, "move", "--iteration", "1", "2", "4", "9", "3"); printed != "" || stderr != refused || status != 1 {
+		t.Errorf("xp move printed %q, error output %q, exit status %d; want nothing, %q and 1", printed, stderr, status, refused)
+	}
+	for says, args := range map[string][]string{
+		"xp move: nothing was moved:\n4 is a bug, not a story\n":                {"story", "--iteration", "1", "2", "4"},
+		"xp move: \"--iteration\" comes after a number; give the flags first\n": {"2", "3", "--iteration", "1"},
+		"xp move: moving a story needs --iteration\n":                           {"2", "3"},
+	} {
+		if _, stderr, status := runXP(t, checkout, append([]string{"move"}, args...)...); stderr != says || status == 0 {
+			t.Errorf("xp move %v: error output %q, exit status %d; want %q", args, stderr, status, says)
+		}
+	}
+
+	checkPrints(t, checkout, "Story 2 is now in iteration 1.\nStory 1 was already in iteration 1.\nStory 3 is now in iteration 1.\n", "move", "--iteration", "1", "2", "1", "3")
+
+	var moved core.Moved
+	if err := json.Unmarshal([]byte(mustRun(t, checkout, "move", "--output", "json", "--iteration", "backlog", "2", "4", "3")), &moved); err != nil ||
+		moved.Number != 2 || len(moved.Others) != 2 || moved.Others[1].Number != 3 || len(moved.AlreadyThere) != 1 || moved.AlreadyThere[0] != 4 {
+		t.Errorf("xp move --output json answered %+v (%v), want 2 with 4 and 3, and that 4 was there", moved, err)
+	}
+	var one map[string]any
+	if err := json.Unmarshal([]byte(mustRun(t, checkout, "move", "--output", "json", "--iteration", "1", "2")), &one); err != nil || one["number"] != 2.0 || one["others"] != nil {
+		t.Errorf("xp move --output json of one answered %v (%v), want the item alone", one, err)
+	}
+}

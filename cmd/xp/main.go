@@ -55,7 +55,7 @@ projects, iterations and items, and a search, with csv or tsv.
   edit project                           open in your editor the folder of the project, with all its iterations and its backlog; a file moved to another one is the item moved
   edit settings                          change where one artifact of the project lives, moving no file, the language of the records, whether the work uses worktrees, whether the records are public, when the texts for others cite an item, or a heading; or confirm the programs that xp calls
   edit themes                            say which tag each theme that an earlier xp gave to the items becomes, in every project of this repository, and write nothing; with --to-tags, write the tags in place of the themes
-  move [story|spike|bug]                 move a pending story, spike or bug to another open iteration, or to the backlog
+  move [story|spike|bug]                 move pending stories, spikes or bugs, one or many in one commit, to another open iteration, or to the backlog; when one cannot move, none does
   status [story|spike|bug]               change the status of a story, a spike or a bug
   close iteration                        close an iteration whose stories, spikes and bugs are all done or discarded
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
@@ -398,7 +398,7 @@ func moveItem(args []string, stdout io.Writer) error {
 	output := outputFlag(flags)
 	project := projectFlag(flags)
 	iteration := flags.String("iteration", "", "number of the open iteration it goes to, or backlog, for it to be in none; needed")
-	itemType, positional, err := parseItem(flags, args, numberArgument)
+	itemType, numbers, err := parseItem(flags, args, numberArgument+andMore)
 	if err != nil {
 		return err
 	}
@@ -406,16 +406,28 @@ func moveItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
+	move := core.ItemMove{Project: *project, Type: itemType, Number: numbers[0], Iteration: *iteration}
+	read := make([]core.Item, len(numbers))
+	for n, number := range numbers {
+		// The move refuses what cannot be read, together with what else it refuses.
+		read[n], _ = workspace.ReadItem(core.ItemName{Project: *project, Number: number, Type: itemType})
+		if n > 0 {
+			move.Others = append(move.Others, core.ItemAsRead{Number: number})
+		}
+	}
+	moved, err := moveAsRead(workspace, move, read...)
 	if err != nil {
 		return err
 	}
-	item, err := changeIteration(workspace, read, core.ItemMove{Project: *project, Number: positional[0], Iteration: *iteration})
-	if err != nil {
-		return err
+	var says strings.Builder
+	for _, item := range slices.Concat([]core.Item{moved.Item}, moved.Others) {
+		is := "is now"
+		if slices.Contains(moved.AlreadyThere, item.Number) {
+			is = "was already"
+		}
+		fmt.Fprintf(&says, "%s %d %s in %s.\n", capitalized(item.Type), item.Number, is, records.PlaceInWords(item.Iteration))
 	}
-	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %d is now in %s.\n", capitalized(item.Type), item.Number, records.PlaceInWords(item.Iteration)))
+	return writeRecord(stdout, *output, moved, printf(stdout, "%s", says.String()))
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
@@ -478,10 +490,18 @@ func changeStatus(args []string, stdout io.Writer) error {
 // errStartLost makes the command fail with nothing more to print: who has the item is among the notices.
 var errStartLost = errors.New("another host had already started the item")
 
-func changeIteration(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
-	move.Version = read.Version
-	item, err := workspace.MoveItem(move)
-	return item, shownIfStale(workspace, read, move.Project, err)
+// moveAsRead takes what was read in the order of the move.
+func moveAsRead(workspace core.Workspace, move core.ItemMove, read ...core.Item) (core.Moved, error) {
+	move.Version = read[0].Version
+	for n := range move.Others {
+		move.Others[n].Version = read[n+1].Version
+	}
+	moved, err := workspace.MoveItem(move)
+	// To show one that changed would leave out why the others were refused, which the refusal of many has.
+	if len(read) == 1 {
+		err = shownIfStale(workspace, read[0], move.Project, err)
+	}
+	return moved, err
 }
 
 func changeItemStatus(workspace core.Workspace, read core.Item, change core.StatusChange) (core.Item, error) {
@@ -520,7 +540,11 @@ func closeRecord(args []string, stdout io.Writer) error {
 		printf(stdout, "Iteration %d is now closed, %s.\n", iteration.Number, iteration.Ending))
 }
 
-const numberArgument = "<number>"
+const (
+	numberArgument = "<number>"
+	// After the last argument, it may be given many times.
+	andMore = "..."
+)
 
 func projectFlag(flags *flag.FlagSet) *string {
 	return flags.String("project", "", "label of the project")
@@ -582,8 +606,14 @@ func givenTwice(flags *flag.FlagSet, args []string) (name string) {
 }
 
 func checkCount(positional, arguments []string) error {
-	if len(positional) != len(arguments) {
+	mayHaveMore := len(arguments) > 0 && strings.HasSuffix(arguments[len(arguments)-1], andMore)
+	if len(positional) < len(arguments) || len(positional) > len(arguments) && !mayHaveMore {
 		return misuse{"needs " + strings.Join(arguments, " ")}
+	}
+	for _, given := range positional[len(arguments):] {
+		if strings.HasPrefix(given, "-") {
+			return invalidValue{fmt.Sprintf("%q comes after a number; give the flags first", given)}
+		}
 	}
 	return nil
 }

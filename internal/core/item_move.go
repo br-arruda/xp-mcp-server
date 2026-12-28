@@ -1,47 +1,141 @@
 package core
 
 import (
+	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 type ItemMove struct {
-	Project   string
+	Project string
+	// The type of all of them, when it is given.
+	Type      string
 	Number    string
 	Version   string
 	Iteration string
+	// More items that go to the same place, in the same commit.
+	Others []ItemAsRead
 }
 
-// MoveItem takes a pending item to another iteration, or to the backlog.
-func (w Workspace) MoveItem(move ItemMove) (Item, error) {
-	name := ItemName{Project: move.Project, Number: move.Number}
-	return w.writeItem(name, named{iterations: []string{move.Iteration}}, findItem, func(d *draft, held records.Item) error {
-		if err := refuseIfClosed(held); err != nil {
+type ItemAsRead struct{ Number, Version string }
+
+// Moved is the first item that was named, with the others in the order in which they were.
+type Moved struct {
+	Item
+	Others []Item `json:"others,omitempty"`
+	// What was in that place before, and stays as it was.
+	AlreadyThere []int `json:"already_there,omitempty"`
+}
+
+// MoveItem takes pending items to another iteration, or to the backlog: all of them, or none.
+func (w Workspace) MoveItem(move ItemMove) (moved Moved, err error) {
+	asked := slices.Concat([]ItemAsRead{{move.Number, move.Version}}, move.Others)
+	names := named{iterations: []string{move.Iteration}}
+	for _, one := range asked {
+		names.items = append(names.items, one.Number)
+	}
+	var given, going []records.Item
+	err = w.write(move.Project, names, func(d *draft) (err error) {
+		if given, err = w.itemsToMove(d, move, asked); err != nil {
 			return err
 		}
-		if move.Iteration == "" {
-			return ArgumentError{Before: "moving a " + held.Type + " needs ", Argument: "iteration"}
-		}
-		number, err := parsePlace(move.Iteration)
+		place, err := parsePlace(move.Iteration)
 		if err != nil {
 			return err
 		}
-		if err := refuseMove(d.project, held, number); err != nil {
-			return err
+		going = slices.DeleteFunc(slices.Clone(given), func(held records.Item) bool { return held.Iteration == place })
+		return d.moveTogether(going, place)
+	}, func(project records.Project, now newNumbers) error {
+		moved = Moved{}
+		for n, held := range given {
+			item, err := w.answerNow(project, now, ItemName{Number: strconv.Itoa(held.Number), Type: held.Type})
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(going, func(one records.Item) bool { return one.Number == held.Number }) {
+				moved.AlreadyThere = append(moved.AlreadyThere, item.Number)
+			}
+			if n == 0 {
+				moved.Item = item
+			} else {
+				moved.Others = append(moved.Others, item)
+			}
 		}
-		if err := w.refuseStale(d, held, move.Version); err != nil {
-			return err
-		}
-		if err := d.edit(held.Path, records.SetField("updated_at", now())); err != nil {
-			return err
-		}
-		if err := refuseUnready(held, number); err != nil {
-			return err
-		}
-		return d.moveTo(held, number)
+		return nil
 	})
+	return moved, err
+}
+
+// itemsToMove answers each item once. It looks at all of them before it refuses, so that who asked corrects all at once.
+func (w Workspace) itemsToMove(d *draft, move ItemMove, asked []ItemAsRead) (given []records.Item, err error) {
+	var refused, there []string
+	// What is wrong with the iteration is said of each item in the same words.
+	once := func(texts []string, text string) []string {
+		if slices.Contains(texts, text) {
+			return texts
+		}
+		return append(texts, text)
+	}
+	for _, one := range asked {
+		held, isThere, err := w.itemToMove(d, move, one)
+		if _, incomplete := errors.AsType[ArgumentError](err); incomplete || err != nil && len(asked) == 1 {
+			return nil, err
+		}
+		if err != nil {
+			refused = once(refused, w.withWholePaths(err).Error())
+			continue
+		}
+		if isThere {
+			there = once(there, fmt.Sprintf("%s %d is already in %s", held.Type, held.Number, records.PlaceInWords(held.Iteration)))
+		}
+		if !slices.ContainsFunc(given, func(other records.Item) bool { return other.Number == held.Number }) {
+			given = append(given, held)
+		}
+	}
+	if len(refused) == 0 && len(there) == len(given) {
+		refused = there
+	}
+	if len(refused) == 0 {
+		return given, nil
+	}
+	if len(asked) == 1 {
+		return nil, errors.New(refused[0])
+	}
+	return nil, errors.New("nothing was moved:\n" + strings.Join(refused, "\n"))
+}
+
+func (w Workspace) itemToMove(d *draft, move ItemMove, asked ItemAsRead) (held records.Item, isThere bool, err error) {
+	held, err = findItem(d.project, ItemName{Number: asked.Number, Type: move.Type})
+	if err != nil {
+		return held, false, err
+	}
+	if err := broken(d.project, ofNumber(d.project, held.Number)); err != nil {
+		return held, false, err
+	}
+	number, misplaced := parsePlace(move.Iteration)
+	if misplaced == nil && held.Iteration == number {
+		return held, true, nil
+	}
+	if err := refuseIfClosed(held); err != nil {
+		return held, false, err
+	}
+	if move.Iteration == "" {
+		return held, false, ArgumentError{Before: "moving a " + held.Type + " needs ", Argument: "iteration"}
+	}
+	if misplaced != nil {
+		return held, false, misplaced
+	}
+	if err := refuseMove(d.project, held, number); err != nil {
+		return held, false, err
+	}
+	if err := w.refuseStale(d, held, asked.Version); err != nil {
+		return held, false, err
+	}
+	return held, false, refuseUnready(held, number)
 }
 
 func refuseMove(project records.Project, held records.Item, iteration int) error {
@@ -49,9 +143,6 @@ func refuseMove(project records.Project, held records.Item, iteration int) error
 	if held.Status != statusPending && !held.IsUnplanned() {
 		return fmt.Errorf("%s; only a pending %s changes iteration, because the work "+
 			"started on it belongs to the iteration it was started in", strings.TrimSpace(fmt.Sprintf("%s %d is in progress %s", held.Type, held.Number, whoHas(held))), held.Type)
-	}
-	if iteration == held.Iteration {
-		return fmt.Errorf("%s %d is already in %s", held.Type, held.Number, records.PlaceInWords(iteration))
 	}
 	if iteration == 0 && held.Priority == insanePriority {
 		return fmt.Errorf("%s %d is insane, and %s; give it another priority first", held.Type, held.Number, insaneIsPlanned)
@@ -84,6 +175,26 @@ func refuseInsane(held records.Item, priority string) error {
 
 func howToPlan(number int) string {
 	return fmt.Sprintf("put it in one first, with xp move --iteration <number> %d, or change_item_iteration", number)
+}
+
+// The one message of many names each in a line, after the place where they are now.
+func (d *draft) moveTogether(items []records.Item, iteration int) error {
+	var place string
+	var lines []string
+	for _, held := range items {
+		if err := d.edit(held.Path, records.SetField("updated_at", now())); err != nil {
+			return err
+		}
+		if err := d.moveTo(held, iteration); err != nil {
+			return err
+		}
+		about, line, _ := strings.Cut(d.change.Message, ": ")
+		place, lines = about, append(lines, line)
+	}
+	if len(lines) > 1 {
+		d.change.Message = fmt.Sprintf("%s: %d items moved together\n\n%s", place, len(lines), strings.Join(lines, "\n"))
+	}
+	return nil
 }
 
 // moveTo takes to the other iteration also what the draft has of the item, which is named as it was.

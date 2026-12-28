@@ -294,9 +294,13 @@ func argumentsSchema[In any]() *jsonschema.Schema {
 // No tool answers a deleted item, so the fields of a deletion are left out of what the tools advertise.
 func answerSchema[Out any]() *jsonschema.Schema {
 	schema := schemaOf[Out](nil)
-	if reflect.TypeFor[Out]() == reflect.TypeFor[core.Item]() {
-		delete(schema.Properties, "status_before_deletion")
-		delete(schema.Properties, "deleted_at")
+	ofItems := []*jsonschema.Schema{schema}
+	if others := schema.Properties["others"]; others != nil {
+		ofItems = append(ofItems, others.Items)
+	}
+	for _, one := range ofItems {
+		delete(one.Properties, "status_before_deletion")
+		delete(one.Properties, "deleted_at")
 	}
 	schema.Properties["reading_notices"] = schemaOf[[]string](nil)
 	schema.Properties["program_notices"] = schemaOf[[]string](nil)
@@ -635,7 +639,7 @@ type changeItemIterationArguments struct {
 	Iteration number `json:"iteration" jsonschema:"number of the open iteration it goes to, or backlog"`
 }
 
-func changeItemIteration(workspace core.Workspace, in changeItemIterationArguments) (core.Item, error) {
+func changeItemIteration(workspace core.Workspace, in changeItemIterationArguments) (core.Moved, error) {
 	return workspace.MoveItem(core.ItemMove{
 		Project: in.Project, Number: string(in.Number), Version: in.Version, Iteration: string(in.Iteration),
 	})

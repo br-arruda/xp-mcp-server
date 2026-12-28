@@ -45,6 +45,17 @@ var roles = map[string]func(core.Workspace, string) error{
 	},
 	"move 1": func(w core.Workspace, _ string) error { return moveBackAndForth(w, "1") },
 	"move 2": func(w core.Workspace, _ string) error { return moveBackAndForth(w, "2") },
+	"move many": func(w core.Workspace, _ string) error {
+		var asked []core.ItemAsRead
+		for _, number := range []string{"1", "2", "3"} {
+			item, err := w.ReadItem(core.ItemName{Number: number})
+			if err != nil {
+				return err
+			}
+			asked = append(asked, core.ItemAsRead{Number: number, Version: item.Version})
+		}
+		return errorOf(w.MoveItem(core.ItemMove{Number: "1", Version: asked[0].Version, Others: asked[1:], Iteration: "2"}))
+	},
 	"close": func(w core.Workspace, _ string) error {
 		return errorOf(w.CloseIteration(core.IterationClosing{Number: "1"}))
 	},

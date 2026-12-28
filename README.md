@@ -155,6 +155,8 @@ $ xp edit --needs-refinement=false --acceptance-criteria "- The session ends wit
 
 The backlog, the lists and `xp show` write `[Refine]` before its title, and `--output` has it apart, in `needs_refinement`. It may be the next to take: `xp backlog` then says that what comes is the refinement, and not the code.
 
+To plan is to move many at once, as in `xp move --iteration 2 3 4`, in one commit. When one of them cannot move, none does, and `xp` says which and why; one that is already there stays.
+
 `xp` gives the numbers, one sequence for stories, spikes and bugs. The priorities are `insane`, `high`, `normal`, `low` and `lowest`. The order is computed from what is in progress, the priority and what each item depends on, with what is `insane` before everything else, whatever its iteration, and then the open bugs. The other priorities order only the items inside one iteration. What is in the backlog is never the next to take, and what is `insane` is never there.
 
 ## Where the records are
