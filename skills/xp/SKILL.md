@@ -28,7 +28,7 @@ When the user names a specific activity, do that one. Do not replace a local req
 | Work in progress with enough context | Resume it at the point it stopped |
 | Problem, user or expected result still undefined | [references/vision.md](references/vision.md) |
 | Open technical decision that affects the next change | [references/architecture.md](references/architecture.md); [references/frontend.md](references/frontend.md) when it is about how to use the frontend framework |
-| Idea, problem or change without scope or acceptance; `next_is_refinement` in `read_backlog` | [references/refinement.md](references/refinement.md) |
+| Idea, problem or change without scope or acceptance; `next_is_refinement` in `read_backlog`; an item with `needs_refinement` | [references/refinement.md](references/refinement.md) |
 | Stories without acceptance, breakdown or priority; no `next`, and items under `unplanned`; an iteration or an item to break | [references/planning-game.md](references/planning-game.md) |
 | A decision or an estimate depends on something nobody checked | [references/spike.md](references/spike.md) |
 | A reported defect, a story ready, an authorized technical change, or a new idea in the middle of the work | [references/code.md](references/code.md) |

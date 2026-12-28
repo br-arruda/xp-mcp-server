@@ -11,7 +11,7 @@ What follows the call is the idea, in the words of the person. Write it down and
 
 The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, a defect is `normal`, and for any other idea choose `normal` or `low`, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says.
 
-The priority says whether the item goes to an iteration or to the backlog: "Where an item goes" in [records.md](../xp/references/records.md).
+The priority says where the item goes: `insane` to the open iteration, always, and with none open to a new one; `low` and `lowest` to the backlog, with no `iteration`; `high` and `normal` where the context says, an open iteration when the idea serves its purpose or cannot wait for the next planning, otherwise the backlog. A defect that is not `low` or `lowest` goes to the iteration being worked on. When no iteration is open, all but what is `insane` goes to the backlog.
 
 ## Before writing
 

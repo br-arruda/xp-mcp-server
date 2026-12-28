@@ -61,7 +61,7 @@ An ADR is one decision, with one set of alternatives and one of consequences. A 
 
 Test the draft, and correct what fails:
 
-- Is each alternative an answer to that question? One that answers how to build the model that won is not.
+- Is each alternative an answer to the question of the ADR? One that answers how to build the model that won is not.
 - For each sentence of the decision: would the decision be another if it said something else? If not, it is implementation, or a restriction, which goes to the consequences.
 
 ```markdown

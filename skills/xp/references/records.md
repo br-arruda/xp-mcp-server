@@ -62,11 +62,11 @@ A tool that changes what an item says, a text or the settings takes the `version
 ## Writing
 
 - **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an item of a list, and gets a box. One that only the user can validate starts with `(client)`. `tags` is a list of words to find the item by, as labels on GitHub, and to group the ones of one purpose.
-- **Where an item goes.** One that the user wants done now goes to an open iteration. Any other goes by its priority:
+- **Where an item goes.** One that the user wants done now goes to an open iteration or, with none, to a new one. Any other goes by its priority:
   - `insane`: always to an open iteration, because only it jumps the queue. With none open, create one.
   - `high` and `normal`: you decide by the context, an open iteration when the item serves its purpose or cannot wait for the next planning, otherwise the backlog, with no `iteration`. A bug goes to the iteration being worked on.
   - `low` and `lowest`: to the backlog, where not even a bug is the next to take: tell the user.
-  - Of several open iterations, take the one in progress, or else the first by number. With none, all but what is `insane` waits in the backlog until there is one.
+  - Of several open iterations, take the one in progress, or else the first by number. With none, any other waits in the backlog until there is one.
 - **Order.** It comes from the status, `priority` (`insane`, `high`, `normal`, `low`, `lowest`) and `depends_on`, the numbers of what has to be done before, in any iteration. An `insane` item that can be taken is always the next, whatever its iteration, and then come the bugs; the other priorities order only inside the iteration. Propose a priority with its reason; set or change one only with the user's yes.
 - **Needing refinement.** `needs_refinement` marks an item still to be thought through with the user, in the backlog or in an iteration: a title is enough, and it does not start. Never write `[Refine]` in a title.
 - **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the next write commits and sends it, so its `.gitignore` comes first ([spike.md](spike.md)). With `repository`, in a folder of the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.

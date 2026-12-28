@@ -47,7 +47,7 @@ A reported defect is a bug in the records, also in the middle of another item ("
 
 ## The next item
 
-Take the item that `next` of `read_backlog` names, or the one the user names, which goes to an iteration first ("Where an item goes" in [records.md](records.md)). Present its number, title, acceptance criteria and points, set it to `in_progress` when it is pending, and run one TDD cycle per behaviour. The review and the end are in "On the way back" in [navigator.md](navigator.md); show the progress of the iteration. New scope in the middle of the way becomes a new story; come back to the focus.
+Take the item that `next` of `read_backlog` names, or the one the user names; one in the backlog goes to an iteration first ("Where an item goes" in [records.md](records.md)). Present its number, title, acceptance criteria and points, set it to `in_progress` when it is pending, and run one TDD cycle per behaviour. The review and the end are in "On the way back" in [navigator.md](navigator.md); show the progress of the iteration. New scope in the middle of the way becomes a new story; come back to the focus.
 
 ## A new idea in the middle of the work
 
