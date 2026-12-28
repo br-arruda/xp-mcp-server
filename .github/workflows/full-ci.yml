@@ -65,28 +65,35 @@ jobs:
             exit 0
           }
           let started = try {
-            let head = ask $"pulls/($env.PULL_REQUEST)" | get head.sha
+            let head = ask $"pulls/($env.PULL_REQUEST)" | get head
             mut run = {}
             # GitHub runs again no job of a run that did not end.
             for turn in 0..120 {
               if $turn > 0 { sleep 30sec }
-              let found = ask $"actions/workflows/ci.yml/runs?event=pull_request&head_sha=($head)&per_page=1"
-              if ($found.workflow_runs | is-empty) {
-                error make {msg: $"there is no run of the CI for ($head)"}
+              let found = ask $"actions/workflows/ci.yml/runs?event=pull_request&head_sha=($head.sha)&per_page=100"
+              # Another pull request may have the same commit.
+              let own = $found.workflow_runs
+                | where head_branch == $head.ref and $it.head_repository?.full_name? == $head.repo.full_name
+              if ($own | is-empty) {
+                error make {msg: $"there is no run of the CI for ($head.sha)"}
               }
-              $run = $found.workflow_runs.0
+              $run = $own.0
               if 'action_required' in [$run.status $run.conclusion] {
-                error make {msg: $"[the run]\(($run.html_url)) for ($head) waits for approval. Approve it, and then ask again"}
+                error make {msg: $"[the run]\(($run.html_url)) for ($head.sha) waits for approval. Approve it, and then ask again"}
               }
               if $run.status == 'completed' { break }
+              if $run.run_attempt > 1 {
+                answer $"The full CI already runs for ($head.sha): ($run.html_url)"
+                exit 0
+              }
             }
             if $run.status != 'completed' {
-              error make {msg: $"[the run]\(($run.html_url)) for ($head) did not end in an hour. Ask again when it does"}
+              error make {msg: $"[the run]\(($run.html_url)) for ($head.sha) did not end in an hour. Ask again when it does"}
             }
             let jobs = ask $"actions/runs/($run.id)/jobs?per_page=100"
             let full = $jobs.jobs | where name == full | first
             gh api --silent --method POST $"repos/($env.GITHUB_REPOSITORY)/actions/jobs/($full.id)/rerun"
-            {commit: $head, url: $run.html_url}
+            {commit: $head.sha, url: $run.html_url}
           } catch {|failed|
             let log = $"($env.GITHUB_SERVER_URL)/($env.GITHUB_REPOSITORY)/actions/runs/($env.GITHUB_RUN_ID)"
             answer $"The full CI did not start: ($failed.msg). What was tried is in [the log]\(($log))."

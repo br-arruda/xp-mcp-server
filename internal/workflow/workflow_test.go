@@ -13,6 +13,7 @@ import (
 )
 
 type workflow struct {
+	On          map[string]any
 	Permissions map[string]string
 	Env         map[string]string
 	Jobs        map[string]struct {

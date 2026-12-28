@@ -61,6 +61,42 @@ func TestOnlyTheWholeCIReportsTheNamesThatMasterRequires(t *testing.T) {
 	}
 }
 
+func TestTheAnalysisFailsWithoutWhatItWaitsFor(t *testing.T) {
+	var condition string
+	for _, step := range read(t, "ci.yml").Jobs["sonarqube"].Steps {
+		if step.Name == "Fail when a job that it waits for did not pass" {
+			condition = strings.TrimSuffix(strings.TrimPrefix(step.If, "${{"), "}}")
+		}
+	}
+	for name, test := range map[string]struct {
+		full, all, check, windows, macos string
+		fails                            bool
+	}{
+		"Linux alone passed":              {"success", "false", "success", "skipped", "skipped", false},
+		"Linux alone, and check failed":   {"success", "false", "failure", "skipped", "skipped", true},
+		"full failed":                     {"failure", "", "success", "skipped", "skipped", true},
+		"everything passed":               {"success", "true", "success", "success", "success", false},
+		"everything, and check failed":    {"success", "true", "failure", "success", "success", true},
+		"everything, and Windows failed":  {"success", "true", "success", "failure", "success", true},
+		"everything, and macOS cancelled": {"success", "true", "success", "success", "cancelled", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Nushell compares and groups as GitHub does, with other words for the operators.
+			said, err := runScript(t, t.TempDir(), "print ("+strings.NewReplacer(
+				"\n", " ", "always()", "true", "&&", "and", "||", "or",
+				"needs.full.outputs.all", "'"+test.all+"'",
+				"needs.full.result", "'"+test.full+"'",
+				"needs.check.result", "'"+test.check+"'",
+				"needs.windows.result", "'"+test.windows+"'",
+				"needs.macos.result", "'"+test.macos+"'",
+			).Replace(condition)+")")
+			if got, want := strings.TrimSpace(said), fmt.Sprint(test.fails); err != nil || got != want {
+				t.Errorf("the job fails: %s, want %s (%v)", got, want, err)
+			}
+		})
+	}
+}
+
 func TestTheAnalysisWithLinuxAlonePassesOverTheCodeThatLinuxDoesNotCompile(t *testing.T) {
 	var args string
 	for _, step := range read(t, "ci.yml").Jobs["sonarqube"].Steps {
@@ -90,6 +126,12 @@ func TestTheAnalysisWithLinuxAlonePassesOverTheCodeThatLinuxDoesNotCompile(t *te
 	}
 	if files == 0 {
 		t.Error("go names no file that Linux does not compile")
+	}
+}
+
+func TestOnlyANewCommentStartsTheWorkflowOfTheComment(t *testing.T) {
+	if got, want := fmt.Sprint(read(t, "full-ci.yml").On), "map[issue_comment:map[types:[created]]]"; got != want {
+		t.Errorf("the workflow starts on %s, want %s", got, want)
 	}
 }
 
@@ -133,15 +175,25 @@ func TestTheWholeCIIsAskedForInAComment(t *testing.T) {
 	const repository = "repos/example/sample/"
 	const rerun = "gh " + repository + "actions/jobs/7/rerun"
 	type answers map[string][]any
-	runs := func(status, conclusion string) any {
-		return map[string]any{"workflow_runs": []any{map[string]any{
-			"id": 5, "status": status, "conclusion": conclusion, "html_url": "https://example.com/runs/5",
-		}}}
+	run := func(id, attempt int, owner, branch, status, conclusion string) any {
+		return map[string]any{
+			"id": id, "run_attempt": attempt, "status": status, "conclusion": conclusion,
+			"head_branch": branch, "head_repository": map[string]any{"full_name": owner + "/sample"},
+			"html_url": fmt.Sprintf("https://example.com/runs/%d", id),
+		}
+	}
+	list := func(of ...any) any { return map[string]any{"workflow_runs": append([]any{}, of...)} }
+	runs := func(status, conclusion string) any { return list(run(5, 1, "fork", "feature-a", status, conclusion)) }
+	others := []any{
+		run(8, 1, "other", "feature-a", "completed", "success"), run(9, 1, "fork", "feature-b", "completed", "success"),
+		map[string]any{"id": 10, "head_branch": "feature-a", "head_repository": nil},
 	}
 	with := func(of ...any) answers {
 		return answers{
-			repository + "pulls/3": {map[string]any{"head": map[string]any{"sha": "abc"}}},
-			repository + "actions/workflows/ci.yml/runs?event=pull_request&head_sha=abc&per_page=1": of,
+			repository + "pulls/3": {map[string]any{"head": map[string]any{
+				"sha": "abc", "ref": "feature-a", "repo": map[string]any{"full_name": "fork/sample"},
+			}}},
+			repository + "actions/workflows/ci.yml/runs?event=pull_request&head_sha=abc&per_page=100": of,
 			repository + "actions/runs/5/jobs?per_page=100": {map[string]any{"jobs": []any{
 				map[string]any{"id": 6, "name": "check"}, map[string]any{"id": 7, "name": "full"},
 			}}},
@@ -166,7 +218,11 @@ func TestTheWholeCIIsAskedForInAComment(t *testing.T) {
 		"who has a part of an owner's name": {"run full CI", "own", ended, false, false, 0, "Only a code owner"},
 		"who is only in a comment of it":    {"run full CI", "former", ended, false, false, 0, "Only a code owner"},
 		"a comment that says more":          {"please run full CI", "owner", ended, false, false, 0, ""},
-		"no run":                            {"run full CI", "owner", with(map[string]any{"workflow_runs": []any{}}), true, false, 0, "no run"},
+		"no run":                            {"run full CI", "owner", with(list()), true, false, 0, "no run"},
+		"other pull requests of the commit": {"run full CI", "owner", with(list(append(others, run(5, 1, "fork", "feature-a", "completed", "success"))...)), false, true, 0, "https://example.com/runs/5"},
+		"only others have the commit":       {"run full CI", "owner", with(list(others...)), true, false, 0, "no run"},
+		"it already runs":                   {"run full CI", "owner", with(list(run(5, 2, "fork", "feature-a", "in_progress", ""))), false, false, 0, "already runs for abc: https://example.com/runs/5"},
+		"it ended a second time":            {"run full CI", "owner", with(list(run(5, 2, "fork", "feature-a", "completed", "failure"))), false, true, 0, "https://example.com/runs/5"},
 		"a run that waits for approval":     {"run full CI", "owner", with(runs("completed", "action_required")), true, false, 0, "approv"},
 		"a run that never ends":             {"run full CI", "owner", with(runs("in_progress", "")), true, false, 120, "did not end"},
 		"GitHub refuses to run it again":    {"run full CI", "owner", refused, true, true, 0, "did not start"},
