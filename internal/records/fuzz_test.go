@@ -105,7 +105,7 @@ func FuzzTheSectionsOfARecord(f *testing.F) {
 	project := sampleProject(f)
 	const file = "sample/it06/S066.md"
 	for _, text := range []string{"It is done.", "- One\n- [x] (client, 2026-12-17) Two\n", "[ ] One\n[x] Two", "```\n## Not a section\n```", "### Below\n\ntext", "<!-- a\n\n## b\n-->",
-		"- One\n-\t\tThe token is refused", " *\t   One\n   more", "1.\n\t\t  The rest", "1.\n\t1.\n\t  The rest",
+		"- One\n-\t\tThe token is refused", " *\t   One\n   more", "1.\n\t\t  The rest", "1.\n\t1.\n\t  The rest", "-\rOne -\t\tTwo", "\t-\t-\rOne -\rTwo",
 		"- One\n  - [ ] Two\n  - [x] Three\n- [x] Four", "[ ]\nOne\n[x]\n(client) Two", "-     [ ] One\nMore:\n  - [ ] Two"} {
 		f.Add([]byte(storyFile), text)
 		f.Add([]byte(storyByHand), text)

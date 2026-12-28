@@ -213,12 +213,18 @@ func criteriaOf(section string) []Criterion {
 
 // startOf answers the place of the blanks before the text of an item, and what a write puts in place of them where they
 // make the text code: a box after them would be code too, and no box when it is read again. After a tab, the place of
-// the text that the parser answers may be inside it, so it is looked for in the lines.
+// the text that the parser answers may be inside it, so it is looked for in the lines, and that of a block of code may be
+// after its first line.
 func startOf(item ast.Node, source []byte) Criterion {
 	line := bytes.LastIndexByte(source[:item.Pos()], '\n') + 1
 	c := Criterion{start: line + len(markerOfItem.Find(source[line:])), before: " "}
-	if beside, _, hasMore := bytes.Cut(source[c.start:], []byte("\n")); hasMore && len(bytes.Trim(beside, " \t\r\f\v")) == 0 {
-		c.start += len(beside) + 1
+	first := item.FirstChild()
+	place := first.Pos()
+	if first.Kind() == ast.KindCodeBlock {
+		place = first.Lines().At(0).Start
+	}
+	if beside := bytes.IndexByte(source[c.start:], '\n'); beside >= 0 && place > c.start+beside {
+		c.start += beside + 1
 		if item, isItem := item.(*ast.ListItem); isItem {
 			c.before = strings.Repeat(" ", item.Offset)
 		}

@@ -1,11 +1,14 @@
 package records_test
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
@@ -184,16 +187,16 @@ func checkTheCriteriaStay(t *testing.T, given string) {
 	}
 }
 
-var startsAsAList = regexp.MustCompile(`^(?:[ \t\r]*\n)*[ \t]*-(?:[ \t\r\n]|$)`)
-
 func isMadeAList(given, written string) bool {
-	return strings.HasPrefix(written, "- ") && !startsAsAList.MatchString(given)
+	first := goldmark.DefaultParser().Parse(text.NewReader([]byte(given))).FirstChild()
+	return strings.HasPrefix(written, "- ") && (first == nil || first.Kind() != ast.KindList)
 }
 
 func TestToWriteTheBoxesOrToMarkOneChangesNoOtherCriterion(t *testing.T) {
 	for given, count := range map[string]int{
 		"[ ]\nOne\n[ ]\nTwo": 2, "[x] One\n[ ]\nTwo\n[x] Three": 3, "[ ]\nOne\n[ ]\n(client) Two": 2, "[x]  \n[x] Two": 1, "[ ]\n\nOne\n[x]\n# Two": 2,
 		"-     [ ] One\nMore:\n  - [ ] Two": 2, "-     One\nMore:\n  - Two": 2, "- One\n  ===\n- Two": 2, "- [ ]\n  # One": 1, "- <b>\n  One": 1,
+		"1.  \t\v\n\tF.\nre": 1, "- \f\n  One": 1, "-  \u00a0\n   One": 1, "-\t  1\n  ": 1, "-\t  1\n  - Two": 1,
 	} {
 		if all := (records.Item{AcceptanceCriteria: given}).Criteria(); len(all) != count {
 			t.Errorf("%q is read as %+v, want %d criteria", given, all, count)

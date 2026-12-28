@@ -290,6 +290,10 @@ func TestAChangeKeepsTheCommentsBelowABlockOfText(t *testing.T) {
 		if want := "---\ntitle: a\n" + want + "priority: low\n---\n"; got != want {
 			t.Errorf("%q with another origin is %q, want %q", before, got, want)
 		}
+		without := strings.NewReplacer("origin: new\n", "", "origin:\n new\n", "").Replace("---\ntitle: a\n" + want + "priority: low\n---\n")
+		if got := change(t, "sample/backlog/S067.md", before, records.RemoveField("origin")); got != without {
+			t.Errorf("%q with no origin is %q, want %q", before, got, without)
+		}
 	}
 }
 
