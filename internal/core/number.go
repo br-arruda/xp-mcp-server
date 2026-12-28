@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -39,7 +40,25 @@ func parseItemNumbers(given []string) ([]int, error) {
 	return numbers, nil
 }
 
+// parsePlace takes the number of an iteration, or the backlog, which has none and is 0.
+func parsePlace(given string) (int, error) {
+	if given == records.Backlog {
+		return 0, nil
+	}
+	number, err := parseIterationNumber(given)
+	if err != nil {
+		return 0, fmt.Errorf("%w, or %s", err, records.Backlog)
+	}
+	if number == 0 {
+		return 0, errors.New("iteration 0 does not exist; the first is 1")
+	}
+	return number, nil
+}
+
 func parseIterationNumber(given string) (int, error) {
+	if given == records.Backlog {
+		return 0, errors.New(`the backlog is not an iteration; "xp list items --iteration backlog" has what is in it`)
+	}
 	found := iterationNumber.FindStringSubmatch(given)
 	if found == nil {
 		return 0, fmt.Errorf("%q is not the number of an iteration; give a number such as 6 or it06", given)

@@ -66,6 +66,12 @@ func judgementOf(project records.Project) judgement {
 			}
 		}
 	}
+	for _, item := range project.Backlog {
+		j.items[item.Number] = item
+		if item.IsOpen() {
+			j.open = append(j.open, item.Number)
+		}
+	}
 	slices.Sort(j.open)
 	needs := map[int][]int{}
 	for _, number := range j.open {
@@ -131,9 +137,9 @@ func (j *judgement) insteadOf(deleted records.Item) string {
 }
 
 func (j *judgement) judgeOrder(item, needed records.Item) {
-	if needed.Iteration > item.Iteration {
-		j.propose([]int{item.Number, needed.Number}, "%d is in iteration %d, but depends on %d, which is in iteration %d; %stake %d out of what %d depends on",
-			item.Number, item.Iteration, needed.Number, needed.Iteration, movesBetween(item, needed), needed.Number, item.Number)
+	if !item.IsUnplanned() && (needed.IsUnplanned() || needed.Iteration > item.Iteration) {
+		j.propose([]int{item.Number, needed.Number}, "%d is in iteration %d, but depends on %d, which is in %s; %stake %d out of what %d depends on",
+			item.Number, item.Iteration, needed.Number, records.PlaceInWords(needed.Iteration), movesBetween(item, needed), needed.Number, item.Number)
 	}
 	if item.Status == statusInProgress {
 		j.propose([]int{item.Number, needed.Number}, "%d is in progress, but depends on %d, which is not done; finish %d first, or take it out of what %d depends on",
@@ -141,11 +147,11 @@ func (j *judgement) judgeOrder(item, needed records.Item) {
 	}
 }
 
-// Only what is pending changes iteration.
+// Only what is pending changes iteration, and what is insane is always in one.
 func movesBetween(item, needed records.Item) string {
 	var moves string
-	if item.Status == statusPending {
-		moves = fmt.Sprintf("move %d to iteration %d, ", item.Number, needed.Iteration)
+	if item.Status == statusPending && (!needed.IsUnplanned() || item.Priority != insanePriority) {
+		moves = fmt.Sprintf("move %d to %s, ", item.Number, records.PlaceInWords(needed.Iteration))
 	}
 	if needed.Status == statusPending {
 		moves += fmt.Sprintf("move %d to iteration %d, ", needed.Number, item.Iteration)
@@ -160,7 +166,7 @@ func movesBetween(item, needed records.Item) string {
 // comes before all that is not insane.
 func (j *judgement) judgeStay(item records.Item) {
 	isNeeded := slices.ContainsFunc(j.open, func(other int) bool { return j.waits[other][item.Number] })
-	if item.Type != bugType && slices.Contains([]string{lowPriority, lowestPriority}, priorityOf(item)) && item.Status == statusPending && !isNeeded {
+	if !item.IsUnplanned() && item.Type != bugType && slices.Contains([]string{lowPriority, lowestPriority}, priorityOf(item)) && item.Status == statusPending && !isNeeded {
 		j.propose([]int{item.Number}, "%d is %s, and nothing open depends on it; it may leave iteration %d", item.Number, priorityOf(item), item.Iteration)
 	}
 }

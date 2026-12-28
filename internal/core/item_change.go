@@ -38,6 +38,11 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		if err != nil {
 			return err
 		}
+		if priority, _ := fields["priority"].(string); priority != "" {
+			if err := refuseInsane(held, priority); err != nil {
+				return err
+			}
+		}
 		at := now()
 		edits, err := editsOf(d.project, held, fields, at)
 		if err != nil {

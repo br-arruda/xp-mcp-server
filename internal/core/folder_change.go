@@ -275,6 +275,11 @@ func (f *folderDraft) changeItem(edit itemEdit) error {
 		return err
 	}
 	if content != f.was[edit.read] {
+		if !edit.moved() {
+			if err := f.refuse(edit.saved, byTheRules(refuseInsane(held, f.project.ItemWith(held, []byte(content.Text)).Priority))); err != nil {
+				return err
+			}
+		}
 		record.Changed = whatChanged(f.project, held.Path, []byte(f.was[edit.read].Text), []byte(content.Text))
 		f.says(held.Path, record.Changed+" changed")
 		if err := f.refuse(edit.saved, f.workspace.writeContent(f.draft, held, []byte(f.was[edit.read].Text), []byte(content.Text))); err != nil {
@@ -334,7 +339,12 @@ func (f *folderDraft) move(held records.Item, edit itemEdit) (iteration int, err
 	if err != nil {
 		return 0, err
 	}
-	if err := refuseMove(f.project, held, iteration); err != nil {
+	saved := f.project.ItemWith(held, []byte(f.is[edit.saved].Text))
+	saved.Status = held.Status
+	if err := refuseMove(f.project, saved, iteration); err != nil {
+		return 0, byTheRules(err)
+	}
+	if err := refuseUnready(saved, iteration); err != nil {
 		return 0, byTheRules(err)
 	}
 	// What the person saved, when it changed too, is already in the draft.
@@ -349,7 +359,7 @@ func (f *folderDraft) move(held records.Item, edit itemEdit) (iteration int, err
 
 func iterationOf(file string) (int, error) {
 	iteration, _ := records.Place(file)
-	return parseIterationNumber(iteration)
+	return parsePlace(iteration)
 }
 
 func (f *folderDraft) create(files []string) error {
@@ -387,7 +397,7 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	if err != nil {
 		return EditedRecord{}, err
 	}
-	if _, err := findOpenIteration(f.project, iteration, onlyToAnOpenIteration); err != nil {
+	if err := refuseNotOpen(f.project, iteration); err != nil {
 		return EditedRecord{}, byTheRules(err)
 	}
 	itemType := storyType
@@ -408,6 +418,9 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 		return EditedRecord{}, refused
 	}
 	written := f.project.ItemWith(item, content)
+	if written.IsUnplanned() && written.Priority == insanePriority {
+		return EditedRecord{}, NotAccepted{{Text: insaneIsPlanned + "; save it in the folder of one"}}
+	}
 	if err := f.refuseNoPermalink(records.Item{}, written, f.is[file].Text); err != nil {
 		return EditedRecord{}, err
 	}

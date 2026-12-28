@@ -9,7 +9,8 @@ import (
 
 // NewItem holds what a story, a spike or a bug is created with; the number is given by xp.
 type NewItem struct {
-	Project   string
+	Project string
+	// A number, or the backlog, where it goes also with none.
 	Iteration string
 	Title     string
 	Points    int
@@ -46,20 +47,27 @@ func (m MissingField) Error() string {
 
 const neededEvidence = ": what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected"
 
+const insaneIsPlanned = "an insane item is always in an iteration"
+
 type neededField struct{ field, value, about string }
+
+func (n NewItem) isPlanned() bool { return n.Iteration != "" && n.Iteration != records.Backlog }
 
 func (n NewItem) missing(itemType string) []MissingField {
 	needed := []neededField{{"title", n.Title, ""}}
-	switch itemType {
-	case storyType:
+	switch {
+	case !n.isPlanned():
+		if n.Priority == insanePriority {
+			needed = append(needed, neededField{"iteration", "", ": " + insaneIsPlanned})
+		}
+	case itemType == storyType:
 		needed = append(needed, neededField{criteriaField, n.AcceptanceCriteria, ""})
-	case spikeType:
+	case itemType == spikeType:
 		needed = append(needed, neededField{uncertaintiesField, n.Uncertainties, ""},
 			neededField{"time_box", n.TimeBox, ""})
-	case bugType:
+	case itemType == bugType:
 		needed = append(needed, neededField{evidenceField, strings.TrimSpace(n.Evidence), neededEvidence})
 	}
-	needed = append(needed, neededField{"iteration", n.Iteration, ""})
 	var missing []MissingField
 	for _, one := range needed {
 		if one.value == "" {
@@ -88,8 +96,10 @@ func (n NewItem) numbers(itemType string) (iteration int, dependsOn []int, err e
 			return 0, nil, err
 		}
 	}
-	if iteration, err = parseIterationNumber(n.Iteration); err != nil {
-		return 0, nil, err
+	if n.Iteration != "" {
+		if iteration, err = parsePlace(n.Iteration); err != nil {
+			return 0, nil, err
+		}
 	}
 	dependsOn, err = parseItemNumbers(n.DependsOn)
 	return iteration, dependsOn, err
@@ -100,7 +110,7 @@ func (n NewItem) file(project records.Project, itemType string) (file records.Fi
 	if err != nil {
 		return records.File{}, err
 	}
-	if _, err := findOpenIteration(project, iteration, onlyToAnOpenIteration); err != nil {
+	if err := refuseNotOpen(project, iteration); err != nil {
 		return records.File{}, err
 	}
 	tags, err := records.Tags(n.Tags)

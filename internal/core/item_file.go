@@ -72,6 +72,9 @@ func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
 			return fmt.Errorf("%s %d changed since it was read, and nothing was changed; this is %s now:\n%s",
 				held.Type, held.Number, w.pathOf(held.Path), strings.TrimSuffix(string(current), "\n"))
 		}
+		if err := refuseInsane(held, d.project.ItemWith(held, []byte(change.Content)).Priority); err != nil {
+			return byTheRules(err)
+		}
 		d.says(held.Path, whatChanged(d.project, held.Path, current, []byte(change.Content))+" changed")
 		return w.writeContent(d, held, current, []byte(change.Content))
 	})

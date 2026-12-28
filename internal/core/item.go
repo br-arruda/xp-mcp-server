@@ -17,9 +17,10 @@ const StoryPointScale = "1, 2, 3, 5, 8, 13 or 21"
 var StoryPoints = []int{1, 2, 3, 5, 8, 13, 21}
 
 type Item struct {
-	Number    int      `json:"number"`
-	Type      string   `json:"type"`
-	Iteration int      `json:"iteration"`
+	Number int    `json:"number"`
+	Type   string `json:"type"`
+	// Nothing in the backlog, and so in every answer.
+	Iteration int      `json:"iteration,omitempty"`
 	Title     string   `json:"title"`
 	Status    string   `json:"status"`
 	Priority  string   `json:"priority,omitempty"`

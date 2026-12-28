@@ -131,7 +131,7 @@ func placesOfDeleted(project records.Project) []string {
 	return places
 }
 
-// placeOf answers what is the item in its iteration: its file, or the folder of a spike.
+// placeOf answers what is the item in its iteration or in the backlog: its file, or the folder of a spike.
 func placeOf(file string) string {
 	return path.Join(strings.SplitN(file, "/", 4)[:3]...)
 }
@@ -212,7 +212,7 @@ func (f Folder) isRecord(saved map[string]File, file string) bool {
 	iteration, _ := records.Place(file)
 	label, _, _ := strings.Cut(file, "/")
 	itsFile := path.Join(label, iteration, "iteration.md")
-	if records.RecordOf(itsFile) == "" || file == itsFile {
+	if file == itsFile || iteration != records.Backlog && records.RecordOf(itsFile) == "" {
 		return file == itsFile
 	}
 	place, itemFile := placeOf(file), file
@@ -242,7 +242,7 @@ type itemEdit struct{ read, saved string }
 
 func (e itemEdit) moved() bool { return e.read != "" && e.saved != "" && e.read != e.saved }
 
-// itemEditsOf takes the files by their whole paths. A file that left its iteration and is in another is one item that
+// itemEditsOf takes the files by their whole paths. A file that left its iteration and is in another place is one item that
 // moved.
 func itemEditsOf(read, saved map[string]File) []itemEdit {
 	var edits []itemEdit

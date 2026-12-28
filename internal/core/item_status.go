@@ -164,6 +164,10 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 	if err := refuseIfClosed(item); err != nil {
 		return err
 	}
+	if item.IsUnplanned() && (change.Status == statusInProgress || change.Status == statusDone) {
+		only := map[string]string{statusInProgress: "starts", statusDone: "is concluded"}[change.Status]
+		return fmt.Errorf("%s %d is in the backlog, and it %s only in an iteration; %s", item.Type, item.Number, only, howToPlan(item.Number))
+	}
 	if item.Status == statusInProgress && change.Status == statusInProgress {
 		if who := whoHas(item); who != "" && !change.TakeOver {
 			return AlreadyInProgress{fmt.Sprintf("%s %d is already in progress %s; %s", item.Type, item.Number, who, howToTakeOver(item.Number))}

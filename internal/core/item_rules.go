@@ -2,7 +2,6 @@ package core
 
 import (
 	"cmp"
-	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
@@ -27,13 +26,10 @@ func (w Workspace) RulesOfNew(itemType, project string) (rules ItemRules, err er
 			_, err := findOpenIteration(project, held.Number, "")
 			return err == nil
 		})
-		if open < 0 {
-			return fmt.Errorf("there is no open iteration in project %q; create one first, with xp create iteration <title>", project.Label)
+		rules = ItemRules{w, itemType, project, NewItem{Title: "x", TimeBox: "x", AcceptanceCriteria: "x", Evidence: "x", Uncertainties: "x"}}
+		if open >= 0 {
+			rules.accepted.Iteration = strconv.Itoa(project.Iterations[open].Number)
 		}
-		rules = ItemRules{w, itemType, project, NewItem{
-			Iteration: strconv.Itoa(project.Iterations[open].Number), Title: "x", TimeBox: "x",
-			AcceptanceCriteria: "x", Evidence: "x", Uncertainties: "x",
-		}}
 		_, err := rules.Preview(rules.accepted)
 		return err
 	})
@@ -46,14 +42,12 @@ func (r ItemRules) Project() string { return r.project.Label }
 // UsedTags answers the tags that the items of the project have, in alphabetical order, whatever the accents.
 func (r ItemRules) UsedTags() []string {
 	used := map[string]bool{}
-	for _, iteration := range r.project.Iterations {
-		for _, item := range iteration.Items {
-			if item.Status == statusDeleted {
-				continue
-			}
-			for _, tag := range item.Tags {
-				used[tag] = true
-			}
+	for _, item := range allItems(r.project) {
+		if item.Status == statusDeleted {
+			continue
+		}
+		for _, tag := range item.Tags {
+			used[tag] = true
 		}
 	}
 	return slices.SortedFunc(maps.Keys(used), func(a, b string) int { return cmp.Or(cmp.Compare(fold(a), fold(b)), cmp.Compare(a, b)) })

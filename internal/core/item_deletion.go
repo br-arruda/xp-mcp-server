@@ -52,6 +52,9 @@ func checkRecovery(project records.Project, item records.Item, status string) er
 			`"xp status" changes its status after the recovery, under the usual rules`,
 			item.Type, item.Number, item.StatusBeforeDeletion, item.StatusBeforeDeletion)
 	}
+	if item.IsUnplanned() {
+		return nil
+	}
 	switch status {
 	case statusDiscarded:
 		iteration, err := findIteration(project, item.Iteration)
@@ -74,7 +77,7 @@ type DeletedItems struct {
 type DeletedItem struct {
 	Type                 string `json:"type"`
 	Number               int    `json:"number"`
-	Iteration            int    `json:"iteration"`
+	Iteration            int    `json:"iteration,omitempty"`
 	Title                string `json:"title"`
 	StatusBeforeDeletion string `json:"status_before_deletion"`
 	DeletedAt            string `json:"deleted_at"`

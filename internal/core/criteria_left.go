@@ -21,7 +21,7 @@ type ItemWithCriteria struct {
 	Number    int    `json:"number"`
 	Type      string `json:"type"`
 	Title     string `json:"title"`
-	Iteration int    `json:"iteration"`
+	Iteration int    `json:"iteration,omitempty"`
 	Priority  string `json:"priority"`
 	Status    string `json:"status"`
 	Blocked   string `json:"blocked,omitempty"`
@@ -72,19 +72,18 @@ func (w Workspace) ReadCriteriaLeft(filter CriteriaFilter) (CriteriaLeft, error)
 }
 
 func (f CriteriaFilter) choose(project records.Project) ([]records.Item, error) {
-	iterations := slices.DeleteFunc(slices.Clone(project.Iterations), func(iteration records.Iteration) bool {
-		return f.Item == "" && iteration.Status == statusClosed
-	})
-	if f.Iteration != "" {
-		number, err := parseIterationNumber(f.Iteration)
-		if err != nil {
-			return nil, err
+	plan := planOf(project)
+	items, err := plan.itemsIn(project, f.Iteration)
+	if err != nil {
+		return nil, err
+	}
+	if f.Iteration == "" && f.Item == "" {
+		items = nil
+		for _, iteration := range project.Iterations {
+			if iteration.Status != statusClosed {
+				items = append(items, plan.inOrder(iteration.Items)...)
+			}
 		}
-		only, err := findIteration(project, number)
-		if err != nil {
-			return nil, err
-		}
-		iterations = []records.Iteration{only}
 	}
 	number := 0
 	if f.Item != "" {
@@ -97,15 +96,34 @@ func (f CriteriaFilter) choose(project records.Project) ([]records.Item, error) 
 		}
 		number = item.Number
 	}
-	plan := planOf(project)
-	var chosen []records.Item
-	for _, iteration := range iterations {
-		chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), func(item records.Item) bool {
-			isChosen := isOfStatus(item, f.Status) || f.Status == "" && (number != 0 || item.IsOpen())
-			return number != 0 && item.Number != number || !isChosen
-		})...)
+	return slices.DeleteFunc(items, func(item records.Item) bool {
+		isChosen := isOfStatus(item, f.Status) || f.Status == "" && (number != 0 || item.IsOpen())
+		return number != 0 && item.Number != number || !isChosen
+	}), nil
+}
+
+// itemsIn answers, in the order of a list, the items of an iteration or of the backlog or, with none given, of all of them.
+func (p plan) itemsIn(project records.Project, place string) ([]records.Item, error) {
+	iterations, unplanned := project.Iterations, project.Backlog
+	if place != "" {
+		number, err := parsePlace(place)
+		if err != nil {
+			return nil, err
+		}
+		iterations = nil
+		if number > 0 {
+			only, err := findIteration(project, number)
+			if err != nil {
+				return nil, err
+			}
+			iterations, unplanned = []records.Iteration{only}, nil
+		}
 	}
-	return chosen, nil
+	var items []records.Item
+	for _, iteration := range iterations {
+		items = append(items, p.inOrder(iteration.Items)...)
+	}
+	return append(items, byPriority(unplanned)...), nil
 }
 
 // criteriaLeft keeps the order of the items given after their iteration, how many wait for each and its priority.
