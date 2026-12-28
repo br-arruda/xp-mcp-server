@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A vulnerability
+    url: https://github.com/br-arruda/xp-mcp-server/security/advisories/new
+    about: Report it in private, and not in an issue, which everybody can read.

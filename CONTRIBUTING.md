@@ -2,13 +2,13 @@
 
 ## Report a bug or ask for a change
 
-Open an [issue](https://github.com/br-arruda/xp-mcp-server/issues), in English, after a search among the ones that are there, closed ones too. Of a bug, say the version (`xp --version`), the system, what you ran, what you saw and what you expected. The issues are public: take out of the text any secret, and what is private in your records.
+Open an [issue](https://github.com/br-arruda/xp-mcp-server/issues/new/choose), in English, after a search among the ones that are there, closed ones too. There is a form for what does not work and one for an idea, and each asks for what is needed. The issues are public: take out of the text any secret, and what is private in your records.
 
 A vulnerability is told in private, as [SECURITY.md](SECURITY.md) says, and not in an issue.
 
 ## Propose a change
 
-Open a pull request to `master`. What it needs to enter:
+Open a pull request to `master`; its description starts with the questions to answer. What it needs to enter:
 
 - **The rules of the project,** in [docs/contract.md](docs/contract.md): among them, everything is written in English, and each commit message, and the title of the pull request, is a [Conventional Commit](https://www.conventionalcommits.org).
 - **Tests.** What changes in what `xp` does comes with the tests of Go that prove it, in the same pull request.

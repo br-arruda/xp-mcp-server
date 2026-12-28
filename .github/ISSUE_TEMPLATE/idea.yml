@@ -1,0 +1,27 @@
+name: An idea
+description: Something that xp does not do and should, or should do in another way.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Take out any secret, and what is private in your records. Write in English.
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing
+      description: What you want to do and cannot, before how it could be done.
+    validations:
+      required: true
+  - type: textarea
+    id: whom
+    attributes:
+      label: For whom
+      description: Who needs it, and when.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How it is solved today
+      description: What you do in its place, even if by hand or with another program.
