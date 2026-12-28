@@ -86,7 +86,7 @@ jobs:
               if $run.status == 'completed' { break }
               # A second attempt may be of `check` alone. Right after everything was asked for the parts may not be in the list
               # yet, and the next turn finds them.
-              if ($jobs | any {|job| $job.name =~ '^(Windows|macOS)' and $job.conclusion != 'skipped' }) {
+              if $run.run_attempt > 1 and ($jobs | any {|job| $job.name =~ '^(Windows|macOS)' and $job.conclusion != 'skipped' }) {
                 answer $"The full CI already runs for ($head.sha): ($run.html_url)"
                 exit 0
               }
