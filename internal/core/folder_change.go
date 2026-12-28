@@ -387,8 +387,7 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	if err != nil {
 		return EditedRecord{}, err
 	}
-	target, err := findOpenIteration(f.project, iteration, onlyToAnOpenIteration)
-	if err != nil {
+	if _, err := findOpenIteration(f.project, iteration, onlyToAnOpenIteration); err != nil {
 		return EditedRecord{}, byTheRules(err)
 	}
 	itemType := storyType
@@ -398,7 +397,11 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	case records.NumberInName(path.Base(file)) > 0:
 		itemType = records.TypeAt(file)
 	}
-	item := records.Item{Path: target.ItemFile(itemType, number), Type: itemType, Number: number, Iteration: iteration}
+	itemFile, err := f.project.ItemFile(iteration, itemType, number)
+	if err != nil {
+		return EditedRecord{}, err
+	}
+	item := records.Item{Path: itemFile, Type: itemType, Number: number, Iteration: iteration}
 	content, problems := f.project.NewItemFile(item.Path, []byte(f.is[file].Text), now())
 	refused := slices.Concat(fieldsOfXP([]byte(f.is[file].Text)), problems)
 	if len(refused) > 0 {

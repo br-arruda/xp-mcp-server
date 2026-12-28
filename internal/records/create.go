@@ -22,6 +22,7 @@ type NewIteration struct {
 }
 
 type NewStory struct {
+	// With 0 it goes to the backlog, and so do the others.
 	Iteration          int
 	Title              string
 	Points             int
@@ -104,12 +105,27 @@ func (p Project) NewBug(asked NewBug) (File, error) {
 }
 
 func (p Project) createItem(itemType string, iteration int, fields []given, texts ...given) (File, error) {
-	home, err := p.iteration(iteration)
+	file, err := p.ItemFile(iteration, itemType, p.lastItem()+1)
 	if err != nil {
 		return File{}, err
 	}
+	if iteration == 0 {
+		texts = slices.DeleteFunc(texts, func(text given) bool { return text.text == "" })
+	}
 	fields = slices.Insert(fields, 1, given{"status", "pending"})
-	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem()+1), fields, texts...)
+	return p.create(file, fields, texts...)
+}
+
+// ItemFile answers where the file of an item with this number goes, in an iteration or, with 0, in the backlog.
+func (p Project) ItemFile(iteration int, itemType string, number int) (string, error) {
+	if iteration == 0 {
+		return itemPath(path.Join(p.Label, Backlog), itemType, number), nil
+	}
+	home, err := p.iteration(iteration)
+	if err != nil {
+		return "", err
+	}
+	return itemPath(path.Dir(home.Path), itemType, number), nil
 }
 
 func (p Project) iteration(number int) (Iteration, error) {
@@ -210,9 +226,4 @@ func (p Project) NewItemFile(file string, content []byte, at string) ([]byte, []
 		}
 	}
 	return written, problems
-}
-
-// ItemFile answers where the file of an item with this number goes, beside the one of its iteration.
-func (i Iteration) ItemFile(itemType string, number int) string {
-	return itemPath(path.Dir(i.Path), itemType, number)
 }

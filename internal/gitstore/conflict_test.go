@@ -462,7 +462,7 @@ func TestAnItemThatEachSideMovedToAnotherPlaceIsLeftInOneByThePerson(t *testing.
 		there.move(t, "it01/K003", "it03/K003")
 		byHand(t, there.root, three+"code/main.go", "package main\n")
 		there.mustSync(t)
-		says := "spike 3 of sample (each moved it to another iteration, so take it out of one of the two)"
+		says := "spike 3 of sample (each moved it to another place, so take it out of one of the two)"
 		checkSays(t, here.Exchange(), 1, says, "run xp sync to solve it")
 		checkSays(t, here.Sync(), 1, says)
 		here.git(t, "merge", "--abort")

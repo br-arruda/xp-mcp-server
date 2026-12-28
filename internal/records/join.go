@@ -18,10 +18,12 @@ func Numbered(files []string) (iterations, items map[int]string) {
 			continue
 		}
 		iteration, isIteration := numberIn(parts[1], iterationName, iterationFolder)
-		if !isIteration {
+		if !isIteration && parts[1] != Backlog {
 			continue
 		}
-		iterations[iteration] = path.Join(parts[:2]...)
+		if isIteration {
+			iterations[iteration] = path.Join(parts[:2]...)
+		}
 		if _, item, isItem := itemNamed(parts[2], len(parts) > 3); isItem {
 			items[item] = path.Join(parts[:3]...)
 		}

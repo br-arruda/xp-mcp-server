@@ -118,7 +118,7 @@ func (m toSolve) inWords() string {
 	for _, file := range m.Conflicts {
 		name := records.Describe(inProject(file))
 		if slices.ContainsFunc(m.InTwo, func(place string) bool { return inPath(file, place) }) {
-			name += " (each moved it to another iteration, so take it out of one of the two)"
+			name += " (each moved it to another place, so take it out of one of the two)"
 		}
 		if !slices.Contains(names, name) {
 			names = append(names, name)

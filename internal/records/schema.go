@@ -175,6 +175,30 @@ var projectSchema = schema{
 }
 
 func schemaOf(file string) schema {
+	accepted := schemaIn(file)
+	if isInBacklog(file) {
+		return accepted.unplanned()
+	}
+	return accepted
+}
+
+// unplanned asks only for a title: the rest of an item may be known when it is planned.
+func (s schema) unplanned() schema {
+	s.fields, s.sections = slices.Clone(s.fields), slices.Clone(s.sections)
+	for n, f := range s.fields {
+		if f.needed == always && f.name != "title" && f.name != "status" {
+			s.fields[n].needed = need{}
+		}
+	}
+	for n, section := range s.sections {
+		if section.needed == always {
+			s.sections[n].needed = need{}
+		}
+	}
+	return s
+}
+
+func schemaIn(file string) schema {
 	switch path.Base(file) {
 	case projectFile:
 		return projectSchema

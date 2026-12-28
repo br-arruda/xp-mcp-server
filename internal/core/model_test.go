@@ -89,11 +89,11 @@ func TestRecordsThatAlreadyUseWhatCameAfterAreRaisedByTheFirstWriteOfThisXP(t *t
 func TestRecordsOfALaterModelAreReadWithAWarningOnceAndNeverWritten(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
-	gittest.WriteFile(t, filepath.Join(repository(), records.ModelFile), "5\nxp 0.10.0\n")
+	gittest.WriteFile(t, filepath.Join(repository(), records.ModelFile), "6\nxp 0.10.0\n")
 	gittest.Git(t, repository(), "add", records.ModelFile)
 	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")
 	before := files(t)
-	later := []string{"the records in " + repository() + " are of model 5", "writes only up to model 4", "install xp 0.10.0 or a later release"}
+	later := []string{"the records in " + repository() + " are of model 6", "writes only up to model 5", "install xp 0.10.0 or a later release"}
 
 	readBacklog(t, workspace)
 	notices := workspace.ModelNotices()

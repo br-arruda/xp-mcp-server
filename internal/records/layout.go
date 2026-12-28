@@ -17,6 +17,9 @@ const (
 	projectFile   = "project.md"
 	iterationFile = "iteration.md"
 	spikeFile     = "README.md"
+
+	// Backlog is the folder of the items that are in no iteration.
+	Backlog = "backlog"
 )
 
 var (
@@ -92,7 +95,7 @@ func itemNamed(name string, isFolder bool) (itemType string, number int, isItem 
 }
 
 // RecordOf names the record a file belongs to, from its path in the folder that holds the projects, or
-// answers nothing. An item has the same name in every iteration, and the code beside the README of
+// answers nothing. An item has the same name in every iteration and in the backlog, and the code beside the README of
 // a spike belongs to the spike. A path that ends in a slash is of a folder.
 func RecordOf(file string) string {
 	parts := strings.Split(file, "/")
@@ -102,10 +105,11 @@ func RecordOf(file string) string {
 	if len(parts) < 3 || parts[len(parts)-1] == "" {
 		return ""
 	}
-	if _, isIteration := numberIn(parts[1], iterationName, iterationFolder); !isIteration {
+	_, isIteration := numberIn(parts[1], iterationName, iterationFolder)
+	if !isIteration && parts[1] != Backlog {
 		return ""
 	}
-	if len(parts) == 3 && parts[2] == iterationFile {
+	if isIteration && len(parts) == 3 && parts[2] == iterationFile {
 		return file
 	}
 	if _, _, isItem := itemNamed(parts[2], len(parts) > 3); isItem {
@@ -130,7 +134,7 @@ func IsCode(file string) bool {
 	return !isItem && RecordOf(file) != "" && strings.Count(file, "/") > 2
 }
 
-// Place answers the iteration of a record and the name of its item, each empty when the file is not
+// Place answers the iteration of a record, or Backlog, and the name of its item, each empty when the file is not
 // in one.
 func Place(file string) (iteration, item string) {
 	parts := strings.Split(file, "/")

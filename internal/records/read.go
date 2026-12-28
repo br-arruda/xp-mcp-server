@@ -20,6 +20,10 @@ func Read(tree fs.FS, label string) (Project, error) {
 	}
 	project := ReadProject(tree, label)
 	for _, entry := range entries {
+		if entry.IsDir() && entry.Name() == Backlog {
+			project.Backlog = project.readItems(tree, path.Join(label, Backlog), 0)
+			continue
+		}
 		number, isRight := numberIn(entry.Name(), iterationName, iterationFolder)
 		almost, isAlmost := numberAlmostIn(entry.Name(), almostIteration)
 		if !entry.IsDir() || !isRight && !isAlmost {
@@ -63,6 +67,12 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 		CreatedAt: fields["created_at"], UpdatedAt: fields["updated_at"], ClosedAt: fields["closed_at"],
 		Ending: fields["ending"], Reason: fields["reason"],
 	}
+	iteration.Items = p.readItems(tree, folder, number)
+	return iteration
+}
+
+func (p *Project) readItems(tree fs.FS, folder string, iteration int) []Item {
+	var items []Item
 	entries, err := fs.ReadDir(tree, folder)
 	if err != nil {
 		p.Problems = append(p.Problems, Problem{Path: folder, Text: err.Error()})
@@ -70,17 +80,19 @@ func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration
 	for _, entry := range entries {
 		if itemType, itemNumber, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
 			p.taken = append(p.taken, itemNumber)
-			iteration.Items = append(iteration.Items, p.readItem(tree, folder, itemType, itemNumber, number))
+			items = append(items, p.readItem(tree, folder, itemType, itemNumber, iteration))
 		} else if almost, almostNumber := itemAlmostNamed(tree, folder, entry); almost != "" {
 			p.taken = append(p.taken, almostNumber)
 			name, _, _ := strings.Cut(almost, "/")
 			p.reportName(path.Join(folder, entry.Name()), almost, name)
+		} else if folder == path.Join(p.Label, Backlog) {
+			p.reportItemsOutside(tree, folder, entry)
 		}
 	}
-	slices.SortStableFunc(iteration.Items, func(a, b Item) int {
+	slices.SortStableFunc(items, func(a, b Item) int {
 		return cmp.Compare(a.Number, b.Number)
 	})
-	return iteration
+	return items
 }
 
 func (p *Project) readItem(tree fs.FS, folder, itemType string, number, iteration int) Item {
@@ -152,7 +164,8 @@ func (p *Project) reportItemsOutside(tree fs.FS, folder string, entry fs.DirEntr
 	place := path.Join(folder, entry.Name())
 	if _, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
 		p.taken = append(p.taken, number)
-		p.Problems = append(p.Problems, Problem{Path: place, Record: entry.Name(), Text: "an item outside an iteration is not read; move it into the folder of an iteration"})
+		p.Problems = append(p.Problems, Problem{Path: place, Record: entry.Name(), Text: "an item outside the iterations and the backlog is not read; " +
+			"move it into the folder of an iteration, or into " + path.Join(p.Label, Backlog)})
 		return
 	}
 	if !entry.IsDir() {
@@ -179,6 +192,9 @@ func (p *Project) reportRepeatedNumbers() {
 		for _, item := range iteration.Items {
 			p.reportRepeated(items, item.Number, item.Path)
 		}
+	}
+	for _, item := range p.Backlog {
+		p.reportRepeated(items, item.Number, item.Path)
 	}
 }
 
@@ -210,33 +226,43 @@ func (p *Project) findContradictions() {
 				p.contradicts(item, "the %s is discarded, but iteration %d ended as finished; write ending: ended, and a reason, in the file of the iteration",
 					item.Type, iteration.Number)
 			}
-			if item.Status == "done" && item.ClosedAt == "" && !item.closedAtIsWrong {
-				p.contradicts(item, "the %s is done, but has no date in the field %q; write when it was done, such as 2026-01-31", item.Type, "closed_at")
-			}
+		}
+	}
+	for _, item := range p.Items() {
+		if item.Status == "done" && item.ClosedAt == "" && !item.closedAtIsWrong {
+			p.contradicts(item, "the %s is done, but has no date in the field %q; write when it was done, such as 2026-01-31", item.Type, "closed_at")
+		}
+	}
+	for _, item := range p.Backlog {
+		switch {
+		case item.Status == "in_progress":
+			p.contradicts(item, "the %s is in_progress, but is in no iteration; move it to an open iteration, or put it back to pending", item.Type)
+		case item.Status == "done":
+			p.contradicts(item, "the %s is done, but is in no iteration; move its file into the folder of the iteration where it was done", item.Type)
+		case item.Status == "pending" && item.Priority == insane:
+			p.contradicts(item, "the %s is insane, but is in no iteration; move it to an open iteration, or give it another priority", item.Type)
 		}
 	}
 }
 
 // Git commits nothing new of a folder that has a .git of its own, and says nothing.
 func (p *Project) findRepositoriesInside(tree fs.FS) {
-	for _, iteration := range p.Iterations {
-		for _, item := range iteration.Items {
-			if item.Type != spike || item.Status == "deleted" {
-				continue
-			}
-			folder := path.Dir(item.Path)
-			_ = fs.WalkDir(tree, folder, func(file string, entry fs.DirEntry, err error) error {
-				if err != nil || entry.Name() != ".git" {
-					return err
-				}
-				p.contradicts(item, "%s makes a git repository of its own among the records, so what is beside it is not committed and goes to no remote; "+
-					"remove that .git, and the next write of xp commits it", strings.TrimPrefix(file, folder+"/"))
-				if entry.IsDir() {
-					return fs.SkipDir
-				}
-				return nil
-			})
+	for _, item := range p.Items() {
+		if item.Type != spike || item.Status == "deleted" {
+			continue
 		}
+		folder := path.Dir(item.Path)
+		_ = fs.WalkDir(tree, folder, func(file string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.Name() != ".git" {
+				return err
+			}
+			p.contradicts(item, "%s makes a git repository of its own among the records, so what is beside it is not committed and goes to no remote; "+
+				"remove that .git, and the next write of xp commits it", strings.TrimPrefix(file, folder+"/"))
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		})
 	}
 }
 

@@ -127,13 +127,7 @@ func ofNumber(project records.Project, number int) func(string) bool {
 	return func(path string) bool { return slices.Contains(paths, path) }
 }
 
-func allItems(project records.Project) []records.Item {
-	var items []records.Item
-	for _, iteration := range project.Iterations {
-		items = append(items, iteration.Items...)
-	}
-	return items
-}
+func allItems(project records.Project) []records.Item { return project.Items() }
 
 // ItemName names one story, spike or bug by its number; the type may be left out, because the number is
 // of one item in the whole project.

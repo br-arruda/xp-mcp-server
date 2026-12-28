@@ -47,7 +47,7 @@ type toSolve struct {
 	// The commit of the other side.
 	Merging   string
 	Conflicts []string
-	// The places of the items that each side moved to another iteration.
+	// The places of the items that each side moved to another place.
 	InTwo []string `json:",omitempty"`
 }
 

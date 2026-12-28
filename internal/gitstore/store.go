@@ -636,9 +636,9 @@ func (w writer) withoutBroken(read records.Project, paths []string) []string {
 	for _, iteration := range read.Iterations {
 		_, err := os.Stat(w.Path(iteration.Path))
 		there[iteration.Path] = err == nil
-		for _, item := range iteration.Items {
-			there[records.RecordOf(item.Path)] = true
-		}
+	}
+	for _, item := range read.Items() {
+		there[records.RecordOf(item.Path)] = true
 	}
 	broken := map[string]bool{}
 	renamed := map[string]bool{}
@@ -659,13 +659,11 @@ func (w writer) withoutBroken(read records.Project, paths []string) []string {
 type group struct{ names, paths []string }
 
 // The stories of an iteration go together with its file, each spike goes apart with its code, and so
-// does the file of the project. What was moved belongs to the iteration where it is now.
+// does the file of the project. What was moved belongs to the iteration, or to the backlog, where it is now.
 func inGroups(read records.Project, paths []string) map[string]group {
 	now := map[string]string{}
-	for _, iteration := range read.Iterations {
-		for _, item := range iteration.Items {
-			now[records.RecordOf(item.Path)] = item.Path
-		}
+	for _, item := range read.Items() {
+		now[records.RecordOf(item.Path)] = item.Path
 	}
 	groups := map[string]group{}
 	for _, file := range paths {
@@ -988,8 +986,12 @@ func (w writer) move(asked records.Move, seen map[string][]byte, modes map[strin
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := renameToNothing(from, to); err != nil {
-		return nil, nil, err
+	created, err := w.makeFolders(filepath.Dir(to))
+	if err == nil {
+		err = renameToNothing(from, to)
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, removeFolders(created))
 	}
 	for file, content := range maps.Clone(seen) {
 		if inPath(file, asked.From) {
@@ -1008,7 +1010,7 @@ func (w writer) move(asked records.Move, seen map[string][]byte, modes map[strin
 			modes[now] = mode
 		}
 	}
-	return paths, func() error { return unlessChanged(renameToNothing(to, from)) }, nil
+	return paths, func() error { return errors.Join(unlessChanged(renameToNothing(to, from)), removeFolders(created)) }, nil
 }
 
 func (w writer) remove(file string, before []byte) (undo func() error, err error) {

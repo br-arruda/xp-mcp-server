@@ -12,7 +12,9 @@ type Project struct {
 	Path       string
 	Settings   Settings
 	Iterations []Iteration
-	Problems   []Problem
+	// The items that are in no iteration.
+	Backlog  []Item
+	Problems []Problem
 	// What the files say one against the other, or a record against itself, when all of it could be read: it
 	// is shown as the problems are, and refuses no write, for the write may be what corrects it.
 	Contradictions []Problem
@@ -22,6 +24,15 @@ type Project struct {
 	untold *Problem
 	// Where it was read from, which may not be the folder.
 	tree fs.FS
+}
+
+// Items answers every item, the ones of the iterations first.
+func (p Project) Items() []Item {
+	var items []Item
+	for _, iteration := range p.Iterations {
+		items = append(items, iteration.Items...)
+	}
+	return append(items, p.Backlog...)
 }
 
 // Content answers a file as it was where the project was read.
@@ -84,9 +95,10 @@ type Holder struct {
 }
 
 type Item struct {
-	Path      string
-	Type      string
-	Number    int
+	Path   string
+	Type   string
+	Number int
+	// It is 0 in the backlog.
 	Iteration int
 	Title     string
 	Status    string
@@ -127,6 +139,14 @@ type Item struct {
 	closedAtIsWrong bool
 	// As contents has it.
 	repeated int
+}
+
+// IsUnplanned answers whether the item is in the backlog, and so in no iteration.
+func (i Item) IsUnplanned() bool { return isInBacklog(i.Path) }
+
+func isInBacklog(file string) bool {
+	folder, _ := Place(file)
+	return folder == Backlog
 }
 
 type Problem struct {
