@@ -13,15 +13,23 @@ import (
 )
 
 type workflow struct {
-	Env  map[string]string
-	Jobs map[string]struct {
-		Steps []struct{ Name, Run string }
+	Permissions map[string]string
+	Env         map[string]string
+	Jobs        map[string]struct {
+		Name, If    string
+		Needs       any
+		Outputs     map[string]string
+		Permissions map[string]string
+		Steps       []struct {
+			Name, If, Run, Uses string
+			With                map[string]any
+		}
 	}
 }
 
-func read(t *testing.T) workflow {
+func read(t *testing.T, name string) workflow {
 	t.Helper()
-	content, err := os.ReadFile("../../.github/workflows/ci.yml")
+	content, err := os.ReadFile("../../.github/workflows/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,27 +42,34 @@ func read(t *testing.T) workflow {
 
 func runStep(t *testing.T, folder, job, name string, env ...string) (string, error) {
 	t.Helper()
-	workflow := read(t)
+	workflow := read(t, "ci.yml")
+	return runScript(t, folder, script(t, workflow, job, name), append(env, "PROCESSES="+workflow.Env["PROCESSES"])...)
+}
+
+func script(t *testing.T, workflow workflow, job, name string) string {
+	t.Helper()
 	for _, step := range workflow.Jobs[job].Steps {
-		if step.Name != name {
-			continue
+		if step.Name == name {
+			return step.Run
 		}
-		script := step.Run
-		if runtime.GOOS == "windows" {
-			// The runner of GitHub writes a script with the line ends of its system.
-			script = strings.ReplaceAll(script, "\n", "\r\n")
-		}
-		file := filepath.Join(t.TempDir(), "script")
-		write(t, file, script)
-		command := exec.Command("nu", file)
-		command.Dir = folder
-		command.Env = append(os.Environ(), "PROCESSES="+workflow.Env["PROCESSES"])
-		command.Env = append(command.Env, env...)
-		said, err := command.CombinedOutput()
-		return string(said), err
 	}
 	t.Fatalf("the job %s has no step %q", job, name)
-	return "", nil
+	return ""
+}
+
+func runScript(t *testing.T, folder, script string, env ...string) (string, error) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		// The runner of GitHub writes a script with the line ends of its system.
+		script = strings.ReplaceAll(script, "\n", "\r\n")
+	}
+	file := filepath.Join(t.TempDir(), "script")
+	write(t, file, script)
+	command := exec.Command("nu", file)
+	command.Dir = folder
+	command.Env = append(os.Environ(), env...)
+	said, err := command.CombinedOutput()
+	return string(said), err
 }
 
 func write(t *testing.T, file, content string) {
@@ -85,7 +100,7 @@ func TestTheWorkflowInstallsTheNushellOfMise(t *testing.T) {
 	if err := toml.Unmarshal(content, &mise); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := read(t).Env["NUSHELL"], mise.Tools["nu"]; got != want || want == "" {
+	if got, want := read(t, "ci.yml").Env["NUSHELL"], mise.Tools["nu"]; got != want || want == "" {
 		t.Errorf("NUSHELL is %q in .github/workflows/ci.yml, and nu is %q in mise.toml", got, want)
 	}
 }
