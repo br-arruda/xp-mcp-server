@@ -31,7 +31,7 @@ With --output json or yaml it is for a program, and so are the backlog and the l
 projects, iterations and items, and a search, with csv or tsv.
 
   mcp                                    start the MCP server over standard input and output
-  backlog                                print the open backlog of the project
+  backlog                                print what is open in the project: its iterations and, after them, the items that are in none
   check                                  list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
   check decisions                        check the form of the files of decisions (ADRs) given, by the table of the decision of the project that says it, with exit status 1 when one departs from it
   list projects                          list the projects of this repository
@@ -46,16 +46,16 @@ projects, iterations and items, and a search, with csv or tsv.
   show settings                          print where the records and each artifact of the project live, the language of the records, whether the work uses worktrees, whether the records are public, when the texts for others cite an item, their sections, the programs that xp calls and the editor that it opens
   create project                         create a project in this repository
   create iteration                       create an open iteration in the project
-  create story                           create a pending story in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
-  create spike                           create a pending spike in an iteration, asking for each field at a terminal when nothing is given, or with --interactive
-  create bug                             create a pending bug in an iteration, which comes before every story and spike that is not insane, asking in the same way
+  create story                           create a pending story in an iteration or, with only its title, in the backlog, asking for each field at a terminal when nothing is given, or with --interactive
+  create spike                           create a pending spike in an iteration or, with only its title, in the backlog, asking for each field at a terminal when nothing is given, or with --interactive
+  create bug                             create a pending bug in an iteration, where it comes before every story and spike that is not insane, or, with only its title, in the backlog, asking in the same way
   edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in your editor
   edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in your editor, or write it from a file
   edit iteration                         open in your editor the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
-  edit project                           open in your editor the folder of the project, with all its iterations; a file moved to another one is the item moved
+  edit project                           open in your editor the folder of the project, with all its iterations and its backlog; a file moved to another one is the item moved
   edit settings                          change where one artifact of the project lives, moving no file, the language of the records, whether the work uses worktrees, whether the records are public, when the texts for others cite an item, or a heading; or confirm the programs that xp calls
   edit themes                            say which tag each theme that an earlier xp gave to the items becomes, in every project of this repository, and write nothing; with --to-tags, write the tags in place of the themes
-  move [story|spike|bug]                 move a pending story, spike or bug to another open iteration
+  move [story|spike|bug]                 move pending stories, spikes or bugs, one or many in one commit, to another open iteration, or to the backlog; when one cannot move, none does
   status [story|spike|bug]               change the status of a story, a spike or a bug
   close iteration                        close an iteration whose stories, spikes and bugs are all done or discarded
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
@@ -288,7 +288,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 	project := projectFlag(flags)
 	output := outputFlagOfAList(flags)
 	var order sortOrder
-	sortFlag(flags, &order, "in one table of all the open iterations, in place of the order in which it is to be done; JSON and YAML stay by iteration and state, and are sorted inside each")
+	sortFlag(flags, &order, "in one table of all the open iterations and the backlog, in place of the order in which it is to be done; JSON and YAML stay by iteration and state, and are sorted inside each")
 	var only typeFilter
 	flags.Var(&only, "type", "only the ones of this `type`: story, spike or bug, or its letter in the column TYPE, S, K or B; in JSON and YAML, next is of the whole project")
 	var tags tagFilter
@@ -306,6 +306,8 @@ func printBacklog(args []string, stdout io.Writer) error {
 	}
 	only.apply(&backlog)
 	tags.apply(&backlog)
+	backlog.UnplannedItems = len(backlog.Unplanned)
+	order.sort(backlog.Unplanned)
 	for _, iteration := range backlog.Iterations {
 		for _, state := range iteration.Groups() {
 			order.sort(*state)
@@ -352,7 +354,7 @@ func showItem(args []string, stdout io.Writer) error {
 		return err
 	}
 	if *only != "" {
-		return shown{item.Type, item.Number, item.Title, item.Version, item.Problems, item.Sections, item.IsUnreadable}.write(stdout, *output, *only)
+		return shown{item.Type, item.Number, item.Title, item.NeedsRefinement, item.Version, item.Problems, item.Sections, item.IsUnreadable}.write(stdout, *output, *only)
 	}
 	record := struct {
 		core.Item
@@ -395,25 +397,29 @@ func moveItem(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("move", flag.ContinueOnError)
 	output := outputFlag(flags)
 	project := projectFlag(flags)
-	iteration := flags.String("iteration", "", "number of the open iteration it goes to; needed")
-	itemType, positional, err := parseItem(flags, args, numberArgument)
+	iteration := flags.String("iteration", "", "number of the open iteration it goes to, or backlog, for it to be in none; needed")
+	itemType, numbers, err := parseItem(flags, args, numberArgument+andMore)
 	if err != nil {
 		return err
 	}
-	workspace, err := openToChange()
+	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
-	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
+	moved, err := workspace.MoveItems(core.ItemMove{Project: *project, Type: itemType, Numbers: numbers, Iteration: *iteration})
 	if err != nil {
 		return err
 	}
-	item, err := changeIteration(workspace, read, core.ItemMove{Project: *project, Number: positional[0], Iteration: *iteration})
-	if err != nil {
-		return err
-	}
-	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %d is now in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
+	return writeRecord(stdout, *output, moved, func() error {
+		out := printer{w: stdout}
+		for _, item := range moved.Moved {
+			out.printf("%s %d is now in %s.\n", capitalized(item.Type), item.Number, records.PlaceInWords(moved.Iteration))
+		}
+		for _, item := range moved.AlreadyThere {
+			out.printf("%s %d was already in %s.\n", capitalized(item.Type), item.Number, records.PlaceInWords(moved.Iteration))
+		}
+		return out.err
+	})
 }
 
 func changeStatus(args []string, stdout io.Writer) error {
@@ -469,18 +475,12 @@ func changeStatus(args []string, stdout io.Writer) error {
 	if item.ToResume != "" {
 		more += item.ToResume + ".\n"
 	}
-	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now %s.\n%s",
-		capitalized(item.Type), item.Number, item.Iteration, item.Status, more))
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of %s is now %s.\n%s",
+		capitalized(item.Type), item.Number, records.PlaceInWords(item.Iteration), item.Status, more))
 }
 
 // errStartLost makes the command fail with nothing more to print: who has the item is among the notices.
 var errStartLost = errors.New("another host had already started the item")
-
-func changeIteration(workspace core.Workspace, read core.Item, move core.ItemMove) (core.Item, error) {
-	move.Version = read.Version
-	item, err := workspace.MoveItem(move)
-	return item, shownIfStale(workspace, read, move.Project, err)
-}
 
 func changeItemStatus(workspace core.Workspace, read core.Item, change core.StatusChange) (core.Item, error) {
 	change.Version = read.Version
@@ -518,7 +518,11 @@ func closeRecord(args []string, stdout io.Writer) error {
 		printf(stdout, "Iteration %d is now closed, %s.\n", iteration.Number, iteration.Ending))
 }
 
-const numberArgument = "<number>"
+const (
+	numberArgument = "<number>"
+	// After the last argument, it may be given many times.
+	andMore = "..."
+)
 
 func projectFlag(flags *flag.FlagSet) *string {
 	return flags.String("project", "", "label of the project")
@@ -580,8 +584,14 @@ func givenTwice(flags *flag.FlagSet, args []string) (name string) {
 }
 
 func checkCount(positional, arguments []string) error {
-	if len(positional) != len(arguments) {
+	mayHaveMore := len(arguments) > 0 && strings.HasSuffix(arguments[len(arguments)-1], andMore)
+	if len(positional) < len(arguments) || len(positional) > len(arguments) && !mayHaveMore {
 		return misuse{"needs " + strings.Join(arguments, " ")}
+	}
+	for _, given := range positional[len(arguments):] {
+		if strings.HasPrefix(given, "-") {
+			return invalidValue{fmt.Sprintf("%q comes after a number; give the flags first", given)}
+		}
 	}
 	return nil
 }

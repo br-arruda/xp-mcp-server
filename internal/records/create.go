@@ -22,6 +22,7 @@ type NewIteration struct {
 }
 
 type NewStory struct {
+	// With 0 it goes to the backlog, and so do the others.
 	Iteration          int
 	Title              string
 	Points             int
@@ -29,31 +30,34 @@ type NewStory struct {
 	DependsOn          []int
 	Origin             string
 	Tags               []string
+	NeedsRefinement    bool
 	CreatedAt          string
 	AcceptanceCriteria string
 }
 
 type NewSpike struct {
-	Iteration     int
-	Title         string
-	TimeBox       string
-	Priority      string
-	DependsOn     []int
-	Origin        string
-	Tags          []string
-	CreatedAt     string
-	Uncertainties string
+	Iteration       int
+	Title           string
+	TimeBox         string
+	Priority        string
+	DependsOn       []int
+	Origin          string
+	Tags            []string
+	NeedsRefinement bool
+	CreatedAt       string
+	Uncertainties   string
 }
 
 type NewBug struct {
-	Iteration int
-	Title     string
-	Priority  string
-	DependsOn []int
-	Origin    string
-	Tags      []string
-	CreatedAt string
-	Evidence  string
+	Iteration       int
+	Title           string
+	Priority        string
+	DependsOn       []int
+	Origin          string
+	Tags            []string
+	NeedsRefinement bool
+	CreatedAt       string
+	Evidence        string
 	// With none, the bug has no such section.
 	AcceptanceCriteria string
 }
@@ -79,14 +83,14 @@ func (p Project) NewStory(asked NewStory) (File, error) {
 	if asked.Points != 0 {
 		points = strconv.Itoa(asked.Points)
 	}
-	return p.createItem(story, asked.Iteration, []given{
+	return p.createItem(story, asked.Iteration, asked.NeedsRefinement, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"points", points}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, given{acceptanceCriteria, asked.AcceptanceCriteria})
 }
 
 func (p Project) NewSpike(asked NewSpike) (File, error) {
-	return p.createItem(spike, asked.Iteration, []given{
+	return p.createItem(spike, asked.Iteration, asked.NeedsRefinement, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"time_box", asked.TimeBox}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, given{uncertainties, asked.Uncertainties})
@@ -97,19 +101,37 @@ func (p Project) NewBug(asked NewBug) (File, error) {
 	if asked.AcceptanceCriteria != "" {
 		texts = append(texts, given{acceptanceCriteria, asked.AcceptanceCriteria})
 	}
-	return p.createItem(bug, asked.Iteration, []given{
+	return p.createItem(bug, asked.Iteration, asked.NeedsRefinement, []given{
 		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, texts...)
 }
 
-func (p Project) createItem(itemType string, iteration int, fields []given, texts ...given) (File, error) {
-	home, err := p.iteration(iteration)
+func (p Project) createItem(itemType string, iteration int, isToRefine bool, fields []given, texts ...given) (File, error) {
+	file, err := p.ItemFile(iteration, itemType, p.lastItem()+1)
 	if err != nil {
 		return File{}, err
 	}
+	if iteration == 0 || isToRefine {
+		texts = slices.DeleteFunc(texts, func(text given) bool { return text.text == "" })
+	}
 	fields = slices.Insert(fields, 1, given{"status", "pending"})
-	return p.create(itemPath(path.Dir(home.Path), itemType, p.lastItem()+1), fields, texts...)
+	if isToRefine {
+		fields = slices.Insert(fields, 2, given{needsRefinement, isTrue})
+	}
+	return p.create(file, fields, texts...)
+}
+
+// ItemFile answers where the file of an item with this number goes, in an iteration or, with 0, in the backlog.
+func (p Project) ItemFile(iteration int, itemType string, number int) (string, error) {
+	if iteration == 0 {
+		return itemPath(path.Join(p.Label, Backlog), itemType, number), nil
+	}
+	home, err := p.iteration(iteration)
+	if err != nil {
+		return "", err
+	}
+	return itemPath(path.Dir(home.Path), itemType, number), nil
 }
 
 func (p Project) iteration(number int) (Iteration, error) {
@@ -210,9 +232,4 @@ func (p Project) NewItemFile(file string, content []byte, at string) ([]byte, []
 		}
 	}
 	return written, problems
-}
-
-// ItemFile answers where the file of an item with this number goes, beside the one of its iteration.
-func (i Iteration) ItemFile(itemType string, number int) string {
-	return itemPath(path.Dir(i.Path), itemType, number)
 }

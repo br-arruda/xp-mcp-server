@@ -7,7 +7,7 @@ Delegating the writing to `xp-writer` is the rule, not an option: when the envir
 ## Before delegating
 
 1. Confirm with the client the behaviour, the acceptance and the decisions still missing. The writer does not talk to the client. In a bug, the evidence is yours; the investigation, and its findings in the item, go with the writer.
-2. Set the item to `in_progress` in the server, with `by`, unless you are resuming yours. When you delegate it to `xp-writer`, give also `agent`, the name or label of the writer, and the `worktree` and the `branch` where it works. A refusal or an `already_started` means that somebody else has it: stop ([records.md](records.md)).
+2. Set the item to `in_progress`, as "Starting" in [records.md](records.md) says, unless you are resuming yours. A refusal or an `already_started` means that somebody else has it: stop.
 3. Note the current commit (`git rev-parse HEAD`) and check that the working tree is clean. A pending change that does not belong to the story: settle it with the client first.
 4. Delegate one whole item at a time, not one cycle at a time: a story, a bug or a spike. A story of 13 points or more: break it first. One writer at a time in the same working tree; with several items to do, follow "Several writers at once".
 
@@ -24,9 +24,9 @@ Write the complete request, in this order:
 - **Limits:** what not to touch, the authorizations in force, what `texts_for_others` of `read_settings` answers ("The texts for others" in [records.md](records.md)) and, for a spike, the folder for its code, where the writer may write: the one of the spike among the records or, when the setting `spikes` says `repository`, the one in the checkout, with its branch. Say there too what [spike.md](spike.md) asks in its step 4 of the `.gitignore` and of secrets, and ask for the list of the files that will be sent, which you look at before you conclude the spike.
 - **Procedure:** the absolute paths of `references/code.md` and `references/writer.md` of this skill, with the instruction to read both first and act as the writer.
 
-Do not send the whole backlog, the history or the conversation.
+Do not send the other items, the history or the conversation.
 
-Write the request in the language of the project and ask for the report in that same language. The language of the project is the language of its records, which `read_settings` answers ([records.md](records.md)). With the client, stay in the client's language.
+Write the request, and ask for the report, in the language of the records, which `read_settings` answers ([records.md](records.md)).
 
 Give each source that the request cites with its link, and ask the same of the report and of what is written in the item ("The sources" in [records.md](records.md)).
 
@@ -41,7 +41,7 @@ The navigator, the writer and the reviewer never share a context, so that none i
 
 When the environment does not let the writer commit (in the sandbox `workspace-write` of Codex, `.git` is read-only), `xp-writer` leaves the change in the working tree and says so, and you ask the client to commit it or to allow commits. Never commit in a copy of the repository elsewhere. The review is of the change that will be delivered: ask for it only once a commit holds the change, and set the item to `done` only when the reviewed commit holds it.
 
-**Label the delegation.** When the environment lets a delegation carry a name or a short description, write there the iteration and the number of the story, or of each item of the group, in the client's language, with a few words of what it does: the client watches the subagents by that label and cannot tell one writer from another without it. Start a new writer for each story or group, as "Which subagent" says, so that its label stays true.
+**Label the delegation.** When the environment lets a delegation carry a name or a short description, write there the iteration and the number of the story, or of each item of the group, in the client's language, with a few words of what it does: only by that label does the client tell one `xp-writer` from another.
 
 ## On the way back
 
@@ -78,6 +78,6 @@ While they work:
 
 ## The notice per story
 
-The review is continuous: it happens at each story and does not pile up. Once the story is approved, notify the client in two lines: what went in, in the client's language, and that the review approved it (or what is left pending). Name the item: its decisions and its result tell the rest, and are not repeated.
+Once the story is approved, notify the client in two lines: what went in, in the client's language, and that the review approved it (or what is left pending). Name the item: its decisions and its result tell the rest, and are not repeated.
 
 After the notice, go on inside what the client authorized. If they asked for several stories or for the iteration, start the next one. If they asked for a single one, propose the next step and wait.

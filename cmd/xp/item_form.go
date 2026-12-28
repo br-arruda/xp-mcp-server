@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 // itemForm asks for the fields of a new item. What it takes, and why not, is for the rules of the core.
@@ -116,12 +117,16 @@ func (f *itemForm) readChoices() error {
 	for _, iteration := range backlog.Iterations {
 		f.iterations = append(f.iterations, numbered(iteration.Number, iteration.Title))
 		for _, item := range iteration.Items() {
-			f.items = append(f.items, numbered(item.Number, item.Title))
+			f.items = append(f.items, numbered(item.Number, core.TitleInWords(item.Title, item.NeedsRefinement)))
 		}
 	}
+	for _, item := range backlog.Unplanned {
+		f.items = append(f.items, numbered(item.Number, core.TitleInWords(item.Title, item.NeedsRefinement)))
+	}
+	f.iterations = append(f.iterations, huh.NewOption("backlog: in no iteration", records.Backlog))
 	if given := f.asked.Iteration; given != "" {
 		item := f.check("iteration", func(n *core.NewItem) { n.Iteration = given })
-		f.asked.Iteration = strconv.Itoa(item.Iteration)
+		f.asked.Iteration = cmp.Or(numberOfIteration(item.Iteration), records.Backlog)
 	}
 	if f.asked.Iteration == "" || f.refused["iteration"] != "" {
 		f.asked.Iteration = f.iterations[0].Value
@@ -160,7 +165,7 @@ func (f *itemForm) dependOn(number int) {
 	}
 	title := "not in the records yet"
 	if item, err := f.workspace.ReadItem(core.ItemName{Project: f.rules.Project(), Number: value}); err == nil {
-		title = item.Title
+		title = core.TitleInWords(item.Title, item.NeedsRefinement)
 	}
 	// First, so that it is seen without going through the others.
 	f.items = slices.Insert(f.items, 0, numbered(number, title))
@@ -181,7 +186,9 @@ func numbered(number int, title string) huh.Option[string] {
 // whole has what is needed in its first page, and in the second what can be left as it is.
 func (f *itemForm) whole() *huh.Form {
 	f.searches = nil
-	needed := core.NewItem{}.Missing(f.itemType)
+	needed := core.NewItem{Iteration: "1"}.Missing(f.itemType)
+	// The answer tells whether the others may have nothing.
+	needed = slices.Insert(needed, 1, "iteration")
 	optional := []string{"priority", "points", "depends_on", "acceptance_criteria", "tags", "origin"}
 	optional = slices.DeleteFunc(optional, func(name string) bool {
 		return slices.Contains(needed, name) || name == "points" && f.itemType != "story" ||
@@ -303,7 +310,11 @@ func (f *itemForm) refuse(set func(*core.NewItem)) error {
 }
 
 func (f *itemForm) accepts(of fieldOf, text *fieldText) func(string) error {
-	return func(shown string) error { return f.refuse(func(n *core.NewItem) { *of(n) = text.behind(shown) }) }
+	return func(shown string) error {
+		return f.refuse(func(n *core.NewItem) {
+			n.Iteration, n.NeedsRefinement, *of(n) = f.asked.Iteration, f.asked.NeedsRefinement, text.behind(shown)
+		})
+	}
 }
 
 func (f *itemForm) line(title, description string, of fieldOf) huh.Field {

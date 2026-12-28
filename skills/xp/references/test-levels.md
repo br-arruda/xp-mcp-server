@@ -16,7 +16,7 @@ Choose the level **before** writing the test: the lowest one that validates the 
 ## End to end
 
 - End to end covers journeys, not details; a detail is a unit test.
-- When implementing a complete flow, point out that a story `[E2E] <parent story>` is missing from the backlog, with the whole flow as its acceptance and its own estimate, even if it is not done now.
+- When implementing a complete flow, point out that a story `[E2E] <parent story>` is missing, with the whole flow as its acceptance and its own estimate, even if it is not done now.
 
 ## Signs
 

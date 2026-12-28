@@ -23,7 +23,7 @@ const NormalPriority = "normal"
 // Priorities and States are in the order in which a list has them.
 var (
 	Priorities = []string{insanePriority, "high", NormalPriority, lowPriority, lowestPriority}
-	States     = []string{statusInProgress, stateReady, stateBlocked, stateWaiting, "", statusDone, statusDiscarded}
+	States     = []string{statusInProgress, stateReady, stateBlocked, stateWaiting, statusPending, "", statusDone, statusDiscarded}
 )
 
 func priorityOf(item records.Item) string { return cmp.Or(item.Priority, NormalPriority) }
@@ -56,17 +56,20 @@ func (p plan) needs(item records.Item) []int {
 	return open
 }
 
-// state is the status, with what is blocked told apart, and what is pending by whether it can start.
+// state is the status, with what is blocked told apart, and what is pending by whether it can start, which nothing in
+// the backlog can.
 func (p plan) state(item records.Item) string {
 	switch {
 	case item.IsBlocked():
 		return stateBlocked
 	case item.Status != statusPending:
 		return item.Status
-	case len(p.needs(item)) == 0:
-		return stateReady
+	case len(p.needs(item)) > 0:
+		return stateWaiting
+	case item.IsUnplanned():
+		return statusPending
 	}
-	return stateWaiting
+	return stateReady
 }
 
 // inOrder has the most urgent first, and leaves out the deleted items, which no list has.
@@ -86,6 +89,18 @@ func (p plan) inOrder(items []records.Item) []records.Item {
 		ordered = append(ordered, groups[state]...)
 	}
 	return byUrgency(ordered, func(item records.Item) int { return urgencyOf(item.Type, item.Priority, item.IsOpen()) })
+}
+
+// byPriority is the order of the backlog, where nothing starts and so no state or type comes first.
+func byPriority(unplanned []records.Item) []records.Item {
+	items := slices.DeleteFunc(slices.Clone(unplanned), func(item records.Item) bool { return item.Status == statusDeleted })
+	slices.SortStableFunc(items, func(a, b records.Item) int {
+		if a.IsOpen() != b.IsOpen() {
+			return cmp.Compare(slices.Index([]bool{true, false}, a.IsOpen()), slices.Index([]bool{true, false}, b.IsOpen()))
+		}
+		return cmp.Or(cmp.Compare(slices.Index(Priorities, priorityOf(a)), slices.Index(Priorities, priorityOf(b))), cmp.Compare(a.Number, b.Number))
+	})
+	return items
 }
 
 const (

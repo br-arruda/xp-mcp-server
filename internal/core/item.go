@@ -17,24 +17,27 @@ const StoryPointScale = "1, 2, 3, 5, 8, 13 or 21"
 var StoryPoints = []int{1, 2, 3, 5, 8, 13, 21}
 
 type Item struct {
-	Number    int      `json:"number"`
-	Type      string   `json:"type"`
-	Iteration int      `json:"iteration"`
-	Title     string   `json:"title"`
-	Status    string   `json:"status"`
-	Priority  string   `json:"priority,omitempty"`
-	DependsOn []int    `json:"depends_on,omitempty"`
-	Points    int      `json:"points,omitempty"`
-	TimeBox   string   `json:"time_box,omitempty"`
-	Tags      []string `json:"tags,omitempty"`
-	Origin    string   `json:"origin,omitempty"`
-	CreatedAt string   `json:"created_at,omitempty"`
-	UpdatedAt string   `json:"updated_at,omitempty"`
-	StartedAt string   `json:"started_at,omitempty"`
-	StartedOn string   `json:"started_on,omitempty"`
-	StartedBy string   `json:"started_by,omitempty"`
+	Number int    `json:"number"`
+	Type   string `json:"type"`
+	// Nothing in the backlog, and so in every answer.
+	Iteration int    `json:"iteration,omitempty"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Priority  string `json:"priority,omitempty"`
+	// Only of an open item.
+	NeedsRefinement bool     `json:"needs_refinement,omitempty"`
+	DependsOn       []int    `json:"depends_on,omitempty"`
+	Points          int      `json:"points,omitempty"`
+	TimeBox         string   `json:"time_box,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	Origin          string   `json:"origin,omitempty"`
+	CreatedAt       string   `json:"created_at,omitempty"`
+	UpdatedAt       string   `json:"updated_at,omitempty"`
+	StartedAt       string   `json:"started_at,omitempty"`
+	StartedOn       string   `json:"started_on,omitempty"`
+	StartedBy       string   `json:"started_by,omitempty"`
 	records.Holder
-	// What an open item waits for outside the backlog, and since when.
+	// What an open item waits for outside the records, and since when.
 	Blocked            string `json:"blocked,omitempty"`
 	BlockedAt          string `json:"blocked_at,omitempty"`
 	ClosedAt           string `json:"closed_at,omitempty"`
@@ -60,6 +63,8 @@ type Item struct {
 	TakenFrom string `json:"taken_from,omitempty"`
 	// Only of a bug or an insane item, when it starts and when it is closed after that: what is in progress on this host besides it.
 	ToResume string `json:"to_resume,omitempty"`
+	// Only the answer to its creation in the backlog has it, for who asked for no iteration.
+	ToPlan string `json:"to_plan,omitempty"`
 
 	// The label of the project, which the answers do not say of each item.
 	Project  string   `json:"-"`
@@ -94,7 +99,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 	item := Item{
 		Project: project.Label,
 		Number:  held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
-		Priority: held.Priority, DependsOn: held.DependsOn,
+		Priority: held.Priority, DependsOn: held.DependsOn, NeedsRefinement: held.IsToRefine(),
 		Points: held.Points, TimeBox: held.TimeBox, Tags: held.Tags, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
@@ -127,13 +132,7 @@ func ofNumber(project records.Project, number int) func(string) bool {
 	return func(path string) bool { return slices.Contains(paths, path) }
 }
 
-func allItems(project records.Project) []records.Item {
-	var items []records.Item
-	for _, iteration := range project.Iterations {
-		items = append(items, iteration.Items...)
-	}
-	return items
-}
+func allItems(project records.Project) []records.Item { return project.Items() }
 
 // ItemName names one story, spike or bug by its number; the type may be left out, because the number is
 // of one item in the whole project.
@@ -207,19 +206,24 @@ func (w Workspace) writeItem(name ItemName, names named, find itemFinder, plan f
 			return err
 		}
 		return plan(d, held)
-	}, func(project records.Project, now newNumbers) error {
-		number, _, err := parseItemNumber(name.Number)
-		if err != nil {
-			return err
-		}
-		held, err := findItemEvenDeleted(project, ItemName{Number: strconv.Itoa(now.ofItem(number)), Type: name.Type})
-		if err != nil {
-			return err
-		}
-		item, err = w.answerItem(project, held)
+	}, func(project records.Project, now newNumbers) (err error) {
+		item, err = w.answerNow(project, now, name)
 		return err
 	})
 	return item, err
+}
+
+// answerNow answers an item that was just written, which may have another number since the join that followed.
+func (w Workspace) answerNow(project records.Project, now newNumbers, written ItemName) (Item, error) {
+	number, _, err := parseItemNumber(written.Number)
+	if err != nil {
+		return Item{}, err
+	}
+	held, err := findItemEvenDeleted(project, ItemName{Number: strconv.Itoa(now.ofItem(number)), Type: written.Type})
+	if err != nil {
+		return Item{}, err
+	}
+	return w.answerItem(project, held)
 }
 
 func (w Workspace) refuseStale(d *draft, held records.Item, read string) error {

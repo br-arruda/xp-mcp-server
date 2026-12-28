@@ -58,11 +58,7 @@ func TestEveryReadingPointsToWhatContradictsInTheRecords(t *testing.T) {
 func TestAnItemThatContradictsIsWrittenAsAnyOtherSoThatItCanBeCorrected(t *testing.T) {
 	for name, correct := range map[string]func(core.Workspace) error{
 		"moving it": func(workspace core.Workspace) error {
-			item, err := workspace.ReadItem(core.ItemName{Number: "1"})
-			if err != nil {
-				return err
-			}
-			return errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: item.Version, Iteration: "2"}))
+			return errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"}))
 		},
 		"finishing it": func(workspace core.Workspace) error {
 			item, err := workspace.ReadItem(core.ItemName{Number: "1"})

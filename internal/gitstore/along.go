@@ -16,7 +16,7 @@ import (
 )
 
 // goAlongInJoin answers what is beside the code of a spike and in no commit, and where it goes after the moves of the
-// join, as the folder of each spike that the other host took to another iteration, or out, with no place. It refuses the join when git would see there what it
+// join, as the folder of each spike that the other host took to another place, or out, with no place. It refuses the join when git would see there what it
 // ignores here, or when something is in the way. The rules are of a .gitignore that is here no more, and hid it.
 func (w writer) goAlongInJoin(a advance, before, after entries, rules map[string]string) ([]records.Move, error) {
 	answer, err := w.run(nil, "ls-files", "--others", "-z")

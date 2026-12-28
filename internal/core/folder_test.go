@@ -733,7 +733,7 @@ func TestASpikeThatTakesItsNameBackStillHasWhatGitIgnores(t *testing.T) {
 
 func TestWhatGitIgnoresStaysWithASpikeThatIsMovedDeletedAndRecovered(t *testing.T) {
 	workspace := projectWithSecrets(t)
-	if _, err := workspace.MoveItem(core.ItemMove{Number: "4", Version: readItem(t, workspace, "4").Version, Iteration: "2"}); err != nil {
+	if _, err := workspace.MoveItems(core.ItemMove{Numbers: []string{"4"}, Iteration: "2"}); err != nil {
 		t.Fatal(err)
 	}
 	checkSecrets(t, workspace, "it02/K004")

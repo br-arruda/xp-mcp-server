@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 func deleteItem(args []string, stdout io.Writer) error {
@@ -23,8 +24,8 @@ func deleteItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is now deleted; it was %s.\n",
-		capitalized(item.Type), item.Number, item.Iteration, item.StatusBeforeDeletion))
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of %s is now deleted; it was %s.\n",
+		capitalized(item.Type), item.Number, records.PlaceInWords(item.Iteration), item.StatusBeforeDeletion))
 }
 
 func recoverItem(args []string, stdout io.Writer) error {
@@ -43,6 +44,6 @@ func recoverItem(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of iteration %d is back, %s.\n",
-		capitalized(item.Type), item.Number, item.Iteration, item.Status))
+	return writeRecord(stdout, *output, item, printf(stdout, "%s %d of %s is back, %s.\n",
+		capitalized(item.Type), item.Number, records.PlaceInWords(item.Iteration), item.Status))
 }

@@ -18,8 +18,8 @@ func writeItem(w io.Writer, item core.Item) error {
 	if item.Number != 0 {
 		name += " " + strconv.Itoa(item.Number)
 	}
-	out.printf("# %s: %s\n\n", name, inline(item.Title))
-	out.field("Iteration", strconv.Itoa(item.Iteration))
+	out.printf("# %s: %s\n\n", name, inline(core.TitleInWords(item.Title, item.NeedsRefinement)))
+	out.field("Iteration", cmp.Or(numberOfIteration(item.Iteration), "none; it is in the backlog"))
 	out.field("Status", item.Status)
 	if item.Status == inProgress {
 		out.field("Started", whoHas(item.StartedOn, item.StartedBy, item.Holder, item.StartedAt))
@@ -82,6 +82,10 @@ func writeInProgress(out *printer, lines []core.ItemLine) {
 		}
 	}
 	out.list("**In progress:**", started)
+}
+
+func titleOf(line core.ItemLine) string {
+	return core.TitleInWords(line.Title, line.NeedsRefinement)
 }
 
 func ofItem(line core.ItemLine, said string) string {

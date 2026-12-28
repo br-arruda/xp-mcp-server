@@ -16,8 +16,15 @@ type Backlog struct {
 	Project string `json:"project"`
 	// The number of the item to take: the first in progress that no other host has, or else the first that
 	// is ready, of what is insane, then of the bugs and only then of the others, and of those whose files have no problem.
-	Next       int                `json:"next,omitempty"`
-	Iterations []BacklogIteration `json:"iterations,omitempty"`
+	Next int `json:"next,omitempty"`
+	// What comes of it is then its refinement, and not its code.
+	NextIsRefinement bool               `json:"next_is_refinement,omitempty"`
+	Iterations       []BacklogIteration `json:"iterations,omitempty"`
+	// How many open items are in no iteration, and which, by their priority.
+	UnplannedItems int           `json:"unplanned_items,omitempty"`
+	Unplanned      []BacklogItem `json:"unplanned,omitempty"`
+	// How to see the rest, when Unplanned has only the first ones.
+	UnplannedCut string `json:"unplanned_cut,omitempty"`
 	// The acceptance criteria that only the person can validate and that are not met, of the open items.
 	WaitingValidations int `json:"waiting_validations,omitempty"`
 	// Only when asked for, from the same reading as the count.
@@ -76,6 +83,8 @@ func (i *BacklogIteration) add(item BacklogItem) {
 type ItemLine struct {
 	Number int    `json:"number"`
 	Title  string `json:"title,omitempty"`
+	// Only of an open item, and apart from the title, which has it before it only in words.
+	NeedsRefinement bool `json:"needs_refinement,omitempty"`
 	// What an open item depends on and is not done.
 	Needs   []int    `json:"needs,omitempty"`
 	Points  int      `json:"points,omitempty"`
@@ -86,7 +95,7 @@ type ItemLine struct {
 	StartedBy string `json:"started_by,omitempty"`
 	records.Holder
 	StartedAt string `json:"started_at,omitempty"`
-	// Only of an open item: what it waits for outside the backlog, and since when.
+	// Only of an open item: what it waits for outside the records, and since when.
 	Blocked   string `json:"blocked,omitempty"`
 	BlockedAt string `json:"blocked_at,omitempty"`
 	// The status as a list for a person has it, with ready, blocked or waiting in its place; nothing, when
@@ -98,7 +107,7 @@ type ItemLine struct {
 
 func (p plan) line(item records.Item) ItemLine {
 	line := ItemLine{
-		Number: item.Number, Title: item.Title, Needs: p.needs(item),
+		Number: item.Number, Title: item.Title, NeedsRefinement: item.IsToRefine(), Needs: p.needs(item),
 		Points: item.Points, TimeBox: item.TimeBox, Tags: item.Tags, StartedBy: item.StartedBy, State: p.state(item),
 		ToCorrect: p.toCorrect[item.Number],
 	}
@@ -128,7 +137,7 @@ type BacklogItem struct {
 	// Nothing for a story and for the normal priority, which most items have.
 	Type     string `json:"type,omitempty"`
 	Priority string `json:"priority,omitempty"`
-	// Only of a blocked item in progress, which its group does not tell.
+	// Only of an item in progress that is blocked, or is in no iteration, which its group does not tell.
 	Status string `json:"status,omitempty"`
 	// Only a person looks at it, in the table.
 	CreatedAt string `json:"-"`
@@ -146,7 +155,7 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 	if item.Priority != NormalPriority {
 		listed.Priority = item.Priority
 	}
-	if item.IsBlocked() && item.Status == statusInProgress {
+	if (item.IsBlocked() || item.IsUnplanned()) && item.Status == statusInProgress {
 		listed.Status = item.Status
 	}
 	return listed
@@ -155,6 +164,15 @@ func (p plan) backlogItem(item records.Item) BacklogItem {
 // What is not known to be closed is listed, so that a status that cannot be read hides nothing.
 func (w Workspace) ReadBacklog(project string) (Backlog, error) {
 	return w.ReadBacklogWithCriteria(project, "")
+}
+
+// CutUnplanned leaves only the first items that are in no iteration, for a project may have a hundred of them.
+func (b *Backlog) CutUnplanned(howToSeeAll string) {
+	const most = 20
+	if len(b.Unplanned) > most {
+		b.Unplanned = b.Unplanned[:most]
+		b.UnplannedCut = fmt.Sprintf("only the first %d are here; to see all, %s", most, howToSeeAll)
+	}
 }
 
 // ReadBacklogWithCriteria answers also the criteria left: none, those of the client, or all.
@@ -178,7 +196,13 @@ func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, e
 			}
 			backlog.Iterations = append(backlog.Iterations, iteration)
 		}
-		backlog.Next = nextIn(project, backlog.Iterations)
+		for _, item := range byPriority(project.Backlog) {
+			if !slices.Contains([]string{statusDone, statusDiscarded}, item.Status) {
+				backlog.Unplanned = append(backlog.Unplanned, plan.backlogItem(item))
+			}
+		}
+		backlog.UnplannedItems = len(backlog.Unplanned)
+		backlog.Next, backlog.NextIsRefinement = nextIn(project, backlog.Iterations)
 		backlog.WaitingValidations = plan.validationsWaiting(project)
 		if criteria != "" {
 			chosen, err := CriteriaFilter{}.choose(project)
@@ -191,7 +215,7 @@ func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, e
 }
 
 // What cannot be read of an item may be just what it depends on.
-func nextIn(project records.Project, iterations []BacklogIteration) int {
+func nextIn(project records.Project, iterations []BacklogIteration) (number int, isRefinement bool) {
 	// Without the name of this host, what any host has is taken for the one of another.
 	here, _ := hostName()
 	var items []BacklogItem
@@ -205,11 +229,11 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 					len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
-				return items[n].Number
+				return items[n].Number, items[n].NeedsRefinement
 			}
 		}
 	}
-	return 0
+	return 0, false
 }
 
 // isElsewhere is of another host; what nobody is known to have may be of this one.
@@ -388,7 +412,7 @@ type ListedItem struct {
 	ItemLine
 	Type      string `json:"type"`
 	Priority  string `json:"priority"`
-	Iteration int    `json:"iteration"`
+	Iteration int    `json:"iteration,omitempty"`
 	Status    string `json:"status"`
 	// Only a sorted list looks at it.
 	CreatedAt string `json:"-"`
@@ -412,23 +436,11 @@ func (w Workspace) readItems(filter ItemFilter, words []string) (Items, error) {
 	var items Items
 	err := w.read(filter.Project, func(project records.Project, _ fs.FS) error {
 		items.Project, items.Problems = project.Label, w.problems(project.ToCorrect())
-		iterations := project.Iterations
-		if filter.Iteration != "" {
-			number, err := parseIterationNumber(filter.Iteration)
-			if err != nil {
-				return err
-			}
-			only, err := findIteration(project, number)
-			if err != nil {
-				return err
-			}
-			iterations = []records.Iteration{only}
+		chosen, err := planOf(project).itemsIn(project, filter.Iteration)
+		if err != nil {
+			return err
 		}
-		plan := planOf(project)
-		var chosen []records.Item
-		for _, iteration := range iterations {
-			chosen = append(chosen, slices.DeleteFunc(plan.inOrder(iteration.Items), filter.leavesOut)...)
-		}
+		chosen = slices.DeleteFunc(chosen, filter.leavesOut)
 		var found []string
 		if len(words) > 0 {
 			chosen = slices.DeleteFunc(chosen, func(item records.Item) bool {
@@ -439,7 +451,6 @@ func (w Workspace) readItems(filter ItemFilter, words []string) (Items, error) {
 				return line == ""
 			})
 		}
-		var err error
 		items.Items, err = w.list(project, chosen, filter.Only)
 		for n, line := range found {
 			items.Items[n].Line = line

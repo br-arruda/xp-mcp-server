@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 func listCriteria(args []string, stdout io.Writer) error {
@@ -14,7 +15,7 @@ func listCriteria(args []string, stdout io.Writer) error {
 	var filter core.CriteriaFilter
 	project := projectFlag(flags)
 	output := outputFlag(flags)
-	flags.StringVar(&filter.Iteration, "iteration", "", "only the items of this iteration; without it and a number, those of the open iterations")
+	flags.StringVar(&filter.Iteration, "iteration", "", "only the items of this iteration, or backlog; without it and a number, those of the open iterations")
 	flags.StringVar(&filter.Status, "status", "", "only the items in this status: pending, in_progress, done, discarded or blocked; without it and a number, the open ones")
 	flags.BoolVar(&filter.OfClient, "client", false, "only the criteria that start with (client), which wait for the person to validate them")
 	optional := "[" + numberArgument + "]"
@@ -44,7 +45,7 @@ func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 		out.printf("\nNo acceptance criterion chosen is left to meet.\n")
 	}
 	for _, item := range left.Items {
-		out.printf("\n## %s %d: %s\n\nIteration %d, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, inline(item.Title), item.Iteration,
+		out.printf("\n## %s %d: %s\n\n%s, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, inline(core.TitleInWords(item.Title, item.NeedsRefinement)), capitalized(records.PlaceInWords(item.Iteration)),
 			inline(stateWithReason(item.State, item.Blocked, item.BlockedAt)), item.Priority, item.Met, item.Total)
 		switch item.WaitingItems {
 		case 0:

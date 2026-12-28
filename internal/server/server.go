@@ -40,6 +40,8 @@ const projectFound = "of a project of this repository"
 const iterationPoints = "its points: points, the sum of those of its stories, points_done, of those that are done, and items_without_estimate, " +
 	"the stories that have no points and so are in no sum; spikes and bugs, which have no points, and discarded stories are left out"
 
+const inBacklog = "The backlog has what is in no iteration: it is not next and does not start until change_item_iteration takes it to one, and an insane item is never there. to_plan in the answer says that the item went there: tell the person. "
+
 const staleVersion = "When the item changed since its version was read, nothing changes, and the refusal carries it as it is now, with its version."
 
 type Server struct {
@@ -65,21 +67,21 @@ func New(workingDir, build string) *Server {
 	addTool(server, found, "create_iteration", writesEachTime, createIteration,
 		"Create an iteration, open, in a project of this repository, and return it with the number it was given.")
 	addTool(server, found, "create_story", writesEachTime, createStory,
-		"Create a story, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
-			"What it depends on may be in any iteration, and may still not exist.")
+		"Create a story, pending, in an iteration or in the backlog "+projectFound+", and return it with the number it was given. "+
+			inBacklog+"What it depends on may be in any iteration or in the backlog, and may still not exist.")
 	addTool(server, found, "create_spike", writesEachTime, createSpike,
-		"Create a spike, pending, in an iteration "+projectFound+", and return it with the number it was given. "+
-			"What it depends on may be in any iteration, and may still not exist. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
+		"Create a spike, pending, in an iteration or in the backlog "+projectFound+", and return it with the number it was given. "+
+			inBacklog+"What it depends on may be in any iteration or in the backlog, and may still not exist. A spike is a time-boxed experiment that answers stated uncertainties and ends "+
 			"with findings, given when it is concluded.")
 	addTool(server, found, "create_bug", writesEachTime, createBug,
-		"Create a bug, pending, in an iteration "+projectFound+", and return it with the number it was given. A bug is a defect with its evidence. "+
-			"It comes before every story and spike that is not insane, and ends with its root cause in its findings.")
+		"Create a bug, pending, in an iteration or in the backlog "+projectFound+", and return it with the number it was given. "+inBacklog+"A bug is a defect with its evidence. "+
+			"In an iteration it comes before every story and spike that is not insane, and ends with its root cause in its findings.")
 	addTool(server, found, "read_backlog", readsOnly, readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
-			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
+			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; next_is_refinement, when what comes of it is to refine it with the person, and not its code; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready, blocked (with the reason, and its status when in progress) or waiting, the insane ones and then the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
-			"priority has the normal one. The rest of an item, with the "+
+			"priority has the normal one. One with needs_refinement still has to be refined, and ready says that this can be done now. unplanned has the backlog, the open items that are in no iteration, by priority and number, and unplanned_items how many they are; only the first ones come, and unplanned_cut says so, unless unplanned is all. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
 			"tell them at the start, and ask, with criteria client. Changes nothing.")
@@ -102,7 +104,7 @@ func New(workingDir, build string) *Server {
 		"Find the items "+projectFound+" that have every word given, each in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, "+
 			"also inside another word, whatever the case and the accents. "+
 			"It answers only the open ones unless status says otherwise, each with its number, type, iteration, status, priority and title, and line, the first where a word was found. "+
-			"With all, done or discarded, the newest iteration comes first; otherwise they are in the order in which they are to be done. "+
+			"With all, done or discarded, the newest iteration comes first; otherwise they are in the order in which they are to be done. What is in the backlog, and so has no iteration, comes last. "+
 			"cut says when there were more, and how to narrow them. Use it to find an item, rather than read the whole backlog. Changes nothing.")
 	addTool(server, found, "read_text", readsOnly, readText,
 		"Read the text of one item or iteration "+projectFound+": all that is below the fields in its file, with the "+
@@ -118,20 +120,22 @@ func New(workingDir, build string) *Server {
 			"stay, each under its heading. Of a done or discarded item the text is still written, except in its sections, and so is that of a closed iteration.")
 	addTool(server, found, "change_item_status", writesOnce, changeItemStatus,
 		"Change the status of one item "+projectFound+", and return it as it is after the change. A pending item may "+
-			"start or close, an item in progress may go back to pending or close, and a done or discarded item never changes "+
+			"start or close, but in the backlog only be discarded, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom, since when and, when it was given, with which agent, worktree and branch: tell the person, and give take_over only with their yes; taken_from "+
-			"then says who had it. The start of a blocked item is refused, with the reason. An item may start before "+
+			"then says who had it. The start of a blocked item is refused, with the reason, and so are the start and the conclusion of one with needs_refinement, until change_item takes it away. An item may start before "+
 			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug or an insane item starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", writesOnce, changeItem,
 		"Change the title, the fields or the sections of one item "+projectFound+", and return it as it is after the "+
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+
 			"A done or discarded item is never edited. "+staleVersion)
 	addTool(server, found, "change_item_iteration", writesOnce, changeItemIteration,
-		"Take one pending item "+projectFound+" to another open iteration, with its file, or with its whole folder "+
-			"when it is a spike, and return it as it is after the move. An item in progress stays in its iteration, and a done or "+
-			"discarded one never moves. The place of an "+
-			"item in its iteration is not set: it comes from its status, its priority and what it depends on. "+staleVersion)
+		"Take pending items "+projectFound+", one or many, to another open iteration, which plans what is in the backlog, or back to the backlog, each with its file, or with its whole folder "+
+			"when it is a spike, all in one commit. When one cannot move, none does, and the refusal names each that cannot and why. No version is needed, as nothing that an item says changes. "+
+			"moved has each one that moved, with the iteration that it left, if any, which may be another than the one where you saw it; already_there has the ones that were in that place and stay as they were, and when all were, the call is refused. "+
+			"An item in progress stays in its iteration, and a done or "+
+			"discarded one never moves. An iteration takes only an item with what the creation there asks for, and an insane one stays in one. The place of an "+
+			"item in its iteration is not set: it comes from its status, its priority and what it depends on.")
 	addTool(server, found, "close_iteration", writesOnce, closeIteration,
 		"Close an iteration "+projectFound+", and return it without its items: with the date of the closing and how it ended: "+
 			"finished when every item of it is done, ended when at least one was discarded. It is refused while an item of it is pending or in progress, "+
@@ -379,8 +383,9 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 }
 
 type priorityArguments struct {
-	Priority  string   `json:"priority,omitempty" jsonschema:"insane, high, normal, low or lowest; without it, normal"`
-	DependsOn []number `json:"depends_on,omitempty" jsonschema:"numbers of the items of the project, in any iteration, that have to be done before this one"`
+	Priority        string   `json:"priority,omitempty" jsonschema:"insane, high, normal, low or lowest; without it, normal"`
+	DependsOn       []number `json:"depends_on,omitempty" jsonschema:"numbers of the items of the project, in any iteration, that have to be done before this one"`
+	NeedsRefinement bool     `json:"needs_refinement,omitempty" jsonschema:"true: the item still has to be refined with the person; until then only its title is needed, also in an iteration, and it neither starts nor is done"`
 }
 
 func texts(numbers []number) []string {
@@ -391,13 +396,13 @@ func texts(numbers []number) []string {
 	return all
 }
 
-// What an item needs is left out of "required", so that the refusal of an item without it is the one
+// What an item in an iteration needs is left out of "required", so that the refusal of an item without it is the one
 // of the core, whose message names the field, rather than the schema validation of the SDK.
 type createStoryArguments struct {
 	projectArgument
-	Iteration          number   `json:"iteration" jsonschema:"number of the iteration the story belongs to"`
+	Iteration          number   `json:"iteration,omitempty" jsonschema:"number of the iteration the story goes to; without it, it goes to the backlog, where only the title is needed until it is planned"`
 	Title              string   `json:"title" jsonschema:"title of the story"`
-	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty" jsonschema:"required: the acceptance criteria, each an item of a markdown list, without headings of level 2; each gets a box. One that only the person can validate starts with (client)"`
+	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty" jsonschema:"required in an iteration: the acceptance criteria, each an item of a markdown list, without headings of level 2; each gets a box. One that only the person can validate starts with (client)"`
 	Points             int      `json:"points,omitempty" jsonschema:"estimate, one of the numbers 1, 2, 3, 5, 8, 13 or 21; a time box belongs to a spike"`
 	Tags               []string `json:"tags,omitempty" jsonschema:"words to find the story by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
@@ -408,16 +413,16 @@ func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, 
 	return workspace.CreateStory(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, AcceptanceCriteria: in.AcceptanceCriteria,
 		Points: in.Points, Tags: in.Tags, Origin: in.Origin,
-		Priority: in.Priority, DependsOn: texts(in.DependsOn),
+		Priority: in.Priority, DependsOn: texts(in.DependsOn), NeedsRefinement: in.NeedsRefinement,
 	})
 }
 
 type createSpikeArguments struct {
 	projectArgument
-	Iteration     number   `json:"iteration" jsonschema:"number of the iteration the spike belongs to"`
+	Iteration     number   `json:"iteration,omitempty" jsonschema:"number of the iteration the spike goes to; without it, it goes to the backlog, where only the title is needed until it is planned"`
 	Title         string   `json:"title" jsonschema:"title of the spike"`
-	Uncertainties string   `json:"uncertainties,omitempty" jsonschema:"required: the uncertainties the spike sets out to answer, one markdown text without headings of level 2"`
-	TimeBox       string   `json:"time_box,omitempty" jsonschema:"required: how long the spike may take, such as 2h or 30min"`
+	Uncertainties string   `json:"uncertainties,omitempty" jsonschema:"required in an iteration: the uncertainties the spike sets out to answer, one markdown text without headings of level 2"`
+	TimeBox       string   `json:"time_box,omitempty" jsonschema:"required in an iteration: how long the spike may take, such as 2h or 30min"`
 	Tags          []string `json:"tags,omitempty" jsonschema:"words to find the spike by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
 	Origin string `json:"origin,omitempty" jsonschema:"where the spike came from"`
@@ -427,15 +432,15 @@ func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, 
 	return workspace.CreateSpike(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Uncertainties: in.Uncertainties,
 		TimeBox: in.TimeBox, Tags: in.Tags, Origin: in.Origin,
-		Priority: in.Priority, DependsOn: texts(in.DependsOn),
+		Priority: in.Priority, DependsOn: texts(in.DependsOn), NeedsRefinement: in.NeedsRefinement,
 	})
 }
 
 type createBugArguments struct {
 	projectArgument
-	Iteration          number   `json:"iteration" jsonschema:"number of the iteration the bug belongs to"`
+	Iteration          number   `json:"iteration,omitempty" jsonschema:"number of the iteration the bug goes to; without it, it goes to the backlog, where only the title is needed until it is planned"`
 	Title              string   `json:"title" jsonschema:"title of the bug"`
-	Evidence           string   `json:"evidence,omitempty" jsonschema:"required: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected, one markdown text without headings of level 2. Output goes here, in a code block"`
+	Evidence           string   `json:"evidence,omitempty" jsonschema:"required in an iteration: what was seen (the message, the log or the command, with the secrets taken out), where, and what was expected, one markdown text without headings of level 2. Output goes here, in a code block"`
 	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty" jsonschema:"as of a story; a bug may have none"`
 	Tags               []string `json:"tags,omitempty" jsonschema:"words to find the bug by, such as cli or docs; xp writes them in lower case, each once"`
 	priorityArguments
@@ -446,17 +451,25 @@ func createBug(workspace core.Workspace, in createBugArguments) (core.Item, erro
 	return workspace.CreateBug(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Evidence: in.Evidence,
 		AcceptanceCriteria: in.AcceptanceCriteria, Tags: in.Tags, Origin: in.Origin,
-		Priority: in.Priority, DependsOn: texts(in.DependsOn),
+		Priority: in.Priority, DependsOn: texts(in.DependsOn), NeedsRefinement: in.NeedsRefinement,
 	})
 }
 
 type readBacklogArguments struct {
 	projectArgument
-	Criteria string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of what is open, by iteration, and in each first those that hold back the most items"`
+	Criteria  string `json:"criteria,omitempty" jsonschema:"client: answer in criteria also the acceptance criteria that wait for the person to validate them; all: every one not met. Of what is open, by iteration, and in each first those that hold back the most items"`
+	Unplanned string `json:"unplanned,omitempty" jsonschema:"all: answer every item of the backlog, and not only the first ones"`
 }
 
 func readBacklog(workspace core.Workspace, in readBacklogArguments) (core.Backlog, error) {
-	return workspace.ReadBacklogWithCriteria(in.Project, in.Criteria)
+	if in.Unplanned != "" && in.Unplanned != "all" {
+		return core.Backlog{}, core.ArgumentError{Argument: "unplanned", After: fmt.Sprintf(" is %q; give all", in.Unplanned)}
+	}
+	backlog, err := workspace.ReadBacklogWithCriteria(in.Project, in.Criteria)
+	if in.Unplanned == "" {
+		backlog.CutUnplanned("give unplanned all")
+	}
+	return backlog, err
 }
 
 func readIterations(workspace core.Workspace, in projectArgument) (core.Iterations, error) {
@@ -580,7 +593,8 @@ type changeItemArguments struct {
 	Code               *string  `json:"code,omitempty" jsonschema:"of a spike: where its code is in the repository of the code, <branch>@<commit> or <branch>@<commit>:<folder>; empty takes it away"`
 	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, insane, high, normal, low or lowest; empty takes it away, which is normal"`
 	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the items that have to be done before this one, in place of the ones it has; an empty list takes them away"`
-	Blocked            *string  `json:"blocked,omitempty" jsonschema:"why it waits for something outside the backlog, as a person, a machine or a service; what waits for an item has depends_on. Empty takes the block away, only with the yes of the person"`
+	Blocked            *string  `json:"blocked,omitempty" jsonschema:"why it waits for something outside the records, as a person, a machine or a service; what waits for an item has depends_on. Empty takes the block away, only with the yes of the person"`
+	NeedsRefinement    *bool    `json:"needs_refinement,omitempty" jsonschema:"true: the item still has to be refined with the person, and neither starts nor is done before that; false takes the mark away, once it is refined and has what the creation in its iteration asks for"`
 	Tags               []string `json:"tags,omitempty" jsonschema:"all the tags of the item, in place of the ones it has; an empty list takes them away"`
 	Origin             *string  `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
 }
@@ -602,6 +616,9 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	if in.Tags != nil {
 		fields["tags"] = in.Tags
 	}
+	if in.NeedsRefinement != nil {
+		fields["needs_refinement"] = *in.NeedsRefinement
+	}
 	if in.Points != nil {
 		fields["points"] = *in.Points
 		if *in.Points == 0 {
@@ -615,15 +632,13 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 }
 
 type changeItemIterationArguments struct {
-	readItemArguments
-	Version   string `json:"version" jsonschema:"the version of the item as it was last read or changed"`
-	Iteration number `json:"iteration" jsonschema:"number of the open iteration it goes to"`
+	projectArgument
+	Numbers   []number `json:"numbers" jsonschema:"the numbers of the items, one or many"`
+	Iteration number   `json:"iteration" jsonschema:"number of the open iteration they go to, or backlog"`
 }
 
-func changeItemIteration(workspace core.Workspace, in changeItemIterationArguments) (core.Item, error) {
-	return workspace.MoveItem(core.ItemMove{
-		Project: in.Project, Number: string(in.Number), Version: in.Version, Iteration: string(in.Iteration),
-	})
+func changeItemIteration(workspace core.Workspace, in changeItemIterationArguments) (core.Moved, error) {
+	return workspace.MoveItems(core.ItemMove{Project: in.Project, Numbers: texts(in.Numbers), Iteration: string(in.Iteration)})
 }
 
 type closeIterationArguments struct {

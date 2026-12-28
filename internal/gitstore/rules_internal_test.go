@@ -1,6 +1,7 @@
 package gitstore
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -10,9 +11,29 @@ func TestNoFileOfTheRecordsThatTheBinaryCarriesHasCRLF(t *testing.T) {
 	for name, carried := range map[string]string{
 		"records.gitignore": defaultRules, "records.pre-commit-config.yaml": defaultHooks, "records.markdownlint.yaml": defaultMarkdown,
 		"records.pre-commit-config.0.11.0.yaml": hooksOf0110, "records.pre-commit-config.0.13.0.yaml": hooksOf0130,
+		"records.pre-commit-config.0.22.0.yaml": hooksOf0220,
 	} {
 		if strings.Contains(carried, "\r\n") {
 			t.Errorf("the carried file %s has CRLF, want LF alone, as .gitattributes asks of every checkout", name)
+		}
+	}
+}
+
+func TestWhatRewritesFilesLeavesTheCodeOfASpikeAloneWhereverTheSpikeIs(t *testing.T) {
+	_, rest, _ := strings.Cut(defaultHooks, "exclude: &code-of-a-spike ")
+	pattern, _, _ := strings.Cut(rest, "\n")
+	// The regular expressions of Go have no lookahead.
+	folder, hasReport := strings.CutSuffix(pattern, `(?!README\.md$)`)
+	if !hasReport {
+		t.Fatalf("the pattern is %q, want it to leave the report of the spike in", pattern)
+	}
+	isCode := regexp.MustCompile(folder)
+	for file, want := range map[string]bool{
+		"acme/sample/website/it01/K002/notes.md": true, "acme/sample/website/backlog/K002/notes.md": true, "acme/sample/website/backlog/K002/docs/notes.md": true,
+		"acme/sample/website/it01/S001.md": false, "acme/sample/website/backlog/S001.md": false,
+	} {
+		if isCode.MatchString(file) != want {
+			t.Errorf("%s is taken for code of a spike: %t, want %t", file, !want, want)
 		}
 	}
 }

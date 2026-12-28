@@ -1,6 +1,6 @@
 # Refinement
 
-Turns an idea, a problem or a vague request into a proposal ready for the planning game. It does not estimate, break into tasks, prioritize or write code. A small change asks for a refinement of a few lines; do not turn this into a ceremony.
+Turns an idea, a problem, a vague request or an item with `needs_refinement` into something ready to plan. It does not break into tasks, prioritize or write code. The item stays `pending`: its refinement is not a start. A small change asks for a refinement of a few lines; do not turn this into a ceremony.
 
 When the idea still admits more than one path, align the direction with the user first, in rounds of numbered proposals with alternatives, and refine from what was decided there.
 
@@ -22,15 +22,19 @@ Classify each one:
 |---|---|---|
 | The user's choice | Preference, product, priority, acceptable cost | Ask; recommend when there is ground for it |
 | Answered by documentation | A documented use or limit of a library, an API or a tool | Read the documentation before concluding |
-| Needs an experiment | Depends on behaviour nobody checked (feasibility, a real integration, performance, a platform limit) that the documentation does not settle | A spike ([spike.md](spike.md)), with its uncertainties and time box agreed here |
+| Needs an experiment | The "Signs of a spike" in [SKILL.md](../SKILL.md) | A spike ([spike.md](spike.md)), with its uncertainties and time box agreed here |
 
 A decision that does not affect the first stories may be **postponed explicitly**; say that it was postponed.
 
 ## Ready for planning
 
-- Problem and benefit are clear.
-- Scope and out of scope are agreed.
-- Acceptance is verifiable, in the language of the business.
-- Each open decision is solved, explicitly postponed, or answered by a spike.
+It is ready when the answers above are agreed, the acceptance can be verified, and each open decision is solved, explicitly postponed, or answered by a spike.
 
-Show the proposal in short. A technical decision taken here is recorded ([decisions.md](decisions.md)). Then go on to the planning game ([planning-game.md](planning-game.md)), which is where the stories enter the server, with their points, priority and dependencies: do not create stories during the refinement. A spike the refinement needs is the exception: record it and run it as [spike.md](spike.md) says.
+Show the proposal in short, and write it only after the yes of the user:
+
+- **An item** is refined in itself, and keeps its number: with `change_item`, write in it what was agreed (`acceptance_criteria`; of a spike, `uncertainties` and `time_box`; of a bug, `evidence`) and set `needs_refinement` to false. In an iteration it may then start, so agree on its points too ("Stories" in [planning-game.md](planning-game.md)).
+- **An item that becomes several** is broken as "Breaking an iteration or an item" there says.
+- **An idea that is no item yet** becomes its stories in the planning game, or now, in no iteration, when no planning follows.
+- **A spike that it needs** is created and run as [spike.md](spike.md) says. An item that waits for it keeps `needs_refinement` and gets the spike in `depends_on`.
+
+A technical decision taken here is recorded ([decisions.md](decisions.md)). Then go on to the planning game, if there is something to plan.

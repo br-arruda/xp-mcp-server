@@ -113,6 +113,15 @@ func findOpenIteration(project records.Project, number int, refusal string) (rec
 	return iteration, broken(project, func(path string) bool { return path == iteration.Path })
 }
 
+// refuseNotOpen is for where an item goes, which with 0 is the backlog.
+func refuseNotOpen(project records.Project, iteration int) error {
+	if iteration == 0 {
+		return nil
+	}
+	_, err := findOpenIteration(project, iteration, onlyToAnOpenIteration)
+	return err
+}
+
 type IterationClosing struct {
 	Project string
 	Number  string

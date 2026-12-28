@@ -154,15 +154,13 @@ func modelOf(read records.Project, paths []string, hadTheme map[int]bool) int {
 	if slices.Contains(paths, read.Path) {
 		version = read.Settings.Model()
 	}
-	for _, iteration := range read.Iterations {
-		for _, item := range iteration.Items {
-			if !slices.Contains(paths, item.Path) {
-				continue
-			}
-			items = append(items, item)
-			if hadTheme[item.Number] && item.Theme == "" {
-				version = max(version, records.ModelWithoutThemes)
-			}
+	for _, item := range read.Items() {
+		if !slices.Contains(paths, item.Path) {
+			continue
+		}
+		items = append(items, item)
+		if hadTheme[item.Number] && item.Theme == "" {
+			version = max(version, records.ModelWithoutThemes)
 		}
 	}
 	return max(version, records.ModelOf(items...))

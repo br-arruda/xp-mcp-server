@@ -34,11 +34,9 @@ Anything else is a note: an input nobody gives, something that would be better, 
 
 ## Who reviews
 
-Delegate the attack to the reviewer subagent, the agent `xp-reviewer` when the environment offers it, otherwise one that cannot edit files, as "Which subagent" in [navigator.md](navigator.md) says for Claude Code and for Codex, with a clean context. The request carries: the repository; the commit noted before the story and `HEAD`; the story with its number and its acceptance criteria; the stories already done in the iteration, one line each with what they guarantee; the paths of the contract and of the pertinent decisions; the commands for tests, lint and types; the file of what is never done ([navigator.md](navigator.md)); and the absolute path of `references/reviewer.md` of this skill, with the instruction to read it first. The range is of commits: a change the writer left in the working tree is reviewed only after the client commits it or allows the commit, and the item is done only when the reviewed commit holds it ([navigator.md](navigator.md)). Write the request in the language of the project and ask for the report in it, each source with its link. Label the delegation with the iteration and the story, as [navigator.md](navigator.md) says for the writer.
+Always delegate the attack to the reviewer subagent, the agent `xp-reviewer` when the environment offers it, otherwise one that cannot edit files, as "Which subagent" in [navigator.md](navigator.md) says for Claude Code and for Codex, with a clean context. The request carries: the repository; the commit noted before the story and `HEAD`; the story with its number and its acceptance criteria; the stories already done in the iteration, one line each with what they guarantee; the paths of the contract and of the pertinent decisions; the commands for tests, lint and types; the file of what is never done ([navigator.md](navigator.md)); and the absolute path of `references/reviewer.md` of this skill, with the instruction to read it first. The language, the links, the label and a change that is in no commit yet are as [navigator.md](navigator.md) says for the writer.
 
 Without subagents to run `xp-reviewer`, do the attack yourself, after the acceptance, and tell the client that one reader did both.
-
-Delegating the review to `xp-reviewer` is the rule, like delegating the writing to `xp-writer`.
 
 ## After the verdict
 
@@ -53,7 +51,7 @@ When the groups of several writers are joined ([navigator.md](navigator.md)), an
 
 ## The end of the iteration
 
-When only blocked items are left, take each to the client, with its reason and since when, and ask: is it concluded, discarded with a reason, moved to another iteration (one in progress goes back to `pending` first) or kept waiting? One kept waiting keeps the iteration open, but only its closing waits: the reading of the set, the report and the pull request below go ahead.
+When only blocked items are left, take each to the client, with its reason and since when, and ask: is it concluded, discarded with a reason, moved to another iteration or to the backlog (one in progress goes back to `pending` first) or kept waiting? One kept waiting keeps the iteration open, but only its closing waits: the reading of the set, the report and the pull request below go ahead.
 
 When the last item is done, or only those are left, run the whole suite, the lint and the types once more over the set. Then have the set read once, for what only shows with the stories side by side:
 

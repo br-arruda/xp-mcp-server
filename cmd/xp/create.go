@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 var creations = map[string]subcommand{
@@ -109,7 +110,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
 	commonFlags(flags, fields)
 	project := projectFlag(flags)
-	iteration := flags.String("iteration", "", "number of the iteration it goes to")
+	iteration := flags.String("iteration", "", "number of the iteration it goes to; with none, or with backlog, it goes to the backlog, where only a title is needed")
 	interactive := flags.Bool("interactive", false, "ask for each field at the terminal, with what was given already filled in; with no parameter at all it is asked too")
 	output := outputFlag(flags)
 	if err := parseFlags(flags, args, []string{titleArgument}); err != nil {
@@ -118,10 +119,11 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	points, _ := fields["points"].(int)
 	dependsOn, _ := fields["depends_on"].([]string)
 	tags, _ := fields["tags"].([]string)
+	needsRefinement, _ := fields["needs_refinement"].(bool)
 	text := func(field string) string { given, _ := fields[field].(string); return given }
 	request := core.NewItem{
 		Project: *project, Iteration: *iteration, Title: flags.Arg(0), Points: points, TimeBox: text("time_box"),
-		Priority: text("priority"), DependsOn: dependsOn, Tags: tags, Origin: text("origin"),
+		Priority: text("priority"), DependsOn: dependsOn, NeedsRefinement: needsRefinement, Tags: tags, Origin: text("origin"),
 		AcceptanceCriteria: text("acceptance_criteria"), Evidence: text("evidence"), Uncertainties: text("uncertainties"),
 	}
 	asked, howToBeAsked := findPerson(), ""
@@ -159,8 +161,12 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	if err != nil {
 		return err
 	}
+	howToPlan := ""
+	if item.Iteration == 0 {
+		howToPlan = fmt.Sprintf(" To plan it: xp move --iteration <number> %d", item.Number)
+	}
 	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %d created in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
+		printf(stdout, "%s %d created in %s.%s\n", capitalized(item.Type), item.Number, records.PlaceInWords(item.Iteration), howToPlan))
 }
 
 const titleArgument = "<title>"
@@ -210,6 +216,14 @@ func spikeFlags(flags *flag.FlagSet, fields map[string]any) {
 func commonFlags(flags *flag.FlagSet, fields map[string]any) {
 	textFlag(flags, fields, "priority", "priority", "insane, high, normal, low or lowest; without it, normal")
 	wordsFlag(flags, fields, "depends-on", "depends_on", `numbers of the stories, spikes and bugs that have to be done before it, such as "63,77"`)
+	flags.BoolFunc("needs-refinement", "the item still has to be refined: until then it may have only a title, also in an iteration, and neither starts nor is done; --needs-refinement=false takes the mark away", func(value string) error {
+		needsRefinement, err := strconv.ParseBool(value)
+		if err != nil {
+			return errors.New("give true or false")
+		}
+		fields["needs_refinement"] = needsRefinement
+		return nil
+	})
 	flags.Func("tags", `all the tags of the item, words to find it by, between commas, such as "cli,docs"; xp writes them in lower case, each once`, func(value string) error {
 		fields["tags"] = tagsIn(value)
 		return nil

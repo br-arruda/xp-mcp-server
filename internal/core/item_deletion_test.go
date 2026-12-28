@@ -58,7 +58,7 @@ func TestADeletedItemIsNeitherReadNorWritten(t *testing.T) {
 		"ChangeText":       errorOf(workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "a"})),
 		"ChangeItem":       errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: version, Fields: map[string]any{"title": "b"}})),
 		"ChangeItemStatus": errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: version, Status: "done"})),
-		"MoveItem":         errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: version})),
+		"MoveItems":        errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}})),
 	} {
 		if err == nil || err.Error() != deletedRefusal {
 			t.Errorf("%s error = %v, want %q", call, err, deletedRefusal)

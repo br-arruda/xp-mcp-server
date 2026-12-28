@@ -730,7 +730,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|worktrees|visibility|citations|<section>\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language", "-heading"}},
 		{[]string{"edit", "themes", "--help"}, "usage: xp edit themes [flags]\n", []string{"-project", "-to-tags"}},
-		{[]string{"move", "--help"}, "usage: xp move [story|spike|bug] [flags] <number>\n", []string{"-project", "-iteration"}},
+		{[]string{"move", "--help"}, "usage: xp move [story|spike|bug] [flags] <number>...\n", []string{"-project", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <number>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [story|spike|bug] [flags] <number> <status>\n",
 			[]string{"-project", "-reason", "-findings", "-code", "-by"}},

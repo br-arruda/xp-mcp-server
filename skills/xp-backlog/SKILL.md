@@ -9,7 +9,9 @@ What follows the call is the idea, in the words of the person. Write it down and
 
 ## Priority
 
-The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, choose `normal` or `low` from the idea, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says. `insane` is the next one always, before the bugs and whatever its iteration; the others order only the items inside one iteration, after the bugs, with `lowest` after `low`.
+The first word is the priority only when it is exactly `insane`, `high`, `low` or `lowest`; then it is not part of the idea. A word in another language is never a priority. Without it, a defect is `normal`, and for any other idea choose `normal` or `low`, and say which in the answer, with a reason of a few words. `insane`, `high` and `lowest` are only what the person says.
+
+The priority says where the item goes: `insane` to the open iteration, always, and with none open to a new one; `low` and `lowest` to the backlog, with no `iteration`; `high` and `normal` where the context says, an open iteration when the idea serves its purpose or cannot wait for the next planning, otherwise the backlog. A defect that is not `low` or `lowest` goes to the iteration being worked on. When no iteration is open, all but what is `insane` goes to the backlog.
 
 ## Before writing
 
@@ -19,16 +21,19 @@ The first word is the priority only when it is exactly `insane`, `high`, `low` o
 4. Otherwise ask at most 3 questions, in one prompt of options of the assistant, each with "I do not know" among its options; where there is no such prompt, as a numbered list in the text, with the options lettered. "I do not know" leads to another way, or to another question that helps to answer the first, within the same 3.
 5. Estimate in the points of [planning-game.md](../xp/references/planning-game.md).
 
+A defect needs neither a way to solve it nor points: ask only for the evidence that is missing.
+
 ## What to write
 
-- **A story,** with `create_story`: a short `title`, the `acceptance_criteria` taken from the idea, the `points`, the `priority`, the idea as the person said it in `origin`, and the `iteration` it fits, the one in progress when in doubt.
-- **A refinement,** a story titled `[Refine] <title>` whose acceptance is to refine it with the person ([refinement.md](../xp/references/refinement.md)), when no question is left that helps or the person has no time now.
+- **A story,** with `create_story`: a short `title`, the `acceptance_criteria` taken from the idea, the `points`, the `priority`, the idea as the person said it in `origin`, and the `iteration`, if it goes to one.
+- **A defect,** with `create_bug`: a short `title`, the `evidence` that the person gave, the `priority`, their words in `origin`, and the `iteration`, if it goes to one.
+- **An idea still to be thought through,** when no question is left that helps or the person has no time now: the same one item, with `needs_refinement`. The `title` and the words of the person in `origin` are enough.
 - **From 8 points,** write the story and suggest a refinement: it is to understand and reorganize the idea, not an obligation to break it.
 - **A spike first,** with `create_spike`, when an estimate or a decision of the idea depends on something nobody checked, by the signs of a spike in [SKILL.md](../xp/SKILL.md) and [spike.md](../xp/references/spike.md): its `uncertainties`, a `time_box` you propose, and the idea it serves in `origin`. The story comes with its findings; say so.
-- **Then how it was written down,** with `change_text` on the item just created, with `append` and a `text` that opens with a heading of its own, `## How it was written down`: the reasoning of the way chosen, what was asked and answered, and what is still open. Never put these in the decisions of the item, which hold only what was decided.
+- **Then how it was written down,** when there is something to tell, with `change_text` on the item just created, with `append` and a `text` that opens with a heading of its own, `## How it was written down`: the reasoning of the way chosen, what was asked and answered, and what is still open. Never put these in the decisions of the item, which hold only what was decided.
 
 Whatever you write in the item from a source that can be opened carries its link, as "The sources" in [records.md](../xp/references/records.md) says.
 
 ## The answer
 
-One line: the number, the title, the iteration and the priority, with the reason when you chose it, and the suggestion of a refinement or the spike when there is one. Then go back to the work in progress.
+One line: the number, the title, the priority and where it went, an iteration or the backlog, each with the reason when you chose it, and the suggestion of a refinement or the spike when there is one. Of a defect in the backlog, say that it is not the next to take. When it went to an iteration, do also what "Keeping an iteration true" in [records.md](../xp/references/records.md) says. Then go back to the work in progress.

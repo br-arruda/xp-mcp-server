@@ -190,17 +190,17 @@ func (e editing) read(path string, reasons map[string]string) (texts, error) {
 	return e.keep(clean)
 }
 
-var inIteration = regexp.MustCompile(`^it\d+/`)
+var inPlace = regexp.MustCompile(`^(it\d+|backlog)/`)
 
-// isExecutable answers whether the file opened at the place was, or else the one in the same spike of another
-// iteration: Windows keeps no mode in the copy, so a file goes on as git had it, and a new one cannot be executed.
+// isExecutable answers whether the file opened at the place was, or else the one in the same spike in another
+// place: Windows keeps no mode in the copy, so a file goes on as git had it, and a new one cannot be executed.
 func (t texts) isExecutable(name string) bool {
 	if opened, isThere := t[name]; isThere {
 		return opened.Executable
 	}
-	moved := inIteration.ReplaceAllString(name, "")
+	moved := inPlace.ReplaceAllString(name, "")
 	for other, opened := range t {
-		if opened.Executable && inIteration.MatchString(other) && inIteration.ReplaceAllString(other, "") == moved {
+		if opened.Executable && inPlace.MatchString(other) && inPlace.ReplaceAllString(other, "") == moved {
 			return true
 		}
 	}

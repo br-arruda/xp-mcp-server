@@ -13,7 +13,7 @@ import (
 const ModelFile = "xp-model"
 
 // LastModel is the version of the model of the records that this xp writes; it only reads records of a later one.
-const LastModel = 4
+const LastModel = 5
 
 // UpToModel says to the person and to an assistant what this xp writes.
 func UpToModel() string { return fmt.Sprintf("which writes the records up to model %d", LastModel) }
@@ -76,6 +76,7 @@ var modelChanges = []modelChange{
 	{version: 3, isUsedBy: func(item Item) bool {
 		return item.Priority == insane || item.Priority == lowest || item.Holder != Holder{}
 	}},
+	{version: 5, isUsedBy: func(item Item) bool { return item.IsUnplanned() || item.NeedsRefinement }},
 }
 
 // ModelOf answers the last version of the model whose news one of the items uses.
@@ -94,11 +95,7 @@ func ModelOf(items ...Item) int {
 
 // Model answers the last version of the model whose news the project uses.
 func (p Project) Model() int {
-	var items []Item
-	for _, iteration := range p.Iterations {
-		items = append(items, iteration.Items...)
-	}
-	return max(p.Settings.Model(), ModelOf(items...))
+	return max(p.Settings.Model(), ModelOf(p.Items()...))
 }
 
 const (

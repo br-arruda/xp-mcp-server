@@ -12,7 +12,9 @@ type Project struct {
 	Path       string
 	Settings   Settings
 	Iterations []Iteration
-	Problems   []Problem
+	// The items that are in no iteration.
+	Backlog  []Item
+	Problems []Problem
 	// What the files say one against the other, or a record against itself, when all of it could be read: it
 	// is shown as the problems are, and refuses no write, for the write may be what corrects it.
 	Contradictions []Problem
@@ -22,6 +24,15 @@ type Project struct {
 	untold *Problem
 	// Where it was read from, which may not be the folder.
 	tree fs.FS
+}
+
+// Items answers every item, the ones of the iterations first.
+func (p Project) Items() []Item {
+	var items []Item
+	for _, iteration := range p.Iterations {
+		items = append(items, iteration.Items...)
+	}
+	return append(items, p.Backlog...)
 }
 
 // Content answers a file as it was where the project was read.
@@ -84,9 +95,10 @@ type Holder struct {
 }
 
 type Item struct {
-	Path      string
-	Type      string
-	Number    int
+	Path   string
+	Type   string
+	Number int
+	// It is 0 in the backlog.
 	Iteration int
 	Title     string
 	Status    string
@@ -94,7 +106,9 @@ type Item struct {
 	// It is empty when the file does not say it, which is the same as normal.
 	Priority  string
 	DependsOn []int
-	TimeBox   string
+	// Who refines it takes the mark away.
+	NeedsRefinement bool
+	TimeBox         string
 	// As ParseCode reads it.
 	Code      string
 	CreatedAt string
@@ -103,7 +117,7 @@ type Item struct {
 	StartedOn string
 	StartedBy string
 	Holder
-	// What it waits for outside the backlog, and since when.
+	// What it waits for outside the records, and since when.
 	Blocked       string
 	BlockedAt     string
 	ClosedAt      string
@@ -127,6 +141,17 @@ type Item struct {
 	closedAtIsWrong bool
 	// As contents has it.
 	repeated int
+}
+
+// IsUnplanned answers whether the item is in the backlog, and so in no iteration.
+func (i Item) IsUnplanned() bool { return isInBacklog(i.Path) }
+
+// IsToRefine is of what is open alone: an item discarded with the mark keeps it, because it may lack what the others need.
+func (i Item) IsToRefine() bool { return i.IsOpen() && i.NeedsRefinement }
+
+func isInBacklog(file string) bool {
+	folder, _ := Place(file)
+	return folder == Backlog
 }
 
 type Problem struct {

@@ -1,12 +1,13 @@
 # Records — what lives where, and how to use the server
 
-The xp MCP server keeps the work in progress as markdown files in a git repository of its own, outside the checkout: `<organization>/<repository>/<project>/it06/` holds `iteration.md`, a story as `S066.md`, a bug as `B112.md` and a spike as `K074/README.md`. Fields on top, prose below. You read and change one record at a time through its tools; each change is a commit. Nothing about the progress of the work goes into the repository of the code.
+The xp MCP server keeps the work in progress as markdown files in a git repository of its own, outside the checkout: `<organization>/<repository>/<project>/it06/` holds `iteration.md`, a story as `S066.md`, a bug as `B112.md` and a spike as `K074/README.md`; `backlog/`, beside it, holds the items of no iteration. Fields on top, prose below. You read and change one record at a time through its tools; each change is a commit. Nothing about the progress of the work goes into the repository of the code.
 
 ## Vocabulary
 
 - **Repository:** the git repository of the code. The server finds it by its `origin`; one without an `origin` cannot use the server yet: tell the user.
 - **Project:** an initiative inside a repository, named by a label. Most repositories have one, and then you never name it.
 - **Iteration:** the stories, and the spikes that clear their way, that came out of a planning game.
+- **Backlog:** the items in no iteration, not planned yet. Each needs only a title, and does not start there.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings.
 - **Bug:** a defect, with its evidence and, at the end, its root cause.
@@ -40,8 +41,8 @@ After creating a project, before any other decision, follow "Whether the project
 
 ## Reading
 
-- `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its items under `in_progress`, `ready`, `blocked` and `waiting`, in the order in which they are to be done, what is `insane` first and then the bugs. `needs` has what an item waits for. With no `next`, nothing can be taken now: say why. `waiting_validations` counts the criteria that only the user can validate; `criteria: client` lists them, and `all` every criterion not met.
-- `search_items` finds the open items that have all the words given, or, with `status: all`, the closed ones too, each with the line where a word was found. To find an item, use it before you read the whole backlog. When `cut` says that there were more, narrow the search as it says.
+- `read_backlog` says what to do: `next`, the number of the item to take, and for each open iteration its items under `in_progress`, `ready`, `blocked` and `waiting`, in the order in which they are to be done. `needs` has what an item waits for. `next_is_refinement` says that what comes of `next` is its refinement ([refinement.md](refinement.md)). With no `next`, nothing can be taken now: say why. `unplanned` has the items of the backlog, never in `next`; `unplanned_cut` says that there are more, which `unplanned: all` brings. `waiting_validations` counts the criteria that only the user can validate; `criteria: client` lists them, and `all` every criterion not met.
+- `search_items` finds the open items that have all the words given, or, with `status: all`, the closed ones too, each with the line where a word was found. To find an item, use it before `read_backlog`. When `cut` says that there were more, narrow the search as it says.
 - `read_item` brings the fields and the needed sections of one item, with its `version`. Read only the item you will work on.
 - `read_iteration` brings one iteration with all its items, done and discarded included, and `tracks`, what goes in sequence and what can go in parallel. `proposals` is what to think about in the priorities and the dependencies: nothing is wrong, and a change needs the yes of the user. There are none until every file of the project can be read whole.
 - `read_iterations` lists every iteration, open and closed, with how many items each has in each status.
@@ -56,25 +57,30 @@ Anyone may change a record at any time: read it again before relying on it.
 
 ## Versions
 
-A tool that changes an item, a text or the settings takes the `version` of your last read, and answers the next one. When the record changed since, nothing is written and the refusal carries it as it is now. Merge your change into that content and call again with its version; your old content with the new version erases the other change. When the two contradict each other, ask the user.
+A tool that changes what an item says, a text or the settings takes the `version` of your last read, and answers the next one. When the record changed since, nothing is written and the refusal carries it as it is now. Merge your change into that content and call again with its version; your old content with the new version erases the other change. When the two contradict each other, ask the user.
 
 ## Writing
 
 - **Creating.** `create_iteration`, then `create_story`, `create_spike` and `create_bug`. Each acceptance criterion is an item of a list, and gets a box. One that only the user can validate starts with `(client)`. `tags` is a list of words to find the item by, as labels on GitHub, and to group the ones of one purpose.
+- **Where an item goes.** One that the user wants done now goes to an open iteration or, with none, to a new one. Any other goes by its priority:
+  - `insane`: always to an open iteration, because only it jumps the queue. With none open, create one.
+  - `high` and `normal`: you decide by the context, an open iteration when the item serves its purpose or cannot wait for the next planning, otherwise the backlog, with no `iteration`. A bug goes to the iteration being worked on.
+  - `low` and `lowest`: to the backlog, where not even a bug is the next to take: tell the user.
+  - Of several open iterations, take the one in progress, or else the first by number. With none, any other waits in the backlog until there is one.
 - **Order.** It comes from the status, `priority` (`insane`, `high`, `normal`, `low`, `lowest`) and `depends_on`, the numbers of what has to be done before, in any iteration. An `insane` item that can be taken is always the next, whatever its iteration, and then come the bugs; the other priorities order only inside the iteration. Propose a priority with its reason; set or change one only with the user's yes.
-- **A spike needs an iteration:** the one being planned, or the open one it serves. With none, as for one of the vision or of a refinement, use or create one titled `Exploration`, which is never closed.
+- **Needing refinement.** `needs_refinement` marks an item still to be thought through with the user, in the backlog or in an iteration: a title is enough, and it does not start. Never write `[Refine]` in a title.
 - **A spike has a folder,** where its `path` is. Its report is the text of the spike. Its code goes where the setting `spikes` says, with your own file tools. With `local`, the default, beside that file: the next write commits and sends it, so its `.gitignore` comes first ([spike.md](spike.md)). With `repository`, in a folder of the spike inside the path of the setting (`spikes/K074/`), in a branch: give `code`, such as `spike/probe@1a2b3c4`, when you conclude the spike or with `change_item` while it is open.
 - **Where the code of a spike is:** `code` of `read_item`. Tell the user the branch and the commit too, never the folder alone.
 - **Editing.** `change_item`, with only what changes. A section, `depends_on` and `tags` are replaced whole. An empty value, or 0 points, takes a field away. Correct an item this way instead of discarding it.
-- **Moving.** `change_item_iteration` takes a pending item to another open iteration.
-- **Starting.** `change_item_status` to `in_progress`, with `by` saying who you are. The server adds the machine. When you delegate it to `xp-writer`, give also `agent`, `worktree` (a name or a path relative to the main checkout, never an absolute one) and `branch`: they are shown while the item is in progress. Tell the user what a `warning` says.
+- **Moving,** only with the yes of the user, which naming the item to be done already is. `change_item_iteration` takes the `numbers` of pending items, one or many, to another open iteration, or to `backlog`. An iteration takes only an item with what its creation there asks. All go in one commit, or none does. It takes no `version`; read an item again before you change it.
+- **Starting.** `change_item_status` to `in_progress`, with `by` saying who you are. The server adds the machine. When you delegate it to `xp-writer`, give also `agent`, its name or label, `worktree` (a name or a path relative to the main checkout, never an absolute one) and `branch`: they are shown while the item is in progress. Tell the user what a `warning` says.
 - **Resuming.** When the user asked for an item in progress, or the conversation shows that it is yours, go on without changing the status. Otherwise the refusal says who has it: tell the user, and take another item. Use `take_over` only with their yes to taking over that item.
 - **Deciding.** As soon as you decide, before you go on, write it with `change_item`, in `decisions`; never leave it for `done`. Worth it is what the user chose or has to know, an alternative that was refused, or what would surprise who comes later, not what the criteria or the code already say. One that governs the code is also recorded there ([decisions.md](decisions.md)).
 - **Marking a criterion.** `change_item` with `met`, its place from 1, as soon as you verified it: one by one, never all at the end. `not_met` undoes it. Mark one of `(client)` only when the user, whom you ask, says that they validated it, with the day in `validated_on`. Take out one that will not be met, with the reason in `decisions`.
 - **Finishing.** `done`, with the `result`, when every criterion is marked. A spike and a bug have `findings` too.
 - **Giving up.** `discarded`, with `reason`. Stopping: back to `pending`.
-- **Blocking.** An item that waits for something outside the backlog (a person, a machine, a service), in progress too: `change_item` with `blocked`, the reason. What waits for another item has `depends_on`. An empty `blocked` takes it away, with the user's yes; so does the end of the item.
-- **Renaming an iteration.** `change_iteration` with the new `title`, while it is open.
+- **Blocking.** An item that waits for something outside the records (a person, a machine, a service), in progress too: `change_item` with `blocked`, the reason. What waits for another item has `depends_on`. An empty `blocked` takes it away, with the user's yes; so does the end of the item.
+- **Keeping an iteration true.** Each time its items change (one is created, moved, discarded or has another scope), compare its title and the goal in its text with what is in it now. When they no longer fit, correct them, with `change_iteration` and `change_text`, and say so in one line.
 - **Closing.** `close_iteration`, when nothing in it is open; [closing.md](closing.md) says what comes first.
 
 ## The texts

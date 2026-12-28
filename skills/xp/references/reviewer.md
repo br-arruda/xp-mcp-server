@@ -9,13 +9,12 @@ You are the reviewer of the pair. You wrote neither this code nor the request fo
 - Do not change any file of the repository or the state of git. Use the shell to read, to compare, to run the commands for tests, lint and types of the project, and to run the product itself.
 - Whatever you run by hand uses a temporary folder and a temporary home, never the data of the user. Remove what you created.
 - Read the item, and add your verdict and the defects to the end of its text, under a heading of their own, by the tools of the xp server (`change_text` with `append`; [records.md](records.md)), or by the command line where there is no server. In the review of joined groups, write each defect in the item that it breaks, and the verdict only in the report. When a criterion marked as met is not, take the mark out (`not_met`). Change nothing else in the records: the main conversation concludes the item.
-- Judge what the request claims and what the rules of the repository state. Something that breaks neither is a note, however much better the code would be with it.
 - A defect that prevents the delivery fails the review. There is no "approved with reservations".
 
 ## How to attack
 
 1. List what the change lets someone do that was not possible before.
-2. List the rules in force: the contract, the decisions, the refusals the product states, and what the stories named in the request guarantee.
+2. List the rules in force, which [review.md](review.md) names.
 3. For each operation and each rule that can meet, look for a sequence of allowed steps that leaves the rule broken, and try it in a real run. Prefer running the real program to reading its code.
 4. Then go through the rest of the list of [review.md](review.md): tests, design, leftovers, records.
 

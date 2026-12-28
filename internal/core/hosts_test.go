@@ -239,7 +239,7 @@ func (m *manyHosts) act(name string) {
 			Status: []string{"pending", "in_progress", "in_progress"}[m.random.IntN(3)]})
 		word = ""
 	case 6, 7:
-		_, err = workspace.MoveItem(core.ItemMove{Number: number, Version: item.Version, Iteration: fmt.Sprint(1 + m.random.IntN(3))})
+		_, err = workspace.MoveItems(core.ItemMove{Numbers: []string{number}, Iteration: fmt.Sprint(1 + m.random.IntN(3))})
 		word = ""
 	case 8:
 		_, err = workspace.ChangeItem(core.ItemChange{Number: number, Version: item.Version, Fields: map[string]any{"priority": "high"}})

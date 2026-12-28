@@ -16,7 +16,7 @@ func withLaterModel(t *testing.T) (checkout, root string) {
 	checkout = gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	root = filepath.Join(gittest.Home(), ".local", "share", "xp")
-	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "5\nxp 0.10.0\n")
+	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "6\nxp 0.10.0\n")
 	gittest.Git(t, root, "add", records.ModelFile)
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")
 	return checkout, root
@@ -71,7 +71,7 @@ func TestTheHooksThatThePersonAcceptedStayAcceptedWhenTheModelOfTheRecordsIsRais
 
 func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefused(t *testing.T) {
 	checkout, root := withLaterModel(t)
-	later := "xp: the records in " + root + " are of model 5, and this xp writes only up to model 4, so it only reads them; " +
+	later := "xp: the records in " + root + " are of model 6, and this xp writes only up to model 5, so it only reads them; " +
 		"to change them, install xp 0.10.0 or a later release\n"
 
 	backlog, warned, status := runXP(t, checkout, "backlog")
@@ -80,7 +80,7 @@ func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefus
 	if !strings.Contains(backlog, "Story one") || warned != later || status != 0 {
 		t.Errorf("xp backlog: printed %q, error output %q, exit status %d; want the backlog, %q and 0", backlog, warned, status, later)
 	}
-	if !strings.HasPrefix(refused, "xp status: the records in "+root+" are of model 5") || !strings.Contains(refused, "install xp 0.10.0") || refusedStatus != 1 {
+	if !strings.HasPrefix(refused, "xp status: the records in "+root+" are of model 6") || !strings.Contains(refused, "install xp 0.10.0") || refusedStatus != 1 {
 		t.Errorf("xp status: error output %q, exit status %d; want the refusal and 1", refused, refusedStatus)
 	}
 }
@@ -91,7 +91,7 @@ func TestTheRefusalOfAWriteIsTheWarningOfTheModel(t *testing.T) {
 	_, refused, status := runXP(t, checkout, "status", "1", "in_progress")
 	_, warned, _ := runXP(t, checkout, "backlog")
 
-	if strings.Count(refused, "are of model 5") != 1 || warned != "" || status != 1 {
+	if strings.Count(refused, "are of model 6") != 1 || warned != "" || status != 1 {
 		t.Errorf("xp status: error output %q, exit status %d, then xp backlog: %q; want the refusal once, 1, and nothing more", refused, status, warned)
 	}
 	_ = root
@@ -103,7 +103,7 @@ func TestSetupOnRecordsOfALaterModelSaysItOnceAndWritesNothing(t *testing.T) {
 
 	_, refused, status := runXP(t, checkout, "setup")
 
-	if strings.Count(refused, "are of model 5") != 1 || status != 1 {
+	if strings.Count(refused, "are of model 6") != 1 || status != 1 {
 		t.Errorf("xp setup: error output %q, exit status %d; want the refusal once and 1", refused, status)
 	}
 	if left := gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all"); left != "" {

@@ -361,6 +361,13 @@ func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
 		})
 		mustRun(t, checkout, "edit", "project")
 		checkExecutable(t, records, "acme/sample/feature-a/it02/K004/run.sh", true)
+		standInEditor(t, func(call *standin.Call) int {
+			return did(t, errors.Join(os.Mkdir(openedBy(call, "backlog"), 0o700), os.Rename(openedBy(call, "it02/K004"), openedBy(call, "backlog/K004"))))
+		})
+		if stdout := mustRun(t, checkout, "edit", "project"); stdout != "Spike 4 is now in the backlog.\n" {
+			t.Errorf("xp edit project printed %q", stdout)
+		}
+		checkExecutable(t, records, "acme/sample/feature-a/backlog/K004/run.sh", true)
 		if status := gittest.Git(t, records, "status", "--porcelain"); status != "" {
 			t.Errorf("git status = %q, want nothing changed by hand", status)
 		}

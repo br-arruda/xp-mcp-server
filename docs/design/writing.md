@@ -42,7 +42,7 @@ Keeping the default in `.git/info/exclude` or in the configuration of xp was rej
 
 ## A contradiction
 
-A contradiction is shown as a problem and refuses nothing ([ADR-008](../decisions/ADR-008-writing-the-records.md)). An open item in a closed iteration, a discarded one in an iteration that ended as finished and a done one with no date are in files that can be read whole, and the commands can correct the first: they finish or discard the item, or move it once it is pending.
+A contradiction is shown as a problem and refuses nothing ([ADR-008](../decisions/ADR-008-writing-the-records.md)). An open item in a closed iteration, a discarded one in an iteration that ended as finished and a done one with no date are in files that can be read whole, and the commands can correct the first: they finish or discard the item, or move it once it is pending. So can they an item of the backlog that is in progress or insane, which has to be in an iteration: they move it to one, or put it back to pending or give it another priority. One that is done there, as when one host concluded what another took to the backlog, goes back by hand to the folder of the iteration where it was done, for no command moves what is closed.
 
 A contradiction that refuses a write, as a broken file does, was rejected: the person would be locked out of the commands that correct it, and what was changed by hand would not be committed.
 

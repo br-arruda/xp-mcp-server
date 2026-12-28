@@ -18,4 +18,4 @@ The Red of infrastructure needs **observable evidence** (command output, the sta
 
 Prefer validations that do not change state (a plan, a diff, a dry run, a template, a validate) for the Red; apply only in the Green, and only with authorization when the target is shared.
 
-Commit: say what was configured, following the commit convention of the project when it has one.
+The commit says what was configured.

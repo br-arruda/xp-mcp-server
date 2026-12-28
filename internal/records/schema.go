@@ -18,10 +18,12 @@ const (
 	decisions = "decisions"
 	result    = "result"
 
-	sectionsField = "sections"
-	dependsOn     = "depends_on"
-	tagsField     = "tags"
-	blocked       = "blocked"
+	sectionsField   = "sections"
+	dependsOn       = "depends_on"
+	tagsField       = "tags"
+	blocked         = "blocked"
+	needsRefinement = "needs_refinement"
+	isTrue          = "true"
 
 	insane = "insane"
 	lowest = "lowest"
@@ -87,6 +89,7 @@ var itemFields = []field{
 	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded", "deleted")},
 	{name: "priority", correct: oneOf(insane, "high", "normal", "low", lowest)},
 	{name: dependsOn, numbers: true},
+	{name: needsRefinement, correct: onlyTrue},
 	{name: "created_at", correct: aDate},
 	{name: "updated_at", correct: aDate},
 	{name: "started_at", correct: aDate},
@@ -175,6 +178,39 @@ var projectSchema = schema{
 }
 
 func schemaOf(file string) schema {
+	accepted := schemaIn(file)
+	if isInBacklog(file) {
+		return accepted.withOnlyATitle()
+	}
+	return accepted
+}
+
+// schemaOf answers also what the fields of the file say of what it needs.
+func (d *document) schemaOf(file string) schema {
+	accepted := schemaOf(file)
+	if d.valueOf(needsRefinement).Value == isTrue {
+		return accepted.withOnlyATitle()
+	}
+	return accepted
+}
+
+// withOnlyATitle is for an item whose rest may be known only when it is planned or refined.
+func (s schema) withOnlyATitle() schema {
+	s.fields, s.sections = slices.Clone(s.fields), slices.Clone(s.sections)
+	for n, f := range s.fields {
+		if f.needed == always && f.name != "title" && f.name != "status" {
+			s.fields[n].needed = need{}
+		}
+	}
+	for n, section := range s.sections {
+		if section.needed == always {
+			s.sections[n].needed = need{}
+		}
+	}
+	return s
+}
+
+func schemaIn(file string) schema {
 	switch path.Base(file) {
 	case projectFile:
 		return projectSchema
@@ -216,6 +252,13 @@ func oneOf(accepted ...string) func(string) string {
 		}
 		return correction
 	}
+}
+
+func onlyTrue(value string) string {
+	if value == isTrue {
+		return ""
+	}
+	return isTrue + ", or take the field out"
 }
 
 func noDecisions(value string) string {

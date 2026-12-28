@@ -48,7 +48,7 @@ func lineWith(words []string, project records.Project, item records.Item) string
 	if err != nil {
 		text = string(content)
 	}
-	fields := []string{item.Title, strings.Join(item.Tags, " "), item.Origin, item.Code, item.Blocked, item.DiscardReason, text}
+	fields := []string{TitleInWords(item.Title, item.IsToRefine()), strings.Join(item.Tags, " "), item.Origin, item.Code, item.Blocked, item.DiscardReason, text}
 	var first string
 	missing := slices.Clone(words)
 	for line := range strings.Lines(strings.Join(fields, "\n")) {

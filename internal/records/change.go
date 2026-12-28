@@ -67,7 +67,7 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 		case setSection:
 			text := textToWrite(edit.name, fmt.Sprint(edit.value))
 			texts = append(texts, given{edit.name, text})
-			err = p.setSection(&d, schemaOf(file), edit.name, text)
+			err = p.setSection(&d, d.schemaOf(file), edit.name, text)
 		case setBody:
 			err = p.setBody(&d, schemaOf(file), fmt.Sprint(edit.value))
 		}

@@ -145,7 +145,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		filter := core.ItemFilter{Type: itemType}
 		project := projectFlag(flags)
 		output := outputFlagOfAList(flags)
-		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration")
+		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration, or backlog, for the ones that are in none")
 		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready, blocked or waiting, in_progress, done or discarded; or blocked, which is pending or in_progress")
 		daysFlags(flags, &filter.Created, &filter.Closed, "done or discarded")
 		tagFlag(flags, (*tagFilter)(&filter.Tags))
@@ -192,8 +192,8 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 	out.printf("# Project %s\n", inline(items.Project))
 	var rows [][]string
 	for _, item := range items.Items {
-		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, strconv.Itoa(item.Iteration), item.Priority, stateInWords(item.State),
-			estimate(item.ItemLine), item.Title, numbers(item.Needs), tagsOf(item.ItemLine)})
+		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, orDash(numberOfIteration(item.Iteration)), item.Priority, stateInWords(item.State),
+			estimate(item.ItemLine), titleOf(item.ItemLine), numbers(item.Needs), tagsOf(item.ItemLine)})
 	}
 	if len(rows) == 0 {
 		writeNothingToList(&out, noun)
@@ -228,7 +228,7 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 	}
 	var rows [][]string
 	for _, item := range deleted.Items {
-		rows = append(rows, []string{strconv.Itoa(item.Number), item.Type, strconv.Itoa(item.Iteration), stateInWords(item.StatusBeforeDeletion),
+		rows = append(rows, []string{strconv.Itoa(item.Number), item.Type, orDash(numberOfIteration(item.Iteration)), stateInWords(item.StatusBeforeDeletion),
 			core.LocalTime(item.DeletedAt), item.Title})
 	}
 	out.table([]string{numberHeader, typeHeader, "ITERATION", "STATUS BEFORE", "DELETED", titleHeader}, rows)
@@ -284,7 +284,7 @@ func showIteration(args []string, stdout io.Writer) error {
 		return err
 	}
 	if *only != "" {
-		return shown{iterationType, iteration.Number, iteration.Title, "", iteration.Problems, iteration.Sections, iteration.IsUnreadable}.write(stdout, *output, *only)
+		return shown{iterationType, iteration.Number, iteration.Title, false, "", iteration.Problems, iteration.Sections, iteration.IsUnreadable}.write(stdout, *output, *only)
 	}
 	record := struct {
 		core.WholeIteration
@@ -318,7 +318,7 @@ func writeStateOfIteration(out *printer, iteration core.WholeIteration) {
 	out.field("File", iteration.Path)
 	var rows [][]string
 	for _, item := range iteration.Items {
-		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine), item.Title, numbers(item.Needs),
+		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine), titleOf(item.ItemLine), numbers(item.Needs),
 			tagsOf(item.ItemLine)})
 	}
 	if len(rows) == 0 {

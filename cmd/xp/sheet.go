@@ -43,21 +43,24 @@ func writeList(w io.Writer, format outputFormat, record any, inSheet sheet, prob
 	return err
 }
 
-var columnsOfEveryItem = []string{"points", "time_box", "title", "needs", "tags", "started_on", "started_by", "agent", "worktree", "branch", "started_at", "blocked", "blocked_at"}
+var columnsOfEveryItem = []string{"points", "time_box", "title", "needs", "tags", "started_on", "started_by", "agent", "worktree", "branch", "started_at", "blocked", "blocked_at", "needs_refinement"}
 
 func cellsOfEveryItem(item core.ItemLine) []string {
-	points := ""
+	points, needsRefinement := "", ""
 	if item.Points > 0 {
 		points = strconv.Itoa(item.Points)
 	}
+	if item.NeedsRefinement {
+		needsRefinement = "true"
+	}
 	return []string{points, item.TimeBox, item.Title, strings.ReplaceAll(numbers(item.Needs), ",", ""), strings.Join(item.Tags, " "),
-		item.StartedOn, item.StartedBy, item.Agent, item.Worktree, item.Branch, item.StartedAt, item.Blocked, item.BlockedAt}
+		item.StartedOn, item.StartedBy, item.Agent, item.Worktree, item.Branch, item.StartedAt, item.Blocked, item.BlockedAt, needsRefinement}
 }
 
 func sheetOfItems(items []core.ListedItem) sheet {
 	made := sheet{columns: slices.Concat([]string{"number", "type", "iteration", "priority", "status"}, columnsOfEveryItem)}
 	for _, item := range items {
-		made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), item.Type, strconv.Itoa(item.Iteration), item.Priority, item.Status},
+		made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), item.Type, numberOfIteration(item.Iteration), item.Priority, item.Status},
 			cellsOfEveryItem(item.ItemLine)))
 	}
 	return made
@@ -66,7 +69,7 @@ func sheetOfItems(items []core.ListedItem) sheet {
 func sheetOfDeletedItems(items []core.DeletedItem) sheet {
 	made := sheet{columns: []string{"number", "type", "iteration", "title", "status_before_deletion", "deleted_at"}}
 	for _, item := range items {
-		made.rows = append(made.rows, []string{strconv.Itoa(item.Number), item.Type, strconv.Itoa(item.Iteration), item.Title, item.StatusBeforeDeletion, item.DeletedAt})
+		made.rows = append(made.rows, []string{strconv.Itoa(item.Number), item.Type, numberOfIteration(item.Iteration), item.Title, item.StatusBeforeDeletion, item.DeletedAt})
 	}
 	return made
 }
@@ -94,7 +97,7 @@ func sheetOfProjects(projects []core.ListedProject) sheet {
 func sheetOfBacklog(backlog core.Backlog, order sortOrder) sheet {
 	made := sheet{columns: slices.Concat([]string{"number", "type", "iteration", "priority", "state", "status"}, columnsOfEveryItem)}
 	for _, item := range order.itemsOf(backlog) {
-		made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), strconv.Itoa(item.Iteration), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
+		made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), numberOfIteration(item.Iteration), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
 			cellsOfEveryItem(item.ItemLine)))
 	}
 	return made

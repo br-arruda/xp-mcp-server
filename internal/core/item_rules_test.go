@@ -29,7 +29,7 @@ func TestTheRulesOfANewItemCheckOneFieldWithTheRefusalsOfItsCreation(t *testing.
 			"write 1, 2, 3, 5, 8, 13 or 21":                        func(i *core.NewItem) { i.Points = 4 },
 			"write insane, high, normal, low or lowest":            func(i *core.NewItem) { i.Priority = "urgent" },
 			"goes only to an open iteration":                       func(i *core.NewItem) { i.Iteration = "1" },
-			`the story is missing the field "iteration"`:           func(i *core.NewItem) { i.Iteration = "" },
+			`the story is missing the field "iteration"`:           func(i *core.NewItem) { i.Iteration, i.Priority = "", "insane" },
 			`"x" is not the number of a story`:                     func(i *core.NewItem) { i.DependsOn = []string{"x"} },
 		},
 		"spike": {`the spike is missing the field "time_box"`: func(i *core.NewItem) { i.TimeBox = "" }},
@@ -84,21 +84,27 @@ func TestANewItemIsShownAsItWouldBeWithNothingWritten(t *testing.T) {
 	}
 }
 
-func TestThereAreNoRulesWhereNoItemCanBeCreated(t *testing.T) {
+func TestWithNoOpenIterationTheRulesAreOfTheBacklog(t *testing.T) {
 	workspace := newProject(t)
 	for _, number := range []string{"1", "2"} {
 		closeIteration(t, workspace, core.IterationClosing{Number: number})
 	}
 
-	checkRefused(t, "RulesOfNew()", errorOf(workspace.RulesOfNew("story", "")), `there is no open iteration in project "sample"; create one first`)
+	shown, err := rulesOf(t, workspace, "story").Preview(core.NewItem{Title: "a"})
+	if err != nil || shown.Title != "a" || shown.Iteration != 0 {
+		t.Errorf("Preview() = %+v, %v, want the item with only its title", shown, err)
+	}
 }
 
 func TestWhatANewItemIsMissingIsToldInTheOrderInWhichItIsAsked(t *testing.T) {
 	for itemType, want := range map[string][]string{
-		"story": {"title", "acceptance_criteria", "iteration"}, "spike": {"title", "uncertainties", "time_box", "iteration"}, "bug": {"title", "evidence", "iteration"},
+		"story": {"title", "acceptance_criteria"}, "spike": {"title", "uncertainties", "time_box"}, "bug": {"title", "evidence"},
 	} {
-		if got := (core.NewItem{}).Missing(itemType); !slices.Equal(got, want) {
-			t.Errorf("a %s with nothing is missing %v, want %v", itemType, got, want)
+		if got := (core.NewItem{}).Missing(itemType); !slices.Equal(got, []string{"title"}) {
+			t.Errorf("a %s with nothing is missing %v, want only the title for the backlog", itemType, got)
+		}
+		if got := (core.NewItem{Iteration: "1"}).Missing(itemType); !slices.Equal(got, want) {
+			t.Errorf("a %s with only its iteration is missing %v, want %v", itemType, got, want)
 		}
 	}
 	if got := (core.NewItem{Title: "a", Evidence: "b", Iteration: "1"}).Missing("bug"); len(got) != 0 {

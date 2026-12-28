@@ -21,7 +21,7 @@ repos:
       # These and the one below rewrite files, so they see only markdown, and none that is code of a spike.
       - id: end-of-file-fixer
         files: \.md$
-        exclude: &code-of-a-spike /it\d+/K\d+/(?!README\.md$)
+        exclude: &code-of-a-spike /(it\d+|backlog)/K\d+/(?!README\.md$)
       - id: trailing-whitespace
         # Two spaces at the end of a line break it.
         args: [--markdown-linebreak-ext=md]

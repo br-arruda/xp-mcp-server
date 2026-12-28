@@ -19,9 +19,9 @@ type ItemChange struct {
 }
 
 var changeableFields = map[string][]string{
-	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "blocked", "tags", "origin", "decisions", "result"},
-	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "blocked", "tags", "origin", "decisions", "result"},
-	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "blocked", "tags", "origin", "decisions", "result"},
+	storyType: {"title", "acceptance_criteria", "points", "priority", "depends_on", "needs_refinement", "blocked", "tags", "origin", "decisions", "result"},
+	bugType:   {"title", "evidence", "findings", "acceptance_criteria", "priority", "depends_on", "needs_refinement", "blocked", "tags", "origin", "decisions", "result"},
+	spikeType: {"title", "uncertainties", "time_box", "code", "priority", "depends_on", "needs_refinement", "blocked", "tags", "origin", "decisions", "result"},
 }
 
 func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
@@ -37,6 +37,11 @@ func (w Workspace) ChangeItem(change ItemChange) (Item, error) {
 		fields, err := change.Marks.withMarks(held, change.Fields)
 		if err != nil {
 			return err
+		}
+		if priority, _ := fields["priority"].(string); priority != "" {
+			if err := refuseInsane(held, priority); err != nil {
+				return err
+			}
 		}
 		at := now()
 		edits, err := editsOf(d.project, held, fields, at)
@@ -90,6 +95,10 @@ func editsOf(project records.Project, held records.Item, fields map[string]any, 
 		case nil:
 		case string, int, float64:
 			text = fmt.Sprint(value)
+		case bool:
+			if value {
+				text = "true"
+			}
 		default:
 			return nil, fmt.Errorf("the field %q must be one text or number, not a list or a group", name)
 		}

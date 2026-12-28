@@ -8,15 +8,16 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own, outside the checkout.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, recorded inside a repository. A repository may have several, at the same time or in sequence.
-- **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game. The skill also keeps one for the spikes that come before any planning.
+- **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
-- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings. It is an item of an iteration, next to the stories, and not a kind of story.
-- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item of an iteration too, and comes before the others that are not insane.
+- **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings. It is an item next to the stories, and not a kind of story.
+- **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item too, and in an iteration comes before the others that are not insane.
 - **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the way, with the reason, and what came out.
-- **Item:** a story, a spike or a bug.
-- **Number:** what names an item in the whole project, whatever its iteration, such as 66 for `S066.md`, 74 for `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
+- **Item:** a story, a spike or a bug, in an iteration or in the backlog.
+- **Backlog:** the items of a project that are in no iteration yet, in the folder `backlog/`. The command and the tool of that name show also what is open in the iterations.
+- **Number:** what names an item in the whole project, whatever its iteration or with none, such as 66 for `S066.md`, 74 for `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
 - **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
-- **Blocked:** an open item, pending or in progress, that waits for something outside the backlog, with the reason.
+- **Blocked:** an open item, pending or in progress, that waits for something outside the records, with the reason.
 
 # Vision
 

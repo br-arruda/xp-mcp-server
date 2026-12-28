@@ -25,8 +25,8 @@ var columns = []column{
 	{"type", func(item core.BacklogItem) string { return records.LetterOf(typeOf(item)) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(itemTypeWords, typeOf(a)), slices.Index(itemTypeWords, typeOf(b)))
 	}},
-	{iterationColumn, func(item core.BacklogItem) string { return strconv.Itoa(item.Iteration) }, func(a, b core.BacklogItem) int {
-		return cmp.Compare(a.Iteration, b.Iteration)
+	{iterationColumn, func(item core.BacklogItem) string { return orDash(numberOfIteration(item.Iteration)) }, func(a, b core.BacklogItem) int {
+		return cmp.Or(cmp.Compare(strconv.FormatBool(a.Iteration == 0), strconv.FormatBool(b.Iteration == 0)), cmp.Compare(a.Iteration, b.Iteration))
 	}},
 	{"priority", func(item core.BacklogItem) string { return priorityOf(item) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(core.Priorities, priorityOf(a)), slices.Index(core.Priorities, priorityOf(b)))
@@ -38,7 +38,7 @@ var columns = []column{
 	{"created", func(item core.BacklogItem) string { return orDash(dayOf(item)) }, func(a, b core.BacklogItem) int {
 		return core.InstantOf(a.CreatedAt).Compare(core.InstantOf(b.CreatedAt))
 	}},
-	{"title", func(item core.BacklogItem) string { return orDash(item.Title) }, func(a, b core.BacklogItem) int {
+	{"title", func(item core.BacklogItem) string { return orDash(titleOf(item.ItemLine)) }, func(a, b core.BacklogItem) int {
 		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
 	}},
 	{"needs", func(item core.BacklogItem) string { return numbers(item.Needs) }, func(a, b core.BacklogItem) int {
@@ -53,6 +53,14 @@ const (
 	iterationColumn = "iteration"
 	tagsColumn      = "tags"
 )
+
+// numberOfIteration answers nothing for what is in the backlog.
+func numberOfIteration(number int) string {
+	if number == 0 {
+		return ""
+	}
+	return strconv.Itoa(number)
+}
 
 func tagsOf(item core.ItemLine) string { return strings.Join(item.Tags, ", ") }
 
@@ -166,13 +174,17 @@ func (f *typeFilter) apply(backlog *core.Backlog) {
 	if *f == "" {
 		return
 	}
-	isOther := func(item core.BacklogItem) bool { return typeOf(item) != string(*f) }
+	leaveOut(backlog, func(item core.BacklogItem) bool { return typeOf(item) != string(*f) })
+}
+
+func leaveOut(backlog *core.Backlog, isOther func(core.BacklogItem) bool) {
 	for n := range backlog.Iterations {
 		for _, state := range backlog.Iterations[n].Groups() {
 			*state = slices.DeleteFunc(*state, isOther)
 		}
 	}
 	backlog.Iterations = slices.DeleteFunc(backlog.Iterations, func(i core.BacklogIteration) bool { return len(i.Items()) == 0 })
+	backlog.Unplanned = slices.DeleteFunc(backlog.Unplanned, isOther)
 }
 
 // tagFilter is the tags that every item shown has; with none, every item is shown.
@@ -190,12 +202,7 @@ func (f tagFilter) apply(backlog *core.Backlog) {
 	if len(f) == 0 {
 		return
 	}
-	for n := range backlog.Iterations {
-		for _, state := range backlog.Iterations[n].Groups() {
-			*state = slices.DeleteFunc(*state, func(item core.BacklogItem) bool { return !item.HasTags(f) })
-		}
-	}
-	backlog.Iterations = slices.DeleteFunc(backlog.Iterations, func(i core.BacklogIteration) bool { return len(i.Items()) == 0 })
+	leaveOut(backlog, func(item core.BacklogItem) bool { return !item.HasTags(f) })
 }
 
 func (o sortOrder) itemsOf(backlog core.Backlog) []core.BacklogItem {
@@ -203,6 +210,7 @@ func (o sortOrder) itemsOf(backlog core.Backlog) []core.BacklogItem {
 	for _, iteration := range backlog.Iterations {
 		all = append(all, iteration.Items()...)
 	}
+	all = append(all, backlog.Unplanned...)
 	o.sort(all)
 	return all
 }
@@ -211,10 +219,16 @@ func (o sortOrder) itemsOf(backlog core.Backlog) []core.BacklogItem {
 func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter, tags tagFilter) error {
 	out := printer{w: w}
 	out.printf("# Project %s\n%s", inline(backlog.Project), validationsLine(backlog.WaitingValidations))
-	if len(backlog.Iterations) == 0 && len(tags) > 0 {
+	switch isFound := len(backlog.Iterations)+len(backlog.Unplanned) > 0; {
+	case !isFound && len(tags) > 0:
 		out.printf("\nThere is no open %s with the tags %s in this project.\n", cmp.Or(string(only), "item"), strings.Join(tags, ", "))
-	} else if len(backlog.Iterations) == 0 {
-		out.printf("\nThere is no open %s in this project.\n", cmp.Or(string(only), "iteration"))
+	case !isFound && only != "":
+		out.printf("\nThere is no open %s in this project.\n", only)
+	case len(backlog.Iterations) == 0 && len(tags) == 0 && only == "":
+		out.printf("\nThere is no open iteration in this project.\n")
+	}
+	if backlog.NextIsRefinement {
+		out.printf("\nNext comes the refinement of %d, and not its code.\n", backlog.Next)
 	}
 	all := order.itemsOf(backlog)
 	isOneTable := len(order) > 0
@@ -233,9 +247,27 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 				iteration.DoneItems+iteration.OpenItems, pointsDone(iteration.IterationPoints, "points "))
 			writeTableOfItems(&out, shown, iteration.Items())
 		}
+		writeUnplanned(&out, shown, backlog)
 	}
 	writeProblems(&out, backlog.Problems)
 	return out.err
+}
+
+func writeUnplanned(out *printer, shown []column, backlog core.Backlog) {
+	if backlog.UnplannedItems == 0 {
+		return
+	}
+	backlog.CutUnplanned("`xp list items --iteration backlog`")
+	noun := "items"
+	if backlog.UnplannedItems == 1 {
+		noun = "item"
+	}
+	out.printf("\n## Backlog\n\n%d %s in no iteration", backlog.UnplannedItems, noun)
+	if backlog.UnplannedCut != "" {
+		out.printf("; %s", backlog.UnplannedCut)
+	}
+	out.printf("\n")
+	writeTableOfItems(out, shown, backlog.Unplanned)
 }
 
 func writeTableOfItems(out *printer, shown []column, items []core.BacklogItem) {

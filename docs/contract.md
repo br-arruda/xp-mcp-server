@@ -6,7 +6,7 @@
 
 - **Never guess the project: with more than one project in the repository and no label given, refuse and list them.** _Source: ADR-007-projects-inside-a-repository_
 - **Only the pilot project is modified by the migration; the other projects used as reference are read-only.** _Source: owner's decision 2026-12-13_
-- **Every tool that changes an item requires the version the caller read, and with a stale one changes nothing and answers the current item; a command that edits, moves or changes the status follows the same rule, reading the version itself. Deleting and recovering take no version, nor does adding to the end of a text, which is refused when it would change a section of the item.** _Source: owner's decision 2026-12-14; ADR-004-records-as-files-in-git_
+- **Every tool that changes what an item says, or its status, requires the version the caller read, and with a stale one changes nothing and answers the current item; a command that edits or changes the status follows the same rule, reading the version itself. Moving to another iteration or to the backlog, deleting and recovering take no version, nor does adding to the end of a text, which is refused when it would change a section of the item.** _Source: owner's decisions 2026-12-14 and 2026-12-27; ADR-004-records-as-files-in-git_
 - **Never start an item that another has in progress without `take_over`, and give it only with the yes of the person.** _Source: ADR-011-exchange-between-hosts_
 - **Never mark as met an acceptance criterion that only the person can validate, one that starts with `(client)`, without their word that they validated it and the day on which they did.** _Source: ADR-015-the-rules-of-the-method_
 

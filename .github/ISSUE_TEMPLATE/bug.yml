@@ -1,0 +1,42 @@
+name: Something does not work
+description: xp did something wrong, or did not do what it says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Take out any secret, and what is private in your records. Write in English. A vulnerability is [told in private](https://github.com/br-arruda/xp-mcp-server/security/advisories/new), and not here.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `xp --version` says.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: The operating system and the processor, such as Windows 11 on arm64.
+    validations:
+      required: true
+  - type: textarea
+    id: ran
+    attributes:
+      label: What you ran
+      description: The command, or what you asked of the assistant, and what is needed to make it happen again.
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What you saw
+      description: The whole message, if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true

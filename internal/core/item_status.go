@@ -91,7 +91,7 @@ func resumptionAround(project records.Project, changed records.Item, status stri
 	var others []string
 	for _, item := range planOf(project).inOrder(allItems(project)) {
 		if item.Status == statusInProgress && !item.IsBlocked() && item.Number != changed.Number && !isElsewhere(item.StartedOn, here) {
-			others = append(others, fmt.Sprintf("%s %d, %q", item.Type, item.Number, item.Title))
+			others = append(others, fmt.Sprintf("%s %d, %q", item.Type, item.Number, TitleInWords(item.Title, item.IsToRefine())))
 		}
 	}
 	if len(others) == 0 {
@@ -163,6 +163,15 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 	}
 	if err := refuseIfClosed(item); err != nil {
 		return err
+	}
+	startsOrEnds := change.Status == statusInProgress || change.Status == statusDone
+	if startsOrEnds && item.IsToRefine() {
+		return fmt.Errorf(`%s %d still needs refinement, so refine it first, and then take the mark away with xp edit --needs-refinement=false %[2]d, or change_item with "needs_refinement" false`,
+			item.Type, item.Number)
+	}
+	if startsOrEnds && item.IsUnplanned() {
+		only := map[string]string{statusInProgress: "starts", statusDone: "is concluded"}[change.Status]
+		return fmt.Errorf("%s %d is in the backlog, and it %s only in an iteration; %s", item.Type, item.Number, only, howToPlan(item.Number))
 	}
 	if item.Status == statusInProgress && change.Status == statusInProgress {
 		if who := whoHas(item); who != "" && !change.TakeOver {

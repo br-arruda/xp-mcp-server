@@ -75,7 +75,7 @@ func TestAnItemThatBreaksARuleIsNotCreated(t *testing.T) {
 		"heading of level 2":                                   with(func(i *core.NewItem) { i.AcceptanceCriteria = "a\n## b" }),
 		`iteration 7 does not exist in project "sample"`:       with(func(i *core.NewItem) { i.Iteration = "7" }),
 		"a story, spike or bug goes only to an open iteration": with(func(i *core.NewItem) { i.Iteration = "2" }),
-		`the story is missing the field "iteration"`:           with(func(i *core.NewItem) { i.Iteration = "" }),
+		`the story is missing the field "iteration"`:           with(func(i *core.NewItem) { i.Iteration, i.Priority = "", "insane" }),
 		`"S001" is not the number of an iteration`:             with(func(i *core.NewItem) { i.Iteration = "S001" }),
 	} {
 		checkRefused(t, "CreateStory()", errorOf(workspace.CreateStory(story)), says)
@@ -151,7 +151,7 @@ func TestAChangeThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 		{story, "acceptance_criteria", "", `"## Acceptance criteria" is empty`},
 		{story, "acceptance_criteria", []any{"a"}, `"acceptance_criteria" must be one text or number`},
 		{story, "time_box", "2h", `the field "time_box" of a story is not changed here`},
-		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, blocked, tags, origin, decisions, result"},
+		{story, "status", "done", "the fields that are: title, acceptance_criteria, points, priority, depends_on, needs_refinement, blocked, tags, origin, decisions, result"},
 		{story, "type", "spike", `the field "type" of a story is not changed here`},
 		{story, "started_by", "me", `the field "started_by" of a story is not changed here`},
 		{spike, "time_box", "", `"time_box" is missing`},
@@ -186,7 +186,6 @@ func TestAWriteFromAStaleVersionIsRefusedWithTheItemAsItIsNowAndChangesNothing(t
 	for call, err := range map[string]error{
 		"ChangeItem":       errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: stale, Fields: map[string]any{"title": "b"}})),
 		"ChangeItemStatus": errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: stale, Status: "in_progress"})),
-		"MoveItem":         errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: stale, Iteration: "2"})),
 	} {
 		if err == nil || err.Error() != want {
 			t.Errorf("%s() error = %v, want %q", call, err, want)
@@ -296,7 +295,7 @@ func TestADoneOrDiscardedItemIsNeverChanged(t *testing.T) {
 	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
 	want := "story 1 is done since " + core.LocalTime(done.ClosedAt) + "; a done or discarded story never changes again"
 	checkRefused(t, "ChangeItem()", errorOf(workspace.ChangeItem(core.ItemChange{Number: "1", Version: done.Version, Fields: map[string]any{"title": "b"}})), want)
-	checkRefused(t, "MoveItem()", errorOf(workspace.MoveItem(core.ItemMove{Number: "1", Version: done.Version})), want)
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}})), want)
 }
 
 func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing.T) {
