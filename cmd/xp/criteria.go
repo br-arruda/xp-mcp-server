@@ -45,7 +45,7 @@ func writeCriteriaLeft(w io.Writer, left core.CriteriaLeft) error {
 		out.printf("\nNo acceptance criterion chosen is left to meet.\n")
 	}
 	for _, item := range left.Items {
-		out.printf("\n## %s %d: %s\n\n%s, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, inline(item.Title), capitalized(records.PlaceInWords(item.Iteration)),
+		out.printf("\n## %s %d: %s\n\n%s, %s, %s priority; %d of %d met", capitalized(item.Type), item.Number, inline(core.TitleInWords(item.Title, item.NeedsRefinement)), capitalized(records.PlaceInWords(item.Iteration)),
 			inline(stateWithReason(item.State, item.Blocked, item.BlockedAt)), item.Priority, item.Met, item.Total)
 		switch item.WaitingItems {
 		case 0:

@@ -693,6 +693,21 @@ func TestAnItemForTheBacklogIsAskedForWithNothingNeededButItsTitle(t *testing.T)
 	}
 }
 
+func TestAnItemToRefineIsAskedForInAnIterationWithNothingNeededButItsTitle(t *testing.T) {
+	checkout := projectToAskIn(t)
+	person := answeredWith(t, "Sign in<enter><enter><tab>"+"<enter><enter><enter><enter><enter>"+"<enter>")
+
+	stdout, stderr, status := runXP(t, checkout, "create", "story", "--interactive", "--needs-refinement", "--iteration", "1")
+
+	if stdout != "Story 3 created in iteration 1.\n" || stderr != "" || status != 0 {
+		t.Fatalf("printed %q, error output %q, exit status %d; what was seen ends with\n%s", stdout, stderr, status, person.end())
+	}
+	person.checkSeen("[Refine] Sign in")
+	if got := readItem(t, checkout, "3"); !got.NeedsRefinement || got.AcceptanceCriteria != "" {
+		t.Errorf("created %+v", got)
+	}
+}
+
 func TestATextIsWrittenInTheEditorOfThePersonWithItsArguments(t *testing.T) {
 	checkout := projectToAskIn(t)
 	standInEditor(t, func(call *standin.Call) int {

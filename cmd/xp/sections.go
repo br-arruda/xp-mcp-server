@@ -34,12 +34,14 @@ const sectionNamesUsage = "by their headings or by the names that xp gives them,
 
 // shown is what is printed of any record when only some of its sections are asked for.
 type shown struct {
-	recordType     string
-	number         int
-	title, version string
-	problems       []string
-	sections       []core.Section
-	isUnreadable   bool
+	recordType      string
+	number          int
+	title           string
+	needsRefinement bool
+	version         string
+	problems        []string
+	sections        []core.Section
+	isUnreadable    bool
 }
 
 func (s shown) write(w io.Writer, format outputFormat, only string) error {
@@ -49,17 +51,18 @@ func (s shown) write(w io.Writer, format outputFormat, only string) error {
 	}
 	chosen := core.ChooseSections(s.sections, names)
 	record := struct {
-		Type   string `json:"type"`
-		Number int    `json:"number"`
-		Title  string `json:"title"`
+		Type            string `json:"type"`
+		Number          int    `json:"number"`
+		Title           string `json:"title"`
+		NeedsRefinement bool   `json:"needs_refinement,omitempty"`
 		// It goes with the sections, because a change of them needs it.
 		Version  string   `json:"version,omitempty"`
 		Problems []string `json:"problems,omitempty"`
 		core.ChosenSections
-	}{s.recordType, s.number, s.title, s.version, s.problems, chosen}
+	}{s.recordType, s.number, s.title, s.needsRefinement, s.version, s.problems, chosen}
 	return writeRecord(w, format, record, inMarkdown(w, func(w io.Writer) error {
 		out := printer{w: w}
-		out.printf("# %s %d: %s\n", capitalized(s.recordType), s.number, inline(s.title))
+		out.printf("# %s %d: %s\n", capitalized(s.recordType), s.number, inline(core.TitleInWords(s.title, s.needsRefinement)))
 		writeSections(&out, chosen.InOrder)
 		writeProblems(&out, s.problems)
 		return out.err
@@ -89,7 +92,7 @@ func writeItemsWithSections(w io.Writer, items core.Items, noun string) error {
 		writeNothingToList(&out, noun)
 	}
 	for _, item := range items.Items {
-		out.printf("\n# %s %d: %s%s\n", capitalized(item.Type), item.Number, inline(item.Title), inline(unlessDone(item)))
+		out.printf("\n# %s %d: %s%s\n", capitalized(item.Type), item.Number, inline(titleOf(item.ItemLine)), inline(unlessDone(item)))
 		writeSections(&out, item.InOrder)
 		if item.IsUnreadable {
 			out.printf("\nIts sections cannot be read; what to correct in its file is below.\n")

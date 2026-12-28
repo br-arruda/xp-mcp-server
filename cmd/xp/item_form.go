@@ -117,11 +117,11 @@ func (f *itemForm) readChoices() error {
 	for _, iteration := range backlog.Iterations {
 		f.iterations = append(f.iterations, numbered(iteration.Number, iteration.Title))
 		for _, item := range iteration.Items() {
-			f.items = append(f.items, numbered(item.Number, item.Title))
+			f.items = append(f.items, numbered(item.Number, core.TitleInWords(item.Title, item.NeedsRefinement)))
 		}
 	}
 	for _, item := range backlog.Unplanned {
-		f.items = append(f.items, numbered(item.Number, item.Title))
+		f.items = append(f.items, numbered(item.Number, core.TitleInWords(item.Title, item.NeedsRefinement)))
 	}
 	f.iterations = append(f.iterations, huh.NewOption("backlog: in no iteration", records.Backlog))
 	if given := f.asked.Iteration; given != "" {
@@ -165,7 +165,7 @@ func (f *itemForm) dependOn(number int) {
 	}
 	title := "not in the records yet"
 	if item, err := f.workspace.ReadItem(core.ItemName{Project: f.rules.Project(), Number: value}); err == nil {
-		title = item.Title
+		title = core.TitleInWords(item.Title, item.NeedsRefinement)
 	}
 	// First, so that it is seen without going through the others.
 	f.items = slices.Insert(f.items, 0, numbered(number, title))
@@ -311,7 +311,9 @@ func (f *itemForm) refuse(set func(*core.NewItem)) error {
 
 func (f *itemForm) accepts(of fieldOf, text *fieldText) func(string) error {
 	return func(shown string) error {
-		return f.refuse(func(n *core.NewItem) { n.Iteration, *of(n) = f.asked.Iteration, text.behind(shown) })
+		return f.refuse(func(n *core.NewItem) {
+			n.Iteration, n.NeedsRefinement, *of(n) = f.asked.Iteration, f.asked.NeedsRefinement, text.behind(shown)
+		})
 	}
 }
 

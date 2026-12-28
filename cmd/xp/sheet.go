@@ -43,15 +43,18 @@ func writeList(w io.Writer, format outputFormat, record any, inSheet sheet, prob
 	return err
 }
 
-var columnsOfEveryItem = []string{"points", "time_box", "title", "needs", "tags", "started_on", "started_by", "agent", "worktree", "branch", "started_at", "blocked", "blocked_at"}
+var columnsOfEveryItem = []string{"points", "time_box", "title", "needs", "tags", "started_on", "started_by", "agent", "worktree", "branch", "started_at", "blocked", "blocked_at", "needs_refinement"}
 
 func cellsOfEveryItem(item core.ItemLine) []string {
-	points := ""
+	points, needsRefinement := "", ""
 	if item.Points > 0 {
 		points = strconv.Itoa(item.Points)
 	}
+	if item.NeedsRefinement {
+		needsRefinement = "true"
+	}
 	return []string{points, item.TimeBox, item.Title, strings.ReplaceAll(numbers(item.Needs), ",", ""), strings.Join(item.Tags, " "),
-		item.StartedOn, item.StartedBy, item.Agent, item.Worktree, item.Branch, item.StartedAt, item.Blocked, item.BlockedAt}
+		item.StartedOn, item.StartedBy, item.Agent, item.Worktree, item.Branch, item.StartedAt, item.Blocked, item.BlockedAt, needsRefinement}
 }
 
 func sheetOfItems(items []core.ListedItem) sheet {

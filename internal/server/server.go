@@ -78,10 +78,10 @@ func New(workingDir, build string) *Server {
 			"In an iteration it comes before every story and spike that is not insane, and ends with its root cause in its findings.")
 	addTool(server, found, "read_backlog", readsOnly, readBacklog,
 		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
-			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; and the open iterations, in the order of their numbers, "+
+			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; next_is_refinement, when what comes of it is to refine it with the person, and not its code; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready, blocked (with the reason, and its status when in progress) or waiting, the insane ones and then the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
-			"priority has the normal one. unplanned has the backlog, the open items that are in no iteration, by priority and number, and unplanned_items how many they are; only the first ones come, and unplanned_cut says so, unless unplanned is all. The rest of an item, with the "+
+			"priority has the normal one. One with needs_refinement still has to be refined, and ready says that this can be done now. unplanned has the backlog, the open items that are in no iteration, by priority and number, and unplanned_items how many they are; only the first ones come, and unplanned_cut says so, unless unplanned is all. The rest of an item, with the "+
 			"version that a change needs, is in read_item. A record that cannot be read whole is shown with what could be read, "+
 			"and problems says what to correct in its file. waiting_validations counts the acceptance criteria that only the person can validate: "+
 			"tell them at the start, and ask, with criteria client. Changes nothing.")
@@ -123,7 +123,7 @@ func New(workingDir, build string) *Server {
 			"start or close, but in the backlog only be discarded, an item in progress may go back to pending or close, and a done or discarded item never changes "+
 			"again. The start of an item in progress is refused also on the same host, where another assistant may have it, "+
 			"saying on which host, by whom, since when and, when it was given, with which agent, worktree and branch: tell the person, and give take_over only with their yes; taken_from "+
-			"then says who had it. The start of a blocked item is refused, with the reason. An item may start before "+
+			"then says who had it. The start of a blocked item is refused, with the reason, and so are the start and the conclusion of one with needs_refinement, until change_item takes it away. An item may start before "+
 			"what it depends on is done, and then the answer has a warning that says which: tell the person. to_resume, when a bug or an insane item starts or is closed, says what it interrupts: go back to it then. "+staleVersion)
 	addTool(server, found, "change_item", writesOnce, changeItem,
 		"Change the title, the fields or the sections of one item "+projectFound+", and return it as it is after the "+
@@ -381,8 +381,9 @@ func createIteration(workspace core.Workspace, in createIterationArguments) (cor
 }
 
 type priorityArguments struct {
-	Priority  string   `json:"priority,omitempty" jsonschema:"insane, high, normal, low or lowest; without it, normal"`
-	DependsOn []number `json:"depends_on,omitempty" jsonschema:"numbers of the items of the project, in any iteration, that have to be done before this one"`
+	Priority        string   `json:"priority,omitempty" jsonschema:"insane, high, normal, low or lowest; without it, normal"`
+	DependsOn       []number `json:"depends_on,omitempty" jsonschema:"numbers of the items of the project, in any iteration, that have to be done before this one"`
+	NeedsRefinement bool     `json:"needs_refinement,omitempty" jsonschema:"true: the item still has to be refined with the person; until then only its title is needed, also in an iteration, and it neither starts nor is done"`
 }
 
 func texts(numbers []number) []string {
@@ -410,7 +411,7 @@ func createStory(workspace core.Workspace, in createStoryArguments) (core.Item, 
 	return workspace.CreateStory(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, AcceptanceCriteria: in.AcceptanceCriteria,
 		Points: in.Points, Tags: in.Tags, Origin: in.Origin,
-		Priority: in.Priority, DependsOn: texts(in.DependsOn),
+		Priority: in.Priority, DependsOn: texts(in.DependsOn), NeedsRefinement: in.NeedsRefinement,
 	})
 }
 
@@ -429,7 +430,7 @@ func createSpike(workspace core.Workspace, in createSpikeArguments) (core.Item, 
 	return workspace.CreateSpike(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Uncertainties: in.Uncertainties,
 		TimeBox: in.TimeBox, Tags: in.Tags, Origin: in.Origin,
-		Priority: in.Priority, DependsOn: texts(in.DependsOn),
+		Priority: in.Priority, DependsOn: texts(in.DependsOn), NeedsRefinement: in.NeedsRefinement,
 	})
 }
 
@@ -448,7 +449,7 @@ func createBug(workspace core.Workspace, in createBugArguments) (core.Item, erro
 	return workspace.CreateBug(core.NewItem{
 		Project: in.Project, Iteration: string(in.Iteration), Title: in.Title, Evidence: in.Evidence,
 		AcceptanceCriteria: in.AcceptanceCriteria, Tags: in.Tags, Origin: in.Origin,
-		Priority: in.Priority, DependsOn: texts(in.DependsOn),
+		Priority: in.Priority, DependsOn: texts(in.DependsOn), NeedsRefinement: in.NeedsRefinement,
 	})
 }
 
@@ -591,6 +592,7 @@ type changeItemArguments struct {
 	Priority           *string  `json:"priority,omitempty" jsonschema:"the new priority, insane, high, normal, low or lowest; empty takes it away, which is normal"`
 	DependsOn          []number `json:"depends_on,omitempty" jsonschema:"the numbers of all the items that have to be done before this one, in place of the ones it has; an empty list takes them away"`
 	Blocked            *string  `json:"blocked,omitempty" jsonschema:"why it waits for something outside the backlog, as a person, a machine or a service; what waits for an item has depends_on. Empty takes the block away, only with the yes of the person"`
+	NeedsRefinement    *bool    `json:"needs_refinement,omitempty" jsonschema:"true: the item still has to be refined with the person, and neither starts nor is done before that; false takes the mark away, once it is refined and has what the creation in its iteration asks for"`
 	Tags               []string `json:"tags,omitempty" jsonschema:"all the tags of the item, in place of the ones it has; an empty list takes them away"`
 	Origin             *string  `json:"origin,omitempty" jsonschema:"the new origin; empty takes it away"`
 }
@@ -611,6 +613,9 @@ func changeItem(workspace core.Workspace, in changeItemArguments) (core.Item, er
 	}
 	if in.Tags != nil {
 		fields["tags"] = in.Tags
+	}
+	if in.NeedsRefinement != nil {
+		fields["needs_refinement"] = *in.NeedsRefinement
 	}
 	if in.Points != nil {
 		fields["points"] = *in.Points

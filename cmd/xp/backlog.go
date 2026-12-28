@@ -38,7 +38,7 @@ var columns = []column{
 	{"created", func(item core.BacklogItem) string { return orDash(dayOf(item)) }, func(a, b core.BacklogItem) int {
 		return core.InstantOf(a.CreatedAt).Compare(core.InstantOf(b.CreatedAt))
 	}},
-	{"title", func(item core.BacklogItem) string { return orDash(item.Title) }, func(a, b core.BacklogItem) int {
+	{"title", func(item core.BacklogItem) string { return orDash(titleOf(item.ItemLine)) }, func(a, b core.BacklogItem) int {
 		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
 	}},
 	{"needs", func(item core.BacklogItem) string { return numbers(item.Needs) }, func(a, b core.BacklogItem) int {
@@ -226,6 +226,9 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 		out.printf("\nThere is no open %s in this project.\n", only)
 	case len(backlog.Iterations) == 0 && len(tags) == 0 && only == "":
 		out.printf("\nThere is no open iteration in this project.\n")
+	}
+	if backlog.NextIsRefinement {
+		out.printf("\nNext comes the refinement of %d, and not its code.\n", backlog.Next)
 	}
 	all := order.itemsOf(backlog)
 	isOneTable := len(order) > 0

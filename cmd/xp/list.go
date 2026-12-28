@@ -193,7 +193,7 @@ func writeItems(w io.Writer, items core.Items, noun string) error {
 	var rows [][]string
 	for _, item := range items.Items {
 		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, orDash(numberOfIteration(item.Iteration)), item.Priority, stateInWords(item.State),
-			estimate(item.ItemLine), item.Title, numbers(item.Needs), tagsOf(item.ItemLine)})
+			estimate(item.ItemLine), titleOf(item.ItemLine), numbers(item.Needs), tagsOf(item.ItemLine)})
 	}
 	if len(rows) == 0 {
 		writeNothingToList(&out, noun)
@@ -284,7 +284,7 @@ func showIteration(args []string, stdout io.Writer) error {
 		return err
 	}
 	if *only != "" {
-		return shown{iterationType, iteration.Number, iteration.Title, "", iteration.Problems, iteration.Sections, iteration.IsUnreadable}.write(stdout, *output, *only)
+		return shown{iterationType, iteration.Number, iteration.Title, false, "", iteration.Problems, iteration.Sections, iteration.IsUnreadable}.write(stdout, *output, *only)
 	}
 	record := struct {
 		core.WholeIteration
@@ -318,7 +318,7 @@ func writeStateOfIteration(out *printer, iteration core.WholeIteration) {
 	out.field("File", iteration.Path)
 	var rows [][]string
 	for _, item := range iteration.Items {
-		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine), item.Title, numbers(item.Needs),
+		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, item.Priority, stateInWords(item.State), estimate(item.ItemLine), titleOf(item.ItemLine), numbers(item.Needs),
 			tagsOf(item.ItemLine)})
 	}
 	if len(rows) == 0 {
