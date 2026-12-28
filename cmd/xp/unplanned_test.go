@@ -1,0 +1,93 @@
+package main_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+)
+
+func checkPrints(t *testing.T, checkout, want string, args ...string) {
+	t.Helper()
+	if got := mustRun(t, checkout, args...); got != want {
+		t.Errorf("xp %s printed\n%s\nwant\n%s", strings.Join(args, " "), got, want)
+	}
+}
+
+func projectWithABacklog(t *testing.T) (checkout string) {
+	t.Helper()
+	gittest.IsolateFromTheUser(t)
+	checkout = gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	return checkout
+}
+
+func TestAnItemGoesToTheBacklogWithItsTitleAndIsPlannedFromThere(t *testing.T) {
+	checkout := projectWithABacklog(t)
+
+	checkPrints(t, checkout, "Story 2 created in the backlog. To plan it: xp move --iteration <number> 2\n", "create", "story", "Two")
+	if shown := mustRun(t, checkout, "show", "2"); !strings.Contains(shown, "- **Iteration:** none; it is in the backlog\n") {
+		t.Errorf("xp show printed\n%s", shown)
+	}
+	_, refused, status := runXP(t, checkout, "status", "2", "in_progress")
+	if want := "xp status: story 2 is in the backlog, and it starts only in an iteration; put it in one first, with xp move --iteration <number> 2, or change_item_iteration\n"; refused != want || status != 1 {
+		t.Errorf("the start says %q with exit status %d, want %q", refused, status, want)
+	}
+	mustRun(t, checkout, "edit", "--acceptance-criteria", "It works.", "2")
+	checkPrints(t, checkout, "Story 2 is now in iteration 1.\n", "move", "--iteration", "1", "2")
+	checkPrints(t, checkout, "Story 2 is now in the backlog.\n", "move", "--iteration", "backlog", "2")
+	if criteria := mustRun(t, checkout, "list", "criteria", "--iteration", "backlog"); !strings.Contains(criteria, "The backlog, pending, normal priority; 0 of 1 met") {
+		t.Errorf("xp list criteria printed\n%s", criteria)
+	}
+	checkPrints(t, checkout, "Story 2 of the backlog is now deleted; it was pending.\n", "delete", "2")
+	if deleted := mustRun(t, checkout, "list", "items", "--deleted"); !strings.Contains(deleted, "| 2      | story | -         |") {
+		t.Errorf("xp list items --deleted printed\n%s", deleted)
+	}
+	checkPrints(t, checkout, "Story 2 of the backlog is back, pending.\n", "recover", "2", "pending")
+	checkPrints(t, checkout, "Story 2 of the backlog is now discarded.\n", "status", "--reason", "a", "2", "discarded")
+}
+
+func TestTheBacklogIsShownAfterTheIterationsAndCutWhenItIsLong(t *testing.T) {
+	checkout := projectWithABacklog(t)
+	mustRun(t, checkout, "create", "bug", "--tags", "cli", "Two")
+	mustRun(t, checkout, "create", "story", "--priority", "high", "Three")
+
+	shown := mustRun(t, checkout, "backlog")
+	_, unplanned, isThere := strings.Cut(shown, "\n## Backlog\n\n2 items in no iteration\n\n")
+	if got := numbersFoundIn(unplanned, `(?m)^\| (\d) `); !isThere || got != "3 2" || strings.Contains(unplanned, "ready") {
+		t.Errorf("xp backlog printed\n%s\nwant the items in no iteration at the end, by priority", shown)
+	}
+	for _, narrowed := range [][]string{{"--type", "bug"}, {"--tag", "cli"}} {
+		if shown := mustRun(t, checkout, append([]string{"backlog"}, narrowed...)...); !strings.Contains(shown, "\n1 item in no iteration\n") || strings.Contains(shown, "There is no open") {
+			t.Errorf("xp backlog %v printed\n%s\nwant the bug", narrowed, shown)
+		}
+	}
+	if sorted := mustRun(t, checkout, "backlog", "--sort", "iteration"); numbersFoundIn(sorted, `(?m)^\| (\d) `) != "1 2 3" || !strings.Contains(sorted, "| -         |") {
+		t.Errorf("xp backlog --sort iteration printed\n%s", sorted)
+	}
+	if sheet := mustRun(t, checkout, "backlog", "--output", "csv"); !strings.Contains(sheet, "\n3,story,,high,pending,pending,") {
+		t.Errorf("xp backlog --output csv printed\n%s", sheet)
+	}
+	for _, args := range [][]string{{"list", "items", "--output", "csv"}, {"search", "--output", "csv", "three"}} {
+		if sheet := mustRun(t, checkout, args...); !strings.Contains(sheet, "\n3,story,,high,pending,") {
+			t.Errorf("xp %v printed\n%s", args, sheet)
+		}
+	}
+	if listed := mustRun(t, checkout, "list", "items", "--iteration", "backlog"); numbersFoundIn(listed, `(?m)^\| (\d) `) != "3 2" {
+		t.Errorf("xp list items --iteration backlog printed\n%s", listed)
+	}
+
+	for n := range 19 {
+		mustRun(t, checkout, "create", "story", fmt.Sprint("More ", n))
+	}
+	if shown := mustRun(t, checkout, "backlog"); !strings.Contains(shown, "\n21 items in no iteration; only the first 20 are here; to see all, `xp list items --iteration backlog`\n") || strings.Contains(shown, "More 18") {
+		t.Errorf("xp backlog printed\n%s", shown)
+	}
+	var whole core.Backlog
+	if err := json.Unmarshal([]byte(mustRun(t, checkout, "backlog", "--output", "json")), &whole); err != nil || len(whole.Unplanned) != 21 || whole.UnplannedCut != "" {
+		t.Errorf("xp backlog --output json has %d items in no iteration (%v), want all", len(whole.Unplanned), err)
+	}
+}

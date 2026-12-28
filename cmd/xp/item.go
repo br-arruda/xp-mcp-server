@@ -19,7 +19,7 @@ func writeItem(w io.Writer, item core.Item) error {
 		name += " " + strconv.Itoa(item.Number)
 	}
 	out.printf("# %s: %s\n\n", name, inline(item.Title))
-	out.field("Iteration", strconv.Itoa(item.Iteration))
+	out.field("Iteration", cmp.Or(numberOfIteration(item.Iteration), "none; it is in the backlog"))
 	out.field("Status", item.Status)
 	if item.Status == inProgress {
 		out.field("Started", whoHas(item.StartedOn, item.StartedBy, item.Holder, item.StartedAt))

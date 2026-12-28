@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 var creations = map[string]subcommand{
@@ -109,7 +110,7 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	create func(core.Workspace, core.NewItem) (core.Item, error)) error {
 	commonFlags(flags, fields)
 	project := projectFlag(flags)
-	iteration := flags.String("iteration", "", "number of the iteration it goes to")
+	iteration := flags.String("iteration", "", "number of the iteration it goes to; with none, or with backlog, it goes to the backlog, where only a title is needed")
 	interactive := flags.Bool("interactive", false, "ask for each field at the terminal, with what was given already filled in; with no parameter at all it is asked too")
 	output := outputFlag(flags)
 	if err := parseFlags(flags, args, []string{titleArgument}); err != nil {
@@ -159,8 +160,12 @@ func createItem(flags *flag.FlagSet, args []string, fields map[string]any, stdou
 	if err != nil {
 		return err
 	}
+	howToPlan := ""
+	if item.Iteration == 0 {
+		howToPlan = fmt.Sprintf(" To plan it: xp move --iteration <number> %d", item.Number)
+	}
 	return writeRecord(stdout, *output, item,
-		printf(stdout, "%s %d created in iteration %d.\n", capitalized(item.Type), item.Number, item.Iteration))
+		printf(stdout, "%s %d created in %s.%s\n", capitalized(item.Type), item.Number, records.PlaceInWords(item.Iteration), howToPlan))
 }
 
 const titleArgument = "<title>"

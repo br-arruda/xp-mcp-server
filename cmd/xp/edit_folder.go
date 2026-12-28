@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 func folderFlags(flags *flag.FlagSet) (project *string, output *outputFormat) {
@@ -193,13 +194,13 @@ func sentenceOf(project string, record core.EditedRecord) string {
 	}
 	switch {
 	case record.Done == "created":
-		return fmt.Sprintf("%s was created in iteration %d, from %s.", named, record.Iteration, record.From)
+		return fmt.Sprintf("%s was created in %s, from %s.", named, records.PlaceInWords(record.Iteration), record.From)
 	case record.Done == "deleted":
 		return fmt.Sprintf("%s is now deleted.", named)
 	case record.Done == "moved" && record.Changed != "":
-		return fmt.Sprintf("%s is now in iteration %d, and changed: %s.", named, record.Iteration, record.Changed)
+		return fmt.Sprintf("%s is now in %s, and changed: %s.", named, records.PlaceInWords(record.Iteration), record.Changed)
 	case record.Done == "moved":
-		return fmt.Sprintf("%s is now in iteration %d.", named, record.Iteration)
+		return fmt.Sprintf("%s is now in %s.", named, records.PlaceInWords(record.Iteration))
 	}
 	return fmt.Sprintf("%s changed: %s.", named, record.Changed)
 }
