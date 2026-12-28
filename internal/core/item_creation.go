@@ -21,6 +21,7 @@ type NewItem struct {
 	// It is written only when given, and without it an item is of normal priority.
 	Priority           string
 	DependsOn          []string
+	NeedsRefinement    bool
 	AcceptanceCriteria string
 	Evidence           string
 	Uncertainties      string
@@ -60,6 +61,7 @@ func (n NewItem) missing(itemType string) []MissingField {
 		if n.Priority == insanePriority {
 			needed = append(needed, neededField{"iteration", "", ": " + insaneIsPlanned})
 		}
+	case n.NeedsRefinement:
 	case itemType == storyType:
 		needed = append(needed, neededField{criteriaField, n.AcceptanceCriteria, ""})
 	case itemType == spikeType:
@@ -121,17 +123,17 @@ func (n NewItem) file(project records.Project, itemType string) (file records.Fi
 	case storyType:
 		file, err = project.NewStory(records.NewStory{
 			Iteration: iteration, Title: n.Title, Points: n.Points, Tags: tags, Origin: n.Origin,
-			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), AcceptanceCriteria: n.AcceptanceCriteria,
+			Priority: n.Priority, DependsOn: dependsOn, NeedsRefinement: n.NeedsRefinement, CreatedAt: now(), AcceptanceCriteria: n.AcceptanceCriteria,
 		})
 	case spikeType:
 		file, err = project.NewSpike(records.NewSpike{
 			Iteration: iteration, Title: n.Title, TimeBox: n.TimeBox, Tags: tags, Origin: n.Origin,
-			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), Uncertainties: n.Uncertainties,
+			Priority: n.Priority, DependsOn: dependsOn, NeedsRefinement: n.NeedsRefinement, CreatedAt: now(), Uncertainties: n.Uncertainties,
 		})
 	case bugType:
 		file, err = project.NewBug(records.NewBug{
 			Iteration: iteration, Title: n.Title, Tags: tags, Origin: n.Origin,
-			Priority: n.Priority, DependsOn: dependsOn, CreatedAt: now(), Evidence: n.Evidence, AcceptanceCriteria: n.AcceptanceCriteria,
+			Priority: n.Priority, DependsOn: dependsOn, NeedsRefinement: n.NeedsRefinement, CreatedAt: now(), Evidence: n.Evidence, AcceptanceCriteria: n.AcceptanceCriteria,
 		})
 	}
 	if err != nil {

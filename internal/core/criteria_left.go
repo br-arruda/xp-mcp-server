@@ -18,14 +18,15 @@ type CriteriaLeft struct {
 }
 
 type ItemWithCriteria struct {
-	Number    int    `json:"number"`
-	Type      string `json:"type"`
-	Title     string `json:"title"`
-	Iteration int    `json:"iteration,omitempty"`
-	Priority  string `json:"priority"`
-	Status    string `json:"status"`
-	Blocked   string `json:"blocked,omitempty"`
-	BlockedAt string `json:"blocked_at,omitempty"`
+	Number          int    `json:"number"`
+	Type            string `json:"type"`
+	Title           string `json:"title"`
+	NeedsRefinement bool   `json:"needs_refinement,omitempty"`
+	Iteration       int    `json:"iteration,omitempty"`
+	Priority        string `json:"priority"`
+	Status          string `json:"status"`
+	Blocked         string `json:"blocked,omitempty"`
+	BlockedAt       string `json:"blocked_at,omitempty"`
 	// Of all its criteria, also when only those of the client are listed.
 	Met   int `json:"met"`
 	Total int `json:"total"`
@@ -133,7 +134,7 @@ func (p plan) criteriaLeft(project records.Project, items []records.Item, ofClie
 	for _, item := range items {
 		criteria := item.Criteria()
 		one := ItemWithCriteria{
-			Number: item.Number, Type: item.Type, Title: item.Title, Iteration: item.Iteration, Priority: priorityOf(item), Status: item.Status,
+			Number: item.Number, Type: item.Type, Title: item.Title, NeedsRefinement: item.IsToRefine(), Iteration: item.Iteration, Priority: priorityOf(item), Status: item.Status,
 			Total: len(criteria), WaitingItems: waiting[item.Number], State: p.state(item),
 		}
 		for _, c := range criteria {

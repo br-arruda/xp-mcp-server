@@ -16,8 +16,10 @@ type Backlog struct {
 	Project string `json:"project"`
 	// The number of the item to take: the first in progress that no other host has, or else the first that
 	// is ready, of what is insane, then of the bugs and only then of the others, and of those whose files have no problem.
-	Next       int                `json:"next,omitempty"`
-	Iterations []BacklogIteration `json:"iterations,omitempty"`
+	Next int `json:"next,omitempty"`
+	// What comes of it is then its refinement, and not its code.
+	NextIsRefinement bool               `json:"next_is_refinement,omitempty"`
+	Iterations       []BacklogIteration `json:"iterations,omitempty"`
 	// How many open items are in no iteration, and which, by their priority.
 	UnplannedItems int           `json:"unplanned_items,omitempty"`
 	Unplanned      []BacklogItem `json:"unplanned,omitempty"`
@@ -81,6 +83,8 @@ func (i *BacklogIteration) add(item BacklogItem) {
 type ItemLine struct {
 	Number int    `json:"number"`
 	Title  string `json:"title,omitempty"`
+	// Only of an open item, and apart from the title, which has it before it only in words.
+	NeedsRefinement bool `json:"needs_refinement,omitempty"`
 	// What an open item depends on and is not done.
 	Needs   []int    `json:"needs,omitempty"`
 	Points  int      `json:"points,omitempty"`
@@ -103,7 +107,7 @@ type ItemLine struct {
 
 func (p plan) line(item records.Item) ItemLine {
 	line := ItemLine{
-		Number: item.Number, Title: item.Title, Needs: p.needs(item),
+		Number: item.Number, Title: item.Title, NeedsRefinement: item.IsToRefine(), Needs: p.needs(item),
 		Points: item.Points, TimeBox: item.TimeBox, Tags: item.Tags, StartedBy: item.StartedBy, State: p.state(item),
 		ToCorrect: p.toCorrect[item.Number],
 	}
@@ -198,7 +202,7 @@ func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, e
 			}
 		}
 		backlog.UnplannedItems = len(backlog.Unplanned)
-		backlog.Next = nextIn(project, backlog.Iterations)
+		backlog.Next, backlog.NextIsRefinement = nextIn(project, backlog.Iterations)
 		backlog.WaitingValidations = plan.validationsWaiting(project)
 		if criteria != "" {
 			chosen, err := CriteriaFilter{}.choose(project)
@@ -211,7 +215,7 @@ func (w Workspace) ReadBacklogWithCriteria(project, criteria string) (Backlog, e
 }
 
 // What cannot be read of an item may be just what it depends on.
-func nextIn(project records.Project, iterations []BacklogIteration) int {
+func nextIn(project records.Project, iterations []BacklogIteration) (number int, isRefinement bool) {
 	// Without the name of this host, what any host has is taken for the one of another.
 	here, _ := hostName()
 	var items []BacklogItem
@@ -225,11 +229,11 @@ func nextIn(project records.Project, iterations []BacklogIteration) int {
 					len(concerning(project.Problems, ofNumber(project, item.Number))) == 0
 			})
 			if n >= 0 {
-				return items[n].Number
+				return items[n].Number, items[n].NeedsRefinement
 			}
 		}
 	}
-	return 0
+	return 0, false
 }
 
 // isElsewhere is of another host; what nobody is known to have may be of this one.

@@ -76,7 +76,7 @@ var modelChanges = []modelChange{
 	{version: 3, isUsedBy: func(item Item) bool {
 		return item.Priority == insane || item.Priority == lowest || item.Holder != Holder{}
 	}},
-	{version: 5, isUsedBy: Item.IsUnplanned},
+	{version: 5, isUsedBy: func(item Item) bool { return item.IsUnplanned() || item.NeedsRefinement }},
 }
 
 // ModelOf answers the last version of the model whose news one of the items uses.

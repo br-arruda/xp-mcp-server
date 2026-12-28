@@ -47,7 +47,7 @@ func inspect(file string, content []byte, sections map[string]string) (contents,
 		i.held.untold = broken
 		return i.held, []Problem{*broken}
 	}
-	i.document = opened
+	i.document, i.schema = opened, opened.schemaOf(file)
 	i.checkFields(opened.fields, i.schema.fields, "")
 	i.checkBlocked()
 	i.checkSections(sections)

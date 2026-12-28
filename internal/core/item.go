@@ -20,20 +20,22 @@ type Item struct {
 	Number int    `json:"number"`
 	Type   string `json:"type"`
 	// Nothing in the backlog, and so in every answer.
-	Iteration int      `json:"iteration,omitempty"`
-	Title     string   `json:"title"`
-	Status    string   `json:"status"`
-	Priority  string   `json:"priority,omitempty"`
-	DependsOn []int    `json:"depends_on,omitempty"`
-	Points    int      `json:"points,omitempty"`
-	TimeBox   string   `json:"time_box,omitempty"`
-	Tags      []string `json:"tags,omitempty"`
-	Origin    string   `json:"origin,omitempty"`
-	CreatedAt string   `json:"created_at,omitempty"`
-	UpdatedAt string   `json:"updated_at,omitempty"`
-	StartedAt string   `json:"started_at,omitempty"`
-	StartedOn string   `json:"started_on,omitempty"`
-	StartedBy string   `json:"started_by,omitempty"`
+	Iteration int    `json:"iteration,omitempty"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Priority  string `json:"priority,omitempty"`
+	// Only of an open item.
+	NeedsRefinement bool     `json:"needs_refinement,omitempty"`
+	DependsOn       []int    `json:"depends_on,omitempty"`
+	Points          int      `json:"points,omitempty"`
+	TimeBox         string   `json:"time_box,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	Origin          string   `json:"origin,omitempty"`
+	CreatedAt       string   `json:"created_at,omitempty"`
+	UpdatedAt       string   `json:"updated_at,omitempty"`
+	StartedAt       string   `json:"started_at,omitempty"`
+	StartedOn       string   `json:"started_on,omitempty"`
+	StartedBy       string   `json:"started_by,omitempty"`
 	records.Holder
 	// What an open item waits for outside the backlog, and since when.
 	Blocked            string `json:"blocked,omitempty"`
@@ -97,7 +99,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 	item := Item{
 		Project: project.Label,
 		Number:  held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
-		Priority: held.Priority, DependsOn: held.DependsOn,
+		Priority: held.Priority, DependsOn: held.DependsOn, NeedsRefinement: held.IsToRefine(),
 		Points: held.Points, TimeBox: held.TimeBox, Tags: held.Tags, Origin: held.Origin,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,

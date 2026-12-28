@@ -106,7 +106,9 @@ type Item struct {
 	// It is empty when the file does not say it, which is the same as normal.
 	Priority  string
 	DependsOn []int
-	TimeBox   string
+	// Who refines it takes the mark away.
+	NeedsRefinement bool
+	TimeBox         string
 	// As ParseCode reads it.
 	Code      string
 	CreatedAt string
@@ -143,6 +145,9 @@ type Item struct {
 
 // IsUnplanned answers whether the item is in the backlog, and so in no iteration.
 func (i Item) IsUnplanned() bool { return isInBacklog(i.Path) }
+
+// IsToRefine is of what is open alone: an item discarded with the mark keeps it, because it may lack what the others need.
+func (i Item) IsToRefine() bool { return i.IsOpen() && i.NeedsRefinement }
 
 func isInBacklog(file string) bool {
 	folder, _ := Place(file)
