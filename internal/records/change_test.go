@@ -1,6 +1,7 @@
 package records_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -271,5 +272,25 @@ func TestAFieldWrittenAsAQuestionWithNoAnswerIsReplacedAndTakenOut(t *testing.T)
 	}
 	if got, want := change(t, "sample/backlog/S067.md", content, records.RemoveField("tags")), before+"# mine\n---\n"; got != want {
 		t.Errorf("the file is %q, want %q", got, want)
+	}
+}
+
+func TestATextThatIsNotUTF8IsRefusedAndNotWrittenAsAnotherText(t *testing.T) {
+	project := read(t, sampleTree())
+
+	for _, title := range []string{"caf\xe9", "caf\xe9\nand more"} {
+		changed, err := project.Change("sample/it06/S066.md", []byte(storyFile), records.SetField("title", title))
+		if err == nil || !strings.Contains(err.Error(), `"title"`) || !strings.Contains(err.Error(), "UTF-8") {
+			t.Errorf("Change() to %q = %q, %v, want a refusal that names the field", title, changed, err)
+		}
+	}
+	for name, value := range map[string]any{
+		"sections": map[string]string{"findings": "caf\xe9"}, "language": records.Language{Mode: "fixed", Language: "caf\xe9"},
+		"storage": map[string]records.Destination{"spikes": {Storage: "repository", Path: "caf\xe9/"}},
+	} {
+		changed, err := project.Change(projectPath, []byte(projectFile), records.SetField(name, value))
+		if err == nil || !strings.Contains(err.Error(), strconv.Quote(name)) || !strings.Contains(err.Error(), "UTF-8") {
+			t.Errorf("Change() of %s = %q, %v, want a refusal that names the field", name, changed, err)
+		}
 	}
 }

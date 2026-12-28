@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -205,6 +206,9 @@ func (d *document) commentBeside(n int, f field, end int) string {
 }
 
 func (d *document) setGroup(n int, name string, value any) error {
+	if !utf8.ValidString(fmt.Sprint(value)) {
+		return fmt.Errorf("a text of the field %q has bytes that are not UTF-8 text; give it in UTF-8", name)
+	}
 	written, err := yaml.Dump(map[string]any{name: value}, yaml.WithLineWidth(-1))
 	if err != nil {
 		return err
