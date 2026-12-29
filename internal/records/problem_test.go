@@ -365,3 +365,13 @@ func TestAFolderWithoutItsFileIsToldByWhatItWouldBe(t *testing.T) {
 		{iterationPath, 0, "create it, or move the folder, with all that is in it, out of the records"}, {spikePath, 0, "create it, or move the folder, with all that is in it, out of the records"},
 	})
 }
+
+func TestALineThatEndsInTwoCarriageReturnsIsToldAsAProblem(t *testing.T) {
+	content := strings.ReplaceAll("---\ntitle: a\nstatus: pending\norigin: b\n---\n", "\n", "\r\r\n")
+
+	problems := read(t, sampleTree()).ProblemsWith("sample/backlog/S067.md", []byte(content))
+
+	if len(problems) != 1 || problems[0].Line != 2 || !strings.Contains(problems[0].Text, "U+000D") {
+		t.Errorf("the problems are %v, want the hidden character of the line 2", problems)
+	}
+}

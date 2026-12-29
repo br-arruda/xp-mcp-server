@@ -33,8 +33,8 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	project, output := settingsFlags(flags)
 	var answer hooksAnswer
-	flags.BoolVar(&answer.accept, "accept-hooks", false, "install the hooks on this machine with no question; only with the yes of the person")
-	flags.BoolVar(&answer.decline, "decline-hooks", false, "install no hooks on this machine, and ask nothing")
+	flags.BoolVar(&answer.accept, "accept-hooks", false, "install the hooks on this machine with no question about them; only with the yes of the person")
+	flags.BoolVar(&answer.decline, "decline-hooks", false, "install no hooks on this machine, and ask nothing about them")
 	only := flags.String("only", "", "set up only one part: "+skillPart+", the skill and its agents, or "+hooksPart+", the repository of the records and its hooks")
 	name := skillNameFlag(flags)
 	err := parse(flags, args)
@@ -47,7 +47,7 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, " + reached + " ~/.claude/skills/<name>, " +
 			"with two small skills beside it, <name>-backlog, which sends one idea to the backlog, and <name>-contract, which proposes rules for the contract, " +
 			"and its agents <name>-writer and <name>-reviewer in ~/.claude/agents and ~/.codex/agents; a folder, a link or an agent that xp did not write is never replaced. " +
-			"Then it completes the repository of the records of the project, or creates it, and asks about its hooks on this machine. " +
+			"Then it asks about the programs that xp calls and that you did not confirm on this machine yet, completes the repository of the records of the project, or creates it, and asks about its hooks on this machine. " +
 			"Run again, it says what was already in place and what it changed. " +
 			"At its end it lists what only the person can do, with what to paste: the server registered in Claude Code and in Codex, and xp declared in mise; it never writes there."
 		return asked
@@ -71,7 +71,7 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 	if *only != skillPart {
 		// The records are a part that may be left for later only when nothing was asked of them.
 		required := *only == hooksPart || answer.accept || answer.decline || *project != ""
-		records, reached, err := setUpRecords(answer, *project, required)
+		records, reached, err := setUpProgramsAndRecords(answer, *project, required)
 		if !reached && *only == hooksPart {
 			return err
 		}
@@ -115,10 +115,28 @@ func checkParts(flags *flag.FlagSet, only string, answer hooksAnswer) error {
 	return leftOut
 }
 
+// setUpProgramsAndRecords has the programs confirmed first, because the records need git.
+func setUpProgramsAndRecords(answer hooksAnswer, project string, required bool) (core.Setup, bool, error) {
+	left, says, err := confirmOrLeave()
+	if err != nil {
+		return core.Setup{}, false, err
+	}
+	open := openToWrite
+	if slices.ContainsFunc(left, func(one program.Finding) bool { return one.Name == "git" }) {
+		// To open to write asks about a git that cannot be used before it is confirmed.
+		open = openWorkspace
+	}
+	setup, reached, err := setUpRecords(open, answer, project, required)
+	if len(left) > 0 {
+		setup.Left = append([]string{says}, setup.Left...)
+	}
+	return setup, reached, err
+}
+
 // setUpRecords answers whether it reached the repository of the records, to tell what it did there. Outside a
 // repository of code, and only when it is not required, it tells how to have the records.
-func setUpRecords(answer hooksAnswer, project string, required bool) (core.Setup, bool, error) {
-	workspace, err := openToWrite()
+func setUpRecords(open func() (core.Workspace, error), answer hooksAnswer, project string, required bool) (core.Setup, bool, error) {
+	workspace, err := open()
 	if outside, is := errors.AsType[core.NoRepository](err); is && !required {
 		return core.Setup{Left: []string{"the records were not set up, because " + outside.Error() + "; in the repository of your code, xp setup creates them, " +
 			`or brings those of another machine when its remote is in ~/.config/xp/config.toml, as in remote = "git@example.com:acme/records.git"`}}, true, nil
@@ -237,10 +255,6 @@ func confirmPreCommit(found program.Finding) error {
 		return err
 	}
 	return core.ConfirmPrograms(map[string]string{found.Name: path})
-}
-
-func howToConfirm(found program.Finding) string {
-	return "xp edit settings " + program.Flag(found.Name, found.Found)
 }
 
 // whatOnlyThePersonDoes is found by reading where the assistants and mise keep their configuration.

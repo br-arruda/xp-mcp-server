@@ -723,13 +723,17 @@ func (w writer) status(args ...string) ([]uncommitted, error) {
 	if err != nil {
 		return nil, err
 	}
+	return uncommittedIn(answer, w.folder), nil
+}
+
+func uncommittedIn(answer, folder string) []uncommitted {
 	var entries []uncommitted
 	for entry := range strings.SplitSeq(strings.TrimSuffix(answer, "\x00"), "\x00") {
 		if len(entry) > 3 {
-			entries = append(entries, uncommitted{file: strings.TrimPrefix(entry[3:], w.folder+"/"), ignored: entry[:2] == "!!", code: entry[:2]})
+			entries = append(entries, uncommitted{file: strings.TrimPrefix(entry[3:], folder+"/"), ignored: entry[:2] == "!!", code: entry[:2]})
 		}
 	}
-	return entries, nil
+	return entries
 }
 
 // Two commits of the same content in the same second would be the same commit, and a host could take

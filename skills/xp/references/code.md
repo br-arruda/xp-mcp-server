@@ -51,8 +51,8 @@ Take the item that `next` of `read_backlog` names, or the one the user names; on
 
 ## A new idea in the middle of the work
 
-Rewrite it as "As a [user], I want [action] so that [benefit]", agree on the priority and the acceptance criteria and check that it is aligned with the vision (point out a contradiction; the user decides). Estimate 1, 2, 3, 5, 8 or 13 and judge the impact (code affected, risk, schema, API, contract):
+Rewrite it as "As a [user], I want [action] so that [benefit]", agree on the priority and the acceptance criteria and check that it is aligned with the vision (point out a contradiction; the user decides). Estimate it in the points of [planning-game.md](planning-game.md) and judge the impact (code affected, risk, schema, API, contract):
 
 - **1 or 2 and low impact:** create the story and run a TDD cycle now.
-- **3 to 8 or moderate impact:** create the story where "Where an item goes" says, and come back to the focus.
-- **13 or high impact:** break it into smaller stories before anything else.
+- **1 to 13, but for the case above:** create the story where "Where an item goes" says, and come back to the focus.
+- **21, whatever the impact:** propose breaking it, as "Breaking an iteration or an item" there says, before anything else.

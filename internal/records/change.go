@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -86,8 +87,15 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 	return content, nil
 }
 
+// A carriage return alone ends no line.
 func lineEnd(line string) string {
-	return line[len(strings.TrimRight(line, "\r\n")):]
+	switch {
+	case strings.HasSuffix(line, "\r\n"):
+		return "\r\n"
+	case strings.HasSuffix(line, "\n"):
+		return "\n"
+	}
+	return ""
 }
 
 func (d *document) replace(first, end int, text string) {
@@ -111,12 +119,19 @@ func (d *document) endOf(n int) int {
 	if n+2 < len(d.fields.Content) {
 		end = d.fields.Content[n+2].Line
 	}
-	last := d.fields.Content[n+1]
+	parent, last := d.fields, d.fields.Content[n+1]
 	for len(last.Content) > 0 {
-		last = last.Content[len(last.Content)-1]
+		parent, last = last, last.Content[len(last.Content)-1]
 	}
-	first := last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
+	first := d.fields.Content[n].Line + 1
+	// YAML may put a value that nobody wrote on a line after its field.
+	if last.Tag != "!!null" && last.Line < end {
+		first = last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
+	}
 	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
+	if isBlock {
+		end = d.endOfBlock(last, parent, end)
+	}
 	for ; end > first; end-- {
 		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
 		if !isBlock {
@@ -124,6 +139,44 @@ func (d *document) endOf(n int) int {
 		}
 		if line != "" && line[0] != '#' {
 			break
+		}
+	}
+	return end
+}
+
+// What a value has may be some lines below its anchor and its tag, which is where YAML says that it starts.
+var (
+	aboveValue  = regexp.MustCompile(`^(?:[&!]\S*|#.*|\s)*`)
+	markOfBlock = regexp.MustCompile(aboveValue.String() + `[|>][-+]?([1-9]?)`)
+)
+
+// indentOf answers the spaces before each entry of a collection.
+func (d *document) indentOf(collection *yaml.Node) int {
+	if below := strings.Count(aboveValue.FindString(d.from(collection)), "\n"); below > 0 {
+		line := d.lines[collection.Line+below]
+		return len(line) - len(strings.TrimLeft(line, " "))
+	}
+	return collection.Column - 1
+}
+
+// endOfBlock answers the line after a block of text, which goes on while the lines are indented as it, and what starts
+// with # is then of the text.
+func (d *document) endOfBlock(text, parent *yaml.Node, end int) int {
+	mark, indent := markOfBlock.FindStringSubmatch(d.from(text)), 0
+	if mark[1] != "" {
+		indent = d.indentOf(parent) + int(mark[1][0]-'0')
+	}
+	for n := text.Line + 1 + strings.Count(mark[0], "\n"); n < end; n++ {
+		line := strings.TrimRight(d.lines[n], yamlSpaces)
+		if line == "" {
+			continue
+		}
+		spaces := len(line) - len(strings.TrimLeft(line, " "))
+		if indent == 0 {
+			indent = max(spaces, d.indentOf(parent)+1)
+		}
+		if spaces < indent {
+			return n
 		}
 	}
 	return end
@@ -194,6 +247,9 @@ func (d *document) commentBeside(n int, f field, end int) string {
 }
 
 func (d *document) setGroup(n int, name string, value any) error {
+	if !utf8.ValidString(fmt.Sprint(value)) {
+		return fmt.Errorf("a text of the field %q has bytes that are not UTF-8 text; give it in UTF-8", name)
+	}
 	written, err := yaml.Dump(map[string]any{name: value}, yaml.WithLineWidth(-1))
 	if err != nil {
 		return err

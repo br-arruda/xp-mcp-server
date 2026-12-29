@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -81,28 +82,74 @@ func setUp(label string) error {
 		return err
 	}
 	if !canAsk() {
-		command := "xp edit settings"
-		for _, one := range found {
-			if one.Found != "" {
-				command += " " + program.Flag(one.Name, one.Found)
+		return fmt.Errorf("%s; with the yes of the person, confirm them with: %s; and try again", core.SayFound(found, "so nothing was created"), howToConfirm(found...))
+	}
+	_, _, err = askToConfirm(found, false)
+	return err
+}
+
+// confirmOrLeave has the programs confirmed that no one confirmed on this host yet, and answers the ones that are left
+// for later, with what to say of them.
+func confirmOrLeave() (left []program.Finding, says string, err error) {
+	found, err := core.ProgramsToConfirm()
+	if err != nil || len(found) == 0 {
+		return nil, "", err
+	}
+	why, wanted := "because there is no terminal to ask at", slices.Clone(found)
+	if canAsk() {
+		given, isLeft, err := askToConfirm(found, true)
+		if err != nil || !isLeft {
+			return nil, "", err
+		}
+		why = "because they were left for later"
+		for n, one := range wanted {
+			if path, answered := given[one.Name]; answered {
+				wanted[n].Found = path
 			}
 		}
-		return fmt.Errorf("%s; with the yes of the person, confirm them with: %s; and try again", core.SayFound(found), command)
 	}
-	if _, err := fmt.Fprintln(errorOutput, "xp calls these programs. Enter confirms the path that was found, or give another."); err != nil {
-		return err
+	return found, core.SayFound(found, why) + ". To confirm them, only with the yes of the person: " + howToConfirm(wanted...), nil
+}
+
+// later is no path that ask answers, because those are whole.
+const later = "later"
+
+// askToConfirm keeps the answers only when none was to leave them for later: the first project of a host asks only
+// where git was not confirmed, so git alone would leave the others never asked about.
+func askToConfirm(found []program.Finding, mayLeave bool) (given map[string]string, isLeft bool, err error) {
+	about := "xp calls these programs. Enter confirms the path that was found, or give another."
+	if mayLeave {
+		about += "\nAnswer " + later + " to confirm none of them now."
 	}
-	chosen := map[string]string{}
+	if _, err := fmt.Fprintln(errorOutput, about); err != nil {
+		return nil, false, err
+	}
+	given = map[string]string{}
 	for _, one := range found {
-		path, err := ask(one.Name, pathQuestion(one), map[string]string{"": one.Found})
-		if err != nil {
-			return err
+		meanings := map[string]string{"": one.Found}
+		if mayLeave {
+			meanings[later] = later
+		}
+		path, err := ask(one.Name, pathQuestion(one), meanings)
+		if err != nil || path == later {
+			return given, err == nil, err
 		}
 		if path != "" {
-			chosen[one.Name] = path
+			given[one.Name] = path
 		}
 	}
-	return core.ConfirmPrograms(chosen)
+	return given, false, core.ConfirmPrograms(given)
+}
+
+// howToConfirm is the command for the programs that the PATH finds.
+func howToConfirm(found ...program.Finding) string {
+	command := "xp edit settings"
+	for _, one := range found {
+		if one.Found != "" {
+			command += " " + program.Flag(one.Name, one.Found)
+		}
+	}
+	return command
 }
 
 // ask takes one of the answers that have a meaning, or a path that can be executed.

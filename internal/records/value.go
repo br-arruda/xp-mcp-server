@@ -1,7 +1,9 @@
 package records
 
 import (
+	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -13,6 +15,9 @@ const replacement = 'é'
 func (f field) write(text string, quoted bool) (string, error) {
 	if f.isList() || f.correct != nil && f.correct(text) == "" {
 		return text, nil
+	}
+	if !utf8.ValidString(text) {
+		return "", fmt.Errorf("the text %q of the field %q has bytes that are not UTF-8 text; give it in UTF-8", text, f.name)
 	}
 	if strings.ContainsAny(text, "\n"+hiddenBreaks) {
 		return dump(text, yaml.DoubleQuotedStyle)

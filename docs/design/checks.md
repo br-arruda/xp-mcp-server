@@ -46,6 +46,18 @@ It runs the same run again, and does not start another by `workflow_dispatch`, b
 
 At each update of a pull request the analysis has only the coverage of Linux. A file that Linux does not compile would count there as not covered, so that analysis has [`sonar.coverage.exclusions`](https://docs.sonarsource.com/sonarqube-cloud/managing-your-projects/project-analysis/setting-analysis-scope/exclude-from-coverage-duplication) for `*_windows.go`, which are all of them: a test fails when go names another. The branch for Windows or macOS inside a file that Linux compiles still counts as not covered. The analysis of the whole CI has no such exclusion.
 
+## The inputs that Go makes
+
+A test gives a reader of text only the examples that somebody thought of. So the readers of what xp did not write also have fuzz targets, functions of the tests to which [Go gives inputs that it makes](https://go.dev/doc/security/fuzz/), by changing the ones it has to reach more of the code. They cover the fields, the sections and the join of a record, the configuration of the host, the address of the remote, what git answers and says, and the form of the decisions; the texts of the arguments of the tools go through the first two, as the titles and the sections that are written. Each target says what has to hold for any input, and not only that xp does not stop. To change a field keeps the text, the other fields and the comments, and what was given is read back; to change a section keeps the other sections and the fields, and its words are read back one by one, with no more than the boxes added; to write the boxes, or to mark one, changes neither the other criteria nor their number. A clean join has only sections of one of the sides. In the configuration, the other values and lines stay. The names and the contents that git answers are read whole, no credential is in what it says, the organization and the repository are as in the address, and each row of the form of the decisions is as in the file. They work in memory, start no program and write no file.
+
+The job `fuzz` runs them with new inputs when everything was asked for, and the build of a release waits for it, so an input that breaks xp holds the release. It is not required to join a pull request: the inputs are others at each run, and a change would be held for what was there before it. For the same reason, to run a failed job again proves nothing. The job prints the input as a file, to commit in the place that it says, under `testdata/fuzz/`, or to write as an ordinary test, with the correction; from then on every `go test` tries it, on the three systems.
+
+The targets share three minutes, and the job may take five, with the time that go needs to build them. That is less than the tests on Windows take, beside which it runs, so no release waits longer for it. `scripts/fuzz.nu` finds the targets by their names, so a new one runs with no list to change, and takes its part of the same three minutes. `mise run fuzz` does the same on the machine of a person.
+
+- **An input that never ends.** Go says that a target passed when an input was still running at the end of its time, so each target calls `fuzztest.Limit`, which stops one that takes over 5 seconds. One that starts in the last 5 seconds still passes, and only a later run finds it.
+- **The smaller input.** By default Go spends up to a minute to make each new input smaller, and tries no other meanwhile. The script allows a hundred tries: in 40 seconds one target then found some 600 inputs that reach new code, and 13 without the limit.
+- **No skip.** A target leaves an input that is not for it by a `return`, since a skip would count in the comparison of [the tests that skip](#the-tests-that-skip).
+
 ## The tasks in nushell
 
 A task is written in the syntax of nushell ([ADR-019](../decisions/ADR-019-the-language-of-the-scripts.md)): each entry of a list is a nushell of its own, and a bare word with `...` that does not start with `./` is read as `../..`, so `-coverpkg=./...` goes in quotes.
@@ -92,7 +104,7 @@ govulncheck reads only the code that is built for one system, so it runs once fo
 | Code-Review | One person writes and merges, and no other person reviews. The changes are written mostly by AI assistants and reviewed by others of them, which Scorecard does not count as a review, and rightly: no second person knows the code. |
 | Contributors | It counts the organizations of who contributes, and the project has one person. |
 | Maintained | It is 0 for every repository younger than 90 days, and this one is from December 2026. |
-| Fuzzing | There is no fuzzing: the tests give the parsers only examples that somebody wrote. |
+| Fuzzing | It was 0 until the project had [fuzz targets](#the-inputs-that-go-makes), which Scorecard [looks for in a project in Go](https://github.com/ossf/scorecard/blob/main/docs/checks.md#fuzzing). It sees that they are there, and not that every release runs them. |
 | CII-Best-Practices | Nobody asked for the OpenSSF Best Practices badge, which is a questionnaire that the project answers about itself. |
 | Packaging | xp is in no registry of packages: it is published as files of a release of GitHub, which mise installs. Scorecard looks for the actions and commands that it knows to publish a package, finds none of them here, and leaves this check out of the score. |
 | Signed-Releases | It looks at the last five releases for a file with the provenance, which they have only from the first one after 0.20.0 ([design](releases.md#the-attestation-of-the-files)). |

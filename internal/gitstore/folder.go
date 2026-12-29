@@ -128,6 +128,10 @@ func (w writer) contents(objects []string) ([][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return textsIn(answer, objects)
+}
+
+func textsIn(answer string, objects []string) ([][]byte, error) {
 	texts := make([][]byte, len(objects))
 	for n, object := range objects {
 		if strings.Trim(object, "0") == "" {

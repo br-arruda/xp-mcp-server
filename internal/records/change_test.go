@@ -1,6 +1,7 @@
 package records_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -251,5 +252,97 @@ func TestAChangeThatWouldBreakTheRecordIsRefused(t *testing.T) {
 				t.Errorf("Change() = %s, %v, want an error with %q", changed, err, c.says)
 			}
 		})
+	}
+}
+
+func TestATextGoesBelowAClosingLineThatEndsInACarriageReturnAlone(t *testing.T) {
+	const fields = "---\ntitle: a\nstatus: pending\n---\r"
+
+	if got, want := change(t, "sample/backlog/S067.md", fields, records.SetBody("Some text.\n")), fields+"\nSome text.\n"; got != want {
+		t.Errorf("the file is %q, want %q", got, want)
+	}
+}
+
+func TestAFieldWrittenAsAQuestionWithNoAnswerIsReplacedAndTakenOut(t *testing.T) {
+	const before = "---\ntitle: a\nstatus: pending\n"
+	content := before + "tags:\n  ? cli\n# mine\n---\n"
+
+	if got, want := change(t, "sample/backlog/S067.md", content, records.SetField("tags", []string{"docs"})), before+"tags: [docs]\n# mine\n---\n"; got != want {
+		t.Errorf("the file is %q, want %q", got, want)
+	}
+	if got, want := change(t, "sample/backlog/S067.md", content, records.RemoveField("tags")), before+"# mine\n---\n"; got != want {
+		t.Errorf("the file is %q, want %q", got, want)
+	}
+}
+
+func TestAChangeKeepsTheCommentsBelowABlockOfText(t *testing.T) {
+	for given, want := range map[string]string{
+		"origin: >-\n  old\n# one\n  # two\n":            "origin: new\n# one\n  # two\n",
+		"origin: |\n  old\n # one\n":                     "origin: new\n # one\n",
+		"origin: |\n  old\n\n  # of the text\n\n# one\n": "origin: new\n\n# one\n",
+		"origin: |2\n    old\n  # of the text\n # one\n": "origin: new\n # one\n",
+		"origin:\n >\n \n#\n #one\n":                     "origin:\n new\n \n#\n #one\n",
+		"origin: &a |2\n    old\n  more\n # one\n":       "origin: new\n # one\n",
+		"origin: !!str >2-\n    old\n  more\n":           "origin: new\n",
+	} {
+		before := "---\ntitle: a\n" + given + "priority: low\n---\n"
+		got := change(t, "sample/backlog/S067.md", before, records.SetField("origin", "new"))
+		if want := "---\ntitle: a\n" + want + "priority: low\n---\n"; got != want {
+			t.Errorf("%q with another origin is %q, want %q", before, got, want)
+		}
+		without := strings.NewReplacer("origin: new\n", "", "origin:\n new\n", "").Replace("---\ntitle: a\n" + want + "priority: low\n---\n")
+		if got := change(t, "sample/backlog/S067.md", before, records.RemoveField("origin")); got != without {
+			t.Errorf("%q with no origin is %q, want %q", before, got, without)
+		}
+	}
+}
+
+func TestAGroupThatEndsInABlockOfTextGoesAwayWhole(t *testing.T) {
+	const above, below = "---\nmodel: 5\n", "# mine\nrepository: github.com/acme/app\n---\n"
+	for _, group := range []string{
+		"  mode: fixed\n  ? language\n  : |2\n      old\n    more\n",
+		"  mode: fixed\n  ? language\n  : |\n    old\n    more\n",
+		"  ? language\n  : |2\n      old\n    more\n",
+		"  mode: fixed\n  language: |2\n      old\n    more\n",
+		"  - a\n  - |2\n      old\n    more\n",
+		"- a\n- |2\n    old\n  more\n",
+		"  mode: fixed\n  language: !!str # |3\n  |2\n      old\n    more\n",
+		"  mode: fixed\n  language: &a\n\n  >\n",
+	} {
+		for _, start := range []string{"language:\n", "language: &main\n", "language: !!any # |\n\n  &main\n"} {
+			checkTheGroupGoesAway(t, above, start+group, below)
+		}
+	}
+}
+
+func checkTheGroupGoesAway(t *testing.T, above, group, below string) {
+	t.Helper()
+	before := above + group + below
+	if got := change(t, projectPath, before, records.RemoveField("language")); got != above+below {
+		t.Errorf("%q with no language is %q, want %q", before, got, above+below)
+	}
+	got := change(t, projectPath, before, records.SetField("language", records.Language{Mode: "fixed", Language: "new"}))
+	if !strings.HasPrefix(got, above+"language:\n") || !strings.HasSuffix(got, "language: new\n"+below) {
+		t.Errorf("%q with another language is %q, want nothing of the text", before, got)
+	}
+}
+
+func TestATextThatIsNotUTF8IsRefusedAndNotWrittenAsAnotherText(t *testing.T) {
+	project := read(t, sampleTree())
+
+	for _, title := range []string{"caf\xe9", "caf\xe9\nand more"} {
+		changed, err := project.Change("sample/it06/S066.md", []byte(storyFile), records.SetField("title", title))
+		if err == nil || !strings.Contains(err.Error(), `"title"`) || !strings.Contains(err.Error(), "UTF-8") {
+			t.Errorf("Change() to %q = %q, %v, want a refusal that names the field", title, changed, err)
+		}
+	}
+	for name, value := range map[string]any{
+		"sections": map[string]string{"findings": "caf\xe9"}, "language": records.Language{Mode: "fixed", Language: "caf\xe9"},
+		"storage": map[string]records.Destination{"spikes": {Storage: "repository", Path: "caf\xe9/"}},
+	} {
+		changed, err := project.Change(projectPath, []byte(projectFile), records.SetField(name, value))
+		if err == nil || !strings.Contains(err.Error(), strconv.Quote(name)) || !strings.Contains(err.Error(), "UTF-8") {
+			t.Errorf("Change() of %s = %q, %v, want a refusal that names the field", name, changed, err)
+		}
 	}
 }

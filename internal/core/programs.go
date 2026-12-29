@@ -104,28 +104,44 @@ func programsNow() []Program {
 	return all
 }
 
-// UnconfirmedPrograms answers what was found of each program that any command may call, on a host where none of them
-// was confirmed yet, and nothing on any other.
+// UnconfirmedPrograms answers what was found of each program that any command may call and that was not confirmed, on
+// a host where git was not, and nothing on any other: the others may be missing for good, and a project does not wait
+// for them.
 func UnconfirmedPrograms() ([]program.Finding, error) {
+	read, err := readConfig()
+	if err != nil {
+		return nil, err
+	}
+	if read.Programs.Kept["git"] != "" {
+		return nil, nil
+	}
+	var all []program.Finding
+	for _, name := range program.Names() {
+		if name != program.PreCommit && read.Programs.Kept[name] == "" {
+			all = append(all, program.Find(name))
+		}
+	}
+	return all, nil
+}
+
+// ProgramsToConfirm answers each program that any command may call, that the PATH finds and that was not confirmed on
+// this host, whatever else was.
+func ProgramsToConfirm() ([]program.Finding, error) {
 	read, err := readConfig()
 	if err != nil {
 		return nil, err
 	}
 	var all []program.Finding
 	for _, name := range program.Names() {
-		if name == program.PreCommit {
-			continue
+		if found := program.Find(name); name != program.PreCommit && read.Programs.Kept[name] == "" && found.Found != "" {
+			all = append(all, found)
 		}
-		if read.Programs.Kept[name] != "" {
-			return nil, nil
-		}
-		all = append(all, program.Find(name))
 	}
 	return all, nil
 }
 
-// SayFound is the sentence with what was found of each.
-func SayFound(all []program.Finding) string {
+// SayFound is the sentence with what was found of each, and with the reason or what came of it.
+func SayFound(all []program.Finding, why string) string {
 	var found []string
 	for _, one := range all {
 		if one.Found == "" {
@@ -134,7 +150,7 @@ func SayFound(all []program.Finding) string {
 		}
 		found = append(found, one.Name+" at "+one.Where())
 	}
-	return "the programs that xp calls were not confirmed on this host yet, so nothing was created; the PATH finds " + strings.Join(found, ", ")
+	return "the programs that xp calls were not confirmed on this host yet, " + why + "; the PATH finds " + strings.Join(found, ", ")
 }
 
 // ConfirmPrograms keeps the path that the person gave for each program. Whatever else the PATH finds now is what

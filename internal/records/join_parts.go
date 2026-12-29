@@ -46,9 +46,6 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 			styles[n].end = "\r\n"
 			mixed = mixed || windows != strings.Count(text, "\n")
 		}
-		if text != "" && !styles[n].lastEnds {
-			texts[n] += styles[n].end
-		}
 	}
 	chosen := styles[1]
 	if base != "" && styles[0].end == styles[1].end {
@@ -59,10 +56,14 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 	}
 	if mixed {
 		chosen.end = "\n"
-		return texts, chosen
 	}
 	for n, text := range texts {
-		texts[n] = strings.ReplaceAll(text, "\r\n", "\n")
+		if !mixed {
+			texts[n] = strings.ReplaceAll(text, "\r\n", "\n")
+		}
+		if text != "" && !styles[n].lastEnds {
+			texts[n] += "\n"
+		}
 	}
 	return texts, chosen
 }
