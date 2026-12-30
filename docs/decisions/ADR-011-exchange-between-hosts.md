@@ -30,13 +30,19 @@ Each machine works alone and is joined later. Each organization is a repository 
 
 **An item concluded on one machine and taken to another iteration on the other is a conflict too.** Joined field by field, it would be done in an iteration where nobody did it. So the iteration goes together with the conclusion, and a person chooses. xp could keep the iteration where the item was concluded, and tell it, but would then undo by itself what somebody planned.
 
-**Two projects created apart with the same label, in one organization, are a conflict too.** They would share a folder, `projects/<project>/` (ADR-004), and joined file by file they would become one backlog that nobody made. So the exchange stops, and a person renames one of them, with `xp edit project --label <new>` (ADR-007). For a project xp gives no new name by itself, as it gives a new number to a record: the label was chosen by a person. With two labels there is no conflict, since a repository of code may have several projects. When they were meant to be one, the same code has two backlogs, and the person joins them by hand. How xp tells two such projects from one that both machines have is not decided.
+**Two projects created apart with the same label, in one organization, are a conflict too.** They would share a folder, `projects/<project>/` (ADR-004), and joined file by file they would become one backlog that nobody made. So the exchange stops, and a person renames one of them, with `xp edit project --label <new>` (ADR-007). For a project xp gives no new name by itself, as it gives a new number to a record: the label was chosen by a person. With two labels there is no conflict, since a repository of code may have several projects. When they were meant to be one, the same code has two backlogs, and the person joins them by hand.
 
 **Between equals, what was already sent has the right of way.** Of two records created apart with the same number, the one on the remote keeps it and the other takes the next. What this machine wrote about the one that changed follows it: the dependencies on an item and the links to it, also in other projects (ADR-022), and, of an iteration, the field of its items, which are in the folders of their types, and the links to its file, `iterations/<number>.md` (ADR-004). This is done before anything is compared: first the new numbers, then what follows them in the files of this machine, and only then each field and each section. Compared before, an item of the iteration 7 made here would be taken for one of the iteration 7 made there. Of two starts of the same item, the one on the remote stays, and who works on the other machine is told who has the item, so that they stop: the machine and, when the start said them, the person, the AI agent, the worktree and the branch. An item that another machine has in progress is not started here, unless the user says to take it over. In all of these the user is told. Random identifiers in place of the numbers would need no renumbering, but nobody says them aloud.
 
 **Nothing is forced on the remote.** When its history was rewritten, xp neither joins nor sends, and says what the user can choose. The machines share the default branch of the remote, whatever each one had called its own, because two names would be two backlogs that never meet. When xp cannot tell which branch of the remote holds the records, it refuses and names them, and does not choose.
 
 **It goes by the git of the user,** with their configuration and credentials. A credential in an address is taken out of all that xp shows. Nobody may be there to answer a question, since it is often an AI assistant that calls xp, so git and all that it starts are told to ask none: on Windows an ssh that asked for a password would wait at a console that nobody sees.
+
+### Left open
+
+The owner did not decide this, and it waits for them.
+
+- **Two projects of one label, or one that both machines have.** How xp tells the two cases apart was not said.
 
 ## Consequences
 

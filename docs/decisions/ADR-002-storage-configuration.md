@@ -6,7 +6,7 @@
 
 ## Context
 
-xp keeps the records of the work apart from the code (ADR-001), and the decisions, the contract (the rules that every agent follows) and the document of the project (its vision and its architecture) beside it. Neither place is the same for everybody. Projects differ: some repositories accept folders for decisions and for spikes, which are experiments made to learn, and some accept no file of a methodology at all. Machines differ too: one person keeps the records of work and of home in different folders, or sends only some of them to a remote. So xp, and the AI assistant that asks it, have to find somewhere the answer to where each thing is.
+xp keeps the records of the work apart from the code (ADR-001), and the decisions, the contract (the rules that every agent follows) and the document of the project (its vision and its architecture) beside it. Neither place is the same for everybody. Projects differ: some repositories accept a folder for decisions, and some accept no file of a methodology at all. Machines differ too: one person keeps the records of work and of home in different folders, or sends only some of them to a remote. So xp, and the AI assistant that asks it, have to find somewhere the answer to where each thing is.
 
 The question is: **where is it written where each thing lives?**
 
@@ -32,7 +32,7 @@ There are two configurations, told apart by whom the answer belongs to.
 
 **With no repository of code, or with several.** A project with none has every artifact `local`, for there is nowhere else, and xp refuses `repository` for it. In a project with several, the settings name the repository where its documents live: the document of the project, the decisions and the contract. xp infers it from where they are, asks the person to confirm, and keeps the answer. It never takes the first of the list, whose order nobody chose for that and which may change with nobody thinking of the documents. They are not copied to the other repositories, for two copies of a rule end up different.
 
-**The code of a spike has no place to choose.** It is always kept in the records, beside its report, whatever repositories the project has, for the two are of one experiment (ADR-001). So no setting says where it lives.
+**The code of a spike, an experiment made to learn, has no place to choose.** It is always kept in the records, beside its report, whatever repositories the project has, for the two are of one experiment (ADR-001). So no setting says where it lives.
 
 **What is wrong is said, and never guessed.** A file with a mistake is refused, with what is wrong in it. xp does not fall back to the usual place, for it would write the records where the user does not look for them.
 

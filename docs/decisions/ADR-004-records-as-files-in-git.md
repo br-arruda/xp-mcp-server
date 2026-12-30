@@ -46,7 +46,13 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 
 **An assistant that changes what an item says tells xp which version it read,** so that it does not write over a change made meanwhile by another. The version is a short hash of what the item holds. With an old one xp changes nothing, and answers the item as it is now. Adding to the end of the text needs no version, and neither does the command line, where `xp edit` with a flag changes the item as it is at that moment, and in the editor compares it with what was opened. Nor does a move to another iteration or to the backlog: it changes only the field of the iteration and nothing else that the item says, so it writes over nobody, and what could make it wrong, as an item that another started or concluded meanwhile, xp looks at in the item as it is at that moment. One case is left: when a join gave a number to another record and one session was told of it, another session, which had read the number before, moves that other record, and sees its title in the answer. A counter in a field was the other way, and would not notice a change made by hand.
 
-**Every name can be checked out on every system.** The records made on one machine are checked out on the others, and Windows refuses some names, so xp creates none of those, on any system. The name of the folder of an organization comes from the address of a repository, and xp does not choose it, but that folder is around the records and not in them, so git carries it to no machine.
+**Every name can be checked out on every system.** The records made on one machine are checked out on the others, and Windows refuses some names, so xp creates none of those, on any system. The folder of an organization is around the records and not in them, so git carries it to no machine: each one makes it, with the name that the address of a repository or a person gave (ADR-006).
+
+### Left open
+
+The owner did not decide this, and it waits for them.
+
+- **An organization whose name a system cannot have as a folder.** What xp does with it there was not said.
 
 ## Consequences
 

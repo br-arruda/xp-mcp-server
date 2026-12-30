@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20
 
-**Status:** Accepted — extends ADR-011, where it was written until 2026-12-23. Last revised on 2026-12-30 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-011. Last revised on 2026-12-30 ([revisions](#revisions)).
 
 ## Context
 

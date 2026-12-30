@@ -53,7 +53,7 @@ The question is: **what ties a project to the repositories of code, so that a co
 3. the default of the folder;
 4. the only project of the repository, when a single one has it in its list.
 
-With none, the command is refused and the refusal says how to choose, with the projects of that repository when there are several, and where no repository tells any, with all of the organization that are not reserved (ADR-022). xp never picks one by itself. Outside a checkout there is no fourth: the only project there is, or the only one with no repository, is not taken either. A default or a variable that names a project that does not exist is refused too, with what to run, and xp does not go on to the next of the list.
+With none, the command is refused and the refusal says how to choose, with the projects of that repository when there are several, and where no repository tells any, with all of the organization that are not reserved (ADR-022). xp never picks one by itself. Outside a checkout, and in one with no `origin`, there is no fourth: the only project there is, or the only one with no repository, is not taken either. A default or a variable that names a project that does not exist is refused too, with what to run, and xp does not go on to the next of the list.
 
 **A project may be named from any folder, also to write in it,** by `-p`, by the variable or by the default, whatever repositories it has. The label is looked for only in the organization of the command (ADR-006). A name is a choice and not a guess. To accept it only in a checkout of the project would not protect more, since the answer of each write already says where it wrote.
 
