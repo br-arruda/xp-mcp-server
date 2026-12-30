@@ -143,6 +143,69 @@ func TestAProjectThatAnotherCommandIsBringingIsFound(t *testing.T) {
 	}
 }
 
+func TestACallThatChoseBeforeAnotherSettledTheSessionIsOfTheProjectOfTheSession(t *testing.T) {
+	read := func(w core.Workspace) (string, error) {
+		backlog, err := w.ReadBacklog("")
+		return backlog.Project, err
+	}
+	write := func(w core.Workspace) (string, error) {
+		_, err := w.CreateIteration(core.NewIteration{Title: "Any"})
+		return w.WroteIn(), err
+	}
+	for name, c := range map[string]struct {
+		act            func(core.Workspace) (string, error)
+		variable, want string
+	}{
+		"a read": {read, "", "beta"}, "a write": {write, "", "beta"},
+		"a read with the variable": {read, "alpha", "alpha"}, "a write with the variable": {write, "alpha", "alpha"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHosts(t)
+			withDefault := func(label string) core.Workspace {
+				here := h.on(t, "here")
+				createProject(t, here, label)
+				if _, err := here.UseProject(label); err != nil {
+					t.Fatal(err)
+				}
+				return openWorkspace(t, h.checkout)
+			}
+			var session core.Session
+			first := withDefault("alpha").InSession(&session)
+			// A project that has to be fetched leaves time between the choice of a write and what the session keeps.
+			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp")); err != nil {
+				t.Fatal(err)
+			}
+			h.remote = filepath.Join(t.TempDir(), "records.git")
+			gittest.Git(t, "", "init", "--quiet", "--bare", h.remote)
+			second := withDefault("beta").InSession(&session)
+			createProject(t, h.on(t, "there"), "alpha")
+			h.on(t, "here")
+			first, err := first.Again()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var overlapped atomic.Bool
+			gittest.BeforeGit(t, "fetch", func(*standin.Call) standin.Then {
+				if overlapped.CompareAndSwap(false, true) {
+					t.Setenv("XP_PROJECT", "")
+					if used, err := second.ReadUsedProject(); err != nil || used.Project != "beta" {
+						t.Errorf("ReadUsedProject() of the other call = %+v, %v, want beta", used, err)
+					}
+					t.Setenv("XP_PROJECT", c.variable)
+				}
+				return standin.GoOn
+			})
+			t.Setenv("XP_PROJECT", c.variable)
+
+			got, err := c.act(first)
+
+			if err != nil || got != c.want || !overlapped.Load() {
+				t.Errorf("it was of the project %q, %v, want %q after the other call (%t)", got, err, c.want, overlapped.Load())
+			}
+		})
+	}
+}
+
 func TestACommandThatFindsNoProjectGoesToTheRemoteOnce(t *testing.T) {
 	read := func(w core.Workspace) error { return errorOf(w.ReadBacklog("")) }
 	start := func(w core.Workspace) error {

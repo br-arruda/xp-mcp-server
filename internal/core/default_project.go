@@ -58,13 +58,14 @@ func (s *Session) project() string {
 	return s.label
 }
 
-func (s *Session) keep(label string) {
+func (s *Session) keep(label string) (held string) {
 	if s == nil {
-		return
+		return label
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	s.label = cmp.Or(s.label, label)
+	return s.label
 }
 
 func (w Workspace) InSession(session *Session) Workspace {
@@ -325,8 +326,8 @@ func (w Workspace) chooseHere(given string) (string, error) {
 	if _, isHeld := errors.AsType[gitstore.Held](err); err != nil && !isHeld {
 		return w.chooseRefreshed(given)
 	}
-	if err == nil && given == "" {
-		w.session.keep(chosen)
+	if err == nil && given == "" && w.session.keep(chosen) != chosen && named.from != FromVariable {
+		return w.chooseHere(given)
 	}
 	return chosen, err
 }
@@ -339,8 +340,8 @@ func (w Workspace) chooseRefreshed(given string) (string, error) {
 	places := w.placesOf(named.label)
 	w.refresh(places)
 	chosen, err := w.chooseAmong(places, named.label)
-	if err == nil && given == "" {
-		w.session.keep(chosen)
+	if err == nil && given == "" && w.session.keep(chosen) != chosen && named.from != FromVariable {
+		return w.chooseRefreshed(given)
 	}
 	return chosen, w.explain(named, err)
 }
