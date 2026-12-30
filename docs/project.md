@@ -2,7 +2,7 @@
 
 This document holds the vision and the architecture of the project. The rules every agent follows are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
-**Not all that is here is built.** This document tells what was decided on 2026-12-29 as it will be: first the default project (ADR-007), then the folders of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). In xp 0.24.0 an item is still in the folder of its iteration, or in `backlog/`, and a project is inside one repository.
+**Not all that is here is built.** This document tells what was decided on 2026-12-29 as it will be. The default project is built (ADR-007). To come, in this order, are the folders of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository.
 
 # Vocabulary
 
@@ -10,7 +10,7 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own, outside the checkout.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, with its own records and a list of the repositories that it touches: none, one or several. A repository may be in several projects, at the same time or in sequence.
-- **Default project:** the one that a folder is about, as `xp use` said it on that machine.
+- **Default project:** the one that a folder is about, as `xp use` said it on that machine for the clone or the worktree that is there.
 - **Reserved project:** one that the others do not see.
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
@@ -74,14 +74,14 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go, with the official MCP SDK.
 - **Runs on:** a process started by the assistant on the user's machine.
-- **Responsibility:** expose the core operations as typed tools, except deleting and recovering a record, listing the projects of the repository or the items across iterations, checking with one command the records or the form of the decisions, and writing a whole file or a folder, which only the command line offers.
+- **Responsibility:** expose the core operations as typed tools, except deleting and recovering a record, listing the projects of the repository or the items across iterations, showing every project at once, setting the default project of a folder, checking with one command the records or the form of the decisions, and writing a whole file or a folder, which only the command line offers.
 - **Talks to:** the assistant, over standard input and output; the core.
 
 ### Command line
 
 - **Technology:** Go, in the same binary.
 - **Runs on:** the user's terminal.
-- **Responsibility:** give the person at the terminal what the tools give the assistant, over the same records and under the same rules (list, search, show, check, create, edit, move, change status, close and sync), in text made for reading, JSON or YAML, and the lists in CSV or TSV; delete and recover a record, which the MCP server does not; change the project settings; say which build it is and install the skill it carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
+- **Responsibility:** give the person at the terminal what the tools give the assistant, over the same records and under the same rules (list, search, show, check, create, edit, move, change status, close and sync), in text made for reading, JSON or YAML, and the lists in CSV or TSV; delete and recover a record, which the MCP server does not; change the project settings; set the default project of a folder; say which build it is and install the skill it carries. The binary is named `xp`, and one of its subcommands starts the MCP server.
 - **Talks to:** the core.
 
 ### Skill
@@ -95,13 +95,13 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the first repository of the project when they are inside it.
+- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository, and keep a session of the server in the one that it first had; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the first repository of the project when they are inside it.
 - **Talks to:** the records, through the store; the files that govern the code, which it only reads; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
 
 - **Technology:** markdown with YAML front matter, in a git repository, through the `git` program.
-- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project: `<organization>/<repository>/<project>/`, or `projects/<project>/` for one created with no repository. In it, the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/`, and is of the machine alone.
+- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project: `<organization>/<repository>/<project>/`, or `projects/<project>/` for one created with no repository. In it, the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
 - **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records to the remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
