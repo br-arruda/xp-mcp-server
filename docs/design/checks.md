@@ -117,6 +117,6 @@ govulncheck reads only the code that is built for one system, so it runs once fo
 | Contributors | It counts the organizations of who contributes, and the project has one person. |
 | Maintained | It is 0 for every repository younger than 90 days, and this one is from December 2026. |
 | Fuzzing | It was 0 until the project had [fuzz targets](#the-inputs-that-go-makes), which Scorecard [looks for in a project in Go](https://github.com/ossf/scorecard/blob/main/docs/checks.md#fuzzing). It sees that they are there, and not that every release runs them. |
-| CII-Best-Practices | Nobody asked for the OpenSSF Best Practices badge, which is a questionnaire that the project answers about itself. |
+| CII-Best-Practices | It was 0 until 2026-12-30, when the project reached the first level, passing, of the [OpenSSF Best Practices badge](https://www.bestpractices.dev/projects/18929), a questionnaire that the project answers about itself. Scorecard gives its 10 only to the highest level, gold, which the project does not seek. |
 | Packaging | xp is in no registry of packages: it is published as files of a release of GitHub, which mise installs. Scorecard looks for the actions and commands that it knows to publish a package, finds none of them here, and leaves this check out of the score. |
 | Signed-Releases | It looks at the last five releases for a file with the provenance, which they have only from the first one after 0.20.0 ([design](releases.md#the-attestation-of-the-files)). |
