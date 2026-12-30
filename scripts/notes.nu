@@ -66,6 +66,9 @@ def rewrite-one [tag: string, write: bool, replace: bool] {
   let said = gh api $"repos/{owner}/{repo}/releases/tags/($tag)"
   let published = $said | from json --strict | get body | default '' | str replace --all "\r\n" "\n"
   let parts = $published | apart
+  if not $parts.certain {
+    error make {msg: $"more than one line may be where its lists start. Take the sample of `($lists)` or of the mark of the script out of it by hand"}
+  }
   if not $parts.own and not $replace {
     error make {msg: "a person wrote above its lists, or changed what the script wrote there. See it, and give --replace to lose it"}
   }
@@ -129,21 +132,21 @@ def with-mark [summary: string, kept: string, room: int]: nothing -> string {
   $notes
 }
 
-# The text of a pull request may have a sample with the same lines, so the last one counts.
-def apart []: string -> record<own: bool, kept: string> {
+# A person may write in the notes a sample with the same lines, and what is cut in the wrong one of them loses the lists.
+def apart []: string -> record<own: bool, certain: bool, kept: string> {
   let lines = $in | split row "\n" | enumerate
+  let above = {|index| $lines | take $index | get item | str join "\n" | str trim }
   let marks = $lines | where item =~ '^<!-- Made by scripts/notes\.nu: [0-9a-f]{64} -->$'
-  let starts = $lines | where ($it.item | str trim) == $lists
-  let lines = $lines | get item
-  if ($marks | is-not-empty) {
-    let mark = $marks | last
-    let above = $lines | take $mark.index | str join "\n" | str trim
-    {own: ($mark.item =~ ($above | hash sha256)), kept: ($lines | skip ($mark.index + 1) | skip while {|line| ($line | str trim) == '' } | str join "\n")}
-  } else if ($starts | is-not-empty) {
-    let start = $starts | last | get index
-    {own: (($lines | take $start | str join | str trim) == ''), kept: ($lines | skip $start | str join "\n")}
-  } else {
-    {own: true, kept: ($lines | str join "\n")}
+    | each {|mark| {from: ($mark.index + 1), own: ($mark.item =~ (do $above $mark.index | hash sha256))} }
+  let titles = $lines | where ($it.item | str trim) == $lists
+    | each {|title| {from: $title.index, own: ((do $above $title.index) == '')} }
+  let places = if ($marks | is-empty) { $titles } else { [...$marks ...($titles | where from < ($marks | last).from)] }
+  let own = $places | where own
+  let place = [...$own ...$places {from: 0, own: true}] | first
+  {
+    own: $place.own
+    certain: ($place.own or ($places | length) == 1)
+    kept: ($lines | get item | skip $place.from | skip while {|line| ($line | str trim) == '' } | str join "\n")
   }
 }
 

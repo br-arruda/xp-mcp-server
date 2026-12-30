@@ -509,10 +509,38 @@ func TestNotesThatEndInASpaceAreStillOfTheScript(t *testing.T) {
 	contains(t, written, "Another.")
 }
 
+func TestTheListsAreNotLostWhenItIsNotCertainWhereTheyStart(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
+	const example = "\nBy hand:\n\n```\n## Changelog\n```\n"
+	mark := "<!-- Made by scripts/notes.nu: " + strings.Repeat("0", 64) + " -->\n"
+	for name, body := range map[string]string{
+		"an example below the lists":           "By hand.\n\n" + lists + example,
+		"an example above the lists":           example + "\n" + lists,
+		"an example of the mark, below them":   "By hand.\n\n" + lists + "\n```\n" + mark + "```\n",
+		"an example of the mark, with another": "By hand.\n\n" + withMarkAndLists(ofTheFirst+"One.") + "\n```\n" + mark + "```\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			published(answers, body)
+			written, said := rewrite(t, folder, answers, true, "--write", "--replace", "v0.2.0")
+			same(t, written, "")
+			contains(t, said, "v0.2.0", "lists start")
+		})
+	}
+	for name, below := range map[string]string{"an example of the lists": example, "an example of the mark": "\n```\n" + mark + "```\n"} {
+		for start, body := range map[string]string{"nothing above": lists, "what the script wrote above": withMarkAndLists(ofTheFirst + "Before.")} {
+			t.Run(name+", with "+start, func(t *testing.T) {
+				published(answers, body+below)
+				written, _ := rewrite(t, folder, answers, false, "--write", "v0.2.0")
+				same(t, written, withMarkAndLists(ofTheFirst+"One.")+below)
+			})
+		}
+	}
+}
+
 func TestWhatAPersonWroteAboveTheListsIsReplacedOnlyWhenAsked(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
 	for name, body := range map[string]string{
-		"above the lists":           "By hand.\n\n```\n## Changelog\n```\n\n" + lists,
+		"above the lists":           "By hand.\n\n" + lists,
 		"above what the script did": "By hand.\n\n" + withMarkAndLists(ofTheFirst+"One."),
 		"in what the script did":    strings.Replace(withMarkAndLists(ofTheFirst+"One."), "One.", "One, by hand.", 1),
 	} {
