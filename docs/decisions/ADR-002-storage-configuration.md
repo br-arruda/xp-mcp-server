@@ -41,10 +41,7 @@ There are two configurations, told apart by whom the answer belongs to.
 - An assistant that works in two repositories reads two contracts.
 - When the repository that has the documents leaves the list of the project, xp says it, and moves nothing. The settings go on naming it until the person names another.
 - Of the artifacts kept `local`, xp commits only the code of the spikes, together with the records. The others are for the user to commit.
-
-### Left open
-
-**Which rules hold for the code of a second repository.** The direction is agreed: the rules of that repository for its code, and the ones of the project for how the work is recorded. It comes from the test of ADR-001: someone with only that clone has to find there what they must not break. How xp makes an assistant follow them is still being chosen.
+- The code of a second repository follows the rules of that repository, and the ones of the project hold for how the work is recorded. xp does nothing to make an assistant follow them: it trusts what that repository shows to anyone who works there, its `README.md`, its `AGENTS.md` or `CLAUDE.md`, and its contract when it uses xp. A repository that does not use xp, as a public one or one of a company, has no more than that to give, so a notice of xp would not be whole either. It comes from the test of ADR-001: someone with only that clone has to find there what they must not break.
 
 ## Revisions
 
@@ -52,4 +49,4 @@ There are two configurations, told apart by whom the answer belongs to.
 - **2026-12-16:** the file of the machine says where the records are and their remote, and the settings of a project are among its records.
 - **2026-12-17 and 2026-12-21:** the answer about the hooks, and the editor, in the file of the machine.
 - **2026-12-23:** the text is led by the question that it answers; what was said of the issues of GitHub went to ADR-004.
-- **2026-12-29:** where the documents are when a project has no repository of code, or several, and which ones an assistant follows in each. On the same day the owner decided that the settings name the repository of the documents, which before was the first of the list, and left open only how an assistant is made to follow the rules of a second repository.
+- **2026-12-29:** where the documents are when a project has no repository of code, or several, and which ones an assistant follows in each. On the same day the owner decided that the settings name the repository of the documents, which before was the first of the list, and that xp does nothing to make an assistant follow the rules of a second repository.
