@@ -2,6 +2,8 @@
 
 This document holds the vision and the architecture of the project. The rules every agent follows are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
+**Not all that is here is built.** This document tells what was decided on 2026-12-29 as it will be: first the default project (ADR-007), then the folders of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). In xp 0.24.0 an item is still in the folder of its iteration, or in `backlog/`, and a project is inside one repository.
+
 # Vocabulary
 
 - **Repository:** a git repository of code, identified by its `origin`. A project may touch none, one or several.
@@ -61,8 +63,6 @@ AI assistants running the skill that ships with the server. The people who use t
 - Serving the methodology's procedures from the server.
 
 # Architecture
-
-What was decided on 2026-12-29 is described here as it will be, and is built in this order: the default project (ADR-007), the folders of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and the references between projects (ADR-022). Until each one is released, the version in use does as the revisions of its decision say it was before.
 
 ## System type
 
