@@ -6,7 +6,7 @@ This document holds the vision and the architecture of the project. The rules ev
 
 - **Repository:** a git repository of code, identified by its `origin`. A project may touch none, one or several.
 - **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own for each organization, outside the checkout.
-- **Organization:** whose the work is, as the `origin` of a repository names it, such as `acme` in `acme/shop`. Its records have their own remote, and nothing in them refers to the ones of another. How a command knows its organization is in ADR-006.
+- **Organization:** whose the work is, as the `origin` of a repository names it, such as `acme` in `acme/shop`, or as a person says it. Its records have their own remote, and nothing in them refers to the ones of another. How a command knows its organization is in ADR-006.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, with its own records and a list of the repositories that it touches: none, one or several. A repository may be in several projects, at the same time or in sequence.
 - **Default project:** the one that a folder is about, as `xp use` said it on that machine for the clone or the worktree that is there.
