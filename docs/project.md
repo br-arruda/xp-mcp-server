@@ -4,18 +4,21 @@ This document holds the vision and the architecture of the project. The rules ev
 
 # Vocabulary
 
-- **Repository:** the git repository of the code, identified by its `origin`.
+- **Repository:** a git repository of code, identified by its `origin`. A project may touch none, one or several.
 - **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own, outside the checkout.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
-- **Project:** an initiative with a life cycle, recorded inside a repository. A repository may have several, at the same time or in sequence.
+- **Project:** an initiative with a life cycle, with its own records and a list of the repositories that it touches: none, one or several. A repository may be in several projects, at the same time or in sequence.
+- **Default project:** the one that a folder is about, as `xp use` said it on that machine.
+- **Reserved project:** one that the others do not see.
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
 - **Spike:** a time-boxed experiment that answers stated uncertainties and ends with findings. It is an item next to the stories, and not a kind of story.
 - **Bug:** a defect, with its **evidence** (what was seen, where, and what was expected), which ends with its **root cause**, apart from the symptom. It is an item too, and in an iteration comes before the others that are not insane.
 - **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the way, with the reason, and what came out.
 - **Item:** a story, a spike or a bug, in an iteration or in the backlog.
-- **Backlog:** the items of a project that are in no iteration yet, in the folder `backlog/`. The command and the tool of that name show also what is open in the iterations.
-- **Number:** what names an item in the whole project, whatever its iteration or with none, such as 66 for `S066.md`, 74 for `K074/` or 112 for `B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
+- **Backlog:** the items of a project that are in no iteration yet. The command and the tool of that name show also what is open in the iterations.
+- **Number:** what names an item in the whole project, whatever its iteration or with none, such as 66 for `stories/S066.md`, 74 for `spikes/K074/` or 112 for `bugs/B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
+- **Full name:** what names an item from another project, the label and the number, such as `infra#42`. An item that has it in a field or in its text **cites** the other.
 - **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
 - **Blocked:** an open item, pending or in progress, that waits for something outside the records, with the reason.
 
@@ -59,6 +62,8 @@ AI assistants running the skill that ships with the server. The people who use t
 
 # Architecture
 
+What was decided on 2026-12-29 is described here as it will be, and is built in this order: the default project (ADR-007), the folders of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and the references between projects (ADR-022). Until each one is released, the version in use does as the revisions of its decision say it was before.
+
 ## System type
 
 A single local program with no network service and two modes: an MCP server over standard input and output, started by the assistant, and a command line. It runs the `git` of the machine. A skill ships with it and tells the assistant how to use the server.
@@ -90,13 +95,13 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the repository once, at start, from the working directory and the git `origin`; choose the project by its label, or the only one; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the repository root when they are inside it.
+- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the first repository of the project when they are inside it.
 - **Talks to:** the records, through the store; the files that govern the code, which it only reads; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
 
 - **Technology:** markdown with YAML front matter, in a git repository, through the `git` program.
-- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project: `<organization>/<repository>/<project>/`.
+- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project: `<organization>/<repository>/<project>/`, or `projects/<project>/` for one created with no repository. In it, the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/`, and is of the machine alone.
 - **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records to the remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
@@ -110,7 +115,7 @@ A single local program with no network service and two modes: an MCP server over
 ### Files of the code
 
 - **Technology:** markdown, in ordinary files.
-- **Runs on:** folders of the repository of the code, or of the project among the records, as its settings say.
+- **Runs on:** folders of the first repository of the project, or of the project among the records, as its settings say; always the second when it has no repository.
 - **Responsibility:** keep what governs the code: the project document, decisions and contracts.
 - **Talks to:** the core and `xp check decisions`, which only read them; the skills and the user, who read and write them directly.
 
@@ -118,7 +123,7 @@ A single local program with no network service and two modes: an MCP server over
 
 | Service | Purpose | How it connects |
 |---------|---------|-----------------|
-| Git | Identify the repository from its `origin`; keep the records | Runs `git` in the working directory, once at start, and in the repository of the records |
+| Git | Identify the repository from its `origin`, when there is one; keep the records | Runs `git` in the working directory, once at start, and in the repository of the records |
 | Remote of the records, optional | Carry the records between hosts | `git`, with the configuration and the credentials of the person, after each write and when a read is due |
 | GitHub Issues | Optional projection of the backlog, one issue per iteration; not built | The server does not connect: a skill publishes it |
 
@@ -156,10 +161,10 @@ flowchart LR
 | [ADR-001](decisions/ADR-001-record-split.md) | Split between the repository of the code and the repository of the records |
 | [ADR-002](decisions/ADR-002-storage-configuration.md) | Where the records are, and where each artifact lives |
 | [ADR-003](decisions/ADR-003-single-local-program-in-go.md) | Single local program in Go |
-| [ADR-004](decisions/ADR-004-records-as-files-in-git.md) | The records are markdown files in a git repository |
+| [ADR-004](decisions/ADR-004-records-as-files-in-git.md) | The records are markdown files in a git repository, in a folder for each type of item |
 | [ADR-005](decisions/ADR-005-record-language-setting.md) | Record language as a project setting |
-| [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, and writing nothing in it |
-| [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | Projects inside a repository |
+| [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, if any, and writing nothing in it |
+| [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | A project and the repositories of code: none, one or several, and the project of a command |
 | [ADR-008](decisions/ADR-008-writing-the-records.md) | Writing the records on one host |
 | [ADR-009](decisions/ADR-009-grammar-of-the-command-line.md) | The grammar of the command line |
 | [ADR-010](decisions/ADR-010-releases.md) | Releases |
@@ -174,3 +179,4 @@ flowchart LR
 | [ADR-019](decisions/ADR-019-the-language-of-the-scripts.md) | The language of the scripts of the project |
 | [ADR-020](decisions/ADR-020-what-goes-away.md) | What goes away from xp |
 | [ADR-021](decisions/ADR-021-machines-with-different-versions.md) | Machines with different versions of xp |
+| [ADR-022](decisions/ADR-022-references-between-projects.md) | References between projects, and what an agent may do outside its own |
