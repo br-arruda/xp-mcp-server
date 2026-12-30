@@ -47,6 +47,7 @@
 - **Write every script of the project, and every task of `mise.toml`, in nushell.** _Source: owner's decision 2026-12-21; ADR-019-the-language-of-the-scripts_
 - **In markdown, write a paragraph, and the text of an item of a list, in one line, with no line break inside it but one that is meant to be shown.** _Source: story 213_
 - **Write an ADR around one question, in the form that ADR-013 gives, and leave how the chosen way works to the code and its tests; only a subject that took much investigation, trial and fine adjustment has a document in `docs/design/`.** _Source: owner's decision 2026-12-23; ADR-013-recording-decisions_
+- **An ADR is not where the backlog is kept: it tells only what was decided and why, and never how things were before, how to pass from that, what is built so far, or what is still to decide. Those go in the backlog.** _Source: owner's decision 2026-12-30_
 
 ## Quality
 
