@@ -2,12 +2,13 @@
 
 This document holds the vision and the architecture of the project. The rules every agent follows are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
-**Not all that is here is built.** This document tells what was decided on 2026-12-29 as it will be. The default project is built (ADR-007). To come, in this order, are the folders of the projects and of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository, with its records in `<organization>/<repository>/<project>/`.
+**Not all that is here is built.** This document tells what was decided until 2026-12-30 as it will be. The default project is built (ADR-007). To come, in this order, are the records of each organization in a repository of their own, with the folders of the projects and of the items by type (ADR-002, ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository, with its records in `<organization>/<repository>/<project>/` of the one repository that has the records of all the organizations. The settings of a project may still say that the code of its spikes is in the repository of the code (ADR-002).
 
 # Vocabulary
 
 - **Repository:** a git repository of code, identified by its `origin`. A project may touch none, one or several.
-- **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own, outside the checkout.
+- **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own for each organization, outside the checkout.
+- **Organization:** whose the work is, as the `origin` of a repository names it, such as `acme` in `acme/shop`. Its records have their own remote, and nothing in them refers to the ones of another. A project with no repository is of the default organization of the machine, unless a flag or a variable says another.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, with its own records and a list of the repositories that it touches: none, one or several. A repository may be in several projects, at the same time or in sequence.
 - **Default project:** the one that a folder is about, as `xp use` said it on that machine for the clone or the worktree that is there.
@@ -19,8 +20,8 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Decisions and result:** what an item has in two sections of its own when it is done: what was decided on the way, with the reason, and what came out.
 - **Item:** a story, a spike or a bug, in an iteration or in the backlog.
 - **Backlog:** the items of a project that are in no iteration yet. The command and the tool of that name show also what is open in the iterations.
-- **Number:** what names an item in the whole project, whatever its iteration or with none, such as 66 for `stories/S066.md`, 74 for `spikes/K074/` or 112 for `bugs/B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**.
-- **Full name:** what names an item from another project, the label and the number, such as `infra#42`. An item that has it in a field or in its text **cites** the other.
+- **Number:** what names an item in the whole project, whatever its iteration or with none, such as 66 for `stories/S066.md`, 74 for `spikes/K074/` or 112 for `bugs/B112.md`. xp gives it. Iterations have their own numbers, and a project has a **label**, unique in its organization.
+- **Full name:** what names an item from another project of the same organization, the label and the number, such as `infra#42`. An item that has it in a field or in its text **cites** the other.
 - **Ready** and **waiting:** what a pending item is, by whether all it depends on is done.
 - **Blocked:** an open item, pending or in progress, that waits for something outside the records, with the reason.
 
@@ -37,7 +38,7 @@ Measurements from projects that use the methodology:
 
 ## Solution
 
-An MCP server and a command line keep the records of the work in progress (iterations, stories, spikes and bugs, with status, dates, priority, dependencies and their prose) as markdown files in a git repository of their own, read and updated one item at a time. Each change is a commit. The person may write the same files with any editor. With a remote, the records follow the person to other machines, and work goes on with no network. What governs the code (decisions, contracts and the project document) stays in files inside the repository of the code.
+An MCP server and a command line keep the records of the work in progress (iterations, stories, spikes and bugs, with status, dates, priority, dependencies and their prose) as markdown files in a git repository of their own for each organization, read and updated one item at a time. Each change is a commit. The person may write the same files with any editor. With a remote, the records follow the person to other machines, and work goes on with no network. What governs the code (decisions, contracts and the project document) stays in files inside the repository of the code.
 
 ## Users
 
@@ -53,7 +54,7 @@ AI assistants running the skill that ships with the server. The people who use t
 
 - The records live on each machine, outside the checkout, and every command works with no network.
 - Every record can be read and corrected in the user's own editor.
-- The records are exchanged only with the remote the user gives, which may be private while the code is public.
+- The records of an organization are exchanged only with the remote the user gives for it, which may be private while the code is public.
 - Only one repository of the author takes part as the pilot; the other reference projects are for comparison and are not modified.
 - Others: to be defined.
 
@@ -95,14 +96,14 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository, and keep a session of the server in the one that it first had; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the repository that the settings of the project name when they are inside it.
+- **Responsibility:** identify the repository, if there is one, and the organization at start, from the working directory and the git `origin`; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository, and keep a session of the server in the one that it first had, unless every call names its own; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the repository that the settings of the project name when they are inside it.
 - **Talks to:** the records, through the store; the files that govern the code, which it only reads; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
 
-- **Technology:** markdown with YAML front matter, in a git repository, through the `git` program.
-- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project, `projects/<project>/`. In it, the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
-- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records to the remote and join what other hosts wrote, item by item, with conflicts left for the person.
+- **Technology:** markdown with YAML front matter, in a git repository for each organization, through the `git` program.
+- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one repository for each organization, `<organization>/`, and in it one folder for each project, `projects/<project>/`. There the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
+- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records of an organization to its remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
 ### Delivery
@@ -124,7 +125,7 @@ A single local program with no network service and two modes: an MCP server over
 | Service | Purpose | How it connects |
 |---------|---------|-----------------|
 | Git | Identify the repository from its `origin`, when there is one; keep the records | Runs `git` in the working directory, once at start, and in the repository of the records |
-| Remote of the records, optional | Carry the records between hosts | `git`, with the configuration and the credentials of the person, after each write and when a read is due |
+| Remote of the records of each organization, optional | Carry the records between hosts | `git`, with the configuration and the credentials of the person, after each write and when a read is due |
 | GitHub Issues | Optional projection of the backlog, one issue per iteration; not built | The server does not connect: a skill publishes it |
 
 ## Diagram
@@ -138,8 +139,8 @@ flowchart LR
         cli["Command line"]
         core["Core"]
     end
-    records[("Records: markdown files in a git repository")]
-    remote[("Remote of the records")]
+    records[("Records: markdown files in a git repository for each organization")]
+    remote[("Remote of each organization")]
     repo["Repository of the code: project document, decisions, contracts"]
 
     assistant -- "standard input and output" --> mcp
