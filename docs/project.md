@@ -2,7 +2,7 @@
 
 This document holds the vision and the architecture of the project. The rules every agent follows are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
-**Not all that is here is built.** This document tells what was decided on 2026-12-29 as it will be. The default project is built (ADR-007). To come, in this order, are the folders of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository.
+**Not all that is here is built.** This document tells what was decided on 2026-12-29 as it will be. The default project is built (ADR-007). To come, in this order, are the folders of the projects and of the items by type (ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository, with its records in `<organization>/<repository>/<project>/`.
 
 # Vocabulary
 
@@ -95,13 +95,13 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository, and keep a session of the server in the one that it first had; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the first repository of the project when they are inside it.
+- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository, and keep a session of the server in the one that it first had; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the repository that the settings of the project name when they are inside it.
 - **Talks to:** the records, through the store; the files that govern the code, which it only reads; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
 
 - **Technology:** markdown with YAML front matter, in a git repository, through the `git` program.
-- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project: `<organization>/<repository>/<project>/`, or `projects/<project>/` for one created with no repository. In it, the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
+- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one folder for each project, `projects/<project>/`. In it, the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
 - **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records to the remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
@@ -115,7 +115,7 @@ A single local program with no network service and two modes: an MCP server over
 ### Files of the code
 
 - **Technology:** markdown, in ordinary files.
-- **Runs on:** folders of the first repository of the project, or of the project among the records, as its settings say; always the second when it has no repository.
+- **Runs on:** folders of the repository that the settings of the project name, or of the project among the records, as they say; always the second when it has no repository.
 - **Responsibility:** keep what governs the code: the project document, decisions and contracts.
 - **Talks to:** the core and `xp check decisions`, which only read them; the skills and the user, who read and write them directly.
 
