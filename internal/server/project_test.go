@@ -98,6 +98,19 @@ func TestADefaultSetAfterARefusalForThereBeingNoProjectIsOfTheNextCall(t *testin
 	}
 }
 
+func TestACallRefusedForAnotherReasonAlreadyKeepsTheSessionInItsProject(t *testing.T) {
+	checkout := checkoutWithProjects(t, "feature-a", "feature-b")
+	use(t, checkout, "feature-a")
+	session := connect(t, checkout)
+	callToolError(t, session, "read_item", map[string]any{"number": 999})
+
+	use(t, checkout, "feature-b")
+
+	if got := projectWritten(t, session, nil); got != "feature-a" {
+		t.Errorf("create_iteration wrote in %q, want the project of the call that was refused", got)
+	}
+}
+
 func TestASessionKeepsTheProjectThatItsCallsWereOfWhenAnotherAppearsAndIsRefusedWhenItIsGone(t *testing.T) {
 	checkout := checkoutWithProjects(t, "first")
 	session, other := connect(t, checkout), connect(t, checkout)
