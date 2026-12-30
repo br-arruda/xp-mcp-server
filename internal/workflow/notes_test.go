@@ -491,6 +491,24 @@ func TestTheNotesOfAPublishedReleaseAreWrittenAgain(t *testing.T) {
 	}
 }
 
+func TestNotesThatEndInASpaceAreStillOfTheScript(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
+	advisory := map[string]any{
+		"state": "published", "summary": "A fix. ", "html_url": "https://example.com/GHSA-1",
+		"identifiers":     []any{map[string]any{"type": "GHSA", "value": "GHSA-1"}},
+		"vulnerabilities": []any{map[string]any{"patched_versions": "0.2.0"}},
+	}
+	answers[ofAdvisories] = []any{[]any{advisory}}
+	notes, _ := theNotes(t, folder, answers)
+	contains(t, notes, "A fix.")
+	published(answers, notes)
+	advisory["summary"] = "Another."
+
+	written, _ := rewrite(t, folder, answers, false, "--write", "v0.2.0")
+
+	contains(t, written, "Another.")
+}
+
 func TestWhatAPersonWroteAboveTheListsIsReplacedOnlyWhenAsked(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
 	for name, body := range map[string]string{

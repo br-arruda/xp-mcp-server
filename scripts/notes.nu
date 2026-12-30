@@ -120,6 +120,7 @@ def fitting [tag: string, room: int]: list<any> -> list<string> {
 
 # GitHub does not show the mark, and only by it a later run tells what the script wrote from what a person did.
 def with-mark [summary: string, kept: string, room: int]: nothing -> string {
+  let summary = $summary | str trim
   let notes = $"($summary)\n\n<!-- Made by scripts/notes.nu: ($summary | hash sha256) -->\n\n($kept)"
   let length = $notes | str length
   if $length > $room {
