@@ -297,7 +297,7 @@ func printBacklog(args []string, stdout io.Writer) error {
 	flags.Var(&only, "type", "only the ones of this `type`: story, spike or bug, or its letter in the column TYPE, S, K or B; in JSON and YAML, next is of the whole project")
 	var tags tagFilter
 	tagFlag(flags, &tags)
-	if err := errors.Join(parse(flags, args), from.check()); err != nil {
+	if err := errors.Join(parse(flags, args), from.check(), from.checkSort(order)); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
@@ -479,7 +479,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	if positional[1] == inProgress && workspace.LostStart(item) {
-		return errors.Join(writeRecord(stdout, *output, item, func() error { return nil }), errStartLost)
+		return errors.Join(writeRecord(stdout, *output, item, nil), errStartLost)
 	}
 	more := ""
 	if *code != "" {
@@ -572,7 +572,7 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 		return help{flags: flags, arguments: arguments}
 	}
 	if err != nil && err.Error() == "flag provided but not defined: -"+everyFlag {
-		return invalidValue{"-" + everyFlag + " shows every project, so only what lists takes it: backlog, list and search"}
+		return invalidValue{"-" + everyFlag + " shows every project, and only backlog, search and the lists of iterations, items, stories, spikes, bugs, criteria and documents take it; xp list projects has them all"}
 	}
 	// The package flag tells one error from another only by the text.
 	if err != nil && strings.HasPrefix(err.Error(), "invalid ") {

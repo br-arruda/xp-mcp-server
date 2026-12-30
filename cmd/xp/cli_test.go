@@ -335,9 +335,9 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 		{[]string{"list", "items", "--output", "xml"}, `xp list: invalid value "xml" for flag -output: use text, json, yaml, csv or tsv`},
 		{[]string{"close", "iteration", "--output", "csv", "1"}, `xp close: invalid value "csv" for flag -output: the answer of this command is not a table; use text, json or yaml`},
 		{[]string{"backlog", "--sort", "age"},
-			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use project, number, type, iteration, priority, status, estimate, created, title, needs or tags`},
+			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags; with -A, also project`},
 		{[]string{"list", "items", "--sort", "age"},
-			`xp list: invalid value "age" for flag -sort: unknown column "age"; use project, number, type, iteration, priority, status, estimate, created, title, needs or tags`},
+			`xp list: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags; with -A, also project`},
 		{[]string{"backlog", "--type", "epic"}, `xp backlog: invalid value "epic" for flag -type: use story, spike or bug, or the letter S, K or B`},
 		{[]string{"create", "story", "--points", "two", "Story"},
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
@@ -429,7 +429,7 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 		{[]string{"create", "project", "feature-a"}, []string{`Project "feature-a" created.`}, nil},
 		{[]string{"create", "iteration", "First"}, []string{`Iteration 1 created.`}, nil},
 		{[]string{"create", "project", "feature-b"}, []string{`Project "feature-b" created.`}, nil},
-		{[]string{"create", "iteration", "--project", "feature-b", "Second"}, []string{`Iteration 1 created.`}, nil},
+		{[]string{"create", "iteration", "--project", "feature-b", "Second"}, []string{"In project feature-b:", `Iteration 1 created.`}, nil},
 		{[]string{"create", "iteration", "Third"}, nil, []string{`xp create: there is more than one project ` +
 			`in this repository; give the label of one of "feature-a", "feature-b"`}},
 	} {

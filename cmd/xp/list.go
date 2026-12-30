@@ -167,7 +167,7 @@ func itemList(plural, itemType, noun string) subcommand {
 		var order sortOrder
 		sortFlag(flags, &order, "in place of the order in which the list has them, in every --output and also with --only")
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
-		if err := errors.Join(parse(flags, args), from.check(), from.checkIteration(filter.Iteration)); err != nil {
+		if err := errors.Join(parse(flags, args), from.check(), from.checkSort(order), from.checkIteration(filter.Iteration)); err != nil {
 			return err
 		}
 		if *from.every && filter.Only != "" {

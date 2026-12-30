@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,6 +78,49 @@ func TestADefaultChangedWhileTheServerRunsTakesNoSessionToAnotherProjectButAnswe
 	}
 	if got := projectWritten(t, connect(t, checkout), nil); got != "feature-b" {
 		t.Errorf("create_iteration of another server wrote in %q, want the default as it is now", got)
+	}
+}
+
+func TestASessionKeepsTheProjectThatItsCallsWereOfWhenAnotherAppearsAndIsRefusedWhenItIsGone(t *testing.T) {
+	checkout := checkoutWithProjects(t, "first")
+	session, other := connect(t, checkout), connect(t, checkout)
+	if got := projectWritten(t, session, nil); got != "first" {
+		t.Fatalf("create_iteration wrote in %q, want the only project", got)
+	}
+
+	callTool(t, other, "create_project", map[string]any{"label": "second"}, &struct{}{})
+	use(t, checkout, "second")
+	for range 3 {
+		if got := projectWritten(t, session, nil); got != "first" {
+			t.Errorf("create_iteration wrote in %q, want the project of the session", got)
+		}
+	}
+	if got := projectWritten(t, session, map[string]any{"project": "second"}); got != "second" {
+		t.Errorf("create_iteration wrote in %q, want the one of the call", got)
+	}
+	if got := projectWritten(t, session, nil); got != "first" {
+		t.Errorf("create_iteration after a call that named another wrote in %q, want the project of the session", got)
+	}
+
+	if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp", "acme", "sample", "first")); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		refusal := callToolError(t, session, "create_iteration", map[string]any{"title": "Lost"})
+		if !strings.Contains(refusal, `"first"`) || !strings.Contains(refusal, `the argument "project"`) || !strings.Contains(refusal, `"second"`) {
+			t.Errorf("create_iteration with the project gone = %q, want it, the argument and the other project", refusal)
+		}
+	}
+}
+
+func TestTheRefusalOfTheVariableNamesTheArgumentOfTheTool(t *testing.T) {
+	checkout := checkoutWithProjects(t, "first")
+	t.Setenv("XP_PROJECT", "gone")
+
+	refusal := callToolError(t, connect(t, checkout), "read_backlog", map[string]any{})
+
+	if !strings.Contains(refusal, "XP_PROJECT") || !strings.Contains(refusal, `the argument "project"`) || strings.Contains(refusal, "--project") {
+		t.Errorf("read_backlog = %q, want the variable and the argument, and no flag", refusal)
 	}
 }
 

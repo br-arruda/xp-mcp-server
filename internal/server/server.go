@@ -77,7 +77,7 @@ func New(workingDir, build string) *Server {
 		"Create a bug, pending, in an iteration or in the backlog "+projectFound+", and return it with the number it was given. "+inBacklog+"A bug is a defect with its evidence. "+
 			"In an iteration it comes before every story and spike that is not insane, and ends with its root cause in its findings.")
 	addTool(server, found, "read_backlog", readsOnly, readBacklog,
-		"Read what to do next "+projectFound+", the one given or else the one that project says: next, the number of the item to take, which "+
+		"Read what to do next "+projectFound+", whose label is in project of the answer: next, the number of the item to take, which "+
 			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; next_is_refinement, when what comes of it is to refine it with the person, and not its code; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready, blocked (with the reason, and its status when in progress) or waiting, the insane ones and then the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
@@ -195,6 +195,7 @@ var (
 type foundRepository struct {
 	workingDir string
 	finding    sync.Mutex
+	session    core.Session
 	// Nothing while it is not found.
 	workspace *core.Workspace
 }
@@ -206,6 +207,7 @@ func (f *foundRepository) open() (core.Workspace, error) {
 		return f.workspace.Again()
 	}
 	workspace, err := core.OpenWorkspace(f.workingDir)
+	workspace = workspace.InSession(&f.session)
 	if err == nil {
 		f.workspace = &workspace
 	}
@@ -374,7 +376,7 @@ func createProject(workspace core.Workspace, in createProjectArguments) (core.Pr
 }
 
 type projectArgument struct {
-	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder where this server started, that xp use sets, and then the only project of this repository"`
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the one of the variable XP_PROJECT, then the one that this session was of until now, the default of the folder where this server started, that xp use sets, and the only project of this repository"`
 }
 
 type createIterationArguments struct {

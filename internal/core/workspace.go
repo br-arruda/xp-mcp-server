@@ -16,6 +16,7 @@ type Workspace struct {
 	// Where git is asked about the repository of the code.
 	workingDir string
 	byDefault  folderDefault
+	session    *Session
 	config     config.Config
 	exchanges  *exchanges
 	asItIsHere bool
@@ -32,11 +33,11 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 	if _, err := readConfig(); err != nil {
 		return Workspace{}, err
 	}
-	folder, repository, err := findCheckout(workingDir)
+	found, err := findCheckout(workingDir)
 	if err != nil {
 		return Workspace{}, err
 	}
-	return Workspace{repository: repository, workingDir: workingDir, byDefault: readDefault(folder)}.Again()
+	return Workspace{repository: found.repository, workingDir: workingDir, byDefault: readDefault(found)}.Again()
 }
 
 // Again opens the same workspace: it reads the configuration as it is now, so who holds it for long calls this
@@ -52,7 +53,7 @@ func (w Workspace) Again() (Workspace, error) {
 		return Workspace{}, gitstore.Explain(err)
 	}
 	return Workspace{
-		repository: w.repository, workingDir: w.workingDir, byDefault: w.byDefault, config: read, command: w.command,
+		repository: w.repository, workingDir: w.workingDir, byDefault: w.byDefault, session: w.session, config: read, command: w.command,
 		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
 	}, nil
 }
@@ -171,6 +172,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 	}); err != nil {
 		return refusedForModel(err)
 	}
+	w.exchanges.wroteIn = chosen
 	return w.sendAnd(chosen, answer)
 }
 

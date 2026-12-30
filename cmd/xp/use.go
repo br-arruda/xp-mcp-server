@@ -11,6 +11,7 @@ import (
 func useProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("use", flag.ContinueOnError)
 	output := outputFlag(flags)
+	isCleared := flags.Bool("clear", false, "take the default of this folder away; it goes with no project")
 	err := parseFlags(flags, args, []string{"[<project>]"})
 	var asked help
 	if errors.As(err, &asked) {
@@ -25,9 +26,26 @@ func useProject(args []string, stdout io.Writer) error {
 	if flags.NArg() > 1 {
 		return misuse{"takes at most one <project>"}
 	}
+	if *isCleared && flags.NArg() > 0 {
+		return misuse{"--clear takes the default away, and so goes with no <project>"}
+	}
+	if flags.NArg() == 1 && flags.Arg(0) == "" {
+		return invalidValue{"the label of the project is empty; leave it out to see which one a command here is of"}
+	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
+	}
+	if *isCleared {
+		cleared, had, err := workspace.ClearDefault()
+		if err != nil {
+			return err
+		}
+		says := "%s had no default project.\n"
+		if had {
+			says = "%s has no default project any more.\n"
+		}
+		return writeRecord(stdout, *output, cleared, printf(stdout, says, cleared.Folder))
 	}
 	if flags.NArg() == 0 {
 		used, err := workspace.ReadUsedProject()

@@ -163,6 +163,9 @@ func TestOnlyWhatListsShowsEveryProjectAndOnlyWithWhatIsOfNoneOfThem(t *testing.
 		"give only one of -A and --project": {"backlog", "-A", "-p", "feature-a"},
 		"--iteration takes only backlog":    {"list", "items", "-A", "--iteration", "1"},
 		"--only ":                           {"list", "items", "-A", "--only", "result"},
+		"--sort project needs -A, for ":     {"list", "items", "--sort", "status,project"},
+		"--sort project needs -A, ":         {"backlog", "--sort", "project"},
+		"xp list projects has them all":     {"list", "projects", "-A"},
 		"a number is of one project":        {"list", "criteria", "-A", "1"},
 	} {
 		if stdout, stderr, status := runXP(t, checkout, args...); stdout != "" || status != 2 || !strings.Contains(stderr, reason) {

@@ -188,3 +188,109 @@ func TestTheShortAndTheLongFlagOfTheProjectAreOne(t *testing.T) {
 		t.Errorf("xp backlog -p a --project b: error output %q, exit status %d; want %q and 2", stderr, status, want)
 	}
 }
+
+func TestADefaultIsNotTheOneOfAnotherWorktreeCreatedLaterInTheSamePlace(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha", "beta")
+	worktree := filepath.Join(t.TempDir(), "worktree")
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+	mustRun(t, worktree, "use", "beta")
+	gittest.Git(t, worktree, "-c", "user.name=ana", "-c", "user.email=ana@example.com", "commit", "--quiet", "--allow-empty", "--message", "More")
+	gittest.Git(t, worktree, "checkout", "--quiet", "-b", "other")
+	gittest.Git(t, worktree, "worktree", "repair")
+	checkProjectOf(t, worktree, "beta")
+
+	t.Chdir(checkout)
+	gittest.Git(t, checkout, "worktree", "remove", "--force", worktree)
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+
+	for _, args := range [][]string{{"create", "story", "Lost"}, {"backlog"}, {"use"}} {
+		stdout, stderr, status := runXP(t, worktree, args...)
+		if stdout != "" || status != 1 || !strings.Contains(stderr, `"beta"`) || !strings.Contains(stderr, "xp use <project>") {
+			t.Errorf("xp %v in the other worktree: printed %q, error output %q, exit status %d; want it refused with what to run", args, stdout, stderr, status)
+		}
+	}
+	checkProjectOf(t, worktree, "alpha", "-p", "alpha")
+	mustRun(t, worktree, "use", "alpha")
+	checkProjectOf(t, worktree, "alpha")
+}
+
+func TestADefaultIsNotTheOneOfAnotherCloneInTheSamePlace(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha", "beta")
+	clone := filepath.Join(t.TempDir(), "clone")
+	again := func() {
+		gittest.Git(t, checkout, "clone", "--quiet", checkout, clone)
+		gittest.Git(t, clone, "remote", "set-url", "origin", origin)
+	}
+	again()
+	mustRun(t, clone, "use", "beta")
+	checkProjectOf(t, clone, "beta")
+	t.Chdir(checkout)
+	if err := os.RemoveAll(clone); err != nil {
+		t.Fatal(err)
+	}
+	again()
+
+	if _, stderr, status := runXP(t, clone, "backlog"); status != 1 || !strings.Contains(stderr, "xp use <project>") {
+		t.Errorf("xp backlog in the other clone: error output %q, exit status %d; want it refused", stderr, status)
+	}
+}
+
+func TestUseWithClearTakesTheDefaultOfTheFolderAwayAlsoOneThatIsRefused(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha", "beta")
+	mustRun(t, checkout, "use", "beta")
+	if err := os.RemoveAll(recordPath("beta")); err != nil {
+		t.Fatal(err)
+	}
+
+	if said, want := mustRun(t, checkout, "use", "--clear"), topOf(t, checkout)+" has no default project any more.\n"; said != want {
+		t.Errorf("xp use --clear printed %q, want %q", said, want)
+	}
+	checkProjectOf(t, checkout, "alpha")
+	if said, want := mustRun(t, checkout, "use", "--clear"), topOf(t, checkout)+" had no default project.\n"; said != want {
+		t.Errorf("xp use --clear again printed %q, want %q", said, want)
+	}
+	if _, stderr, status := runXP(t, checkout, "use", "--clear", "alpha"); status != 2 || !strings.Contains(stderr, "--clear") {
+		t.Errorf("xp use --clear alpha: error output %q, exit status %d; want 2", stderr, status)
+	}
+}
+
+func TestUseRefusesAnEmptyProjectAndKeepsTheDefault(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha", "beta")
+	mustRun(t, checkout, "use", "beta")
+	t.Setenv("XP_PROJECT", "alpha")
+
+	if stdout, stderr, status := runXP(t, checkout, "use", ""); stdout != "" || status != 2 || !strings.Contains(stderr, "empty") {
+		t.Errorf(`xp use "": printed %q, error output %q, exit status %d; want it refused with 2`, stdout, stderr, status)
+	}
+	t.Setenv("XP_PROJECT", "")
+	checkProjectOf(t, checkout, "beta")
+}
+
+func TestEachTextAnswerOfAWriteNamesTheProjectWhereThereAreSeveral(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha")
+	const line = "In project alpha:\n"
+	if said := mustRun(t, checkout, "create", "iteration", "Second"); strings.Contains(said, "project") {
+		t.Errorf("with one project xp create iteration printed %q, want no project", said)
+	}
+	projectWithAStory(t, checkout, "beta")
+	mustRun(t, checkout, "use", "alpha")
+	notes := filepath.Join(t.TempDir(), "notes.md")
+	mustWrite(t, notes, "## Notes\n\nMore.\n")
+
+	for _, args := range [][]string{
+		{"create", "iteration", "Third"}, {"create", "story", "Two"}, {"create", "spike", "Three"}, {"create", "bug", "Four"},
+		{"edit", "--title", "Other", "1"}, {"edit", "text", "--append", "--from", notes, "1"}, {"edit", "iteration", "--title", "Renamed", "2"},
+		{"move", "--iteration", "backlog", "1"}, {"move", "--iteration", "1", "1"}, {"status", "1", "in_progress"},
+		{"delete", "2"}, {"recover", "2", "pending"}, {"close", "iteration", "2"},
+	} {
+		said := mustRun(t, checkout, args...)
+		if !strings.HasPrefix(said, line) || len(said) == len(line) {
+			t.Errorf("xp %v printed %q, want it to start with %q", args, said, line)
+		}
+	}
+	for _, args := range [][]string{{"show", "1"}, {"backlog"}, {"edit", "settings", "--mode", "none", "worktrees"}} {
+		if said := mustRun(t, checkout, args...); strings.Contains(said, line) || !strings.Contains(said, "alpha") {
+			t.Errorf("xp %v printed %q, want the project as it already says it", args, said)
+		}
+	}
+}

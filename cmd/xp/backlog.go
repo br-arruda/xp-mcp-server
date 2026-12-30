@@ -123,12 +123,14 @@ func sortFlag(flags *flag.FlagSet, order *sortOrder, inWhat string) {
 }
 
 func columnNames() string {
-	names := make([]string, len(columns))
-	for n, c := range columns {
-		names[n] = c.name
+	var names []string
+	for _, c := range columns {
+		if c.name != projectColumn {
+			names = append(names, c.name)
+		}
 	}
 	last := len(names) - 1
-	return strings.Join(names[:last], ", ") + " or " + names[last]
+	return strings.Join(names[:last], ", ") + " or " + names[last] + "; with -" + everyFlag + ", also " + projectColumn
 }
 
 func (o sortOrder) sort(items []core.BacklogItem) {

@@ -30,6 +30,13 @@ func (s source) check() error {
 	return nil
 }
 
+func (s source) checkSort(order sortOrder) error {
+	if !*s.every && slices.ContainsFunc(order, func(c column) bool { return c.name == projectColumn }) {
+		return invalidValue{"--sort " + projectColumn + " needs -" + everyFlag + ", for without it every item is of one project"}
+	}
+	return nil
+}
+
 // everyProject is, for a program, what each project answers alone.
 type everyProject[Answer any] struct {
 	Projects []Answer `json:"projects"`
