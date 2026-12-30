@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted. Last revised on 2026-12-27 ([revisions](#revisions)).
+**Status:** Accepted. Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -22,7 +22,13 @@ The question is: **when does a new version come out, and who decides it?**
 
 Joining a pull request is what releases. When its checks pass on `master` (ADR-017), the commits since the last version are read: a `fix` raises the last number, a `feat` the middle one, and a push with neither releases nothing, unless a commit is marked as breaking something. While xp is at 0.x a change that breaks something also raises only the middle one. Nobody creates a tag by hand, since the release brings its own.
 
-**Each version comes with notes, which tell what changed for who uses it.** They list the features and the fixes, and below them the pull requests. Two other lists were rejected. The one of every commit, with those of the documentation and of the tests, passed a hundred lines in one release. The one that GitHub makes by itself has one line for each pull request, which may hold the work of days.
+**Each version comes with notes, which tell what changed for who uses it.** They start with what each pull request of the version says, in its own description, that changes for who uses xp and what to do before updating. Then come the vulnerabilities of xp that the version corrects, when there are any, with the identifiers that the security advisories of the repository on GitHub give them. Below are the lists: the features and the fixes, and the pull requests.
+
+The lists alone are the titles of commits, which do not help a person to decide whether to update. A summary written by an AI at the release was rejected by the owner: nobody would read it before it is published, it could say something that the change does not do, and it needs a key and a service that may fail. The description of a pull request is read before the change enters, and the release only copies it.
+
+No version is lost for its notes. When GitHub does not give the descriptions or the advisories, the version comes out with the lists alone, the log says so, and the notes can be written again later ([design](../design/checks.md#the-notes-of-a-release)).
+
+Two other lists were rejected. The one of every commit, with those of the documentation and of the tests, passed a hundred lines in one release. The one that GitHub makes by itself has one line for each pull request, which may hold the work of days.
 
 **Who builds does not publish.** The build runs tools and libraries written by others, and one of them that was tampered with could change the repository, and so every version after it. So the job that compiles, with the tools and the configuration of the repository, cannot write in it, and the job that can write runs no code of the repository: it publishes the files that it was handed, after checking that they are the ones that the first job said it made ([design](../design/releases.md)).
 
@@ -33,6 +39,8 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 ## Consequences
 
 - Whoever can join a pull request can publish, and there is no moment to look at a version before it goes out: what is on `master` is taken as ready.
+- Whoever wrote a pull request can still change its description after it was joined, and the notes would then say what nobody reviewed. This is accepted: the release follows the join by minutes, only who can write in the repository joins a change, and the text goes to the notes alone, never to a file of the release.
+- A pull request whose description says nothing for who uses xp is only in the lists.
 - The type of a commit is no longer only a word: a wrong one releases too much, or nothing.
 - A release that fails leaves no tag, and its commits go out in the next one.
 - Each push to `master` may publish a version, so they are handled one at a time, and each waits for the one before.
@@ -49,3 +57,4 @@ Joining a pull request is what releases. When its checks pass on `master` (ADR-0
 - **2026-12-25:** the tests run on macOS.
 - **2026-12-26:** each binary comes with the licences of the libraries inside it. Until then a release held only the one of xp.
 - **2026-12-27:** a binary for Windows on arm64. Until then there was none, because xp had never been tested there, and now the checks build it on such a machine, start it and run a part of its tests.
+- **2026-12-29:** the notes start with what each pull request says for who uses xp, and name the vulnerabilities corrected. Until then they were only the lists.

@@ -707,9 +707,12 @@ jobs:
     needs: [check, sonarqube, fuzz]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       tags: ${{ steps.files.outputs.tags }}
-      digest: ${{ steps.files.outputs.digest }}
+      digest: ${{ steps.handed.outputs.digest }}
     defaults:
       run:
         shell: nu {0}
@@ -780,11 +783,28 @@ jobs:
             $tags ++= [$next]
           }
           if ($tags | is-not-empty) {
-            # One file, so that one digest answers for every name and every byte handed over.
-            let file = $env.RUNNER_TEMP | path join release.tar
-            tar --create --file $file --directory $out .
-            $"tags=($tags | str join ' ')\ndigest=(open --raw $file | hash sha256)\n" | save --append $env.GITHUB_OUTPUT
+            $"tags=($tags | str join ' ')\n" | save --append $env.GITHUB_OUTPUT
           }
+      # What the pull requests and the advisories say goes before the lists of the notes. It is read here, and not in the
+      # job `release`, because it takes a script of the repository, which must never run where something can be written. No
+      # release is lost for its notes: whatever fails here, it goes out with the lists alone, and the log says so.
+      - name: What the notes say before the lists
+        if: steps.files.outputs.tags != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # A tag that waited for its release may have left the clone in a commit from before the script.
+          git checkout --quiet $env.GITHUB_SHA
+          nu scripts/notes.nu release ($env.RUNNER_TEMP | path join release)
+      - id: handed
+        if: steps.files.outputs.tags != ''
+        run: |
+          # One file, so that one digest answers for every name and every byte handed over.
+          let file = $env.RUNNER_TEMP | path join release.tar
+          tar --create --file $file --directory ($env.RUNNER_TEMP | path join release) .
+          $"digest=(open --raw $file | hash sha256)\n" | save --append $env.GITHUB_OUTPUT
       - if: steps.files.outputs.tags != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

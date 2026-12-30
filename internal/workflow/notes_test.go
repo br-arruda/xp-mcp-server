@@ -1,0 +1,273 @@
+package workflow_test
+
+import (
+	"encoding/json"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const lists = "## Changelog\n### Features\n* abc: feat: the third\n"
+
+// It stands for gh: it answers what `answers.json` has for the path, fails for any other, and keeps what it is told to write.
+const readsGitHub = `
+def --wrapped gh [...args] {
+  let given = $in
+  if $args.0 == release {
+    $given | save --raw written.md
+    $args | str join ' ' | save edited.txt
+    return
+  }
+  let path = $args | where $it starts-with 'repos/' | first
+  let answer = open answers.json | get --optional ([$path] | into cell-path)
+  if $answer == null { ^nu -c 'exit 1' }
+  $answer | to json
+}
+`
+
+const (
+	ofAdvisories = "repos/{owner}/{repo}/security-advisories?state=published&per_page=100"
+	ofCommits    = "repos/{owner}/{repo}/commits/"
+)
+
+type aPullRequest struct{ title, body string }
+
+// aClone answers the folder of a clone with v0.1.0 and, after it, v0.2.0 with one commit for each pull request, and what
+// GitHub says of them.
+func aClone(t *testing.T, pulls ...aPullRequest) (string, map[string]any) {
+	t.Helper()
+	folder := t.TempDir()
+	commit := func(subject string) string {
+		output(t, folder, "git", "-c", "user.name=somebody", "-c", "user.email=somebody@example.com", "-c", "commit.gpgsign=false",
+			"commit", "--quiet", "--allow-empty", "--message", subject)
+		return output(t, folder, "git", "rev-parse", "HEAD")
+	}
+	output(t, folder, "git", "init", "--quiet")
+	answers := map[string]any{ofAdvisories: []any{[]any{}}}
+	// No answer is kept for it, so to ask for it fails: it is of the release before.
+	commit("the first")
+	output(t, folder, "git", "tag", "v0.1.0")
+	for i, pull := range pulls {
+		sha := commit(pull.title)
+		answers[ofCommits+sha+"/pulls"] = []any{
+			map[string]any{"number": 90 + i, "title": "of another branch", "body": section("not this one"), "merged_at": "2026-12-29", "merge_commit_sha": "abc"},
+			map[string]any{"number": 7 + i, "title": pull.title, "body": pull.body, "html_url": "https://example.com/pull", "merged_at": "2026-12-29", "merge_commit_sha": sha},
+		}
+	}
+	output(t, folder, "git", "tag", "v0.2.0")
+	return folder, answers
+}
+
+func section(text string) string {
+	return "## What was wrong or missing\n\nBefore.\n\n## What changes for who uses xp\n\n" + text + "\n\n## How it was checked\n\nAfter.\n"
+}
+
+func runNotes(t *testing.T, folder string, answers map[string]any, args ...string) (string, error) {
+	t.Helper()
+	content, err := json.Marshal(answers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(folder, "answers.json"), string(content))
+	notes, err := os.ReadFile("../../scripts/notes.nu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "notes.nu")
+	write(t, file, readsGitHub+string(notes))
+	command := exec.Command("nu", append([]string{file}, args...)...)
+	command.Dir = folder
+	said, err := command.CombinedOutput()
+	return string(said), err
+}
+
+// theNotes answers what the job build hands over as the notes of v0.2.0.
+func theNotes(t *testing.T, folder string, answers map[string]any) (notes, said string) {
+	t.Helper()
+	release := filepath.Join(folder, "out", "v0.2.0")
+	write(t, filepath.Join(release, "changelog.md"), lists)
+	write(t, filepath.Join(release, "commit"), output(t, folder, "git", "rev-parse", "v0.2.0"))
+	write(t, filepath.Join(release, "previous-tag"), "v0.1.0\n")
+	said, err := runNotes(t, folder, answers, "release", "out")
+	if err != nil {
+		t.Fatalf("%v:\n%s", err, said)
+	}
+	content, err := os.ReadFile(filepath.Join(release, "changelog.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content), said
+}
+
+func same(t *testing.T, got, want string) {
+	t.Helper()
+	if got != want {
+		t.Errorf("the notes are\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestTheNotesStartWithWhatEachPullRequestChangesForWhoUsesXP(t *testing.T) {
+	folder, answers := aClone(t,
+		aPullRequest{"feat(cli): the first", section("<!-- What they see. -->\r\n\r\nOne.\r\n\r\n```markdown\r\n## A heading of a record\r\n```\r\n\r\n**Before updating:** nothing to do.")},
+		aPullRequest{"ci: with no section", "Bumps a library."},
+		aPullRequest{"ci: with no text", section("<!-- What they see. -->")},
+		aPullRequest{"fix!: the second", section("Two.")},
+	)
+	notes, _ := theNotes(t, folder, answers)
+	same(t, notes, `## What changes for who uses xp
+
+### the first ([#7](https://example.com/pull))
+
+One.
+
+`+"```markdown\n## A heading of a record\n```"+`
+
+**Before updating:** nothing to do.
+
+### the second ([#10](https://example.com/pull))
+
+Two.
+
+`+lists)
+}
+
+func TestTheNotesNameTheVulnerabilitiesThatTheReleaseCorrects(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
+	advisory := func(id, state string, patched any) map[string]any {
+		return map[string]any{
+			"state": state, "summary": "What " + id + " lets happen", "html_url": "https://example.com/" + id, "withdrawn_at": nil,
+			"identifiers":     []any{map[string]any{"type": "GHSA", "value": id}},
+			"vulnerabilities": []any{map[string]any{"patched_versions": patched}},
+		}
+	}
+	withCVE := advisory("GHSA-1", "published", "v0.2.0")
+	withCVE["identifiers"] = append(withCVE["identifiers"].([]any), map[string]any{"type": "CVE", "value": "CVE-2026-1"})
+	answers[ofAdvisories] = []any{
+		[]any{withCVE, advisory("GHSA-2", "published", "0.1.1, 0.2.0"), advisory("GHSA-3", "published", "0.12.0")},
+		[]any{advisory("GHSA-4", "published", ">= 0.2.0"), advisory("GHSA-5", "draft", "0.2.0"), advisory("GHSA-6", "published", nil)},
+	}
+	notes, _ := theNotes(t, folder, answers)
+	same(t, notes, `## What changes for who uses xp
+
+### the first ([#7](https://example.com/pull))
+
+One.
+
+## Security
+
+This version corrects these vulnerabilities of xp:
+
+- [GHSA-1, CVE-2026-1](https://example.com/GHSA-1): What GHSA-1 lets happen
+- [GHSA-2](https://example.com/GHSA-2): What GHSA-2 lets happen
+- [GHSA-4](https://example.com/GHSA-4): What GHSA-4 lets happen
+
+`+lists)
+}
+
+func TestTheNotesAreTheListsAloneWhenThereIsNothingElseToSay(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", "Bumps a library."})
+	notes, said := theNotes(t, folder, answers)
+	same(t, notes, lists)
+	if strings.Contains(said, "::warning::") {
+		t.Errorf("it warns with nothing wrong:\n%s", said)
+	}
+}
+
+func TestTheNotesAreTheListsAloneWhenGitHubCannotBeRead(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")}, aPullRequest{"fix: the second", section("Two.")})
+	for name, path := range map[string]string{
+		"the advisories": ofAdvisories,
+		"a pull request": ofCommits + output(t, folder, "git", "rev-parse", "v0.2.0") + "/pulls",
+	} {
+		t.Run(name, func(t *testing.T) {
+			without := maps.Clone(answers)
+			delete(without, path)
+			notes, said := theNotes(t, folder, without)
+			same(t, notes, lists)
+			contains(t, said, "::warning::", "v0.2.0")
+		})
+	}
+}
+
+func TestTheNotesOfAPublishedReleaseAreWrittenAgain(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
+	const want = "## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\nOne.\n\n" + lists
+	published := func(body string) {
+		answers["repos/{owner}/{repo}/releases/tags/v0.2.0"] = map[string]any{"body": body}
+	}
+	written := filepath.Join(folder, "written.md")
+
+	published(strings.ReplaceAll(lists, "\n", "\r\n"))
+	said, err := runNotes(t, folder, answers, "rewrite", "v0.2.0")
+	if err != nil {
+		t.Fatalf("%v:\n%s", err, said)
+	}
+	contains(t, said, want)
+	if _, err := os.Stat(written); err == nil {
+		t.Error("it wrote on GitHub without --write")
+	}
+
+	published(want)
+	if said, err := runNotes(t, folder, answers, "rewrite", "--write", "v0.2.0"); err != nil {
+		t.Fatalf("%v:\n%s", err, said)
+	}
+	if _, err := os.Stat(written); err == nil {
+		t.Error("it wrote again notes that did not change")
+	}
+
+	published("## What changes for who uses xp\n\nAn older text.\n\n" + lists)
+	if said, err := runNotes(t, folder, answers, "rewrite", "--write", "v0.2.0"); err != nil {
+		t.Fatalf("%v:\n%s", err, said)
+	}
+	content, err := os.ReadFile(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, string(content), want)
+	edited, err := os.ReadFile(filepath.Join(folder, "edited.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(edited), "release edit v0.2.0")
+}
+
+func TestTheNotesOfAReleaseThatSaysNothingMoreStayAsTheyAre(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", "Bumps a library."})
+	answers["repos/{owner}/{repo}/releases/tags/v0.2.0"] = map[string]any{"body": "Written by a person.\n\n" + lists}
+	if said, err := runNotes(t, folder, answers, "rewrite", "--write", "v0.2.0"); err != nil {
+		t.Fatalf("%v:\n%s", err, said)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "written.md")); err == nil {
+		t.Error("it took out what a person wrote")
+	}
+}
+
+// No run before the merge shows it: a release is made only on master.
+func TestTheNotesAreMadeWhereNothingCanBeWrittenAndNeverHoldTheRelease(t *testing.T) {
+	content, err := os.ReadFile("../../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := read(t, "ci.yml").Jobs["build"]
+	for scope, access := range build.Permissions {
+		if access != "read" {
+			t.Errorf("the job that makes the notes has %s: %s", scope, access)
+		}
+	}
+	for _, step := range build.Steps {
+		if strings.Contains(step.Run, "scripts/notes.nu") {
+			if !step.ContinueOnError {
+				t.Error("the release is lost when the step of the notes fails")
+			}
+			if step.Limit == 0 {
+				t.Error("the release waits for as long as GitHub does not answer")
+			}
+		}
+	}
+	if got := strings.Count(string(content), "scripts/notes.nu"); got != 1 {
+		t.Errorf("the workflow makes the notes in %d places", got)
+	}
+}

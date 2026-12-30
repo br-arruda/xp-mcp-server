@@ -24,6 +24,8 @@ type workflow struct {
 		Steps       []struct {
 			Name, If, Run, Uses string
 			With                map[string]any
+			ContinueOnError     bool `yaml:"continue-on-error"`
+			Limit               int  `yaml:"timeout-minutes"`
 		}
 	}
 }

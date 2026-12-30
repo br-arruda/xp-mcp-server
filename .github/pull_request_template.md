@@ -7,7 +7,9 @@
 
 ## What changes for who uses xp
 
-<!-- What they see or can do now. Say so when nothing changes for them. -->
+<!-- What they see or can do now. Say so when nothing changes for them. The notes of the release start with this section, as it is here. -->
+
+<!-- End it with a line that starts with "**Before updating:**" and says what to do before the update, or that there is nothing to do. -->
 
 ## How it was checked
 

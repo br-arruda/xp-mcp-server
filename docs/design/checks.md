@@ -1,6 +1,6 @@
 # The checks of the project
 
-Supports [ADR-017](../decisions/ADR-017-what-a-change-passes.md), [ADR-019](../decisions/ADR-019-the-language-of-the-scripts.md).
+Supports [ADR-010](../decisions/ADR-010-releases.md), [ADR-017](../decisions/ADR-017-what-a-change-passes.md), [ADR-019](../decisions/ADR-019-the-language-of-the-scripts.md).
 
 ## The tests that skip
 
@@ -68,7 +68,17 @@ The steps of the workflow are in nushell too ([ADR-019](../decisions/ADR-019-the
 
 A program that fails ends a script of nushell with its code, but not everywhere, and nothing warns of it. `let said = program` fails, `let said = program | lines` goes on as if the program had passed, and so does `program | ignore`. So a script first puts what a program says in a variable, and then reads it by lines; where it has to be shown as it comes, as with the tests, the pipe goes through `each`, which fails. `complete` never fails, so the script looks at the code that it gives. What a program wrote to its error output is shown in all of these but `complete`.
 
-The tests of `internal/workflow` take from the workflow the script that runs the tests, the one that lists what failed and what was skipped, and the one that compares the skipped tests with those of Linux, and run them on the three systems, with a test that fails, one that never ends and one that skips. They also run the script of `full-ci.yml`, with a command of nushell in the place of `gh`, so that it reaches no network. The build of a release runs only on `master`, and has no such test, because it needs a stand-in for each program that it calls: who changes it tries it by hand first, with two releases, one and none, and with a file of checksums that is empty or has a line with no name.
+The tests of `internal/workflow` take from the workflow the script that runs the tests, the one that lists what failed and what was skipped, and the one that compares the skipped tests with those of Linux, and run them on the three systems, with a test that fails, one that never ends and one that skips. They also run the script of `full-ci.yml`, with a command of nushell in the place of `gh`, so that it reaches no network. They run [the script of the notes of a release](#the-notes-of-a-release) in the same way. The step that builds the files of a release runs only on `master`, and has no such test, because it needs a stand-in for each program that it calls: who changes it tries it by hand first, with two releases, one and none, and with a file of checksums that is empty or has a line with no name.
+
+## The notes of a release
+
+`scripts/notes.nu` writes what the notes say before their lists ([ADR-010](../decisions/ADR-010-releases.md)). It runs in a step of the job `build`, which only reads: the job `release` can write in the repository, so it runs no script of it, and publishes the notes as it was handed them, inside the file whose digest it compares. The step has the token of the run, reads for five minutes at most, and the job goes on when it fails.
+
+- **The pull requests.** Each commit that entered `master` since the version before, by the first parent of each merge, is asked for the pull request that it joined. The script copies the section "What changes for who uses xp" of its description, without the comments of the template, up to the next heading of its level that is not inside a block of code. A pull request without the section, or with only the comments in it, as one of Dependabot, is left out.
+- **The advisories.** Only the published ones are read, also by a person who sees the drafts. One is named when the version is among its patched versions. The token of a run can be given no permission for them, and GitHub [asks for none where they are public](https://docs.github.com/en/rest/security-advisories/repository-advisories#list-repository-security-advisories).
+- **All or nothing.** When one answer is missing, the notes are the lists alone, with a warning in the log, and never a part that looks whole.
+
+`nu scripts/notes.nu rewrite v0.24.0`, in a clone with the tags, shows the notes that a published version would have, and with `--write` puts them on GitHub, by the `gh` of the person; with no version it does so for all of them. It keeps the lists as they are, and leaves alone a version that has nothing to say before them. It is for a release that came out with the lists alone, for a description that was corrected, and for an advisory published after the version that corrects it, which no release would name by itself.
 
 ## The place of trial
 
