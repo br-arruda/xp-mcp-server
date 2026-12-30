@@ -43,7 +43,7 @@ As for the project (ADR-007), the flag comes first and then the variable, so bot
 
 - In whichever worktree the session is, the repository and its records are the same.
 - A repository just created, with no remote yet, has no name for xp. A project with no repository can be used there, by its name, and an item that starts there keeps the worktree and the branch, and no repository.
-- To find the projects of a repository, xp reads the settings and the items of every project of its organization. It does so only when neither a flag, a variable nor the default of the folder says the project.
+- To find the projects of a repository, xp reads the settings and the items of every project of its organization.
 - The relative paths have to work with the worktrees of Claude Code, of Codex and of git: the owner accepted them on that condition.
 - What the server knows is of the checkout where it was born; anything that depends on the current one is for the assistant to do.
 - `XDG_DATA_HOME`, the variable by which a user moves the folder where programs keep their data, is not followed, because Codex does not hand it to the server, and the records of one project would be in two places depending on who calls. For the same reason `XDG_STATE_HOME` is not followed for the default of a folder (ADR-007).
