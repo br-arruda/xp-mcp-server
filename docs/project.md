@@ -2,7 +2,7 @@
 
 This document holds the vision and the architecture of the project. The rules every agent follows are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
-**Not all that is here is built.** This document tells what was decided until 2026-12-30 as it will be. The default project is built (ADR-007). To come, in this order, are the records of each organization in a repository of their own, with the folders of the projects and of the items by type (ADR-002, ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository, with its records in `<organization>/<repository>/<project>/` of the one repository that has the records of all the organizations. The settings of a project may still say that the code of its spikes is in the repository of the code (ADR-002).
+**Not all that is here is built.** This document tells what was decided until 2026-12-30 as it will be. The default project is built (ADR-007). To come, in this order, are the records of each organization in a repository of their own, with the folders of the projects and of the items and the iterations by type (ADR-002, ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository, with its records in `<organization>/<repository>/<project>/` of the one repository that has the records of all the organizations. The settings of a project may still say that the code of its spikes is in the repository of the code (ADR-002).
 
 # Vocabulary
 
@@ -102,7 +102,7 @@ A single local program with no network service and two modes: an MCP server over
 ### Store of the records
 
 - **Technology:** markdown with YAML front matter, in a git repository for each organization, through the `git` program.
-- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one repository for each organization, `<organization>/`, and in it one folder for each project, `projects/<project>/`. There the items are in `stories/`, `bugs/` and `spikes/`, and each iteration has its own folder. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
+- **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one repository for each organization, `<organization>/`, and in it one folder for each project, `projects/<project>/`. There the items are in `stories/`, `bugs/` and `spikes/`, and the iterations in `iterations/`, one file each. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
 - **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records of an organization to its remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
@@ -162,7 +162,7 @@ flowchart LR
 | [ADR-001](decisions/ADR-001-record-split.md) | Split between the repository of the code and the repository of the records |
 | [ADR-002](decisions/ADR-002-storage-configuration.md) | Where the records are, and where each artifact lives |
 | [ADR-003](decisions/ADR-003-single-local-program-in-go.md) | Single local program in Go |
-| [ADR-004](decisions/ADR-004-records-as-files-in-git.md) | The records are markdown files in a git repository, in a folder for each type of item |
+| [ADR-004](decisions/ADR-004-records-as-files-in-git.md) | The records are markdown files in a git repository, in a folder for each type of record |
 | [ADR-005](decisions/ADR-005-record-language-setting.md) | Record language as a project setting |
 | [ADR-006](decisions/ADR-006-finding-the-repository.md) | Finding the repository, if any, and writing nothing in it |
 | [ADR-007](decisions/ADR-007-projects-inside-a-repository.md) | A project and the repositories of code: none, one or several, and the project of a command |
