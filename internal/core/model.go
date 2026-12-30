@@ -50,20 +50,12 @@ func refusedForModel(err error) error {
 func modelOf(project records.Project, change gitstore.Change) records.ModelMark {
 	var items []records.Item
 	version := project.Model()
-	hadTheme := map[int]bool{}
-	for _, held := range allItems(project) {
-		hadTheme[held.Number] = held.Theme != ""
-	}
 	for _, file := range change.Files {
 		if file.Path == project.Path {
 			version = max(version, project.SettingsWith(file.Content).Model())
 		}
 		if itemType, number, isItem := records.ItemOf(file.Path); isItem {
-			written := project.ItemWith(records.Item{Path: file.Path, Type: itemType, Number: number}, file.Content)
-			items = append(items, written)
-			if hadTheme[number] && written.Theme == "" {
-				version = max(version, records.ModelWithoutThemes)
-			}
+			items = append(items, project.ItemWith(records.Item{Path: file.Path, Type: itemType, Number: number}, file.Content))
 		}
 	}
 	return records.ModelMark{Version: max(version, records.ModelOf(items...)), Release: release}

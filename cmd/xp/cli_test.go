@@ -724,7 +724,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 			"whether the records are public with \"xp edit settings --mode <private|public> visibility\", " +
 			"when the texts for others cite an item with \"xp edit settings --mode <when_public|always|never> citations\", " +
 			"the heading of a section with \"xp edit settings --heading <text> <section>\", " +
-			"the themes that an earlier xp wrote become tags with \"xp edit themes --to-tags\", and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
+			"and the programs that xp calls on this host are confirmed with \"xp edit settings --program <name>=<path>\".\n",
 			[]string{"-project", "-title", "-acceptance-criteria", "-points", "-priority", "-depends-on", "-origin", "-uncertainties", "-time-box", "-code"}},
 		{[]string{"edit", "text", "--help"}, "usage: xp edit text [story|spike|bug|iteration] [flags] <number>\n" +
 			"Without --from it opens your editor on the text and writes what was saved. What is in the editor is in .drafts, in the folder of the records, until it is written.\n", []string{"-project", "-output", "-from", "-append"}},
@@ -732,7 +732,6 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"edit", "project", "--help"}, "usage: xp edit project [flags]\nIt opens your editor on a copy of the folder", []string{"-project", "-output"}},
 		{[]string{"edit", "settings", "--help"}, "usage: xp edit settings [flags] <artifact>|language|worktrees|visibility|citations|<section>\n",
 			[]string{"-project", "-output", "-storage", "-path", "-mode", "-language", "-heading"}},
-		{[]string{"edit", "themes", "--help"}, "usage: xp edit themes [flags]\n", []string{"-project", "-to-tags"}},
 		{[]string{"move", "--help"}, "usage: xp move [story|spike|bug] [flags] <number>...\n", []string{"-project", "-iteration"}},
 		{[]string{"close", "iteration", "--help"}, "usage: xp close iteration [flags] <number>\n", []string{"-project", "-reason"}},
 		{[]string{"status", "--help"}, "usage: xp status [story|spike|bug] [flags] <number> <status>\n",

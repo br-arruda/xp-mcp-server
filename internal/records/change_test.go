@@ -18,7 +18,7 @@ title:   'Retry an upload'
 status: in_progress  # since Monday
 reviewers: [ana,   rui]
 origin:
-theme: >-
+blocked: >-
   Uploads
   and downloads
 
@@ -73,11 +73,11 @@ func TestChangingAFieldChangesOnlyItsLines(t *testing.T) {
 		{"a text in quotes", records.SetField("title", "Send it"), "title:   'Retry an upload'", "title:   Send it"},
 		{"to a text that needs quotes", records.SetField("title", "a: b"), "'Retry an upload'", "'a: b'"},
 		{"an empty one", records.SetField("origin", "K074"), "origin:\n", "origin: K074\n"},
-		{"a block of lines", records.SetField("theme", "Uploads"), ">-\n  Uploads\n  and downloads\n", "Uploads\n"},
+		{"a block of lines", records.SetField("blocked", "Uploads"), ">-\n  Uploads\n  and downloads\n", "Uploads\n"},
 		{"below a comment of its own", records.SetField("started_by", "rui"), "\n  ana\n", "\n  rui\n"},
 		{"adding one", records.SetField("closed_at", "2026-12-16"), "  ana\n---\n", "  ana\nclosed_at: 2026-12-16\n---\n"},
 		{"removing one", records.RemoveField("points"), "points: 3   # was 5\n", ""},
-		{"removing a block of lines", records.RemoveField("theme"), "theme: >-\n  Uploads\n  and downloads\n", ""},
+		{"removing a block of lines", records.RemoveField("blocked"), "blocked: >-\n  Uploads\n  and downloads\n", ""},
 		{"removing the last", records.RemoveField("started_by"), "started_by:\n  # she knows it\n  ana\n", ""},
 		{"removing one that is absent", records.RemoveField("closed_at"), "", ""},
 	}
@@ -98,24 +98,24 @@ func TestChangingAFieldChangesOnlyItsLines(t *testing.T) {
 }
 
 func TestATextBesideACommentIsQuotedSoThatTheCommentDoesNotCutIt(t *testing.T) {
-	before := strings.Replace(storyFile, "theme: uploads", `theme: "uploads" # for now`, 1)
+	before := strings.Replace(storyFile, "origin: K074", `origin: "uploads" # for now`, 1)
 
-	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "downloads")), `"uploads"`, "'downloads'")
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("origin", "downloads")), `"uploads"`, "'downloads'")
 }
 
 func TestATextInQuotesOnSeveralLinesIsReplacedWholeAndNotTheCommentBelow(t *testing.T) {
 	for _, old := range []string{"\"one \\\"\n  # two\"", "'it''s\n  # two'"} {
-		before := strings.Replace(storyFile, "theme: uploads\n", "theme: "+old+"\n  # it's a comment\n", 1)
+		before := strings.Replace(storyFile, "origin: K074\n", "origin: "+old+"\n  # it's a comment\n", 1)
 
-		checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "downloads")), old, "downloads")
-		checkReplaced(t, before, change(t, storyPath, before, records.RemoveField("theme")), "theme: "+old+"\n", "")
+		checkReplaced(t, before, change(t, storyPath, before, records.SetField("origin", "downloads")), old, "downloads")
+		checkReplaced(t, before, change(t, storyPath, before, records.RemoveField("origin")), "origin: "+old+"\n", "")
 	}
 }
 
 func TestAFieldEndsWhereItsLastLineEnds(t *testing.T) {
-	theme := "theme: |\n  Uploads\n\n  # not a comment\n"
-	before := strings.Replace(storyFile, "theme: uploads\n", theme+"\n# a comment\n", 1)
-	checkReplaced(t, before, change(t, storyPath, before, records.RemoveField("theme")), theme, "")
+	origin := "origin: |\n  Uploads\n\n  # not a comment\n"
+	before := strings.Replace(storyFile, "origin: K074\n", origin+"\n# a comment\n", 1)
+	checkReplaced(t, before, change(t, storyPath, before, records.RemoveField("origin")), origin, "")
 
 	storage := "storage:\n  decisions:\n    storage: local\n    path: |\n      a\n      # b\n"
 	before = "---\n" + storage + "# a comment\nlanguage:\n  mode: user\n  # below\n---\n"
@@ -128,27 +128,27 @@ func TestAFieldEndsWhereItsLastLineEnds(t *testing.T) {
 }
 
 func TestAccentsDoNotMoveTheCommentBesideAText(t *testing.T) {
-	before := strings.Replace(storyFile, "theme: uploads", `theme: "çãé # 1"  # não é`, 1)
+	before := strings.Replace(storyFile, "origin: K074", `origin: "çãé # 1"  # não é`, 1)
 
-	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "ü")), `"çãé # 1"`, "'ü'")
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("origin", "ü")), `"çãé # 1"`, "'ü'")
 }
 
 func TestACommentThatTheTextRepeatsStaysAsItIs(t *testing.T) {
-	before := strings.Replace(storyFile, "theme: uploads", `theme: "a # b"  # b`, 1)
+	before := strings.Replace(storyFile, "origin: K074", `origin: "a # b"  # b`, 1)
 
-	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "c")), `"a # b"`, "'c'")
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("origin", "c")), `"a # b"`, "'c'")
 }
 
 func TestACommentBesideTheNameStaysWhenTheValueBelowRepeatsIt(t *testing.T) {
-	before := strings.Replace(storyFile, "theme: uploads", "theme: # a\n  'b # a'", 1)
+	before := strings.Replace(storyFile, "origin: K074", "origin: # a\n  'b # a'", 1)
 
-	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "c")), "'b # a'", "c")
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("origin", "c")), "'b # a'", "c")
 }
 
 func TestATextThatACommentCutIsReplacedWhole(t *testing.T) {
-	before := strings.Replace(storyFile, "theme: uploads", "theme: closes # 12", 1)
+	before := strings.Replace(storyFile, "origin: K074", "origin: closes # 12", 1)
 
-	checkReplaced(t, before, change(t, storyPath, before, records.SetField("theme", "downloads")), "closes # 12", "downloads")
+	checkReplaced(t, before, change(t, storyPath, before, records.SetField("origin", "downloads")), "closes # 12", "downloads")
 }
 
 func TestAChangedTitleOfAnyCharactersSurvives(t *testing.T) {

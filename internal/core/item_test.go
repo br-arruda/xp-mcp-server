@@ -298,6 +298,27 @@ func TestADoneOrDiscardedItemIsNeverChanged(t *testing.T) {
 	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}})), want)
 }
 
+func TestAFieldThatXPDoesNotHaveIsShownWithWhatToCorrectAndStaysInItsFile(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	createStory(t, workspace, "1", "Another")
+	replaceByHand(t, "sample/it01/S001.md", "\ntitle: ", "\ntheme: Access Control\ntitle: ")
+	before := files(t)[storyFile]
+
+	shown := readItem(t, workspace, "1")
+	_, err := changeFields(workspace, t, "1", map[string]any{"title": "Changed"})
+	_, other := changeFields(workspace, t, "2", map[string]any{"title": "Changed"})
+
+	says := []string{pathOf("sample/it01/S001.md"), `a story has no field "theme"; correct its name or remove it`}
+	checkRefused(t, "ChangeItem()", err, says...)
+	if len(shown.Problems) != 1 || !strings.Contains(shown.Problems[0], says[1]) || len(shown.Tags) != 0 {
+		t.Errorf("ReadItem() = %+v, want the field as its one problem, and no tag from it", shown)
+	}
+	if after := files(t)[storyFile]; other != nil || after != before {
+		t.Errorf("the change of the other item: %v, and the file is\n%s\nwant it as it was\n%s", other, after, before)
+	}
+}
+
 func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Broken")

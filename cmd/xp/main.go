@@ -56,7 +56,6 @@ projects, iterations and items, and a search, with csv or tsv.
   edit iteration                         open in your editor the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
   edit project                           open in your editor the folder of the project, with all its iterations and its backlog; a file moved to another one is the item moved
   edit settings                          change where one artifact of the project lives, moving no file, the language of the records, whether the work uses worktrees, whether the records are public, when the texts for others cite an item, or a heading; or confirm the programs that xp calls
-  edit themes                            say which tag each theme that an earlier xp gave to the items becomes, in every project of this repository, and write nothing; with --to-tags, write the tags in place of the themes
   move [story|spike|bug]                 move pending stories, spikes or bugs, one or many in one commit, to another open iteration, or to the backlog; when one cannot move, none does
   status [story|spike|bug]               change the status of a story, a spike or a bug
   close iteration                        close an iteration whose stories, spikes and bugs are all done or discarded
@@ -393,10 +392,9 @@ const (
 	projectType   = "project"
 	textType      = "text"
 	settingsType  = "settings"
-	themesType    = "themes"
 )
 
-// The words "iteration", "project", "text", "document", "settings" and "themes" are the type of what is shown or edited,
+// The words "iteration", "project", "text", "document" and "settings" are the type of what is shown or edited,
 // so like any type they may come before or after the flags.
 func withoutType(args []string, word string, define func(*flag.FlagSet)) (rest []string, named bool) {
 	flags := flag.NewFlagSet(word, flag.ContinueOnError)
@@ -543,14 +541,10 @@ const (
 	andMore = "..."
 )
 
-func projectFlag(flags *flag.FlagSet) *string {
-	return projectFlagSaying(flags, "label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder, that xp use sets, and then the only one")
-}
-
 const shortOfProject = "p"
 
-func projectFlagSaying(flags *flag.FlagSet, usage string) *string {
-	project := flags.String("project", "", usage)
+func projectFlag(flags *flag.FlagSet) *string {
+	project := flags.String("project", "", "label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder, that xp use sets, and then the only one")
 	flags.StringVar(project, shortOfProject, "", "the same as --project")
 	return project
 }
