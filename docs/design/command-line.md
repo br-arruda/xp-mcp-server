@@ -44,12 +44,13 @@ A code has the colors of its language only when the background is known: by `XP_
 - `xp backlog --sort` is one table of all the open iterations and of the backlog, with a column for the iteration, because what the person asks for, such as the priority, is not of one iteration. The points and what is done, which are of each iteration, are only in the backlog that is not sorted.
 - JSON and YAML have the backlog by iteration and by state, which a program relies on, so `--sort` sorts only inside each state, and what is in no iteration, in `unplanned`, by itself.
 - The lists of items take the same columns, `created` too, which their table does not show. They are one list in every format, so each has the same order, also with `--only`.
+- With `-A` the items of every project of the repository are sorted together, and `project` is one more column to sort by. Without it `--sort project` is refused, for every item is of one project. JSON and YAML have in `projects` what each project answers alone, so there the sort is inside each.
 
 ## The tables in CSV and TSV
 
 `backlog`, `search` and the lists of projects, iterations and items are also answered with `--output csv` or `tsv` ([ADR-009](../decisions/ADR-009-grammar-of-the-command-line.md)).
 
-- The columns have the names of the JSON and are always the same, also when empty. `backlog` is one table, with `iteration` a column and the group of the JSON in `state`, `unknown_status` too, whose `status` is empty; it fills in the type, the priority and the status that the JSON leaves out. With `--sort` it is sorted across the iterations, as the table for a person is, and without it stays by iteration. `next`, the validations that wait and the iterations with no open item have no row.
+- The columns have the names of the JSON and are always the same, also when empty. Only `-A` changes them: `project` comes first. `backlog` is one table, with `iteration` a column and the group of the JSON in `state`, `unknown_status` too, whose `status` is empty; it fills in the type, the priority and the status that the JSON leaves out. With `--sort` it is sorted across the iterations, as the table for a person is, and without it stays by iteration. `next`, the validations that wait and the iterations with no open item have no row.
 - The numbers of `needs` have a space between them, which needs no quotes in either; with a comma a spreadsheet may read a decimal number.
 - What is to correct goes to the error output, for it has no place in a table, and the exit status stays 0, as in the list.
 
