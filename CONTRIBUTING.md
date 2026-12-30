@@ -8,7 +8,7 @@ A vulnerability is told in private, as [SECURITY.md](SECURITY.md) says, and not 
 
 ## Propose a change
 
-Open a pull request to `master`; its description starts with the questions to answer. What it says under "What changes for who uses xp" is copied to the notes of the release, so write it for a person who decides whether to update, and end it with what they have to do before, or that there is nothing to do. It may have only paragraphs, lists with `- ` and code inside a line; with anything else it is left out of the notes. Any of `& $ @ ~ ^ | \ [ ] { } < >`, or an emoji, has to be in code inside a line. What it needs to enter:
+Open a pull request to `master`; its description starts with the questions to answer. What it says under "What changes for who uses xp" is copied to the notes of the release, so write it for a person who decides whether to update, and end it with what they have to do before, or that there is nothing to do. It may have only paragraphs, lists with `- ` and code inside a line; with anything else it is left out of the notes. Any of `& $ @ ~ ^ | \ [ ] { } < >`, or an emoji, has to be in code inside a line. A paragraph or an item starts with a letter, a digit, a parenthesis, a straight double quote or code, in bold or not; an item goes at most one level below another, by two spaces; and an emoji made of several joined ones is not accepted even in code. What it needs to enter:
 
 - **The rules of the project,** in [docs/contract.md](docs/contract.md): among them, everything is written in English, and each commit message, and the title of the pull request, is a [Conventional Commit](https://www.conventionalcommits.org).
 - **Tests.** What changes in what `xp` does comes with the tests of Go that prove it, in the same pull request.
