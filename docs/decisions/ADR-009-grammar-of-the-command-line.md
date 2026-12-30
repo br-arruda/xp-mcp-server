@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — extends ADR-003, by which one program serves the assistants and the user at a terminal. Last revised on 2026-12-25 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-003, by which one program serves the assistants and the user at a terminal. Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -24,7 +24,9 @@ A command is `xp <verb> [type] [flags] <number>`, with no number where there is 
 
 **The type is said when the number alone would not tell.** That is when there is no number, as in `create story`, `list items` and `show settings`, and for an iteration, whose numbers are apart: there can be an iteration 3 and a story 3. For the other records it may be left out, and when it is given it is checked.
 
-**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show settings` and changed with `edit settings`; a bug is one more type of `create`, and flags of `edit` mark an acceptance criterion as met, or an item as blocked by something outside the records. So the user learns a few verbs once. The exceptions act on no single record: `backlog` prints what is open, `search` finds items by their words, `sync` exchanges the records with the other machines, `check` says what there is to correct in the records or, as `check decisions`, in the form of the decisions of the project, and `setup` prepares the machine.
+**What is new enters as a type or a flag, and seldom as a verb.** The settings of a project are read with `show settings` and changed with `edit settings`; a bug is one more type of `create`, and flags of `edit` mark an acceptance criterion as met, or an item as blocked by something outside the records. So the user learns a few verbs once. The exceptions act on no single record: `backlog` prints what is open, `search` finds items by their words, `use` keeps the project of a folder (ADR-007), `sync` exchanges the records with the other machines, `check` says what there is to correct in the records or, as `check decisions`, in the form of the decisions of the project, and `setup` prepares the machine.
+
+**What says where a command looks is a flag, and the same in every command that takes it.** `-p` (`--project`) names the project, and `-A` shows all of them; in the backlog, `-r` (`--related`) adds what other projects have about its items, and `--repository` keeps what touches one repository of code (ADR-022). The ones that are typed most have a short form. A verb `related` was not made, since it would print the backlog once more.
 
 **Nothing that the user wrote is lost in silence.** A flag of one value given twice, a type that is not the one of the number, or a flag that the command does not take is refused, with the reason. A command that lacks something is refused too, instead of waiting for an answer that a script or an assistant would not give. xp asks only a person at a terminal, and in few cases. `create story` with nothing after it opens a form. And since xp runs the `git` of the machine, by the path that the user confirmed, a command that writes asks which one to use when that one is gone, or when the `PATH` now finds another (ADR-014).
 
@@ -32,7 +34,7 @@ A command is `xp <verb> [type] [flags] <number>`, with no number where there is 
 
 ## Consequences
 
-- The words of the command line, such as `show`, `story` or `settings`, cannot be the label of a project, which is given with `--project`, so that each always means the same in a command. Each verb or type that is added takes one more word away.
+- The words of the command line, such as `show`, `use`, `story` or `settings`, cannot be the label of a project, so that each always means the same in a command. Each verb or type that is added takes one more word away.
 - A verb that serves a single kind of record, such as `close`, which closes only an iteration, still has the form of the others: it is `xp close iteration 3`, and without the type it is refused.
 - A person who comes from a tool that puts the record first has to turn the order around.
 - What `xp show` prints at once, the fields of an item and its whole text, the server answers in two tools, because an assistant pays, in tokens, for what it reads.
@@ -43,3 +45,4 @@ A command is `xp <verb> [type] [flags] <number>`, with no number where there is 
 - **2026-12-17:** `show` prints a record whole, and `show text`, so alike that a person had to guess between the two, is gone; what is read is markdown.
 - **2026-12-23:** the text is led by the question that it answers; what each command takes is in its help, and how the text is shown in `docs/design/`.
 - **2026-12-25:** `search`, which finds the items by their words, is one more verb that acts on no single record.
+- **2026-12-29:** `use` is one more of these verbs; the flags that say in which projects a command looks.
