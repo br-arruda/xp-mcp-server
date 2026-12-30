@@ -24,7 +24,7 @@ The question is: **how do machines with different versions of xp work on the sam
 
 The records have a model, a number at their root that says what they may hold. It is apart from the versions of xp, and grows only when the records can hold something that they could not before. Each xp knows the last model that it can write.
 
-**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ.
+**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ. The exception is a model that changes how every record is written, as the one of the places of the files (ADR-004). Any write would use it, so the first one would stop the other machines on the day of the update. That one is raised by a commit of its own, after a yes of the user.
 
 **An older xp only reads.** When the records are of a later model than it knows, it refuses every write, and says which release to install. It still receives what the others wrote, and shows what it can find in it: when the new model changes where the records are, it finds little or nothing, and its warning is what tells why (ADR-004). Refusing all is more than needed at times, and is the only answer that does not depend on what it does not know.
 
@@ -32,11 +32,11 @@ The records have a model, a number at their root that says what they may hold. I
 
 - One use of something new, on one machine, stops the writes of every machine that is behind, until they are updated.
 - What an older machine wrote before it saw the new model is kept there, and goes to the remote that the machines share only after the update.
-- A model that changes how every record is written, as the one of the places of the files, is used by the first write of any kind, so the other machines stop on the day that one of them is updated and writes.
+- With a model that changes how every record is written, a machine that was updated writes nothing until its user says yes, and after it the other machines write nothing until they are updated.
 - Each change of what a record holds needs its own number, and a way to tell whether a record uses it.
 - The versions before 0.9.0, the first that knows the model, do not see it, and go on writing.
 
 ## Revisions
 
 - **2026-12-23:** a decision of its own, taken out of ADR-011.
-- **2026-12-29:** what an older xp shows, and when it stops, when a model changes the places of all the records.
+- **2026-12-29:** a model that changes how every record is written waits for a yes of the user; what an older xp shows after it.
