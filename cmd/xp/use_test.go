@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -219,6 +220,7 @@ func TestTheDefaultOfACloneIsOfItsPlaceAndItsRepositoryAlsoWithATemplateThatHasN
 		gittest.Git(t, checkout, "clone", "--quiet", checkout, clone)
 		gittest.Git(t, clone, "remote", "set-url", "origin", address)
 	}
+	t.Chdir(checkout)
 	again("https://ana:secret@github.com/acme/other.git")
 	if _, err := os.Stat(filepath.Join(clone, ".git", "description")); !os.IsNotExist(err) {
 		t.Fatalf("the clone has a description (%v), want none", err)
@@ -286,11 +288,11 @@ func TestADefaultWithNoMarkOfItsCheckoutIsRefused(t *testing.T) {
 	}
 }
 
-// Windows removes no folder that a process is in, and the test is in the one where it last ran xp.
+// Windows removes no folder that a process is in, and the test is in the one where it last ran xp. It leaves by the
+// system, because Chdir of the test would keep the folder open.
 func takeAway(t *testing.T, elsewhere, folder string) {
 	t.Helper()
-	t.Chdir(elsewhere)
-	if err := inuse.RemoveAll(folder); err != nil {
+	if err := errors.Join(os.Chdir(elsewhere), inuse.RemoveAll(folder)); err != nil {
 		t.Fatal(err)
 	}
 }

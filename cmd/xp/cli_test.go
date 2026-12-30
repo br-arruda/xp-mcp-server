@@ -652,7 +652,10 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 
 func runXP(t *testing.T, workingDir string, args ...string) (stdout, stderr string, status int) {
 	t.Helper()
-	t.Chdir(workingDir)
+	// Chdir of the test keeps open, until the test ends, the folder that it leaves, which Windows then removes no more.
+	if here, err := os.Getwd(); err != nil || here != workingDir {
+		t.Chdir(workingDir)
+	}
 	var out, errOut strings.Builder
 	status = xp.Run("xp", args, &out, &errOut)
 	return out.String(), errOut.String(), status
