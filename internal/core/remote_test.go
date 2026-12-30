@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -81,6 +82,39 @@ func TestAProjectThatReachedTheRemoteRightAfterTheLastLookIsFound(t *testing.T) 
 
 	if backlog := readBacklog(t, h.on(t, "here")); backlog.Project != "sample" {
 		t.Errorf("ReadBacklog() = %+v, want the project of the other host", backlog)
+	}
+}
+
+func TestAProjectNamedByTheVariableOrTheDefaultIsLookedForAgainBeforeItIsRefused(t *testing.T) {
+	for name, choose := range map[string]func(*testing.T, core.Workspace, string){
+		"the variable": func(t *testing.T, _ core.Workspace, label string) { t.Setenv("XP_PROJECT", label) },
+		"the default": func(t *testing.T, here core.Workspace, label string) {
+			createProject(t, here, label)
+			if _, err := here.UseProject(label); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHosts(t)
+			choose(t, h.on(t, "here"), "sample")
+			emptied := filepath.Join(t.TempDir(), "records.git")
+			gittest.Git(t, "", "init", "--quiet", "--bare", emptied)
+			h.remote = emptied
+			checkRefused(t, "ReadBacklog() before the project is on the remote", errorOf(h.on(t, "here").ReadBacklog("")), `"sample"`)
+			there := h.on(t, "there")
+			createProject(t, there, "other")
+
+			checkRefused(t, "ReadBacklog() with only another on the remote", errorOf(h.on(t, "here").ReadBacklog("")), `"sample"`)
+			createProject(t, h.on(t, "there"), "sample")
+
+			if backlog := readBacklog(t, h.on(t, "here")); backlog.Project != "sample" {
+				t.Errorf("ReadBacklog() = %+v, want the project of the other host", backlog)
+			}
+		})
 	}
 }
 

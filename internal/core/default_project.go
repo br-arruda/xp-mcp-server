@@ -347,7 +347,9 @@ func (w Workspace) chooseRefreshed(given string) (string, error) {
 
 func (w Workspace) chooseAmong(places []config.Place, label string) (string, error) {
 	chosen, err := w.chooseProject(label)
-	if _, none := errors.AsType[noProject](err); none && w.lookAgain(places) {
+	_, none := errors.AsType[noProject](err)
+	_, unknown := errors.AsType[unknownProject](err)
+	if (none || unknown) && w.lookAgain(places) {
 		return w.chooseProject(label)
 	}
 	return chosen, err
