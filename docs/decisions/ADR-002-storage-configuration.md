@@ -30,7 +30,7 @@ There are two configurations, told apart by whom the answer belongs to.
 
 **With no repository of code, or with several.** A project with none has every artifact `local`, for there is nowhere else, and xp refuses `repository` for it. In a project with several, a place in the repository is in the first of the list, and the documents that are there are the ones of the project. They are not copied to the others, for two copies of a rule end up different.
 
-**The code of a repository follows the documents of that repository.** This comes from the test of ADR-001: someone with only that clone has to find there what they must not break. So an agent that changes the code of a second repository follows the contract, the decisions and the instructions that are in it, and not the ones that its project has in the first. xp says where they are when a project of the records has that repository as its first; when none does, it says so, and the agent looks for the instructions in the repository, as in its `AGENTS.md`. The contract of the project still says how the project works, as which rules of the business hold. When the two say opposite things about the same change, the agent asks the user.
+**The code of a repository follows the documents of that repository.** This comes from the test of ADR-001: someone with only that clone has to find there what they must not break. So an assistant that changes the code of a second repository follows the contract, the decisions and the instructions that are in it, and not the ones that its project has in the first. xp says where they are when a project of the records has that repository as its first; when none does, it says so, and the assistant looks for the instructions in the repository, as in its `AGENTS.md`. The contract of the project still says how the project works, as which rules of the business hold. When the two say opposite things about the same change, the assistant asks the user.
 
 **What is wrong is said, and never guessed.** A file with a mistake is refused, with what is wrong in it. xp does not fall back to the usual place, for it would write the records where the user does not look for them.
 
@@ -39,7 +39,7 @@ There are two configurations, told apart by whom the answer belongs to.
 - A new machine needs its own file when its records are not in the usual place, or have a remote.
 - Changing a place moves no file: what is in the old one is no longer seen until the user moves it. xp says so when it is a place of the project, and not when it is the folder of the records in the file of the machine.
 - The variable `XDG_CONFIG_HOME` moves the folder where the file of the machine is looked for. Codex does not hand it to the server of xp, the process that an AI assistant starts to call it (ADR-003), so where that variable is set the server and the command line may read different files.
-- An agent that works in two repositories reads two contracts.
+- An assistant that works in two repositories reads two contracts.
 - When the first repository leaves the list, the places are read in the next one, so xp says it, and moves nothing.
 - Of the artifacts kept `local`, xp commits only the code of the spikes, together with the records. The others are for the user to commit.
 
@@ -53,4 +53,4 @@ The owner decided that a project may have several repositories, and not where it
 - **2026-12-16:** the file of the machine says where the records are and their remote, and the settings of a project are among its records.
 - **2026-12-17 and 2026-12-21:** the answer about the hooks, and the editor, in the file of the machine.
 - **2026-12-23:** the text is led by the question that it answers; what was said of the issues of GitHub went to ADR-004.
-- **2026-12-29:** where the documents are when a project has no repository of code, or several, and which ones an agent follows in each.
+- **2026-12-29:** where the documents are when a project has no repository of code, or several, and which ones an assistant follows in each.
