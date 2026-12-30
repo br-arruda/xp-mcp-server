@@ -89,7 +89,7 @@ func writeItemsWithSections(w io.Writer, items core.Items, noun string) error {
 	out := printer{w: w}
 	out.printf("# Project %s\n", inline(items.Project))
 	if len(items.Items) == 0 {
-		writeNothingToList(&out, noun)
+		writeNothingToList(&out, items.Project, noun)
 	}
 	for _, item := range items.Items {
 		out.printf("\n# %s %d: %s%s\n", capitalized(item.Type), item.Number, inline(titleOf(item.ItemLine)), inline(unlessDone(item)))

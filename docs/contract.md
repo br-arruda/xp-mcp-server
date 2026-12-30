@@ -4,7 +4,7 @@
 
 ## Business
 
-- **Never guess the project: with more than one project in the repository and no label given, refuse and list them.** _Source: ADR-007-projects-inside-a-repository_
+- **Never guess the project. It is the one that the command or the call names, then the one of the variable `XP_PROJECT`, then the default that the person set for the folder with `xp use`, and then the only one of the repository. With none of these, refuse and list them; and when the variable or the default names a project that is not there, refuse and say what to run, never falling back to another. The default of a clone is of its folder and of the repository, organization and name, that its `origin` names; the one of a worktree is of its folder and of the second in which git made it. Refuse a default, and say what to run, when the checkout in the folder is not the one it is of, is of the other kind, or when its file does not say which. A command that writes is of one project; the one exception is `xp edit themes --to-tags` with no project named, which writes in every project of the repository, also with a default or the variable set.** _Source: owner's decision 2026-12-29; ADR-007-projects-inside-a-repository_
 - **Only the pilot project is modified by the migration; the other projects used as reference are read-only.** _Source: owner's decision 2026-12-13_
 - **Every tool that changes what an item says, or its status, requires the version the caller read, and with a stale one changes nothing and answers the current item; a command that edits or changes the status follows the same rule, reading the version itself. Moving to another iteration or to the backlog, deleting and recovering take no version, nor does adding to the end of a text, which is refused when it would change a section of the item.** _Source: owner's decisions 2026-12-14 and 2026-12-27; ADR-004-records-as-files-in-git_
 - **Never start an item that another has in progress without `take_over`, and give it only with the yes of the person.** _Source: ADR-011-exchange-between-hosts_
@@ -42,6 +42,7 @@
 
 - **Write everything in this repository in English: code, names, messages, tool descriptions, comments, documentation, records and commit messages.** _Source: owner's decision 2026-12-13; ADR-005-record-language-setting_
 - **Do not write a comment that explains what the code does or how it does it; comment only the reason, and only when it cannot be easily derived from the code.** _Source: owner's decision 2026-12-13_
+- **Bring an open decision to the person only after investigating it, with its alternatives, what each costs and one recommended; never ask a question with no alternatives.** _Source: owner's decision 2026-12-29_
 - **Write every commit message and every pull request title as a Conventional Commit, `<type>[(scope)]: <description>`, with one of the types `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test` or `spike`. The scope is optional, and the description states the intent of the change. A merge commit keeps the message git or GitHub gives it, and a `fixup!`, `squash!` or `amend!` commit is squashed before the push.** _Source: owner's decision 2026-12-14: merges are made without squash, so every commit of a branch lands on `master` as it is_
 - **Write every script of the project, and every task of `mise.toml`, in nushell.** _Source: owner's decision 2026-12-21; ADR-019-the-language-of-the-scripts_
 - **In markdown, write a paragraph, and the text of an item of a list, in one line, with no line break inside it but one that is meant to be shown.** _Source: story 213_
@@ -68,5 +69,7 @@
 - **No tool of the MCP server deletes or recovers a record, nor answers the content of a deleted one; only the command line does.** _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of sight; ADR-015-the-rules-of-the-method_
 
 - **Never open another process to read its memory; only what the system publishes about it, such as its name, is read.** _Source: owner's decision 2026-12-22; ADR-008-writing-the-records_
+
+- **In the browser of the person, use only the tab that they gave: never list, read or open another.** _Source: owner's decision 2026-12-29_
 
 ## Revoked

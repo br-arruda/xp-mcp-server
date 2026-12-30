@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -84,6 +85,39 @@ func TestAProjectThatReachedTheRemoteRightAfterTheLastLookIsFound(t *testing.T) 
 	}
 }
 
+func TestAProjectNamedByTheVariableOrTheDefaultIsLookedForAgainBeforeItIsRefused(t *testing.T) {
+	for name, choose := range map[string]func(*testing.T, core.Workspace, string){
+		"the variable": func(t *testing.T, _ core.Workspace, label string) { t.Setenv("XP_PROJECT", label) },
+		"the default": func(t *testing.T, here core.Workspace, label string) {
+			createProject(t, here, label)
+			if _, err := here.UseProject(label); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHosts(t)
+			choose(t, h.on(t, "here"), "sample")
+			emptied := filepath.Join(t.TempDir(), "records.git")
+			gittest.Git(t, "", "init", "--quiet", "--bare", emptied)
+			h.remote = emptied
+			checkRefused(t, "ReadBacklog() before the project is on the remote", errorOf(h.on(t, "here").ReadBacklog("")), `"sample"`)
+			there := h.on(t, "there")
+			createProject(t, there, "other")
+
+			checkRefused(t, "ReadBacklog() with only another on the remote", errorOf(h.on(t, "here").ReadBacklog("")), `"sample"`)
+			createProject(t, h.on(t, "there"), "sample")
+
+			if backlog := readBacklog(t, h.on(t, "here")); backlog.Project != "sample" {
+				t.Errorf("ReadBacklog() = %+v, want the project of the other host", backlog)
+			}
+		})
+	}
+}
+
 func TestAProjectThatAnotherCommandIsBringingIsFound(t *testing.T) {
 	h := newHosts(t)
 	createProject(t, h.on(t, "there"), "sample")
@@ -106,6 +140,69 @@ func TestAProjectThatAnotherCommandIsBringingIsFound(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Errorf("ReadBacklog() of the command that fetched first: %v", err)
+	}
+}
+
+func TestACallThatChoseBeforeAnotherSettledTheSessionIsOfTheProjectOfTheSession(t *testing.T) {
+	read := func(w core.Workspace) (string, error) {
+		backlog, err := w.ReadBacklog("")
+		return backlog.Project, err
+	}
+	write := func(w core.Workspace) (string, error) {
+		_, err := w.CreateIteration(core.NewIteration{Title: "Any"})
+		return w.WroteIn(), err
+	}
+	for name, c := range map[string]struct {
+		act            func(core.Workspace) (string, error)
+		variable, want string
+	}{
+		"a read": {read, "", "beta"}, "a write": {write, "", "beta"},
+		"a read with the variable": {read, "alpha", "alpha"}, "a write with the variable": {write, "alpha", "alpha"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHosts(t)
+			withDefault := func(label string) core.Workspace {
+				here := h.on(t, "here")
+				createProject(t, here, label)
+				if _, err := here.UseProject(label); err != nil {
+					t.Fatal(err)
+				}
+				return openWorkspace(t, h.checkout)
+			}
+			var session core.Session
+			first := withDefault("alpha").InSession(&session)
+			// A project that has to be fetched leaves time between the choice of a write and what the session keeps.
+			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp")); err != nil {
+				t.Fatal(err)
+			}
+			h.remote = filepath.Join(t.TempDir(), "records.git")
+			gittest.Git(t, "", "init", "--quiet", "--bare", h.remote)
+			second := withDefault("beta").InSession(&session)
+			createProject(t, h.on(t, "there"), "alpha")
+			h.on(t, "here")
+			first, err := first.Again()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var overlapped atomic.Bool
+			gittest.BeforeGit(t, "fetch", func(*standin.Call) standin.Then {
+				if overlapped.CompareAndSwap(false, true) {
+					t.Setenv("XP_PROJECT", "")
+					if used, err := second.ReadUsedProject(); err != nil || used.Project != "beta" {
+						t.Errorf("ReadUsedProject() of the other call = %+v, %v, want beta", used, err)
+					}
+					t.Setenv("XP_PROJECT", c.variable)
+				}
+				return standin.GoOn
+			})
+			t.Setenv("XP_PROJECT", c.variable)
+
+			got, err := c.act(first)
+
+			if err != nil || got != c.want || !overlapped.Load() {
+				t.Errorf("it was of the project %q, %v, want %q after the other call (%t)", got, err, c.want, overlapped.Load())
+			}
+		})
 	}
 }
 
@@ -252,7 +349,7 @@ func TestAMoveIsAnsweredWithTheNewNumbersOfTheItemAndOfItsIterations(t *testing.
 
 	moved, err := h.on(t, "here").MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
-	want := core.Moved{Iteration: 4, Moved: []core.MovedItem{{Number: 2, Type: "story", Title: "from here", FromIteration: 3}}}
+	want := core.Moved{Project: "sample", Iteration: 4, Moved: []core.MovedItem{{Number: 2, Type: "story", Title: "from here", FromIteration: 3}}}
 	if err != nil || !reflect.DeepEqual(moved, want) {
 		t.Errorf("MoveItems() = %+v, %v, want %+v", moved, err, want)
 	}

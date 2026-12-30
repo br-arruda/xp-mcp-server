@@ -32,6 +32,8 @@ func VariablesOfHost(home, aside string) (map[string]string, error) {
 		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
 		"XDG_DATA_HOME":   filepath.Join(aside, "xdg-data"),
 		"XP_HOST":         "laptop",
+		// The project of the person who runs the tests would come before the ones that they make.
+		"XP_PROJECT": "",
 		// Codex reads its agents under CODEX_HOME when it is set, which would leave the home of the test.
 		"CODEX_HOME":          "",
 		"GIT_CONFIG_SYSTEM":   withNoCleaning,

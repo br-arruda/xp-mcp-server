@@ -12,7 +12,7 @@ import (
 
 func search(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("search", flag.ContinueOnError)
-	project := projectFlag(flags)
+	from := sourceFlags(flags)
 	output := outputFlagOfAList(flags)
 	status := flags.String("status", "open", "only the ones in this status: open, all, pending, in_progress, blocked, done or discarded")
 	var only typeFilter
@@ -31,18 +31,18 @@ func search(args []string, stdout io.Writer) error {
 			return invalidValue{fmt.Sprintf("%q comes after a word; give the flags first, and a word without the hyphens it starts with", word)}
 		}
 	}
+	if err := from.check(); err != nil {
+		return err
+	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	items, err := workspace.SearchItems(strings.Join(flags.Args(), " "), core.ItemFilter{Project: *project, Type: string(only), Status: *status, Tags: tags})
-	if err != nil {
-		return err
+	read := func(label string) (core.Items, error) {
+		return workspace.SearchItems(strings.Join(flags.Args(), " "), core.ItemFilter{Project: label, Type: string(only), Status: *status, Tags: tags})
 	}
-	noun := strings.ReplaceAll(*status, "_", " ") + " story, spike or bug with all these words"
-	return writeList(stdout, *output, items, sheetOfFoundItems(items.Items), items.Problems, inMarkdown(stdout, func(w io.Writer) error {
-		return writeItems(w, items, strings.TrimPrefix(noun, "all "))
-	}))
+	noun := strings.TrimPrefix(strings.ReplaceAll(*status, "_", " ")+" story, spike or bug with all these words", "all ")
+	return from.writeItems(stdout, *output, workspace, read, nil, sheetOfFoundItems, func(w io.Writer, items core.Items) error { return writeItems(w, items, noun) })
 }
 
 func sheetOfFoundItems(items []core.ListedItem) sheet {

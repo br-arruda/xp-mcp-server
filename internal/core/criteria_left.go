@@ -18,6 +18,7 @@ type CriteriaLeft struct {
 }
 
 type ItemWithCriteria struct {
+	Project         string `json:"-"`
 	Number          int    `json:"number"`
 	Type            string `json:"type"`
 	Title           string `json:"title"`

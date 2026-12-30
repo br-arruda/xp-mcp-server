@@ -75,6 +75,7 @@ type DeletedItems struct {
 }
 
 type DeletedItem struct {
+	Project              string `json:"-"`
 	Type                 string `json:"type"`
 	Number               int    `json:"number"`
 	Iteration            int    `json:"iteration,omitempty"`

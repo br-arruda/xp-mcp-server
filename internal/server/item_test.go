@@ -215,13 +215,13 @@ func TestChangeItemIterationMovesManyItemsOrNone(t *testing.T) {
 	}
 
 	for want, arguments := range map[string]map[string]any{
-		`{"moved":[{"number":1,"type":"story","title":"Only","from_iteration":1}]}`: {"numbers": []int{1}, "iteration": "backlog"},
-		`{"iteration":2,"moved":[{"number":2,"type":"story","title":"Two"}]}`:       {"numbers": []int{2}, "iteration": 2},
+		`{"project":"feature-a","moved":[{"number":1,"type":"story","title":"Only","from_iteration":1}]}`: {"numbers": []int{1}, "iteration": "backlog"},
+		`{"project":"feature-a","iteration":2,"moved":[{"number":2,"type":"story","title":"Two"}]}`:       {"numbers": []int{2}, "iteration": 2},
 	} {
 		checkAnswer(t, session, arguments, want)
 	}
 	checkAnswer(t, session, map[string]any{"numbers": []int{2, 1}, "iteration": 2},
-		`{"iteration":2,"moved":[{"number":1,"type":"story","title":"Only"}],"already_there":[{"number":2,"type":"story","title":"Two"}]}`)
+		`{"project":"feature-a","iteration":2,"moved":[{"number":1,"type":"story","title":"Only"}],"already_there":[{"number":2,"type":"story","title":"Two"}]}`)
 }
 
 func checkAnswer(t *testing.T, session *mcp.ClientSession, arguments map[string]any, want string) {

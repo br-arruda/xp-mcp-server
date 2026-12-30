@@ -299,9 +299,9 @@ func TestAWrongUseOfTheCommandLinePrintsTheUsageAndTheReasonOnTheErrorOutputWith
 		{[]string{"list"}, "xp list: needs projects, iterations, items, stories, spikes, bugs, criteria or documents"},
 		{[]string{"list", "tasks"}, `xp list: unknown kind "tasks"; use projects, iterations, items, stories, spikes, bugs, criteria or documents`},
 		{[]string{"list", "projects", "--project", "feature-a"}, "xp list: flag provided but not defined: -project"},
-		{[]string{"list", "items", "--deleted", "--status", "done"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
-		{[]string{"list", "items", "--deleted", "--sort", "title"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
-		{[]string{"list", "items", "--deleted", "--closed-since", "2026-12-17"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project and --output"},
+		{[]string{"list", "items", "--deleted", "--status", "done"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project, -A and --output"},
+		{[]string{"list", "items", "--deleted", "--sort", "title"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project, -A and --output"},
+		{[]string{"list", "items", "--deleted", "--closed-since", "2026-12-17"}, "xp list: --deleted lists every deleted one; it takes no other flag but --project, -A and --output"},
 		{[]string{"backlog", "--project"}, "xp backlog: flag needs an argument: -project"},
 		{[]string{"status", "1"}, "xp status: needs <number> <status>"},
 		{[]string{"status", "1", "done", "extra"}, "xp status: needs <number> <status>"},
@@ -335,9 +335,9 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 		{[]string{"list", "items", "--output", "xml"}, `xp list: invalid value "xml" for flag -output: use text, json, yaml, csv or tsv`},
 		{[]string{"close", "iteration", "--output", "csv", "1"}, `xp close: invalid value "csv" for flag -output: the answer of this command is not a table; use text, json or yaml`},
 		{[]string{"backlog", "--sort", "age"},
-			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags`},
+			`xp backlog: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags; with -A, also project`},
 		{[]string{"list", "items", "--sort", "age"},
-			`xp list: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags`},
+			`xp list: invalid value "age" for flag -sort: unknown column "age"; use number, type, iteration, priority, status, estimate, created, title, needs or tags; with -A, also project`},
 		{[]string{"backlog", "--type", "epic"}, `xp backlog: invalid value "epic" for flag -type: use story, spike or bug, or the letter S, K or B`},
 		{[]string{"create", "story", "--points", "two", "Story"},
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
@@ -429,7 +429,7 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 		{[]string{"create", "project", "feature-a"}, []string{`Project "feature-a" created.`}, nil},
 		{[]string{"create", "iteration", "First"}, []string{`Iteration 1 created.`}, nil},
 		{[]string{"create", "project", "feature-b"}, []string{`Project "feature-b" created.`}, nil},
-		{[]string{"create", "iteration", "--project", "feature-b", "Second"}, []string{`Iteration 1 created.`}, nil},
+		{[]string{"create", "iteration", "--project", "feature-b", "Second"}, []string{"In project feature-b:", `Iteration 1 created.`}, nil},
 		{[]string{"create", "iteration", "Third"}, nil, []string{`xp create: there is more than one project ` +
 			`in this repository; give the label of one of "feature-a", "feature-b"`}},
 	} {
@@ -652,7 +652,10 @@ func TestBacklogShowsTheTypeOfEachItemAndTheTimeBoxOfASpikeAndStatusConcludesASp
 
 func runXP(t *testing.T, workingDir string, args ...string) (stdout, stderr string, status int) {
 	t.Helper()
-	t.Chdir(workingDir)
+	// Chdir of the test keeps open, until the test ends, the folder that it leaves, which Windows then removes no more.
+	if here, err := os.Getwd(); err != nil || here != workingDir {
+		t.Chdir(workingDir)
+	}
 	var out, errOut strings.Builder
 	status = xp.Run("xp", args, &out, &errOut)
 	return out.String(), errOut.String(), status
@@ -687,10 +690,10 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"--help"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"-h"}, "usage: xp <verb> [type] [flags] <number>\n", nil},
 		{[]string{"mcp", "--help"}, "usage: xp mcp\n", nil},
-		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
+		{[]string{"backlog", "--help"}, "usage: xp backlog [flags]\n", []string{"-p", "-project", "-output", "-sort", "-type"}},
 		{[]string{"check", "--help"}, "usage: xp check [flags]\nThe form of the decisions of the project is checked with \"xp check decisions <file>...\".\n", []string{"-project", "-output"}},
 		{[]string{"check", "decisions", "--help"}, "usage: xp check decisions <file>...\n", nil},
-		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-project", "-output", "-sort", "-type"}},
+		{[]string{"backlog", "-h"}, "usage: xp backlog [flags]\n", []string{"-p", "-project", "-output", "-sort", "-type"}},
 		{[]string{"show", "--help"}, "usage: xp show [story|spike|bug] [flags] <number>\nAn iteration is shown with \"xp show iteration <number>\", " +
 			"and where the records and each artifact of the project live, the language of the records and their sections with \"xp show settings\"; a document of the project with \"xp show document <name>\".\n",
 			[]string{"-project", "-output", "-only", "-deleted"}},
@@ -735,6 +738,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"status", "--help"}, "usage: xp status [story|spike|bug] [flags] <number> <status>\n",
 			[]string{"-project", "-reason", "-findings", "-code", "-by"}},
 		{[]string{"delete", "--help"}, "usage: xp delete [story|spike|bug] [flags] <number>\n", []string{"-project", "-output"}},
+		{[]string{"use", "--help"}, "usage: xp use [flags] [<project>]\nMakes the project the default of this folder", []string{"-output"}},
 		{[]string{"recover", "--help"}, "usage: xp recover [story|spike|bug] [flags] <number> <status>\n", []string{"-project", "-output"}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, help.args...)

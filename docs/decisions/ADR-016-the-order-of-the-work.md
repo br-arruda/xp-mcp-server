@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16
 
-**Status:** Accepted — extends ADR-004, where it was written until 2026-12-23. Last revised on 2026-12-27 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004, where it was written until 2026-12-23. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -18,13 +18,13 @@ The question is: **what says which item comes first?**
 
 ## Decision
 
-An item has a priority (insane, high, normal, low or lowest) and the numbers of the items that it depends on. The iterations come by their numbers, and a priority, other than insane, orders only the items inside one. There xp puts first what is in progress, then what is ready, then what is blocked, which is to wait for something outside the records, such as a person or a service, and last what waits for another item. Inside each of these groups the order is by priority and then by number, and what waits comes after what it needs. The next item to take is one that is already in progress, in any iteration, or else the first that is ready.
+An item has a priority (insane, high, normal, low or lowest) and the items that it depends on, by their numbers, or by their names when they are of another project, such as `infra#42` (ADR-022). The iterations come by their numbers, and a priority, other than insane, orders only the items inside one. There xp puts first what is in progress, then what is ready, then what is blocked, which is to wait for something outside the records, such as a person or a service, and last what waits for another item. Inside each of these groups the order is by priority and then by number, and what waits comes after what it needs. The next item to take is one that is already in progress, in any iteration, or else the first that is ready.
 
 **An insane item comes before everything.** Insane is what the user wants before everything else, and to wait for an iteration would deny that. So an insane item that can be taken, in any iteration, is always the next one, before the bugs that are not insane and over what is in progress. Among the insane items a bug comes first.
 
 **Then come the bugs.** A defect is solved before the work goes on, so an open bug that can be taken, in any iteration, is the next one after them, also over what is in progress. Between two bugs, and between two insane items of one kind, the order is the same as between other items. What a bug or an insane item interrupts is named when it starts, and again when it ends, to be resumed.
 
-**What cannot be taken is never the next,** a bug or not: an item that waits, one that is blocked, or one that was started on another machine.
+**What cannot be taken is never the next,** a bug or not: an item that waits, one that is blocked, or one that was started on another machine. Nor is an item of another project, even when it is what holds back one of this: whoever works there takes it.
 
 **What still needs refinement may be next.** The refinement (ADR-015) is work too, and has its place in the order like any other. xp then says that what comes is the refinement, with the user, and not the code.
 
@@ -36,6 +36,7 @@ An item has a priority (insane, high, normal, low or lowest) and the numbers of 
 
 ## Consequences
 
+- On 2026-12-29 the order is built, and a dependency on an item of another project is not (ADR-022). Until it is, an item depends only on items of its own project, by their numbers, and a name such as `infra#42` is refused.
 - To have one item of an iteration before another, one has to say why, with a priority or a dependency. Else the one with the lower number, which is the older, goes first.
 - An item of a later iteration that is neither insane nor a bug comes after the ones that are ready in the iteration before.
 - When much is insane, the iterations and the other priorities say little of what comes next.
@@ -49,3 +50,4 @@ An item has a priority (insane, high, normal, low or lowest) and the numbers of 
 - **2026-12-23:** a decision of its own, taken out of ADR-004.
 - **2026-12-25:** insane comes above high, for what the user wants before everything else, whatever its iteration, and lowest below low, for what can wait for all the rest of it.
 - **2026-12-27:** what is in no iteration is never the next, and an insane item is always in one; what still needs refinement may be the next, and is named as that.
+- **2026-12-29:** an item may depend on one of another project, which is never the next here.

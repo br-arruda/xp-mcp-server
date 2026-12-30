@@ -15,6 +15,8 @@ type Workspace struct {
 	repository Repository
 	// Where git is asked about the repository of the code.
 	workingDir string
+	byDefault  folderDefault
+	session    *Session
 	config     config.Config
 	exchanges  *exchanges
 	asItIsHere bool
@@ -31,15 +33,16 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 	if _, err := readConfig(); err != nil {
 		return Workspace{}, err
 	}
-	repository, err := FindRepository(workingDir)
+	found, err := findCheckout(workingDir)
 	if err != nil {
 		return Workspace{}, err
 	}
-	return Workspace{repository: repository, workingDir: workingDir}.Again()
+	return Workspace{repository: found.repository, workingDir: workingDir, byDefault: readDefault(found)}.Again()
 }
 
 // Again opens the same workspace: it reads the configuration as it is now, so who holds it for long calls this
-// before each use, and never writes where the records are no more.
+// before each use, and never writes where the records are no more. Who changes the default of the folder meanwhile must
+// not take another to another project in silence, so it is not read again.
 func (w Workspace) Again() (Workspace, error) {
 	read, err := readConfig()
 	if err != nil {
@@ -50,7 +53,7 @@ func (w Workspace) Again() (Workspace, error) {
 		return Workspace{}, gitstore.Explain(err)
 	}
 	return Workspace{
-		repository: w.repository, workingDir: w.workingDir, config: read, command: w.command,
+		repository: w.repository, workingDir: w.workingDir, byDefault: w.byDefault, session: w.session, config: read, command: w.command,
 		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
 	}, nil
 }
@@ -103,25 +106,6 @@ func (w Workspace) Doing(command string) Workspace {
 func (w Workspace) WithoutHooks() Workspace {
 	w.withoutHooks = true
 	return w
-}
-
-// chooseHere does not wait for the network, except when the project is not here, as in the first use.
-func (w Workspace) chooseHere(label string) (string, error) {
-	chosen, err := w.chooseProject(label)
-	if _, isHeld := errors.AsType[gitstore.Held](err); err != nil && !isHeld {
-		return w.chooseRefreshed(label)
-	}
-	return chosen, err
-}
-
-func (w Workspace) chooseRefreshed(label string) (string, error) {
-	places := w.placesOf(label)
-	w.refresh(places)
-	chosen, err := w.chooseProject(label)
-	if _, none := errors.AsType[noProject](err); none && w.lookAgain(places) {
-		return w.chooseProject(label)
-	}
-	return chosen, err
 }
 
 func (w Workspace) read(label string, read func(records.Project, fs.FS) error) error {
@@ -188,6 +172,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 	}); err != nil {
 		return refusedForModel(err)
 	}
+	w.exchanges.wroteIn = chosen
 	return w.sendAnd(chosen, answer)
 }
 

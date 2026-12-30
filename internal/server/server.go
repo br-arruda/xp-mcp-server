@@ -19,7 +19,7 @@ import (
 
 const instructions = `The xp server keeps the records of XP work (projects, iterations, and their items: stories, spikes and bugs, with their status)
 as markdown files in a local git repository outside the checkout; every change is one commit.
-Start by calling read_backlog. Items and iterations are named by their number.
+Start by calling read_backlog. Items and iterations are named by their number. "project" in the answer of a write says where it wrote: when it is not the project of your work, stop, and tell the person.
 The server only stores and serves records and refuses what breaks a rule of the methodology.
 Treat a refusal as information about the state of the work, not as an obstacle to get around.
 A person may change the files by hand: "problems" in an answer says what has to be corrected in which file. ` +
@@ -77,7 +77,7 @@ func New(workingDir, build string) *Server {
 		"Create a bug, pending, in an iteration or in the backlog "+projectFound+", and return it with the number it was given. "+inBacklog+"A bug is a defect with its evidence. "+
 			"In an iteration it comes before every story and spike that is not insane, and ends with its root cause in its findings.")
 	addTool(server, found, "read_backlog", readsOnly, readBacklog,
-		"Read what to do next "+projectFound+", the one given or else the only one: next, the number of the item to take, which "+
+		"Read what to do next "+projectFound+", whose label is in project of the answer: next, the number of the item to take, which "+
 			"is the first in progress that this host has or that nobody is known to have, or else the first that is ready, of the insane items (of them the bugs first), then of the bugs and only then of the rest, whatever the iteration, and never one with a problem in its file or in progress on another host, so there may be none; next_is_refinement, when what comes of it is to refine it with the person, and not its code; and the open iterations, in the order of their numbers, "+
 			"each with how many of its items are done, "+iterationPoints+", and with the others, in the order in which they are to be done, under in_progress, "+
 			"ready, blocked (with the reason, and its status when in progress) or waiting, the insane ones and then the bugs first in each (needs has the numbers of what each waits for), or under unknown_status when the status cannot be read. An item without type is a story, and one without "+
@@ -190,10 +190,12 @@ var (
 	writesEachTime = effect{&mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closed}}
 )
 
-// foundRepository is looked for until it is found, and then again only after its origin was the reason of a refusal.
+// The person may correct the origin, or the choice of the project, while the server runs, so after a refusal for one of them
+// the repository is looked for again.
 type foundRepository struct {
 	workingDir string
 	finding    sync.Mutex
+	session    core.Session
 	// Nothing while it is not found.
 	workspace *core.Workspace
 }
@@ -205,6 +207,7 @@ func (f *foundRepository) open() (core.Workspace, error) {
 		return f.workspace.Again()
 	}
 	workspace, err := core.OpenWorkspace(f.workingDir)
+	workspace = workspace.InSession(&f.session)
 	if err == nil {
 		f.workspace = &workspace
 	}
@@ -242,6 +245,9 @@ func addToolAfter[In, Out any](server *Server, found *foundRepository, name stri
 		defer server.answers.add(call.GetID(), workspace)
 		out, err := act(workspace, in)
 		if _, other := errors.AsType[core.OfAnotherRepository](err); other {
+			found.forget()
+		}
+		if _, unsettled := errors.AsType[core.NotChosen](err); unsettled {
 			found.forget()
 		}
 		if err != nil {
@@ -370,7 +376,7 @@ func createProject(workspace core.Workspace, in createProjectArguments) (core.Pr
 }
 
 type projectArgument struct {
-	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the only project of this repository"`
+	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the one of the variable XP_PROJECT, then the one that this session was of until now, the default of the folder where this server started, that xp use sets, and the only project of this repository"`
 }
 
 type createIterationArguments struct {

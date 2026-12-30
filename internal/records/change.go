@@ -1,6 +1,7 @@
 package records
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -104,12 +105,7 @@ func (d *document) replace(first, end int, text string) {
 
 // It returns the place of the field among the nodes, or a negative number.
 func (d *document) find(name string) int {
-	for n := 0; n < len(d.fields.Content); n += 2 {
-		if d.fields.Content[n].Value == name {
-			return n
-		}
-	}
-	return -1
+	return indexOfName(d.fields, name)
 }
 
 // The empty lines and the comments before the next field are not part of this one, but a line that
@@ -128,13 +124,12 @@ func (d *document) endOf(n int) int {
 	if last.Tag != "!!null" && last.Line < end {
 		first = last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
 	}
-	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
-	if isBlock {
+	if isBlock(last) {
 		end = d.endOfBlock(last, parent, end)
 	}
 	for ; end > first; end-- {
 		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
-		if !isBlock {
+		if !isBlock(last) {
 			line = strings.TrimLeft(line, yamlSpaces)
 		}
 		if line != "" && line[0] != '#' {
@@ -197,7 +192,7 @@ func (d *document) setField(accepted schema, name string, value any) error {
 	f, _ := fieldNamed(accepted.fields, name)
 	n := d.find(name)
 	if f.fields != nil {
-		return d.setGroup(n, name, value)
+		return d.setGroup(n, f, value)
 	}
 	text := fmt.Sprint(value)
 	switch list := value.(type) {
@@ -234,7 +229,7 @@ func (d *document) commentBeside(n int, f field, end int) string {
 		return ""
 	}
 	line := d.lines[end-1]
-	if node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
+	if isBlock(node) {
 		line = d.lines[node.Line]
 	}
 	line = strings.TrimRight(line, "\r\n")
@@ -246,20 +241,120 @@ func (d *document) commentBeside(n int, f field, end int) string {
 	return line[len(before):]
 }
 
-func (d *document) setGroup(n int, name string, value any) error {
+func (d *document) setGroup(n int, f field, value any) error {
 	if !utf8.ValidString(fmt.Sprint(value)) {
-		return fmt.Errorf("a text of the field %q has bytes that are not UTF-8 text; give it in UTF-8", name)
-	}
-	written, err := yaml.Dump(map[string]any{name: value}, yaml.WithLineWidth(-1))
-	if err != nil {
-		return err
+		return fmt.Errorf("a text of the field %q has bytes that are not UTF-8 text; give it in UTF-8", f.name)
 	}
 	first, end := d.closing, d.closing
 	if n >= 0 {
 		first, end = d.fields.Content[n].Line, d.endOf(n)
 	}
+	written, err := yaml.Dump(map[string]any{f.name: value}, yaml.WithLineWidth(-1))
+	if err != nil {
+		return err
+	}
+	if n >= 0 {
+		if written, err = withComments(d.lines[first:end], f, written); err != nil {
+			return err
+		}
+	}
 	d.replace(first, end, withLineEnds(string(written), lineEnd(d.lines[0])))
 	return nil
+}
+
+// The lines of the old group are read by themselves, because YAML may also give it the comments around it, which stay in the
+// file, and with no empty line, because YAML loses some of the comments that are between them. A reference to what is above
+// cannot be read so: it is a problem that the new group corrects, and is no reason to refuse it.
+func withComments(old []string, f field, written []byte) ([]byte, error) {
+	var lines strings.Builder
+	for _, line := range old {
+		if text := strings.TrimRight(line, yamlSpaces); text != "" {
+			lines.WriteString(text + "\n")
+		}
+	}
+	was, broken := parseFields(lines.String())
+	if broken != nil {
+		return written, nil
+	}
+	var is yaml.Node
+	if err := yaml.Unmarshal(written, &is); err != nil {
+		return nil, err
+	}
+	group := is.Content[0]
+	keepComments(was.Content[0], was.Content[1], group.Content[0], group.Content[1], f)
+	return yaml.Dump(&is, yaml.WithLineWidth(-1))
+}
+
+func keepComments(oldKey, old, key, value *yaml.Node, f field) {
+	key.HeadComment = joinComments(key.HeadComment, oldKey.HeadComment)
+	key.FootComment = joinComments(oldKey.FootComment, old.FootComment)
+	if value.Kind != yaml.MappingNode {
+		keepCommentsOfValue(oldKey, old, key, value, f)
+		return
+	}
+	key.LineComment = cmp.Or(oldKey.LineComment, old.LineComment)
+	if old.Kind != yaml.MappingNode {
+		return
+	}
+	above, last := old.HeadComment, key
+	for n := 0; n+1 < len(old.Content); n += 2 {
+		oldName, oldValue := old.Content[n], old.Content[n+1]
+		at := indexOfName(value, oldName.Value)
+		if at < 0 {
+			above = joinComments(above, commentsApart(oldName), commentsApart(oldValue))
+			continue
+		}
+		last = value.Content[at]
+		last.HeadComment, above = above, ""
+		entry, _ := fieldNamed(f.fields, oldName.Value)
+		keepComments(oldName, oldValue, last, value.Content[at+1], entry)
+	}
+	last.FootComment = joinComments(last.FootComment, above)
+}
+
+func keepCommentsOfValue(oldKey, old, key, value *yaml.Node, f field) {
+	comment, between := commentOf(oldKey, old), oldKey.LineComment
+	if old.Tag == "!!null" {
+		between = ""
+	}
+	isText := f.correct == nil
+	switch {
+	case comment == "":
+	case isBlock(old), isBlock(value) && old.Style != 0:
+		between = joinComments(between, comment)
+	case !isText || old.Style != 0:
+		value.LineComment = comment
+		if isText && value.Style == 0 {
+			value.Style = yaml.SingleQuotedStyle
+		}
+	}
+	key.HeadComment = joinComments(key.HeadComment, between, old.HeadComment)
+}
+
+func isBlock(node *yaml.Node) bool {
+	return node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
+}
+
+func indexOfName(mapping *yaml.Node, name string) int {
+	for n := 0; n+1 < len(mapping.Content); n += 2 {
+		if mapping.Content[n].Value == name {
+			return n
+		}
+	}
+	return -1
+}
+
+// A comment beside a value goes away with it.
+func commentsApart(node *yaml.Node) string {
+	comments := []string{node.HeadComment}
+	for _, each := range node.Content {
+		comments = append(comments, commentsApart(each))
+	}
+	return joinComments(append(comments, node.FootComment)...)
+}
+
+func joinComments(comments ...string) string {
+	return strings.Join(slices.DeleteFunc(comments, func(comment string) bool { return comment == "" }), "\n")
 }
 
 func withLineEnds(text, end string) string {

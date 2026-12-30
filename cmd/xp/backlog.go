@@ -21,6 +21,7 @@ type column struct {
 }
 
 var columns = []column{
+	{projectColumn, func(item core.BacklogItem) string { return item.Project }, func(a, b core.BacklogItem) int { return strings.Compare(a.Project, b.Project) }},
 	{"number", func(item core.BacklogItem) string { return numberOf(item.ItemLine) }, byNumber},
 	{"type", func(item core.BacklogItem) string { return records.LetterOf(typeOf(item)) }, func(a, b core.BacklogItem) int {
 		return cmp.Compare(slices.Index(itemTypeWords, typeOf(a)), slices.Index(itemTypeWords, typeOf(b)))
@@ -122,12 +123,14 @@ func sortFlag(flags *flag.FlagSet, order *sortOrder, inWhat string) {
 }
 
 func columnNames() string {
-	names := make([]string, len(columns))
-	for n, c := range columns {
-		names[n] = c.name
+	var names []string
+	for _, c := range columns {
+		if c.name != projectColumn {
+			names = append(names, c.name)
+		}
 	}
 	last := len(names) - 1
-	return strings.Join(names[:last], ", ") + " or " + names[last]
+	return strings.Join(names[:last], ", ") + " or " + names[last] + "; with -" + everyFlag + ", also " + projectColumn
 }
 
 func (o sortOrder) sort(items []core.BacklogItem) {
@@ -218,12 +221,10 @@ func (o sortOrder) itemsOf(backlog core.Backlog) []core.BacklogItem {
 // The table has the items of every state together; JSON and YAML keep the states apart.
 func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeFilter, tags tagFilter) error {
 	out := printer{w: w}
-	out.printf("# Project %s\n%s", inline(backlog.Project), validationsLine(backlog.WaitingValidations))
+	out.printf("# %s\n%s", titleOfProject(backlog.Project), validationsLine(backlog.WaitingValidations, ""))
 	switch isFound := len(backlog.Iterations)+len(backlog.Unplanned) > 0; {
-	case !isFound && len(tags) > 0:
-		out.printf("\nThere is no open %s with the tags %s in this project.\n", cmp.Or(string(only), "item"), strings.Join(tags, ", "))
-	case !isFound && only != "":
-		out.printf("\nThere is no open %s in this project.\n", only)
+	case !isFound && (len(tags) > 0 || only != ""):
+		writeNothingOpen(&out, backlog.Project, only, tags)
 	case len(backlog.Iterations) == 0 && len(tags) == 0 && only == "":
 		out.printf("\nThere is no open iteration in this project.\n")
 	}
@@ -232,13 +233,10 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 	}
 	all := order.itemsOf(backlog)
 	isOneTable := len(order) > 0
-	shown := slices.DeleteFunc(slices.Clone(columns), func(c column) bool {
-		return c.name == iterationColumn && !isOneTable ||
-			c.name == tagsColumn && !withTags(all, func(item core.BacklogItem) core.ItemLine { return item.ItemLine })
-	})
+	shown := columnsFor(all, func(name string) bool { return name == projectColumn || name == iterationColumn && !isOneTable })
 	if isOneTable {
 		if len(all) == 0 && len(backlog.Iterations) > 0 {
-			out.printf("\nThere is no open item in this project.\n")
+			writeNothingOpen(&out, backlog.Project, "", nil)
 		}
 		writeTableOfItems(&out, shown, all)
 	} else {
@@ -250,6 +248,51 @@ func writeBacklog(w io.Writer, backlog core.Backlog, order sortOrder, only typeF
 		writeUnplanned(&out, shown, backlog)
 	}
 	writeProblems(&out, backlog.Problems)
+	return out.err
+}
+
+func writeNothingOpen(out *printer, project string, only typeFilter, tags tagFilter) {
+	with := ""
+	if len(tags) > 0 {
+		with = " with the tags " + strings.Join(tags, ", ")
+	}
+	out.printf("\nThere is no open %s%s %s.\n", cmp.Or(string(only), "item"), with, inProjects(project))
+}
+
+func columnsFor(items []core.BacklogItem, isLeftOut func(name string) bool) []column {
+	hasTags := withTags(items, func(item core.BacklogItem) core.ItemLine { return item.ItemLine })
+	return slices.DeleteFunc(slices.Clone(columns), func(c column) bool { return isLeftOut(c.name) || c.name == tagsColumn && !hasTags })
+}
+
+// An iteration is of one project, and so is what is next, so there is no table for each iteration, and only the JSON says
+// what is next.
+func writeEveryBacklog(w io.Writer, backlogs []core.Backlog, order sortOrder, only typeFilter, tags tagFilter) error {
+	out := printer{w: w}
+	validations := 0
+	var problems, cut []string
+	backlogs = slices.Clone(backlogs)
+	for n := range backlogs {
+		backlog := &backlogs[n]
+		validations += backlog.WaitingValidations
+		problems = append(problems, backlog.Problems...)
+		if len(order) > 0 {
+			continue
+		}
+		if backlog.CutUnplanned(""); backlog.UnplannedCut != "" {
+			cut = append(cut, fmt.Sprintf("Of project %s, %d items are in no iteration, and only the first %d are here; to see all, `xp list items -%s --iteration backlog`.",
+				inline(backlog.Project), backlog.UnplannedItems, len(backlog.Unplanned), everyFlag))
+		}
+	}
+	out.printf("# %s\n%s", titleOfProject(""), validationsLine(validations, " -"+everyFlag))
+	items := order.itemsOfEvery(backlogs)
+	if len(items) == 0 {
+		writeNothingOpen(&out, "", only, tags)
+	}
+	writeTableOfItems(&out, columnsFor(items, func(string) bool { return false }), items)
+	for _, sentence := range cut {
+		out.printf("\n%s\n", sentence)
+	}
+	writeProblems(&out, problems)
 	return out.err
 }
 

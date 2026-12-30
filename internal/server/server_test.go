@@ -102,11 +102,11 @@ func TestCreateStoryAndCreateSpikeCreatePendingItemsWithWhatWasGiven(t *testing.
 	}, &spike)
 
 	wantStory := core.Item{
-		Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
+		Project: "feature-a", Type: "story", Iteration: 1, Number: 2, Title: "Later", Status: "pending", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
 		AcceptanceCriteria: "- [ ] The story is created.", Points: 5, Origin: "Planning game", Path: story.Path, Version: story.Version,
 	}
 	wantSpike := core.Item{
-		Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
+		Project: "feature-a", Type: "spike", Iteration: 1, Number: 3, Title: "Driver", Status: "pending", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
 		Uncertainties: "Is it fast?", TimeBox: "2h", Origin: "Story 2", Path: spike.Path, Version: spike.Version,
 	}
 	if !reflect.DeepEqual(story, wantStory) || !reflect.DeepEqual(spike, wantSpike) || story.Version == "" {

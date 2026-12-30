@@ -20,6 +20,7 @@ type ItemMove struct {
 
 // Moved says where the items are now, in the order in which they were named.
 type Moved struct {
+	Project string `json:"project"`
 	// Nothing in the backlog.
 	Iteration int         `json:"iteration,omitempty"`
 	Moved     []MovedItem `json:"moved"`
@@ -58,7 +59,7 @@ func (w Workspace) MoveItems(move ItemMove) (moved Moved, err error) {
 		if err != nil {
 			return err
 		}
-		moved = Moved{Iteration: now.ofIteration(place)}
+		moved = Moved{Project: project.Label, Iteration: now.ofIteration(place)}
 		for _, held := range given {
 			item, err := w.answerNow(project, now, ItemName{Number: strconv.Itoa(held.Number), Type: held.Type})
 			if err != nil {

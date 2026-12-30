@@ -23,6 +23,8 @@ const usage = `usage: %[1]s <verb> [type] [flags] <number>
 
 The verb comes first, then the type of record. For a story, a spike or a bug the type may be left out,
 because one number names one story, spike or bug in the whole project: 66, or S066 as its file is named.
+The project of a command is the one of -p or --project, or else the one of the variable XP_PROJECT, the default of the folder, that use sets,
+or the only one of the repository.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties, --tag and --program.
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
@@ -61,6 +63,7 @@ projects, iterations and items, and a search, with csv or tsv.
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
   recover [story|spike|bug]              bring a deleted story, spike or bug back with the status it had
   sync                                   send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
+  use                                    say which project the commands in this folder are of, and why; with the label of one, make it the default of the folder, on this machine
   setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; ask about the programs that xp calls and that were not confirmed on this machine; complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
@@ -105,6 +108,7 @@ var subcommands = map[string]subcommand{
 	"recover": recoverItem,
 	"sync":    syncRecords,
 	"setup":   setUpTheMachine,
+	"use":     useProject,
 }
 
 func main() {
@@ -285,7 +289,7 @@ func calledFrom() (string, error) {
 
 func printBacklog(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("backlog", flag.ContinueOnError)
-	project := projectFlag(flags)
+	from := sourceFlags(flags)
 	output := outputFlagOfAList(flags)
 	var order sortOrder
 	sortFlag(flags, &order, "in one table of all the open iterations and the backlog, in place of the order in which it is to be done; JSON and YAML stay by iteration and state, and are sorted inside each")
@@ -293,25 +297,40 @@ func printBacklog(args []string, stdout io.Writer) error {
 	flags.Var(&only, "type", "only the ones of this `type`: story, spike or bug, or its letter in the column TYPE, S, K or B; in JSON and YAML, next is of the whole project")
 	var tags tagFilter
 	tagFlag(flags, &tags)
-	if err := parse(flags, args); err != nil {
+	if err := errors.Join(parse(flags, args), from.check(), from.checkSort(order)); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	backlog, err := workspace.ReadBacklog(*project)
+	read := func(label string) (core.Backlog, error) {
+		backlog, err := workspace.ReadBacklog(label)
+		only.apply(&backlog)
+		tags.apply(&backlog)
+		backlog.UnplannedItems = len(backlog.Unplanned)
+		order.sort(backlog.Unplanned)
+		for _, iteration := range backlog.Iterations {
+			for _, state := range iteration.Groups() {
+				order.sort(*state)
+			}
+		}
+		return backlog, err
+	}
+	if *from.every {
+		every, err := readEvery(workspace, read)
+		if err != nil {
+			return err
+		}
+		var problems []string
+		for _, backlog := range every.Projects {
+			problems = append(problems, backlog.Problems...)
+		}
+		return writeList(stdout, *output, every, sheetOfEveryBacklog(every.Projects, order), problems, inMarkdown(stdout, func(w io.Writer) error { return writeEveryBacklog(w, every.Projects, order, only, tags) }))
+	}
+	backlog, err := read(*from.project)
 	if err != nil {
 		return err
-	}
-	only.apply(&backlog)
-	tags.apply(&backlog)
-	backlog.UnplannedItems = len(backlog.Unplanned)
-	order.sort(backlog.Unplanned)
-	for _, iteration := range backlog.Iterations {
-		for _, state := range iteration.Groups() {
-			order.sort(*state)
-		}
 	}
 	return writeList(stdout, *output, backlog, sheetOfBacklog(backlog, order), backlog.Problems, inMarkdown(stdout, func(w io.Writer) error { return writeBacklog(w, backlog, order, only, tags) }))
 }
@@ -460,7 +479,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	if positional[1] == inProgress && workspace.LostStart(item) {
-		return errors.Join(writeRecord(stdout, *output, item, func() error { return nil }), errStartLost)
+		return errors.Join(writeRecord(stdout, *output, item, nil), errStartLost)
 	}
 	more := ""
 	if *code != "" {
@@ -525,7 +544,15 @@ const (
 )
 
 func projectFlag(flags *flag.FlagSet) *string {
-	return flags.String("project", "", "label of the project")
+	return projectFlagSaying(flags, "label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder, that xp use sets, and then the only one")
+}
+
+const shortOfProject = "p"
+
+func projectFlagSaying(flags *flag.FlagSet, usage string) *string {
+	project := flags.String("project", "", usage)
+	flags.StringVar(project, shortOfProject, "", "the same as --project")
+	return project
 }
 
 func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
@@ -543,6 +570,9 @@ func parseFlags(flags *flag.FlagSet, args []string, arguments []string) error {
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return help{flags: flags, arguments: arguments}
+	}
+	if err != nil && err.Error() == "flag provided but not defined: -"+everyFlag {
+		return invalidValue{"-" + everyFlag + " shows every project, and only backlog, search and the lists of iterations, items, stories, spikes, bugs, criteria and documents take it; xp list projects has them all"}
 	}
 	// The package flag tells one error from another only by the text.
 	if err != nil && strings.HasPrefix(err.Error(), "invalid ") {
@@ -565,12 +595,16 @@ func givenTwice(flags *flag.FlagSet, args []string) (name string) {
 	again := flag.NewFlagSet("", flag.ContinueOnError)
 	again.SetOutput(io.Discard)
 	flags.VisitAll(func(each *flag.Flag) {
+		given := each.Name
+		if given == shortOfProject {
+			given = projectType
+		}
 		note := func(string) error {
-			if seen[each.Name] && !slices.Contains(repeatableFlags, each.Name) {
-				name = each.Name
+			if seen[given] && !slices.Contains(repeatableFlags, given) {
+				name = given
 				return errors.New("given twice")
 			}
-			seen[each.Name] = true
+			seen[given] = true
 			return nil
 		}
 		if yesOrNo, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && yesOrNo.IsBoolFlag() {

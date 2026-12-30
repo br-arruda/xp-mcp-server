@@ -358,3 +358,16 @@ func TestARecordWhoseNameIsWrongIsPointedAtWhenItIsNotFound(t *testing.T) {
 		t.Errorf("problems = %v, want the name to correct", problems)
 	}
 }
+
+func TestTheVersionOfAnItemDoesNotCountItsProject(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Same")
+	was := readItem(t, workspace, "1")
+
+	renameByHand(t, "sample", "renamed")
+	now := readItem(t, workspace, "1")
+
+	if was.Project != "sample" || now.Project != "renamed" || was.Version != now.Version {
+		t.Errorf("the versions are %q in %q and %q in %q, want one version", was.Version, was.Project, now.Version, now.Project)
+	}
+}

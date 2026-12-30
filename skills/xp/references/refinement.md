@@ -1,40 +1,31 @@
 # Refinement
 
-Turns an idea, a problem, a vague request or an item with `needs_refinement` into something ready to plan. It does not break into tasks, prioritize or write code. The item stays `pending`: its refinement is not a start. A small change asks for a refinement of a few lines; do not turn this into a ceremony.
+Turns an idea, a problem, a vague request or an item with `needs_refinement` into something ready to plan. You do the thinking; the user gets what you found and a path to accept or oppose. It does not break into tasks, prioritize or write code. The item stays `pending`: its refinement is not a start. A small change asks for the same steps in a few lines.
 
-When the idea still admits more than one path, align the direction with the user first, in rounds of numbered proposals with alternatives, and refine from what was decided there.
+## 1. Investigate, with no question
 
-## Questions (only what is missing, one at a time)
+Find the problem and its benefit, for whom and why now; what is in and out of the scope; the acceptance, in concrete scenarios in the language of the business; the constraints and the dependencies. Look in:
 
-1. **Problem and benefit:** what it solves, for whom, and why now.
-2. **Scope:** what is in and what is out.
-3. **Acceptance:** concrete scenarios in the language of the business ("given..., when..., then..." if it helps).
-4. **Constraints and dependencies:** other stories, systems, data, deadlines.
-5. **Open decisions:** what still has to be chosen.
+- the code that it touches, the vision, the contract and the decisions;
+- other items on the subject: `search_items` with `status: all`;
+- the documentation of what is used;
+- a spike ([spike.md](spike.md)), when only an experiment answers ("Signs of a spike" in [SKILL.md](../SKILL.md)). Create it in the open iteration, set its time box, tell the user and run it; with no iteration open, tell the user that it needs one. Ask before a spike that costs money or acts on something shared with others.
 
-Check the alignment with the vision; point out a contradiction, and the user decides.
+## 2. Write it in the item
 
-## Open decisions
+Do it before you ask, so that the decision does not depend on the conversation. An idea that is no item yet becomes one now, in no iteration, with `needs_refinement` and the words of the user in `origin`. An item that waits for a spike gets it in `depends_on`, and keeps `needs_refinement`. With `change_text`, add the section `## Investigation`, named in the language of the records: what you found, with its sources, what was left unchecked, and each open decision as below. Write no acceptance yet.
 
-Classify each one:
+## 3. Bring the open decisions
 
-| Type | Sign | Path |
-|---|---|---|
-| The user's choice | Preference, product, priority, acceptable cost | Ask; recommend when there is ground for it |
-| Answered by documentation | A documented use or limit of a library, an API or a tool | Read the documentation before concluding |
-| Needs an experiment | The "Signs of a spike" in [SKILL.md](../SKILL.md) | A spike ([spike.md](spike.md)), with its uncertainties and time box agreed here |
+Bring them together, those that change others first. Each has its alternatives, what each costs, and the one you recommend, with the reason. So does what only the user knows, as a preference, a priority or an acceptable cost: suggest the answer. Never ask a question with no alternatives. Where only one path stands, state it with its reason. Point out what contradicts the vision. A decision that does not affect the first stories may be **postponed explicitly**.
 
-A decision that does not affect the first stories may be **postponed explicitly**; say that it was postponed.
+Show also, in short, the scope and the acceptance that they lead to.
 
-## Ready for planning
+## 4. After the yes of the user
 
-It is ready when the answers above are agreed, the acceptance can be verified, and each open decision is solved, explicitly postponed, or answered by a spike.
+It is ready when the acceptance can be verified and each decision is solved or postponed. Only then:
 
-Show the proposal in short, and write it only after the yes of the user:
-
-- **An item** is refined in itself, and keeps its number: with `change_item`, write in it what was agreed (`acceptance_criteria`; of a spike, `uncertainties` and `time_box`; of a bug, `evidence`) and set `needs_refinement` to false. In an iteration it may then start, so agree on its points too ("Stories" in [planning-game.md](planning-game.md)).
+- **The item** keeps its number. With `change_item`, write what was agreed (`acceptance_criteria`; of a spike, `uncertainties` and `time_box`; of a bug, `evidence`), the choices in `decisions`, and set `needs_refinement` to false. In an iteration it may then start, so agree on its points too ("Stories" in [planning-game.md](planning-game.md)).
 - **An item that becomes several** is broken as "Breaking an iteration or an item" there says.
-- **An idea that is no item yet** becomes its stories in the planning game, or now, in no iteration, when no planning follows.
-- **A spike that it needs** is created and run as [spike.md](spike.md) says. An item that waits for it keeps `needs_refinement` and gets the spike in `depends_on`.
 
-A technical decision taken here is recorded ([decisions.md](decisions.md)). Then go on to the planning game, if there is something to plan.
+A technical decision is recorded ([decisions.md](decisions.md)). Then comes the planning game, if there is something to plan.

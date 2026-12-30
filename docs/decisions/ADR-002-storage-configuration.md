@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 
-**Status:** Accepted — extends ADR-001. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-001. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -24,18 +24,24 @@ The question is: **where is it written where each thing lives?**
 
 There are two configurations, told apart by whom the answer belongs to.
 
-**Of the machine:** `~/.config/xp/config.toml`, which the user writes. It says where the records are and what their remote is, for all the projects or for one, and which editor xp opens. Without it, the records are in `~/.local/share/xp` and go nowhere. xp writes in this file only what the user answered to it: the programs that they confirmed (ADR-014) and whether they accepted the hooks, the checks of what enters the records (ADR-012). The places are the same on every system, Windows too, so that one explanation serves all. It is in TOML because it is short, written by hand and takes comments.
+**Of the machine:** `~/.config/xp/config.toml`, which the user writes. It says where the records are and what their remote is, for all the projects or for one, which editor xp opens, and in which folder it makes the ones of the projects that are created outside a checkout (ADR-007), `~/work` unless the file says another. Without it, the records are in `~/.local/share/xp` and go nowhere. xp writes in this file only what the user answered to it: the programs that they confirmed (ADR-014) and whether they accepted the hooks, the checks of what enters the records (ADR-012). The places are the same on every system, Windows too, so that one explanation serves all. It is in TOML because it is short, written by hand and takes comments.
 
-**Of the project:** the `project.md` among the records, so every machine has the same. It says where each artifact lives (the document of the project, the decisions, the contract, the code of the spikes): in a folder of the repository of the code, or `local`, beside the records. A repository that accepts nothing has all of them `local`, with no rule apart for that case. It is read and changed through xp, which keeps and answers these places, and leaves what is in them to who writes it.
+**Of the project:** the `project.md` among the records, so every machine has the same. It says where each artifact lives (the document of the project, the decisions, the contract, the code of the spikes): in a folder of the repository of the code, or `local`, beside the records. A repository that accepts nothing has all of them `local`, with no rule apart for that case. It is read and changed through xp, which keeps and answers these places, and leaves what is in them to who writes it. The same file has the list of the repositories of code of the project (ADR-007), since that is true on every machine.
+
+**With no repository of code, or with several.** A project with none has every artifact `local`, for there is nowhere else, and xp refuses `repository` for it. In a project with several, the settings name the repository where its documents live: the document of the project, the decisions and the contract. xp infers it from where they are today, asks the person to confirm, and keeps the answer. It never takes the first of the list, whose order nobody chose for that and which may change with nobody thinking of the documents. They are not copied to the other repositories, for two copies of a rule end up different.
 
 **What is wrong is said, and never guessed.** A file with a mistake is refused, with what is wrong in it. xp does not fall back to the usual place, for it would write the records where the user does not look for them.
 
 ## Consequences
 
+- On 2026-12-29 the two configurations are built, and what is said here of a project with no repository of code, or with several, is not. Until it is, a project is inside one repository, its artifacts are there or `local`, the settings name no repository for the documents, and in a folder outside a checkout a command about a project is refused (ADR-007).
 - A new machine needs its own file when its records are not in the usual place, or have a remote.
 - Changing a place moves no file: what is in the old one is no longer seen until the user moves it. xp says so when it is a place of the project, and not when it is the folder of the records in the file of the machine.
 - The variable `XDG_CONFIG_HOME` moves the folder where the file of the machine is looked for. Codex does not hand it to the server of xp, the process that an AI assistant starts to call it (ADR-003), so where that variable is set the server and the command line may read different files.
+- An assistant that works in two repositories reads two contracts.
+- When the repository that has the documents leaves the list of the project, xp says it, and moves nothing. The settings go on naming it until the person names another.
 - Of the artifacts kept `local`, xp commits only the code of the spikes, together with the records. The others are for the user to commit.
+- The code of a second repository follows the rules of that repository, and the ones of the project hold for how the work is recorded. xp does nothing to make an assistant follow them: it trusts what that repository shows to anyone who works there, its `README.md`, its `AGENTS.md` or `CLAUDE.md`, and its contract when it uses xp. A repository that does not use xp, as a public one or one of a company, has no more than that to give, so a notice of xp would not be whole either. It comes from the test of ADR-001: someone with only that clone has to find there what they must not break.
 
 ## Revisions
 
@@ -43,3 +49,4 @@ There are two configurations, told apart by whom the answer belongs to.
 - **2026-12-16:** the file of the machine says where the records are and their remote, and the settings of a project are among its records.
 - **2026-12-17 and 2026-12-21:** the answer about the hooks, and the editor, in the file of the machine.
 - **2026-12-23:** the text is led by the question that it answers; what was said of the issues of GitHub went to ADR-004.
+- **2026-12-29:** where the documents are when a project has no repository of code, or several, and which ones an assistant follows in each. On the same day the owner decided that the settings name the repository of the documents, which before was the first of the list, and that xp does nothing to make an assistant follow the rules of a second repository.

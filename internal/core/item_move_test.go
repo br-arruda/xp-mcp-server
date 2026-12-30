@@ -42,6 +42,7 @@ func TestManyItemsMoveTogetherInOneCommit(t *testing.T) {
 	moved, err := workspace.MoveItems(core.ItemMove{Iteration: "2", Numbers: []string{"4", "1", "3", "2", "1"}})
 
 	want := core.Moved{
+		Project:      "sample",
 		Iteration:    2,
 		Moved:        []core.MovedItem{{Number: 4, Type: "story", Title: "d"}, {Number: 1, Type: "story", Title: "a", FromIteration: 1}, {Number: 2, Type: "spike", Title: "b", FromIteration: 1}},
 		AlreadyThere: []core.MovedItem{{Number: 3, Type: "story", Title: "c", Problems: toCorrect}},

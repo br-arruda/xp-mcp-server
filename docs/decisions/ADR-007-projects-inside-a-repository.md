@@ -1,39 +1,82 @@
-# ADR-007 — Projects inside a repository
+# ADR-007 — A project and the repositories of code
 
 **Date:** 2026-12-13
 
-**Status:** Accepted — extends ADR-004 and ADR-006. Last revised on 2026-12-25 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004 and ADR-006. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
-xp finds the records of the work by the repository of the code (ADR-006), and at first took the repository and the project for the same thing. They are not. A repository may hold several products, whose backlogs would mix, and in any repository one initiative ends and another begins. The owner defined a project as an initiative with a life cycle, and asked for the ones of a repository to be kept apart. Several AI assistants may be at work in the same repository at once, each in its own project.
+xp keeps the records of the work, its iterations, stories, spikes and bugs, apart from the code (ADR-001). At first it took the repository of code and the project for the same thing. They are not. A repository may hold several products, whose backlogs would mix, and in any repository one initiative ends and another begins. So the owner defined a project as an initiative with a life cycle, and a repository came to have as many as it needs. The rest showed in use. The support tickets of a team are a project with no code, and an empty repository had to be created only for xp to accept it. An initiative that changes an application and the infrastructure under it touches two repositories, and xp knew one. And with two projects in a repository each command had to name one, however many times the same person or AI assistant had said it before.
 
-The question is: **what tells the projects of one repository apart?**
+Several assistants may be at work at once, in the same folder or in several worktrees, each in its own project. An assistant reaches xp through its server, which it starts once for each session. To write in the wrong backlog is worse than to be asked.
+
+The question is: **what ties a project to the repositories of code, so that a command knows which project it is about?**
 
 ## Alternatives considered
 
-**A mark in each record,** with all the projects of the repository together. There is one backlog, and only what is shown would be separate. Rejected by the owner, who wanted them physically apart.
+**A repository is a project.** The folder where one is tells everything, and nobody names anything. It was the first model. Rejected: the backlogs of two products in one repository would mix.
 
-**The place where one works,** a subfolder or a worktree. Nobody has to say anything. Rejected: the assistant may enter the worktree after it has started the server of xp, which then does not see the change (ADR-006), and two projects may share one worktree. It may still come as a shortcut.
+**One backlog for each repository, with a mark in each record.** Only what is shown would be separate. Rejected by the owner, who wanted the projects physically apart. It also leaves without a place the work that has no repository.
 
-**A current project, kept by xp and changed by a command.** One says it once. Rejected: two assistants in two projects of the same repository would change each other's. A list of the projects, in a small file of the repository of the code, was rejected for a like reason: it would be one file in which every project writes.
+**A project lives inside one repository,** and its name is said in each command when the repository has more than one. It was the model until 2026-12-29. A command depends neither on where one is nor on what another did before. It lost because a project with no code needs a repository made up for it, one that touches two has to choose, and the name is repeated for ever.
 
-**A name, said when it is needed.** Each project has a folder of its own among the records, and its name goes in the command. **Chosen,** because it depends neither on where one is nor on what another did before.
+**The place where one works says the project,** a subfolder or a worktree. Nobody has to say anything. It was rejected at first because the server of xp starts once, in the folder of the session, and does not see that the assistant went into another worktree afterwards (ADR-006), and because two projects may share one worktree. It is not the answer by itself, but no longer has to be left out: the place now gives only a default, which the variable of the session or the name in a call goes over. The server still reads it once, so for a session that changes worktree the project stays the one of where it started. That is right when an assistant works for one project in many worktrees, and in the other cases the call names the project, and the answer of each write says which one it was.
+
+**A current project, one for the repository, kept by xp and changed by a command.** One says it once. Rejected, and still so: two assistants in two projects of the same repository would change each other's. That reason does not hold for a value kept for each folder, with a variable for each session over it.
+
+**A project stands by itself, and says which repositories it touches:** none, one or several. The command gets the project from whoever chose it, once for each folder or for each session. **Chosen,** because it is the only one in which all three cases are the same case, and the folder still tells the project when there is only one.
 
 ## Decision
 
-A project is a folder with its own label, its own numbers and its own settings, `<organization>/<repository>/<project>/`. The projects that exist are the folders that are there, so there is no list to keep.
+**A project is a folder among the records,** with its own label, its own numbers, its own settings and a list of the repositories of code that it touches, which may be empty. The projects that exist are the folders that are there, so there is no list of them to keep. A project that is created in a checkout, the folder of a repository of code on the machine, has that repository in its list.
 
-**The label is asked only when there is a doubt.** With one project in the repository, it is that one. With more than one, a command that names none is refused, and the refusal lists them. xp never picks one by itself, because writing in the wrong backlog is worse than asking.
+**The label of a new project is unique in all the records.** xp refuses one that another project of the same repository of records has, whatever the repository of code. Until now it was unique only inside a repository of code. But a project is named from any folder, and cited from any other project (ADR-022), so a label that two have would not say which.
 
-**A project sees only its own records.** No command shows two at once. Its settings, such as the folder of its architecture decisions and the language of its records, are its own too, though two projects may point to the same folder of decisions.
+**The folder of a project is `projects/<project>/`,** whether it has repositories or not (ADR-004). The repositories are in its list, and nothing in the path says them, so the folder does not move when one enters or leaves.
+
+**The list of repositories is in the settings of the project,** the file `project.md` in its folder. Each is written with its host, as `git.example.com/acme/shop`. The file had a field for one repository, which becomes a list of one in the passage to the new places. When xp is called in a checkout, it looks in these lists for the projects of that repository; kept only in the items, they would ask for the reading of every item. The order of the list means nothing: which repository has the documents of the project is said apart, in the same settings (ADR-002).
+
+**A project created outside a checkout gets a folder to work in.** xp makes `~/work/<project>/`, or the same under another folder that the configuration of the machine says (ADR-002), starts there a repository of git with a `README.md` that names the project, and sets the project as the default of that folder. So creating it is the same command as for any other, with no flag and no flow apart, and the person has at once a place to start an assistant. That repository has no `origin`, so the list of the project stays empty. The folder is of that machine: on another one, the person runs `xp use <project>` in any folder.
+
+**An item says which repositories it touches,** in a field, and xp fills it, so that nobody has to remember. To start an item is to mark it as in progress, saying the worktree and the branch; xp creates no worktree. The repository where the work starts is added to the item with them, and the server keeps it only when the call says it or git confirms it (ADR-006). Before that xp writes what it can infer: the only repository of the project, or the one of the checkout where the item was created. When it can infer none, the field stays empty until the item starts or somebody fills it. A repository that an item has and its project does not is accepted: xp says so, and leaves the list of the project as it is, because in the list it would make this project one more to choose from in that repository. The form that creates an item at a terminal offers the repositories of the project to choose from, as it does with the tags.
+
+### Which project a command is about
+
+**The project is said once, and what was said closest to the command wins.** xp takes the first of these that there is:
+
+1. the project named in the command, with `-p` or `--project`, or in the call to the server;
+2. the one in the variable `XP_PROJECT`;
+3. the default of the folder;
+4. the only project of the repository, when a single one has it in its list.
+
+With none, the command is refused and the refusal says how to choose, with the projects of that repository when there are several, and where no repository tells any, with all that are not reserved (ADR-022). xp never picks one by itself. Outside a checkout there is no fourth: the only project there is, or the only one with no repository, is not taken either. A default or a variable that names a project that does not exist is refused too, with what to run, and xp does not go on to the next of the list.
+
+**A project may be named from any folder, also to write in it,** by `-p`, by the variable or by the default, whatever repositories it has. A name is a choice and not a guess. To accept it only in a checkout of the project would not protect more, since the answer of each write already says where it wrote.
+
+**The default is of a folder.** `xp use shop` keeps it on the machine, in `~/.local/state/xp/defaults/`, one file for each folder, and writes nothing in the repository of the code. `xp use` alone says which project it is and why, and `xp use --clear` takes the default away. In a checkout the folder is its top, so that each worktree has a default of its own, and all that is below follows it. Outside a checkout the default is of that folder alone, and not of the ones below. `XDG_STATE_HOME`, the variable by which a user moves the folder where programs keep their state, is not followed: Codex does not hand it to the server, which would then be in another project than the command line in the same folder.
+
+**A default is of the checkout that was in the folder, and not of another that took its place.** Folders are used again, and most of all those of worktrees, each time for another work. A default that passed to the next one would be a choice that nobody made for it. The default of a worktree is of that worktree alone, told by the second in which git made it. In a clone git leaves nothing that tells it from another one, so its default is of the folder and of the repository, the organization and the name that its `origin` has, and another clone of the same repository in the same place has it too. Where there is no `origin`, as in the folder that xp makes, it is of the folder alone. When what is in the folder is not that, when a clone is where a worktree was or the opposite, or when the file does not say what the default is of, xp refuses it, until the project is chosen again or the default is cleared.
+
+**Two assistants do not change each other's.** A default does not cross from one worktree to another, and two assistants in the same folder are told apart by the variable, which each process has for itself.
+
+**The server follows the same order, and a session stays in its project.** The variable and the folder are the ones that it started with (ADR-006). The first call that names no project, and for which this order finds one, settles the one of the session. The next ones go to it, also when somebody sets another default or creates a second project meanwhile, since an assistant in the middle of its work would not see that it had passed to another backlog. A call that names a project is of that one, and changes nothing for the others; in a project that is not the one of the session, the server only reads or leaves a new item in the backlog (ADR-022). While no project is settled, the server looks at the default again after each refusal for lack of one, so that `xp use` is enough and nobody has to start the assistant again. The answer of each write says in which project it was, so that a wrong one is seen at once.
+
+**A command writes in one project.** `-A` shows all the projects, in the backlog, in the lists and in the search, with a column of the project, whatever the variable and the default say, and a command that writes refuses it. As long as a project is inside one repository, all of them are the ones of the repository where the command runs. One command writes in more than one: `xp edit themes --to-tags`, which makes tags of the themes that an earlier xp gave to the items. With no project named it goes over every project of the repository, also with a variable or a default, because what it corrects is in all of them. What an assistant may do outside its own project is in ADR-022.
 
 ## Consequences
 
-- With a second project in the repository, every command and every call about the records of one of them needs the label.
+- One who works in a single repository with a single project notices nothing.
+- To give a project a second repository makes it one more of the projects of that repository. If another was the only one there, its commands now need a default, a variable or a name.
+- An assistant may not hand its variables to the server, or may start it in another folder than the one of the session. The project is then the default of where the server started, and only the project named in each answer shows it.
+- A folder that is removed leaves its default behind. A worktree created again at the same path is refused until somebody says its project, though it may be for the same one. Another clone of the same repository there gets the default, though it may be for another project.
+- A clone whose `origin` comes to name another repository, as after the repository is renamed, has its default refused once, until the project is said again.
 - A label is the name of a folder and a word of the command line, so it cannot be a name that Windows refuses, nor a word that the commands already use, such as `show`, which would then mean two things (ADR-009).
-- The records are in a git repository of their own, which may hold the projects of many repositories of code. All of them share its history, its remote and its lock, beside which each project has one of its own (ADR-008). A project that needs its own gets another folder for its records, named in the configuration file of the machine (ADR-002).
-- Two things were decided with this and are not built: closing a project, and letting one project read the records of another, where the user has authorized it. Until then a finished project still counts as one more.
+- The settings of a project, such as the language of its records, are its own, though two projects may point to the same folder of decisions.
+- The records are in a git repository of their own, which may hold projects of many repositories of code, and of none. All of them share its history, its remote and its lock, beside which each project has one of its own (ADR-008). A project that needs its own gets another folder for its records, named in the configuration file of the machine (ADR-002).
+- The rule of the [contract](../contract.md) that refused whenever there was more than one project and no label was given has now this order, and refuses only when the variable and the default say nothing either.
+- The lists of repositories, in a project and in an item, are new fields, which an older xp would take for a mistake. So they raise the model of the records, the number that says what they may hold (ADR-021). The default project changes nothing in the records.
+- On 2026-12-29 only the choice of the project is built: `xp use`, the variable, `-p` and `-A`. Until the rest is, a project is still inside the one repository that its folder is named after, is named only from a checkout of it, and has a label that is unique only there. The server changes any project that a call names. In a folder with no repository a command about a project is refused, `xp use` too, whatever names the project. The order of what is missing is the new places of the files (ADR-004), the projects with no repository, and then the ones with several.
+- To close a project was decided and is not built. Until then a finished project still counts as one more.
 
 ## Revisions
 
@@ -41,3 +84,4 @@ A project is a folder with its own label, its own numbers and its own settings, 
 - **2026-12-22:** a label is a name that Windows can have.
 - **2026-12-23:** the text is led by the question that it answers.
 - **2026-12-25:** each project has a lock of its own, beside the one that all share.
+- **2026-12-29:** another title and another question. A project stands by itself and has no repository, one or several; before, it was inside one. A command gets its project also from a default of the folder or from a variable, and one may show all the projects. A default is of the checkout that was in the folder, and a session of the server stays in the project that it first had. The owner also decided, of what was left open, that a project is named from any folder, that the label of a new one is unique in all the records, what holds outside a checkout, and that an item may have a repository that its project does not. Then also the rest: every project is in `projects/<project>/`, the ones that share a label are renamed before the passage, and one created outside a checkout gets a folder to work in. That a project may be read from another, which was decided at first and not built, went to ADR-022.

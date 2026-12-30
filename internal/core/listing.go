@@ -81,8 +81,9 @@ func (i *BacklogIteration) add(item BacklogItem) {
 
 // ItemLine is what every list has of an item.
 type ItemLine struct {
-	Number int    `json:"number"`
-	Title  string `json:"title,omitempty"`
+	Project string `json:"-"`
+	Number  int    `json:"number"`
+	Title   string `json:"title,omitempty"`
 	// Only of an open item, and apart from the title, which has it before it only in words.
 	NeedsRefinement bool `json:"needs_refinement,omitempty"`
 	// What an open item depends on and is not done.
@@ -324,7 +325,7 @@ func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
 		for _, held := range project.Iterations {
 			if (filter.Status == "" || held.Status == filter.Status) && filter.Created.have(held.CreatedAt) && filter.Closed.have(held.ClosedAt) {
 				iterations.Iterations = append(iterations.Iterations, ListedIteration{
-					Iteration: w.answerIteration(held), IterationPoints: pointsOf(held), PendingItems: itemsIn(held, statusPending),
+					Iteration: w.answerIteration("", held), IterationPoints: pointsOf(held), PendingItems: itemsIn(held, statusPending),
 					InProgressItems: itemsIn(held, statusInProgress), DoneItems: itemsIn(held, statusDone),
 					DiscardedItems: itemsIn(held, statusDiscarded),
 					StartedItems:   plan.count(held, statusInProgress), ReadyItems: plan.count(held, stateReady),
@@ -338,7 +339,6 @@ func (w Workspace) ReadIterations(filter IterationFilter) (Iterations, error) {
 }
 
 type WholeIteration struct {
-	Project string `json:"project"`
 	Iteration
 	IterationPoints
 	Items []ListedItem `json:"items"`
@@ -369,7 +369,7 @@ func (w Workspace) ReadIteration(project, given, only string) (WholeIteration, e
 		if err != nil {
 			return err
 		}
-		whole.Project, whole.Iteration, whole.IterationPoints = project.Label, w.answerIteration(held), pointsOf(held)
+		whole.Iteration, whole.IterationPoints = w.answerIteration(project.Label, held), pointsOf(held)
 		plan := planOf(project)
 		if whole.Items, err = w.list(project, plan.inOrder(held.Items), only); err != nil {
 			return err

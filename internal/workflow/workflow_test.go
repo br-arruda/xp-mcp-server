@@ -22,8 +22,12 @@ type workflow struct {
 		Outputs     map[string]string
 		Permissions map[string]string
 		Steps       []struct {
-			Name, If, Run, Uses string
-			With                map[string]any
+			ID, Name, If    string
+			Run, Uses       string
+			Env             map[string]string
+			With            map[string]any
+			ContinueOnError bool `yaml:"continue-on-error"`
+			Limit           int  `yaml:"timeout-minutes"`
 		}
 	}
 }

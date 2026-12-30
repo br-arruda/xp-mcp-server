@@ -219,7 +219,7 @@ func TestTheBacklogIsSortedByTheColumnsGivenByWhatTheyMeanAndThenByNumber(t *tes
 	}
 	for _, given := range []string{"kind", "status,", ""} {
 		var order sortOrder
-		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, type, iteration, priority, status, estimate, created, title, needs or tags") {
+		if err := order.Set(given); err == nil || !strings.Contains(err.Error(), "use number, type, iteration, priority, status, estimate, created, title, needs or tags; with -A, also project") {
 			t.Errorf("sorting by %q error = %v, want the accepted names", given, err)
 		}
 	}

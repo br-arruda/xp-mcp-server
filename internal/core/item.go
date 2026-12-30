@@ -17,8 +17,9 @@ const StoryPointScale = "1, 2, 3, 5, 8, 13 or 21"
 var StoryPoints = []int{1, 2, 3, 5, 8, 13, 21}
 
 type Item struct {
-	Number int    `json:"number"`
-	Type   string `json:"type"`
+	Project string `json:"project,omitempty"`
+	Number  int    `json:"number"`
+	Type    string `json:"type"`
 	// Nothing in the backlog, and so in every answer.
 	Iteration int    `json:"iteration,omitempty"`
 	Title     string `json:"title"`
@@ -66,8 +67,6 @@ type Item struct {
 	// Only the answer to its creation in the backlog has it, for who asked for no iteration.
 	ToPlan string `json:"to_plan,omitempty"`
 
-	// The label of the project, which the answers do not say of each item.
-	Project  string   `json:"-"`
 	Path     string   `json:"path"`
 	Problems []string `json:"problems,omitempty"`
 	Version  string   `json:"version"`
@@ -80,9 +79,10 @@ type Item struct {
 
 // What an item needs is left out of the version, because it comes from the others: what was read of this
 // one stays valid when one of them is done. The prose outside the sections is left out too: it has a
-// version of its own, that of the text; and so is the code beside the report, which is written apart.
+// version of its own, that of the text; and so is the code beside the report, which is written apart. The project is not
+// something of the item that changes.
 func versionOfItem(item Item) (string, error) {
-	item.Version, item.Path, item.Problems, item.Needs = "", "", nil, nil
+	item.Project, item.Version, item.Path, item.Problems, item.Needs = "", "", "", nil, nil
 	if item.Code != nil && item.Code.Commit == "" {
 		item.Code = nil
 	}

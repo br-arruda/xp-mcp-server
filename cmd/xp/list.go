@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
 var listings = map[string]subcommand{
@@ -68,20 +69,32 @@ func problemsOf(projects core.Projects) (problems []string) {
 
 func listIterations(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list iterations", flag.ContinueOnError)
-	project := projectFlag(flags)
+	from := sourceFlags(flags)
 	output := outputFlagOfAList(flags)
 	var filter core.IterationFilter
 	flags.StringVar(&filter.Status, "status", "", "only the iterations in this status: open or closed")
 	daysFlags(flags, &filter.Created, &filter.Closed, "closed")
-	if err := parse(flags, args); err != nil {
+	if err := errors.Join(parse(flags, args), from.check()); err != nil {
 		return err
 	}
 	workspace, err := openWorkspace()
 	if err != nil {
 		return err
 	}
-	filter.Project = *project
-	iterations, err := workspace.ReadIterations(filter)
+	read := func(label string) (core.Iterations, error) {
+		filter.Project = label
+		return workspace.ReadIterations(filter)
+	}
+	if *from.every {
+		every, err := readEvery(workspace, read)
+		if err != nil {
+			return err
+		}
+		all := iterationsOfEvery(every.Projects)
+		return writeList(stdout, *output, every, sheetOfIterations(all.Iterations).withProjects(func(row int) string { return all.Iterations[row].Project }), all.Problems,
+			inMarkdown(stdout, func(w io.Writer) error { return writeIterations(w, all, filter) }))
+	}
+	iterations, err := read(*from.project)
 	if err != nil {
 		return err
 	}
@@ -90,7 +103,7 @@ func listIterations(args []string, stdout io.Writer) error {
 
 func writeIterations(w io.Writer, iterations core.Iterations, filter core.IterationFilter) error {
 	out := printer{w: w}
-	out.printf("# Project %s\n", inline(iterations.Project))
+	out.printf("# %s\n", titleOfProject(iterations.Project))
 	if len(iterations.Iterations) == 0 {
 		status, ofThoseDays := filter.Status, ""
 		if status != "" {
@@ -99,7 +112,7 @@ func writeIterations(w io.Writer, iterations core.Iterations, filter core.Iterat
 		if filter.Created != (core.Days{}) || filter.Closed != (core.Days{}) {
 			ofThoseDays = " of those days"
 		}
-		out.printf("\nThere is no %siteration%s in this project.\n", status, ofThoseDays)
+		out.printf("\nThere is no %siteration%s %s.\n", status, ofThoseDays, inProjects(iterations.Project))
 	}
 	var rows [][]string
 	for _, one := range iterations.Iterations {
@@ -109,7 +122,8 @@ func writeIterations(w io.Writer, iterations core.Iterations, filter core.Iterat
 			strconv.Itoa(one.Points), strconv.Itoa(one.PointsDone), strconv.Itoa(one.ItemsWithoutEstimate), one.Title})
 	}
 	if len(rows) > 0 {
-		out.table([]string{numberHeader, statusHeader, "ENDING", "CLOSED", "IN PROGRESS", "READY", "BLOCKED", "WAITING", "DONE", "DISCARDED", "POINTS", "POINTS DONE", "ITEMS WITHOUT ESTIMATE", titleHeader}, rows)
+		out.table(withProjects(iterations.Project, []string{numberHeader, statusHeader, "ENDING", "CLOSED", "IN PROGRESS", "READY", "BLOCKED", "WAITING", "DONE", "DISCARDED", "POINTS", "POINTS DONE", "ITEMS WITHOUT ESTIMATE", titleHeader}, rows,
+			func(row int) string { return iterations.Iterations[row].Project }))
 	}
 	writeProblems(&out, iterations.Problems)
 	return out.err
@@ -143,7 +157,7 @@ func itemList(plural, itemType, noun string) subcommand {
 	return func(args []string, stdout io.Writer) error {
 		flags := flag.NewFlagSet("list "+plural, flag.ContinueOnError)
 		filter := core.ItemFilter{Type: itemType}
-		project := projectFlag(flags)
+		from := sourceFlags(flags)
 		output := outputFlagOfAList(flags)
 		flags.StringVar(&filter.Iteration, "iteration", "", "only the ones of this iteration, or backlog, for the ones that are in none")
 		flags.StringVar(&filter.Status, "status", "", "only the ones in this status: pending, which the list has as ready, blocked or waiting, in_progress, done or discarded; or blocked, which is pending or in_progress")
@@ -153,13 +167,15 @@ func itemList(plural, itemType, noun string) subcommand {
 		var order sortOrder
 		sortFlag(flags, &order, "in place of the order in which the list has them, in every --output and also with --only")
 		deleted := flags.Bool("deleted", false, "the deleted ones instead, with the status each had")
-		if err := parse(flags, args); err != nil {
+		if err := errors.Join(parse(flags, args), from.check(), from.checkSort(order), from.checkIteration(filter.Iteration)); err != nil {
 			return err
+		}
+		if *from.every && filter.Only != "" {
+			return invalidValue{"--only prints no table, and so has no column of the project; give --project in place of -" + everyFlag}
 		}
 		if filter.Only != "" && output.isOfSheets() {
 			return invalidValue{"with --only the answer is not a table; use --output text, json or yaml"}
 		}
-		filter.Project = *project
 		workspace, err := openWorkspace()
 		if err != nil {
 			return err
@@ -168,51 +184,91 @@ func itemList(plural, itemType, noun string) subcommand {
 			if len(order) > 0 {
 				return errDeletedTakesNoOtherFlag
 			}
-			return listDeleted(workspace, filter, noun, *output, stdout)
+			return listDeleted(workspace, from, filter, noun, *output, stdout)
 		}
-		items, err := workspace.ReadItems(filter)
-		if err != nil {
-			return err
+		read := func(label string) (core.Items, error) {
+			filter.Project = label
+			return workspace.ReadItems(filter)
 		}
-		order.sortListed(items.Items)
 		write := writeItems
 		if filter.Only != "" {
 			write = writeItemsWithSections
 		}
-		return writeList(stdout, *output, items, sheetOfItems(items.Items), items.Problems, inMarkdown(stdout, func(w io.Writer) error { return write(w, items, noun) }))
+		return from.writeItems(stdout, *output, workspace, read, order, sheetOfItems, func(w io.Writer, items core.Items) error { return write(w, items, noun) })
 	}
 }
 
-func writeNothingToList(out *printer, noun string) {
-	out.printf("\nThere is no %s to list in this project.\n", noun)
+func (s source) checkIteration(iteration string) error {
+	if *s.every && iteration != "" && iteration != records.Backlog {
+		return invalidValue{"an iteration is of one project, so with -" + everyFlag + " --iteration takes only " + records.Backlog}
+	}
+	return nil
+}
+
+func (s source) writeItems(stdout io.Writer, output outputFormat, workspace core.Workspace, read func(label string) (core.Items, error), order sortOrder,
+	inSheet func([]core.ListedItem) sheet, asText func(io.Writer, core.Items) error) error {
+	if *s.every {
+		every, err := readEvery(workspace, read)
+		if err != nil {
+			return err
+		}
+		for _, one := range every.Projects {
+			order.sortListed(one.Items)
+		}
+		all := itemsOfEvery(every.Projects)
+		order.sortListed(all.Items)
+		return writeList(stdout, output, every, inSheet(all.Items).withProjects(func(row int) string { return all.Items[row].Project }), all.Problems,
+			inMarkdown(stdout, func(w io.Writer) error { return asText(w, all) }))
+	}
+	items, err := read(*s.project)
+	if err != nil {
+		return err
+	}
+	order.sortListed(items.Items)
+	return writeList(stdout, output, items, inSheet(items.Items), items.Problems, inMarkdown(stdout, func(w io.Writer) error { return asText(w, items) }))
+}
+
+func writeNothingToList(out *printer, project, noun string) {
+	out.printf("\nThere is no %s to list %s.\n", noun, inProjects(project))
 }
 
 func writeItems(w io.Writer, items core.Items, noun string) error {
 	out := printer{w: w}
-	out.printf("# Project %s\n", inline(items.Project))
+	out.printf("# %s\n", titleOfProject(items.Project))
 	var rows [][]string
 	for _, item := range items.Items {
 		rows = append(rows, []string{numberOf(item.ItemLine), item.Type, orDash(numberOfIteration(item.Iteration)), item.Priority, stateInWords(item.State),
 			estimate(item.ItemLine), titleOf(item.ItemLine), numbers(item.Needs), tagsOf(item.ItemLine)})
 	}
 	if len(rows) == 0 {
-		writeNothingToList(&out, noun)
+		writeNothingToList(&out, items.Project, noun)
 	} else {
 		headers, rows := withLinesIfAny(items.Items, []string{numberHeader, typeHeader, "ITERATION", priorityHeader, statusHeader, estimateHeader, titleHeader, "NEEDS"}, rows)
-		out.table(withTagsIfAny(items.Items, headers, rows))
+		headers, rows = withTagsIfAny(items.Items, headers, rows)
+		out.table(withProjects(items.Project, headers, rows, func(row int) string { return items.Items[row].Project }))
 	}
 	writeBlocked(&out, linesOf(items.Items))
 	writeProblems(&out, items.Problems)
 	return out.err
 }
 
-var errDeletedTakesNoOtherFlag = misuse{"--deleted lists every deleted one; it takes no other flag but --project and --output"}
+var errDeletedTakesNoOtherFlag = misuse{"--deleted lists every deleted one; it takes no other flag but --project, -A and --output"}
 
-func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, output outputFormat, stdout io.Writer) error {
-	if !reflect.DeepEqual(filter, core.ItemFilter{Project: filter.Project, Type: filter.Type}) {
+func listDeleted(workspace core.Workspace, from source, filter core.ItemFilter, noun string, output outputFormat, stdout io.Writer) error {
+	if !reflect.DeepEqual(filter, core.ItemFilter{Type: filter.Type}) {
 		return errDeletedTakesNoOtherFlag
 	}
-	items, err := workspace.ReadDeletedItems(filter.Project, filter.Type)
+	read := func(label string) (core.DeletedItems, error) { return workspace.ReadDeletedItems(label, filter.Type) }
+	if *from.every {
+		every, err := readEvery(workspace, read)
+		if err != nil {
+			return err
+		}
+		all := deletedOfEvery(every.Projects)
+		return writeList(stdout, output, every, sheetOfDeletedItems(all.Items).withProjects(func(row int) string { return all.Items[row].Project }), nil,
+			inMarkdown(stdout, func(w io.Writer) error { return writeDeletedItems(w, all, noun) }))
+	}
+	items, err := read(*from.project)
 	if err != nil {
 		return err
 	}
@@ -221,9 +277,9 @@ func listDeleted(workspace core.Workspace, filter core.ItemFilter, noun string, 
 
 func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) error {
 	out := printer{w: w}
-	out.printf("# Project %s\n", inline(deleted.Project))
+	out.printf("# %s\n", titleOfProject(deleted.Project))
 	if len(deleted.Items) == 0 {
-		out.printf("\nThere is no deleted %s in this project.\n", noun)
+		out.printf("\nThere is no deleted %s %s.\n", noun, inProjects(deleted.Project))
 		return out.err
 	}
 	var rows [][]string
@@ -231,7 +287,8 @@ func writeDeletedItems(w io.Writer, deleted core.DeletedItems, noun string) erro
 		rows = append(rows, []string{strconv.Itoa(item.Number), item.Type, orDash(numberOfIteration(item.Iteration)), stateInWords(item.StatusBeforeDeletion),
 			core.LocalTime(item.DeletedAt), item.Title})
 	}
-	out.table([]string{numberHeader, typeHeader, "ITERATION", "STATUS BEFORE", "DELETED", titleHeader}, rows)
+	out.table(withProjects(deleted.Project, []string{numberHeader, typeHeader, "ITERATION", "STATUS BEFORE", "DELETED", titleHeader}, rows,
+		func(row int) string { return deleted.Items[row].Project }))
 	return out.err
 }
 

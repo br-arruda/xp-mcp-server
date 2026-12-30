@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -63,7 +64,19 @@ func printf(w io.Writer, format string, args ...any) func() error {
 // The record goes through JSON first so that json and yaml carry the same fields, named as the
 // tools of the MCP server name them.
 func writeRecord(w io.Writer, format outputFormat, record any, asText func() error) error {
-	write := asText
+	write := func() error {
+		// The settings have the project in their title.
+		_, isNamed := record.(core.Settings)
+		if label := opened.WroteIn(); label != "" && !isNamed && asText != nil {
+			if err := printf(w, "In project %s:\n", inline(label))(); err != nil {
+				return err
+			}
+		}
+		if asText == nil {
+			return nil
+		}
+		return asText()
+	}
 	if format != "text" {
 		write = func() error {
 			return writeData(w, func(data io.Writer) error { return writeForAProgram(data, format, record) })
