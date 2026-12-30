@@ -18,6 +18,7 @@ def main [] {
   exit 1
 }
 
+# Write, in the notes of each release in the folder, what goes before the lists.
 def "main release" [folder: path] {
   for release in (ls $folder | where type == dir | get name) {
     let tag = $release | path basename
@@ -36,6 +37,7 @@ def "main release" [folder: path] {
   }
 }
 
+# Show the notes of published releases again, or with --write put them on GitHub.
 def "main rewrite" [--write, --replace, ...tags: string] {
   let all = if ($tags | is-empty) {
     let said = gh api --paginate --slurp 'repos/{owner}/{repo}/releases?per_page=100'

@@ -537,6 +537,12 @@ func TestTheListsAreNotLostWhenItIsNotCertainWhereTheyStart(t *testing.T) {
 	}
 }
 
+func TestEachCommandOfTheNotesSaysWhatItIsFor(t *testing.T) {
+	for command, says := range map[string]string{"release": "in the notes of each release in the folder", "rewrite": "the notes of published releases again"} {
+		contains(t, output(t, ".", "nu", "../../scripts/notes.nu", command, "--help"), says)
+	}
+}
+
 func TestWhatAPersonWroteAboveTheListsIsReplacedOnlyWhenAsked(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
 	for name, body := range map[string]string{
