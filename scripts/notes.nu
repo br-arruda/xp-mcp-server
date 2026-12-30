@@ -1,15 +1,12 @@
-# What the notes of a release say before its lists: what each pull request that it brings changes for who uses xp, and
-# the vulnerabilities of xp that it corrects. It runs in a clone that has the tags.
-
 const title_of_changes = '## What changes for who uses xp'
 const lists = '## Changelog'
 
 # GitHub refuses notes of over 125,000 characters. The rest is for the lists, of which the longest had 26,000.
 const most = 60_000
 
-# What a text may have, and nothing else, because in the page of the notes it could hide what comes below it or pass for
-# another part of them, and a script does not read markdown in every case as GitHub does. Each line is harmless by itself,
-# whatever is around it: no character here opens HTML, a block or a title, and code ends in the line where it starts.
+# Anything else could hide what comes below it in the page of the notes, or pass for another part of them, and a script does
+# not read markdown in every case as GitHub does. So each line is harmless by itself: no character here opens HTML, a block
+# or a title, and code ends in the line where it starts.
 const plain = r#'(?:[\p{L}\p{N} .,;:'"()/%+=*_?!#–—‘’“”…-]|`[^`\p{C}]+`)+'#
 const starts_plain = '(?!\d+[.)](?: |$))(?:\*\*)?(?=[\p{L}\p{N}("`])'
 
@@ -18,7 +15,6 @@ def main [] {
   exit 1
 }
 
-# Writes it in the notes of each release in the folder where the job `build` of the CI leaves them.
 def "main release" [folder: path] {
   for release in (ls $folder | where type == dir | get name) {
     let tag = $release | path basename
@@ -37,9 +33,6 @@ def "main release" [folder: path] {
   }
 }
 
-# Shows the notes that the releases already published would have, all of them when no tag is given, and with `--write`
-# puts them on GitHub. A release with nothing to say before its lists stays as it is, and so does one where a person wrote
-# above them, but with `--replace`.
 def "main rewrite" [--write, --replace, ...tags: string] {
   let all = if ($tags | is-empty) {
     let said = gh api --paginate --slurp 'repos/{owner}/{repo}/releases?per_page=100'
@@ -107,7 +100,6 @@ def summary [tag: string, previous: string, commit: string] {
   ] | str join "\n\n"
 }
 
-# The texts that fit in the room, with a warning for each of the others.
 def fitting [tag: string, room: int]: list<any> -> list<string> {
   mut left = $room
   mut kept = []
@@ -123,13 +115,12 @@ def fitting [tag: string, room: int]: list<any> -> list<string> {
   $kept
 }
 
-# The mark, which GitHub does not show, tells a later run what the script wrote from what a person did.
+# GitHub does not show the mark, and only by it a later run tells what the script wrote from what a person did.
 def with-mark [summary: string, kept: string]: nothing -> string {
   $"($summary)\n\n<!-- Made by scripts/notes.nu: ($summary | hash sha256) -->\n\n($kept)"
 }
 
-# What published notes have above their lists, whether it can be replaced, and the rest. The text of a pull request may
-# have a sample with the same lines, so the last one counts.
+# The text of a pull request may have a sample with the same lines, so the last one counts.
 def apart []: string -> record<own: bool, kept: string> {
   let lines = $in | split row "\n" | enumerate
   let marks = $lines | where item =~ '^<!-- Made by scripts/notes\.nu: [0-9a-f]{64} -->$'
@@ -147,7 +138,7 @@ def apart []: string -> record<own: bool, kept: string> {
   }
 }
 
-# Each pull request enters `master` by one commit, and `--first-parent` passes over the ones of its branch.
+# Each pull request enters `master` by one commit, and without `--first-parent` the ones of its branch would come too.
 def pull-requests [previous: string, commit: string] {
   let range = if $previous == '' { $commit } else { $"($previous)..($commit)" }
   let commits = git log --first-parent --reverse --format=%H $range
@@ -157,8 +148,7 @@ def pull-requests [previous: string, commit: string] {
   } | flatten
 }
 
-# What the section of that name says, without the comments of the template, or the first line of it that is not plain
-# text. The description may have changed after the merge, with no review.
+# The description may have changed after the merge, with no review, so one line that is not plain leaves all of it out.
 def section []: string -> record<text: string, why: string> {
   let lines = $in | str replace --all "\r\n" "\n" | split row "\n" | skip until {|line| ($line | str trim --right) == $title_of_changes }
   let lines = $lines | skip 1 | take until {|line| $line =~ '^##? ' } | enumerate

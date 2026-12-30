@@ -62,7 +62,7 @@ func printf(w io.Writer, format string, args ...any) func() error {
 }
 
 // The record goes through JSON first so that json and yaml carry the same fields, named as the
-// tools of the MCP server name them. The text of a write says first where it wrote, when that could be another project.
+// tools of the MCP server name them.
 func writeRecord(w io.Writer, format outputFormat, record any, asText func() error) error {
 	write := func() error {
 		// The settings have the project in their title.

@@ -108,7 +108,6 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 
 	all, err := workspace.ReadIterations(core.IterationFilter{})
 
-	// The list says the project once.
 	second.Project = ""
 	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/it01/iteration.md")}
 	want := core.Iterations{Project: "sample", Iterations: []core.ListedIteration{

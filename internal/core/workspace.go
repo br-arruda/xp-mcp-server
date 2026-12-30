@@ -41,8 +41,8 @@ func OpenWorkspace(workingDir string) (Workspace, error) {
 }
 
 // Again opens the same workspace: it reads the configuration as it is now, so who holds it for long calls this
-// before each use, and never writes where the records are no more. The default of the folder stays the one of the opening,
-// so that who changes it meanwhile does not take another to another project in silence.
+// before each use, and never writes where the records are no more. Who changes the default of the folder meanwhile must
+// not take another to another project in silence, so it is not read again.
 func (w Workspace) Again() (Workspace, error) {
 	read, err := readConfig()
 	if err != nil {

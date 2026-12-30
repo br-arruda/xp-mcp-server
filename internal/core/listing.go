@@ -81,7 +81,6 @@ func (i *BacklogIteration) add(item BacklogItem) {
 
 // ItemLine is what every list has of an item.
 type ItemLine struct {
-	// Only where the items of several projects are together.
 	Project string `json:"-"`
 	Number  int    `json:"number"`
 	Title   string `json:"title,omitempty"`

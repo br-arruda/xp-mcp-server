@@ -263,9 +263,9 @@ func (d *document) setGroup(n int, f field, value any) error {
 	return nil
 }
 
-// withComments reads the lines of the old group by themselves, because YAML may also give it the comments around it, which
-// stay in the file, and with no empty line, because YAML loses some of the comments that are between them. A reference to
-// what is above cannot be read so: it is a problem that the new group corrects, and is no reason to refuse it.
+// The lines of the old group are read by themselves, because YAML may also give it the comments around it, which stay in the
+// file, and with no empty line, because YAML loses some of the comments that are between them. A reference to what is above
+// cannot be read so: it is a problem that the new group corrects, and is no reason to refuse it.
 func withComments(old []string, f field, written []byte) ([]byte, error) {
 	var lines strings.Builder
 	for _, line := range old {
@@ -313,7 +313,6 @@ func keepComments(oldKey, old, key, value *yaml.Node, f field) {
 	last.FootComment = joinComments(last.FootComment, above)
 }
 
-// keepCommentsOfValue puts above the entry what was between its name and its value, or beside the start of a block of text.
 func keepCommentsOfValue(oldKey, old, key, value *yaml.Node, f field) {
 	comment, between := commentOf(oldKey, old), oldKey.LineComment
 	if old.Tag == "!!null" {
@@ -342,7 +341,7 @@ func indexOfName(mapping *yaml.Node, name string) int {
 	return -1
 }
 
-// commentsApart leaves out the comments beside a value, which go away with it.
+// A comment beside a value goes away with it.
 func commentsApart(node *yaml.Node) string {
 	comments := []string{node.HeadComment}
 	for _, each := range node.Content {

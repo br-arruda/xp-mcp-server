@@ -264,8 +264,8 @@ func columnsFor(items []core.BacklogItem, isLeftOut func(name string) bool) []co
 	return slices.DeleteFunc(slices.Clone(columns), func(c column) bool { return isLeftOut(c.name) || c.name == tagsColumn && !hasTags })
 }
 
-// writeEveryBacklog has one table, for an iteration is of one project. What is next is of each project too, and only
-// the JSON has it.
+// An iteration is of one project, and so is what is next, so there is no table for each iteration, and only the JSON says
+// what is next.
 func writeEveryBacklog(w io.Writer, backlogs []core.Backlog, order sortOrder, only typeFilter, tags tagFilter) error {
 	out := printer{w: w}
 	validations := 0

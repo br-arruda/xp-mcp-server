@@ -190,8 +190,8 @@ var (
 	writesEachTime = effect{&mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closed}}
 )
 
-// foundRepository is looked for until it is found, and then again only after its origin, or the choice of the project, was
-// the reason of a refusal.
+// The person may correct the origin, or the choice of the project, while the server runs, so after a refusal for one of them
+// the repository is looked for again.
 type foundRepository struct {
 	workingDir string
 	finding    sync.Mutex

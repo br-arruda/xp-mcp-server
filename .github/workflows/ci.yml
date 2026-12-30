@@ -782,9 +782,8 @@ jobs:
           if ($tags | is-not-empty) {
             $"tags=($tags | str join ' ')\n" | save --append $env.GITHUB_OUTPUT
           }
-      # What the pull requests and the advisories say goes before the lists of the notes. It is read here, and not in the
-      # job `release`, because it takes a script of the repository, which must never run where something can be written. No
-      # release is lost for its notes: whatever fails here, it goes out with the lists alone, and the log says so.
+      # It is read here, and not in the job `release`, because it takes a script of the repository, which must never run where
+      # something can be written. No release is lost for its notes: whatever fails here, it goes out with the lists alone.
       - name: What the notes say before the lists
         if: steps.files.outputs.tags != ''
         continue-on-error: true

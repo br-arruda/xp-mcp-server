@@ -9,8 +9,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-// checkoutWithTwoProjects has in feature-a the story 1, in progress, and in feature-b the story 1 and the spike 2, in
-// iteration 1, and the bug 3 in the backlog.
 func checkoutWithTwoProjects(t *testing.T) string {
 	t.Helper()
 	checkout := checkoutWithProjects(t, "feature-a")

@@ -24,7 +24,6 @@ import (
 
 const projectVariable = "XP_PROJECT"
 
-// Where the project of a command comes from, when the command names none.
 const (
 	FromVariable    = "variable"
 	FromFolder      = "folder"
@@ -32,23 +31,19 @@ const (
 	fromSession     = "session"
 )
 
-// UsedProject is the project of a command that names none.
 type UsedProject struct {
-	Project string `json:"project,omitempty"`
-	From    string `json:"from,omitempty"`
-	// The top of the checkout, which has the default.
-	Folder string `json:"folder"`
-	// What the variable names, when it comes before the default that was just set.
-	Variable string `json:"variable,omitempty"`
+	Project      string `json:"project,omitempty"`
+	From         string `json:"from,omitempty"`
+	Folder       string `json:"folder"`
+	OverriddenBy string `json:"variable,omitempty"`
 }
 
-// NotChosen refuses by what the person may change while a server runs, which then has to look at the default again.
+// The person may correct the choice while a server runs, so a server that gets this refusal looks at the default again.
 type NotChosen struct{ error }
 
 func (n NotChosen) Unwrap() error { return n.error }
 
-// Session keeps the project that the calls of a server were of when they named none, so that nothing that happens
-// meanwhile takes the next ones to another.
+// What happens while a server runs, as another default or another project, must not take its next calls to another project.
 type Session struct {
 	mutex sync.Mutex
 	label string
@@ -72,7 +67,6 @@ func (s *Session) keep(label string) {
 	s.label = cmp.Or(s.label, label)
 }
 
-// InSession answers the workspace for a call of a server.
 func (w Workspace) InSession(session *Session) Workspace {
 	w.session = session
 	return w
@@ -82,18 +76,16 @@ type unknownProject struct{ error }
 
 func (u unknownProject) Unwrap() error { return u.error }
 
-// folderDefault is the default as it was when the workspace was opened. What is wrong with its file is said only to who
-// needs it.
+// The error waits for who needs the default, because a command that names its project does not.
 type folderDefault struct {
 	folder string
-	// It tells this checkout from another that is later in its place.
-	mark  string
-	label string
-	err   error
+	mark   string
+	label  string
+	err    error
 }
 
 type keptDefault struct {
-	// For the person who opens the file, whose name does not say it.
+	// The name of the file is a digest, which does not tell a person the folder.
 	Folder  string `json:"folder"`
 	Project string `json:"project"`
 	Mark    string `json:"mark"`
@@ -110,8 +102,7 @@ func fileOfDefault(folder string) (string, error) {
 	return filepath.Join(home, ".local", "state", "xp", "defaults", hex.EncodeToString(sum[:16])+".json"), nil
 }
 
-// keyOf answers the same for one folder written in two cases of its letters, where the system takes both for it. It asks
-// the system, because a folder of Windows may tell them apart, and one of macOS may not.
+// The system is asked, because a folder of Windows may tell the case of the letters apart, and one of macOS may not.
 func keyOf(folder string) string {
 	drive := filepath.VolumeName(folder)
 	folder = strings.ToUpper(drive) + folder[len(drive):]
@@ -124,9 +115,8 @@ func keyOf(folder string) string {
 	return folder
 }
 
-// markOf answers what a default is bound to besides the folder. A linked worktree is told by when git made it, which the
-// file commondir has, for git writes it then and never again. In a clone no file does the same, so another one of the
-// same repository is taken for it.
+// The file commondir has the time in which git made a linked worktree, for git writes it then and never again. In a clone no
+// file does the same, so another clone of the same repository is taken for it.
 func markOf(here checkout) string {
 	if info, err := os.Stat(filepath.Join(here.gitDir, "commondir")); err == nil {
 		// A copy that was restored, and some file systems, keep only the second.
@@ -191,7 +181,6 @@ func (d folderDefault) keep() (err error) {
 	return nil
 }
 
-// naming is the label that a command goes by, and where it comes from: nothing when the command gave it.
 type naming struct{ label, from string }
 
 func (w Workspace) nameProject(given string) (naming, error) {
@@ -213,7 +202,6 @@ func (w Workspace) nameProject(given string) (naming, error) {
 	return naming{from: FromOnlyProject}, nil
 }
 
-// explain says, of a label that the command did not give, who named it and what to run.
 func (w Workspace) explain(named naming, err error) error {
 	if _, unknown := errors.AsType[unknownProject](err); !unknown || named.from == "" {
 		return err
@@ -236,7 +224,6 @@ func (w Workspace) explain(named naming, err error) error {
 	return NotChosen{ArgumentError{Before: says + "give ", Argument: "project", After: ", with one of " + quoted(labels)}}
 }
 
-// UseProject makes the project the default of the folder.
 func (w Workspace) UseProject(label string) (UsedProject, error) {
 	if w.repository == (Repository{}) {
 		return UsedProject{}, errNotOpened
@@ -254,13 +241,12 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 	}
 	used := UsedProject{Project: chosen, From: FromFolder, Folder: w.byDefault.folder}
 	if first := os.Getenv(projectVariable); first != chosen {
-		used.Variable = first
+		used.OverriddenBy = first
 	}
 	return used, nil
 }
 
-// ClearDefault takes the default of the folder away, and answers whether there was one. It reads nothing of it, so that
-// it works also for one that is refused.
+// ClearDefault reads nothing of the default, so that it works also for one that is refused.
 func (w Workspace) ClearDefault() (UsedProject, bool, error) {
 	file, err := fileOfDefault(w.byDefault.folder)
 	if err == nil {
@@ -272,7 +258,6 @@ func (w Workspace) ClearDefault() (UsedProject, bool, error) {
 	return UsedProject{Folder: w.byDefault.folder}, err == nil, err
 }
 
-// WroteIn answers the project of the last write, or nothing where the repository has only one.
 func (w Workspace) WroteIn() string {
 	if w.exchanges == nil || w.exchanges.wroteIn == "" {
 		return ""
@@ -286,7 +271,6 @@ func (w Workspace) WroteIn() string {
 	return w.exchanges.wroteIn
 }
 
-// ReadUsedProject answers the project of a command that names none, and why it is that one.
 func (w Workspace) ReadUsedProject() (UsedProject, error) {
 	if w.repository == (Repository{}) {
 		return UsedProject{}, errNotOpened
@@ -299,7 +283,6 @@ func (w Workspace) ReadUsedProject() (UsedProject, error) {
 	return UsedProject{Project: chosen, From: named.from, Folder: w.byDefault.folder}, err
 }
 
-// Labels answers those of every project of the repository.
 func (w Workspace) Labels() ([]string, error) {
 	if w.repository == (Repository{}) {
 		return nil, errNotOpened
@@ -310,7 +293,7 @@ func (w Workspace) Labels() ([]string, error) {
 	if err != nil || len(labels) > 0 {
 		return labels, err
 	}
-	// It looks at the remote again, and says why there is none, and what to do.
+	// Only the refusal of a choice says why there is no project, and it comes after another look at the remote.
 	_, none := w.chooseAmong(places, "")
 	if labels, err = w.labels(); err != nil || len(labels) > 0 {
 		return labels, err
@@ -318,7 +301,6 @@ func (w Workspace) Labels() ([]string, error) {
 	return nil, none
 }
 
-// labels leaves out a project that is of another repository.
 func (w Workspace) labels() ([]string, error) {
 	projects, err := w.projectsIn(w.placesOf(""))
 	if err != nil {
@@ -333,7 +315,7 @@ func (w Workspace) labels() ([]string, error) {
 	return labels, nil
 }
 
-// chooseHere does not wait for the network, except when the project is not here, as in the first use.
+// The network is slow, so it is waited for only when the project is not here, as in the first use.
 func (w Workspace) chooseHere(given string) (string, error) {
 	named, err := w.nameProject(given)
 	if err != nil {

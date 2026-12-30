@@ -21,8 +21,7 @@ import (
 
 const lists = "## Changelog\n### Features\n* abc: feat: the third\n"
 
-// It stands for gh: it answers what `answers.json` has for the path, fails for any other, and keeps what it is told to write.
-const readsGitHub = `
+const standInForGh = `
 def --wrapped gh [...args] {
   let given = $in
   if $args.0 == release {
@@ -44,8 +43,6 @@ const (
 
 type aPullRequest struct{ title, body string }
 
-// aClone answers the folder of a clone with v0.1.0 and, after it, v0.2.0 with one commit for each pull request, and what
-// GitHub says of them.
 func aClone(t *testing.T, pulls ...aPullRequest) (string, map[string]any) {
 	t.Helper()
 	folder := t.TempDir()
@@ -56,7 +53,7 @@ func aClone(t *testing.T, pulls ...aPullRequest) (string, map[string]any) {
 	}
 	output(t, folder, "git", "init", "--quiet")
 	answers := map[string]any{ofAdvisories: []any{[]any{}}}
-	// No answer is kept for it, so to ask for it fails: it is of the release before.
+	// It is of the release before, so it has no answer, and to ask for one fails.
 	commit("the first")
 	output(t, folder, "git", "tag", "v0.1.0")
 	for i, pull := range pulls {
@@ -86,14 +83,13 @@ func runNotes(t *testing.T, folder string, answers map[string]any, args ...strin
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "notes.nu")
-	write(t, file, readsGitHub+string(notes))
+	write(t, file, standInForGh+string(notes))
 	command := exec.Command("nu", append([]string{file}, args...)...)
 	command.Dir = folder
 	said, err := command.CombinedOutput()
 	return string(said), err
 }
 
-// theNotes answers what the job build hands over as the notes of v0.2.0.
 func theNotes(t *testing.T, folder string, answers map[string]any) (notes, said string) {
 	t.Helper()
 	release := filepath.Join(folder, "out", "v0.2.0")
@@ -111,8 +107,7 @@ func theNotes(t *testing.T, folder string, answers map[string]any) (notes, said 
 	return string(content), said
 }
 
-// over answers the notes with the summary, which ends with a mark of what the script wrote, and the lists.
-func over(summary string) string {
+func withMarkAndLists(summary string) string {
 	return fmt.Sprintf("%s\n\n<!-- Made by scripts/notes.nu: %x -->\n\n%s", summary, sha256.Sum256([]byte(summary)), lists)
 }
 
@@ -131,7 +126,7 @@ func TestTheNotesStartWithWhatEachPullRequestChangesForWhoUsesXP(t *testing.T) {
 		aPullRequest{"fix!: the second", section("Two.")},
 	)
 	notes, _ := theNotes(t, folder, answers)
-	same(t, notes, over(`## What changes for who uses xp
+	same(t, notes, withMarkAndLists(`## What changes for who uses xp
 
 ### the first ([#7](https://example.com/pull))
 
@@ -196,7 +191,7 @@ func TestASectionWithAnythingButPlainTextIsLeftOutAndNamed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			folder, answers := aClone(t, aPullRequest{"fix: the first", ofChanges + text + "\n"}, aPullRequest{"fix: the second", section("Two.")})
 			notes, said := theNotes(t, folder, answers)
-			same(t, notes, over(ofChanges+"### the second ([#8](https://example.com/pull))\n\nTwo."))
+			same(t, notes, withMarkAndLists(ofChanges+"### the second ([#8](https://example.com/pull))\n\nTwo."))
 			contains(t, said, "::warning::", "#7")
 		})
 	}
@@ -221,7 +216,7 @@ func TestASectionOfPlainTextIsCopiedWhole(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			folder, answers := aClone(t, aPullRequest{"fix: the first", section(text)})
 			notes, _ := theNotes(t, folder, answers)
-			same(t, notes, over(ofTheFirst+text))
+			same(t, notes, withMarkAndLists(ofTheFirst+text))
 		})
 	}
 }
@@ -234,7 +229,7 @@ func TestTheTemplateOfThePullRequestsAddsNothingToTheNotes(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", string(template)},
 		aPullRequest{"fix: the second", strings.Replace(string(template), "## How it was checked", "Two.\n\n## How it was checked", 1)})
 	notes, said := theNotes(t, folder, answers)
-	same(t, notes, over(ofChanges+"### the second ([#8](https://example.com/pull))\n\nTwo."))
+	same(t, notes, withMarkAndLists(ofChanges+"### the second ([#8](https://example.com/pull))\n\nTwo."))
 	if strings.Contains(said, "::warning::") {
 		t.Errorf("it warns of the comments of the template:\n%s", said)
 	}
@@ -248,11 +243,10 @@ func TestATitleThatIsNotPlainTextIsNotCopied(t *testing.T) {
 		"vulnerabilities": []any{map[string]any{"patched_versions": "0.2.0"}},
 	}}}
 	notes, _ := theNotes(t, folder, answers)
-	same(t, notes, over(ofChanges+"### [#7](https://example.com/pull)\n\nOne.\n\n"+
+	same(t, notes, withMarkAndLists(ofChanges+"### [#7](https://example.com/pull)\n\nOne.\n\n"+
 		"## Security\n\nThis version corrects these vulnerabilities of xp:\n\n- [GHSA-1](https://example.com/GHSA-1)"))
 }
 
-// Whatever the pieces come to together, what is copied must be only paragraphs and lists to who reads markdown.
 func TestWhatIsCopiedHasNothingButParagraphsAndLists(t *testing.T) {
 	starts := []string{"", "", "", "", "", "- ", "- ", "  - ", "  ", " ", "   ", "    ", "2. ", "* ", "> ", "\t"}
 	pieces := []string{
@@ -266,7 +260,7 @@ func TestWhatIsCopiedHasNothingButParagraphsAndLists(t *testing.T) {
 		var text strings.Builder
 		text.WriteString(ofChanges)
 		for range 1 + random.IntN(5) {
-			// Most lines are of the first ones, which are copied: a body with one that is not is left out whole.
+			// A body with one line that is not plain is left out whole, so with fewer harmless ones little would be copied.
 			harmless := random.IntN(4) > 0
 			within := func(first, all int) int {
 				if harmless {
@@ -345,7 +339,7 @@ func TestTheNotesNameTheVulnerabilitiesThatTheReleaseCorrects(t *testing.T) {
 		[]any{advisory("GHSA-4", "published", ">= 0.2.0"), advisory("GHSA-5", "draft", "0.2.0"), advisory("GHSA-6", "published", nil)},
 	}
 	notes, _ := theNotes(t, folder, answers)
-	same(t, notes, over(`## What changes for who uses xp
+	same(t, notes, withMarkAndLists(`## What changes for who uses xp
 
 ### the first ([#7](https://example.com/pull))
 
@@ -426,7 +420,6 @@ func published(answers map[string]any, body any) {
 	answers["repos/{owner}/{repo}/releases/tags/v0.2.0"] = map[string]any{"body": body}
 }
 
-// rewrite answers the notes that it wrote on GitHub, if any, and what it said.
 func rewrite(t *testing.T, folder string, answers map[string]any, fails bool, args ...string) (written, said string) {
 	t.Helper()
 	file := filepath.Join(folder, "written.md")
@@ -447,13 +440,13 @@ func rewrite(t *testing.T, folder string, answers map[string]any, fails bool, ar
 func TestTheNotesOfAPublishedReleaseAreWrittenAgain(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
 	for name, test := range map[string]struct{ body, want any }{
-		"the lists alone":         {strings.ReplaceAll(lists, "\n", "\r\n"), over(ofTheFirst + "One.")},
-		"an older text of its":    {over(ofTheFirst + "Before.\n\n```\n## Changelog\n<!-- Made by scripts/notes.nu: " + strings.Repeat("0", 64) + " -->\n```"), over(ofTheFirst + "One.")},
-		"no lists":                {"By hand.\n", strings.TrimSuffix(over(ofTheFirst+"One."), lists) + "By hand.\n"},
-		"nothing":                 {nil, strings.TrimSuffix(over(ofTheFirst+"One."), lists)},
-		"a line between the two":  {strings.Replace(over(ofTheFirst+"Before."), lists, "By hand.\n\n"+lists, 1), strings.Replace(over(ofTheFirst+"One."), lists, "By hand.\n\n"+lists, 1)},
-		"no line after the mark":  {strings.Replace(over(ofTheFirst+"Before."), "-->\n\n", "-->\n", 1), over(ofTheFirst + "One.")},
-		"what it would write now": {over(ofTheFirst + "One."), ""},
+		"the lists alone":         {strings.ReplaceAll(lists, "\n", "\r\n"), withMarkAndLists(ofTheFirst + "One.")},
+		"an older text of its":    {withMarkAndLists(ofTheFirst + "Before.\n\n```\n## Changelog\n<!-- Made by scripts/notes.nu: " + strings.Repeat("0", 64) + " -->\n```"), withMarkAndLists(ofTheFirst + "One.")},
+		"no lists":                {"By hand.\n", strings.TrimSuffix(withMarkAndLists(ofTheFirst+"One."), lists) + "By hand.\n"},
+		"nothing":                 {nil, strings.TrimSuffix(withMarkAndLists(ofTheFirst+"One."), lists)},
+		"a line between the two":  {strings.Replace(withMarkAndLists(ofTheFirst+"Before."), lists, "By hand.\n\n"+lists, 1), strings.Replace(withMarkAndLists(ofTheFirst+"One."), lists, "By hand.\n\n"+lists, 1)},
+		"no line after the mark":  {strings.Replace(withMarkAndLists(ofTheFirst+"Before."), "-->\n\n", "-->\n", 1), withMarkAndLists(ofTheFirst + "One.")},
+		"what it would write now": {withMarkAndLists(ofTheFirst + "One."), ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			published(answers, test.body)
@@ -482,8 +475,8 @@ func TestWhatAPersonWroteAboveTheListsIsReplacedOnlyWhenAsked(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
 	for name, body := range map[string]string{
 		"above the lists":           "By hand.\n\n```\n## Changelog\n```\n\n" + lists,
-		"above what the script did": "By hand.\n\n" + over(ofTheFirst+"One."),
-		"in what the script did":    strings.Replace(over(ofTheFirst+"One."), "One.", "One, by hand.", 1),
+		"above what the script did": "By hand.\n\n" + withMarkAndLists(ofTheFirst+"One."),
+		"in what the script did":    strings.Replace(withMarkAndLists(ofTheFirst+"One."), "One.", "One, by hand.", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			published(answers, body)
@@ -493,7 +486,7 @@ func TestWhatAPersonWroteAboveTheListsIsReplacedOnlyWhenAsked(t *testing.T) {
 			}
 			contains(t, said, "v0.2.0", "--replace")
 			written, _ = rewrite(t, folder, answers, false, "--write", "--replace", "v0.2.0")
-			same(t, written, over(ofTheFirst+"One."))
+			same(t, written, withMarkAndLists(ofTheFirst+"One."))
 		})
 	}
 }
@@ -504,7 +497,7 @@ func TestEveryPublishedReleaseIsRewrittenAlsoAfterOneThatCannotBe(t *testing.T) 
 	answers[ofReleases] = []any{[]any{release("v0.3.0", true), release("v0.2.1", false)}, []any{release("v0.2.0", false)}}
 	published(answers, lists)
 	written, said := rewrite(t, folder, answers, true, "--write")
-	same(t, written, over(ofTheFirst+"One."))
+	same(t, written, withMarkAndLists(ofTheFirst+"One."))
 	contains(t, said, "v0.2.1")
 	if strings.Contains(said, "v0.3.0") {
 		t.Errorf("it took a draft:\n%s", said)

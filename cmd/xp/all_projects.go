@@ -13,7 +13,6 @@ const (
 	projectColumn = "project"
 )
 
-// source is where a list is read from: one project, or every one of the repository.
 type source struct {
 	project *string
 	every   *bool
@@ -37,7 +36,6 @@ func (s source) checkSort(order sortOrder) error {
 	return nil
 }
 
-// everyProject is, for a program, what each project answers alone.
 type everyProject[Answer any] struct {
 	Projects []Answer `json:"projects"`
 }
@@ -58,7 +56,6 @@ func readEvery[Answer any](workspace core.Workspace, read func(label string) (An
 	return every, nil
 }
 
-// titleOfProject takes no label for a list of every project.
 func titleOfProject(label string) string {
 	if label == "" {
 		return "Every project of this repository"
@@ -73,7 +70,6 @@ func inProjects(label string) string {
 	return "in this project"
 }
 
-// withProjects puts first in each row the project that it is of, when the list is of every one.
 func withProjects(label string, headers []string, rows [][]string, of func(row int) string) ([]string, [][]string) {
 	if label != "" {
 		return headers, rows
@@ -92,7 +88,6 @@ func (s sheet) withProjects(of func(row int) string) sheet {
 	return s
 }
 
-// itemsOfEvery answers the items of all the backlogs, each with its project.
 func (o sortOrder) itemsOfEvery(backlogs []core.Backlog) (all []core.BacklogItem) {
 	for _, backlog := range backlogs {
 		for _, item := range o.itemsOf(backlog) {

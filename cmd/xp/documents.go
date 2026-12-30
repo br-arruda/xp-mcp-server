@@ -36,7 +36,7 @@ func listDocuments(args []string, stdout io.Writer) error {
 	return writeRecord(stdout, *output, found, inMarkdown(stdout, func(w io.Writer) error { return writeDocuments(w, found.Project, []core.Documents{found}) }))
 }
 
-// writeDocuments takes the folder and the branch from the first, because every project is read in the same checkout.
+// Every project is read in the same checkout, so the folder and the branch of the first are the ones of all.
 func writeDocuments(w io.Writer, label string, all []core.Documents) error {
 	out := printer{w: w}
 	out.printf("# %s\n\n", titleOfProject(label))

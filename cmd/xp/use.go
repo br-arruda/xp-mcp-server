@@ -61,8 +61,8 @@ func useProject(args []string, stdout io.Writer) error {
 	return writeRecord(stdout, *output, used, func() error {
 		out := printer{w: stdout}
 		out.printf("Project %q is now the default of %s.\n", used.Project, used.Folder)
-		if used.Variable != "" {
-			out.printf("The variable XP_PROJECT is set and comes first: here it is still project %q.\n", used.Variable)
+		if used.OverriddenBy != "" {
+			out.printf("The variable XP_PROJECT is set and comes first: here it is still project %q.\n", used.OverriddenBy)
 		}
 		return out.err
 	})

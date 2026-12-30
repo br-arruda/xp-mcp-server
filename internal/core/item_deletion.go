@@ -75,7 +75,6 @@ type DeletedItems struct {
 }
 
 type DeletedItem struct {
-	// Only where the items of several projects are together.
 	Project              string `json:"-"`
 	Type                 string `json:"type"`
 	Number               int    `json:"number"`

@@ -18,7 +18,6 @@ type CriteriaLeft struct {
 }
 
 type ItemWithCriteria struct {
-	// Only where the items of several projects are together.
 	Project         string `json:"-"`
 	Number          int    `json:"number"`
 	Type            string `json:"type"`

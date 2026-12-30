@@ -62,9 +62,8 @@ type exchanges struct {
 	renumbered []Renumbered
 	lost       []gitstore.AlreadyStarted
 	// What the answer has to tell, also of a command that was interrupted before it did.
-	given map[config.Place]gitstore.Notices
-	met   gitstore.Met
-	// The project of the last write, for the answer to name it.
+	given   map[config.Place]gitstore.Notices
+	met     gitstore.Met
 	wroteIn string
 }
 
