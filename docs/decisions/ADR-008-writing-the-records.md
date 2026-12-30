@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-14
 
-**Status:** Accepted — extends ADR-004 and ADR-007. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-30 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-30 ([revisions](#revisions)).
 
 ## Context
 
@@ -14,7 +14,7 @@ The answer has to keep the records readable at every moment and lose nobody's te
 
 ## Alternatives considered
 
-**xp owns the folder.** Only xp writes in it, and the user asks xp for each change. It is the model of version 0.1.0 of xp, which kept the structure of the records in a database, and the easiest one to make safe: one writer, one lock, a library of git inside the program, and no other git to deal with. Rejected: it takes away the editing by hand, for which the files took the place of the database.
+**xp owns the folder.** Only xp writes in it, and the user asks xp for each change. It is the easiest one to make safe: one writer, one lock, a library of git inside the program, and no other git to deal with. Rejected: it takes away the editing by hand, which is one of the reasons why the records are files.
 
 **xp is the gatekeeper.** The user may write in the folder, and xp refuses to write while something there is not committed, or contradicts itself. The history is exact, and xp never has to judge what it finds. Rejected: the user would have to commit before each command, and would be locked out of the very commands that correct a contradiction.
 
@@ -40,19 +40,18 @@ What is checked before it enters the records is a decision of its own, ADR-012.
 
 ## Consequences
 
-- On 2026-12-30 all of this is built, but for the folder of each organization (ADR-002). Until it is, the projects of all the organizations share one folder and its lock, unless the file of the machine gives a project a folder of its own.
 - The user goes on working in the folder with their own tools, and any state can be taken back with git.
 - xp depends on the git of the host and on what each system offers: how a program is ended, whether a file that is open can be replaced, whether a folder keeps the mode of a file or a link. The rules above are the same on every system. How they are met is not, and the design documents say it for each one.
 - A git of the user makes xp wait, and may make it refuse. On Linux that is a git at work in the records. On macOS and on Windows xp does not know where a git works, so when a lock of git was left behind, any git that runs counts ([design](../design/processes.md#a-git-at-work-in-the-repository)).
 - Between the last look at a file and its replacement there is an instant in which a save of an editor is lost. No lock closes it, since editors take none.
-- A write whose files were changed while the hooks ran goes through them once more, so it takes longer. Where the user goes on saving, the hooks run in the end with the lock of the records held, and the other projects wait for them, as they all did before.
+- A write whose files were changed while the hooks ran goes through them once more, so it takes longer. Where the user goes on saving, the hooks run in the end with the lock of the records held, and the other projects wait for them.
 - When xp is killed, what it had started does not end the same way everywhere. On Windows it ends with xp, except the editor and where Windows refuses xp the means for it. On Linux and macOS it goes on with no limit of time. What a write had started holds a lock along with xp, so a hook that hangs makes each next write of its project wait and give up, until a person ends it. The other projects go on, unless the hooks were running with the lock of the records held ([design](../design/processes.md#when-xp-is-killed)).
 
 ## Revisions
 
-- **2026-12-16:** another title and file name. It told how the database of a project was opened; with the files in git (ADR-004) it came to tell how they are written beside a person.
+- **2026-12-16:** another title and file name: how the files are written beside a person, and not how a database is opened.
 - **2026-12-17:** what xp writes goes through the hooks that the user accepted.
 - **2026-12-21 and 2026-12-22:** how the decision is met on Windows; xp reads the memory of no other process.
 - **2026-12-23:** a record that is a link is not written over on any system. The text is led by the question that it answers; how the decision is met went to `docs/design/`, and the hooks to ADR-012.
 - **2026-12-25:** a reading no longer waits for a slow write, which on a loaded machine kept every project from being read. A write no longer waits for the hooks of another project: each project has a lock, and the hooks run outside the one of the records. What is committed is the very text that the hooks saw, also when a person saves in the moment of the commit. What a write says when the system refuses a file, or when a git kept it waiting, holds on every system, and not on Windows alone.
-- **2026-12-30:** the records that stay in one folder and on one branch are those of an organization, and no longer all of them (ADR-002).
+- **2026-12-30:** the records that stay in one folder and on one branch are those of an organization (ADR-002).

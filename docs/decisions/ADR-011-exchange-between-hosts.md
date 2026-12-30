@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16
 
-**Status:** Accepted — extends ADR-002, ADR-004 and ADR-008. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-30 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-002, ADR-004 and ADR-008. Last revised on 2026-12-30 ([revisions](#revisions)).
 
 ## Context
 
@@ -40,7 +40,6 @@ Each machine works alone and is joined later. Each organization is a repository 
 
 ## Consequences
 
-- On 2026-12-30 the exchange is built, but for the repository of records of each organization (ADR-002), the conflict of two projects with one label, what depends on the iteration being a field of the item (ADR-004) and the references between projects (ADR-022). Until these are, all the organizations go to one remote, unless the file of the machine gives a project its own, and the iteration is the folder where the item is. An item concluded on one machine and moved to another iteration on the other is joined with no conflict, and is done in the iteration to which it was moved. One that each machine moved to another iteration is already a conflict. When a number changes, the dependencies on the item inside its project follow it, and the items of an iteration go with its folder; no link is corrected.
 - Two machines with no network may work on the same item, and know it only when they meet.
 - While a conflict waits, this machine still reads and writes, but receives and sends nothing. Once `xp sync` has opened the merge, it writes nothing until the merge is concluded.
 - A number written in prose with no link, in a commit or in the code does not follow a record whose number changed.
@@ -52,8 +51,8 @@ Each machine works alone and is joined later. Each organization is a repository 
 ## Revisions
 
 - **2026-12-20:** the limit of time counts only the wait for the remote.
-- **2026-12-22 and 2026-12-23:** an ssh asks nothing on Windows; the machines share the default branch of the remote. Before 0.13.0 each sent its own, so a remote may have a second one, whose records have to be joined before it is deleted ([how](../../README.md#two-machines)).
+- **2026-12-22 and 2026-12-23:** an ssh asks nothing on Windows; the machines share the default branch of the remote.
 - **2026-12-23:** the text is led by the question that it answers; machines with different versions of xp went to ADR-021.
 - **2026-12-25:** a reading leaves the remote for the next command while another xp writes in the records (ADR-008); the creation of a project asks the remote first; the start of an item may also say the agent, the worktree and the branch that have it.
-- **2026-12-29:** the field of the iteration and the links follow a number that changes, since an item is no longer in the folder of its iteration, and before anything is compared. An item concluded on one machine and moved on another is for a person to solve, which was left open.
-- **2026-12-30:** two projects created apart with the same label, in one organization, stop the exchange as a conflict, and a person renames one, by `xp edit project --label`. Each organization has its own remote, and is exchanged by itself. The links to an iteration follow its number too, since its file is named after it in `iterations/`.
+- **2026-12-29:** the field of the iteration and the links follow a number that changes, before anything is compared. An item concluded on one machine and moved on another is for a person to solve.
+- **2026-12-30:** two projects created apart with the same label, in one organization, stop the exchange as a conflict, and a person renames one. Each organization has its own remote, and is exchanged by itself.

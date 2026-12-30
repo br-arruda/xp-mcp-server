@@ -2,8 +2,6 @@
 
 This document holds the vision and the architecture of the project. The rules every agent follows are in [`contract.md`](contract.md), and the decisions are in [`decisions/`](decisions/).
 
-**Not all that is here is built.** This document tells what was decided until 2026-12-30 as it will be. The default project is built (ADR-007). To come, in this order, are the records of each organization in a repository of their own, with the folders of the projects and of the items and the iterations by type (ADR-002, ADR-004), the projects with no repository and then with several (ADR-007), and last the references between projects (ADR-022). Until then an item is in the folder of its iteration, or in `backlog/`, and a project is inside one repository, with its records in `<organization>/<repository>/<project>/` of the one repository that has the records of all the organizations. The settings of a project may still say that the code of its spikes is in the repository of the code (ADR-002).
-
 # Vocabulary
 
 - **Repository:** a git repository of code, identified by its `origin`. A project may touch none, one or several.
@@ -126,7 +124,7 @@ A single local program with no network service and two modes: an MCP server over
 |---------|---------|-----------------|
 | Git | Identify the repository from its `origin`, when there is one; keep the records | Runs `git` in the working directory, once at start, and in the repository of the records |
 | Remote of the records of each organization, optional | Carry the records between hosts | `git`, with the configuration and the credentials of the person, after each write and when a read is due |
-| GitHub Issues | Optional projection of the backlog, one issue per iteration; not built | The server does not connect: a skill publishes it |
+| GitHub Issues | Optional projection of the backlog, one issue per iteration | The server does not connect: a skill publishes it |
 
 ## Diagram
 
