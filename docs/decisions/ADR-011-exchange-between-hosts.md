@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16
 
-**Status:** Accepted — extends ADR-002, ADR-004 and ADR-008. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-002, ADR-004 and ADR-008. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -38,6 +38,7 @@ Each machine works alone and is joined later. A write is made here, and then goe
 
 ## Consequences
 
+- On 2026-12-29 the exchange is built, but for what depends on the iteration being a field of the item (ADR-004) and on the references between projects (ADR-022). Until these are, the iteration is the folder where the item is. An item concluded on one machine and moved to another iteration on the other is joined with no conflict, and is done in the iteration to which it was moved. One that each machine moved to another iteration is already a conflict. When a number changes, the dependencies on the item inside its project follow it, and the items of an iteration go with its folder; no link is corrected.
 - Two machines with no network may work on the same item, and know it only when they meet.
 - While a conflict waits, this machine still reads and writes, but receives and sends nothing. Once `xp sync` has opened the merge, it writes nothing until the merge is concluded.
 - A number written in prose with no link, in a commit or in the code does not follow a record whose number changed.

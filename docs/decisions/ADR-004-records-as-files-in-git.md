@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 
-**Status:** Accepted — extends ADR-001. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-001. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -74,11 +74,11 @@ What the records may hold is told by a number at their root, their model, and an
 
 ## Consequences
 
+- On 2026-12-29 the records are files in git, and the new places of the files, the title as a heading and the passage to them are decided and not built. xp writes model 5. Until the rest is built, an item is in the folder of its iteration, or in `backlog/`, which says its iteration, its title is a field, as the one of an iteration, and to plan it moves its file, which breaks the links to it.
 - Every command reads the files of the project; there is no index to go out of date, and none to make it fast.
 - An assistant that changes an item pays for a reading before, and of two that read the same version the second is refused.
 - A person can write by hand what xp would refuse, and xp then shows as a problem what it can see in the files as they are (ADR-015).
 - An item that somebody puts back by hand in an old folder, after the passage, is read and keeps its number, and is shown as something to correct. It is told from one that did not pass by its title, which is no longer in a field. Its field, and not the folder, says its iteration, and xp does not move it.
-- On 2026-12-29 the new places of the files are decided and not built. xp 0.24.0 writes model 5.
 - A link to an item never breaks because the item was planned, and an editor or the page of a git host can follow it.
 - Who opens the folder of an iteration in a file manager no longer finds its items there. They ask xp, or search the files for `iteration: 6`. The command `xp edit iteration` still opens all the items of one, in a copy that xp gathers.
 - An iteration that gets another number, because two machines created the same one, takes the field of its items along (ADR-011). Before, the folder did it.

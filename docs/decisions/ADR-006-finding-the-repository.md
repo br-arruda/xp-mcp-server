@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 
-**Status:** Accepted — extends ADR-002 and ADR-003. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-002 and ADR-003. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 

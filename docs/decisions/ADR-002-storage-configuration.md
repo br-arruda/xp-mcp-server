@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 
-**Status:** Accepted — extends ADR-001. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-001. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -36,6 +36,7 @@ There are two configurations, told apart by whom the answer belongs to.
 
 ## Consequences
 
+- On 2026-12-29 the two configurations are built, and what is said here of a project with no repository of code, or with several, is not. Until it is, a project is inside one repository, its artifacts are there or `local`, and in a folder outside a checkout a command about a project is refused (ADR-007).
 - A new machine needs its own file when its records are not in the usual place, or have a remote.
 - Changing a place moves no file: what is in the old one is no longer seen until the user moves it. xp says so when it is a place of the project, and not when it is the folder of the records in the file of the machine.
 - The variable `XDG_CONFIG_HOME` moves the folder where the file of the machine is looked for. Codex does not hand it to the server of xp, the process that an AI assistant starts to call it (ADR-003), so where that variable is set the server and the command line may read different files.

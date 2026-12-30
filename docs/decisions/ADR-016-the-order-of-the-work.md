@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16
 
-**Status:** Accepted — extends ADR-004, where it was written until 2026-12-23. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004, where it was written until 2026-12-23. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -36,6 +36,7 @@ An item has a priority (insane, high, normal, low or lowest) and the items that 
 
 ## Consequences
 
+- On 2026-12-29 the order is built, and a dependency on an item of another project is not (ADR-022). Until it is, an item depends only on items of its own project, by their numbers, and a name such as `infra#42` is refused.
 - To have one item of an iteration before another, one has to say why, with a priority or a dependency. Else the one with the lower number, which is the older, goes first.
 - An item of a later iteration that is neither insane nor a bug comes after the ones that are ready in the iteration before.
 - When much is insane, the iterations and the other priorities say little of what comes next.

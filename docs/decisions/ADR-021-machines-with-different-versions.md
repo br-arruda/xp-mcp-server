@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20
 
-**Status:** Accepted — extends ADR-011, where it was written until 2026-12-23. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-011, where it was written until 2026-12-23. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -30,6 +30,7 @@ The records have a model, a number at their root that says what they may hold. I
 
 ## Consequences
 
+- On 2026-12-29 the model is built, and the exception, a model raised by a commit of its own after a yes, is not: it comes with model 6 (ADR-004). Until then the rule of the [contract](../contract.md) holds with no exception, and the model is raised only in the commit of the write that first uses what came with it.
 - One use of something new, on one machine, stops the writes of every machine that is behind, until they are updated.
 - What an older machine wrote before it saw the new model is kept there, and goes to the remote that the machines share only after the update.
 - With a model that changes how every record is written, a machine that was updated writes nothing until its user says yes, and after it the other machines write nothing until they are updated.

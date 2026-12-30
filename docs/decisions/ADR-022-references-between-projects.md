@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-29
 
-**Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted — extends ADR-004 and ADR-007. Nothing of it is built yet ([what holds until then](#consequences)). Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -56,7 +56,7 @@ The project of an assistant is the one that its session is about (ADR-007). It m
 
 ## Consequences
 
-- On 2026-12-29 all of this is decided and not built. It comes after the new places of the files (ADR-004), without which each link would break when an item is planned, and after the projects with no repository or with several (ADR-007).
+- On 2026-12-29 all of this is decided and not built. Until it is, an item cites one of another project only in prose, its dependencies are of its own project, `-A` shows every project of the repository, and none is reserved. It comes after the new places of the files (ADR-004), without which each link would break when an item is planned, and after the projects with no repository or with several (ADR-007).
 - Nobody has to keep two items equal, and a citation costs no record.
 - The way back costs the reading of every project, at each `xp show` and at each backlog that counts the related items.
 - A project whose records are in another repository of records cannot cite or be cited: no relative link leads from one to the other on the page of a host.
