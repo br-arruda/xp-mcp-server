@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
@@ -165,13 +166,10 @@ func TestUseRefusesAProjectThatDoesNotExistAndKeepsTheDefaultThatWasThere(t *tes
 func TestAFileOfADefaultThatCannotBeReadIsRefusedWithItsPathAndNotTakenForNone(t *testing.T) {
 	checkout := checkoutWithProjects(t, "feature-a")
 	mustRun(t, checkout, "use", "feature-a")
-	files, err := filepath.Glob(filepath.Join(gittest.Home(), ".local", "state", "xp", "defaults", "*"))
-	if err != nil || len(files) != 1 {
-		t.Fatalf("files of defaults = %v (%v), want one", files, err)
-	}
-	mustWrite(t, files[0], "{")
+	file := fileOfTheDefault(t)
+	mustWrite(t, file, "{")
 
-	if _, stderr, status := runXP(t, checkout, "backlog"); status != 1 || !strings.Contains(stderr, files[0]) || !strings.Contains(stderr, "xp use <project>") {
+	if _, stderr, status := runXP(t, checkout, "backlog"); status != 1 || !strings.Contains(stderr, file) || !strings.Contains(stderr, "xp use <project>") {
 		t.Errorf("xp backlog with a broken default: error output %q, exit status %d; want the file, what to run and 1", stderr, status)
 	}
 	checkProjectOf(t, checkout, "feature-a", "-p", "feature-a")
@@ -193,6 +191,7 @@ func TestADefaultIsNotTheOneOfAnotherWorktreeCreatedLaterInTheSamePlace(t *testi
 	checkout := checkoutWithProjects(t, "alpha", "beta")
 	worktree := filepath.Join(t.TempDir(), "worktree")
 	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+	setWhenMade(t, worktree, time.Now().Add(-time.Hour))
 	mustRun(t, worktree, "use", "beta")
 	gittest.Git(t, worktree, "-c", "user.name=ana", "-c", "user.email=ana@example.com", "commit", "--quiet", "--allow-empty", "--message", "More")
 	gittest.Git(t, worktree, "checkout", "--quiet", "-b", "other")
@@ -203,35 +202,118 @@ func TestADefaultIsNotTheOneOfAnotherWorktreeCreatedLaterInTheSamePlace(t *testi
 	gittest.Git(t, checkout, "worktree", "remove", "--force", worktree)
 	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
 
-	for _, args := range [][]string{{"create", "story", "Lost"}, {"backlog"}, {"use"}} {
-		stdout, stderr, status := runXP(t, worktree, args...)
-		if stdout != "" || status != 1 || !strings.Contains(stderr, `"beta"`) || !strings.Contains(stderr, "xp use <project>") {
-			t.Errorf("xp %v in the other worktree: printed %q, error output %q, exit status %d; want it refused with what to run", args, stdout, stderr, status)
-		}
-	}
+	checkDefaultRefused(t, worktree)
 	checkProjectOf(t, worktree, "alpha", "-p", "alpha")
 	mustRun(t, worktree, "use", "alpha")
 	checkProjectOf(t, worktree, "alpha")
 }
 
-func TestADefaultIsNotTheOneOfAnotherCloneInTheSamePlace(t *testing.T) {
+func TestTheDefaultOfACloneIsOfItsPlaceAndItsRepositoryAlsoWithATemplateThatHasNoFile(t *testing.T) {
 	checkout := checkoutWithProjects(t, "alpha", "beta")
 	clone := filepath.Join(t.TempDir(), "clone")
-	again := func() {
+	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
+	again := func(address string) {
+		t.Helper()
+		if err := os.RemoveAll(clone); err != nil {
+			t.Fatal(err)
+		}
 		gittest.Git(t, checkout, "clone", "--quiet", checkout, clone)
-		gittest.Git(t, clone, "remote", "set-url", "origin", origin)
+		gittest.Git(t, clone, "remote", "set-url", "origin", address)
 	}
-	again()
+	t.Chdir(checkout)
+	again("https://ana:secret@github.com/acme/other.git")
+	if _, err := os.Stat(filepath.Join(clone, ".git", "description")); !os.IsNotExist(err) {
+		t.Fatalf("the clone has a description (%v), want none", err)
+	}
+	projectWithAStory(t, clone, "beta")
+	mustRun(t, clone, "use", "beta")
+	if kept := mustRead(t, fileOfTheDefault(t)); strings.Contains(kept, "secret") || strings.Contains(kept, "github.com") || !strings.Contains(kept, "acme/other") {
+		t.Errorf("the file of the default is %q, want the repository and nothing else of its address", kept)
+	}
+
+	again("git@github.com:acme/other.git")
+	checkProjectOf(t, clone, "beta")
+	again(origin)
+	checkDefaultRefused(t, clone)
 	mustRun(t, clone, "use", "beta")
 	checkProjectOf(t, clone, "beta")
+}
+
+func TestADefaultIsRefusedWhereACloneAndAWorktreeTookThePlaceOfEachOther(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha", "beta")
+	place := filepath.Join(t.TempDir(), "place")
+	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
 	t.Chdir(checkout)
-	if err := os.RemoveAll(clone); err != nil {
+	clone := func() {
+		gittest.Git(t, checkout, "clone", "--quiet", checkout, place)
+		gittest.Git(t, place, "remote", "set-url", "origin", origin)
+	}
+	clone()
+	mustRun(t, place, "use", "beta")
+	if err := os.RemoveAll(place); err != nil {
 		t.Fatal(err)
 	}
-	again()
 
-	if _, stderr, status := runXP(t, clone, "backlog"); status != 1 || !strings.Contains(stderr, "xp use <project>") {
-		t.Errorf("xp backlog in the other clone: error output %q, exit status %d; want it refused", stderr, status)
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", place)
+	checkDefaultRefused(t, place)
+	mustRun(t, place, "use", "beta")
+	gittest.Git(t, checkout, "worktree", "remove", "--force", place)
+	clone()
+	checkDefaultRefused(t, place)
+}
+
+func TestTheDefaultOfAWorktreeIsKeptByTheSecondInWhichGitMadeIt(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha", "beta")
+	worktree := filepath.Join(t.TempDir(), "worktree")
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+	made := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	setWhenMade(t, worktree, made.Add(700*time.Millisecond))
+	mustRun(t, worktree, "use", "beta")
+
+	setWhenMade(t, worktree, made)
+	checkProjectOf(t, worktree, "beta")
+	setWhenMade(t, worktree, made.Add(time.Second))
+	checkDefaultRefused(t, worktree)
+}
+
+func TestADefaultWithNoMarkOfItsCheckoutIsRefused(t *testing.T) {
+	checkout := checkoutWithProjects(t, "alpha", "beta")
+	worktree := filepath.Join(t.TempDir(), "worktree")
+	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
+	for _, dir := range []string{checkout, worktree} {
+		mustRun(t, dir, "use", "beta")
+		for _, before := range []string{`{"folder":"any","project":"beta"}`, `{"folder":"any","project":"beta","made":"2026-12-17T10:00:00.7Z"}`} {
+			mustWrite(t, fileOfTheDefault(t), before)
+			checkDefaultRefused(t, dir)
+		}
+		mustRun(t, dir, "use", "--clear")
+	}
+}
+
+func fileOfTheDefault(t *testing.T) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(gittest.Home(), ".local", "state", "xp", "defaults", "*"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("files of defaults = %v (%v), want one", files, err)
+	}
+	return files[0]
+}
+
+func setWhenMade(t *testing.T, worktree string, when time.Time) {
+	t.Helper()
+	gitDir := strings.TrimSpace(gittest.Git(t, worktree, "rev-parse", "--absolute-git-dir"))
+	if err := os.Chtimes(filepath.Join(gitDir, "commondir"), when, when); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkDefaultRefused(t *testing.T, dir string) {
+	t.Helper()
+	for _, args := range [][]string{{"create", "story", "Lost"}, {"backlog"}, {"use"}} {
+		stdout, stderr, status := runXP(t, dir, args...)
+		if stdout != "" || status != 1 || !strings.Contains(stderr, `"beta"`) || !strings.Contains(stderr, "xp use <project>") || !strings.Contains(stderr, "xp use --clear") {
+			t.Errorf("xp %v in %s: printed %q, error output %q, exit status %d; want the default refused with what to run", args, dir, stdout, stderr, status)
+		}
 	}
 }
 

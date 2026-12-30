@@ -86,8 +86,8 @@ func (u unknownProject) Unwrap() error { return u.error }
 // needs it.
 type folderDefault struct {
 	folder string
-	// It tells this folder from another that is later in its place. Nothing when git left nothing that says it.
-	made  string
+	// It tells this checkout from another that is later in its place.
+	mark  string
 	label string
 	err   error
 }
@@ -96,7 +96,7 @@ type keptDefault struct {
 	// For the person who opens the file, whose name does not say it.
 	Folder  string `json:"folder"`
 	Project string `json:"project"`
-	Made    string `json:"made,omitempty"`
+	Mark    string `json:"mark"`
 }
 
 // fileOfDefault does not follow XDG_STATE_HOME, because Codex does not hand it to the server, which would then use
@@ -124,21 +124,20 @@ func keyOf(folder string) string {
 	return folder
 }
 
-// madeAt answers when git made the checkout, by a file that it writes then and never again: the first is of a linked
-// worktree, and the other of a clone. The number of the folder in the disk would not do, because it is given again, and
-// not every system tells when a folder was created.
-func madeAt(gitDir string) string {
-	for _, once := range []string{"commondir", "description"} {
-		if info, err := os.Stat(filepath.Join(gitDir, once)); err == nil {
-			return info.ModTime().UTC().Format(time.RFC3339Nano)
-		}
+// markOf answers what a default is bound to besides the folder. A linked worktree is told by when git made it, which the
+// file commondir has, for git writes it then and never again. In a clone no file does the same, so another one of the
+// same repository is taken for it.
+func markOf(here checkout) string {
+	if info, err := os.Stat(filepath.Join(here.gitDir, "commondir")); err == nil {
+		// A copy that was restored, and some file systems, keep only the second.
+		return "worktree of " + info.ModTime().UTC().Format(time.RFC3339)
 	}
-	return ""
+	return "clone of " + here.repository.Organization + "/" + here.repository.Name
 }
 
 func readDefault(here checkout) folderDefault {
 	folder := here.folder
-	found := folderDefault{folder: folder, made: madeAt(here.gitDir)}
+	found := folderDefault{folder: folder, mark: markOf(here)}
 	file, err := fileOfDefault(folder)
 	if err != nil {
 		found.err = err
@@ -158,8 +157,8 @@ func readDefault(here checkout) folderDefault {
 	if err != nil {
 		found.err = NotChosen{fmt.Errorf("the default project of %s cannot be read from %s: %w; run xp use <project> to set it again", folder, file, err)}
 	}
-	if err == nil && kept.Made != "" && found.made != "" && kept.Made != found.made {
-		found.err = NotChosen{fmt.Errorf("the default project of %s, %q, was set for another checkout, that was in the same place before; run xp use <project> to set the one of this checkout, or xp use --clear to have none", folder, kept.Project)}
+	if err == nil && kept.Mark != found.mark {
+		found.err = NotChosen{fmt.Errorf("the default project of %s, %q, was not set for the checkout that is there now; run xp use <project> to set the one of this checkout, or xp use --clear to have none", folder, kept.Project)}
 	}
 	found.label = kept.Project
 	return found
@@ -170,7 +169,7 @@ func (d folderDefault) keep() (err error) {
 	if err != nil {
 		return err
 	}
-	content, err := json.Marshal(keptDefault{Folder: d.folder, Project: d.label, Made: d.made})
+	content, err := json.Marshal(keptDefault{Folder: d.folder, Project: d.label, Mark: d.mark})
 	if err != nil {
 		return err
 	}
