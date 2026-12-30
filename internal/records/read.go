@@ -129,7 +129,7 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		Holder:  Holder{Agent: held.fields["agent"], Worktree: held.fields["worktree"], Branch: held.fields["branch"]},
 		Blocked: held.fields[blocked], BlockedAt: held.fields["blocked_at"], ClosedAt: held.fields["closed_at"],
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
-		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Theme: held.fields[themeField], Tags: held.tagsWithTheme(),
+		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Tags: held.tags,
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Evidence: held.sections[evidence], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings], Decisions: cmp.Or(held.sections[decisions], held.fields[decisions]), Result: held.sections[result],
 		closedAtIsWrong: held.wrong["closed_at"], repeated: held.repeated,

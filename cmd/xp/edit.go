@@ -24,9 +24,6 @@ func editItem(args []string, stdout io.Writer) error {
 	if rest, named := withoutType(args, projectType, func(flags *flag.FlagSet) { folderFlags(flags) }); named {
 		return editProject(rest, stdout)
 	}
-	if rest, named := withoutType(args, themesType, func(flags *flag.FlagSet) { themesFlags(flags) }); named {
-		return editThemes(rest, stdout)
-	}
 	flags := flag.NewFlagSet("edit", flag.ContinueOnError)
 	project, output, fields := editFlags(flags)
 	marks := marksFlags(flags)
@@ -42,7 +39,6 @@ func editItem(args []string, stdout io.Writer) error {
 			`whether the records are public with "xp edit settings --mode <private|public> visibility", ` +
 			`when the texts for others cite an item with "xp edit settings --mode <when_public|always|never> citations", ` +
 			`the heading of a section with "xp edit settings --heading <text> <section>", ` +
-			`the themes that an earlier xp wrote become tags with "xp edit themes --to-tags", ` +
 			`and the programs that xp calls on this host are confirmed with "xp edit settings --program <name>=<path>".`
 		return asked
 	}

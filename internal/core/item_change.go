@@ -85,9 +85,6 @@ func editsOf(project records.Project, held records.Item, fields map[string]any, 
 				return nil, err
 			}
 			edits = append(edits, edit)
-			if name == tagsField && records.TagOfTheme(held.Theme) != "" {
-				edits = append(edits, records.RemoveField("theme"))
-			}
 			continue
 		}
 		text := ""

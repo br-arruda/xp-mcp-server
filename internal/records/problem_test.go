@@ -183,7 +183,7 @@ func TestTheSilentTrapsOfYAMLAreProblems(t *testing.T) {
 		{"a text on two lines cut by a comment", "title: a\n  b # c\n", []expected{{storyPath, 2, `"title" is cut`}}},
 		{"a comment after a quoted text", "title: 'a # b' # c\n", nil},
 		{"a list item joined to the text above", "title: a\n  b\n\n  - c\n", []expected{{storyPath, 5, "joined"}}},
-		{"a list where one value goes", "title: a\ntheme:\n  - b\n", []expected{{storyPath, 4, `"theme" holds a list`}}},
+		{"a list where one value goes", "title: a\norigin:\n  - b\n", []expected{{storyPath, 4, `"origin" holds a list`}}},
 		{"a dash inside a text on one line", "title: a - b\n", nil},
 		{"a text on two lines", "title: a -\n  b\n", nil},
 		{"a text that ends with a space that is not of YAML", "title: a\u00a0\n", nil},
